@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, NavigationType, useLocation, useNavigationType } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trophy } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -223,6 +223,19 @@ export default function Insights() {
   }, []);
 
   const showInsightsSkeleton = useDelayedLoading(insightsLoading);
+
+  // A link from another page to one section (the dashboard's "See upcoming payments") lands on it. The
+  // browser does not scroll for a router link. It waits for the cards above, which would otherwise
+  // load and push the section away. Not on Back, where the browser returns to the earlier height.
+  const { hash } = useLocation();
+  const cameBack = useNavigationType() === NavigationType.Pop;
+  const sectionShown = useRef(false);
+  const cardsLoaded = !insightsLoading && !recurringQ.isLoading && !lookAtQ.isLoading;
+  useEffect(() => {
+    if (!cardsLoaded || sectionShown.current) return;
+    sectionShown.current = true;
+    if (hash && !cameBack) document.getElementById(hash.slice(1))?.scrollIntoView?.();
+  }, [cardsLoaded, hash, cameBack]);
 
   const recurring = useMemo(() => recurringQ.data ?? [], [recurringQ.data]);
   const acks = useMemo(() => new Set((acksQ.data ?? []).map((a) => ackEntry(a.kind, a.itemKey))), [acksQ.data]);

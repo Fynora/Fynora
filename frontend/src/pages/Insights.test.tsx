@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import Insights from './Insights';
 import {
   aiInsightsApi, categoriesApi, dashboardApi, insightsApi, peopleApi, recurringApi, onboardingApi, reportsApi, usageApi,
@@ -472,6 +472,48 @@ describe('Insights — the new layout', () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(await screen.findByRole('link', { name: /Food is ₹3,100/ })).toBeInTheDocument();
     vi.useRealTimers();
+  });
+});
+
+describe('Insights — a link to one section', () => {
+  let shown: string[];
+  // jsdom has no scrollIntoView of its own, so removing this one puts things back.
+  beforeEach(() => {
+    shown = [];
+    Element.prototype.scrollIntoView = function (this: Element) { shown.push(this.id); };
+    vi.mocked(insightsApi.get).mockReset().mockResolvedValue(insights());
+    vi.mocked(recurringApi.list).mockReset().mockResolvedValue([recurringItem()]);
+  });
+  afterEach(() => { Reflect.deleteProperty(Element.prototype, 'scrollIntoView'); });
+
+  function renderFrom(entries: string[]) {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={entries}>
+          <Routes>
+            <Route path="/app" element={<Link to="/app/insights#coming-up">See upcoming payments</Link>} />
+            <Route path="/app/insights" element={<Insights />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+  }
+
+  it('goes to the section once the cards above it have loaded', async () => {
+    let answer!: (d: InsightsData) => void;
+    vi.mocked(insightsApi.get).mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    renderFrom(['/app']);
+    await userEvent.click(screen.getByRole('link', { name: 'See upcoming payments' }));
+    await waitFor(() => expect(recurringApi.list).toHaveBeenCalled());
+    expect(shown).toEqual([]);
+    answer(insights());
+    await waitFor(() => expect(shown).toEqual(['coming-up']));
+  });
+
+  it('leaves the height to the browser on Back or a reload', async () => {
+    renderFrom(['/app/insights#coming-up']);
+    expect(await screen.findByText('You spent more on Food this month than usual.')).toBeInTheDocument();
+    expect(shown).toEqual([]);
   });
 });
 
