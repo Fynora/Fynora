@@ -218,4 +218,23 @@ describe('RegisterStep', () => {
     await userEvent.tab();
     expect(regions).toContain(screen.getByText("The passwords don't match.").closest('[aria-live="polite"]'));
   });
+
+  it('takes focus back when the reactivation prompt is closed', async () => {
+    vi.stubEnv('VITE_GOOGLE_LOGIN_CLIENT_ID', 'test-client-id.apps.googleusercontent.com');
+    vi.mocked(isGoogleLoginConfigured).mockReturnValue(true);
+    const initialize = vi.fn();
+    vi.mocked(loadGoogleIdentityServices).mockResolvedValue({ initialize, renderButton: vi.fn() } as any);
+    vi.mocked(authApi.google).mockImplementation(async () => {
+      throw Object.assign(new Error('This account is deactivated.'), {
+        response: { data: { errorCode: 'AUTH_007', details: { reactivationToken: 'reactivate-me-token' } } },
+      });
+    });
+    renderStep();
+
+    await waitFor(() => expect(initialize).toHaveBeenCalled());
+    initialize.mock.calls[0][0].callback({ credential: 'a-real-looking-jwt' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Not you? Go back' }));
+
+    expect(screen.getByRole('heading', { name: 'Create your account' })).toHaveFocus();
+  });
 });

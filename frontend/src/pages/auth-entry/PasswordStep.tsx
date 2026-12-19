@@ -90,16 +90,18 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
   }, [focusOnMount]);
 
   // "Use a code instead", "Send code" and "Back to password" each remove the button that was just
-  // pressed. Compared with the last view rather than skipping a first run: StrictMode runs effects
-  // twice in development, and the second run would take focus on a page load.
-  const view = mode === 'password' ? 'password' : otpStage;
+  // pressed, and so does closing the suspended or reactivate screen ('replaced'). Compared with the
+  // last view rather than skipping a first run: StrictMode runs effects twice in development, and
+  // the second run would take focus on a page load.
+  const replaced = suspendedToken !== null || reactivationToken !== null;
+  const view = replaced ? 'replaced' : mode === 'password' ? 'password' : otpStage;
   const lastViewRef = useRef(view);
   useEffect(() => {
     if (lastViewRef.current === view) return;
     lastViewRef.current = view;
     if (view === 'password') passwordRef.current?.focus();
     else if (view === 'request') sendCodeRef.current?.focus();
-    else codeRef.current?.focus();
+    else if (view === 'verify') codeRef.current?.focus();
   }, [view]);
 
   const identifierValid = looksLikeValidIdentifier(identifier);

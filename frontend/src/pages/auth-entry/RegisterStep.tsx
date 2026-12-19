@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, User, Mail, CheckCircle2, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -8,6 +8,7 @@ import { ReactivateAccountPrompt } from '../../components/ReactivateAccountPromp
 import { SuspendedAccountScreen } from '../../components/SuspendedAccountScreen';
 import { suspendedTokenFrom } from '../../lib/suspension';
 import { AuthDivider } from './AuthDivider';
+import { useStepFocus } from './useStepFocus';
 import { AUTH_ACCOUNT_DEACTIVATED } from '../../api/errorCodes';
 import { EMAIL_PATTERN } from './identifierPatterns';
 import { ConsentChoices } from '../../components/consent/ConsentChoices';
@@ -60,9 +61,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
   // The heading, not the first field: someone who typed a new email needs to hear that this is now
   // a sign-up form.
   const headingRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    if (focusOnMount) headingRef.current?.focus();
-  }, [focusOnMount]);
+  useStepFocus(headingRef, focusOnMount, suspendedToken !== null || reactivationToken !== null);
 
   const trimmedName = fullName.trim();
   const fullNameValid = trimmedName.length >= 2 && FULL_NAME_PATTERN.test(trimmedName);

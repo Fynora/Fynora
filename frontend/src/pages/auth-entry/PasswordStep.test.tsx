@@ -366,4 +366,27 @@ describe('PasswordStep', () => {
     );
     expect(document.body).toHaveFocus();
   });
+
+  it('takes focus back when the suspended screen is closed', async () => {
+    vi.mocked(authApi.login).mockRejectedValue(suspendedRefusal());
+    renderStep();
+    await userEvent.type(screen.getByLabelText('Password'), 'correct-password');
+    await userEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to sign in' }));
+
+    expect(screen.getByLabelText('Password')).toHaveFocus();
+  });
+
+  it('goes back to the code field when the screen was reached with a one-time code', async () => {
+    vi.mocked(authApi.otpEmailRequest).mockResolvedValue({ message: 'sent', devCode: null });
+    vi.mocked(authApi.otpEmailLogin).mockRejectedValue(suspendedRefusal());
+    renderStep();
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code instead' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await userEvent.type(await screen.findByLabelText('Code'), '482913');
+    await userEvent.click(screen.getByRole('button', { name: /verify/i }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to sign in' }));
+
+    expect(screen.getByLabelText('Code')).toHaveFocus();
+  });
 });

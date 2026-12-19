@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { User } from 'lucide-react';
 import { authApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
@@ -7,6 +7,7 @@ import { ReactivateAccountPrompt } from '../../components/ReactivateAccountPromp
 import { SuspendedAccountScreen } from '../../components/SuspendedAccountScreen';
 import { suspendedTokenFrom } from '../../lib/suspension';
 import { AuthDivider } from './AuthDivider';
+import { useStepFocus } from './useStepFocus';
 import { SocialConsentNotice } from './SocialConsentNotice';
 import { AUTH_ACCOUNT_DEACTIVATED } from '../../api/errorCodes';
 import { EMAIL_PATTERN, looksLikeValidIdentifier } from './identifierPatterns';
@@ -40,9 +41,7 @@ export function IdentifyStep({ onExists, onContinue, onSuccess, referralCode, fo
   const identifierValid = looksLikeValidIdentifier(identifier);
 
   const identifierRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (focusOnMount) identifierRef.current?.focus();
-  }, [focusOnMount]);
+  useStepFocus(identifierRef, focusOnMount, suspendedToken !== null || reactivationToken !== null);
 
   // Same as PasswordStep's own handleAuthError -- an OAuth credential proves identity exactly like
   // a verified password does, so AuthService#enforceAccountIsSignable's AUTH_ACCOUNT_DEACTIVATED
