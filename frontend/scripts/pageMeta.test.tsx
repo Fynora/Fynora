@@ -284,7 +284,7 @@ describe('PublicLayout description and social text at runtime', () => {
     arriveOnAnotherDocument();
     rtlRender(<MemoryRouter><Terms /></MemoryRouter>);
     const description =
-      'The terms for using Fynora: who you contract with, account and acceptable-use rules, how automated features and billing work, and the limits of liability.';
+      'The terms for using Fynora: who your agreement is with, the rules for your account, how automated features and billing work, and the limits of our liability.';
     expect(content('name', 'description')).toBe(description);
     expect(content('property', 'og:description')).toBe(description);
     expect(content('property', 'og:title')).toBe('Terms & Conditions — Fynora');

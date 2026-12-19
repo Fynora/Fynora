@@ -131,17 +131,47 @@ describe('Privacy policy matches what the product does', () => {
     expect(t).toMatch(/three or more users but no shared\s+suggestion, currently have no scheduled deletion date/i);
   });
 
-  // Expo's store-privacy-declarations guide for Expo Observe (read 2026-12-10): every record carries
-  // the device language, Expo stores the IP address and the country derived from it, and records are
-  // deleted after 3 calendar months. The client ID is a random per-installation value; the app never
-  // attaches an account ID (mobile/src/lib/observe.ts).
-  it('says what Expo Observe receives, that it is not tied to the account, and how long Expo keeps it', () => {
+  // Switched off in mobile/app.config.ts and mobile/src/lib/observe.ts since 2026-12-10. Switching it
+  // on needs this entry rewritten first (docs/engineering/observability.md, section 18).
+  it('says Expo Observe is switched off and sends nothing', () => {
     const t = policyText().replace(/\s+/g, ' ');
     const expo = t.slice(t.indexOf('Expo — '), t.indexOf('Razorpay'));
-    expect(expo).toMatch(/language/);
-    expect(expo).toMatch(/the country Expo works out from that address/);
-    expect(expo).toMatch(/not to your account/);
-    expect(expo).toMatch(/Expo deletes them after three months/);
+    expect(expo).toMatch(/switched off: it collects nothing and sends nothing to Expo/);
+    expect(expo).toMatch(/update this policy before switching it on/);
+  });
+
+  // Web: lib/phoneAuth.ts and converter/useTurnstile.ts. Android: Firebase falls back to reCAPTCHA
+  // when Play Integrity cannot be used (mobile/src/lib/phoneAuth.ts).
+  it('discloses the reCAPTCHA and Turnstile checks and what each receives', () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    expect(t).toMatch(/Google's reCAPTCHA checks that the request is not automated, so Google receives your IP address/);
+    expect(t).toMatch(/\(Turnstile\), which receives your IP address and browser details/);
+    expect(t).toMatch(/Your statement is not part of that check/);
+    expect(t).toMatch(/on the website and, on some phones, in the app/);
+  });
+
+  // Seen on the live site: the Web Analytics script Cloudflare Pages adds, and Sentry's browser
+  // session message. The fonts are served by Fynora itself (src/fonts.ts).
+  it('discloses Web Analytics and the Sentry visit signal, and no longer names Google Fonts', () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    expect(t).toMatch(/Cloudflare Web Analytics to count page views/);
+    expect(t).toMatch(/Cloudflare receives the page's address, loading times, your browser and operating system versions, and your IP address/);
+    expect(t).toMatch(/Sentry also receives a short signal that a visit has started/);
+    expect(t).not.toMatch(/Google Fonts/);
+  });
+
+  // FEATURES' bank sync flag is off on both clients, and production has no Setu credentials.
+  it('says linking a bank through Setu is planned, not available', () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    expect(t).toMatch(/Setu — planned, and not in use today/);
+    expect(t).toMatch(/no customer data is sent to or received from Setu/);
+  });
+
+  // Only reads through the admin portal are recorded in the audit log.
+  it('limits the access-logging promise to the admin tools', () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    expect(t).toMatch(/Every administrative access to your data through our admin tools is logged/);
+    expect(t).toMatch(/Every such access through our admin tools is logged/);
   });
 
   // SmsProperties / TwoFactorSmsProvider.sendTransactionAlert: 2Factor sends only the alert for a
@@ -190,7 +220,7 @@ describe('Privacy policy matches what the product does', () => {
   it('describes AI insights: what is sent and never sent, history not advice, storage, and the provider terms', () => {
     const t = policyText();
     // FactSheet.modelJson: the month, subjects (built-in names or placeholders), facts' display forms.
-    expect(t).toMatch(/only figures from your own history: the month's amounts, counts and percentages, and the names\s+of Fynora's built-in categories/i);
+    expect(t).toMatch(/only figures and category names from your own history: the month's amounts, counts and\s+percentages, and the names of Fynora's built-in categories/i);
     // ai_insight_usage counts both stories and "Why?" answers; AiInsightGenerator writes an
     // ai_audit_log row per request with no prompt or reply text; both go with the account.
     expect(t).toMatch(/how many AI texts were written for you this month/i);
@@ -423,7 +453,7 @@ describe('Privacy policy matches what the product does', () => {
     });
 
     it('lists what is kept after account deletion, including the acceptance record', () => {
-      expect(policyText()).toMatch(/What we keep after you delete your account: a record of each version of the Terms of Service and\s+this policy you agreed to/i);
+      expect(policyText()).toMatch(/What we keep after you delete your account:\s*a record of each version of the Terms of Service and\s+this policy you agreed to/i);
     });
 
     it('says how long an upload that is never imported is kept', () => {

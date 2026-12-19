@@ -29,15 +29,13 @@ export default function DataPromise() {
     <PublicLayout
       title="Your Data, Always Yours"
       subtitle="Full export, every plan, no upgrade required."
-      description="Every Fynora plan, Free included, can export the whole account at any time: accounts, transactions, budgets, goals and original statement files, as one ZIP."
+      description="Every Fynora plan, Free included, can export its data at any time: accounts, transactions, budgets, goals and original statement files, as one ZIP."
     >
       <PublicSection title="The promise">
         <p>
-          Every plan on Fynora, Free included, can export the full data in their account at any
-          time. There's no reduced or partial export tier — the export available on Free is the
-          same feature available on Plus, not a smaller version of it. Whatever's
-          already in your account is never something we hold onto as leverage to get you to
-          upgrade — it's yours to take with you in full, on any plan.
+          Every plan on Fynora, Free included, can export the data in their account at any
+          time. The export on Free is the same as the export on Plus, not a smaller version of it.
+          You never need to upgrade to take your data with you.
         </p>
       </PublicSection>
 
@@ -45,11 +43,11 @@ export default function DataPromise() {
         <p>
           Your export is a ZIP archive containing your accounts, transactions, budgets, goals, and
           other data as JSON files, plus the original statement files you uploaded, in their
-          original format — along with a manifest listing exactly what's included, and what's
-          deliberately excluded and why. It requires you to re-confirm your password (or your
+          original format. Some things are left out, mostly Fynora's own internal and security
+          records; a file in the ZIP lists everything included, everything left out, and why. It requires you to re-confirm your password (or your
           Google/Apple sign-in) first, the same safeguard deactivating your account uses. See{' '}
           <Link to="/privacy" className={INLINE_LINK}>Privacy Policy</Link> for
-          the full mechanics.
+          the full details.
         </p>
       </PublicSection>
 

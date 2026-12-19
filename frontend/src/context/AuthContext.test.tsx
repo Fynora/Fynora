@@ -140,6 +140,7 @@ describe('AuthContext', () => {
   // the silent refresh on load is refused with AUTH_018. Still signed out, but the sign-in page is
   // told why. An ordinary refusal leaves no reason behind.
   it('leaves the sign-in page a reason when the refresh on load is refused because the account is suspended', async () => {
+    localStorage.setItem('finora_email', 'jane@example.com');
     vi.mocked(authApi.refresh).mockReset().mockRejectedValue({
       response: { status: 403, data: { message: 'This account has been suspended. Contact support for assistance.', errorCode: 'AUTH_018' } },
     });
@@ -150,6 +151,7 @@ describe('AuthContext', () => {
     expect(localStorage.getItem('finora_session_ended_reason'))
       .toBe('This account has been suspended. Sign in to see why and what you can do.');
     expect(screen.getByTestId('token')).toHaveTextContent('none');
+    expect(localStorage.getItem('finora_email')).toBeNull();
   });
 
   it('leaves no reason when the refresh on load fails for an ordinary reason', async () => {
@@ -563,6 +565,39 @@ describe('AuthContext', () => {
       expect(screen.getByTestId('email')).toHaveTextContent('other@example.com');
       expect(screen.getByTestId('token')).toHaveTextContent('access-token-2');
       expect(getAccessToken()).toBe('access-token-2');
+      expect(localStorage.getItem('finora_email')).toBe('other@example.com');
+    });
+
+    it('removes the last account\'s email when its session ran out while the site was closed', async () => {
+      localStorage.setItem('finora_email', 'jane@example.com');
+      localStorage.setItem('finora_referral_prompt_for', 'jane@example.com');
+      vi.mocked(authApi.refresh).mockRejectedValue({ response: { status: 401, data: {} } });
+      renderHarness();
+      await waitFor(() => expect(screen.getByTestId('bootstrapping')).toHaveTextContent('false'));
+      expect(JSON.stringify({ ...localStorage })).not.toContain('jane@example.com');
+    });
+
+    it('keeps the stored values when the server could not be reached', async () => {
+      localStorage.setItem('finora_email', 'jane@example.com');
+      vi.mocked(authApi.refresh).mockRejectedValue(new Error('Network Error'));
+      renderHarness();
+      await waitFor(() => expect(screen.getByTestId('bootstrapping')).toHaveTextContent('false'));
+      expect(localStorage.getItem('finora_email')).toBe('jane@example.com');
+    });
+
+    it('keeps the new account\'s values when the old session turns out to be over', async () => {
+      const user = userEvent.setup();
+      let refuse: () => void = () => {};
+      vi.mocked(authApi.refresh).mockReturnValue(new Promise((_, reject) => {
+        refuse = () => reject({ response: { status: 401, data: {} } });
+      }));
+      vi.mocked(authApi.login).mockResolvedValue({ data: OTHER } as any);
+      renderHarness();
+      await waitFor(() => expect(authApi.refresh).toHaveBeenCalled());
+      await user.click(screen.getByRole('button', { name: 'Log in' }));
+      await waitFor(() => expect(screen.getByTestId('email')).toHaveTextContent('other@example.com'));
+      refuse();
+      await waitFor(() => expect(screen.getByTestId('bootstrapping')).toHaveTextContent('false'));
       expect(localStorage.getItem('finora_email')).toBe('other@example.com');
     });
 

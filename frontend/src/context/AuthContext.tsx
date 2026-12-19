@@ -3,6 +3,7 @@ import { authApi, userApi, type SignUpConsent } from '../api/endpoints';
 import { AUTH_CHANGED_EVENT } from './ThemeContext';
 import { safeStorage } from '../lib/safeStorage';
 import { forgetActivationAnswered } from '../lib/activationQuestions';
+import { forgetAccountValues, REFERRAL_PROMPT_KEY } from '../lib/accountStorage';
 import { forgetReadNotifications } from '../lib/readNotifications';
 import { readSignupAttribution } from '../lib/signupAttribution';
 import {
@@ -68,7 +69,7 @@ interface AuthState {
 // Holds the email of the account the prompt is pending FOR, not just "true", so a flag left behind
 // by a session that ended without logout() is never shown to someone else signing in here. (The
 // web profile carries no user id; the email is on both the sign-in response and /users/me.)
-const REFERRAL_PROMPT_KEY = 'finora_referral_prompt_for';
+
 function referralPromptPendingFor(accountEmail: string): boolean {
   return safeStorage.getItem(REFERRAL_PROMPT_KEY) === accountEmail.toLowerCase();
 }
@@ -254,14 +255,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authApi.logout().catch(() => {});
     }
     setAccessToken(null);
-    safeStorage.removeItem('finora_email');
-    safeStorage.removeItem('finora_name');
-    safeStorage.removeItem('finora_phone_verified');
-    safeStorage.removeItem('finora_onboarding_completed');
-    safeStorage.removeItem(REFERRAL_PROMPT_KEY);
+    forgetAccountValues();
     setReferralPromptPending(false);
     forgetActivationAnswered();
-    forgetReadNotifications();
     setToken(null);
     setEmail(null);
     setFullName(null);
@@ -328,7 +324,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         // Only the server saying so ends a session. Offline or a server fault leaves the cookie, and
         // the next load may well restore it.
-        if (err?.response?.status === 401) forgetReadNotifications();
+        // A suspended account's refusal is a 403, and its session is over too. Not if someone signed in on
+        // this tab meanwhile: the stored values are theirs.
+        const sessionOver = err?.response?.status === 401
+          || err?.response?.data?.errorCode === AUTH_ACCOUNT_SUSPENDED;
+        if (sessionOver && !getAccessToken()) forgetAccountValues();
       } finally {
         if (!cancelled) setBootstrapping(false);
       }

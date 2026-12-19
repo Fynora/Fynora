@@ -242,6 +242,22 @@ describe('api response interceptor', () => {
     expect(getAccessToken()).toBeNull();
   });
 
+  it('leaves the email address nowhere when the session is ended for someone', async () => {
+    setAccessToken('an-expired-session-access-token');
+    localStorage.setItem('finora_email', 'jane@example.com');
+    localStorage.setItem('finora_referral_prompt_for', 'jane@example.com');
+    refreshMock.mockRejectedValue({
+      response: { status: 401, data: { message: 'Refresh token expired — please sign in again.', errorCode: 'AUTH_002' } },
+    });
+
+    await rejectedHandler()({
+      response: { status: 401, data: { message: 'Unauthorized', errorCode: null } },
+      config: { url: '/users/me', _retried: false, headers: {} },
+    }).catch(() => { /* expected -- the original 401 is still rejected to the caller */ });
+
+    expect(JSON.stringify({ ...localStorage })).not.toContain('jane@example.com');
+  });
+
   it('removes which notifications were read when the session is ended for someone', async () => {
     setAccessToken('an-expired-session-access-token');
     localStorage.setItem('finora_read_notifications_jane@example.com', JSON.stringify(['Your Test Bank balance is low']));

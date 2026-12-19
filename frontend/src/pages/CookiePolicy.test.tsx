@@ -23,6 +23,26 @@ describe('Cookie Policy lists what loads from other companies', () => {
   });
 });
 
+describe('Cookie Policy matches what every page really loads', () => {
+  // Cloudflare Pages adds the Web Analytics script (public/_headers allows it). The fonts are ours
+  // (src/fonts.ts). Sentry's browser SDK sends a "session" message on each page load by default.
+  it('names Web Analytics and the Sentry visit signal, and no longer says fonts come from Google', () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    expect(t).toMatch(/Cloudflare Web Analytics on every page, which counts page views/);
+    expect(t).toMatch(/each time you open Fynora, a short signal that a visit has started/);
+    expect(t).not.toMatch(/fonts/i);
+  });
+});
+
+describe('Cookie Policy lists the security checks that load from other companies', () => {
+  // lib/phoneAuth.ts (Firebase's reCAPTCHA) and pages/converter/useTurnstile.ts.
+  it("names Google's reCAPTCHA and Cloudflare's check, and when each loads", () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    expect(t).toMatch(/Google's reCAPTCHA check, which stops automated requests, when we send a code to your phone/);
+    expect(t).toMatch(/Cloudflare's security check on the free statement converter page/);
+  });
+});
+
 describe('Cookie Policy lists every cookie Fynora sets', () => {
   // KnownSignInBrowsers (backend) sets finora_known_browser next to the refresh cookie, so the page
   // must not still say "one cookie".
@@ -39,8 +59,8 @@ describe('Cookie Policy says what sign-out clears', () => {
   // readNotifications.ts removes these at every sign-out.
   it('lists the notifications marked as read with what is cleared, not with what stays', () => {
     const t = policyText();
-    const cleared = t.slice(t.indexOf('is cleared when you sign out'), t.indexOf('deliberately survives sign-out'));
-    const stays = t.slice(t.indexOf('deliberately survives sign-out'), t.indexOf('No Advertising or Tracking Cookies'));
+    const cleared = t.slice(t.indexOf('is cleared when you sign out'), t.indexOf('deliberately stays after you sign out'));
+    const stays = t.slice(t.indexOf('deliberately stays after you sign out'), t.indexOf('No Advertising or Tracking Cookies'));
     expect(cleared).toMatch(/which notification messages you've marked as read/i);
     expect(stays).not.toMatch(/notification/i);
   });
@@ -49,7 +69,20 @@ describe('Cookie Policy says what sign-out clears', () => {
   // yesterday is not first in line again for signing back in.
   it("lists the dashboard's notices with what stays", () => {
     const t = policyText();
-    const stays = t.slice(t.indexOf('deliberately survives sign-out'), t.indexOf('No Advertising or Tracking Cookies'));
+    const stays = t.slice(t.indexOf('deliberately stays after you sign out'), t.indexOf('No Advertising or Tracking Cookies'));
     expect(stays).toMatch(/which of the dashboard's notices you've been shown or put off, and on which days/i);
+  });
+
+  // FynWidget, QuickSortCard, whichBankPrompt, Referrals, OfferPopup, OpenInAppBanner, idleSignOut,
+  // signupAttribution and staleChunk each keep a value after sign-out or for the tab.
+  it('lists every other value that stays, and says none holds the email address', () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    const stays = t.slice(t.indexOf('deliberately stays after you sign out'), t.indexOf('No Advertising or Tracking Cookies'));
+    for (const value of [/None of it contains your email address/, /put off today's sorting questions/, /opened Ask Fyn/,
+      /short code worked out from your email address/, /"which bank\?" question/, /referral rewards you've been shown/,
+      /offer messages you've closed, and when/, /closed the banner about our app/, /time you were last active/,
+      /where your visit came from/, /when the page last reloaded itself/]) {
+      expect(stays).toMatch(value);
+    }
   });
 });

@@ -32,8 +32,8 @@ export default function CookiePolicy() {
         <p>
           The second is a random code that lets us recognise a browser you've already signed in on,
           so we only send you a new-sign-in alert for a browser or device we haven't seen on your
-          account in the last 30 days. It contains nothing about you; we keep only a scrambled
-          (hashed) copy of it against your account. It has the same <code>HttpOnly</code>,{' '}
+          account in the last 30 days. The code itself contains nothing about you; we keep only a scrambled
+          (hashed) copy of it, linked to your account. It has the same <code>HttpOnly</code>,{' '}
           <code>Secure</code> and <code>SameSite=Lax</code> settings, is scoped to the same
           authentication endpoints, stays after you sign out (so signing back in on the same browser
           doesn't trigger an email), and expires 30 days after you last signed in on that browser.
@@ -50,35 +50,66 @@ export default function CookiePolicy() {
           your browser's site-data settings for fynora.net.
         </p>
         <p>
-          Some of it identifies your account and is cleared when you sign out: your email address,
-          display name, a couple of account-status flags (so the app doesn't flash a "loading" state
-          you've already resolved, or ask you to re-verify something you've already done), which
+          Some of it identifies your account and is cleared when you sign out, or when your session ends and
+          you next open Fynora: your email address, display name, a few account-status flags (so the app doesn't flash a "loading" state
+          you've already resolved, or ask you to re-verify something you've already done), and which
           notification messages you've marked as read (so they count as unread again the next time
-          you sign in), and a one-time message explaining why you were signed out, shown once on your next visit and
-          then deleted.
+          you sign in).
         </p>
         <p>
-          The rest is a device-level preference that deliberately survives sign-out, so it doesn't
-          reset every time you sign back in: your light/dark theme; whether the sidebar is collapsed;
-          which of the dashboard's notices you've been shown or put off, and on which days; and, on the pricing page, which billing cycle you were about to choose.
+          If Fynora signs you out, a one-time message explaining why is kept until your next visit, shown
+          once and then deleted.
+        </p>
+        <p>
+          The rest deliberately stays after you sign out, so you aren't shown or asked the same thing
+          again. None of it contains your email address:
+        </p>
+        <ul className="list-disc pl-5 space-y-1">
+          <li>your light/dark theme, and whether the sidebar is collapsed;</li>
+          <li>on the pricing page, which billing cycle you were about to choose;</li>
+          <li>
+            which of the dashboard's notices you've been shown or put off, and on which days; whether
+            you've put off today's sorting questions; and whether you've opened Ask Fyn. These are
+            kept under a short code worked out from your email address;
+          </li>
+          <li>
+            which accounts you've answered or closed the "which bank?" question for, and which referral
+            rewards you've been shown, by their internal IDs;
+          </li>
+          <li>
+            which offer messages you've closed, and when; and whether you've closed the banner about
+            our app; and
+          </li>
+          <li>
+            the time you were last active, so we can sign you out after 15 minutes without activity.
+          </li>
+        </ul>
+        <p>
+          Two more values are kept in session storage, which your browser deletes when you close the
+          tab: where your visit came from, as described in our Privacy Policy, and when the page last
+          reloaded itself to pick up a new version of Fynora.
         </p>
       </PublicSection>
 
       <PublicSection title="No Advertising or Tracking Cookies">
         <p>
           Fynora does not run advertising pixels, and does not use Google Analytics, Meta Pixel, or
-          any similar tracking or analytics cookie. We use Sentry for crash reporting, but only to
-          capture errors when they happen — session tracing and screen replay are both switched off
-          in our configuration, so Sentry does not set a cookie or track you across visits.
+          any similar tracking or analytics cookie. We use Sentry for crash reporting. It receives a
+          report when an error happens and, each time you open Fynora, a short signal that a visit has
+          started (a new random ID, the time and the version of Fynora), so we can tell how many visits hit
+          an error. Performance tracing and screen replay are both switched off in our configuration, and
+          Sentry does not set a cookie or track you across visits.
         </p>
         <p>
-          A few things on the site load from other companies' servers rather than ours: the website's
-          typefaces (Google Fonts) on every page; the "Sign in with Google" and "Sign in with Apple"
+          A few things on the site load from other companies' servers rather than ours: Cloudflare Web
+          Analytics on every page, which counts page views and measures how fast pages load, without
+          using cookies; the "Sign in with Google" and "Sign in with Apple"
           scripts on the sign-in and sign-up screens, and Google's again when a Google account
           re-confirms its identity (for example, before deleting the account); bank and merchant logos
           from Logo.dev, on pages that show your accounts or transactions, where the request also names
-          the bank's or a well-known merchant's web address, and nothing from your transactions; and
-          Razorpay's checkout script, only when you start a payment. Loading them sends that company your IP address and
+          the bank's or a well-known merchant's web address, and nothing from your transactions; Google's reCAPTCHA check, which stops automated requests, when
+          we send a code to your phone; Cloudflare's security check on the free statement converter page;
+          and Razorpay's checkout script, only when you start a payment. Loading them sends that company your IP address and
           browser details, and it may apply its own cookies to those requests under its own privacy
           policy. Fynora does not set, read, or receive any of those cookies. To make the Google button
           appear faster, every page also opens a connection to Google's sign-in server in advance; that

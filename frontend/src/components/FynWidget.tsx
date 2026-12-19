@@ -7,15 +7,9 @@ import { FYN_AI_CONSENT_OFF } from '../api/errorCodes';
 import type { FynFeedback } from '../api/endpoints';
 import { PremiumFeatureGate } from './PremiumFeatureGate';
 import { useAuth } from '../context/AuthContext';
+import { fynSeenKey } from '../lib/accountCode';
 import { safeStorage } from '../lib/safeStorage';
 import { trackNavigation } from '../lib/trackNavigation';
-
-// Scoped per-account, same reasoning as TopBar.tsx's own readStorageKey for notifications: on a
-// shared/family computer, a global key would mark User A's still-undiscovered Fyn as "seen" the
-// moment User B (who already knows about it) logs in on the same browser.
-function fynSeenStorageKey(email: string | null): string {
-  return `finora_fyn_seen_${email ?? 'anonymous'}`;
-}
 
 interface ChatTurn {
   // '' for a just-sent user bubble that hasn't round-tripped yet -- the backend never hands the
@@ -68,7 +62,7 @@ export function FynWidget() {
   const { email } = useAuth();
   const [open, setOpen] = useState(false);
   const [hasBeenOpened, setHasBeenOpened] = useState(
-    () => safeStorage.getItem(fynSeenStorageKey(email)) === 'true'
+    () => safeStorage.getItem(fynSeenKey(email)) === 'true'
   );
 
   useEffect(() => {
@@ -91,7 +85,7 @@ export function FynWidget() {
     setOpen(true);
     if (!hasBeenOpened) {
       setHasBeenOpened(true);
-      safeStorage.setItem(fynSeenStorageKey(email), 'true');
+      safeStorage.setItem(fynSeenKey(email), 'true');
     }
   }
 

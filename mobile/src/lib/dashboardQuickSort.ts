@@ -2,10 +2,11 @@
  * The Dashboard's few Quick sort questions (spec docs/superpowers/specs/2026-11-13-dashboard-quick-sort-design.md).
  *
  * "Not now" hides the card until the next local calendar day on this device. The stored value names
- * the account it was pressed for (its email, matching the web app, whose profile carries no user id),
- * so a second account signed in here is not hidden by the first one's choice.
+ * the account it was pressed for (its email), so a second account
+ * signed in here is not hidden by the first one's choice.
  *
- * The web app keeps an identical copy in frontend/src/lib/dashboardQuickSort.ts; the apps share no code.
+ * The web app keeps its own copy in frontend/src/lib/dashboardQuickSort.ts, which stores a short code
+ * in place of the email; the apps share no code.
  */
 
 export const DASHBOARD_QUICK_SORT_KEY = 'finora_dashboard_quick_sort_hidden';

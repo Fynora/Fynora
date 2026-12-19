@@ -12,4 +12,16 @@ describe('TrustSecurity', () => {
     );
     expect(document.body.textContent ?? '').not.toMatch(/premium/i);
   });
+
+  it("matches the Privacy Policy on Fyn's log, and claims no unlimited use or instant switch", () => {
+    render(
+      <MemoryRouter>
+        <TrustSecurity />
+      </MemoryRouter>
+    );
+    const t = (document.body.textContent ?? '').replace(/\s+/g, ' ');
+    expect(t).toMatch(/Plus has no daily limit, within fair use/);
+    expect(t).toMatch(/what it was asked for, the figures it returned, and how the call performed/);
+    expect(t).not.toMatch(/instantly/);
+  });
 });
