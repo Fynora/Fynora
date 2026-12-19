@@ -26,7 +26,7 @@ export const SITE_ORIGIN = 'https://app.fynora.net';
  */
 export const HOME_TITLE = 'Bank statement analyzer for Indian banks and cards — Fynora';
 export const SITE_DESCRIPTION =
-  'Fynora reads PDF and CSV statements from Indian banks and credit cards, checks its own work, and sorts every transaction.';
+  'Fynora reads PDF and CSV statements from Indian banks and credit cards, checks its own work, and sorts your transactions.';
 
 /**
  * The not-found page's title, as its file (dist/404.html) carries it in <title> and og:title. Here,

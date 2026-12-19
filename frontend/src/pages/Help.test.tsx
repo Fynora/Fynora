@@ -68,4 +68,32 @@ describe('Help', () => {
     expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0);
     expect(screen.getByText(/No articles match/)).toBeInTheDocument();
   });
+
+  it('finds the right article for the words customers type, even when the article words it differently', () => {
+    render(
+      <MemoryRouter>
+        <Help />
+      </MemoryRouter>
+    );
+    const box = screen.getByPlaceholderText(/Search for help/);
+    const searches: [string, string][] = [
+      ['duplicate transaction', 'importing-the-same-statement-twice'], // the box's own example
+      ['phone verification', 'why-verify-phone-number'], // the box's own example
+      ['login', 'log-in-with-phone-number'],
+      ['log in', 'log-in-with-phone-number'],
+      ['locked', 'too-many-wrong-passwords'],
+      ['over budget', 'over-budget-warning'],
+      ['cash flow', 'spending-trends-over-months'],
+      ['recommendation', 'how-ai-insights-work'],
+      ['categorization', 'wrong-transaction-category'],
+      ['restore', 're-import-into-deleted-account'],
+      ['masked', 'how-account-numbers-are-displayed'],
+      ['column', 'zero-transactions-found'],
+    ];
+    for (const [typed, slug] of searches) {
+      fireEvent.change(box, { target: { value: typed } });
+      const shown = screen.queryAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+      expect(shown, typed).toContain(HELP_ARTICLES.find((a) => a.slug === slug)!.question);
+    }
+  });
 });

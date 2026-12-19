@@ -16,7 +16,7 @@ describe('HealthScoreRing', () => {
   it('exposes the score as an accessible label on the ring itself', () => {
     render(<HealthScoreRing />);
     expect(
-      screen.getByRole('img', { name: `Financial health score ${heroScore.value} out of 100` })
+      screen.getByRole('img', { name: `Sample financial health score: ${heroScore.value} out of 100` })
     ).toBeInTheDocument();
   });
 

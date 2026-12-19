@@ -63,7 +63,7 @@ export const STATED_CLAIMS = {
     evidence: "Fynora's application data is currently hosted and processed on servers located outside India (in the United States).",
   },
   importNotAi: {
-    text: "Statements are read by Fynora's own rule-based extraction. Importing a statement does not send it to a third-party AI service.",
+    text: 'Fynora reads statements with its own rules. Some are double-checked by hand, which can take up to 48 hours. Importing a statement does not send it to a third-party AI service.',
     page: 'privacy',
     evidence: "statements are processed entirely automatically by Fynora's own rule-based extraction logic — Fynora does not send your statement or its contents to third-party AI services",
   },
@@ -153,7 +153,7 @@ export function llmsTxt(): string {
     `- ${faqLine('Can I import several bank accounts?')}`,
     `- ${faqLine("What happens if my statement can't be read?")}`,
     '',
-    '## How categorisation works',
+    '## How categorization works',
     '',
     `- ${learning.blurb} ${learning.footnote}`,
     `- ${faqLine('How does categorization get better?')}`,

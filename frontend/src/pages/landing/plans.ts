@@ -134,7 +134,7 @@ export const PLANS: Plan[] = [
       'Everything in Free',
       'Unlimited accounts',
       'Statements longer than one month',
-      'Advanced reports: spend trend, top merchants, multi-year comparison',
+      'Advanced reports: spending trends, top merchants, comparison across years',
       'Ask Fyn with no daily limit (fair use)',
     ],
   },
@@ -166,12 +166,12 @@ export const COMPARISON: { label: string; free: boolean; plus: boolean; premium:
   { label: 'Financial dashboard', free: true, plus: true, premium: true },
   { label: 'Transaction categorization', free: true, plus: true, premium: true },
   { label: 'Budget tracking', free: true, plus: true, premium: true },
-  { label: 'Learning engine', free: true, plus: true, premium: true },
+  { label: 'Learns from your corrections', free: true, plus: true, premium: true },
   // Was missing here even though it's the first item in Plus's own `features` list above --
   // this is the Free-tier 2-account cap (AccountService.create, FeatureEntitlement
   // .UNLIMITED_ACCOUNTS), confirmed final 2026-09-06.
   { label: 'Unlimited accounts', free: false, plus: true, premium: true },
-  { label: 'Advanced analytics', free: false, plus: true, premium: true },
+  { label: 'Advanced reports', free: false, plus: true, premium: true },
   // Was "Extended financial history", which promised more than the code enforces: the Free limit is
   // one month PER STATEMENT (FreeStatementPeriod), and a Free user may still build a long history by
   // importing month by month. Reworded to the rule, matching Plus's own feature list and the public
@@ -201,7 +201,7 @@ export const LANDING_COMPARISON: { label: string; free: LandingCell; plus: Landi
   { label: 'Accounts', free: 'Up to 2', plus: 'No limit' },
   { label: 'Statement length', free: 'One month', plus: 'Longer' },
   { label: 'Advanced reports', free: false, plus: true },
-  { label: 'Ask Fyn', free: 'Small daily limit', plus: 'No daily limit' },
+  { label: 'Ask Fyn', free: 'Small daily limit', plus: 'No daily limit (fair use)' },
 ];
 
 /**

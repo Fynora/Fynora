@@ -20,7 +20,7 @@ export const CONVERTER_DESCRIPTION =
 
 /** The answer-first paragraph under the heading, before the tool. */
 export const CONVERTER_INTRO =
-  'Drop your bank statement PDF below and download its transactions as an Excel or CSV file. It’s free and needs no account. Fynora checks the amounts against your statement’s own totals before giving you the file, and deletes your statement as soon as the file is ready.';
+  'Upload your bank statement PDF below and download its transactions as an Excel or CSV file. It’s free and needs no account. Fynora checks the amounts against your statement’s own totals before giving you the file, and deletes your statement as soon as the file is ready.';
 
 export const MAX_PAGES = 20;
 export const MAX_MEGABYTES = 5;
@@ -37,7 +37,7 @@ export const CHECKED_NOTE =
   'Amounts and balances were checked against your statement’s own totals. Descriptions are copied as they were read, so check them before relying on them.';
 
 export const STEPS: ReadonlyArray<readonly [string, string]> = [
-  ['Drop your statement', 'A PDF downloaded from your bank’s website or app, up to 20 pages and 5 MB.'],
+  ['Upload your statement', 'A PDF downloaded from your bank’s website or app, up to 20 pages and 5 MB.'],
   ['We read and check it', 'Fynora reads the transactions and checks the amounts against the totals printed on the statement.'],
   ['Download your file', 'Save the transactions as an Excel or CSV file. Your statement is deleted straight away.'],
 ];
@@ -59,7 +59,7 @@ export const NOT_AFFILIATED =
 export const CONVERTER_FAQ: ReadonlyArray<readonly [string, string]> = [
   [
     'Is this bank statement converter free?',
-    'Yes. It’s free and needs no account. To keep it free for everyone, each network can convert 3 statements an hour and 10 a day, and each statement can be up to 20 pages and 5 MB.',
+    'Yes. It’s free and needs no account. To keep it free for everyone, each internet connection can convert 3 statements an hour and 10 a day, and each statement can be up to 20 pages and 5 MB.',
   ],
   [
     'Do you keep my bank statement?',
@@ -78,12 +78,12 @@ export const CONVERTER_FAQ: ReadonlyArray<readonly [string, string]> = [
     'It reads text PDF statements from Indian banks and card issuers. We have tested it on real statements from HDFC Bank, ICICI Bank, State Bank of India, Axis Bank, Kotak Mahindra Bank and others listed on this page. Other banks may work too.',
   ],
   [
-    'Why did it refuse my statement?',
-    'Before giving you a file, Fynora checks that the transactions add up to the totals printed on the statement. If they don’t, we won’t give you a spreadsheet that might be wrong. A free Fynora account can still import the statement: statements we can’t check automatically are checked by our team.',
+    'Why couldn’t Fynora convert my statement?',
+    'Before giving you a file, Fynora checks that the transactions add up to the totals printed on the statement. If they don’t, we won’t give you a spreadsheet that might be wrong. With a free Fynora account you can import the statement instead, within the Free plan’s limits. If we need to double-check it by hand, that can take up to 48 hours.',
   ],
   [
     'Should I download Excel or CSV?',
-    'Choose Excel to open the file straight away with dates and amounts ready to sort and add up. Choose CSV if you want a plain file that any spreadsheet or accounting tool can import.',
+    'Choose Excel to open the file straight away with dates and amounts ready to sort and add up. Choose CSV if you want a plain file that most spreadsheet and accounting tools can import.',
   ],
   [
     'Is it safe to upload my bank statement?',

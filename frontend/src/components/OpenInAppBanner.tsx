@@ -74,7 +74,7 @@ export function OpenInAppBanner() {
           : 'w-full bg-card border-b border-border px-4 py-2.5 flex items-center gap-3 text-sm text-ink'
       }
     >
-      <span className="flex-1">Fynora is on Google Play. Use it in the Android app.</span>
+      <span className="flex-1">Get Fynora for Android on Google Play.</span>
       <a
         href={androidOpenAppUrl(playStoreLink(path, 'banner'))}
         className="shrink-0 rounded-md bg-primary px-3 py-1.5 font-medium text-on-primary hover:bg-primary-dark"

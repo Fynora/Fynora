@@ -77,7 +77,7 @@ function countsAs(words: string, method: keyof typeof PAYMENT_METHOD_LABELS): st
 }
 
 const LEGEND_NOTE =
-  'Banks print their own abbreviations, so the legend on your statement, or your bank, is the final word on what a code means for your account.';
+  'Banks print their own abbreviations. The list of codes on your statement, or your bank, has the final word on what a code means for your account.';
 
 const RAILS_IN_ONE_LINE: StatementCodeSection = {
   heading: 'IMPS, NEFT and RTGS in one line each',
@@ -136,7 +136,7 @@ export const STATEMENT_CODES: StatementCode[] = [
       ],
       [
         'What happens if a NACH debit fails?',
-        'If the balance is too low on the day, the debit is returned unpaid, and your bank may charge a return fee for it. The payment itself is still due to the company.',
+        'If the balance is too low on the day, the debit is returned unpaid, and your bank may charge a return fee for it. Nothing was paid, so contact the company about how to pay.',
       ],
     ],
     sources: [NPCI_NACH, RBI_PAYMENT_SYSTEMS, RBI_BOOKLET],
@@ -161,7 +161,7 @@ export const STATEMENT_CODES: StatementCode[] = [
       {
         heading: 'Mutual fund SIPs',
         paragraphs: [
-          'A SIP bought through an investment platform does not always name the fund house. On the statements Fynora has read, some SIP debits name a clearing corporation, such as Indian Clearing Corporation, instead. Fynora files those under Investments.',
+          'A SIP bought through an investment platform does not always name the fund house. On the statements Fynora has read, some SIP debits name a clearing corporation, such as Indian Clearing Corporation, instead. Fynora uses this to file them under Investments.',
         ],
       },
     ],
@@ -177,7 +177,7 @@ export const STATEMENT_CODES: StatementCode[] = [
       ],
       [
         'What if an ACH debit bounces?',
-        'The bank returns it unpaid and may charge a return fee, and the payment is still due to the company that tried to collect it.',
+        'The bank returns it unpaid and may charge a return fee. Nothing was paid, so contact the company that tried to collect it about how to pay.',
       ],
     ],
     sources: [NPCI_NACH, NPCI_NACH_CIRCULARS, RBI_PAYMENT_SYSTEMS],
@@ -244,7 +244,7 @@ export const STATEMENT_CODES: StatementCode[] = [
       },
     ],
     examples: [
-      { line: 'NACH RETURN CHARGES 100000000001', note: 'Illustrative wording of the fee; your bank\'s will differ.' },
+      { line: 'NACH RETURN CHARGES 100000000001', note: 'An example of the fee. Your bank\'s wording may differ.' },
     ],
     fynora: null,
     faqs: [
@@ -254,7 +254,7 @@ export const STATEMENT_CODES: StatementCode[] = [
       ],
       [
         'Is the EMI or SIP still due after a return?',
-        'Yes. A returned debit means nothing was paid, so the lender, fund house or insurer will try again or ask you to pay another way.',
+        'For a loan EMI, yes: nothing was paid, so contact your lender about how to pay. For a SIP or an insurance premium, ask the fund house or insurer what happens next.',
       ],
     ],
     sources: [NPCI_NACH, RBI_ECS_CHARGES],
@@ -279,12 +279,12 @@ export const STATEMENT_CODES: StatementCode[] = [
       {
         heading: 'What to do',
         paragraphs: [
-          'Check that the debit you missed is paid, because the amount is still due. To avoid the next charge, keep enough balance in the account before the debit date.',
+          'Contact the company about paying the debit you missed. To avoid the next charge, keep enough balance in the account before the debit date.',
         ],
       },
     ],
     examples: [
-      { line: 'ECS RTN CHGS 100000000001', note: 'Illustrative wording of the fee; your bank\'s will differ.' },
+      { line: 'ECS RTN CHGS 100000000001', note: 'An example of the fee. Your bank\'s wording may differ.' },
     ],
     fynora: null,
     faqs: [
@@ -443,7 +443,7 @@ export const STATEMENT_CODES: StatementCode[] = [
     faqs: [
       [
         'Is the UPI transaction ID the same number my UPI app shows?',
-        'It is the same payment\'s reference, but banks and apps give it different names: UPI reference number, transaction ID or RRN. Match the digits rather than the label.',
+        'Not always. Your app may show more than one number for the same payment, under names such as UPI reference number, transaction ID or RRN. Match the digits rather than the label.',
       ],
     ],
     sources: [NPCI_UPI],
@@ -531,7 +531,7 @@ export const STATEMENT_CODES: StatementCode[] = [
       { line: 'INT.PD:01-04-2026 TO 30-06-2026', note: 'Interest credited for a quarter.' },
     ],
     fynora:
-      'Fynora reads these credits as interest the bank paid you and files them under "Interest & Cashback", so they are not mistaken for a transfer or a refund.',
+      'Fynora reads these credits as interest the bank paid you and files them under "Interest & Cashback".',
     faqs: [],
     sources: [],
     related: ['other-codes', 'neft'],
@@ -601,7 +601,7 @@ export const STATEMENT_CODES: StatementCode[] = [
     answer:
       'They are short codes banks print at the start of a statement line. The common readings: BIL is a bill payment or transfer made through internet banking, ONL an online payment, MMT a mobile money (IMPS) transfer, INF a transfer between your own linked accounts, REV a reversal, and SI a standing instruction.',
     description:
-      'Common readings of BIL, ONL, MMT, INF, REV, SI, mandate and SMS charges on Indian bank statements, and where to check your own bank\'s legend.',
+      'Common readings of BIL, ONL, MMT, INF, REV, SI, mandate and SMS charges on Indian bank statements, and how to check with your own bank.',
     sections: [
       {
         heading: 'BIL and BIL ONL',
@@ -613,16 +613,16 @@ export const STATEMENT_CODES: StatementCode[] = [
       },
       {
         heading: 'MMT',
-        paragraphs: ['Mobile money transfer: an IMPS transfer sent from a phone. Fynora reads MMT as a bank transfer.'],
+        paragraphs: ['Usually means mobile money transfer: an IMPS transfer sent from a phone. Fynora uses it to count the payment as a bank transfer.'],
       },
       {
         heading: 'INF',
-        paragraphs: ['Internet fund transfer between accounts linked under your own login, such as your savings account and a deposit.'],
+        paragraphs: ['Usually means an internet fund transfer between accounts linked under your own login, such as your savings account and a deposit.'],
       },
       {
         heading: 'REV and reversal',
         paragraphs: [
-          'Money coming back because a payment failed or was undone on the bank\'s side, such as a UPI or card payment that did not go through. It is different from a refund, which is a merchant returning money for an order. When a line says reversal, Fynora treats it as a reversal, not a refund.',
+          'Money coming back because a payment failed or was undone on the bank\'s side, such as a UPI or card payment that did not go through. It is different from a refund, which is a merchant returning money for an order. Fynora uses the word reversal to tell the two apart.',
         ],
       },
       {
@@ -632,15 +632,15 @@ export const STATEMENT_CODES: StatementCode[] = [
       {
         heading: 'Mandate, e-mandate and AutoPay',
         paragraphs: [
-          'A permission you gave a company to collect from your account, through NACH, UPI AutoPay or an e-mandate. A debit carrying MANDATE, EMANDATE or AUTOPAY was collected under one, and Fynora reads it as an auto-debit.',
+          'A permission you gave a company to collect from your account, through NACH, UPI AutoPay or an e-mandate. A debit carrying MANDATE, EMANDATE or AUTOPAY usually means it was collected under one, and Fynora uses it to count the payment as an auto-debit.',
         ],
       },
       {
         heading: 'SMS charges',
-        paragraphs: ['A fee your bank charges for SMS alerts. Fynora files it under "Fees/Interest" as a bank charge, not spending at a shop.'],
+        paragraphs: ['A fee your bank charges for SMS alerts. Fynora uses this to file it under "Fees/Interest".'],
       },
       {
-        heading: 'Check your own bank\'s legend',
+        heading: 'Check your own bank\'s codes',
         paragraphs: ['LEGEND_NOTE'],
       },
     ],

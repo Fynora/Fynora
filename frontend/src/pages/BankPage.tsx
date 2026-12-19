@@ -30,10 +30,10 @@ export function longDate(iso: string): string {
  * the held wording is the app's own HELD_DETAIL (lib/importJob.ts).
  */
 export const AFTER_UPLOAD_STEPS = [
-  'Fynora reads every transaction and the details the statement prints.',
+  'Fynora reads the transactions and account details on your statement.',
   'Where the statement prints balances or totals, Fynora compares its reading with them.',
-  'You see every row and confirm before anything is saved. Rows that look like duplicates of something already imported are flagged for you to keep or skip.',
-  "If the amounts don't agree, or a transaction looks missing, the statement is held instead of imported. A person checks it by hand within 48 hours, and you're notified when it's done.",
+  'You see every row Fynora read, and no transaction is added until you confirm. Rows you may already have are marked for you to keep or skip.',
+  "If the amounts don't agree, or a transaction looks missing, we double-check the statement by hand before it can be imported. That can take up to 48 hours, and we'll notify you.",
 ];
 
 /**
@@ -82,7 +82,7 @@ export function BankPageView({ page }: { page: BankPageData }) {
                   {' '}(read {longDate(source.checked)})
                 </span>
               ))}
-              . Steps can change; the bank's own page is the authority.
+              . Steps can change, so check the bank's website for the latest.
             </p>
           </section>
 

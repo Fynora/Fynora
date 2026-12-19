@@ -33,8 +33,9 @@ export default function Banks() {
       <div className="max-w-2xl space-y-4 mb-10">
         <p className="text-base text-ink leading-relaxed">
           Each page below covers one bank's statement: how to download it from the bank's own website or app, and what
-          Fynora reads from it. Every one was checked against a real statement from that bank. Statements from other
-          Indian banks can be uploaded too, and Fynora compares its reading with whatever balances and totals they print.
+          Fynora reads from it. Every one was tested on a real statement from that bank. Layouts change, so if
+          Fynora isn't sure it read yours correctly, we check it by hand. You can upload statements from other Indian
+          banks too.
         </p>
         <p className="text-xs text-muted leading-relaxed">
           Fynora is an independent app. It is not affiliated with, endorsed by or partnered with any bank named here.

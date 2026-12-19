@@ -8,7 +8,7 @@ const LINKS: [string, string][] = [
   ['How it works', '#how'],
   ['What it does', '#features'],
   ['Ask Fyn', '#ask-fyn'],
-  ['Trust', '#trust'],
+  ['Security', '#trust'],
   ['Pricing', '#pricing'],
   ['FAQ', '#faq'],
 ];
@@ -89,7 +89,7 @@ export function Nav({ overHero }: { overHero: boolean }) {
             onMouseEnter={(e) => { e.currentTarget.style.color = overHero ? '#F8FAFC' : '#0F172A'; }}
             onMouseLeave={(e) => { e.currentTarget.style.color = overHero ? 'rgba(248,250,252,0.85)' : 'var(--m-ink-2)'; }}
           >
-            Log in
+            Sign in
           </Link>
           <MagneticLink to="/auth" className="m-btn m-btn-primary !min-h-[44px] !px-4 !text-sm">
             Get started <ArrowRight size={14} />
@@ -133,7 +133,7 @@ export function Nav({ overHero }: { overHero: boolean }) {
             className="m-tap block text-sm"
             style={{ color: overHero ? '#F8FAFC' : 'var(--m-ink-2)' }}
           >
-            Log in
+            Sign in
           </Link>
         </div>
       ) : null}

@@ -30,7 +30,7 @@ describe('LearningSection', () => {
     expect(screen.getAllByText('Amazon').length).toBeGreaterThanOrEqual(3);
     expect(screen.getByText('First import')).toBeInTheDocument();
     expect(screen.getByText('You fix it')).toBeInTheDocument();
-    expect(screen.getByText('Fynora records it')).toBeInTheDocument();
+    expect(screen.getByText('Fynora remembers')).toBeInTheDocument();
     expect(screen.getByText('Next import')).toBeInTheDocument();
   });
 
@@ -38,7 +38,7 @@ describe('LearningSection', () => {
     vi.mocked(useReducedMotion).mockReturnValue(false);
     render(<LearningSection />);
 
-    expect(screen.getByText('Pattern confirmed')).toBeInTheDocument();
+    expect(screen.getByText('Category applied')).toBeInTheDocument();
     expect(screen.queryByText(/%/)).not.toBeInTheDocument();
   });
 
@@ -66,6 +66,6 @@ describe('LearningSection', () => {
     expect(vi.mocked(useLearningTimeline).mock.calls[0][0].enabled).toBe(false);
     expect(screen.getByText('First import')).toBeInTheDocument();
     expect(screen.getByText('Next import')).toBeInTheDocument();
-    expect(screen.getByText('Pattern confirmed')).toBeInTheDocument();
+    expect(screen.getByText('Category applied')).toBeInTheDocument();
   });
 });

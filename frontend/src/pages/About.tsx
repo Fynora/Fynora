@@ -16,14 +16,14 @@ export default function About() {
   return (
     <PublicLayout
       title="About Fynora"
-      subtitle="A financial operating system built for people who are tired of spreadsheets."
+      subtitle="A personal finance app for people who are tired of spreadsheets."
       description="Fynora is a personal finance platform that turns a bank or credit card statement into one organized view of your accounts, transactions, budgets and goals."
     >
       <PublicSection title="What Fynora Is">
         <p>
           Fynora is a personal finance platform that brings your accounts, transactions, budgets, goals, and
-          investments into one place. Import a bank or credit card statement and Fynora detects the account,
-          categorizes every transaction, and updates your dashboard instantly — no manual data entry required.
+          investments into one place. Import a bank or credit card statement and Fynora finds the account and
+          reads it, and you confirm the transactions before they're added. No typing them in.
         </p>
       </PublicSection>
 
@@ -39,7 +39,7 @@ export default function About() {
           Most people's financial picture is spread across multiple bank apps, credit card statements, and a
           spreadsheet nobody updates consistently. Categorizing spend by hand is tedious, and by the time
           someone gets around to reviewing it, the insight has already lost its usefulness. Fynora exists to
-          close that gap — turning a raw statement into an organized, understandable picture in seconds.
+          close that gap by turning a raw statement into an organized picture you can understand.
         </p>
       </PublicSection>
 
@@ -54,10 +54,10 @@ export default function About() {
 
       <div className="grid sm:grid-cols-2 gap-6 mb-10">
         {[
-          { icon: <Target size={18} />, title: 'Product Vision', body: 'A single financial command center — not another expense tracker, but a platform that grows into budgeting, goals, investments, and AI-driven insight together.' },
-          { icon: <ShieldCheck size={18} />, title: 'Security-First Philosophy', body: 'Hashed passwords, rotating refresh tokens, and server-verified sessions on every request. Security decisions are made before feature decisions, not after.' },
-          { icon: <Brain size={18} />, title: 'AI-Powered Finance', body: 'Categorization is always a suggestion, never a silent final decision — and every correction you make teaches the system for next time.' },
-          { icon: <TrendingUp size={18} />, title: 'Future Roadmap', body: 'A financial assistant, richer investment tracking, and deeper AI-driven recommendations are all active areas of development.' },
+          { icon: <Target size={18} />, title: 'One Place for Your Money', body: 'Your spending, budgets, goals and investments together, instead of one more expense tracker beside the rest.' },
+          { icon: <ShieldCheck size={18} />, title: 'Security First', body: 'We check your sign-in on every request, and we decide how to keep a feature safe before we build it.' },
+          { icon: <Brain size={18} />, title: 'Categories That Learn', body: 'Categories are suggestions you can change. Fix one for a merchant and Fynora uses your choice next time, unless you change only that one transaction.' },
+          { icon: <TrendingUp size={18} />, title: "What We're Working On", body: 'Making it easier to see where your money goes and what to do about it.' },
         ].map((item) => (
           <div key={item.title} className="bg-card border border-border rounded-xl p-5">
             <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center mb-3">{item.icon}</div>
