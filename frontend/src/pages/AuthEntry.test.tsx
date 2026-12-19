@@ -6,6 +6,8 @@ import { useEffect } from 'react';
 import AuthEntry from './AuthEntry';
 import { AuthProvider } from '../context/AuthContext';
 import { authApi } from '../api/endpoints';
+import { SESSION_ENDED_REASON_KEY } from '../api/client';
+import { safeStorage } from '../lib/safeStorage';
 
 // The consent step (V302) is ConsentGate.test.tsx's to cover; these tests are about where sign-in lands.
 vi.mock('../components/consent/ConsentGate', () => ({
@@ -163,6 +165,32 @@ describe('AuthEntry orchestrator', () => {
     expect(screen.getByText('Password reset successfully. Please sign in using your new password.')).toBeInTheDocument();
     // A page load, not a step the person just took: focus stays where the browser put it.
     expect(document.body).toHaveFocus();
+  });
+
+  it('says why the session ended on the first screen, once', async () => {
+    safeStorage.setItem(SESSION_ENDED_REASON_KEY, 'You were signed out after 15 minutes of inactivity.');
+    vi.mocked(authApi.identify).mockResolvedValue({ nextAction: 'EXISTS' });
+    renderAt();
+    expect(screen.getByRole('status')).toHaveTextContent('You were signed out after 15 minutes of inactivity.');
+    expect(safeStorage.getItem(SESSION_ENDED_REASON_KEY)).toBeNull();
+
+    await userEvent.type(screen.getByLabelText('Email or mobile number'), 'jane@example.com');
+    await userEvent.click(screen.getByRole('button', { name: /continue/i }));
+    await screen.findByLabelText('Password');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('goes back from the sign-up form to the first screen', async () => {
+    vi.mocked(authApi.identify).mockResolvedValue({ nextAction: 'CONTINUE' });
+    renderAt();
+    await userEvent.type(screen.getByLabelText('Email or mobile number'), 'mistyped@example.com');
+    await userEvent.click(screen.getByRole('button', { name: /continue/i }));
+    await screen.findByLabelText('Full name');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(screen.queryByLabelText('Full name')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Email or mobile number')).toHaveFocus();
   });
 
   it('"Not you?" returns to the identify step with a blank identifier and clears the password field', async () => {

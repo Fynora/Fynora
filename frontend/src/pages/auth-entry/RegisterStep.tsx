@@ -9,7 +9,7 @@ import { SuspendedAccountScreen } from '../../components/SuspendedAccountScreen'
 import { suspendedTokenFrom } from '../../lib/suspension';
 import { AuthDivider } from './AuthDivider';
 import { useStepFocus } from './useStepFocus';
-import { AUTH_ACCOUNT_DEACTIVATED } from '../../api/errorCodes';
+import { AUTH_ACCOUNT_DEACTIVATED, AUTH_PHONE_ALREADY_REGISTERED } from '../../api/errorCodes';
 import { EMAIL_PATTERN } from './identifierPatterns';
 import { ConsentChoices } from '../../components/consent/ConsentChoices';
 import { ConsentNotice } from '../../components/consent/ConsentNotice';
@@ -33,12 +33,14 @@ interface RegisterStepProps {
   referralCode: string | undefined;
   onSuccess: (phoneVerified: boolean) => void;
   onAccountExists: (identifier: string) => void;
+  // Back to the first step, for someone who mistyped there or already has an account.
+  onBack: () => void;
   // Set when this step replaced another one: the button that was pressed is gone, so focus moves
   // here instead of falling back to the top of the page.
   focusOnMount?: boolean;
 }
 
-export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists, focusOnMount = false }: RegisterStepProps) {
+export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists, onBack, focusOnMount = false }: RegisterStepProps) {
   const { register, loginWithGoogle, loginWithApple } = useAuth();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState(prefill.email ?? '');
@@ -107,7 +109,9 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
     } catch (err: any) {
       setError(err.response?.data?.message ?? "We couldn't create your account. Please try again.");
       if (err.response?.status === 409) {
-        onAccountExists(email.trim());
+        // The email is new when it is the mobile number that has an account, so it cannot sign in.
+        const phoneTaken = err.response?.data?.errorCode === AUTH_PHONE_ALREADY_REGISTERED;
+        onAccountExists(phoneTaken ? `+91${phoneNumber}` : email.trim());
       }
     } finally {
       setLoading(false);
@@ -118,8 +122,6 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
   // reports AUTH_ACCOUNT_DEACTIVATED (with a one-time reactivation token) whenever the Google/Apple
   // account's email matches an EXISTING but deactivated account, reachable here regardless of what
   // this form's own fields say since Google/Apple's returned email need not match them at all.
-  // Checked before the existing 403 -> onAccountExists fallback, which covers the other 403 case
-  // (an existing, active-but-unverified account) that fallback was already written for.
   function handleOAuthError(err: any, fallbackMessage: string) {
     const suspended = suspendedTokenFrom(err);
     if (suspended) {
@@ -133,8 +135,9 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
       setReactivationToken(token);
       return;
     }
+    // Stay here with the server's own words. A 403 has several causes (an email waiting to be
+    // verified, sign-ups paused, an account being deleted), and the message says what to do next.
     setError(err.response?.data?.message ?? fallbackMessage);
-    if (err.response?.status === 403) onAccountExists(email.trim());
   }
 
   async function handleGoogleCredential(idToken: string) {
@@ -179,7 +182,11 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
   return (
     <form onSubmit={handleSubmit} noValidate className="mx-auto max-w-[400px]">
       <h2 ref={headingRef} tabIndex={-1} className="font-display text-2xl font-bold text-ink mb-1 focus:outline-none">Create your account</h2>
-      <p className="text-sm text-muted mb-6">Understand where your money goes</p>
+      <p className="text-sm text-muted mb-1">Understand where your money goes</p>
+      <p className="text-sm text-muted mb-6">
+        Already have an account?{' '}
+        <button type="button" onClick={onBack} disabled={loading} className="text-primary font-medium disabled:opacity-50">Sign in</button>
+      </p>
 
       {error && <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger text-sm mb-4 scroll-mt-6 focus:outline-none">{error}</p>}
 
@@ -197,6 +204,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
         <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
         <input
           id="register-fullname"
+          autoComplete="name"
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
           onBlur={() => markTouched('fullName')}
@@ -217,6 +225,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
         <input
           id="register-email"
           type="email"
+          autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           onBlur={() => markTouched('email')}
@@ -242,6 +251,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
         <input
           id="register-phone"
           type="tel"
+          autoComplete="tel-national"
           inputMode="numeric"
           value={phoneNumber}
           onChange={(e) => setPhoneNumber(sanitizeLocalPhoneNumber(e.target.value))}
@@ -266,6 +276,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
       <label htmlFor="register-password" className="block text-xs font-medium text-muted mb-1">Password (at least 8 characters)</label>
       <PasswordInput
         id="register-password"
+        autoComplete="new-password"
         value={password}
         onChange={setPassword}
         onBlur={() => markTouched('password')}
@@ -285,6 +296,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
       <label htmlFor="register-confirm-password" className="block text-xs font-medium text-muted mb-1">Confirm password</label>
       <PasswordInput
         id="register-confirm-password"
+        autoComplete="new-password"
         value={confirmPassword}
         onChange={setConfirmPassword}
         onBlur={() => markTouched('confirmPassword')}

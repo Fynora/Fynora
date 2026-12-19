@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { RegisterStep } from './RegisterStep';
 import { AuthProvider } from '../../context/AuthContext';
 import { authApi } from '../../api/endpoints';
+import { AUTH_PHONE_ALREADY_REGISTERED } from '../../api/errorCodes';
 import { isGoogleLoginConfigured, loadGoogleIdentityServices } from '../../lib/googleIdentity';
 
 vi.mock('../../api/endpoints', () => ({
@@ -29,7 +30,7 @@ function renderStep(props: Partial<Parameters<typeof RegisterStep>[0]> = {}) {
   render(
     <MemoryRouter>
       <AuthProvider>
-        <RegisterStep prefill={{}} referralCode={undefined} onSuccess={onSuccess} onAccountExists={onAccountExists} {...props} />
+        <RegisterStep prefill={{}} referralCode={undefined} onSuccess={onSuccess} onAccountExists={onAccountExists} onBack={vi.fn()} {...props} />
       </AuthProvider>
     </MemoryRouter>
   );
@@ -262,5 +263,52 @@ describe('RegisterStep', () => {
 
     expect(await screen.findByText(/Sign in with Google is unavailable/)).toBeInTheDocument();
     expect(screen.getByLabelText('Full name')).toHaveFocus();
+  });
+
+  it('hands over the mobile number, not the new email, when it is the number that has an account', async () => {
+    vi.mocked(authApi.register).mockReset().mockImplementation(async () => {
+      throw Object.assign(new Error('Conflict'), {
+        response: { status: 409, data: { errorCode: AUTH_PHONE_ALREADY_REGISTERED, message: 'An account with this mobile number already exists.' } },
+      });
+    });
+    const { onAccountExists } = renderStep();
+    await fillValidForm();
+    await userEvent.click(screen.getByRole('button', { name: /create account/i }));
+
+    await waitFor(() => expect(onAccountExists).toHaveBeenCalledWith('+919876500011')); // synthetic-ok: fake sequential example number
+  });
+
+  it("shows the server's own reason when a Google sign-up is refused, and does not claim an account exists", async () => {
+    vi.stubEnv('VITE_GOOGLE_LOGIN_CLIENT_ID', 'test-client-id.apps.googleusercontent.com');
+    vi.mocked(isGoogleLoginConfigured).mockReturnValue(true);
+    const initialize = vi.fn();
+    vi.mocked(loadGoogleIdentityServices).mockResolvedValue({ initialize, renderButton: vi.fn() } as any);
+    vi.mocked(authApi.google).mockReset().mockImplementation(async () => {
+      throw Object.assign(new Error('Forbidden'), {
+        response: { status: 403, data: { message: 'New sign-ups are paused right now.' } },
+      });
+    });
+    const { onAccountExists } = renderStep();
+    await waitFor(() => expect(initialize).toHaveBeenCalled());
+    initialize.mock.calls[0][0].callback({ credential: 'a-real-looking-jwt' });
+
+    expect(await screen.findByText('New sign-ups are paused right now.')).toBeInTheDocument();
+    expect(onAccountExists).not.toHaveBeenCalled();
+  });
+
+  it('has a way back for someone who already has an account', async () => {
+    const onBack = vi.fn();
+    renderStep({ onBack });
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the browser what each field is, so it can fill them in and offer a strong password', () => {
+    renderStep();
+    expect(screen.getByLabelText('Full name')).toHaveAttribute('autocomplete', 'name');
+    expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'email');
+    expect(screen.getByLabelText('Mobile number')).toHaveAttribute('autocomplete', 'tel-national');
+    expect(screen.getByLabelText('Password (at least 8 characters)')).toHaveAttribute('autocomplete', 'new-password');
+    expect(screen.getByLabelText('Confirm password')).toHaveAttribute('autocomplete', 'new-password');
   });
 });

@@ -130,7 +130,7 @@ export default function AuthEntry() {
           <PasswordStep identifier={identifier} banner={banner} onSuccess={afterAuthSuccess} onNotYou={handleNotYou} focusOnMount={stepChanged} />
         )}
         {step === 'register' && (
-          <RegisterStep prefill={registerPrefill} referralCode={referralCode} onSuccess={afterAuthSuccess} onAccountExists={handleAccountExists} focusOnMount={stepChanged} />
+          <RegisterStep prefill={registerPrefill} referralCode={referralCode} onSuccess={afterAuthSuccess} onAccountExists={handleAccountExists} onBack={handleNotYou} focusOnMount={stepChanged} />
         )}
 
         {/* The same ticks the left side carries on computers. Below the form here, so they never

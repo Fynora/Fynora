@@ -316,4 +316,13 @@ describe('IdentifyStep', () => {
     await screen.findByText('Please try again later.');
     expect(screen.getByRole('button', { name: /continue/i })).toHaveFocus();
   });
+
+  it.each(['+91 98765 00011', '98765-00011', ' 9876500011 '])('accepts a mobile number written as "%s"', async (typed) => { // synthetic-ok: fake sequential example number
+    vi.mocked(authApi.identify).mockReset().mockResolvedValue({ nextAction: 'EXISTS' });
+    const { onExists } = renderStep();
+    await userEvent.type(screen.getByLabelText('Email or mobile number'), typed);
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(onExists).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(authApi.identify).mock.calls[0][0]).toMatch(/^(\+91)?9876500011$/); // synthetic-ok
+  });
 });

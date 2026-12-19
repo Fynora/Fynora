@@ -422,4 +422,82 @@ describe('PasswordStep', () => {
     await screen.findByText('That code did not work.');
     expect(screen.getByRole('button', { name: /verify/i })).toHaveFocus();
   });
+
+  it('sends the code when Enter is pressed before one was asked for, instead of checking an empty code', async () => {
+    vi.mocked(authApi.otpEmailRequest).mockReset().mockResolvedValue({ message: 'sent', devCode: null });
+    vi.mocked(authApi.otpEmailLogin).mockClear();
+    renderStep();
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code instead' }));
+
+    await userEvent.type(screen.getByLabelText('Email or mobile number'), '{Enter}');
+
+    expect(await screen.findByLabelText('Code')).toBeInTheDocument();
+    expect(authApi.otpEmailRequest).toHaveBeenCalledWith('jane@example.com');
+    expect(authApi.otpEmailLogin).not.toHaveBeenCalled();
+  });
+
+  it('asks for a new code when the email is changed after one was sent, and leaves the cursor in the field', async () => {
+    vi.mocked(authApi.otpEmailRequest).mockReset().mockResolvedValue({ message: 'sent', devCode: null });
+    renderStep();
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code instead' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await userEvent.type(await screen.findByLabelText('Code'), '482913');
+
+    const email = screen.getByLabelText('Email or mobile number');
+    await userEvent.type(email, '.in');
+
+    expect(screen.queryByLabelText('Code')).not.toBeInTheDocument();
+    expect(email).toHaveValue('jane@example.com.in');
+    expect(email).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    expect(authApi.otpEmailRequest).toHaveBeenLastCalledWith('jane@example.com.in');
+    expect(await screen.findByLabelText('Code')).toHaveValue('');
+  });
+
+  it('does not let a code sent to one mobile number be used after the number is changed', async () => {
+    vi.mocked(sendPhoneVerificationCode).mockReset().mockResolvedValue({} as any);
+    renderStep({ identifier: '9876500011' }); // synthetic-ok: fake sequential example number
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code instead' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await screen.findByLabelText('Code');
+
+    await userEvent.type(screen.getByLabelText('Email or mobile number'), '{Backspace}2');
+
+    expect(screen.queryByLabelText('Code')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send code' })).toBeInTheDocument();
+  });
+
+  it('holds the email still while a code is being sent to it', async () => {
+    let finish!: (v: { message: string; devCode: null }) => void;
+    vi.mocked(authApi.otpEmailRequest).mockReset().mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    renderStep();
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code instead' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+
+    const email = screen.getByLabelText('Email or mobile number');
+    await userEvent.type(email, 'x');
+    expect(email).toHaveValue('jane@example.com');
+
+    finish({ message: 'sent', devCode: null });
+    await screen.findByLabelText('Code');
+    expect(email).not.toHaveAttribute('readonly');
+  });
+
+  it('lets the phone or browser fill in the one-time code', async () => {
+    vi.mocked(authApi.otpEmailRequest).mockReset().mockResolvedValue({ message: 'sent', devCode: null });
+    renderStep();
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code instead' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    expect(await screen.findByLabelText('Code')).toHaveAttribute('autocomplete', 'one-time-code');
+  });
+
+  it('signs in with a mobile number typed with spaces', async () => {
+    vi.mocked(authApi.login).mockReset().mockResolvedValue({
+      data: { token: 't', refreshToken: 'r', email: 'jane@example.com', fullName: 'Jane', phoneVerified: true },
+    } as any);
+    renderStep({ identifier: '+91 98765 00011' }); // synthetic-ok: fake sequential example number
+    await userEvent.type(screen.getByLabelText('Password'), 'some-password');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(authApi.login).toHaveBeenCalledWith('+919876500011', 'some-password')); // synthetic-ok
+  });
 });

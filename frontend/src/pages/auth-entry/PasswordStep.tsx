@@ -11,10 +11,9 @@ import { useRestoreFocus } from '../../lib/useRestoreFocus';
 import { SocialSignInButtons } from '../../components/SocialSignInButtons';
 import { AuthDivider } from './AuthDivider';
 import { SocialConsentNotice } from './SocialConsentNotice';
-import { SESSION_ENDED_REASON_KEY } from '../../api/client';
 import { AUTH_ACCOUNT_DEACTIVATED, AUTH_OTP_INVALID_OR_EXPIRED } from '../../api/errorCodes';
-import { safeStorage } from '../../lib/safeStorage';
-import { looksLikeValidIdentifier, EMAIL_PATTERN } from './identifierPatterns';
+import { useSessionEndedReason } from './useSessionEndedReason';
+import { looksLikeValidIdentifier, normalizeIdentifier, EMAIL_PATTERN } from './identifierPatterns';
 import {
   sendPhoneVerificationCode,
   confirmPhoneVerificationCode,
@@ -60,13 +59,8 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
   const [reactivationToken, setReactivationToken] = useState<string | null>(null);
   // Privacy workstream 10: set when sign-in is refused because the account is suspended.
   const [suspendedToken, setSuspendedToken] = useState<string | null>(null);
-  // Same one-shot-read-then-clear pattern as today's Login.tsx -- api/client.ts's forced-signout
-  // stashes why the session ended because its window.location.href navigation unmounts React.
-  const [sessionEndedReason] = useState<string | null>(() => {
-    const reason = safeStorage.getItem(SESSION_ENDED_REASON_KEY);
-    if (reason) safeStorage.removeItem(SESSION_ENDED_REASON_KEY);
-    return reason;
-  });
+  // Empty when IdentifyStep came first and has already shown it.
+  const sessionEndedReason = useSessionEndedReason();
 
   // "Use a code instead" swaps the password field for a code flow, reusing whatever
   // identifier is already typed above rather than asking for it again.
@@ -83,6 +77,7 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
   // the same way VerifyPhone.tsx's own `confirmation` state does.
   const [phoneConfirmation, setPhoneConfirmation] = useState<ConfirmationResult | null>(null);
 
+  const identifierRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const sendCodeRef = useRef<HTMLButtonElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
@@ -102,12 +97,13 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
     if (lastViewRef.current === view) return;
     lastViewRef.current = view;
     if (view === 'password') passwordRef.current?.focus();
-    else if (view === 'request') sendCodeRef.current?.focus();
+    // Not while the email is being edited, which is the other way back to 'request'.
+    else if (view === 'request' && document.activeElement !== identifierRef.current) sendCodeRef.current?.focus();
     else if (view === 'verify') codeRef.current?.focus();
   }, [view]);
 
   const identifierValid = looksLikeValidIdentifier(identifier);
-  const isEmailIdentifier = EMAIL_PATTERN.test(identifier.trim());
+  const isEmailIdentifier = EMAIL_PATTERN.test(normalizeIdentifier(identifier));
 
   // Ticks the resend cooldown down to 0 once a second, same mechanism VerifyPhone.tsx's own
   // resendCooldown effect uses.
@@ -139,7 +135,7 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
     if (password.length === 0) { setError('Enter your password.'); return; }
     setLoading(true);
     try {
-      onSuccess(await login(identifier.trim(), password));
+      onSuccess(await login(normalizeIdentifier(identifier), password));
     } catch (err: any) {
       handleAuthError(err, "We couldn't sign you in. Check your details and try again.");
     } finally {
@@ -186,6 +182,24 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
     setMode('password');
   }
 
+  // A code belongs to the address it was sent to, so changing that address means asking again.
+  function handleIdentifierChange(next: string) {
+    setIdentifier(next);
+    if (mode !== 'otp' || otpStage !== 'verify') return;
+    resetPhoneVerification();
+    setPhoneConfirmation(null);
+    setOtpCode('');
+    setOtpError(null);
+    setOtpStage('request');
+  }
+
+  function handleFormSubmit(e: FormEvent) {
+    if (mode === 'password') return handleSubmit(e);
+    if (otpStage === 'verify') return handleVerifyOtp(e);
+    e.preventDefault();
+    return handleRequestOtp(false);
+  }
+
   async function handleRequestOtp(isResend = false) {
     if (!identifier.trim()) { setOtpError('Enter your email or mobile number.'); return; }
     if (!identifierValid) { setOtpError('Enter a valid email address or 10-digit mobile number.'); return; }
@@ -193,12 +207,12 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
     setOtpSending(true);
     try {
       if (isEmailIdentifier) {
-        await loginWithEmailOtpRequest(identifier.trim());
+        await loginWithEmailOtpRequest(normalizeIdentifier(identifier));
       } else {
         // Firebase requires E.164 -- a bare 10-digit number (identifierPatterns' own
         // PHONE_LIKE_PATTERN accepts either shape) needs the +91 prefix added first.
-        const trimmed = identifier.trim();
-        const e164 = trimmed.startsWith('+') ? trimmed : `+91${trimmed}`;
+        const number = normalizeIdentifier(identifier);
+        const e164 = number.startsWith('+') ? number : `+91${number}`;
         const confirmation = await sendPhoneVerificationCode(e164, OTP_RECAPTCHA_CONTAINER_ID);
         setPhoneConfirmation(confirmation);
       }
@@ -230,7 +244,7 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
         const idToken = await confirmPhoneVerificationCode(phoneConfirmation, otpCode);
         onSuccess(await loginWithPhoneOtp(idToken));
       } else {
-        onSuccess(await loginWithEmailOtpVerify(identifier.trim(), otpCode));
+        onSuccess(await loginWithEmailOtpVerify(normalizeIdentifier(identifier), otpCode));
       }
     } catch (err: any) {
       // A correct code still hits enforceAccountIsSignable -- a deactivated account needs the
@@ -266,7 +280,7 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
   }
 
   return (
-    <form onSubmit={mode === 'password' ? handleSubmit : handleVerifyOtp} noValidate className="mx-auto max-w-[400px]">
+    <form onSubmit={handleFormSubmit} noValidate className="mx-auto max-w-[400px]">
       <h2 className="font-display text-2xl font-bold text-ink mb-1">Welcome back</h2>
       <p className="text-sm text-muted mb-6">Enter your details to access your account</p>
 
@@ -290,12 +304,14 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
 
       <label htmlFor="password-step-identifier" className="block text-xs font-medium text-muted mb-1">Email or mobile number</label>
       <input
+        ref={identifierRef}
         id="password-step-identifier"
         type="text"
         required
         autoComplete="username"
         value={identifier}
-        onChange={(e) => setIdentifier(e.target.value)}
+        onChange={(e) => handleIdentifierChange(e.target.value)}
+        readOnly={loading || otpSending || otpVerifying}
         placeholder="you@example.com or +91XXXXXXXXXX"
         className="w-full border border-border rounded-lg px-3 py-2.5 mb-4 text-sm bg-card text-ink focus:outline-none focus:ring-2 focus:ring-primary/30"
       />
@@ -339,8 +355,7 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
           </p>
           <button
             ref={sendCodeRef}
-            type="button"
-            onClick={() => handleRequestOtp(false)}
+            type="submit"
             disabled={otpSending}
             className="w-full bg-primary hover:bg-primary-dark active:scale-[0.98] transition-transform text-on-primary rounded-lg py-2.5 text-sm font-semibold disabled:opacity-50"
           >
@@ -363,6 +378,7 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
             onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
             required
             inputMode="numeric"
+            autoComplete="one-time-code"
             placeholder="123456"
             className="w-full border border-border rounded-lg px-3 py-2.5 mb-4 text-center text-lg tracking-[0.5em] font-mono bg-card text-ink focus:outline-none focus:ring-2 focus:ring-primary/30"
           />

@@ -9,9 +9,10 @@ import { suspendedTokenFrom } from '../../lib/suspension';
 import { useRestoreFocus } from '../../lib/useRestoreFocus';
 import { AuthDivider } from './AuthDivider';
 import { useStepFocus } from './useStepFocus';
+import { useSessionEndedReason } from './useSessionEndedReason';
 import { SocialConsentNotice } from './SocialConsentNotice';
 import { AUTH_ACCOUNT_DEACTIVATED } from '../../api/errorCodes';
-import { EMAIL_PATTERN, looksLikeValidIdentifier } from './identifierPatterns';
+import { EMAIL_PATTERN, looksLikeValidIdentifier, normalizeIdentifier } from './identifierPatterns';
 
 interface IdentifyStepProps {
   onExists: (identifier: string) => void;
@@ -39,6 +40,8 @@ export function IdentifyStep({ onExists, onContinue, onSuccess, referralCode, fo
   const [reactivationToken, setReactivationToken] = useState<string | null>(null);
   // Privacy workstream 10: set when a Google/Apple sign-in is refused because the account is suspended.
   const [suspendedToken, setSuspendedToken] = useState<string | null>(null);
+
+  const sessionEndedReason = useSessionEndedReason();
 
   const identifierValid = looksLikeValidIdentifier(identifier);
 
@@ -72,13 +75,13 @@ export function IdentifyStep({ onExists, onContinue, onSuccess, referralCode, fo
     if (!identifierValid) { setError('Enter a valid email address or 10-digit mobile number.'); return; }
     setLoading(true);
     try {
-      const trimmed = identifier.trim();
-      const { nextAction } = await authApi.identify(trimmed);
+      const normalized = normalizeIdentifier(identifier);
+      const { nextAction } = await authApi.identify(normalized);
       if (nextAction === 'CONTINUE') {
-        const isEmail = EMAIL_PATTERN.test(trimmed);
-        onContinue(trimmed, isEmail ? { email: trimmed } : { phoneNumber: trimmed });
+        const isEmail = EMAIL_PATTERN.test(normalized);
+        onContinue(normalized, isEmail ? { email: normalized } : { phoneNumber: normalized });
       } else {
-        onExists(trimmed);
+        onExists(normalized);
       }
     } catch (err: any) {
       setError(err.response?.data?.message ?? 'Something went wrong. Please try again.');
@@ -130,6 +133,9 @@ export function IdentifyStep({ onExists, onContinue, onSuccess, referralCode, fo
       <h2 className="font-display text-2xl font-extrabold text-ink mb-1">Sign in or create an account</h2>
       <p className="text-sm text-muted mb-6">Enter your email or mobile number to continue</p>
 
+      {sessionEndedReason && !error && (
+        <p role="status" className="text-warning text-sm bg-warning-bg rounded-lg px-3 py-2 mb-4">{sessionEndedReason}</p>
+      )}
       {error && <p role="alert" className="text-danger text-sm mb-4">{error}</p>}
 
       <SocialSignInButtons
