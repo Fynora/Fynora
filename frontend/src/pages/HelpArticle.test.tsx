@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { ScrollToTop } from '../components/ScrollToTop';
 import HelpArticle from './HelpArticle';
 import Help from './Help';
 import { NOT_FOUND_TITLE } from './NotFound';
@@ -18,7 +19,7 @@ import {
 } from './helpArticles';
 import { HELP_CENTER_TITLE } from '../lib/structuredData';
 
-// jsdom has no scrolling; the article route calls window.scrollTo on every slug.
+// jsdom has no scrolling; ScrollToTop, rendered here as App renders it, calls window.scrollTo.
 let scrollTo: MockInstance<typeof window.scrollTo>;
 beforeEach(() => {
   scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
@@ -30,6 +31,7 @@ afterEach(() => {
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
+      <ScrollToTop />
       <Routes>
         <Route path="/help" element={<Help />} />
         <Route path={HELP_ARTICLE_ROUTE} element={<HelpArticle />} />

@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { PublicLayout, PublicSection } from '../components/PublicLayout';
@@ -122,10 +121,5 @@ export function StatementCodeView({ code }: { code: StatementCode }) {
 export default function StatementCodePage() {
   const { slug } = useParams();
   const code = statementCodeBySlug(slug);
-  // Following a related code keeps this component mounted and changes only the slug, so the page
-  // would otherwise stay scrolled to where the link was.
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [slug]);
   return code ? <StatementCodeView code={code} /> : <NotFound />;
 }

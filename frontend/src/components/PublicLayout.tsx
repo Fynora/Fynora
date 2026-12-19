@@ -78,8 +78,8 @@ export function PublicLayout({
   // A link to one section (/privacy#offers-and-news from the notification settings, or
   // #uploaded-statements from the import screen) has to land on it. The browser looks for the id
   // before this page has drawn its sections, finds nothing and stays at the top, and a router link
-  // to another path never scrolls at all -- so the section is found here, once it exists. This
-  // runs after a child's own scrollTo(0, 0) on mount (HelpArticle, BankPage), so the section wins.
+  // to another path opens it at the top (ScrollToTop) -- so the section is found here, once it
+  // exists. This runs after ScrollToTop's layout effect, so the section wins.
   useEffect(() => {
     const fragment = hash.slice(1);
     if (!fragment) return;
