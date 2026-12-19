@@ -14,9 +14,10 @@ const PAYMENTS = [
 ];
 
 /**
- * The sign-in page's main heading on phones and tablets: "See where every rupee went." On load its
- * second line passes four sample payments, each getting its category, and stops on the sentence
- * itself. It plays once. Its looks and motion are in index.css (`.rupee-headline`).
+ * The sign-in page's main heading on phones and tablets: "See where every rupee went." Its second
+ * line passes four sample payments, each getting its category, and returns to the sentence itself.
+ * It rests there for two seconds and plays again. Its looks and motion are in index.css
+ * (`.rupee-headline`).
  *
  * The sentence is what rests there with no animation, so a browser that can't run it, or a person who
  * asked for less motion, sees just the sentence. Screen readers get it once, as plain text.
@@ -29,9 +30,10 @@ export function RupeeHeadline({ className = '' }: { className?: string }) {
         <span className="block">{LEAD}</span>
         <span className="rupee-window">
           <span className="rupee-reel">
+            <span className="rupee-line">{ENDING}</span>
             {PAYMENTS.map(({ amount, category }, i) => (
               <span key={category} className="rupee-line">
-                {amount} went.<span className="rupee-tag" style={{ animationDelay: `${0.45 + i * 1.06}s` }}>{category}</span>
+                {amount} went.<span className="rupee-tag" style={{ animationDelay: `${0.75 + i * 1.1}s` }}>{category}</span>
               </span>
             ))}
             <span className="rupee-line">{ENDING}</span>

@@ -18,9 +18,10 @@ describe('RupeeHeadline', () => {
     expect(container.querySelector('a, button, input, [tabindex]')).toBeNull();
   });
 
-  it('passes four sample payments with their categories, and ends on the sentence itself', () => {
+  it('goes from the sentence through four sample payments, with their categories, back to the sentence', () => {
     const { container } = render(<RupeeHeadline />);
     expect([...reel(container).children].map((line) => line.textContent)).toEqual([
+      'every rupee went.',
       '₹2,450 went.Shopping',
       '₹860 went.Food',
       '₹1,780 went.Utilities',
@@ -47,12 +48,26 @@ describe("the headline's styles", () => {
     }
   });
 
-  // Anything that moves for more than five seconds beside other content needs a pause button (WCAG 2.2.2).
-  it('plays once, in under five seconds', () => {
-    expect(block).not.toContain('infinite');
-    const seconds = Number(/animation: rupee-reel ([\d.]+)s/.exec(block)?.[1]);
-    expect(seconds).toBeGreaterThan(0);
-    expect(seconds).toBeLessThan(5);
+  // Sid, 2026-12-20: on a phone it repeats, the next play starting two seconds after the last one ends.
+  it('repeats, resting two seconds on the sentence between plays', () => {
+    const seconds = Number(/animation: rupee-reel ([\d.]+)s [\d.]+s infinite/.exec(block)?.[1]);
+    const stops = [.../@keyframes rupee-reel \{([\s\S]*?)\n\}/.exec(block)![1].matchAll(/([\d.]+)%[,\s]*(?:[\d.]+%\s*)?\{ transform: translateY\((\S+?)\)/g)];
+    const [, restStarts, resting] = stops[stops.length - 1];
+    expect(resting).toBe('0');
+    expect(seconds * (1 - Number(restStarts) / 100)).toBeCloseTo(2, 1);
+    // The categories keep the same beat, or they would drift away from their payments.
+    expect(block).toContain(`animation: rupee-tag ${seconds}s infinite backwards`);
+  });
+
+  // The first and last lines are the same sentence, so going back to the start cannot be seen.
+  it('starts each play on the same sentence the last one ended on', () => {
+    const { container } = render(<RupeeHeadline />);
+    const lines = [...reel(container).children];
+    expect(lines[0].textContent).toBe(lines[lines.length - 1].textContent);
+    expect(block).toMatch(/0% \{ transform: translateY\(6em\)/);
+    // Five lines of 1.2em.
+    expect(lines).toHaveLength(6);
+    expect(block).toMatch(/\.rupee-line \{[^}]*height: 1\.2em/);
   });
 
   it('shows the finished sentence, still, to someone who asked for less motion', () => {

@@ -44,8 +44,11 @@ Round two changed the layout:
 
 - On load the paper slides up (1 second), then the four payments lift in turn (about 2 seconds), then
   they float slightly.
-- On phones the headline plays once, in 4.6 seconds, then stays still. Screen readers get the sentence
-  once and never the sample payments.
+- On phones the headline plays for 4.8 seconds, rests 2 seconds on the sentence, and plays again for as
+  long as the page is open (Sid, 2026-12-20). Screen readers get the sentence once and never the sample
+  payments.
+- WCAG 2.2.2 asks for a way to pause movement that runs longer than five seconds. The repeating headline
+  has none of its own; the phone's reduced-motion setting stops it.
 - With a mouse, the statement tilts a few degrees with the pointer.
 - Only the statement and the headline move, and only by transform: no fading, so no text passes
   through weak contrast, and nothing else on the page can shift. The form has no animation at all.
