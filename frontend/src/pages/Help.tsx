@@ -15,7 +15,7 @@ export default function Help() {
     const q = query.trim().toLowerCase();
     return HELP_ARTICLES.filter((a) => {
       const matchesCategory = !activeCategory || a.category === activeCategory;
-      const matchesQuery = !q || a.question.toLowerCase().includes(q) || a.answer.toLowerCase().includes(q) || a.category.toLowerCase().includes(q);
+      const matchesQuery = !q || [a.question, a.answer, a.category, a.searchWords ?? ''].some((text) => text.toLowerCase().includes(q));
       return matchesCategory && matchesQuery;
     });
   }, [query, activeCategory]);

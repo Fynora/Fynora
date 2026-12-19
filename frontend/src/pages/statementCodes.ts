@@ -73,7 +73,7 @@ const RBI_ECS_CHARGES: StatementCodeSource = {
 function countsAs(words: string, method: keyof typeof PAYMENT_METHOD_LABELS): string {
   const label = PAYMENT_METHOD_LABELS[method];
   if (!label) throw new Error(`statementCodes: no payment method label for ${method}`);
-  return `When ${words} starts a line on a bank account statement you import, Fynora uses it to count the payment as "${label}" in the How you paid section of Reports.`;
+  return `When ${words} starts a line on a bank account statement you import, Fynora counts the payment as "${label}" in the How you paid section of Reports.`;
 }
 
 const LEGEND_NOTE =
@@ -136,7 +136,7 @@ export const STATEMENT_CODES: StatementCode[] = [
       ],
       [
         'What happens if a NACH debit fails?',
-        'If the balance is too low on the day, the debit is returned unpaid, and your bank may charge a return fee for it. Check with the company whether you still need to pay.',
+        'If the balance is too low on the day, the debit is returned unpaid, and your bank may charge a return fee for it. Nothing was paid, so contact the company about how to pay.',
       ],
     ],
     sources: [NPCI_NACH, RBI_PAYMENT_SYSTEMS, RBI_BOOKLET],
@@ -177,7 +177,7 @@ export const STATEMENT_CODES: StatementCode[] = [
       ],
       [
         'What if an ACH debit bounces?',
-        'The bank returns it unpaid and may charge a return fee. Check with the company that tried to collect it whether you still need to pay.',
+        'The bank returns it unpaid and may charge a return fee. Nothing was paid, so contact the company that tried to collect it about how to pay.',
       ],
     ],
     sources: [NPCI_NACH, NPCI_NACH_CIRCULARS, RBI_PAYMENT_SYSTEMS],
@@ -254,7 +254,7 @@ export const STATEMENT_CODES: StatementCode[] = [
       ],
       [
         'Is the EMI or SIP still due after a return?',
-        'A returned debit means nothing was paid. Check with the lender, fund house or insurer whether they will try again or you need to pay another way.',
+        'For a loan EMI, yes: nothing was paid, so contact your lender about how to pay. For a SIP or an insurance premium, ask the fund house or insurer what happens next.',
       ],
     ],
     sources: [NPCI_NACH, RBI_ECS_CHARGES],
@@ -279,7 +279,7 @@ export const STATEMENT_CODES: StatementCode[] = [
       {
         heading: 'What to do',
         paragraphs: [
-          'Check with the company whether the missed payment is still due. To avoid the next charge, keep enough balance in the account before the debit date.',
+          'Contact the company about paying the debit you missed. To avoid the next charge, keep enough balance in the account before the debit date.',
         ],
       },
     ],
@@ -531,7 +531,7 @@ export const STATEMENT_CODES: StatementCode[] = [
       { line: 'INT.PD:01-04-2026 TO 30-06-2026', note: 'Interest credited for a quarter.' },
     ],
     fynora:
-      'Fynora uses these words to spot interest the bank paid you and file it under "Interest & Cashback".',
+      'Fynora reads these credits as interest the bank paid you and files them under "Interest & Cashback".',
     faqs: [],
     sources: [],
     related: ['other-codes', 'neft'],

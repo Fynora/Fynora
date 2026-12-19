@@ -41,7 +41,7 @@ const NOT_A_PDF = 'Choose a PDF statement. The free converter reads PDF files on
 const TOO_LARGE = `This file is over ${MAX_MEGABYTES} MB. Choose a statement of ${MAX_MEGABYTES} MB or less.`;
 const LOCKED = 'This statement is locked. Type the password you use to open it.';
 const WRONG_PASSWORD = 'That password didn’t open the file. Check it and try again.';
-const CHECK_FAILED = 'The security check isn’t finished. Wait for it to finish below, then try again.';
+const CHECK_FAILED = 'The security check didn’t go through. Wait for it to run again below, then try again.';
 
 /** The file as base64, without the data-URL prefix. */
 function readAsBase64(file: File): Promise<string> {

@@ -123,7 +123,7 @@ describe('what the pages claim', () => {
     expect(railWords.get('nach')).toBe('AUTO_DEBIT');
     const checked: string[] = [];
     for (const code of STATEMENT_CODES) {
-      const match = /^When (.+) starts a line on a bank account statement you import, Fynora uses it to count the payment as "([^"]+)"/.exec(code.fynora ?? '');
+      const match = /^When (.+) starts a line on a bank account statement you import, Fynora counts the payment as "([^"]+)"/.exec(code.fynora ?? '');
       if (!match) continue;
       const method = Object.entries(PAYMENT_METHOD_LABELS).find(([, label]) => label === match[2])?.[0];
       expect(method, `${code.slug}: label ${match[2]}`).toBeDefined();
