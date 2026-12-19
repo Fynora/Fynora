@@ -100,6 +100,11 @@ class ActivationReportIT extends AbstractIntegrationTest {
         phoneVerified(termsOnly);
         jdbc.update("UPDATE users SET terms_accepted_at = now(), terms_version = 'it' WHERE id = ?", termsOnly.getId());
                                                                               // PHONE_VERIFIED: AI question not answered
+        User aiAnswerOnly = signupAt(week);
+        phoneVerified(aiAnswerOnly);
+        consented(aiAnswerOnly);
+        jdbc.update("UPDATE users SET terms_accepted_at = NULL, terms_version = NULL WHERE id = ?", aiAnswerOnly.getId());
+                                                                              // PHONE_VERIFIED: Terms not accepted
         User consented = signupAt(week);
         phoneVerified(consented);
         consented(consented);                                                 // CONSENT_ANSWERED (AI answered "no")
@@ -119,14 +124,14 @@ class ActivationReportIT extends AbstractIntegrationTest {
 
         JsonNode counts = row.get("counts");
         assertThat(counts.get("SIGNED_UP").asLong()).isEqualTo(2);
-        assertThat(counts.get("PHONE_VERIFIED").asLong()).isEqualTo(2);
+        assertThat(counts.get("PHONE_VERIFIED").asLong()).isEqualTo(3);
         assertThat(counts.get("CONSENT_ANSWERED").asLong()).isEqualTo(1);
         assertThat(counts.get("SPENDING_ANSWERED").asLong()).isEqualTo(2);
         assertThat(counts.get("SETUP_FINISHED").asLong()).isEqualTo(1);
         assertThat(counts.get("OPENED_IMPORT").asLong()).isZero();
         JsonNode reached = row.get("reached");
-        assertThat(reached.get("SIGNED_UP").asLong()).isEqualTo(8);
-        assertThat(reached.get("PHONE_VERIFIED").asLong()).isEqualTo(6);
+        assertThat(reached.get("SIGNED_UP").asLong()).isEqualTo(9);
+        assertThat(reached.get("PHONE_VERIFIED").asLong()).isEqualTo(7);
         assertThat(reached.get("CONSENT_ANSWERED").asLong()).isEqualTo(4);
         assertThat(reached.get("SPENDING_ANSWERED").asLong()).isEqualTo(3);
         assertThat(reached.get("SETUP_FINISHED").asLong()).isEqualTo(1);
@@ -139,19 +144,56 @@ class ActivationReportIT extends AbstractIntegrationTest {
      */
     @Test
     void aDropIntoAStepAddedLater_saysWhoSignedUpBeforeIt() throws Exception {
-        long before = consentLostBefore(report(admin(), null, null));
+        long before = lostBefore(report(admin(), null, null), "CONSENT_ANSWERED");
 
         phoneVerified(signupAt(Instant.parse("2020-03-04T06:00:00Z")));       // before V302 was applied here
         phoneVerified(signupAt(Instant.parse("2035-03-07T06:00:00Z")));       // after it
 
-        assertThat(consentLostBefore(report(admin(), null, null)) - before).isEqualTo(1);
+        assertThat(lostBefore(report(admin(), null, null), "CONSENT_ANSWERED") - before).isEqualTo(1);
     }
 
-    private static long consentLostBefore(JsonNode report) {
-        for (JsonNode step : report.get("reached").get("steps")) {
-            if (step.get("step").asText().equals("CONSENT_ANSWERED")) return step.get("lostBeforeFunnelRecord").asLong();
+    /**
+     * Each later-added step is dated by its own migration. Here every migration was applied at once, so
+     * the two dates are set apart for this test: the spending question in April 2035, the consent step
+     * in June. Two May signups fall between them.
+     */
+    @Test
+    void eachLaterStepIsDatedByItsOwnMigration() throws Exception {
+        Timestamp spending = installedOn("256");
+        Timestamp consent = installedOn("302");
+        try {
+            setInstalledOn("256", Timestamp.valueOf("2035-04-01 06:00:00"));
+            setInstalledOn("302", Timestamp.valueOf("2035-06-01 06:00:00"));
+            JsonNode earlier = report(admin(), null, null);
+
+            Instant may = Instant.parse("2035-05-09T06:00:00Z");
+            phoneVerified(signupAt(may));                                     // lost at consent, before it existed
+            User noSpendingAnswer = signupAt(may);
+            phoneVerified(noSpendingAnswer);
+            consented(noSpendingAnswer);                                      // lost at the spending question, after it existed
+
+            JsonNode now = report(admin(), null, null);
+            assertThat(lostBefore(now, "CONSENT_ANSWERED") - lostBefore(earlier, "CONSENT_ANSWERED")).isEqualTo(1);
+            assertThat(lostBefore(now, "SPENDING_ANSWERED") - lostBefore(earlier, "SPENDING_ANSWERED")).isZero();
+        } finally {
+            setInstalledOn("256", spending);
+            setInstalledOn("302", consent);
         }
-        throw new AssertionError("no CONSENT_ANSWERED step");
+    }
+
+    private Timestamp installedOn(String version) {
+        return jdbc.queryForObject("SELECT installed_on FROM flyway_schema_history WHERE version = ?", Timestamp.class, version);
+    }
+
+    private void setInstalledOn(String version, Timestamp at) {
+        jdbc.update("UPDATE flyway_schema_history SET installed_on = ? WHERE version = ?", at, version);
+    }
+
+    private static long lostBefore(JsonNode report, String name) {
+        for (JsonNode step : report.get("reached").get("steps")) {
+            if (step.get("step").asText().equals(name)) return step.get("lostBeforeFunnelRecord").asLong();
+        }
+        throw new AssertionError("no " + name + " step");
     }
 
     /**
