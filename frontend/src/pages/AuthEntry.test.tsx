@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
@@ -48,6 +48,32 @@ describe('AuthEntry orchestrator', () => {
     renderAt();
     expect(screen.getByLabelText('Email or mobile number')).toBeInTheDocument();
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
+  });
+
+  it('has one main heading per width: the panel on computers, the strip below that', () => {
+    renderAt();
+    const [panel, strip] = screen.getAllByRole('heading', { level: 1 });
+    expect(panel.closest('.hidden.lg\\:block')).not.toBeNull();
+    expect(strip.closest('.lg\\:hidden')).not.toBeNull();
+  });
+
+  it('keeps the left side exactly the same when the step changes', async () => {
+    vi.mocked(authApi.identify).mockResolvedValue({ nextAction: 'EXISTS' });
+    renderAt();
+    const panel = screen.getAllByRole('heading', { level: 1 })[0].closest('.hidden') as HTMLElement;
+    const before = panel.innerHTML;
+
+    await userEvent.type(screen.getByLabelText('Email or mobile number'), 'jane@example.com');
+    await userEvent.click(screen.getByRole('button', { name: /continue/i }));
+    await screen.findByLabelText('Password');
+
+    expect(panel.isConnected).toBe(true);
+    expect(panel.innerHTML).toBe(before);
+  });
+
+  it('puts the form inside the main landmark', () => {
+    renderAt();
+    expect(within(screen.getByRole('main')).getByLabelText('Email or mobile number')).toBeInTheDocument();
   });
 
   // Bug fix: this was the one screen in the signup path with no route to the legal pages at all
