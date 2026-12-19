@@ -144,6 +144,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     boolean existsByPhoneNumberAndAccountScope(String phoneNumber, String accountScope);
     /** FynAvailabilityGuard: the user said yes to "AI features" (V302). Null counts as no. */
     boolean existsByIdAndAiProcessingConsentTrue(UUID id);
+
+    /** Whether this user has finished, or skipped, first-login setup. */
+    boolean existsByIdAndOnboardingCompletedAtIsNotNull(UUID id);
     // Backs email-or-phone login -- phone numbers aren't normalized at registration time, so
     // callers try a couple of digit/plus-sign variants.
     Optional<User> findByPhoneNumberAndAccountScope(String phoneNumber, String accountScope);

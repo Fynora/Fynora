@@ -3,6 +3,10 @@ import type { ActivationReached, ActivationReachedRow, ActivationWeekRow, Funnel
 /** The main path, in order (ReachedStep.java). */
 export const REACHED_LABELS: Record<ReachedStep, string> = {
   SIGNED_UP: 'Signed up',
+  PHONE_VERIFIED: 'Verified phone',
+  CONSENT_ANSWERED: 'Answered consent',
+  SPENDING_ANSWERED: 'Answered spending question',
+  SETUP_FINISHED: 'Finished setup',
   OPENED_IMPORT: 'Opened import',
   CHOSE_FILE: 'Chose a file',
   FILE_READ: 'File read',
@@ -14,11 +18,22 @@ export const REACHED_ORDER = Object.keys(REACHED_LABELS) as ReachedStep[];
 /** What the people in a step's drop did not do, after "X of N". */
 const DROP_PHRASES: Record<ReachedStep, string> = {
   SIGNED_UP: '',
-  OPENED_IMPORT: 'never opened import',
+  PHONE_VERIFIED: 'never verified their phone',
+  CONSENT_ANSWERED: 'verified their phone but never answered the consent step',
+  SPENDING_ANSWERED: 'answered the consent step but not the spending question',
+  SETUP_FINISHED: 'answered the spending question but never finished setup',
+  OPENED_IMPORT: 'finished setup but never opened import',
   CHOSE_FILE: 'opened import but never chose a file',
   FILE_READ: 'chose a file but never had one read',
   REVIEW_OPENED: 'had a file read but never opened the review',
   GOT_DATA_IN: 'opened the review but never confirmed',
+};
+
+/** What had not begun yet for the people in a step's drop who signed up too early for it. */
+const BEFORE_PHRASES: Partial<Record<ReachedStep, string>> = {
+  CONSENT_ANSWERED: 'the consent step existed',
+  SPENDING_ANSWERED: 'the spending question existed',
+  OPENED_IMPORT: 'import-screen visits were recorded',
 };
 
 /** The furthest steps whose people make up the drop into FILE_READ, as the stopped-at table names them. */
@@ -53,7 +68,7 @@ export function verdict(reached: ActivationReached, cameBackLaterDay: number): s
   } else {
     const before = drop.row.lostBeforeFunnelRecord;
     const caveat = before > 0
-      ? ` (${before} of them signed up before import-screen visits were recorded)`
+      ? ` (${before} of them signed up before ${BEFORE_PHRASES[drop.row.step] ?? 'this step was recorded'})`
       : '';
     first = `Biggest drop: ${drop.row.lost} of ${drop.from} ${DROP_PHRASES[drop.row.step]}${caveat}.`;
   }

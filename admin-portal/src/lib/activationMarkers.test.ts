@@ -11,7 +11,10 @@ function window(cameBack: number, reached: number[]): ActivationMarkerWindow {
   const [s, o, c, f, r, g] = reached;
   return {
     from: '2026-10-01', to: '2026-10-10', signups: s, cameBackLaterDay: cameBack,
-    reached: { SIGNED_UP: s, OPENED_IMPORT: o, CHOSE_FILE: c, FILE_READ: f, REVIEW_OPENED: r, GOT_DATA_IN: g },
+    reached: {
+      SIGNED_UP: s, PHONE_VERIFIED: s, CONSENT_ANSWERED: s, SPENDING_ANSWERED: s, SETUP_FINISHED: s,
+      OPENED_IMPORT: o, CHOSE_FILE: c, FILE_READ: f, REVIEW_OPENED: r, GOT_DATA_IN: g,
+    },
   };
 }
 
@@ -54,6 +57,10 @@ describe('comparison', () => {
 
     expect(rows.map((r) => [r.label, r.before, r.after, r.change])).toEqual([
       ['Signups', '10', '8', '−2'],
+      ['Verified phone', '10 (100%)', '8 (100%)', '0 pts'],
+      ['Answered consent', '10 (100%)', '8 (100%)', '0 pts'],
+      ['Answered spending question', '10 (100%)', '8 (100%)', '0 pts'],
+      ['Finished setup', '10 (100%)', '8 (100%)', '0 pts'],
       ['Opened import', '8 (80%)', '8 (100%)', '+20 pts'],
       ['Chose a file', '6 (60%)', '6 (75%)', '+15 pts'],
       ['File read', '4 (40%)', '5 (63%)', '+23 pts'],
@@ -67,7 +74,7 @@ describe('comparison', () => {
     const rows = comparison(window(0, [0, 0, 0, 0, 0, 0]), window(0, [3, 1, 0, 0, 0, 0]));
 
     expect(rows[0].change).toBe('+3');
-    expect(rows[1]).toMatchObject({ before: '0 (—)', after: '1 (33%)', change: '—' });
+    expect(rows.find((r) => r.key === 'OPENED_IMPORT')).toMatchObject({ before: '0 (—)', after: '1 (33%)', change: '—' });
     expect(rows[rows.length - 1].change).toBe('0');
   });
 });

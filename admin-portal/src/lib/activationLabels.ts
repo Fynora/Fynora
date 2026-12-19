@@ -3,6 +3,10 @@ import type { ActivationAnswerName, ActivationMomentName, DeletionReasonName, Fu
 /** Gate 2a spec §6: the funnel columns, in rank order (FunnelStep.java). */
 export const STEP_LABELS: Record<FunnelStep, string> = {
   SIGNED_UP: 'Signed up',
+  PHONE_VERIFIED: 'Verified phone',
+  CONSENT_ANSWERED: 'Answered consent',
+  SPENDING_ANSWERED: 'Answered spending question',
+  SETUP_FINISHED: 'Finished setup',
   OPENED_IMPORT: 'Opened import',
   CHOSE_FILE: 'Chose a file',
   REFUSED: 'Refused',

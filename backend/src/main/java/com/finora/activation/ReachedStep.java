@@ -10,19 +10,38 @@ package com.finora.activation;
  * one, so the people stopped there make up the drop from {@link #CHOSE_FILE} to {@link #FILE_READ}.
  */
 public enum ReachedStep {
-    SIGNED_UP(FunnelStep.SIGNED_UP, false),
-    OPENED_IMPORT(FunnelStep.OPENED_IMPORT, true),
-    CHOSE_FILE(FunnelStep.CHOSE_FILE, true),
-    FILE_READ(FunnelStep.READ_NOT_REVIEWED, false),
-    REVIEW_OPENED(FunnelStep.REVIEWED_NOT_CONFIRMED, true),
-    GOT_DATA_IN(FunnelStep.GOT_DATA_IN, false);
+    SIGNED_UP(FunnelStep.SIGNED_UP, Since.ALWAYS),
+    PHONE_VERIFIED(FunnelStep.PHONE_VERIFIED, Since.ALWAYS),
+    CONSENT_ANSWERED(FunnelStep.CONSENT_ANSWERED, Since.CONSENT_STEP),
+    SPENDING_ANSWERED(FunnelStep.SPENDING_ANSWERED, Since.SPENDING_QUESTION),
+    SETUP_FINISHED(FunnelStep.SETUP_FINISHED, Since.ALWAYS),
+    OPENED_IMPORT(FunnelStep.OPENED_IMPORT, Since.FUNNEL_RECORD),
+    CHOSE_FILE(FunnelStep.CHOSE_FILE, Since.FUNNEL_RECORD),
+    FILE_READ(FunnelStep.READ_NOT_REVIEWED, Since.ALWAYS),
+    REVIEW_OPENED(FunnelStep.REVIEWED_NOT_CONFIRMED, Since.FUNNEL_RECORD),
+    GOT_DATA_IN(FunnelStep.GOT_DATA_IN, Since.ALWAYS);
+
+    /**
+     * From when reaching a step could be recorded. Someone who signed up before then and shows as
+     * stopped short of it may never have met it, or may have reached it unrecorded.
+     */
+    public enum Since {
+        /** For as long as any counted signup. */
+        ALWAYS,
+        /** The consent step, V302. */
+        CONSENT_STEP,
+        /** The required spending question, V256. */
+        SPENDING_QUESTION,
+        /** The import-funnel record (import_funnel_days), which has rows only from its first day on. */
+        FUNNEL_RECORD
+    }
 
     private final FunnelStep from;
-    private final boolean fromFunnelRecord;
+    private final Since since;
 
-    ReachedStep(FunnelStep from, boolean fromFunnelRecord) {
+    ReachedStep(FunnelStep from, Since since) {
         this.from = from;
-        this.fromFunnelRecord = fromFunnelRecord;
+        this.since = since;
     }
 
     /** The lowest furthest step that counts as having reached this one. */
@@ -30,13 +49,8 @@ public enum ReachedStep {
         return from;
     }
 
-    /**
-     * Whether reaching this step is known only from the import-funnel record (import_funnel_days),
-     * which has rows only from its first day on: someone who signed up before then may have reached
-     * it unrecorded.
-     */
-    public boolean fromFunnelRecord() {
-        return fromFunnelRecord;
+    public Since since() {
+        return since;
     }
 
     public boolean reachedBy(FunnelStep furthest) {

@@ -17829,7 +17829,7 @@ export interface components {
         };
         ActivationReachedRow: {
             /** @enum {string} */
-            step?: "SIGNED_UP" | "OPENED_IMPORT" | "CHOSE_FILE" | "FILE_READ" | "REVIEW_OPENED" | "GOT_DATA_IN";
+            step?: "SIGNED_UP" | "PHONE_VERIFIED" | "CONSENT_ANSWERED" | "SPENDING_ANSWERED" | "SETUP_FINISHED" | "OPENED_IMPORT" | "CHOSE_FILE" | "FILE_READ" | "REVIEW_OPENED" | "GOT_DATA_IN";
             /** Format: int64 */
             reached?: number;
             /** Format: int64 */
@@ -17884,7 +17884,7 @@ export interface components {
         };
         ActivationStepAnswerCount: {
             /** @enum {string} */
-            step?: "SIGNED_UP" | "OPENED_IMPORT" | "CHOSE_FILE" | "REFUSED" | "READ_FAILED" | "HELD" | "READ_NOT_REVIEWED" | "REVIEWED_NOT_CONFIRMED" | "GOT_DATA_IN";
+            step?: "SIGNED_UP" | "PHONE_VERIFIED" | "CONSENT_ANSWERED" | "SPENDING_ANSWERED" | "SETUP_FINISHED" | "OPENED_IMPORT" | "CHOSE_FILE" | "REFUSED" | "READ_FAILED" | "HELD" | "READ_NOT_REVIEWED" | "REVIEWED_NOT_CONFIRMED" | "GOT_DATA_IN";
             /** @enum {string} */
             moment?: "NO_FILE" | "REFUSED" | "NOT_CONFIRMED";
             /** @enum {string} */
@@ -17894,7 +17894,7 @@ export interface components {
         };
         ActivationStepLabelCount: {
             /** @enum {string} */
-            step?: "SIGNED_UP" | "OPENED_IMPORT" | "CHOSE_FILE" | "REFUSED" | "READ_FAILED" | "HELD" | "READ_NOT_REVIEWED" | "REVIEWED_NOT_CONFIRMED" | "GOT_DATA_IN";
+            step?: "SIGNED_UP" | "PHONE_VERIFIED" | "CONSENT_ANSWERED" | "SPENDING_ANSWERED" | "SETUP_FINISHED" | "OPENED_IMPORT" | "CHOSE_FILE" | "REFUSED" | "READ_FAILED" | "HELD" | "READ_NOT_REVIEWED" | "REVIEWED_NOT_CONFIRMED" | "GOT_DATA_IN";
             label?: string;
             /** Format: int64 */
             count?: number;

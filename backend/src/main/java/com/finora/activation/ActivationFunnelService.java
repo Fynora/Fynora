@@ -57,6 +57,12 @@ public class ActivationFunnelService {
     static final String LANDING_TRACKING_START_SQL =
             "SELECT max(h.installed_on)::timestamptz FROM flyway_schema_history h WHERE h.version = '300' AND h.success";
 
+    /** When a migration was applied, as a reporting-zone day: the first day its step could be recorded. */
+    private static final String STEP_START_SQL = """
+            SELECT (max(h.installed_on)::timestamptz AT TIME ZONE ?)::date
+              FROM flyway_schema_history h WHERE h.version = ? AND h.success
+            """;
+
     /** The busiest landing paths listed by name; the rest are summed into one "other" row, so a
      *  stream of made-up paths posted to the sign-up endpoint cannot grow the report. */
     static final int MAX_LANDING_PATHS = 25;
@@ -67,6 +73,10 @@ public class ActivationFunnelService {
                    (date_trunc('week', u.created_at AT TIME ZONE ?))::date AS week_start,
                    (u.created_at AT TIME ZONE ?)::date AS created_day,
                    u.spending_tracking_method,
+                   u.phone_verified,
+                   (u.terms_accepted_at IS NOT NULL AND u.ai_processing_consent IS NOT NULL) AS consent_answered,
+                   (u.spending_tracking_method IS NOT NULL) AS spending_answered,
+                   (u.onboarding_completed_at IS NOT NULL) AS setup_finished,
                    EXISTS (SELECT 1 FROM import_funnel_days f WHERE f.user_id = u.id AND f.event = 'IMPORT_SCREEN_OPENED') AS opened_import,
                    EXISTS (SELECT 1 FROM import_funnel_days f WHERE f.user_id = u.id AND f.event = 'FILE_CHOSEN') AS chose_file,
                    EXISTS (SELECT 1 FROM statement_analysis_sessions s WHERE s.user_id = u.id AND s.outcome = 'REJECTED') AS refused,
@@ -152,6 +162,8 @@ public class ActivationFunnelService {
         Map<UUID, Counted> users = new HashMap<>();
         jdbc.query(FACTS_SQL, rs -> {
             FunnelStep step = FunnelSteps.furthest(new FunnelSteps.UserFacts(
+                    rs.getBoolean("phone_verified"), rs.getBoolean("consent_answered"),
+                    rs.getBoolean("spending_answered"), rs.getBoolean("setup_finished"),
                     rs.getBoolean("opened_import"), rs.getBoolean("chose_file"), rs.getBoolean("refused"),
                     rs.getBoolean("read_failed"), rs.getBoolean("held"), rs.getBoolean("was_read"),
                     rs.getBoolean("review_opened"), rs.getBoolean("imported")));
@@ -181,7 +193,7 @@ public class ActivationFunnelService {
                 landingPaths(users, landingTrackingStart()),
                 secondImport(users.values()),
                 monthStartNudges(),
-                reached(users.values(), funnelGoLive),
+                reached(users.values(), new StepStarts(funnelGoLive, stepStart("302", zone), stepStart("256", zone))),
                 releaseMarkers(markers(), users.values(), reportingDay.today()),
                 invitePrompt());
     }
@@ -242,27 +254,45 @@ public class ActivationFunnelService {
                 secondImport(in).cameBackLaterDay());
     }
 
+    private LocalDate stepStart(String migrationVersion, ZoneId zone) {
+        return jdbc.queryForObject(STEP_START_SQL, LocalDate.class, zone.getId(), migrationVersion);
+    }
+
+    /**
+     * The first day each later-added step could be recorded. Null means it is not known (the
+     * import-funnel record has no rows, or the migration has no history row): then everyone counts
+     * as before it.
+     */
+    record StepStarts(LocalDate funnelRecord, LocalDate consentStep, LocalDate spendingQuestion) {
+
+        boolean signedUpBefore(ReachedStep step, LocalDate createdDay) {
+            LocalDate start = switch (step.since()) {
+                case ALWAYS -> LocalDate.MIN;
+                case FUNNEL_RECORD -> funnelRecord;
+                case CONSENT_STEP -> consentStep;
+                case SPENDING_QUESTION -> spendingQuestion;
+            };
+            return start == null || createdDay.isBefore(start);
+        }
+    }
+
     /**
      * Each main-path step with how many reached it and the drop from the step before (see
      * {@link ReachedStep}). With no signups every count is 0.
-     *
-     * @param funnelGoLive the import-funnel record's first day, or null when it has no rows: then
-     *                     everyone counts as before it
      */
-    static ActivationReportDto.Reached reached(Collection<Counted> people, LocalDate funnelGoLive) {
+    static ActivationReportDto.Reached reached(Collection<Counted> people, StepStarts starts) {
         Map<FunnelStep, Long> stoppedAt = zeroSteps();
         Map<ReachedStep, Long> reached = zeroReached();
         Map<ReachedStep, Long> lostBefore = zeroReached();
         ReachedStep[] path = ReachedStep.values();
         for (Counted c : people) {
             stoppedAt.merge(c.step(), 1L, Long::sum);
-            boolean beforeRecord = funnelGoLive == null || c.createdDay().isBefore(funnelGoLive);
             for (int i = 0; i < path.length; i++) {
                 if (path[i].reachedBy(c.step())) {
                     reached.merge(path[i], 1L, Long::sum);
                 } else {
                     // The first step not reached: this person is in its drop.
-                    if (beforeRecord && path[i].fromFunnelRecord()) lostBefore.merge(path[i], 1L, Long::sum);
+                    if (starts.signedUpBefore(path[i], c.createdDay())) lostBefore.merge(path[i], 1L, Long::sum);
                     break;
                 }
             }

@@ -41,6 +41,7 @@ class ImportFunnelIT extends AbstractIntegrationTest {
         user.setPasswordHash("irrelevant-for-this-test");
         user.setFullName("Funnel IT");
         user.setPhoneVerified(true);
+        user.setOnboardingCompletedAt(java.time.Instant.now());
         return userRepository.save(user);
     }
 
@@ -73,6 +74,30 @@ class ImportFunnelIT extends AbstractIntegrationTest {
                 .containsExactlyInAnyOrder(FunnelEvent.FILE_CHOSEN, FunnelEvent.IMPORT_SCREEN_OPENED);
         // before/after differ only if the test straddles midnight in the reporting zone.
         assertThat(rows).allSatisfy(r -> assertThat(r.getFunnelDate()).isBetween(before, after));
+    }
+
+    /**
+     * The phone app's setup tour switches to the Import tab, which reports a visit. Nobody chose to make
+     * it, so it is not kept; once setup is finished, a visit is. A chosen file is kept either way.
+     */
+    @Test
+    void openingImportIsNotRecordedUntilSetupIsFinished() {
+        User user = newUser();
+        user.setOnboardingCompletedAt(null);
+        user = userRepository.save(user);
+        String token = tokenFor(user);
+
+        assertThat(post(token, "{\"event\":\"IMPORT_SCREEN_OPENED\"}")).isEqualTo(200);
+        assertThat(importFunnelDayRepository.findByUserIdOrderByFunnelDateAscEventAsc(user.getId())).isEmpty();
+        assertThat(post(token, "{\"event\":\"FILE_CHOSEN\"}")).isEqualTo(200);
+
+        user.setOnboardingCompletedAt(java.time.Instant.now());
+        userRepository.save(user);
+        assertThat(post(token, "{\"event\":\"IMPORT_SCREEN_OPENED\"}")).isEqualTo(200);
+
+        assertThat(importFunnelDayRepository.findByUserIdOrderByFunnelDateAscEventAsc(user.getId()))
+                .extracting(ImportFunnelDay::getEvent)
+                .containsExactlyInAnyOrder(FunnelEvent.FILE_CHOSEN, FunnelEvent.IMPORT_SCREEN_OPENED);
     }
 
     @Test

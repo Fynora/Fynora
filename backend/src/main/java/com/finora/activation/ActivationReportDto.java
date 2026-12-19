@@ -82,9 +82,10 @@ public record ActivationReportDto(
     /**
      * One step of the main path. {@code reached}: signups whose furthest step ranks at or above it.
      * {@code lost}: those who reached the step before but not this one (0 for the first step).
-     * {@code lostBeforeFunnelRecord}: of {@code lost}, the people who signed up before the
-     * import-funnel record began, for a step known only from that record -- they may have reached it
-     * unrecorded, so the drop may be smaller than shown. 0 for every other step.
+     * {@code lostBeforeFunnelRecord}: of {@code lost}, the people who signed up before this step
+     * could be recorded ({@link ReachedStep.Since}) -- they may never have met it, or have reached
+     * it unrecorded, so the drop may be smaller than shown. 0 for a step recorded all along. (Named
+     * for the import-funnel record, the first such case.)
      */
     @Schema(name = "ActivationReachedRow")
     public record ReachedRow(ReachedStep step, long reached, long lost, long lostBeforeFunnelRecord) {}

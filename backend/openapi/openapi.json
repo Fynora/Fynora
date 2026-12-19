@@ -44677,6 +44677,10 @@
                         "type": "string",
                         "enum": [
                             "SIGNED_UP",
+                            "PHONE_VERIFIED",
+                            "CONSENT_ANSWERED",
+                            "SPENDING_ANSWERED",
+                            "SETUP_FINISHED",
                             "OPENED_IMPORT",
                             "CHOSE_FILE",
                             "FILE_READ",
@@ -44855,6 +44859,10 @@
                         "type": "string",
                         "enum": [
                             "SIGNED_UP",
+                            "PHONE_VERIFIED",
+                            "CONSENT_ANSWERED",
+                            "SPENDING_ANSWERED",
+                            "SETUP_FINISHED",
                             "OPENED_IMPORT",
                             "CHOSE_FILE",
                             "REFUSED",
@@ -44905,6 +44913,10 @@
                         "type": "string",
                         "enum": [
                             "SIGNED_UP",
+                            "PHONE_VERIFIED",
+                            "CONSENT_ANSWERED",
+                            "SPENDING_ANSWERED",
+                            "SETUP_FINISHED",
                             "OPENED_IMPORT",
                             "CHOSE_FILE",
                             "REFUSED",
