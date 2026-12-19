@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldAlert } from 'lucide-react';
 import { suspensionApi, type SuspensionRequest, type SuspensionStatus } from '../api/endpoints';
@@ -38,10 +38,26 @@ export function SuspendedAccountScreen({ token, onClose }: { token: string; onCl
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => { headingRef.current?.focus(); }, []);
 
+  // Sending a request, asking for deletion and cancelling it each remove the button that was just
+  // pressed. The handler names where focus goes next, and it moves as soon as that is on the page:
+  // after a request is sent, the confirmation can be drawn a render later than the handler runs.
+  const appealSentRef = useRef<HTMLParagraphElement>(null);
+  const deletionSentRef = useRef<HTMLParagraphElement>(null);
+  const deletionWarningRef = useRef<HTMLParagraphElement>(null);
+  const askDeletionRef = useRef<HTMLButtonElement>(null);
+  const focusNext = useRef<RefObject<HTMLElement | null> | null>(null);
+  useEffect(() => {
+    const target = focusNext.current?.current;
+    if (!target) return;
+    focusNext.current = null;
+    target.focus();
+  });
+
   const requestMutation = useMutation({
     mutationFn: ({ type, text }: { type: 'APPEAL' | 'DELETION'; text?: string }) =>
       suspensionApi.raiseRequest(token, type, text),
-    onSuccess: (status) => {
+    onSuccess: (status, { type }) => {
+      focusNext.current = type === 'APPEAL' ? appealSentRef : deletionSentRef;
       queryClient.setQueryData(queryKey, status);
       setAppealText('');
       setConfirmDeletion(false);
@@ -96,7 +112,7 @@ export function SuspendedAccountScreen({ token, onClose }: { token: string; onCl
           <section className="mb-5" aria-labelledby="appeal-heading">
             <h3 id="appeal-heading" className="text-sm font-semibold text-ink mb-1">Appeal</h3>
             {appeal ? (
-              <p className="text-sm text-muted">
+              <p ref={appealSentRef} tabIndex={-1} className="text-sm text-muted focus:outline-none">
                 Your appeal ({appeal.ticketNumber}) is with us. We'll email you when we've reviewed it.
               </p>
             ) : (
@@ -138,12 +154,12 @@ export function SuspendedAccountScreen({ token, onClose }: { token: string; onCl
           <section className="mb-5" aria-labelledby="delete-heading">
             <h3 id="delete-heading" className="text-sm font-semibold text-ink mb-1">Delete your account</h3>
             {deletion ? (
-              <p className="text-sm text-muted">
+              <p ref={deletionSentRef} tabIndex={-1} className="text-sm text-muted focus:outline-none">
                 Your deletion request ({deletion.ticketNumber}) is with us. We'll email you when it's done.
               </p>
             ) : confirmDeletion ? (
               <>
-                <p className="text-sm text-muted mb-2">
+                <p ref={deletionWarningRef} tabIndex={-1} className="text-sm text-muted mb-2 focus:outline-none">
                   We'll delete your account and its data once we've checked nothing has to be kept by law.
                   Download your data first if you want a copy.
                 </p>
@@ -157,7 +173,7 @@ export function SuspendedAccountScreen({ token, onClose }: { token: string; onCl
                 </button>
                 <button
                   type="button"
-                  onClick={() => setConfirmDeletion(false)}
+                  onClick={() => { focusNext.current = askDeletionRef; setConfirmDeletion(false); }}
                   className="w-full mt-1 text-xs text-muted hover:text-ink py-1.5"
                 >
                   Cancel
@@ -165,8 +181,9 @@ export function SuspendedAccountScreen({ token, onClose }: { token: string; onCl
               </>
             ) : (
               <button
+                ref={askDeletionRef}
                 type="button"
-                onClick={() => setConfirmDeletion(true)}
+                onClick={() => { focusNext.current = deletionWarningRef; setConfirmDeletion(true); }}
                 className="w-full text-sm text-danger hover:underline py-1.5"
               >
                 Ask us to delete my account

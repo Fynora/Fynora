@@ -169,4 +169,48 @@ describe('SuspendedAccountScreen', () => {
     await screen.findByText('Please try again later.');
     expect(screen.getByRole('button', { name: 'Send appeal' })).toHaveFocus();
   });
+
+  it.each([
+    ['APPEAL', 'SUP-000001', /Your appeal \(SUP-000001\) is with us/],
+    ['DELETION', 'SUP-000002', /Your deletion request \(SUP-000002\) is with us/],
+  ] as const)('moves focus to the confirmation once a request (%s) is sent', async (type, ticketNumber, confirmation) => {
+    vi.mocked(suspensionApi.status).mockResolvedValue(BASE);
+    vi.mocked(suspensionApi.raiseRequest).mockResolvedValue({
+      ...BASE,
+      requests: [{ type, ticketNumber, status: 'OPEN', createdAt: '2026-11-02T10:00:00Z' }],
+    });
+    renderScreen();
+
+    if (type === 'APPEAL') {
+      await userEvent.type(await screen.findByRole('textbox'), 'This is a mistake.');
+      await userEvent.click(screen.getByRole('button', { name: 'Send appeal' }));
+    } else {
+      await userEvent.click(await screen.findByRole('button', { name: 'Ask us to delete my account' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Send deletion request' }));
+    }
+
+    expect(await screen.findByText(confirmation)).toHaveFocus();
+  });
+
+  it('moves focus to the deletion warning, and back to the button on Cancel', async () => {
+    vi.mocked(suspensionApi.status).mockResolvedValue(BASE);
+    renderScreen();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask us to delete my account' }));
+    expect(screen.getByText(/We'll delete your account and its data/)).toHaveFocus();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Ask us to delete my account' })).toHaveFocus();
+  });
+
+  it('leaves focus on the heading when a request was already open', async () => {
+    vi.mocked(suspensionApi.status).mockResolvedValue({
+      ...BASE,
+      requests: [{ type: 'APPEAL', ticketNumber: 'SUP-000001', status: 'OPEN', createdAt: '2026-11-02T10:00:00Z' }],
+    });
+    renderScreen();
+
+    await screen.findByText(/Your appeal \(SUP-000001\) is with us/);
+    expect(screen.getByRole('heading', { name: 'Your account is suspended' })).toHaveFocus();
+  });
 });
