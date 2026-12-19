@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { PublicLayout } from '../components/PublicLayout';
@@ -70,11 +69,5 @@ export function HelpArticleView({ article }: { article: HelpArticleData }) {
 export default function HelpArticle() {
   const { slug } = useParams();
   const article = helpArticleBySlug(slug);
-  // Following a related answer keeps this component mounted and only changes the slug, so the
-  // browser would stay scrolled to where the link was and hide the new question. The app has no
-  // scroll reset of its own; this one covers the article-to-article links this page adds.
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [slug]);
   return article ? <HelpArticleView article={article} /> : <NotFound />;
 }

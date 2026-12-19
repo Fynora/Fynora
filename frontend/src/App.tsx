@@ -7,6 +7,7 @@ import { OnboardingUIProvider } from './onboarding/OnboardingUIContext';
 import { IdleSignOut } from './components/IdleSignOut';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PageLoading } from './components/PageLoading';
+import { ScrollToTop } from './components/ScrollToTop';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -147,6 +148,8 @@ export default function App() {
           suppressed. The rule flagged all 14 call sites across both web apps the moment the
           upgrade landed, which is the entire reason lint was wired into CI first. */}
       <BrowserRouter>
+        {/* Before <Routes>, so a page that goes to one of its own sections does it after this. */}
+        <ScrollToTop />
         {/* The outer of two boundaries, and the lesser one. Authenticated pages are caught by
             AppShell's inner boundary first (React unwinds to the nearest one), which is what keeps
             the navigation chrome alive. This one exists for the marketing and auth pages, which

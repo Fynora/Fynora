@@ -17,6 +17,7 @@ import {
   statementCodeForPath,
   statementCodePath,
 } from './statementCodes';
+import { ScrollToTop } from '../components/ScrollToTop';
 import { breadcrumbs, structuredDataFor } from '../lib/structuredData';
 
 const repoRoot = path.resolve(__dirname, '../../..');
@@ -39,6 +40,7 @@ afterEach(() => {
 function renderAt(address: string) {
   return render(
     <MemoryRouter initialEntries={[address]}>
+      <ScrollToTop />
       <Routes>
         <Route path={STATEMENT_CODES_INDEX} element={<StatementCodeIndex />} />
         <Route path={STATEMENT_CODE_ROUTE} element={<StatementCodePage />} />

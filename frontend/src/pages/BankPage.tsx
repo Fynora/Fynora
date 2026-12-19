@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { INLINE_LINK, PublicLayout } from '../components/PublicLayout';
@@ -158,8 +157,5 @@ export function BankPageView({ page }: { page: BankPageData }) {
 export default function BankPage() {
   const { slug } = useParams();
   const page = bankPageBySlug(slug);
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [slug]);
   return page ? <BankPageView page={page} /> : <NotFound />;
 }
