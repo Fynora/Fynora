@@ -123,7 +123,7 @@ public class InvoiceService {
         // record of that sale, so it remains downloadable after the refund. The refund itself is
         // a separate document (a credit note), not a change to this one.
         if (!Payment.STATUS_SUCCESS.equals(payment.getStatus()) && !Payment.STATUS_REFUNDED.equals(payment.getStatus())) {
-            throw new ApiException(HttpStatus.CONFLICT, "An invoice is available only for a completed payment.");
+            throw new ApiException(HttpStatus.CONFLICT, "There's no invoice for this payment because it hasn't gone through.");
         }
 
         String planName = "Fynora Subscription";
@@ -258,14 +258,14 @@ public class InvoiceService {
                         "GSTIN: " + (gstin == null || gstin.isBlank() ? "Not applicable" : gstin));
                 y = Math.min(fromY, toY) - 20;
 
-                // --- Membership period, its own clearly-labelled block ---------------------------
+                // --- Subscription period, its own clearly-labelled block -------------------------
                 // Deliberately its own visible strip (same weight as the invoice-meta strip above),
                 // not a small caption folded into the line-item row -- that read as easy to miss.
                 if (periodValue != null) {
                     float periodHeight = 34;
                     fillRect(cs, left, y - periodHeight + 10, pageWidth, periodHeight, LIGHT_BG);
                     setFillColor(cs, MUTED);
-                    text(cs, bold, 8, left + 12, y - 5, "MEMBERSHIP PERIOD");
+                    text(cs, bold, 8, left + 12, y - 5, "SUBSCRIPTION PERIOD");
                     setFillColor(cs, BLACK);
                     text(cs, bold, 12, left + 12, y - 20, periodValue);
                     setFillColor(cs, BLACK);
