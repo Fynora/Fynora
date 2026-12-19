@@ -24,6 +24,14 @@ describe('AuthBrandPanel', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('follows the theme: one background across the page, with no line or colour of its own', () => {
+    const { container } = renderInRouter(<><AuthBrandPanel /><AuthBrandStrip /></>);
+    for (const side of container.children) {
+      expect(side.className).not.toMatch(/\bbg-|border/);
+      expect(side.querySelector('[style*="gradient"]')).toBeNull();
+    }
+  });
+
   it('reads both ticks', () => {
     renderInRouter(<AuthBrandPanel />);
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(signInAssurances);

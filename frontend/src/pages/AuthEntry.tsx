@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams, useNavigate } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
 import { AuthAssurances, AuthBrandPanel, AuthBrandStrip } from './auth-entry/AuthBrandPanel';
+import { StatementScene } from './auth-entry/StatementScene';
 import { IdentifyStep } from './auth-entry/IdentifyStep';
 import { PasswordStep } from './auth-entry/PasswordStep';
 import { RegisterStep } from './auth-entry/RegisterStep';
@@ -114,15 +115,16 @@ export default function AuthEntry() {
   }
 
   return (
-    // No overflow-hidden here: it would stop AuthBrandPanel from staying in view while the long
-    // register form scrolls.
-    <div className="min-h-screen bg-bg flex flex-col lg:grid lg:grid-cols-[52fr_48fr]">
+    // One background for the whole page. No overflow-hidden here: it would stop AuthBrandPanel from
+    // staying in view while the long register form scrolls.
+    <div className="auth-page min-h-screen bg-surface dark:bg-bg flex flex-col lg:grid lg:grid-cols-[52fr_48fr]">
       <AuthBrandPanel />
       <AuthBrandStrip />
 
       {/* The form starts a fixed distance from the top on computers instead of being centred. The
-          three steps differ in height, so centring would move the heading on every step. */}
-      <main className="flex-1 flex flex-col px-5 sm:px-8 pt-6 pb-8 lg:pt-[clamp(3rem,14vh,9rem)]">
+          three steps differ in height, so centring would move the heading on every step. It shares its
+          grid row with AuthBrandPanel, which runs underneath. */}
+      <main className="relative z-10 flex-1 lg:col-start-2 lg:row-start-1 flex flex-col px-5 sm:px-8 pt-6 pb-8 lg:pt-[clamp(3rem,14vh,9rem)]">
         {step === 'identify' && (
           <IdentifyStep onExists={handleExists} onContinue={handleContinue} onSuccess={afterAuthSuccess} referralCode={referralCode} focusOnMount={stepChanged} />
         )}
@@ -155,6 +157,9 @@ export default function AuthEntry() {
           </p>
         </div>
       </main>
+
+      {/* Last on phones and tablets, below everything anyone came here to do. */}
+      <StatementScene className="lg:hidden h-[15em] shrink-0 overflow-hidden text-[clamp(8.5px,2.4vw,15px)] [--from-left:5em] [--from-top:-3em]" />
     </div>
   );
 }

@@ -26,9 +26,9 @@ const SMALL_TEXT_GREEN = '#15803D';
 
 /**
  * The result half of StatementDemo: how many transactions were found, and each one with its
- * category. Its own component because the sign-in page draws the same sample beside the form
- * (auth-entry/AuthBrandPanel.tsx), and the two must not drift apart. The colours come from the
- * `.marketing` scope (index.css), so it has to be drawn inside an element with that class.
+ * category. The colours come from the `.marketing` scope (index.css), so it has to be drawn inside an
+ * element with that class. The sign-in page's 3D statement (auth-entry/StatementScene.tsx) is a
+ * separate picture that repeats some of these rows.
  */
 export function SampleTransactions() {
   return (

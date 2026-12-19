@@ -73,6 +73,26 @@ describe('AuthEntry orchestrator', () => {
     expect(panel.innerHTML).toBe(before);
   });
 
+  // An earlier entrance animation left the whole form invisible while the left side was already drawn.
+  it('never animates the form: nothing that moves is in or around it', () => {
+    renderAt();
+    const main = screen.getByRole('main');
+    expect(main.closest('[class*="animat"], [class*="statement-"]')).toBeNull();
+    const moving = main.querySelector('.statement-scene') as HTMLElement | null;
+    expect(moving?.querySelector('form') ?? null).toBeNull();
+    expect(screen.getByLabelText('Email or mobile number').closest('.statement-scene')).toBeNull();
+  });
+
+  it('puts the statement after everything else on phones, so it never pushes the form down', () => {
+    renderAt();
+    const scenes = document.querySelectorAll('.statement-scene');
+    const phone = scenes[scenes.length - 1];
+    expect(phone).toHaveClass('lg:hidden');
+    const before = Node.DOCUMENT_POSITION_PRECEDING;
+    expect(phone.compareDocumentPosition(screen.getByRole('button', { name: /continue/i })) & before).toBeTruthy();
+    expect(phone.compareDocumentPosition(screen.getByRole('link', { name: 'Trust & Security' })) & before).toBeTruthy();
+  });
+
   it('puts the form inside the main landmark', () => {
     renderAt();
     expect(within(screen.getByRole('main')).getByLabelText('Email or mobile number')).toBeInTheDocument();
