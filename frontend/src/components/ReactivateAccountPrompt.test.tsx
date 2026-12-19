@@ -20,4 +20,18 @@ describe('ReactivateAccountPrompt', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Reactivate my account' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('This link has expired.');
   });
+
+  it('gives focus back to the button when reactivating fails', async () => {
+    reactivate.mockImplementation(async () => {
+      // A browser drops focus from a button as soon as it is disabled; jsdom does not.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      (document.activeElement as HTMLElement).blur();
+      throw Object.assign(new Error('x'), { response: { status: 500, data: { message: 'This link has expired.' } } });
+    });
+    render(<ReactivateAccountPrompt token="t" onCancel={vi.fn()} onReactivated={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Reactivate my account' }));
+
+    await screen.findByText('This link has expired.');
+    expect(screen.getByRole('button', { name: 'Reactivate my account' })).toHaveFocus();
+  });
 });

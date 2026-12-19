@@ -389,4 +389,37 @@ describe('PasswordStep', () => {
 
     expect(screen.getByLabelText('Code')).toHaveFocus();
   });
+
+  it('gives focus back to the button that was pressed when signing in fails', async () => {
+    vi.mocked(authApi.login).mockImplementation(async () => {
+      // A browser drops focus from a button as soon as it is disabled; jsdom does not.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      (document.activeElement as HTMLElement).blur();
+      throw Object.assign(new Error('x'), { response: { status: 500, data: { message: 'Invalid credentials.' } } });
+    });
+    renderStep();
+    await userEvent.type(screen.getByLabelText('Password'), 'wrong-password');
+    await userEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
+
+    await screen.findByText('Invalid credentials.');
+    expect(screen.getByRole('button', { name: /^sign in$/i })).toHaveFocus();
+  });
+
+  it('gives focus back to Verify when a code is refused', async () => {
+    vi.mocked(authApi.otpEmailRequest).mockResolvedValue({ message: 'sent', devCode: null });
+    vi.mocked(authApi.otpEmailLogin).mockImplementation(async () => {
+      // A browser drops focus from a button as soon as it is disabled; jsdom does not.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      (document.activeElement as HTMLElement).blur();
+      throw Object.assign(new Error('x'), { response: { status: 500, data: { message: 'That code did not work.' } } });
+    });
+    renderStep();
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code instead' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await userEvent.type(await screen.findByLabelText('Code'), '482913');
+    await userEvent.click(screen.getByRole('button', { name: /verify/i }));
+
+    await screen.findByText('That code did not work.');
+    expect(screen.getByRole('button', { name: /verify/i })).toHaveFocus();
+  });
 });

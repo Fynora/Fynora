@@ -301,4 +301,19 @@ describe('IdentifyStep', () => {
 
     expect(screen.getByLabelText('Email or mobile number')).toHaveFocus();
   });
+
+  it('gives focus back to Continue when the request fails', async () => {
+    vi.mocked(authApi.identify).mockImplementation(async () => {
+      // A browser drops focus from a button as soon as it is disabled; jsdom does not.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      (document.activeElement as HTMLElement).blur();
+      throw Object.assign(new Error('x'), { response: { status: 500, data: { message: 'Please try again later.' } } });
+    });
+    renderStep();
+    await userEvent.type(screen.getByLabelText('Email or mobile number'), 'jane@example.com');
+    await userEvent.click(screen.getByRole('button', { name: /continue/i }));
+
+    await screen.findByText('Please try again later.');
+    expect(screen.getByRole('button', { name: /continue/i })).toHaveFocus();
+  });
 });

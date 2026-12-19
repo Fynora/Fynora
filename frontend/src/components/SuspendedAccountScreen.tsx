@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldAlert } from 'lucide-react';
 import { suspensionApi, type SuspensionRequest, type SuspensionStatus } from '../api/endpoints';
+import { useRestoreFocus } from '../lib/useRestoreFocus';
 import { ExportDataModal } from './ExportDataModal';
 
 const OPEN = new Set<SuspensionRequest['status']>(['OPEN', 'IN_PROGRESS']);
@@ -50,6 +51,7 @@ export function SuspendedAccountScreen({ token, onClose }: { token: string; onCl
       ? TIMED_OUT
       : err.response?.data?.message ?? "We couldn't send that. Please try again."),
   });
+  useRestoreFocus(requestMutation.isPending);
 
   const status = statusQ.data;
   const appeal = openRequest(status, 'APPEAL');

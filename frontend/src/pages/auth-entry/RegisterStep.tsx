@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, User, Mail, CheckCircle2, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -62,6 +62,16 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
   // a sign-up form.
   const headingRef = useRef<HTMLHeadingElement>(null);
   useStepFocus(headingRef, focusOnMount, suspendedToken !== null || reactivationToken !== null);
+
+  // This form is taller than a phone screen: the message is at the top and the button at the
+  // bottom. Focusing the message scrolls it into view. Only after the person's own attempt: the
+  // Google button failing to load sets a message too, and must not interrupt someone typing.
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const wasLoading = useRef(false);
+  useEffect(() => {
+    if (wasLoading.current && !loading && error) errorRef.current?.focus();
+    wasLoading.current = loading;
+  }, [loading, error]);
 
   const trimmedName = fullName.trim();
   const fullNameValid = trimmedName.length >= 2 && FULL_NAME_PATTERN.test(trimmedName);
@@ -171,7 +181,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
       <h2 ref={headingRef} tabIndex={-1} className="font-display text-2xl font-bold text-ink mb-1 focus:outline-none">Create your account</h2>
       <p className="text-sm text-muted mb-6">Understand where your money goes</p>
 
-      {error && <p role="alert" className="text-danger text-sm mb-4">{error}</p>}
+      {error && <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger text-sm mb-4 scroll-mt-6 focus:outline-none">{error}</p>}
 
       <SocialSignInButtons
         googleText="signup_with"

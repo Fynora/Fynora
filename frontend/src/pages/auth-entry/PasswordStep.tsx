@@ -7,6 +7,7 @@ import { PasswordInput } from '../../components/PasswordInput';
 import { ReactivateAccountPrompt } from '../../components/ReactivateAccountPrompt';
 import { SuspendedAccountScreen } from '../../components/SuspendedAccountScreen';
 import { suspendedTokenFrom } from '../../lib/suspension';
+import { useRestoreFocus } from '../../lib/useRestoreFocus';
 import { SocialSignInButtons } from '../../components/SocialSignInButtons';
 import { AuthDivider } from './AuthDivider';
 import { SocialConsentNotice } from './SocialConsentNotice';
@@ -75,6 +76,7 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
   const [otpError, setOtpError] = useState<string | null>(null);
   const [otpSending, setOtpSending] = useState(false);
   const [otpVerifying, setOtpVerifying] = useState(false);
+  useRestoreFocus(loading || otpSending || otpVerifying);
   const [otpResendCooldown, setOtpResendCooldown] = useState(0);
   // Set once the phone channel's sendPhoneVerificationCode() succeeds -- its presence is what
   // distinguishes the phone branch from the email branch throughout the rest of this component,

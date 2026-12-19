@@ -6,6 +6,7 @@ import { SocialSignInButtons } from '../../components/SocialSignInButtons';
 import { ReactivateAccountPrompt } from '../../components/ReactivateAccountPrompt';
 import { SuspendedAccountScreen } from '../../components/SuspendedAccountScreen';
 import { suspendedTokenFrom } from '../../lib/suspension';
+import { useRestoreFocus } from '../../lib/useRestoreFocus';
 import { AuthDivider } from './AuthDivider';
 import { useStepFocus } from './useStepFocus';
 import { SocialConsentNotice } from './SocialConsentNotice';
@@ -34,6 +35,7 @@ export function IdentifyStep({ onExists, onContinue, onSuccess, referralCode, fo
   const [identifier, setIdentifier] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  useRestoreFocus(loading);
   const [reactivationToken, setReactivationToken] = useState<string | null>(null);
   // Privacy workstream 10: set when a Google/Apple sign-in is refused because the account is suspended.
   const [suspendedToken, setSuspendedToken] = useState<string | null>(null);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useRestoreFocus } from '../lib/useRestoreFocus';
 
 /**
  * Shown in place of the login form once AuthService.login() has already proved the password is
@@ -15,6 +16,7 @@ export function ReactivateAccountPrompt({ token, onCancel, onReactivated }: {
 }) {
   const { reactivate } = useAuth();
   const [loading, setLoading] = useState(false);
+  useRestoreFocus(loading);
   const [error, setError] = useState<string | null>(null);
 
   // Replaces the sign-in form, along with the button that was pressed, so focus moves here.

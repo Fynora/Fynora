@@ -153,4 +153,20 @@ describe('SuspendedAccountScreen', () => {
     renderScreen();
     expect(screen.getByRole('heading', { name: 'Your account is suspended' })).toHaveFocus();
   });
+
+  it('gives focus back to the button when an appeal cannot be sent', async () => {
+    vi.mocked(suspensionApi.status).mockResolvedValue(BASE);
+    vi.mocked(suspensionApi.raiseRequest).mockImplementation(async () => {
+      // A browser drops focus from a button as soon as it is disabled; jsdom does not.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      (document.activeElement as HTMLElement).blur();
+      throw Object.assign(new Error('x'), { response: { status: 500, data: { message: 'Please try again later.' } } });
+    });
+    renderScreen();
+    await userEvent.type(await screen.findByRole('textbox'), 'This is a mistake.');
+    await userEvent.click(screen.getByRole('button', { name: 'Send appeal' }));
+
+    await screen.findByText('Please try again later.');
+    expect(screen.getByRole('button', { name: 'Send appeal' })).toHaveFocus();
+  });
 });

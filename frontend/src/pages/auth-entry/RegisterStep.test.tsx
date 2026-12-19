@@ -237,4 +237,30 @@ describe('RegisterStep', () => {
 
     expect(screen.getByRole('heading', { name: 'Create your account' })).toHaveFocus();
   });
+
+  // The form is taller than a phone screen, so the message at its top is out of sight of the
+  // button at its bottom. Focus brings it into view.
+  it('moves focus to the message when signing up fails', async () => {
+    vi.mocked(authApi.register).mockImplementation(async () => {
+      throw Object.assign(new Error('x'), { response: { status: 500, data: { message: 'Please try again later.' } } });
+    });
+    renderStep();
+    await fillValidForm();
+    await userEvent.click(screen.getByRole('button', { name: /create account/i }));
+
+    await waitFor(() => expect(screen.getByText('Please try again later.')).toHaveFocus());
+  });
+
+  it('leaves focus with someone who is typing when the Google button fails to load', async () => {
+    vi.stubEnv('VITE_GOOGLE_LOGIN_CLIENT_ID', 'test-client-id.apps.googleusercontent.com');
+    vi.mocked(isGoogleLoginConfigured).mockReturnValue(true);
+    let failToLoad = (_: Error) => {};
+    vi.mocked(loadGoogleIdentityServices).mockReturnValue(new Promise((_, reject) => { failToLoad = reject; }));
+    renderStep();
+    await userEvent.type(screen.getByLabelText('Full name'), 'Ja');
+    failToLoad(new Error('blocked'));
+
+    expect(await screen.findByText(/Sign in with Google is unavailable/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Full name')).toHaveFocus();
+  });
 });
