@@ -1,14 +1,14 @@
 import { Check } from 'lucide-react';
 
 /**
- * The same four example transactions used elsewhere on this page (ImportSection's old
+ * The same four example transactions used elsewhere on the home page (ImportSection's old
  * StatementCard, IntelligencePanel) -- naming a real merchant a sample statement line item is
  * descriptive, not an endorsement claim. Category names match what the real product's default
  * category set actually calls these (Shopping, Food & Dining -> shortened to "Food" for space
  * here as the old components already did, Income, Subscriptions).
  *
  * Amounts carry the ₹ symbol (−₹2,450.00, not −2,450.00) to match how sample amounts are shown
- * everywhere else on this same page -- DashboardMock's "RECENT TRANSACTIONS" list a few sections
+ * everywhere else on the home page -- DashboardMock's "RECENT TRANSACTIONS" list a few sections
  * down uses the identical "−₹480" / "+₹1,24,500" shape, including this exact salary figure. The
  * old StatementCard/IntelligencePanel this replaces omitted the symbol; that was never caught
  * because that scene was aria-hidden decoration, not real, readable content.
