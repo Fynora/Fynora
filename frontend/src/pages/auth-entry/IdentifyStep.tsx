@@ -33,15 +33,6 @@ export function IdentifyStep({ onExists, onContinue, onSuccess, referralCode }: 
   const [reactivationToken, setReactivationToken] = useState<string | null>(null);
   // Privacy workstream 10: set when a Google/Apple sign-in is refused because the account is suspended.
   const [suspendedToken, setSuspendedToken] = useState<string | null>(null);
-  // Seeded at 400 -- Google's own documented max button width, and its real rendered width as
-  // currently measured live on production (see SocialSignInButtons.tsx/GoogleSignInButton.tsx)
-  // -- rather than the form's natural full width, so the form narrows to match Google/Apple from
-  // the first paint instead of flashing full-width and then snapping narrower once Google's
-  // script actually reports back. onWidthKnown corrects this if Google ever renders differently
-  // (as it already has once: GIS's button element itself changed shape, from an <iframe> to a
-  // plain <div>, which is what made this seed stale at 420 until GoogleSignInButton.tsx's own
-  // fix for that).
-  const [formWidth, setFormWidth] = useState(400);
 
   const identifierValid = looksLikeValidIdentifier(identifier);
 
@@ -126,7 +117,7 @@ export function IdentifyStep({ onExists, onContinue, onSuccess, referralCode }: 
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate style={{ maxWidth: formWidth, marginInline: 'auto' }}>
+    <form onSubmit={handleSubmit} noValidate className="mx-auto max-w-[400px]">
       <h2 className="font-display text-2xl font-extrabold text-ink mb-1">Sign in or create an account</h2>
       <p className="text-sm text-muted mb-6">Enter your email or mobile number to continue</p>
 
@@ -137,7 +128,6 @@ export function IdentifyStep({ onExists, onContinue, onSuccess, referralCode }: 
         onGoogleCredential={handleGoogleCredential}
         onAppleCredential={handleAppleCredential}
         onError={setError}
-        onWidthKnown={setFormWidth}
       />
       <SocialConsentNotice />
 
