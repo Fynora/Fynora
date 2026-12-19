@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { IdentifyStep } from './IdentifyStep';
@@ -234,5 +234,46 @@ describe('IdentifyStep', () => {
     expect(screen.getByText(/continuing with google or apple creates your account/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', '/terms');
     expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
+  });
+
+  // Google's button reports 378px of content width for a button drawn 400px wide. The form used to
+  // narrow itself to that number on every load, which rewrapped the text under the buttons and made
+  // Google draw its button a second time.
+  it('keeps the form width, and draws the Google button once, whatever width that button reports', async () => {
+    vi.stubEnv('VITE_GOOGLE_LOGIN_CLIENT_ID', 'test-client-id.apps.googleusercontent.com');
+    vi.mocked(isGoogleLoginConfigured).mockReturnValue(true);
+    const observed = new Map<Element, ResizeObserverCallback>();
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(el: Element) { observed.set(el, this.callback); }
+      unobserve() {}
+      disconnect() {}
+    });
+    const fireResize = (el: Element, width: number) => act(() => {
+      observed.get(el)?.([{ contentRect: { width } } as ResizeObserverEntry], {} as ResizeObserver);
+    });
+    const renderButton = vi.fn((parent: HTMLElement) => {
+      const button = document.createElement('div');
+      button.setAttribute('role', 'button');
+      parent.appendChild(button);
+    });
+    vi.mocked(loadGoogleIdentityServices).mockResolvedValue({ initialize: vi.fn(), renderButton } as any);
+
+    try {
+      renderStep();
+      const form = screen.getByLabelText('Email or mobile number').closest('form')!;
+      const box = form.querySelector('[aria-busy]')!;
+      await waitFor(() => expect(observed.has(box)).toBe(true));
+      const before = [form.className, form.style.cssText];
+
+      fireResize(box, 400);
+      fireResize(box.querySelector('[role="button"]')!, 378);
+
+      expect([form.className, form.style.cssText]).toEqual(before);
+      expect(form).toHaveClass('max-w-[400px]');
+      expect(renderButton).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -145,112 +145,19 @@ describe('GoogleSignInButton', () => {
     expect(onCredential).toHaveBeenCalledWith('a-real-looking-jwt');
   });
 
-  it('reports the iframe\'s own real rendered width via onRenderedWidth, not the requested width', async () => {
+  // jsdom has no layout, so this checks the two properties the fix rests on rather than pixels.
+  // Google draws a placeholder, then an iframe below it, then removes the placeholder; a box that
+  // sizes itself to them moves everything below it on every load.
+  it('keeps a fixed height and lifts the iframe out of the flow, so nothing below it moves', async () => {
     vi.stubEnv('VITE_GOOGLE_LOGIN_CLIENT_ID', 'test-client-id.apps.googleusercontent.com');
     vi.mocked(isGoogleLoginConfigured).mockReturnValue(true);
-    const initialize = vi.fn();
-    // Real GIS inserts an iframe into the container renderButton() is called with; the requested
-    // `width` param and the iframe's own eventual rendered width are two different numbers (see
-    // the component's own comment) -- this mock creates the iframe so the test can drive that gap.
-    const renderButton = vi.fn((container: HTMLElement) => {
-      container.appendChild(document.createElement('iframe'));
-    });
-    vi.mocked(loadGoogleIdentityServices).mockResolvedValue({ initialize, renderButton } as any);
-    const onRenderedWidth = vi.fn();
+    vi.mocked(loadGoogleIdentityServices).mockResolvedValue({ initialize: vi.fn(), renderButton: vi.fn() } as any);
 
-    const { container } = render(
-      <GoogleSignInButton text="signin_with" onCredential={vi.fn()} onError={vi.fn()} onRenderedWidth={onRenderedWidth} />
-    );
-    await waitFor(() => expect(initialize).toHaveBeenCalled());
+    const { container } = render(<GoogleSignInButton text="signin_with" onCredential={vi.fn()} onError={vi.fn()} />);
 
-    fireResize(container.querySelector('[aria-busy]')!, 400);
-    const iframe = container.querySelector('iframe')!;
-    fireResize(iframe, 420);
-
-    expect(onRenderedWidth).toHaveBeenCalledWith(420);
-  });
-
-  // Bug fix: GIS has switched which element it draws before -- production (app.fynora.net,
-  // 2026-09) currently renders a plain `<div role="button">` instead of the `<iframe>` the test
-  // above covers, and `querySelector('iframe')` alone found nothing for that shape, so this whole
-  // correction silently never ran: onRenderedWidth never fired, the parent form never narrowed
-  // off its seeded value, and Google's real (400px, hard-capped) button ended up visibly
-  // narrower than Apple's uncapped full-width button next to it. This is the same gap as the
-  // iframe test above, just for the shape GIS actually uses today.
-  it('reports the rendered button\'s own real width via onRenderedWidth when GIS draws a div instead of an iframe', async () => {
-    vi.stubEnv('VITE_GOOGLE_LOGIN_CLIENT_ID', 'test-client-id.apps.googleusercontent.com');
-    vi.mocked(isGoogleLoginConfigured).mockReturnValue(true);
-    const initialize = vi.fn();
-    // Real GIS currently inserts a `role="button"` div (with its own inline `width:400px`, not an
-    // iframe) into the container renderButton() is called with -- see GoogleSignInButton.tsx's
-    // own comment for the live-production DOM this mirrors.
-    const renderButton = vi.fn((container: HTMLElement) => {
-      const btn = document.createElement('div');
-      btn.setAttribute('role', 'button');
-      container.appendChild(btn);
-    });
-    vi.mocked(loadGoogleIdentityServices).mockResolvedValue({ initialize, renderButton } as any);
-    const onRenderedWidth = vi.fn();
-
-    const { container } = render(
-      <GoogleSignInButton text="signin_with" onCredential={vi.fn()} onError={vi.fn()} onRenderedWidth={onRenderedWidth} />
-    );
-    await waitFor(() => expect(initialize).toHaveBeenCalled());
-
-    fireResize(container.querySelector('[aria-busy]')!, 420);
-    const divButton = container.querySelector('[role="button"]')!;
-    fireResize(divButton, 400);
-
-    expect(onRenderedWidth).toHaveBeenCalledWith(400);
-  });
-
-  // Bug fix: reporting the rendered button's width on EVERY re-render created a real feedback
-  // loop, live on production -- onRenderedWidth changes the parent's formWidth, which resizes
-  // THIS component's own container (it's `w-full` of the form), which re-triggers the outer
-  // resizeObserver, which re-requests a DIFFERENT width from Google, whose newly-drawn button
-  // gets measured and reported again, and so on. Observed live: formWidth collapsing to 147px
-  // while Google's own button (which won't shrink below its min-content) stayed at 169px, wider
-  // than its own now-too-narrow container. This simulates exactly that cycle -- a second
-  // container resize, mimicking the parent reacting to the first report -- and asserts the
-  // second one never gets reported, breaking the loop before it can compound.
-  it('reports the rendered width only once, even across multiple resize-and-redraw cycles', async () => {
-    vi.stubEnv('VITE_GOOGLE_LOGIN_CLIENT_ID', 'test-client-id.apps.googleusercontent.com');
-    vi.mocked(isGoogleLoginConfigured).mockReturnValue(true);
-    const initialize = vi.fn();
-    // A fresh `role="button"` div every call, matching real GIS's replaceChildren()+renderButton()
-    // cycle -- each redraw is a genuinely new element, not the same one resized in place.
-    const renderButton = vi.fn((container: HTMLElement) => {
-      const btn = document.createElement('div');
-      btn.setAttribute('role', 'button');
-      container.appendChild(btn);
-    });
-    vi.mocked(loadGoogleIdentityServices).mockResolvedValue({ initialize, renderButton } as any);
-    const onRenderedWidth = vi.fn();
-
-    const { container } = render(
-      <GoogleSignInButton text="signin_with" onCredential={vi.fn()} onError={vi.fn()} onRenderedWidth={onRenderedWidth} />
-    );
-    await waitFor(() => expect(initialize).toHaveBeenCalled());
-    const target = container.querySelector('[aria-busy]')!;
-
-    // First cycle: container settles at 400, Google's button reports back 147 (its own real,
-    // narrower rendering) -- the one legitimate correction this mechanism exists to make.
-    fireResize(target, 400);
-    fireResize(container.querySelector('[role="button"]')!, 147);
-    expect(onRenderedWidth).toHaveBeenCalledTimes(1);
-    expect(onRenderedWidth).toHaveBeenCalledWith(147);
-
-    // Second cycle: the container resizes AGAIN (simulating the parent's formWidth=147 update
-    // shrinking this component's own `w-full` container) -- Google redraws a brand-new button at
-    // the new requested width, but that new button's own eventual measurement must NOT be
-    // reported again, or the cycle would repeat indefinitely.
-    fireResize(target, 147);
-    const allButtons = [...container.querySelectorAll('[role="button"]')];
-    const secondButton = allButtons[allButtons.length - 1]!;
-    fireResize(secondButton, 130);
-
-    expect(renderButton).toHaveBeenCalledTimes(2);
-    expect(onRenderedWidth).toHaveBeenCalledTimes(1);
+    const box = container.querySelector('[aria-busy]')!;
+    expect(box).toHaveClass('relative', 'h-8', '[&_iframe]:!absolute', '[&_iframe]:!left-0', '[&_iframe]:!top-0');
+    expect(box.className).not.toMatch(/min-h-/);
   });
 
   it('reports onError when Google Identity Services fails to load', async () => {
