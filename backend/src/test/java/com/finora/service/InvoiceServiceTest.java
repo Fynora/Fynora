@@ -184,7 +184,7 @@ class InvoiceServiceTest {
         // live Subscription row (see renderPdf's own comment for why that would be wrong for an
         // older invoice) -- fixture createdAt is 2026-09-08T10:00:00Z (15:30 IST, still 08 Sep),
         // MONTHLY billing cycle, so the period is exactly one calendar month.
-        assertThat(text).contains("MEMBERSHIP PERIOD");
+        assertThat(text).contains("SUBSCRIPTION PERIOD");
         assertThat(text).contains("08 Sep 2026 - 08 Oct 2026");
     }
 
@@ -292,7 +292,7 @@ class InvoiceServiceTest {
         assertThat(text).contains("Fynora Subscription");
         // No subscription/billingCycle to compute a period from -- must degrade cleanly (no
         // fabricated dates), not print a "Membership period" line built off a null cycle.
-        assertThat(text).doesNotContain("MEMBERSHIP PERIOD");
+        assertThat(text).doesNotContain("SUBSCRIPTION PERIOD");
     }
 
     @Test
