@@ -147,6 +147,17 @@ describe('Privacy policy matches what the product does', () => {
     expect(t).toMatch(/Google's reCAPTCHA checks that the request is not automated, so Google receives your IP address/);
     expect(t).toMatch(/\(Turnstile\), which receives your IP address and browser details/);
     expect(t).toMatch(/Your statement is not part of that check/);
+    expect(t).toMatch(/on the website and, on some phones, in the app/);
+  });
+
+  // Seen on the live site: the Web Analytics script Cloudflare Pages adds, and Sentry's browser
+  // session message. The fonts are served by Fynora itself (src/fonts.ts).
+  it('discloses Web Analytics and the Sentry visit signal, and no longer names Google Fonts', () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    expect(t).toMatch(/Cloudflare Web Analytics to count page views/);
+    expect(t).toMatch(/Cloudflare receives the page's address, loading times, your browser and operating system versions, and your IP address/);
+    expect(t).toMatch(/Sentry also receives a short signal that a visit has started/);
+    expect(t).not.toMatch(/Google Fonts/);
   });
 
   // FEATURES' bank sync flag is off on both clients, and production has no Setu credentials.

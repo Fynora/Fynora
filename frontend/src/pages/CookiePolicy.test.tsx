@@ -23,6 +23,17 @@ describe('Cookie Policy lists what loads from other companies', () => {
   });
 });
 
+describe('Cookie Policy matches what every page really loads', () => {
+  // Cloudflare Pages adds the Web Analytics script (public/_headers allows it). The fonts are ours
+  // (src/fonts.ts). Sentry's browser SDK sends a "session" message on each page load by default.
+  it('names Web Analytics and the Sentry visit signal, and no longer says fonts come from Google', () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    expect(t).toMatch(/Cloudflare Web Analytics on every page, which counts page views/);
+    expect(t).toMatch(/each time you open Fynora, a short signal that a visit has started/);
+    expect(t).not.toMatch(/fonts/i);
+  });
+});
+
 describe('Cookie Policy lists the security checks that load from other companies', () => {
   // lib/phoneAuth.ts (Firebase's reCAPTCHA) and pages/converter/useTurnstile.ts.
   it("names Google's reCAPTCHA and Cloudflare's check, and when each loads", () => {

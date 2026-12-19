@@ -352,6 +352,11 @@ export default function Privacy() {
           outside operating and improving Fynora itself.
         </p>
         <p>
+          On the website, we use Cloudflare Web Analytics to count page views and measure how fast pages
+          load. For each page you open, Cloudflare receives the page's address, loading times, your browser
+          and operating system versions, and your IP address. It does not use cookies.
+        </p>
+        <p>
           We also record the dates on which you use Fynora — the calendar date only, once per day, not
           the time or what you did — so we can understand how often the product is used. These records
           are linked to your account and are deleted if you delete your account.
@@ -450,7 +455,7 @@ export default function Privacy() {
       <PublicSection title="Infrastructure & Service Providers">
         <p>Fynora runs on the following infrastructure and service providers, each processing only what its function requires:</p>
         <ul className="list-disc pl-5 space-y-1">
-          <li><strong className="text-ink">Firebase Authentication</strong> (Google) — sign-in and identity verification. Before a code is sent to your phone, Google's reCAPTCHA checks that the request is not automated, so Google receives your IP address and browser or device details. This happens on the website and, on some Android phones, in the app.</li>
+          <li><strong className="text-ink">Firebase Authentication</strong> (Google) — sign-in and identity verification. Before a code is sent to your phone, Google's reCAPTCHA checks that the request is not automated, so Google receives your IP address and browser or device details. This happens on the website and, on some phones, in the app.</li>
           <li><strong className="text-ink">Railway PostgreSQL</strong> — our primary database.</li>
           <li><strong className="text-ink">Cloudflare R2</strong> — storage for the original statement files you upload.</li>
           <li><strong className="text-ink">Railway</strong> — hosting for the servers that run Fynora.</li>
@@ -459,13 +464,13 @@ export default function Privacy() {
           <li><strong className="text-ink">TwoFactor</strong> — SMS alerts for transactions you add by hand, sent only to a verified phone number. The message carries the amount, whether it was debited or credited, and the description you typed. Sign-in and phone-verification codes are sent by Firebase Authentication, not TwoFactor.</li>
           <li><strong className="text-ink">Anthropic</strong> — the AI service behind Ask Fyn, AI insights and category suggestions for transactions you add by hand or ask it to sort after an import, as described above. Used only if you turn AI features on.</li>
           <li><strong className="text-ink">Firebase Cloud Messaging</strong> (Google) — delivery of push notifications to the mobile app, using a device token for your phone.</li>
-          <li><strong className="text-ink">Sentry</strong> — crash and error reporting for our apps and servers. Reports carry technical details of the error; the web and mobile apps remove form contents, your account identity and the identifying parts of page addresses before a report is sent. Session replay and performance tracing are switched off in Sentry.</li>
+          <li><strong className="text-ink">Sentry</strong> — crash and error reporting for our apps and servers. Reports carry technical details of the error; the web and mobile apps remove form contents, your account identity and the identifying parts of page addresses before a report is sent. Each time you open the website, Sentry also receives a short signal that a visit has started: a new random ID, the time and the version of Fynora. Session replay and performance tracing are switched off in Sentry.</li>
           <li><strong className="text-ink">Expo</strong> — performance and crash monitoring for the mobile app (Expo Observe). It is built into the app but switched off: it collects nothing and sends nothing to Expo. We will update this policy before switching it on.</li>
           <li><strong className="text-ink">Razorpay</strong> — payment processing for subscriptions bought on the web. Your card, UPI or bank details are entered into Razorpay's checkout, not into Fynora. Fynora keeps only what Razorpay reports back to show on your Billing page — for a card, its network and last four digits — never the full number.</li>
           <li><strong className="text-ink">RevenueCat</strong> — manages subscriptions bought through the App Store or Google Play, identified by your Fynora account ID. Apple or Google processes the payment itself.</li>
           <li><strong className="text-ink">Setu</strong> — planned, and not in use today. Setu would connect Fynora to India's Account Aggregator framework, so that you could choose to link a bank account with the consent you give in that flow. Linking a bank account is not available yet, and no customer data is sent to or received from Setu.</li>
           <li><strong className="text-ink">Logo.dev</strong> — bank and merchant logos on the website and in the mobile app. To show a logo, your browser or the app asks Logo.dev for it directly by web address: the bank's, or a well-known merchant's from a fixed list Fynora keeps, along with your IP address and browser or device details. Names and other text from your transactions are not part of the request. Earlier versions of the mobile app sent the merchant name shown instead.</li>
-          <li><strong className="text-ink">Google Fonts</strong>, <strong className="text-ink">Google Sign-In</strong> and <strong className="text-ink">Sign in with Apple</strong> — the website loads its fonts from Google's servers, and the Google and Apple sign-in buttons load those companies' scripts, so they receive your IP address and browser details when those load. See the <Link to="/cookie-policy" className={INLINE_LINK}>Cookie Policy</Link> for when each one loads.</li>
+          <li><strong className="text-ink">Google Sign-In</strong> and <strong className="text-ink">Sign in with Apple</strong> — the Google and Apple sign-in buttons on the website load those companies' scripts, so they receive your IP address and browser details when those load. See the <Link to="/cookie-policy" className={INLINE_LINK}>Cookie Policy</Link> for when each one loads.</li>
         </ul>
         <p>
           Some of these providers operate outside India — see Cross-Border Data Transfer below for how that's

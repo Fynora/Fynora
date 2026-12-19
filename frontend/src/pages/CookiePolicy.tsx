@@ -94,13 +94,16 @@ export default function CookiePolicy() {
       <PublicSection title="No Advertising or Tracking Cookies">
         <p>
           Fynora does not run advertising pixels, and does not use Google Analytics, Meta Pixel, or
-          any similar tracking or analytics cookie. We use Sentry for crash reporting, but only to
-          capture errors when they happen — session tracing and screen replay are both switched off
-          in our configuration, so Sentry does not set a cookie or track you across visits.
+          any similar tracking or analytics cookie. We use Sentry for crash reporting. It receives a
+          report when an error happens and, each time you open Fynora, a short signal that a visit has
+          started (a new random ID, the time and the version of Fynora), so we can tell how many visits hit
+          an error. Performance tracing and screen replay are both switched off in our configuration, and
+          Sentry does not set a cookie or track you across visits.
         </p>
         <p>
-          A few things on the site load from other companies' servers rather than ours: the website's
-          fonts (Google Fonts) on every page; the "Sign in with Google" and "Sign in with Apple"
+          A few things on the site load from other companies' servers rather than ours: Cloudflare Web
+          Analytics on every page, which counts page views and measures how fast pages load, without
+          using cookies; the "Sign in with Google" and "Sign in with Apple"
           scripts on the sign-in and sign-up screens, and Google's again when a Google account
           re-confirms its identity (for example, before deleting the account); bank and merchant logos
           from Logo.dev, on pages that show your accounts or transactions, where the request also names

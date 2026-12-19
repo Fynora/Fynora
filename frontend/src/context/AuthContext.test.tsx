@@ -140,6 +140,7 @@ describe('AuthContext', () => {
   // the silent refresh on load is refused with AUTH_018. Still signed out, but the sign-in page is
   // told why. An ordinary refusal leaves no reason behind.
   it('leaves the sign-in page a reason when the refresh on load is refused because the account is suspended', async () => {
+    localStorage.setItem('finora_email', 'jane@example.com');
     vi.mocked(authApi.refresh).mockReset().mockRejectedValue({
       response: { status: 403, data: { message: 'This account has been suspended. Contact support for assistance.', errorCode: 'AUTH_018' } },
     });
@@ -150,6 +151,7 @@ describe('AuthContext', () => {
     expect(localStorage.getItem('finora_session_ended_reason'))
       .toBe('This account has been suspended. Sign in to see why and what you can do.');
     expect(screen.getByTestId('token')).toHaveTextContent('none');
+    expect(localStorage.getItem('finora_email')).toBeNull();
   });
 
   it('leaves no reason when the refresh on load fails for an ordinary reason', async () => {

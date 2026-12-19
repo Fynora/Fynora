@@ -324,8 +324,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         // Only the server saying so ends a session. Offline or a server fault leaves the cookie, and
         // the next load may well restore it.
-        // Not if someone signed in on this tab meanwhile: the stored values are theirs.
-        if (err?.response?.status === 401 && !getAccessToken()) forgetAccountValues();
+        // A suspended account's refusal is a 403, and its session is over too. Not if someone signed in on
+        // this tab meanwhile: the stored values are theirs.
+        const sessionOver = err?.response?.status === 401
+          || err?.response?.data?.errorCode === AUTH_ACCOUNT_SUSPENDED;
+        if (sessionOver && !getAccessToken()) forgetAccountValues();
       } finally {
         if (!cancelled) setBootstrapping(false);
       }
