@@ -13,7 +13,7 @@ import {
   website,
 } from './structuredData';
 import { GRIEVANCE_EMAIL, LEGAL_NAME, REGISTERED_OFFICE } from './contact';
-import { PLAY_STORE_URL } from './openInApp';
+import { APP_STORE_URL, PLAY_STORE_URL } from './openInApp';
 import { PLANS, PRICING_CARDS } from '../pages/landing/plans';
 import { faq, footer, hero } from '../pages/landing/landing-config';
 import { HELP_ARTICLES, helpArticlePath } from '../pages/helpArticles';
@@ -66,7 +66,7 @@ describe('the homepage blocks', () => {
       url: 'https://app.fynora.net/',
       logo: 'https://app.fynora.net/favicon.png',
       email: SUPPORT_EMAIL,
-      sameAs: [footer.instagram, PLAY_STORE_URL],
+      sameAs: [footer.instagram, PLAY_STORE_URL, APP_STORE_URL],
     });
     expect(website()).toMatchObject({ '@type': 'WebSite', url: 'https://app.fynora.net/' });
     expect(website().publisher).toEqual({ '@id': organization()['@id'] });
@@ -117,8 +117,8 @@ describe('the Organization', () => {
     ]);
   });
 
-  it('links only official profiles the site itself links: the footer Instagram and the Play listing', () => {
-    expect(organization().sameAs).toEqual([footer.instagram, PLAY_STORE_URL]);
+  it('links only official profiles the site itself links: the footer Instagram and both store listings', () => {
+    expect(organization().sameAs).toEqual([footer.instagram, PLAY_STORE_URL, APP_STORE_URL]);
     expect(PLAY_STORE_URL).toBe('https://play.google.com/store/apps/details?id=com.fynora.android');
   });
 

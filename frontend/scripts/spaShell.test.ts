@@ -12,6 +12,7 @@ import {
 } from './spaShell.mjs';
 import { HELP_ARTICLE_ROUTE } from '../src/pages/helpArticles';
 import { pageCollections } from './ssr-entry';
+import { APP_STORE_ID, iosSmartAppBannerTag, NO_PROMPT_PATHS } from '../src/lib/openInApp';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf-8');
@@ -163,6 +164,12 @@ describe('public/_redirects', () => {
     }
   });
 
+  it('sends every page that must show no app prompt to the shell, the one file without the banner tag', () => {
+    for (const path of [...NO_PROMPT_PATHS, '/auth', '/forgot-password', '/app/billing']) {
+      expect(matchRedirect(rules, path)?.to, path).toBe(SPA_SHELL_PATH);
+    }
+  });
+
   it('leaves unknown paths, the not-found page and build assets alone', () => {
     // An unknown path must reach 404.html and its 404 status, not be handed the shell with a 200.
     expect(matchRedirect(rules, '/no-such-page')).toBeUndefined();
@@ -214,6 +221,14 @@ describe('spaShellHtml', () => {
     const shell = spaShellHtml(template);
     expect(shell).toContain('<meta name="robots" content="noindex, nofollow" />');
     expect(shell).not.toContain('rel="canonical"');
+  });
+
+  it('leaves out Safari\'s app banner, which would cover a sign-in or a one-time link halfway through', () => {
+    const tag = iosSmartAppBannerTag(APP_STORE_ID)!;
+    const shell = spaShellHtml(template.replace('</head>', `    ${tag}\n  </head>`));
+    expect(shell).not.toContain('apple-itunes-app');
+    expect(shell).toContain('<title>t</title>');
+    expect(shell).toContain('</head><body>');
   });
 
   it('refuses a template that already has a page rendered into it', () => {

@@ -1,6 +1,6 @@
 import { SITE_ORIGIN, canonicalUrl } from './siteUrl';
 import { GRIEVANCE_EMAIL, LEGAL_NAME, REGISTERED_OFFICE, SUPPORT_EMAIL } from './contact';
-import { PLAY_STORE_URL } from './openInApp';
+import { APP_STORE_URL, PLAY_STORE_URL } from './openInApp';
 import { PRICING_CARDS, type Plan } from '../pages/landing/plans';
 import { faq, footer, hero } from '../pages/landing/landing-config';
 import { helpArticleForPath } from '../pages/helpArticles';
@@ -40,7 +40,7 @@ const WEBSITE_ID = `${SITE_ORIGIN}/#website`;
 /**
  * The company, as Contact, Terms and Privacy describe it: legal name and registered office from
  * contact.ts (the constants those pages render), the two public mailboxes, and the official profiles
- * the site itself links: Instagram from the footer and the Android app's Google Play listing.
+ * the site itself links: Instagram from the footer, and the apps' Google Play and App Store listings.
  */
 export function organization(): JsonLd {
   return {
@@ -66,7 +66,7 @@ export function organization(): JsonLd {
       // data-protection complaints.
       { '@type': 'ContactPoint', contactType: 'data protection grievances', email: GRIEVANCE_EMAIL, url: `${SITE_ORIGIN}/contact` },
     ],
-    sameAs: [footer.instagram, PLAY_STORE_URL],
+    sameAs: [footer.instagram, PLAY_STORE_URL, APP_STORE_URL],
   };
 }
 

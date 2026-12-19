@@ -11,7 +11,8 @@ import { qrSvg } from './scripts/playQr.mjs';
  * Apple's Smart App Banner ("Open" in the Fynora app when installed, "Get" when not) is a <meta>
  * tag Safari reads from the HTML at load, so it is written into index.html here, at build time,
  * and only when VITE_IOS_APP_STORE_ID holds an App Store id, as it does in production. Unset
- * (previews, local builds) leaves index.html untouched. See src/lib/openInApp.ts.
+ * (previews, local builds) leaves index.html untouched. The blank shell for sign-in, one-time links
+ * and /app drops it again (scripts/spaShell.mjs). See src/lib/openInApp.ts.
  */
 function iosSmartAppBanner(): Plugin {
   let tag: string | null = null;

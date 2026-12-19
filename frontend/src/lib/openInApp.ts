@@ -8,9 +8,9 @@
  *  - iPhone: Apple's Smart App Banner, a <meta> tag Safari reads at page load, which shows "Open"
  *    when the app is installed and "Get" when not. It is added to index.html at BUILD time by
  *    vite.config.ts, only when VITE_IOS_APP_STORE_ID is set -- see iosSmartAppBannerTag below.
- *    Being one static tag, it shows on every page, the one-time-token pages (NO_PROMPT_PATHS)
- *    included, and its "Open" starts the app on its home screen. Those links already open the app
- *    directly when it is installed (universal links), and the page in Safari keeps working.
+ *    It is in every page with a file of its own, the public ones. The blank shell that serves the
+ *    sign-in pages, the one-time-token pages (NO_PROMPT_PATHS) and /app leaves it out
+ *    (scripts/spaShell.mjs): its "Open" starts the app on its home screen, without the token.
  *
  * Android's banner is ON unless VITE_OPEN_IN_APP_ANDROID is "false" (the app is live on Google
  * Play; it was off by default until 2026-11-10, and the production bundle still compiled it off
