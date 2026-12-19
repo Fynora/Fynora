@@ -153,7 +153,7 @@ export default function Privacy() {
           described below, does send data to Anthropic if you turn AI features on — but only your own
           already-processed transaction data, never a raw statement file.) When an import cannot be processed automatically, it is queued for
           review, and authorized staff may access the statement to diagnose and fix the problem. Every such
-          access is logged and auditable; see Administrative Access below.
+          access through our admin tools is logged and auditable; see Administrative Access below.
         </p>
         <p>
           Each time you upload a statement, Fynora also keeps a short technical record of that attempt: when
@@ -460,10 +460,10 @@ export default function Privacy() {
           <li><strong className="text-ink">Anthropic</strong> — the AI service behind Ask Fyn, AI insights and category suggestions for transactions you add by hand or ask it to sort after an import, as described above. Used only if you turn AI features on.</li>
           <li><strong className="text-ink">Firebase Cloud Messaging</strong> (Google) — delivery of push notifications to the mobile app, using a device token for your phone.</li>
           <li><strong className="text-ink">Sentry</strong> — crash and error reporting for our apps and servers. Reports carry technical details of the error; the web and mobile apps remove form contents, your account identity and the identifying parts of page addresses before a report is sent. Session replay and performance tracing are switched off in Sentry.</li>
-          <li><strong className="text-ink">Expo</strong> — performance and crash monitoring for the mobile app (Expo Observe). It receives how long the app and each screen take to open, with the screen&apos;s name but not what is shown on it; error and crash reports from the app; device details such as model, operating system, language, app version and IP address, and the country Expo works out from that address; and, for start-up, the battery and network-connection state and how long the app&apos;s requests took, naming only the server, not what was asked for. These are linked to a random identifier for the app installation, not to your account, and Expo deletes them after three months. Error reports reach Expo as the error describes itself, without the removal applied before a report goes to Sentry.</li>
+          <li><strong className="text-ink">Expo</strong> — performance and crash monitoring for the mobile app (Expo Observe). It is built into the app but switched off: it collects nothing and sends nothing to Expo. We will update this policy before switching it on.</li>
           <li><strong className="text-ink">Razorpay</strong> — payment processing for subscriptions bought on the web. Your card, UPI or bank details are entered into Razorpay's checkout, not into Fynora. Fynora keeps only what Razorpay reports back to show on your Billing page — for a card, its network and last four digits — never the full number.</li>
           <li><strong className="text-ink">RevenueCat</strong> — manages subscriptions bought through the App Store or Google Play, identified by your Fynora account ID. Apple or Google processes the payment itself.</li>
-          <li><strong className="text-ink">Setu</strong> — Account Aggregator connectivity, used only if you choose to link a bank account through India's Account Aggregator framework, and only with the consent you give in that flow.</li>
+          <li><strong className="text-ink">Setu</strong> — planned, and not in use today. Setu would connect Fynora to India's Account Aggregator framework, so that you could choose to link a bank account with the consent you give in that flow. Linking a bank account is not available yet, and no customer data is sent to or received from Setu.</li>
           <li><strong className="text-ink">Logo.dev</strong> — bank and merchant logos on the website and in the mobile app. To show a logo, your browser or the app asks Logo.dev for it directly by web address: the bank's, or a well-known merchant's from a fixed list Fynora keeps, along with your IP address and browser or device details. Names and other text from your transactions are not part of the request. Earlier versions of the mobile app sent the merchant name shown instead.</li>
           <li><strong className="text-ink">Google Fonts</strong>, <strong className="text-ink">Google Sign-In</strong> and <strong className="text-ink">Sign in with Apple</strong> — the website loads its fonts from Google's servers, and the Google and Apple sign-in buttons load those companies' scripts, so they receive your IP address and browser details when those load. See the <Link to="/cookie-policy" className={INLINE_LINK}>Cookie Policy</Link> for when each one loads.</li>
         </ul>
@@ -515,7 +515,7 @@ export default function Privacy() {
         <p>
           Access to customer data by Fynora staff is governed by role-based permissions — a staff member only
           has access to the specific data their role requires, not blanket access to all customer data. Every
-          administrative access to your data is logged and auditable, and access is permitted only where
+          administrative access to your data through our admin tools is logged and auditable, and access is permitted only where
           necessary to operate and support the Service (for example, reviewing a statement that failed
           automated processing — see Uploaded Statements above).
         </p>

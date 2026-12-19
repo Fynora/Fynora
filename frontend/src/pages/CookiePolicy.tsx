@@ -50,8 +50,8 @@ export default function CookiePolicy() {
           your browser's site-data settings for fynora.net.
         </p>
         <p>
-          Some of it identifies your account and is cleared when you sign out: your email address,
-          display name, a couple of account-status flags (so the app doesn't flash a "loading" state
+          Some of it identifies your account and is cleared when you sign out, or when your session ends and
+          you next open Fynora: your email address, display name, a few account-status flags (so the app doesn't flash a "loading" state
           you've already resolved, or ask you to re-verify something you've already done), and which
           notification messages you've marked as read (so they count as unread again the next time
           you sign in).
@@ -61,9 +61,33 @@ export default function CookiePolicy() {
           once and then deleted.
         </p>
         <p>
-          The rest is a device-level preference that deliberately survives sign-out, so it doesn't
-          reset every time you sign back in: your light/dark theme; whether the sidebar is collapsed;
-          which of the dashboard's notices you've been shown or put off, and on which days; and, on the pricing page, which billing cycle you were about to choose.
+          The rest deliberately stays after you sign out, so you aren't shown or asked the same thing
+          again. None of it contains your email address:
+        </p>
+        <ul className="list-disc pl-5 space-y-1">
+          <li>your light/dark theme, and whether the sidebar is collapsed;</li>
+          <li>on the pricing page, which billing cycle you were about to choose;</li>
+          <li>
+            which of the dashboard's notices you've been shown or put off, and on which days; whether
+            you've put off today's sorting questions; and whether you've opened Ask Fyn. These are
+            kept under a short code worked out from your email address;
+          </li>
+          <li>
+            which accounts you've answered or closed the "which bank?" question for, and which referral
+            rewards you've been shown, by their internal IDs;
+          </li>
+          <li>
+            which offer messages you've closed, and when; and whether you've closed the banner about
+            our app; and
+          </li>
+          <li>
+            the time you were last active, so we can sign you out after 15 minutes without activity.
+          </li>
+        </ul>
+        <p>
+          Two more values are kept in session storage, which your browser deletes when you close the
+          tab: where your visit came from, as described in our Privacy Policy, and when the page last
+          reloaded itself to pick up a new version of Fynora.
         </p>
       </PublicSection>
 

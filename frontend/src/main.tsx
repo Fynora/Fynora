@@ -6,6 +6,7 @@ import App from './App';
 import { initMonitoring } from './lib/monitoring';
 import { dropNotFoundDocumentText } from './lib/notFoundDocument';
 import { captureSignupAttribution } from './lib/signupAttribution';
+import { replaceStoredEmails } from './lib/storedEmails';
 // Before index.css, so the @font-face rules precede the stylesheet that names the families.
 import './fonts';
 import './index.css';
@@ -21,6 +22,9 @@ dropNotFoundDocumentText();
 // host and the link's utm tags), kept in sessionStorage for the sign-up that may end it. See the
 // file for what is and is not kept.
 captureSignupAttribution(window);
+
+// Before render: components read these values as they first render.
+replaceStoredEmails();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

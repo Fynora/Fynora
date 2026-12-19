@@ -5,8 +5,8 @@ export default function ShippingPolicy() {
   return (
     <PublicLayout
       title="Shipping Policy"
-      subtitle="Last updated: August 2026. Fynora is a digital service — no physical goods are shipped."
-      description="Fynora is a digital service, so nothing is shipped: paid plan access is switched on for your account the moment payment succeeds, and exports are downloads."
+      subtitle="Last updated: December 2026. Fynora is a digital service — no physical goods are shipped."
+      description="Fynora is a digital service, so nothing is shipped: paid plan access is switched on for your account once your payment is confirmed, and exports are downloads."
     >
       <PublicSection title="Digital Delivery Only">
         <p>
@@ -17,8 +17,8 @@ export default function ShippingPolicy() {
 
       <PublicSection title="Access Activation">
         <p>
-          Paid features are delivered digitally: access to a plan is granted to your account automatically as
-          soon as payment succeeds, and removed at the end of your billing cycle if you cancel — see{' '}
+          Paid features are delivered digitally: access to a plan is granted to your account automatically
+          once your payment is confirmed, and removed at the end of your billing cycle if you cancel — see{' '}
           <Link to="/refund-policy" className={INLINE_LINK}>Refund & Cancellation Policy</Link>.
         </p>
       </PublicSection>

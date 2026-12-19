@@ -26,4 +26,8 @@ describe('dashboard Quick sort "Not now"', () => {
   it('shows the card when nothing is stored', () => {
     expect(isHiddenToday(null, 'a@example.com', morning)).toBe(false);
   });
+
+  it('never stores the email address', () => {
+    expect(notNowValue('a@example.com', morning)).toMatch(/^[0-9a-z]+\|2026-11-13$/);
+  });
 });

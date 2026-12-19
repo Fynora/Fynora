@@ -566,6 +566,39 @@ describe('AuthContext', () => {
       expect(localStorage.getItem('finora_email')).toBe('other@example.com');
     });
 
+    it('removes the last account\'s email when its session ran out while the site was closed', async () => {
+      localStorage.setItem('finora_email', 'jane@example.com');
+      localStorage.setItem('finora_referral_prompt_for', 'jane@example.com');
+      vi.mocked(authApi.refresh).mockRejectedValue({ response: { status: 401, data: {} } });
+      renderHarness();
+      await waitFor(() => expect(screen.getByTestId('bootstrapping')).toHaveTextContent('false'));
+      expect(JSON.stringify({ ...localStorage })).not.toContain('jane@example.com');
+    });
+
+    it('keeps the stored values when the server could not be reached', async () => {
+      localStorage.setItem('finora_email', 'jane@example.com');
+      vi.mocked(authApi.refresh).mockRejectedValue(new Error('Network Error'));
+      renderHarness();
+      await waitFor(() => expect(screen.getByTestId('bootstrapping')).toHaveTextContent('false'));
+      expect(localStorage.getItem('finora_email')).toBe('jane@example.com');
+    });
+
+    it('keeps the new account\'s values when the old session turns out to be over', async () => {
+      const user = userEvent.setup();
+      let refuse: () => void = () => {};
+      vi.mocked(authApi.refresh).mockReturnValue(new Promise((_, reject) => {
+        refuse = () => reject({ response: { status: 401, data: {} } });
+      }));
+      vi.mocked(authApi.login).mockResolvedValue({ data: OTHER } as any);
+      renderHarness();
+      await waitFor(() => expect(authApi.refresh).toHaveBeenCalled());
+      await user.click(screen.getByRole('button', { name: 'Log in' }));
+      await waitFor(() => expect(screen.getByTestId('email')).toHaveTextContent('other@example.com'));
+      refuse();
+      await waitFor(() => expect(screen.getByTestId('bootstrapping')).toHaveTextContent('false'));
+      expect(localStorage.getItem('finora_email')).toBe('other@example.com');
+    });
+
     /** What a browser sends every other tab when one tab writes to shared storage. */
     function otherTabWrote(key: string, newValue: string | null) {
       window.dispatchEvent(new StorageEvent('storage', { key, newValue }));

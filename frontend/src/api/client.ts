@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { forgetReadNotifications } from '../lib/readNotifications';
+import { forgetAccountValues } from '../lib/accountStorage';
 import { safeStorage } from '../lib/safeStorage';
 import { AUTH_ACCOUNT_SUSPENDED } from './errorCodes';
 
@@ -247,17 +247,10 @@ export function refreshEndedReason(refreshError: any): string | undefined {
  * export exists so a third one doesn't.
  */
 export function clearSessionAndRedirect(reason?: string) {
-  // Mirrors every key AuthContext.logout() clears -- this used to miss finora_phone_verified,
-  // leaving that one flag behind in localStorage after a forced session expiry. Currently
-  // inert in practice (ProtectedRoute redirects on a missing token before it would ever read
-  // this flag), but it's a real hygiene gap: a stale, unrelated-to-the-next-session value left
-  // sitting in storage is exactly the kind of thing that turns into a real bug the moment some
-  // future feature reads phoneVerified independently of token presence.
+  // The same list AuthContext.logout() clears. Two hand-written lists drifted apart twice: this one
+  // once missed finora_phone_verified, then the referral prompt, which holds the email address.
   setAccessToken(null);
-  safeStorage.removeItem('finora_email');
-  safeStorage.removeItem('finora_name');
-  safeStorage.removeItem('finora_phone_verified');
-  forgetReadNotifications();
+  forgetAccountValues();
   // Written AFTER the clears above, or it would be wiped by them the moment a future key is added
   // to that list. Falls back to generic copy when the backend gave no reason (no refresh token was
   // ever stored, so nothing was asked of the server) -- "something ended your session" is still

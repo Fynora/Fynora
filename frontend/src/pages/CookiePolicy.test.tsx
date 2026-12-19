@@ -39,8 +39,8 @@ describe('Cookie Policy says what sign-out clears', () => {
   // readNotifications.ts removes these at every sign-out.
   it('lists the notifications marked as read with what is cleared, not with what stays', () => {
     const t = policyText();
-    const cleared = t.slice(t.indexOf('is cleared when you sign out'), t.indexOf('deliberately survives sign-out'));
-    const stays = t.slice(t.indexOf('deliberately survives sign-out'), t.indexOf('No Advertising or Tracking Cookies'));
+    const cleared = t.slice(t.indexOf('is cleared when you sign out'), t.indexOf('deliberately stays after you sign out'));
+    const stays = t.slice(t.indexOf('deliberately stays after you sign out'), t.indexOf('No Advertising or Tracking Cookies'));
     expect(cleared).toMatch(/which notification messages you've marked as read/i);
     expect(stays).not.toMatch(/notification/i);
   });
@@ -49,7 +49,20 @@ describe('Cookie Policy says what sign-out clears', () => {
   // yesterday is not first in line again for signing back in.
   it("lists the dashboard's notices with what stays", () => {
     const t = policyText();
-    const stays = t.slice(t.indexOf('deliberately survives sign-out'), t.indexOf('No Advertising or Tracking Cookies'));
+    const stays = t.slice(t.indexOf('deliberately stays after you sign out'), t.indexOf('No Advertising or Tracking Cookies'));
     expect(stays).toMatch(/which of the dashboard's notices you've been shown or put off, and on which days/i);
+  });
+
+  // FynWidget, QuickSortCard, whichBankPrompt, Referrals, OfferPopup, OpenInAppBanner, idleSignOut,
+  // signupAttribution and staleChunk each keep a value after sign-out or for the tab.
+  it('lists every other value that stays, and says none holds the email address', () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    const stays = t.slice(t.indexOf('deliberately stays after you sign out'), t.indexOf('No Advertising or Tracking Cookies'));
+    for (const value of [/None of it contains your email address/, /put off today's sorting questions/, /opened Ask Fyn/,
+      /short code worked out from your email address/, /"which bank\?" question/, /referral rewards you've been shown/,
+      /offer messages you've closed, and when/, /closed the banner about our app/, /time you were last active/,
+      /where your visit came from/, /when the page last reloaded itself/]) {
+      expect(stays).toMatch(value);
+    }
   });
 });

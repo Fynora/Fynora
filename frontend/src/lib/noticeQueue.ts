@@ -1,3 +1,4 @@
+import { accountCode } from './accountCode';
 import { safeStorage } from './safeStorage';
 
 /**
@@ -35,13 +36,6 @@ export function clearSeen(log: SeenLog, id: NoticeId): SeenLog {
   const rest = { ...log };
   delete rest[id];
   return rest;
-}
-
-/** FNV-1a, 32 bits: enough to tell the accounts of one browser apart. */
-function accountCode(email: string | null): string {
-  let hash = 0x811c9dc5;
-  for (const char of (email ?? '').toLowerCase()) hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193);
-  return (hash >>> 0).toString(36);
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
