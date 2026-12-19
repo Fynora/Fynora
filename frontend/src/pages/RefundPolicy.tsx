@@ -53,9 +53,9 @@ export default function RefundPolicy() {
         <p>
           If you're charged in error on the web — a duplicate charge, a charge after you cancelled, or an
           incorrect amount — contact us and we will investigate and correct it, including a refund where the
-          error is confirmed on our side. For an App Store or Google Play billing error, the store itself is the
-          fastest path to a fix (see Refunds above), but reach out to us too if something looks wrong on your
-          Fynora account.
+          error is confirmed on our side. For an App Store or Google Play billing error, contact the store first,
+          because only Apple or Google can refund those purchases (see Refunds above). Contact us too if
+          something looks wrong on your Fynora account.
         </p>
       </PublicSection>
 

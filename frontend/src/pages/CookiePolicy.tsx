@@ -104,8 +104,9 @@ export default function CookiePolicy() {
           scripts on the sign-in and sign-up screens, and Google's again when a Google account
           re-confirms its identity (for example, before deleting the account); bank and merchant logos
           from Logo.dev, on pages that show your accounts or transactions, where the request also names
-          the bank's or a well-known merchant's web address, and nothing from your transactions; and
-          Razorpay's checkout script, only when you start a payment. Loading them sends that company your IP address and
+          the bank's or a well-known merchant's web address, and nothing from your transactions; Google's reCAPTCHA check, which stops automated requests, when
+          we send a code to your phone; Cloudflare's security check on the free statement converter page;
+          and Razorpay's checkout script, only when you start a payment. Loading them sends that company your IP address and
           browser details, and it may apply its own cookies to those requests under its own privacy
           policy. Fynora does not set, read, or receive any of those cookies. To make the Google button
           appear faster, every page also opens a connection to Google's sign-in server in advance; that

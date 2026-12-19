@@ -140,6 +140,15 @@ describe('Privacy policy matches what the product does', () => {
     expect(expo).toMatch(/update this policy before switching it on/);
   });
 
+  // Web: lib/phoneAuth.ts and converter/useTurnstile.ts. Android: Firebase falls back to reCAPTCHA
+  // when Play Integrity cannot be used (mobile/src/lib/phoneAuth.ts).
+  it('discloses the reCAPTCHA and Turnstile checks and what each receives', () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    expect(t).toMatch(/Google's reCAPTCHA checks that the request is not automated, so Google receives your IP address/);
+    expect(t).toMatch(/\(Turnstile\), which receives your IP address and browser details/);
+    expect(t).toMatch(/Your statement is not part of that check/);
+  });
+
   // FEATURES' bank sync flag is off on both clients, and production has no Setu credentials.
   it('says linking a bank through Setu is planned, not available', () => {
     const t = policyText().replace(/\s+/g, ' ');

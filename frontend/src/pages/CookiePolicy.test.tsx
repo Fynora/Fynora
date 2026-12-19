@@ -23,6 +23,15 @@ describe('Cookie Policy lists what loads from other companies', () => {
   });
 });
 
+describe('Cookie Policy lists the security checks that load from other companies', () => {
+  // lib/phoneAuth.ts (Firebase's reCAPTCHA) and pages/converter/useTurnstile.ts.
+  it("names Google's reCAPTCHA and Cloudflare's check, and when each loads", () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    expect(t).toMatch(/Google's reCAPTCHA check, which stops automated requests, when we send a code to your phone/);
+    expect(t).toMatch(/Cloudflare's security check on the free statement converter page/);
+  });
+});
+
 describe('Cookie Policy lists every cookie Fynora sets', () => {
   // KnownSignInBrowsers (backend) sets finora_known_browser next to the refresh cookie, so the page
   // must not still say "one cookie".

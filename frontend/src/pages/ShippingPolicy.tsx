@@ -26,7 +26,7 @@ export default function ShippingPolicy() {
       <PublicSection title="No Physical Goods">
         <p>
           Fynora does not sell, ship, or deliver any physical product. All statements, reports, and exports you
-          generate within the app are downloaded directly by you as digital files (CSV, PDF); nothing is mailed
+          generate within the app are downloaded directly by you as digital files (such as CSV, Excel, PDF or ZIP); nothing is mailed
           or couriered.
         </p>
       </PublicSection>

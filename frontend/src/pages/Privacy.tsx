@@ -450,11 +450,11 @@ export default function Privacy() {
       <PublicSection title="Infrastructure & Service Providers">
         <p>Fynora runs on the following infrastructure and service providers, each processing only what its function requires:</p>
         <ul className="list-disc pl-5 space-y-1">
-          <li><strong className="text-ink">Firebase Authentication</strong> (Google) — sign-in and identity verification.</li>
+          <li><strong className="text-ink">Firebase Authentication</strong> (Google) — sign-in and identity verification. Before a code is sent to your phone, Google's reCAPTCHA checks that the request is not automated, so Google receives your IP address and browser or device details. This happens on the website and, on some Android phones, in the app.</li>
           <li><strong className="text-ink">Railway PostgreSQL</strong> — our primary database.</li>
           <li><strong className="text-ink">Cloudflare R2</strong> — storage for the original statement files you upload.</li>
           <li><strong className="text-ink">Railway</strong> — hosting for the servers that run Fynora.</li>
-          <li><strong className="text-ink">Cloudflare</strong> — website hosting, and security for the traffic that reaches it.</li>
+          <li><strong className="text-ink">Cloudflare</strong> — website hosting, and security for the traffic that reaches it. The free statement converter page also loads Cloudflare's security check (Turnstile), which receives your IP address and browser details to tell people from automated requests. Your statement is not part of that check.</li>
           <li><strong className="text-ink">Resend</strong> — delivery of account and service emails (verification, password reset, notifications).</li>
           <li><strong className="text-ink">TwoFactor</strong> — SMS alerts for transactions you add by hand, sent only to a verified phone number. The message carries the amount, whether it was debited or credited, and the description you typed. Sign-in and phone-verification codes are sent by Firebase Authentication, not TwoFactor.</li>
           <li><strong className="text-ink">Anthropic</strong> — the AI service behind Ask Fyn, AI insights and category suggestions for transactions you add by hand or ask it to sort after an import, as described above. Used only if you turn AI features on.</li>
