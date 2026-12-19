@@ -11,17 +11,13 @@ interface GoogleSignInButtonProps {
   // and hands back what Google gave it.
   onCredential: (idToken: string) => void | Promise<void>;
   onError: (message: string) => void;
-  // Called with Google's own rendered button width once it's known, and again whenever it
-  // changes -- see the comment above the renderedButtonResizeObserver below for why a caller
-  // needs this at all instead of just reading the (documented, capped-at-400) `width` param back.
-  onRenderedWidth?: (px: number) => void;
 }
 
 // D-23: renders Google's own Identity Services button. Deliberately NOT rendered at all when
 // VITE_GOOGLE_LOGIN_CLIENT_ID is unset (isGoogleLoginConfigured()) -- same "unconfigured is a
 // supported state, degrade silently" posture as BankLogo/MerchantLogo's Logo.dev fallback and
 // Firebase's lazy init elsewhere in this codebase, rather than shipping a button that can't work.
-export function GoogleSignInButton({ text, onCredential, onError, onRenderedWidth }: GoogleSignInButtonProps) {
+export function GoogleSignInButton({ text, onCredential, onError }: GoogleSignInButtonProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   // Held in a ref, not a dependency of the initialize() effect below, so a parent re-render
@@ -31,26 +27,11 @@ export function GoogleSignInButton({ text, onCredential, onError, onRenderedWidt
   onCredentialRef.current = onCredential;
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
-  const onRenderedWidthRef = useRef(onRenderedWidth);
-  onRenderedWidthRef.current = onRenderedWidth;
 
   useEffect(() => {
     if (!isGoogleLoginConfigured() || !containerRef.current) return;
     let cancelled = false;
     let resizeObserver: ResizeObserver | null = null;
-    let renderedButtonResizeObserver: ResizeObserver | null = null;
-    // Bug fix: reporting on every button re-render created a real feedback loop, live on
-    // production -- onRenderedWidth changes the PARENT's formWidth, which resizes THIS
-    // component's own container (it's `w-full` of the form), which re-triggers the outer
-    // `resizeObserver` below, which re-requests a DIFFERENT button width from Google, which gets
-    // measured and reported again, and so on. Observed live: formWidth collapsing to 147px while
-    // Google's own button (which won't shrink below its min-content) stayed at 169px, wider than
-    // its own now-too-narrow container. Reporting only once breaks the cycle: it still corrects
-    // the parent's stale seed value against a real, settled measurement (a ResizeObserver
-    // callback only ever fires after a genuine layout pass, so this first report isn't the same
-    // "measured before layout settled" race the outer observer's own comment describes), but a
-    // resize this correction itself causes no longer asks Google to redraw at a new width.
-    let hasReportedWidth = false;
 
     loadGoogleIdentityServices()
       .then((accountsId) => {
@@ -80,15 +61,8 @@ export function GoogleSignInButton({ text, onCredential, onError, onRenderedWidt
           containerRef.current.replaceChildren();
           accountsId.renderButton(containerRef.current, {
             theme: 'outline',
-            // 'medium', not the default 'large' -- Google's own tier ordering (small < medium <
-            // large, per https://developers.google.com/identity/gsi/web/reference/js-reference#size)
-            // makes this a real reduction regardless of exact pixel values, which Google doesn't
-            // publish and which this component can't observe ahead of render (GIS never reports
-            // its own rendered height back to the caller). The 44px this actually renders at in
-            // production (measured live on app.fynora.net with the real client_id/origin -- a
-            // synthetic test page with a placeholder client_id skips Google's real sizing path
-            // and is not representative) is what min-h-[44px] below and
-            // AppleSignInButton.tsx's py-2.5 are matched against.
+            // 'medium' is a 32px-tall button (measured live on app.fynora.net). That is the height
+            // the container below reserves and AppleSignInButton.tsx matches -- change them together.
             size: 'medium',
             width: String(measuredWidth),
             text,
@@ -98,34 +72,6 @@ export function GoogleSignInButton({ text, onCredential, onError, onRenderedWidt
             logo_alignment: 'center',
           });
           setReady(true);
-
-          // Google's `width` param above is capped at 400 (its own documented max), but the
-          // element it actually draws doesn't reliably come back at exactly that number, and
-          // GIS has switched which element it draws before: this used to always be an <iframe>
-          // (measured live on app.fynora.net: requesting 400 rendered a 420px-wide iframe), but
-          // GIS now renders the button as a plain `<div role="button">` in the same container
-          // instead (measured live again, 2026-09: `width:400px` inline, no iframe present at
-          // all) -- so `querySelector('iframe')` alone silently found nothing, this whole
-          // correction never ran, and the parent never learned the real width. Matching either
-          // shape GIS might use is what keeps this working regardless of which one Google's
-          // script decides to draw on a given load, rather than hardcoding today's answer.
-          // Whichever it is, reporting that ELEMENT's own real rendered width, not the number we
-          // asked Google for, is what lets a parent (SocialSignInButtons) size Apple to match
-          // reality instead of a number Google doesn't actually honor.
-          renderedButtonResizeObserver?.disconnect();
-          if (!hasReportedWidth) {
-            const renderedButton = containerRef.current.querySelector('iframe, [role="button"]');
-            if (renderedButton) {
-              renderedButtonResizeObserver = new ResizeObserver((buttonEntries) => {
-                const width = buttonEntries[0]?.contentRect.width;
-                if (!width) return;
-                hasReportedWidth = true;
-                onRenderedWidthRef.current?.(width);
-                renderedButtonResizeObserver?.disconnect();
-              });
-              renderedButtonResizeObserver.observe(renderedButton);
-            }
-          }
         };
 
         resizeObserver = new ResizeObserver(render);
@@ -138,7 +84,6 @@ export function GoogleSignInButton({ text, onCredential, onError, onRenderedWidt
     return () => {
       cancelled = true;
       resizeObserver?.disconnect();
-      renderedButtonResizeObserver?.disconnect();
     };
     // text intentionally omitted: Register.tsx and Login.tsx each mount their own instance with a
     // fixed text prop that never changes across that instance's lifetime.
@@ -149,10 +94,18 @@ export function GoogleSignInButton({ text, onCredential, onError, onRenderedWidt
 
   return (
     <div>
-      {/* Google measures and draws its own button into this div once renderButton() runs --
-          fixed height reserves the space up front so the rest of the form doesn't jump once it
-          appears. */}
-      <div ref={containerRef} className="w-full min-h-[44px]" aria-busy={!ready} />
+      {/* The height is fixed, not a minimum, because Google draws this button in two steps, both
+          measured live: first a 32px placeholder, then a 44px iframe below it (the same 32px button
+          with a 6px margin all round for its focus ring, cancelled by a -6px margin). Both are in
+          the page for a moment before the placeholder goes. Left to size itself, this box grew and
+          shrank again, and everything below the button jumped down and back up on every load.
+          Taking the iframe out of the flow puts it exactly over the placeholder, so the swap
+          between them can't be seen either. */}
+      <div
+        ref={containerRef}
+        className="relative w-full h-8 [&_iframe]:!absolute [&_iframe]:!left-0 [&_iframe]:!top-0"
+        aria-busy={!ready}
+      />
     </div>
   );
 }
