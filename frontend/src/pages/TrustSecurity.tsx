@@ -12,14 +12,14 @@ export default function TrustSecurity() {
   return (
     <PublicLayout
       title="Trust & Security"
-      subtitle="What actually happens to your data, in plain terms — not what sounds reassuring."
-      description="What actually happens to your data, in plain terms: where it lives, how backups and point-in-time recovery work, and what Ask Fyn can and cannot do."
+      subtitle="How we store and protect your data, in plain terms."
+      description="How Fynora stores and protects your data, in plain terms: how backups and recovery work, and what Ask Fyn can and cannot do with your account."
     >
       <PublicSection title="Backups & recovery">
         <p>
-          Your data lives in a managed PostgreSQL database with point-in-time recovery enabled --
-          if something ever goes wrong at the infrastructure level, your account and transaction
-          history can be restored to a specific moment in time, not just to the last full backup.
+          Your data lives in a managed PostgreSQL database with point-in-time recovery enabled.
+          If something ever goes wrong at the infrastructure level, the database can be restored to a
+          specific moment in time, not just to the last full backup.
         </p>
       </PublicSection>
 
@@ -30,7 +30,7 @@ export default function TrustSecurity() {
           your own data already stored in Fynora — your balance, budget status, recent
           transactions, and spending by category — retrieved through a fixed set of lookups each
           time you ask a question. It cannot take any action on your account: it has no way to
-          create, edit, or delete anything.
+          create, edit, or delete anything in it.
         </p>
         <p>
           It's instructed to state only numbers it actually retrieved, never to guess or estimate
@@ -41,7 +41,7 @@ export default function TrustSecurity() {
           log never contains your raw conversation text, only what tool was used and how it
           performed. Access to Fyn can be disabled instantly if something needs investigating. See{' '}
           <Link to="/privacy" className={INLINE_LINK}>Privacy Policy</Link> for
-          exactly what's sent to Anthropic's Claude API to generate a response.
+          exactly what's sent to Anthropic's Claude, the AI service that writes the response.
         </p>
       </PublicSection>
 
@@ -52,7 +52,7 @@ export default function TrustSecurity() {
           are all covered in detail in our{' '}
           <Link to="/privacy" className={INLINE_LINK}>Privacy Policy</Link>. Account
           terms and acceptable use are in our{' '}
-          <Link to="/terms" className={INLINE_LINK}>Terms of Service</Link>.
+          <Link to="/terms" className={INLINE_LINK}>Terms & Conditions</Link>.
         </p>
       </PublicSection>
     </PublicLayout>

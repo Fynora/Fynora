@@ -10,7 +10,7 @@ export default function ShippingPolicy() {
     >
       <PublicSection title="Digital Delivery Only">
         <p>
-          Fynora is a software-as-a-service product. Nothing you purchase is a physical item, so there is no
+          Fynora is a digital service. Nothing you purchase is a physical item, so there is no
           shipping, packaging, or courier involved at any point.
         </p>
       </PublicSection>

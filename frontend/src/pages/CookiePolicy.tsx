@@ -32,8 +32,8 @@ export default function CookiePolicy() {
         <p>
           The second is a random code that lets us recognise a browser you've already signed in on,
           so we only send you a new-sign-in alert for a browser or device we haven't seen on your
-          account in the last 30 days. It contains nothing about you; we keep only a scrambled
-          (hashed) copy of it against your account. It has the same <code>HttpOnly</code>,{' '}
+          account in the last 30 days. The code itself contains nothing about you; we keep only a scrambled
+          (hashed) copy of it, linked to your account. It has the same <code>HttpOnly</code>,{' '}
           <code>Secure</code> and <code>SameSite=Lax</code> settings, is scoped to the same
           authentication endpoints, stays after you sign out (so signing back in on the same browser
           doesn't trigger an email), and expires 30 days after you last signed in on that browser.
@@ -52,10 +52,13 @@ export default function CookiePolicy() {
         <p>
           Some of it identifies your account and is cleared when you sign out: your email address,
           display name, a couple of account-status flags (so the app doesn't flash a "loading" state
-          you've already resolved, or ask you to re-verify something you've already done), which
+          you've already resolved, or ask you to re-verify something you've already done), and which
           notification messages you've marked as read (so they count as unread again the next time
-          you sign in), and a one-time message explaining why you were signed out, shown once on your next visit and
-          then deleted.
+          you sign in).
+        </p>
+        <p>
+          If Fynora signs you out, a one-time message explaining why is kept until your next visit, shown
+          once and then deleted.
         </p>
         <p>
           The rest is a device-level preference that deliberately survives sign-out, so it doesn't
@@ -73,7 +76,7 @@ export default function CookiePolicy() {
         </p>
         <p>
           A few things on the site load from other companies' servers rather than ours: the website's
-          typefaces (Google Fonts) on every page; the "Sign in with Google" and "Sign in with Apple"
+          fonts (Google Fonts) on every page; the "Sign in with Google" and "Sign in with Apple"
           scripts on the sign-in and sign-up screens, and Google's again when a Google account
           re-confirms its identity (for example, before deleting the account); bank and merchant logos
           from Logo.dev, on pages that show your accounts or transactions, where the request also names

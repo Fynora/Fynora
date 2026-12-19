@@ -6,8 +6,8 @@ export default function Terms() {
   return (
     <PublicLayout
       title="Terms & Conditions"
-      subtitle="Last updated: October 2026. Please read these terms carefully before using Fynora."
-      description="The terms for using Fynora: who you contract with, account and acceptable-use rules, how automated features and billing work, and the limits of liability."
+      subtitle="Last updated: December 2026. Please read these terms carefully before using Fynora."
+      description="The terms for using Fynora: who your agreement is with, the rules for your account, how automated features and billing work, and the limits of our liability."
     >
       <PublicSection title="1. Acceptance of Terms">
         <p>
@@ -16,7 +16,7 @@ export default function Terms() {
         </p>
       </PublicSection>
 
-      <PublicSection title="2. Who You're Contracting With">
+      <PublicSection title="2. Who Your Agreement Is With">
         <p>
           Fynora is operated by {LEGAL_NAME}, a limited liability partnership registered in India,
           with its registered office at {REGISTERED_OFFICE_TEXT}. References to "Fynora," "we," "us," or "our" in these terms mean Fynora
@@ -45,16 +45,16 @@ export default function Terms() {
         <p>
           Fynora is intended for users 18 years of age or older. By registering, you represent that you are at
           least 18. Fynora does not knowingly collect personal data from anyone under 18 — see our{' '}
-          <Link to="/privacy" className={INLINE_LINK}>Privacy Policy</Link> for how to report
-          this if you believe it has happened.
+          <Link to="/privacy" className={INLINE_LINK}>Privacy Policy</Link> for how to tell us if
+          you believe we have.
         </p>
       </PublicSection>
 
       <PublicSection title="6. Account Security">
         <p>
-          You are responsible for maintaining the confidentiality of your password and for all activity that
+          You are responsible for keeping your password confidential and for all activity that
           occurs under your account. Notify us immediately if you suspect unauthorized access. Fynora stores
-          passwords using industry-standard hashing and never stores them in plain text.
+          account passwords using industry-standard hashing and never stores them in plain text.
         </p>
       </PublicSection>
 
@@ -75,25 +75,26 @@ export default function Terms() {
 
       <PublicSection title="8. Data Processing">
         <p>
-          When you import a bank or credit card statement, Fynora processes that file to extract transactions,
-          detect accounts, and generate categorization suggestions. This processing happens so the Service can
+          When you import a bank or credit card statement, Fynora processes that file to read its transactions,
+          identify the account, and suggest categories. This processing happens so the Service can
           function — see our <Link to="/privacy" className={INLINE_LINK}>Privacy Policy</Link> for
-          full detail on what is collected, how it's stored, and your rights over it.
+          full detail on the data we collect, how we store it, and your rights over it.
         </p>
       </PublicSection>
 
       <PublicSection title="9. Accuracy of Automated Features">
         <p>
           Fynora's transaction categorization, Financial Health Score, budgets, insights, and any other
-          automated analysis are generated from the data you provide and Fynora's own rule-based logic — they
-          are estimates intended to help you understand your own finances, not verified or audited figures.
+          automated analysis are generated from the data you provide and Fynora's own rule-based logic, except for
+          the AI features described below, which run only if you turn them on. All of them are estimates intended
+          to help you understand your own finances, not verified or audited figures.
           Categorization suggestions can be wrong, and a statement's extracted values (dates, balances,
           amounts) depend on the quality and format of the document you upload; always check anything you rely
           on against your bank's or card issuer's own statement or app. Reading your statements, the rules that
-          categorize your transactions, the Financial Health Score and budgets are Fynora's own application
-          logic, with no third-party AI service involved. Three features do use a third-party AI service,
+          categorize your transactions, the Financial Health Score and budgets all use rules built into Fynora,
+          with no third-party AI service involved. Three features do use a third-party AI service,
           Anthropic's Claude: Ask Fyn, AI insights on the Insights page, and category suggestions for
-          transactions you add by hand or ask it to sort after an import. Their answers can be wrong in the same way. The Privacy Policy explains
+          transactions you add by hand or ask Fynora to sort after an import. Their answers can be wrong too. The Privacy Policy explains
           what each one sends and how people's names are hidden first.
         </p>
       </PublicSection>

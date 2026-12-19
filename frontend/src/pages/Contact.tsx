@@ -26,8 +26,8 @@ export default function Contact() {
           <a href={GRIEVANCE_MAILTO} className={INLINE_LINK}>
             {GRIEVANCE_EMAIL}
           </a>
-          . See our <Link to="/privacy" className={INLINE_LINK}>Privacy Policy</Link> for the
-          full grievance redressal process.
+          . See our <Link to="/privacy" className={INLINE_LINK}>Privacy Policy</Link> for
+          how we handle these complaints.
         </p>
       </PublicSection>
 

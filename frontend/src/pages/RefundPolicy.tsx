@@ -6,14 +6,14 @@ export default function RefundPolicy() {
   return (
     <PublicLayout
       title="Refund & Cancellation Policy"
-      subtitle="Last updated: September 2026. Applies to any paid Fynora subscription (Plus)."
+      subtitle="Last updated: December 2026. Applies to any paid Fynora subscription (Plus)."
       description="How to cancel a Fynora Plus subscription on the web, iOS or Android, when access ends, and which refunds Fynora, Apple or Google can issue."
     >
       <PublicSection title="Current Billing Status">
         <p>
-          Fynora (operated by Fynora Technovation LLP) offers Free and Plus plans. Plus
-          is paid, billed on a recurring monthly or yearly cycle — on the web through Razorpay, and on
-          iOS/Android through the App Store or Google Play. See{' '}
+          Fynora (operated by Fynora Technovation LLP) offers Free and Plus plans. Plus is a paid
+          subscription, billed monthly or yearly — on the web through Razorpay, and on iOS/Android through the App
+          Store or Google Play. See{' '}
           <Link to="/terms" className={INLINE_LINK}>Terms & Conditions</Link> for the full
           subscription clause.
         </p>
@@ -29,8 +29,8 @@ export default function RefundPolicy() {
           <strong className="text-ink">On iOS or Android:</strong> a subscription purchased through the App
           Store or Google Play is managed there, not in the Fynora app — this is required by Apple's and Google's
           own store policies. Cancel it from your Apple ID subscription settings (iOS) or the Play Store's
-          Subscriptions page (Android). Access continues, on the same end-of-cycle terms as above, until the
-          store confirms the cancellation.
+          Subscriptions page (Android). As on the web, you keep access until the end of
+          the period you have already paid for.
         </p>
       </PublicSection>
 
@@ -38,8 +38,8 @@ export default function RefundPolicy() {
         <p>
           <strong className="text-ink">Web subscriptions (Razorpay):</strong> Fynora does not offer refunds
           for partial billing periods or unused time within a cycle you've already paid for. If you cancel
-          partway through a cycle, you retain access until the cycle ends rather than receiving a prorated
-          refund.
+          partway through a cycle, you keep access until the cycle ends instead of getting a refund for
+          the unused time.
         </p>
         <p>
           <strong className="text-ink">App Store / Google Play subscriptions:</strong> refunds for

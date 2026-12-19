@@ -190,7 +190,7 @@ describe('Privacy policy matches what the product does', () => {
   it('describes AI insights: what is sent and never sent, history not advice, storage, and the provider terms', () => {
     const t = policyText();
     // FactSheet.modelJson: the month, subjects (built-in names or placeholders), facts' display forms.
-    expect(t).toMatch(/only figures from your own history: the month's amounts, counts and percentages, and the names\s+of Fynora's built-in categories/i);
+    expect(t).toMatch(/only figures and category names from your own history: the month's amounts, counts and\s+percentages, and the names of Fynora's built-in categories/i);
     // ai_insight_usage counts both stories and "Why?" answers; AiInsightGenerator writes an
     // ai_audit_log row per request with no prompt or reply text; both go with the account.
     expect(t).toMatch(/how many AI texts were written for you this month/i);
@@ -423,7 +423,7 @@ describe('Privacy policy matches what the product does', () => {
     });
 
     it('lists what is kept after account deletion, including the acceptance record', () => {
-      expect(policyText()).toMatch(/What we keep after you delete your account: a record of each version of the Terms of Service and\s+this policy you agreed to/i);
+      expect(policyText()).toMatch(/What we keep after you delete your account:\s*a record of each version of the Terms of Service and\s+this policy you agreed to/i);
     });
 
     it('says how long an upload that is never imported is kept', () => {

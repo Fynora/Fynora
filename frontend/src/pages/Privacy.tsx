@@ -64,7 +64,7 @@ export default function Privacy() {
               <tr>
                 <td className="py-1 pr-3 align-top">Better category suggestions for everyone</td>
                 <td className="py-1 pr-3 align-top">The payee&apos;s UPI ID, the category and the direction of the payment</td>
-                <td className="py-1 align-top">Recorded for payees classified as businesses (see Learning From Corrections Across Users)</td>
+                <td className="py-1 align-top">Recorded for payees classified as businesses or financial institutions (see Learning From Corrections Across Users)</td>
               </tr>
               <tr>
                 <td className="py-1 pr-3 align-top">AI features</td>
@@ -125,15 +125,16 @@ export default function Privacy() {
       <PublicSection title="Financial Data">
         <p>
           Fynora stores the accounts, transactions, budgets, goals, and categorization data you create or
-          import. This data is used exclusively to power the features you use — dashboards, reports, budgets,
-          and insights — and is never sold to third parties or used for advertising.
+          import. This data is used only to power the features you use — dashboards, reports, budgets,
+          and insights — and, as described under Learning From Corrections Across Users below, to improve
+          category suggestions. It is never sold to third parties or used for advertising.
         </p>
       </PublicSection>
 
       <PublicSection id="uploaded-statements" title="Uploaded Statements">
         <p>
           When you import a bank or credit card statement, the original file is stored securely and linked to
-          your account so you can re-download it or re-process it later from Statement History.
+          your account so you can download it again, or have Fynora read it again, later from Statement History.
         </p>
         <p>
           When we improve how statements are read, Fynora can refresh the transactions from your statements
@@ -142,11 +143,12 @@ export default function Privacy() {
           choose to start it, and afterwards shows you what changed: transactions added, corrected or removed.
           If a correction we have already checked is waiting, our support team may also apply it for you; you
           are then told by push notification and by email what changed. Every such action is logged and
-          auditable. Either way, a transaction you edited keeps your changes.
+          auditable. Either way, a transaction you edited keeps your changes, unless the new reading shows that it
+          is not on the statement. It is then removed; if you ran the refresh yourself, the list of changes shows it.
         </p>
         <p>
-          In most cases statements are processed entirely automatically by Fynora's own rule-based extraction
-          logic — Fynora does not send your statement or its contents to third-party AI services such as
+          In most cases statements are read automatically by Fynora's own software, which follows fixed
+          rules. Fynora does not send your statement or its contents to third-party AI services such as
           OpenAI, Anthropic, or Google Gemini as part of importing it. (Ask Fyn, a separate optional feature
           described below, does send data to Anthropic if you turn AI features on — but only your own
           already-processed transaction data, never a raw statement file.) When an import cannot be processed automatically, it is queued for
@@ -274,19 +276,26 @@ export default function Privacy() {
           replaced with placeholders before it is sent.
         </p>
         <p>
-          Anthropic's service is also used in two other places: AI insights, described below, and if you add a transaction by hand without
-          choosing a category, and Fynora cannot work out a category from your own rules and corrections, its
+          Anthropic's service is also used in two other places: AI insights, described below, and category
+          suggestions.
+        </p>
+        <p>
+          If you add a transaction by hand without choosing a category, and Fynora cannot work out a category from your own rules and corrections, its
           built-in rules, or a shared suggestion (see "Learning From Corrections Across Users" below), the
           description you typed and the names of your categories may be sent so it can suggest a category. A
           description that is a payment to a person is never sent, and in any description that is sent, UPI
           IDs, account and reference numbers and IFSC codes are removed first. Your amount, account details
           and user ID are never sent. The description is free text and may contain personal information if you
           type it; anything in it Fynora does not recognise as a name or an identifier is sent as written, so
-          avoid typing anything sensitive into it. An import never sends anything by itself. If AI features
+          avoid typing anything sensitive into it.
+        </p>
+        <p>
+          An import never sends anything by itself. If AI features
           are on and you tap "Sort with AI" after an import, the statement text of each shop payment
-          Fynora could not sort is sent the same way, with the same parts removed. Payments to people are
-          never sent. The short description returned
-          by the service is stored against the payee ID so it can be reused for later transactions with the
+          Fynora could not sort is sent the same way, with the same parts removed. Payments to people are never sent.
+        </p>
+        <p>
+          The short description returned by the service is stored against the payee ID so it can be reused for later transactions with the
           same payee.
         </p>
         <p>
@@ -304,9 +313,9 @@ export default function Privacy() {
       <PublicSection title="AI insights">
         <p>
           On the Insights page, in the app and on the website, Fynora can write a short story of your month,
-          and in the app it can explain why a category is running higher than usual. For these, Fynora sends
-          Anthropic's Claude only figures from your own history: the month's amounts, counts and percentages, and the names
-          of Fynora's built-in categories. It never sends payee or people's names, the names of categories you create
+          and in the app it can explain why spending in a category is higher than usual. For these, Fynora sends
+          Anthropic's Claude only figures and category names from your own history: the month's amounts, counts and
+          percentages, and the names of Fynora's built-in categories. It never sends payee or people's names, the names of categories you create
           (each is sent as a placeholder, and Fynora puts the name back before you see it), account details or
           transaction descriptions.
         </p>
@@ -380,8 +389,7 @@ export default function Privacy() {
           and financial insights (via Fynora's own rule-based logic, except for the three uses of an AI service
           described under "Ask Fyn (AI Assistant)" and "AI insights" above, which run only if you turn AI
           features on; Fynora's staff can also ask an AI service to explain why an import failed, and that
-          request holds only Fynora's own status codes, never your data); detect duplicate or transfer transactions; and secure your account
-          (fraud/lockout detection on repeated failed logins). Only if you turn on "Offers and news", it is also
+          request holds only Fynora's own status codes, never your data); detect duplicate or transfer transactions; and secure your account (for example, by locking sign-in after repeated failed attempts). Only if you turn on "Offers and news", it is also
           used to send you push notifications about Fynora offers and new features (see Offers and News below).
         </p>
       </PublicSection>
@@ -445,19 +453,19 @@ export default function Privacy() {
           <li><strong className="text-ink">Firebase Authentication</strong> (Google) — sign-in and identity verification.</li>
           <li><strong className="text-ink">Railway PostgreSQL</strong> — our primary database.</li>
           <li><strong className="text-ink">Cloudflare R2</strong> — storage for the original statement files you upload.</li>
-          <li><strong className="text-ink">Railway</strong> — backend application hosting.</li>
-          <li><strong className="text-ink">Cloudflare</strong> — frontend/website hosting and edge security.</li>
-          <li><strong className="text-ink">Resend</strong> — transactional email delivery (verification, password reset, notifications).</li>
+          <li><strong className="text-ink">Railway</strong> — hosting for the servers that run Fynora.</li>
+          <li><strong className="text-ink">Cloudflare</strong> — website hosting, and security for the traffic that reaches it.</li>
+          <li><strong className="text-ink">Resend</strong> — delivery of account and service emails (verification, password reset, notifications).</li>
           <li><strong className="text-ink">TwoFactor</strong> — SMS alerts for transactions you add by hand, sent only to a verified phone number. The message carries the amount, whether it was debited or credited, and the description you typed. Sign-in and phone-verification codes are sent by Firebase Authentication, not TwoFactor.</li>
           <li><strong className="text-ink">Anthropic</strong> — the AI service behind Ask Fyn, AI insights and category suggestions for transactions you add by hand or ask it to sort after an import, as described above. Used only if you turn AI features on.</li>
           <li><strong className="text-ink">Firebase Cloud Messaging</strong> (Google) — delivery of push notifications to the mobile app, using a device token for your phone.</li>
-          <li><strong className="text-ink">Sentry</strong> — crash and error reporting for our apps and servers. Reports carry technical details of the error; the web and mobile apps remove form contents, your account identity and the identifying parts of page addresses before a report is sent. Session replay and performance tracing are switched off.</li>
+          <li><strong className="text-ink">Sentry</strong> — crash and error reporting for our apps and servers. Reports carry technical details of the error; the web and mobile apps remove form contents, your account identity and the identifying parts of page addresses before a report is sent. Session replay and performance tracing are switched off in Sentry.</li>
           <li><strong className="text-ink">Expo</strong> — performance and crash monitoring for the mobile app (Expo Observe). It receives how long the app and each screen take to open, with the screen&apos;s name but not what is shown on it; error and crash reports from the app; device details such as model, operating system, language, app version and IP address, and the country Expo works out from that address; and, for start-up, the battery and network-connection state and how long the app&apos;s requests took, naming only the server, not what was asked for. These are linked to a random identifier for the app installation, not to your account, and Expo deletes them after three months. Error reports reach Expo as the error describes itself, without the removal applied before a report goes to Sentry.</li>
           <li><strong className="text-ink">Razorpay</strong> — payment processing for subscriptions bought on the web. Your card, UPI or bank details are entered into Razorpay's checkout, not into Fynora. Fynora keeps only what Razorpay reports back to show on your Billing page — for a card, its network and last four digits — never the full number.</li>
           <li><strong className="text-ink">RevenueCat</strong> — manages subscriptions bought through the App Store or Google Play, identified by your Fynora account ID. Apple or Google processes the payment itself.</li>
           <li><strong className="text-ink">Setu</strong> — Account Aggregator connectivity, used only if you choose to link a bank account through India's Account Aggregator framework, and only with the consent you give in that flow.</li>
           <li><strong className="text-ink">Logo.dev</strong> — bank and merchant logos on the website and in the mobile app. To show a logo, your browser or the app asks Logo.dev for it directly by web address: the bank's, or a well-known merchant's from a fixed list Fynora keeps, along with your IP address and browser or device details. Names and other text from your transactions are not part of the request. Earlier versions of the mobile app sent the merchant name shown instead.</li>
-          <li><strong className="text-ink">Google Fonts</strong>, <strong className="text-ink">Google Sign-In</strong> and <strong className="text-ink">Sign in with Apple</strong> — the website loads its typefaces from Google's servers, and the Google and Apple sign-in buttons load those companies' scripts, so they receive your IP address and browser details when those load. See the <Link to="/cookie-policy" className={INLINE_LINK}>Cookie Policy</Link> for when each one loads.</li>
+          <li><strong className="text-ink">Google Fonts</strong>, <strong className="text-ink">Google Sign-In</strong> and <strong className="text-ink">Sign in with Apple</strong> — the website loads its fonts from Google's servers, and the Google and Apple sign-in buttons load those companies' scripts, so they receive your IP address and browser details when those load. See the <Link to="/cookie-policy" className={INLINE_LINK}>Cookie Policy</Link> for when each one loads.</li>
         </ul>
         <p>
           Some of these providers operate outside India — see Cross-Border Data Transfer below for how that's
@@ -467,18 +475,29 @@ export default function Privacy() {
 
       <PublicSection title="Data Encryption & Security">
         <p>
-          Passwords are hashed with bcrypt and never stored or logged in plain text. Password reset tokens and
+          Account passwords are hashed with bcrypt and never stored or logged in plain text. Password reset tokens and
           session refresh tokens are stored hashed, not in plain text, so a database compromise alone cannot be
-          used to reset an account or hijack a session. Sessions are scoped per device, visible and individually
-          revocable from Settings, and bounded by several limits. The short-lived access token behind each
+          used to reset an account or hijack a session.
+        </p>
+        <p>
+          Each device you sign in on has its own session. You can see your sessions in Settings and sign out
+          any one of them. Sessions also have several limits. The short-lived access token behind each
           request expires every 15 minutes. On the website, you are signed out after 15 minutes without
-          activity, and a session also ends after 24 hours of inactivity or 30 days after you signed in, even
-          with continuous use. In the Fynora app, you stay signed in on that phone until you sign out or the app
+          activity, and a session also ends after 24 hours of inactivity or 30 days after you signed in, even with continuous use.
+        </p>
+        <p>
+          In the Fynora app, you stay signed in on that phone until you sign out or the app
           goes unused for 90 days, and opening the app needs a 4-digit PIN you set (or Face ID or a
           fingerprint, if you turn that on); the PIN is stored only on your phone and never sent to us, and
-          five wrong PINs in a row sign you out on that phone. Each use of a session
+          five wrong PINs in a row sign you out on that phone.
+        </p>
+        <p>
+          Each use of a session
           automatically rotates it to a new token, so a token used more than once is treated as a sign of
-          compromise and every session on the account is signed out as a precaution. All traffic between your
+          compromise and every session on the account is signed out as a precaution.
+        </p>
+        <p>
+          All traffic between your
           device and Fynora's servers is encrypted in transit (HTTPS/TLS), and our website enforces HTTP Strict
           Transport Security (HSTS).
         </p>
@@ -511,11 +530,11 @@ export default function Privacy() {
 
       <PublicSection title="Data Retention">
         <p>
-          Your data is retained for as long as your account is active — Fynora does not automatically delete
-          statements, transactions, or other data from an active account. If you delete an individual account
+          Your data is retained for as long as your account is active. Except as described in this policy,
+          Fynora does not automatically delete statements, transactions, or other data from an active account. If you delete an individual account
           (a bank/card/investment account you've added within Fynora), it and its statements continue to
-          appear in Statement History for 7 days before being dropped from that view, purely so recent context
-          isn't lost abruptly; there is no separate "undo delete" action.
+          appear in Statement History for 7 days, so you can still refer to them. They are then removed from
+          that view; there is no separate "undo delete" action.
         </p>
         <p>
           When you delete a statement, its original file stays in our storage for 90 days and is then
@@ -530,8 +549,8 @@ export default function Privacy() {
           the uploaded file itself is deleted from our storage 90 days after we finish reading it.
         </p>
         <p>
-          We maintain routine backups of our production database for disaster recovery, with point-in-time
-          recovery enabled. Because of this, a small amount of data may persist in encrypted backups for a
+          We maintain routine backups of our production database for disaster recovery, with point-in-time recovery enabled, which lets us restore the database to an earlier moment.
+          Because of this, a small amount of data may persist in encrypted backups for a
           limited period after you delete it from the live system, until those backups themselves cycle out —
           this is standard practice and does not mean the data remains accessible or in active use.
         </p>
@@ -592,10 +611,9 @@ export default function Privacy() {
           You can export your Fynora data at any time from Settings, on both the web app and the mobile app.
           Your export downloads as a ZIP archive containing your accounts, transactions, budgets, goals, and
           other data as JSON files, the record of each version of the Terms of Service and this policy you
-          agreed to, the record of each time you turned a notification switch on or off, plus the original statement files you uploaded in their original format, along with a
-          manifest listing exactly what's included (and, for transparency, what's deliberately
-          excluded and why). Exporting requires you to re-confirm your password (or Google/Apple sign-in), the
-          same as account deletion.
+          agreed to, the record of each time you turned a notification switch on or off, plus the original statement files you uploaded in their original format. It also has a file
+          listing exactly what is included, what is left out, and why. Exporting requires you to re-confirm
+          your password (or Google/Apple sign-in).
         </p>
       </PublicSection>
 
@@ -627,14 +645,24 @@ export default function Privacy() {
           bought through the App Store or Google Play — only Apple or Google can — so cancel that in your App
           Store or Google Play settings first. The deletion screen reminds you if you have one.
         </p>
+        <p>What we keep after you delete your account:</p>
+        <ul className="list-disc pl-5 space-y-1">
+          <li>
+            a record of each version of the Terms of Service and this policy you agreed to (the version, the
+            date, and whether it was on the website or an app), as evidence of your consent;
+          </li>
+          <li>
+            the record of each time you turned a notification switch such as "Offers and news" on or off (the
+            switch, the date, the app and the wording shown), for the same reason;
+          </li>
+          <li>security audit logs, as described under Data Retention; and</li>
+          <li>
+            the upload records with their link to your account removed, the unlinked deletion reason and the
+            shared category suggestions described in their own sections above.
+          </li>
+        </ul>
         <p>
-          What we keep after you delete your account: a record of each version of the Terms of Service and
-          this policy you agreed to (the version, the date, and whether it was on the website or an app), as
-          evidence of your consent; the record of each time you turned a notification switch such as "Offers
-          and news" on or off (the switch, the date, the app and the wording shown), for the same reason;
-          security audit logs, as described under Data Retention; and the upload records with their link to
-          your account removed, the unlinked deletion reason and the shared category suggestions described in
-          their own sections above. The consent and notification records and the audit logs stay linked to
+          The consent and notification records and the audit logs stay linked to
           your account&apos;s internal ID. Your name, email and phone number are removed from that account, but
           the ID itself is not anonymous: it appears in those records, and RevenueCat holds it for a
           subscription bought through an app store. A copy of your data may also briefly

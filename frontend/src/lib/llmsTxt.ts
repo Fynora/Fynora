@@ -65,7 +65,7 @@ export const STATED_CLAIMS = {
   importNotAi: {
     text: 'Fynora reads statements with its own rules. Some are double-checked by hand, which can take up to 48 hours. Importing a statement does not send it to a third-party AI service.',
     page: 'privacy',
-    evidence: "statements are processed entirely automatically by Fynora's own rule-based extraction logic — Fynora does not send your statement or its contents to third-party AI services",
+    evidence: "statements are read automatically by Fynora's own software, which follows fixed rules. Fynora does not send your statement or its contents to third-party AI services",
   },
   noAdTracking: {
     text: 'Fynora does not use third-party advertising or tracking cookies.',
