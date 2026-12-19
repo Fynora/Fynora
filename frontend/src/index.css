@@ -944,6 +944,8 @@ body:has(.auth-page) { background-color: var(--color-surface); }
   5%, 50% { transform: scale(1); }
   50.01%, 100% { transform: scale(0); }
 }
+/* Someone is using the form. */
+.rupee-headline.is-still :is(.rupee-reel, .rupee-tag) { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .rupee-reel, .rupee-tag { animation: none; }
 }

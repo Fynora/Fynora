@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
 import { hero } from '../landing/landing-config';
 import { RupeeHeadline } from './RupeeHeadline';
 
@@ -30,6 +31,59 @@ describe('RupeeHeadline', () => {
     ]);
     const sentence = reel(container).closest('[aria-hidden="true"]') as HTMLElement;
     expect(`${sentence.firstElementChild?.textContent} ${reel(container).lastElementChild?.textContent}`).toBe(hero.headlineAccent);
+  });
+});
+
+// Sid, 2026-12-20: it must not keep moving while someone types.
+describe('once someone taps a field', () => {
+  function renderWithForm() {
+    const { container, unmount } = render(
+      <><RupeeHeadline /><label>Email<input /></label><label>Code<input /></label><button>Sign in with Apple</button></>,
+    );
+    return { heading: container.querySelector('.rupee-headline') as HTMLElement, reel: reel(container), unmount };
+  }
+
+  it('stops for good, even after they leave the field', async () => {
+    const { heading } = renderWithForm();
+    expect(heading).not.toHaveClass('is-still');
+    await userEvent.click(screen.getByLabelText('Email'));
+    expect(heading).toHaveClass('is-still');
+    await userEvent.click(document.body);
+    expect(heading).toHaveClass('is-still');
+  });
+
+  it('rolls from wherever it is to the sentence instead of jumping, and only the first time', async () => {
+    const { reel: moving } = renderWithForm();
+    moving.style.transform = 'matrix(1, 0, 0, 1, 0, 100)';
+    const animate = vi.fn();
+    moving.animate = animate;
+    await userEvent.click(screen.getByLabelText('Email'));
+    await userEvent.click(screen.getByLabelText('Code'));
+    expect(animate).toHaveBeenCalledTimes(1);
+    expect(animate).toHaveBeenCalledWith(
+      [{ transform: 'matrix(1, 0, 0, 1, 0, 100)' }, { transform: 'none' }], expect.objectContaining({ duration: 400 }));
+  });
+
+  it('has nothing to roll when it is already resting, as it always is with less motion', async () => {
+    const { reel: resting } = renderWithForm();
+    resting.style.transform = 'none';
+    const animate = vi.fn();
+    resting.animate = animate;
+    await userEvent.click(screen.getByLabelText('Email'));
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('carries on when they only tap a button', async () => {
+    const { heading } = renderWithForm();
+    await userEvent.click(screen.getByRole('button'));
+    expect(heading).not.toHaveClass('is-still');
+  });
+
+  it('stops listening when it goes', () => {
+    const removed = vi.spyOn(document, 'removeEventListener');
+    renderWithForm().unmount();
+    expect(removed).toHaveBeenCalledWith('focusin', expect.any(Function));
+    removed.mockRestore();
   });
 });
 
@@ -68,6 +122,10 @@ describe("the headline's styles", () => {
     // Five lines of 1.2em.
     expect(lines).toHaveLength(6);
     expect(block).toMatch(/\.rupee-line \{[^}]*height: 1\.2em/);
+  });
+
+  it('has no movement left once it is still', () => {
+    expect(block).toContain('.rupee-headline.is-still :is(.rupee-reel, .rupee-tag) { animation: none; }');
   });
 
   it('shows the finished sentence, still, to someone who asked for less motion', () => {
