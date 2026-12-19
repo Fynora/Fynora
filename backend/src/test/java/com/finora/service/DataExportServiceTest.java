@@ -1671,6 +1671,14 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
         assertThat(new String(entries.get("manifest.json"), java.nio.charset.StandardCharsets.UTF_8))
                 .contains("Every credit and debit to your Fynora wallet.")
                 .doesNotContain("Finora");
+        // Sign-in history, devices and security keys are still the customer's personal data, so a
+        // reason says what is left out and why, and never that it isn't theirs.
+        manifest.get("excluded").forEach(n -> assertThat(n.get("description").asText())
+                .as(n.get("name").asText())
+                .containsPattern("(?i)left out|aren't included").satisfies(d -> assertThat(d.toLowerCase(java.util.Locale.ROOT))
+                        .doesNotContain("not your data", "not data you provided", "not your financial data",
+                                "plumbing", "bookkeeping", " -- ")));
+        manifest.get("included").forEach(n -> assertThat(n.get("description").asText()).doesNotContain(" -- "));
     }
 
     /** F-03 fix (security/privacy audit, 2026-09-18): fyn_chat_conversations.json/

@@ -1782,7 +1782,7 @@ describe('Import — duplicate review gates the import', () => {
     existingImportedAt: '2026-07-11T09:00:00Z',
     matchCount: 1,
     confidence: 'EXACT' as const,
-    reason: 'Same date and amount, and a matching description, as a transaction already in your ledger.',
+    reason: 'Same date and amount, and a matching description, as a transaction you already have.',
   };
 
   function stagedRow(description: string, duplicate: boolean) {
@@ -2148,7 +2148,7 @@ describe('Import — multi-account statements get the same duplicate review', ()
     existingImportedAt: '2026-07-11T09:00:00Z',
     matchCount: 1,
     confidence: 'EXACT' as const,
-    reason: 'Same date and amount, and a matching description, as a transaction already in your ledger.',
+    reason: 'Same date and amount, and a matching description, as a transaction you already have.',
   };
 
   function stagedRow(description: string, duplicate: boolean) {

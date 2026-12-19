@@ -64,6 +64,8 @@ class DuplicateIndexBalanceTest {
         assertThat(match).isPresent();
         assertThat(match.get().existingTransactionId()).isEqualTo(ledger.getId());
         assertThat(match.get().confidence()).isEqualTo("BALANCE");
+        assertThat(match.get().reason()).isEqualTo("Same date, amount, direction and running balance as a "
+                + "transaction you already have; only the description is printed differently.");
     }
 
     @Test

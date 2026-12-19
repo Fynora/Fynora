@@ -46,7 +46,7 @@ export function MerchantList({
             );
           })}
           <Text style={[typography.caption, { color: c.mutedInk }]} testID="merchant-coverage">
-            {Math.round(merchants.attributedSharePct)}% of your spending is tied to a named merchant, so this ranks that part. The five largest take {Math.round(merchants.topFiveSharePct)}% of all your spending.
+            {Math.round(merchants.attributedSharePct)}% of your spending went to merchants we could name, so this ranks that part. The five largest account for {Math.round(merchants.topFiveSharePct)}% of all your spending.
           </Text>
         </>
       )}

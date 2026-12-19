@@ -415,7 +415,7 @@ export function advancedPrintBody(report: AdvancedReport, now: Date = new Date()
   if (merchants.rows.length > 0) {
     const max = Math.max(...merchants.rows.map((m) => m.amount));
     parts.push(section('Who you paid most',
-      `${Math.round(merchants.attributedSharePct)}% of spending is tied to a named merchant.`,
+      `${Math.round(merchants.attributedSharePct)}% of spending went to merchants we could name.`,
       table(
         ['Merchant', 'Spent', 'Payments', 'Change'],
         merchants.rows.map((m) => [

@@ -355,7 +355,7 @@ describe('AdvancedReportsScreen for an entitled user', () => {
       renderScreen();
       await loaded();
       await openTab('Merchants');
-      expect(screen.getByTestId('merchant-coverage')).toHaveTextContent(text('62% of your spending is tied to a named merchant'));
+      expect(screen.getByTestId('merchant-coverage')).toHaveTextContent(text('62% of your spending went to merchants we could name'));
     });
 
     it('takes the period pickers away on the categorisation tab, and does not ask for the period report there', async () => {

@@ -61,7 +61,7 @@ export function MerchantsPanel({ report, limit, onViewAll }: { report: AdvancedR
             ))}
           </ul>
           <p className="mt-4 text-xs text-muted" data-testid="merchant-coverage">
-            {Math.round(merchants.attributedSharePct)}% of your spending is tied to a named merchant, so this ranks that part. The five largest take {Math.round(merchants.topFiveSharePct)}% of all your spending.
+            {Math.round(merchants.attributedSharePct)}% of your spending went to merchants we could name, so this ranks that part. The five largest account for {Math.round(merchants.topFiveSharePct)}% of all your spending.
           </p>
         </>
       )}

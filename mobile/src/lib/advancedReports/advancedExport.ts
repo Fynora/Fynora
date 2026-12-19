@@ -73,7 +73,7 @@ export function advancedCsvRows(report: AdvancedReport): Row[] {
       ...report.merchants.rows.map((m): Row => [
         m.name, m.amount, oneDecimal(m.sharePct), m.transactionCount, m.previousAmount ?? '', m.changeAmount ?? '',
       ]));
-    rows.push(['Note', `${Math.round(report.merchants.attributedSharePct)}% of spending is tied to a named merchant.`]);
+    rows.push(['Note', `${Math.round(report.merchants.attributedSharePct)}% of spending went to merchants we could name.`]);
   }
 
   const methods = methodBreakdown(report.paymentMethods);

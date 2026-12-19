@@ -308,7 +308,7 @@ class AdvancedReportServiceTest {
         assertThat(dto.insights().get(0).kind()).isEqualTo("SPENDING_CHANGE");
         assertThat(dto.insights().get(0).headline()).isEqualTo("Your spending is 40% higher");
         assertThat(dto.insights().get(0).detail()).startsWith("You spent ₹30,000 more than in the previous 3 months: ₹1,05,300 against ₹75,300.");
-        assertThat(dto.insights().get(0).detail()).contains("The largest move was Rent (+₹30,000).");
+        assertThat(dto.insights().get(0).detail()).contains("The biggest change was Rent (+₹30,000).");
     }
 
     @Test
@@ -394,16 +394,21 @@ class AdvancedReportServiceTest {
     @Test
     void whatWasKeptIsSaidAsSurelyAsTheMoneyAllows() {
         // income, expense, not counted yet -> the card's title, or none
-        assertThat(keptCard("100000", "90000", "0")).hasValue("You kept 10% of your income");
-        assertThat(keptCard("100000", "99700", "0")).hasValue("You kept less than 1% of your income");
-        assertThat(keptCard("90000", "90000", "0")).hasValue("You spent everything that came in");
-        assertThat(keptCard("90000.20", "90000.40", "0")).hasValue("You spent everything that came in");
-        assertThat(keptCard("90000", "100000", "0")).hasValue("You spent more than your income");
-        assertThat(keptCard("100000", "90000", "80000")).hasValue("You kept at least 10% of the money counted as income");
+        assertThat(keptCard("100000", "90000", "0")).hasValue("You spent 10% less than the money counted as income");
+        assertThat(keptCard("100000", "99700", "0")).hasValue("You spent almost all the money counted as income");
+        assertThat(keptCard("100000", "99500", "0")).hasValue("You spent 1% less than the money counted as income");
+        assertThat(keptCard("100000", "600", "0")).hasValue("You spent 99% less than the money counted as income");
+        assertThat(keptCard("100000", "300", "0")).hasValue("You spent very little of the money counted as income");
+        assertThat(keptCard("100000", "0", "0")).hasValue("No spending was counted this period");
+        assertThat(keptCard("100000", "0", "80000")).hasValue("No spending was counted this period");
+        assertThat(keptCard("90000", "90000", "0")).hasValue("Your spending matched the money counted as income");
+        assertThat(keptCard("90000.20", "90000.40", "0")).hasValue("Your spending matched the money counted as income");
+        assertThat(keptCard("90000", "100000", "0")).hasValue("You spent more than the money counted as income");
+        assertThat(keptCard("100000", "90000", "80000")).hasValue("You spent at least 10% less than the money counted as income");
         // 9.6%: rounding it up would promise more than is known.
-        assertThat(keptCard("100000", "90400", "80000")).hasValue("You kept at least 9% of the money counted as income");
-        assertThat(keptCard("100000", "99700", "80000")).hasValue("You kept at least \u20b9300 of the money counted as income");
-        assertThat(keptCard("50000", "90000", "10000")).hasValue("You spent more than came in");
+        assertThat(keptCard("100000", "90400", "80000")).hasValue("You spent at least 9% less than the money counted as income");
+        assertThat(keptCard("100000", "99700", "80000")).hasValue("You spent at least \u20b9300 less than the money counted as income");
+        assertThat(keptCard("50000", "90000", "10000")).hasValue("You spent more than the money counted as income");
         assertThat(keptCard("50000", "60000", "20000")).as("naming the money could settle it either way").isEmpty();
         assertThat(keptCard("50000", "20000", "60000")).as("withheld: more is waiting than was counted").isEmpty();
         assertThat(keptCard("0", "20000", "0")).isEmpty();
@@ -423,21 +428,21 @@ class AdvancedReportServiceTest {
         steadyMonths(YearMonth.of(2025, 1), YearMonth.of(2026, 9));
         spend("2026-08-05", "30000", "Travel");
         assertThat(keptInsight()).hasValueSatisfying(i -> {
-            assertThat(i.detail()).contains("points lower than in");
+            assertThat(i.detail()).contains(" Your savings rate is ").contains("points lower than in");
             assertThat(i.tone()).isEqualTo("DOWN");
         });
 
         fromPerson("2026-08-06", "5000");
         assertThat(keptInsight()).hasValueSatisfying(i -> {
             assertThat(i.detail()).doesNotContain("points")
-                    .endsWith("\u20b95,000 more came in and isn't counted yet.");
+                    .endsWith("\u20b95,000 more came in that isn't counted as income yet.");
             assertThat(i.tone()).isEqualTo("NEUTRAL");
         });
 
         // The same money in the period before it: its rate is not settled either.
         world.get(world.size() - 1).setTxnDate(LocalDate.of(2026, 5, 6));
         assertThat(keptInsight()).hasValueSatisfying(i -> {
-            assertThat(i.detail()).doesNotContain("points").doesNotContain("counted yet");
+            assertThat(i.detail()).doesNotContain("points").doesNotContain("more came in");
             assertThat(i.tone()).isEqualTo("NEUTRAL");
         });
     }
@@ -521,7 +526,7 @@ class AdvancedReportServiceTest {
         AdvancedReportDto waiting = build(AdvancedRange.LAST_3_MONTHS);
         assertThat(waiting.totals().savingsRatePct()).isEqualByComparingTo(settled.totals().savingsRatePct());
         assertThat(waiting.comparison().netDelta()).isEqualByComparingTo(settled.comparison().netDelta());
-        assertThat(keptInsight()).hasValueSatisfying(i -> assertThat(i.detail()).doesNotContain("counted yet"));
+        assertThat(keptInsight()).hasValueSatisfying(i -> assertThat(i.detail()).doesNotContain("more came in"));
     }
 
     private Optional<String> keptCard(String income, String expense, String uncounted) {
@@ -782,7 +787,7 @@ class AdvancedReportServiceTest {
         assertThat(dto.insights()).extracting(AdvancedReportDto.AdvancedInsight::kind).contains("HIGHEST_MONTH");
         AdvancedReportDto.AdvancedInsight costliest = dto.insights().stream()
                 .filter(i -> i.kind().equals("HIGHEST_MONTH")).findFirst().orElseThrow();
-        assertThat(costliest.headline()).isEqualTo("July 2026 was your costliest month");
+        assertThat(costliest.headline()).isEqualTo("July 2026 was your highest-spending month");
         assertThat(costliest.drill().from()).isEqualTo(LocalDate.of(2026, 7, 1));
         assertThat(costliest.drill().to()).isEqualTo(LocalDate.of(2026, 7, 31));
     }

@@ -329,7 +329,7 @@ describe('AdvancedReports', () => {
       it('shows the merchants tab with how much of the spending names a merchant', async () => {
         renderPage('/app/reports/advanced?tab=merchants');
         expect(await screen.findByTestId('merchant-rows')).toHaveTextContent('Amazon');
-        expect(screen.getByTestId('merchant-coverage')).toHaveTextContent('62% of your spending is tied to a named merchant');
+        expect(screen.getByTestId('merchant-coverage')).toHaveTextContent('62% of your spending went to merchants we could name');
       });
 
       it('moves between tabs from the keyboard', async () => {
