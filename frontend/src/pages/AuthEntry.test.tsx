@@ -73,14 +73,20 @@ describe('AuthEntry orchestrator', () => {
     vi.mocked(authApi.identify).mockResolvedValue({ nextAction: 'EXISTS' });
     renderAt();
     const panel = screen.getAllByRole('heading', { level: 1 })[0].closest('.hidden') as HTMLElement;
-    const before = panel.innerHTML;
+    // Without the statement's tilt: it follows the mouse, which the clicks below move.
+    const drawn = () => {
+      const copy = panel.cloneNode(true) as HTMLElement;
+      copy.querySelector('.statement-tilt')!.removeAttribute('style');
+      return copy.innerHTML;
+    };
+    const before = drawn();
 
     await userEvent.type(screen.getByLabelText('Email or mobile number'), 'jane@example.com');
     await userEvent.click(screen.getByRole('button', { name: /continue/i }));
     await screen.findByLabelText('Password');
 
     expect(panel.isConnected).toBe(true);
-    expect(panel.innerHTML).toBe(before);
+    expect(drawn()).toBe(before);
   });
 
   // An earlier entrance animation left the whole form invisible while the left side was already drawn.
