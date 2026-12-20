@@ -154,7 +154,30 @@ class AuthServiceVerifyEmailTest {
     }
 
     @Test
-    void verifyEmail_withAnExpiredToken_isRejectedAndDoesNotVerify() {
+    void verifyEmail_withAnExpiredGoogleLink_isRejectedAndNamesGoogleOrApple() {
+        EmailVerificationToken t = token(Instant.now().minusSeconds(60), null);
+        t.setOrigin(EmailVerificationToken.ORIGIN_GOOGLE);
+        when(emailVerificationTokenRepository.findByTokenHash(TokenHasher.sha256("raw-token")))
+                .thenReturn(Optional.of(t));
+        when(emailVerificationTokenRepository.claimIfUnused(eq(t.getId()), any())).thenReturn(1);
+        User u = unverifiedUser();
+        when(userRepository.findById(userId)).thenReturn(Optional.of(u));
+
+        try {
+            authService.verifyEmail("raw-token", userId);
+        } catch (ApiException e) {
+            assertThat(e.getMessage()).contains("expired");
+            // Its reader is not signed in, and another sign-in attempt is what sends a new link.
+            assertThat(e.getMessage()).contains("Sign in with Google or Apple again");
+            assertThat(u.isEmailVerified()).isFalse();
+            verify(userRepository, never()).save(any());
+            return;
+        }
+        throw new AssertionError("Expected verifyEmail() to throw for an expired token");
+    }
+
+    @Test
+    void verifyEmail_withAnExpiredSignUpLink_isRejectedAndNamesTheResendButton() {
         EmailVerificationToken t = token(Instant.now().minusSeconds(60), null);
         when(emailVerificationTokenRepository.findByTokenHash(TokenHasher.sha256("raw-token")))
                 .thenReturn(Optional.of(t));
@@ -166,8 +189,8 @@ class AuthServiceVerifyEmailTest {
             authService.verifyEmail("raw-token", userId);
         } catch (ApiException e) {
             assertThat(e.getMessage()).contains("expired");
-            // There is no resend endpoint; the message names the one way a new link is sent.
-            assertThat(e.getMessage()).contains("Sign in with Google or Apple again");
+            // Most of these readers signed up with a password, so Google or Apple is no way forward.
+            assertThat(e.getMessage()).contains("Send verification email").doesNotContain("Google");
             assertThat(u.isEmailVerified()).isFalse();
             verify(userRepository, never()).save(any());
             return;

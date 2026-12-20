@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { phoneApi, phoneChangeApi, userApi } from '../api/endpoints';
+import { AUTH_REAUTH_REQUIRED } from '../api/errorCodes';
 import { useAuth } from '../context/AuthContext';
 import {
   sendPhoneVerificationCode,
@@ -11,6 +12,7 @@ import {
   resetPhoneVerification,
   friendlySendError,
 } from '../lib/phoneAuth';
+import { friendlyCodeError } from '../lib/phoneCodeError';
 import { reportHandledError } from '../lib/monitoring';
 import { maskPhone } from '../lib/maskPhone';
 import { PHONE_PATTERN, sanitizeLocalPhoneNumber, sanitizePastedPhoneNumber } from '../lib/localPhoneNumber';
@@ -37,20 +39,6 @@ const NUMBER_USE_NOTE = (
     We use this number for sign-in codes and account security, never for marketing.
   </p>
 );
-
-// Firebase's own error codes for the two cases worth a specific message rather than its generic
-// one -- everything else falls back to a plain "something went wrong" rather than surfacing raw
-// Firebase error text to the user.
-function friendlyFirebaseError(err: any): string {
-  switch (err?.code) {
-    case 'auth/invalid-verification-code':
-      return 'That code is incorrect. Check it and try again.';
-    case 'auth/code-expired':
-      return 'This code has expired. Request a new one.';
-    default:
-      return "We couldn't verify the code. Please try again.";
-  }
-}
 
 export default function VerifyPhone() {
   useDocumentTitle('Verify your mobile number — Fynora');
@@ -116,6 +104,19 @@ export default function VerifyPhone() {
     return { idToken, isSecondTry: false };
   }
 
+  // The account can become verified while this page is open: in the app, in another tab, or by a
+  // request of ours whose answer was lost. Asked when the server refuses something, because then
+  // there is nothing left to do here and its reason would only confuse.
+  function isVerifiedByNow(): Promise<boolean> {
+    return userApi.get().then((settings) => settings.phoneVerified, () => false);
+  }
+
+  function enterApp() {
+    setPhoneVerified(true);
+    // Untracked redirect -- see the mount effect below.
+    void navigate(afterVerifiedPath);
+  }
+
   const headingRef = useRef<HTMLHeadingElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
   // Counts the codes sent because the person asked for another one, which is when the code field
@@ -157,6 +158,10 @@ export default function VerifyPhone() {
       // here (this page is only ever reached authenticated, right after register() or login())
       // and handed straight to Firebase, which sends the code itself; this backend never does.
       const settings = await userApi.get();
+      if (settings.phoneVerified) {
+        enterApp();
+        return;
+      }
       setPhoneNumber(settings.phoneNumber);
       // Bug fix (review): a Google Sign-In account reaches this page with NO phone number on
       // file at all (AuthService.createGoogleUserRecord leaves it null) -- there is nothing to
@@ -191,6 +196,8 @@ export default function VerifyPhone() {
     }
   }
 
+  const sendFirstCode = useEffectEvent(() => { void startVerification(false); });
+
   useEffect(() => {
     if (startedRef.current) return;
     startedRef.current = true;
@@ -214,7 +221,7 @@ export default function VerifyPhone() {
       void navigate(afterVerifiedPath, { replace: true });
       return;
     }
-    void startVerification(false);
+    sendFirstCode();
     return () => resetPhoneVerification();
   }, [navigate, phoneVerified, afterVerifiedPath]);
 
@@ -283,6 +290,12 @@ export default function VerifyPhone() {
         setChangeResendCooldown(RESEND_COOLDOWN_SECONDS);
       }
       resetPhoneVerification();
+      // Wanting a password, which this page has no field for, is what the server answers once the
+      // number on the account is verified.
+      if (err.response?.data?.errorCode === AUTH_REAUTH_REQUIRED && await isVerifiedByNow()) {
+        enterApp();
+        return;
+      }
       setChangeError(err.response?.data?.message ?? friendlySendError(err));
     } finally {
       setChangeSubmitting(false);
@@ -313,9 +326,7 @@ export default function VerifyPhone() {
       const { idToken, isSecondTry } = await proveCode(changeConfirmation, changeOtp);
       const completed = await finishPhoneChange(changeSessionId, idToken, isSecondTry);
       setPhoneNumber(completed.phoneNumber);
-      setPhoneVerified(true);
-      // Untracked redirect -- see the mount effect above.
-      void navigate(afterVerifiedPath);
+      enterApp();
     } catch (err: any) {
       // Bug fix (found on review, same gap mobile's VerifyPhoneScreen just had): this catch
       // never reported to Sentry, unlike its sibling sendCodeToNewNumber above -- every
@@ -326,7 +337,7 @@ export default function VerifyPhone() {
       if (!err.response) {
         reportHandledError(err, 'verify-phone-change-number-confirm-otp');
       }
-      setChangeError(err.response?.data?.message ?? friendlyFirebaseError(err));
+      setChangeError(err.response?.data?.message ?? friendlyCodeError(err));
     } finally {
       setConfirmingChange(false);
     }
@@ -338,25 +349,21 @@ export default function VerifyPhone() {
     setVerifyError(null);
     setLoading(true);
     try {
-      const { idToken, isSecondTry } = await proveCode(confirmation, otp);
+      const { idToken } = await proveCode(confirmation, otp);
       try {
         await phoneApi.verify(idToken);
       } catch (err: any) {
-        // The server takes a proof once. Refused on a second try can mean the first one worked and
-        // only its answer was lost, so ask the account before showing that as a failure.
-        const alreadyVerified = isSecondTry && err.response
-          && await userApi.get().then((settings) => settings.phoneVerified, () => false);
-        if (!alreadyVerified) throw err;
+        // The server takes a proof once, so a refusal can also mean the try before this one worked
+        // and only its answer was lost.
+        if (!err.response || !(await isVerifiedByNow())) throw err;
       }
-      setPhoneVerified(true);
-      // Untracked redirect -- see the mount effect above.
-      void navigate(afterVerifiedPath);
+      enterApp();
     } catch (err: any) {
       // Same gap, same fix as handleConfirmPhoneChange's catch above.
       if (!err.response) {
         reportHandledError(err, 'verify-phone-confirm-otp');
       }
-      setVerifyError(err.response?.data?.message ?? friendlyFirebaseError(err));
+      setVerifyError(err.response?.data?.message ?? friendlyCodeError(err));
     } finally {
       setLoading(false);
     }
@@ -490,16 +497,19 @@ export default function VerifyPhone() {
               </button>
             </form>
 
-            <p className="text-sm mt-4 text-center">
-              {numberMissing ? (
-                // No "Back" here -- unlike the ordinary Change Number entry, there is no working
-                // `verify` mode to return to: this account never had a number to attempt sending a
-                // code to in the first place (see startVerification's own comment). Signing out is
-                // the only real way out if the user doesn't want to add a number right now.
-                <button type="button" onClick={handleLogout} className="text-muted hover:text-ink font-medium">Sign out</button>
-              ) : (
-                <button type="button" onClick={() => setMode('verify')} disabled={changeSubmitting} className={TEXT_BUTTON}>Back</button>
+            <p className="text-sm mt-4 flex items-center justify-center gap-3">
+              {/* No "Back" for an account with no number -- unlike the ordinary Change Number entry,
+                  there is no working `verify` mode to return to: there was never a number to send a
+                  code to in the first place (see startVerification's own comment). */}
+              {!numberMissing && (
+                <>
+                  <button type="button" onClick={() => setMode('verify')} disabled={changeSubmitting} className={TEXT_BUTTON}>Back</button>
+                  <span aria-hidden="true" className="text-muted">·</span>
+                </>
               )}
+              {/* Half an hour after signing in, the server asks for a new sign-in before it takes a
+                  number, and says so in the message above. */}
+              <button type="button" onClick={handleLogout} className="text-muted hover:text-ink font-medium">Sign out</button>
             </p>
             {NUMBER_USE_NOTE}
           </>

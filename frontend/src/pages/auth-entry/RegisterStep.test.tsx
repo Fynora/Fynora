@@ -107,7 +107,7 @@ describe('RegisterStep', () => {
     await fillValidForm();
     await userEvent.click(screen.getByRole('button', { name: /create account/i }));
 
-    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(false, true));
   });
 
   it('calls onAccountExists with the identifier on a 409 instead of navigating away', async () => {

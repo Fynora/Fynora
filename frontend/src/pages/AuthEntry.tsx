@@ -69,13 +69,16 @@ export default function AuthEntry() {
     return () => window.removeEventListener('pageshow', handlePageShow);
   }, []);
 
-  function afterAuthSuccess(phoneVerified: boolean) {
+  function afterAuthSuccess(phoneVerified: boolean, isNewAccount = false) {
     if (phoneVerified) {
       void navigate(returnTo ?? '/app');
       return;
     }
     // Carried through phone verification too, which is where VerifyPhone sends the user next.
-    void navigate('/verify-phone', { state: returnTo ? { fromLogin: true, from: returnTo } : { fromLogin: true } });
+    // fromLogin is what makes that page say "Welcome back", so a new account goes without it.
+    void navigate('/verify-phone', {
+      state: { ...(isNewAccount ? {} : { fromLogin: true }), ...(returnTo ? { from: returnTo } : {}) },
+    });
   }
 
   function handleExists(existingIdentifier: string) {

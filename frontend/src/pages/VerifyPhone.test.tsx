@@ -708,6 +708,98 @@ describe('VerifyPhone', () => {
     });
   });
 
+  /** The number can be verified in the app, or in another tab, while this page is open. */
+  describe('when the number was verified somewhere else meanwhile', () => {
+    const account = {
+      email: 'jane@example.com', fullName: 'Jane', lowBalanceThreshold: 2000, theme: 'system',
+      timezone: 'Asia/Kolkata', phoneNumber: '+919876543705', phoneVerified: true, // synthetic-ok
+      createdAt: '2026-01-01T00:00:00Z', passwordChangedAt: null, signInMethod: 'PASSWORD' as const,
+      onboardingCompleted: true, termsAcceptanceRequired: false, currentTermsVersion: '2026-10', aiProcessingConsent: true,
+    };
+
+    function renderWithHome() {
+      const setPhoneVerified = vi.fn();
+      vi.mocked(useAuth).mockReturnValue({ token: 'tok', phoneVerified: false, setPhoneVerified, logout: vi.fn() } as unknown as ReturnType<typeof useAuth>);
+      render(
+        <MemoryRouter initialEntries={['/verify-phone']}>
+          <Routes>
+            <Route path="/verify-phone" element={<VerifyPhone />} />
+            <Route path="/app" element={<div>Dashboard</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      return setPhoneVerified;
+    }
+
+    it('goes on to the app instead of sending another code', async () => {
+      vi.mocked(userApi.get).mockResolvedValue(account);
+      const setPhoneVerified = renderWithHome();
+
+      expect(await screen.findByText('Dashboard')).toBeInTheDocument();
+      expect(setPhoneVerified).toHaveBeenCalledWith(true);
+      expect(sendPhoneVerificationCode).not.toHaveBeenCalled();
+    });
+
+    it('goes on to the app when the server refuses the code for that reason', async () => {
+      const setPhoneVerified = renderWithHome();
+      const user = userEvent.setup();
+      await screen.findByText(/\+•••••••••705/);
+      vi.mocked(userApi.get).mockResolvedValue(account);
+      vi.mocked(phoneApi.verify).mockRejectedValue({ response: { status: 400, data: { message: "doesn't match" } } });
+      await user.type(screen.getByLabelText('Verification code'), '123456');
+      await user.click(screen.getByRole('button', { name: /^verify$/i }));
+
+      expect(await screen.findByText('Dashboard')).toBeInTheDocument();
+      expect(setPhoneVerified).toHaveBeenCalledWith(true);
+    });
+
+    // The server asks an account with a verified number for its password, which this page has no
+    // field for.
+    it('goes on to the app when Change number is refused for wanting a password', async () => {
+      const setPhoneVerified = renderWithHome();
+      const user = userEvent.setup();
+      await screen.findByText(/\+•••••••••705/);
+      await user.click(screen.getByRole('button', { name: 'Change number' }));
+      vi.mocked(userApi.get).mockResolvedValue(account);
+      vi.mocked(phoneChangeApi.start).mockRejectedValue({
+        response: { status: 403, data: { errorCode: 'AUTH_019', message: 'Enter your current password to change your phone number.' } },
+      });
+      await user.type(screen.getByLabelText('New mobile number'), '9888888888'); // synthetic-ok
+      await user.click(screen.getByRole('button', { name: 'Send code' }));
+
+      expect(await screen.findByText('Dashboard')).toBeInTheDocument();
+      expect(setPhoneVerified).toHaveBeenCalledWith(true);
+    });
+  });
+
+  // Half an hour after signing in, the server answers a new number with "sign out and sign in again".
+  it('has Sign out on the Change number step, beside the message that asks for it', async () => {
+    renderVerifyPhone();
+    const user = userEvent.setup();
+    await screen.findByText(/\+•••••••••705/);
+    await user.click(screen.getByRole('button', { name: 'Change number' }));
+    vi.mocked(phoneChangeApi.start).mockRejectedValue({
+      response: { status: 403, data: { errorCode: 'AUTH_019', message: 'For your security, sign out and sign in again, then set your phone number.' } },
+    });
+    await user.type(screen.getByLabelText('New mobile number'), '9888888888'); // synthetic-ok
+    await user.click(screen.getByRole('button', { name: 'Send code' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/sign out and sign in again/);
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
+  });
+
+  it('says the connection failed rather than blaming the code', async () => {
+    renderVerifyPhone();
+    const user = userEvent.setup();
+    await screen.findByText(/\+•••••••••705/);
+    vi.mocked(phoneApi.verify).mockRejectedValue(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }));
+    await user.type(screen.getByLabelText('Verification code'), '123456');
+    await user.click(screen.getByRole('button', { name: /^verify$/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Check your connection/);
+  });
+
   describe('return-to after verification', () => {
     function renderWithRoutes(state: unknown, phoneVerified: boolean) {
       vi.mocked(useAuth).mockReturnValue({

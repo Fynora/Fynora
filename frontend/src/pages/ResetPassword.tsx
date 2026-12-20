@@ -10,6 +10,7 @@ import {
   resetPhoneVerification,
   friendlySendError,
 } from '../lib/phoneAuth';
+import { friendlyCodeError } from '../lib/phoneCodeError';
 import { reportHandledError } from '../lib/monitoring';
 import { PASSWORD_HINT } from '../lib/passwordHint';
 import { PHONE_PATTERN, sanitizeLocalPhoneNumber, sanitizePastedPhoneNumber } from '../lib/localPhoneNumber';
@@ -20,17 +21,6 @@ import type { ConfirmationResult } from 'firebase/auth';
 
 const RECAPTCHA_CONTAINER_ID = 'reset-password-recaptcha';
 
-
-function friendlyFirebaseError(err: any): string {
-  switch (err?.code) {
-    case 'auth/invalid-verification-code':
-      return 'That code is incorrect. Check it and try again.';
-    case 'auth/code-expired':
-      return 'This code has expired. Request a new one.';
-    default:
-      return "We couldn't verify the code. Check it and try again, or request a new link if this one has expired.";
-  }
-}
 
 /**
  * BH-015 fix. A reset link alone (proof of email access) is not sufficient to change a password
@@ -159,7 +149,7 @@ export default function ResetPassword() {
       await authApi.resetPassword(token, firebaseIdToken, password);
       setDone(true);
     } catch (err: any) {
-      setError(err.response?.data?.message ?? friendlyFirebaseError(err));
+      setError(err.response?.data?.message ?? friendlyCodeError(err));
     } finally {
       setLoading(false);
     }
