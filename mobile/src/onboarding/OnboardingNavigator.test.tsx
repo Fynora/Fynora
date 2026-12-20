@@ -34,17 +34,19 @@ jest.mock('../theme', () => ({
 describe('OnboardingNavigator', () => {
   let setStep: jest.Mock;
   let setOnboardingCompleted: jest.Mock;
+  let setLanding: jest.Mock;
 
   beforeEach(() => {
     (onboardingApi.complete as jest.Mock).mockReset();
     (onboardingApi.setFinancialFocus as jest.Mock).mockReset();
     setStep = jest.fn();
     setOnboardingCompleted = jest.fn();
+    setLanding = jest.fn();
     (useAuth as jest.Mock).mockReturnValue({ setOnboardingCompleted });
   });
 
   function renderAtStep(step: 'welcome' | 'focus' | 'success') {
-    (useOnboardingStep as jest.Mock).mockReturnValue({ step, setStep });
+    (useOnboardingStep as jest.Mock).mockReturnValue({ step, setStep, landing: null, setLanding });
     render(<OnboardingNavigator />);
   }
 
@@ -56,6 +58,7 @@ describe('OnboardingNavigator', () => {
       fireEvent.press(screen.getByText('Skip for Now'));
 
       await waitFor(() => expect(setOnboardingCompleted).toHaveBeenCalledWith(true));
+      expect(setLanding).toHaveBeenCalledWith(null);
       expect(screen.queryByText(/couldn't save that/i)).toBeNull();
     });
 

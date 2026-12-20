@@ -28,6 +28,7 @@ import { useResetPasswordDeepLink } from './useResetPasswordDeepLink';
 import { useReferralDeepLink } from './useReferralDeepLink';
 import { usePushNotificationNavigation } from './usePushNotificationNavigation';
 import { useChangePolling } from '../lib/useChangePolling';
+import { useSetupLanding } from './useSetupLanding';
 import { useShareIntentDeepLink } from './useShareIntentDeepLink';
 import type { AppStackParamList, AuthStackParamList, RootParamList } from './types';
 import { useSpendingQuestion } from '../onboarding/useSpendingQuestion';
@@ -96,6 +97,8 @@ export function RootNavigator() {
     && !spendingQuestion.needsAnswer && !spendingQuestion.pending && (onboardingCompleted || onboardingStep === 'tour');
   // Picks up changes made on another device (the web app) while this one is open -- see the hook.
   useChangePolling(isAppTabsActive);
+  // Before the deep-link hooks, so a tapped notification or shared file opens on top of it.
+  const { onNavigationReady: onSetupLandingReady } = useSetupLanding(navigationRef, isAppTabsActive && onboardingCompleted);
   const { onNavigationReady: onEmailChangeReady } = useEmailChangeDeepLink(navigationRef, isAppTabsActive, token !== null);
   // AuthStack -- and Register within it -- is mounted exactly when signed out; see this hook's
   // own doc comment for why that single condition is enough, unlike isAppTabsActive above.
@@ -118,6 +121,7 @@ export function RootNavigator() {
   });
 
   function onNavigationReady() {
+    onSetupLandingReady();
     onEmailChangeReady();
     onReferralReady();
     onPushNotificationReady();

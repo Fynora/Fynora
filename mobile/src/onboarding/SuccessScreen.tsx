@@ -3,19 +3,17 @@ import { Button } from '../components/Button';
 import { useTheme } from '../theme';
 import { CHECKLIST_ITEMS } from './checklistItems';
 import { GlassScreen } from '../components/GlassScreen';
+import type { SetupLanding } from './OnboardingStepContext';
 
 interface Props {
-  onDone: () => void;
+  /** With the screen to open next, or nothing for Home. */
+  onDone: (landing?: SetupLanding) => void;
   error?: string | null;
 }
 
-// Import Statement/Connect Account/Go to Dashboard all call onDone: once onDone fires,
-// RootNavigator unmounts OnboardingNavigator and mounts AppTabs fresh at its default Home tab --
-// there is no navigator instance yet to imperatively route within from inside OnboardingNavigator.
-// A deliberate, accepted v1 scope decision (see the implementation plan's own note on this), not
-// a guess -- distinct destinations would need a documented follow-up (a pending-navigation-target
-// ref consumed by AppTabs on mount), which would be exactly the unrequested scope the design
-// spec's §9 already rules out.
+// Every button finishes setup through onDone, which makes RootNavigator mount the tabs on Home.
+// There is no navigator here to route within, so the two buttons that lead elsewhere say where, and
+// useSetupLanding goes there once the tabs exist.
 export function SuccessScreen({ onDone, error }: Props) {
   const c = useTheme();
   return (
@@ -33,11 +31,11 @@ export function SuccessScreen({ onDone, error }: Props) {
         ))}
       </View>
       {error ? <Text style={[styles.error, { color: c.dangerInk }]}>{error}</Text> : null}
-      <Button label="Import statement" onPress={onDone} />
+      <Button label="Import statement" onPress={() => onDone('import')} />
       <View style={{ height: 8 }} />
-      <Button label="Add account" onPress={onDone} variant="link" />
+      <Button label="Add account" onPress={() => onDone('accounts')} variant="link" />
       <View style={{ height: 8 }} />
-      <Button label="Go to Home" onPress={onDone} variant="link" />
+      <Button label="Go to Home" onPress={() => onDone()} variant="link" />
     </ScrollView>
     </GlassScreen>
   );

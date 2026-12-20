@@ -42,8 +42,21 @@ jest.mock('./useAuthStackInitialRoute', () => ({
   useAuthStackInitialRoute: () => 'AuthEntry',
 }));
 
+const mockHookOrder: string[] = [];
+const mockSetupLandingReady = jest.fn();
+jest.mock('./useSetupLanding', () => ({
+  useSetupLanding: (_ref: unknown, ready: boolean) => {
+    mockHookOrder.push('setupLanding');
+    mockSetupLandingReady(ready);
+    return { onNavigationReady: jest.fn() };
+  },
+}));
+
 jest.mock('./useEmailChangeDeepLink', () => ({
-  useEmailChangeDeepLink: () => ({ onNavigationReady: jest.fn() }),
+  useEmailChangeDeepLink: () => {
+    mockHookOrder.push('deepLink');
+    return { onNavigationReady: jest.fn() };
+  },
 }));
 
 jest.mock('./useReferralDeepLink', () => ({
@@ -55,11 +68,17 @@ jest.mock('./useResetPasswordDeepLink', () => ({
 }));
 
 jest.mock('./usePushNotificationNavigation', () => ({
-  usePushNotificationNavigation: () => ({ onNavigationReady: jest.fn() }),
+  usePushNotificationNavigation: () => {
+    mockHookOrder.push('deepLink');
+    return { onNavigationReady: jest.fn() };
+  },
 }));
 
 jest.mock('./useShareIntentDeepLink', () => ({
-  useShareIntentDeepLink: () => ({ onNavigationReady: jest.fn() }),
+  useShareIntentDeepLink: () => {
+    mockHookOrder.push('deepLink');
+    return { onNavigationReady: jest.fn() };
+  },
 }));
 
 // @react-navigation/native-stack's published "main" entry is an unbuilt ESM file, which this
@@ -194,9 +213,13 @@ function authState(overrides: Partial<ReturnType<typeof useAuth>> = {}): ReturnT
   } as ReturnType<typeof useAuth>;
 }
 
+function onboardingStep(step: ReturnType<typeof useOnboardingStep>['step']): ReturnType<typeof useOnboardingStep> {
+  return { step, setStep: jest.fn(), landing: null, setLanding: jest.fn() };
+}
+
 describe('RootNavigator', () => {
   beforeEach(() => {
-    mockedUseOnboardingStep.mockReturnValue({ step: 'welcome', setStep: jest.fn() });
+    mockedUseOnboardingStep.mockReturnValue(onboardingStep('welcome'));
     mockSpendingQuestion.needsAnswer = false;
     mockSpendingQuestion.pending = false;
     mockUseSpendingQuestion.mockClear();
@@ -310,6 +333,22 @@ describe('RootNavigator', () => {
     expect(screen.getByTestId('app-tabs')).toBeTruthy();
   });
 
+  // Effects run in call order, so the last one to navigate wins: a notification or shared file the
+  // person tapped must come after the screen picked on the last setup screen.
+  it('opens the screen picked at the end of setup before any tapped link, and only once setup is finished', () => {
+    mockHookOrder.length = 0;
+    mockedUseAuth.mockReturnValue(authState({ token: 'tok', phoneVerified: true, onboardingCompleted: true }));
+    render(<RootNavigator />);
+    expect(mockHookOrder.slice(0, 4)).toEqual(['setupLanding', 'deepLink', 'deepLink', 'deepLink']);
+    expect(mockSetupLandingReady).toHaveBeenLastCalledWith(true);
+
+    // The tour shows the real tabs too, but setup is not finished.
+    mockedUseOnboardingStep.mockReturnValue(onboardingStep('tour'));
+    mockedUseAuth.mockReturnValue(authState({ token: 'tok', phoneVerified: true, onboardingCompleted: false }));
+    render(<RootNavigator />);
+    expect(mockSetupLandingReady).toHaveBeenLastCalledWith(false);
+  });
+
   it('mounts AppTabs when signed in, verified, and onboarded', () => {
     mockedUseAuth.mockReturnValue(authState({ token: 'tok', phoneVerified: true, onboardingCompleted: true }));
 
@@ -332,7 +371,7 @@ describe('RootNavigator', () => {
 
   it('mounts the REAL AppTabs plus TourOverlay when the onboarding step is tour', () => {
     mockedUseAuth.mockReturnValue(authState({ token: 'tok', phoneVerified: true, onboardingCompleted: false }));
-    mockedUseOnboardingStep.mockReturnValue({ step: 'tour', setStep: jest.fn() });
+    mockedUseOnboardingStep.mockReturnValue(onboardingStep('tour'));
 
     render(<RootNavigator />);
 
@@ -422,7 +461,7 @@ describe('RootNavigator', () => {
 
     it('is on during the tour, which shows the real app tabs', () => {
       mockedUseAuth.mockReturnValue(authState({ token: 'tok', phoneVerified: true, onboardingCompleted: false }));
-      mockedUseOnboardingStep.mockReturnValue({ step: 'tour', setStep: jest.fn() });
+      mockedUseOnboardingStep.mockReturnValue(onboardingStep('tour'));
       render(<RootNavigator />);
       expect(lastEnabled()).toBe(true);
     });

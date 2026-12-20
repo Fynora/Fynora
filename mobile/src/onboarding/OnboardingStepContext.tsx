@@ -9,15 +9,22 @@ import { useAuth } from '../context/AuthContext';
 // only reads it.
 export type OnboardingStep = 'welcome' | 'focus' | 'tourIntro' | 'tour' | 'success';
 
+/** The screen to open once setup is finished, when one other than Home was picked. */
+export type SetupLanding = 'import' | 'accounts';
+
 interface OnboardingStepState {
   step: OnboardingStep;
   setStep: (step: OnboardingStep) => void;
+  /** Set by OnboardingNavigator as setup finishes; useSetupLanding opens it and clears it. */
+  landing: SetupLanding | null;
+  setLanding: (landing: SetupLanding | null) => void;
 }
 
 const OnboardingStepContext = createContext<OnboardingStepState | null>(null);
 
 export function OnboardingStepProvider({ children }: { children: ReactNode }) {
   const [step, setStep] = useState<OnboardingStep>('welcome');
+  const [landing, setLanding] = useState<SetupLanding | null>(null);
   const { token, onboardingCompleted } = useAuth();
   // Bug fix: same as frontend/src/onboarding/OnboardingUIContext.tsx's own comment -- `step`
   // otherwise survives past the session that set it (a logout followed by a different user
@@ -32,12 +39,14 @@ export function OnboardingStepProvider({ children }: { children: ReactNode }) {
     const retookOnboarding = prev.onboardingCompleted && !onboardingCompleted;
     if (loggedOut || retookOnboarding) {
       setStep('welcome');
+      // Never carried to the next person to sign in, or into a second run of setup.
+      setLanding(null);
     }
     prevRef.current = { token, onboardingCompleted };
   }, [token, onboardingCompleted]);
 
   return (
-    <OnboardingStepContext.Provider value={{ step, setStep }}>
+    <OnboardingStepContext.Provider value={{ step, setStep, landing, setLanding }}>
       {children}
     </OnboardingStepContext.Provider>
   );

@@ -12,25 +12,25 @@ describe('SuccessScreen', () => {
     expect(screen.getByText(/View insights/)).toBeTruthy();
   });
 
-  it('calls onDone when Import Statement is pressed', () => {
+  it('asks for Import when Import statement is pressed', () => {
     const onDone = jest.fn();
     render(<SuccessScreen onDone={onDone} />);
     fireEvent.press(screen.getByText('Import statement'));
-    expect(onDone).toHaveBeenCalled();
+    expect(onDone).toHaveBeenCalledWith('import');
   });
 
-  it('calls onDone when Add account is pressed', () => {
+  it('asks for Accounts when Add account is pressed', () => {
     const onDone = jest.fn();
     render(<SuccessScreen onDone={onDone} />);
     fireEvent.press(screen.getByText('Add account'));
-    expect(onDone).toHaveBeenCalled();
+    expect(onDone).toHaveBeenCalledWith('accounts');
   });
 
-  it('calls onDone when Go to Home is pressed', () => {
+  it('asks for nothing but Home when Go to Home is pressed', () => {
     const onDone = jest.fn();
     render(<SuccessScreen onDone={onDone} />);
     fireEvent.press(screen.getByText('Go to Home'));
-    expect(onDone).toHaveBeenCalled();
+    expect(onDone.mock.calls).toEqual([[]]);
   });
 
   it('shows the error message when passed one', () => {
