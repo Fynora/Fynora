@@ -30,7 +30,7 @@ test('this browser counts as a touch screen', async ({ page }) => {
 
 test('no field on a signed-out page makes an iPhone zoom in', async ({ page }) => {
   const failures: string[] = [];
-  for (const route of ['/auth', '/forgot-password', '/contact', '/help']) failures.push(...await problems(page, route));
+  for (const route of ['/auth', '/forgot-password', '/reset-password?token=e2e', '/contact', '/help']) failures.push(...await problems(page, route));
   expect(failures).toEqual([]);
 });
 

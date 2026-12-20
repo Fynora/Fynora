@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useSearchParams, useNavigate } from 'react-router-dom';
-import { ShieldCheck } from 'lucide-react';
-import { AuthAssurances, AuthBrandPanel, AuthBrandStrip } from './auth-entry/AuthBrandPanel';
+import { useLocation, useSearchParams, useNavigate } from 'react-router-dom';
+import { AuthShell } from './auth-entry/AuthShell';
+import { AuthAssurances } from './auth-entry/AuthBrandPanel';
 import { IdentifyStep } from './auth-entry/IdentifyStep';
 import { PasswordStep } from './auth-entry/PasswordStep';
 import { RegisterStep } from './auth-entry/RegisterStep';
@@ -114,48 +114,20 @@ export default function AuthEntry() {
   }
 
   return (
-    // One background for the whole page. No overflow-hidden here: it would stop AuthBrandPanel from
-    // staying in view while the long register form scrolls.
-    <div className="auth-page min-h-screen bg-surface dark:bg-bg flex flex-col lg:grid lg:grid-cols-[52fr_48fr]">
-      <AuthBrandPanel />
-      <AuthBrandStrip />
+    <AuthShell>
+      {step === 'identify' && (
+        <IdentifyStep onExists={handleExists} onContinue={handleContinue} onSuccess={afterAuthSuccess} referralCode={referralCode} focusOnMount={stepChanged} />
+      )}
+      {step === 'password' && (
+        <PasswordStep identifier={identifier} banner={banner} onSuccess={afterAuthSuccess} onNotYou={handleNotYou} focusOnMount={stepChanged} />
+      )}
+      {step === 'register' && (
+        <RegisterStep prefill={registerPrefill} referralCode={referralCode} onSuccess={afterAuthSuccess} onAccountExists={handleAccountExists} onBack={handleNotYou} focusOnMount={stepChanged} />
+      )}
 
-      {/* The form starts a fixed distance from the top on computers instead of being centred. The
-          three steps differ in height, so centring would move the heading on every step. It shares its
-          grid row with AuthBrandPanel, which runs underneath. */}
-      <main className="relative z-10 flex-1 lg:col-start-2 lg:row-start-1 flex flex-col px-5 sm:px-8 pt-6 pb-8 lg:pt-[clamp(3rem,14vh,9rem)]">
-        {step === 'identify' && (
-          <IdentifyStep onExists={handleExists} onContinue={handleContinue} onSuccess={afterAuthSuccess} referralCode={referralCode} focusOnMount={stepChanged} />
-        )}
-        {step === 'password' && (
-          <PasswordStep identifier={identifier} banner={banner} onSuccess={afterAuthSuccess} onNotYou={handleNotYou} focusOnMount={stepChanged} />
-        )}
-        {step === 'register' && (
-          <RegisterStep prefill={registerPrefill} referralCode={referralCode} onSuccess={afterAuthSuccess} onAccountExists={handleAccountExists} onBack={handleNotYou} focusOnMount={stepChanged} />
-        )}
-
-        {/* The same ticks the left side carries on computers. Below the form here, so they never
-            push Continue down a phone screen. */}
-        <AuthAssurances className="lg:hidden w-full max-w-[400px] mx-auto mt-8 text-muted" />
-
-        <div className="mt-auto pt-8 flex flex-col items-center gap-4">
-          <p className="text-xs text-muted flex items-center gap-2">
-            <ShieldCheck size={13} className="shrink-0" aria-hidden="true" /> Statements are stored encrypted. Your data is never sold.
-          </p>
-          {/* This screen is the one place someone creating an account has no route to the legal
-              pages at all -- PublicLayout (Terms.tsx/Privacy.tsx/About.tsx/...) carries this same
-              copyright + link row, but AuthEntry doesn't use PublicLayout (it's a focused sign-in
-              layout, not a full content page), so nothing here ever inherited it. Same wording/order
-              as PublicLayout's own footer, kept minimal (no Refunds/Shipping/Contact/About -- those
-              make sense browsing the site, not on the two-field screen someone's using to sign up). */}
-          <p className="text-2xs text-muted flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-            <span>© {new Date().getFullYear()} Fynora Technovation LLP</span>
-            <Link to="/terms" className="hover:text-ink">Terms</Link>
-            <Link to="/privacy" className="hover:text-ink">Privacy</Link>
-            <Link to="/trust" className="hover:text-ink">Trust &amp; Security</Link>
-          </p>
-        </div>
-      </main>
-    </div>
+      {/* The same ticks the left side carries on computers. Below the form here, so they never
+          push Continue down a phone screen. */}
+      <AuthAssurances className="lg:hidden w-full max-w-[400px] mx-auto mt-8 text-muted" />
+    </AuthShell>
   );
 }

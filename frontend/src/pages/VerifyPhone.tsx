@@ -13,6 +13,7 @@ import {
 } from '../lib/phoneAuth';
 import { reportHandledError } from '../lib/monitoring';
 import { maskPhone } from '../lib/maskPhone';
+import { PHONE_PATTERN, sanitizeLocalPhoneNumber, sanitizePastedPhoneNumber } from '../lib/localPhoneNumber';
 import { returnToFromState } from '../lib/returnTo';
 import type { ConfirmationResult } from 'firebase/auth';
 
@@ -35,23 +36,6 @@ function friendlyFirebaseError(err: any): string {
       return "We couldn't verify the code. Please try again.";
   }
 }
-
-// Same convention Register.tsx's own mobile-number field uses -- a fixed "+91" prefix shown next
-// to the field rather than typed into it, so these only ever need to sanitize the 10-digit local
-// number. Duplicated here rather than imported: Register.tsx doesn't export these, and each is a
-// few lines with no shared state, the same reasoning PasswordChangeService/AuthService already
-// apply to their own small, page-local phoneNumbersMatch() duplicates.
-function sanitizeLocalPhoneNumber(raw: string): string {
-  return raw.replace(/[^0-9]/g, '').slice(0, 10);
-}
-
-function sanitizePastedPhoneNumber(raw: string): string {
-  const digitsOnly = raw.replace(/[^0-9]/g, '');
-  const local = digitsOnly.length > 10 && digitsOnly.startsWith('91') ? digitsOnly.slice(2) : digitsOnly;
-  return local.slice(0, 10);
-}
-
-const PHONE_PATTERN = /^[6-9][0-9]{9}$/;
 
 export default function VerifyPhone() {
   useDocumentTitle('Verify your mobile number — Fynora');

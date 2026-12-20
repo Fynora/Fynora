@@ -45,6 +45,7 @@ function renderPage(token: string | null = 'reset-token-abc') {
       <Routes>
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/auth" element={<AuthStub />} />
+        <Route path="/terms" element={<p>Terms page</p>} />
       </Routes>
     </MemoryRouter>
   );
@@ -261,6 +262,80 @@ describe('ResetPassword', () => {
 
     await waitFor(() => expect(screen.getByText('Password updated')).toBeInTheDocument());
     expect(authApi.resetPassword).toHaveBeenLastCalledWith('reset-token-abc', 'second-id-token', 'kettle#Orbit42river');
+  });
+
+  it('offers a way on when the link is incomplete', () => {
+    renderPage(null);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'This link is incomplete' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Request a new link' })).toHaveAttribute('href', '/forgot-password');
+    expect(screen.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/auth');
+  });
+
+  it('moves focus to the heading of each new step, and never on a page load', async () => {
+    renderPage();
+    const user = userEvent.setup();
+    expect(document.body).toHaveFocus();
+
+    await confirmPhoneStep(user);
+    expect(screen.getByRole('heading', { level: 1, name: 'Set a new password' })).toHaveFocus();
+
+    await user.type(screen.getByLabelText(/verification code/i), '654321');
+    await user.type(screen.getByLabelText(/^new password$/i), 'BrandNewPass1!');
+    await user.type(screen.getByLabelText(/confirm new password/i), 'BrandNewPass1!');
+    await user.click(screen.getByRole('button', { name: /update password/i }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Password updated' })).toHaveFocus();
+  });
+
+  it('reads a pasted number with its country code as the same number', async () => {
+    renderPage();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByLabelText(/mobile number/i));
+    await user.paste('+91 98765 43210'); // synthetic-ok: LOCAL_PHONE with its country code
+    expect(screen.getByLabelText(/mobile number/i)).toHaveValue(LOCAL_PHONE);
+  });
+
+  it('keeps the number fixed while it is being checked, so the code text and a resend match it', async () => {
+    let finish!: (v: { message: string }) => void;
+    vi.mocked(authApi.verifyResetPasswordPhone).mockReturnValue(new Promise((resolve) => { finish = resolve; }) as never);
+    renderPage();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/mobile number/i), LOCAL_PHONE);
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+
+    await user.type(screen.getByLabelText(/mobile number/i), '{Backspace}');
+    expect(screen.getByLabelText(/mobile number/i)).toHaveValue(LOCAL_PHONE);
+    finish({ message: 'Phone number confirmed.' });
+    await screen.findByLabelText(/verification code/i);
+  });
+
+  it('says a code could not be sent, and stops saying it is being sent', async () => {
+    vi.mocked(sendPhoneVerificationCode).mockRejectedValue(new Error('refused'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderPage();
+    const user = userEvent.setup();
+    await confirmPhoneStep(user);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not send the code. Please try again.');
+    expect(screen.queryByText(/sending a verification code/i)).not.toBeInTheDocument();
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it('does not pull someone back to sign-in after they have left the page', async () => {
+    renderPage();
+    const user = userEvent.setup();
+    await confirmPhoneStep(user);
+    await user.type(screen.getByLabelText(/verification code/i), '654321');
+    await user.type(screen.getByLabelText(/^new password$/i), 'BrandNewPass1!');
+    await user.type(screen.getByLabelText(/confirm new password/i), 'BrandNewPass1!');
+    await user.click(screen.getByRole('button', { name: /update password/i }));
+    await screen.findByText('Password updated');
+
+    await user.click(screen.getByRole('link', { name: 'Terms' }));
+    expect(screen.getByText('Terms page')).toBeInTheDocument();
+    await new Promise((resolve) => { setTimeout(resolve, 2200); });
+    expect(screen.getByText('Terms page')).toBeInTheDocument();
   });
 
   it('has exactly one reCAPTCHA anchor in the DOM, unaffected by the phone-to-OTP step transition', async () => {

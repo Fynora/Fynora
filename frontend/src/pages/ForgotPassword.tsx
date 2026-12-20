@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { useRestoreFocus } from '../lib/useRestoreFocus';
 import { authApi } from '../api/endpoints';
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { AuthShell } from './auth-entry/AuthShell';
+import { EMAIL_PATTERN } from './auth-entry/identifierPatterns';
+import { useFocusOnChange } from './auth-entry/useFocusOnChange';
 
 export default function ForgotPassword() {
   useDocumentTitle('Forgot password — Fynora');
@@ -14,6 +15,11 @@ export default function ForgotPassword() {
   const [devLink, setDevLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  useRestoreFocus(loading);
+  useFocusOnChange(submitted ? 'sent' : 'form', () => (submitted ? headingRef : emailRef).current?.focus());
 
   const emailValid = EMAIL_PATTERN.test(email.trim());
 
@@ -35,20 +41,13 @@ export default function ForgotPassword() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-bg">
-      <div className="bg-card rounded-xl2 p-8 w-full max-w-sm shadow-soft border border-border">
-        <div className="flex items-center gap-2 mb-6">
-          <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-primary to-primary-dark flex items-center justify-center">
-            <Sparkles size={14} className="text-on-primary" strokeWidth={2.5} />
-          </span>
-          <span className="font-display font-extrabold tracking-wide text-ink">FYNORA</span>
-        </div>
-
+    <AuthShell formIsMain>
+      <div className="w-full max-w-[400px] mx-auto">
         {submitted ? (
           <>
-            <h1 className="text-2xl font-bold mb-3 text-ink">Check your email</h1>
-            <p className="text-sm text-muted leading-relaxed mb-4">
-              If an account exists for <strong>{email.trim()}</strong>, a reset link has been issued.
+            <h1 ref={headingRef} tabIndex={-1} className="font-display text-2xl font-bold text-ink mb-1 focus:outline-none">Check your email</h1>
+            <p className="text-sm text-muted break-words mb-6">
+              If an account exists for <strong className="text-ink">{email.trim()}</strong>, a reset link has been issued.
             </p>
             {devLink && (
               <div className="bg-primary-light border border-primary/20 rounded-lg p-3 mb-4 text-xs">
@@ -60,24 +59,31 @@ export default function ForgotPassword() {
                 <a href={devLink} className="underline break-all text-primary">{devLink}</a>
               </div>
             )}
-            <Link to="/auth" className="text-sm text-primary font-medium">Back to sign in</Link>
+            <Link to="/auth" className="block text-center w-full bg-primary hover:bg-primary-dark active:scale-[0.98] transition-transform text-on-primary rounded-lg py-2.5 text-sm font-semibold">Back to sign in</Link>
+            <p className="text-sm mt-4 text-center">
+              <button type="button" onClick={() => setSubmitted(false)} className="text-primary font-medium">Use a different email</button>
+            </p>
           </>
         ) : (
           <form onSubmit={handleSubmit} noValidate>
-            <h1 className="text-2xl font-bold mb-2 text-ink">Reset your password</h1>
+            <h1 ref={headingRef} tabIndex={-1} className="font-display text-2xl font-bold text-ink mb-1 focus:outline-none">Reset your password</h1>
             <p className="text-sm text-muted mb-6">Enter your email. If it belongs to a Fynora account, we'll send a reset link.</p>
 
-            {error && <p className="text-danger text-sm mb-4">{error}</p>}
+            {error && <p role="alert" className="text-danger text-sm mb-4">{error}</p>}
 
             <label htmlFor="forgot-password-email" className="block text-xs font-medium text-muted mb-1">Email</label>
             <input
+              ref={emailRef}
               id="forgot-password-email"
               type="email"
+              autoComplete="email"
               required
+              readOnly={loading}
+              placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               onBlur={() => setTouched(true)}
-              className="bg-card text-ink w-full border border-border rounded-lg px-3 py-2.5 mb-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              className="w-full border border-border rounded-lg px-3 py-2.5 mb-1 text-sm bg-card text-ink focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
             <p className="text-2xs mb-4 h-3.5">
               {touched && !emailValid && <span className="text-danger">Enter a valid email address.</span>}
@@ -86,7 +92,7 @@ export default function ForgotPassword() {
             <button
               type="submit"
               disabled={loading || !emailValid}
-              className="w-full bg-primary hover:bg-primary-dark text-on-primary rounded-lg py-2.5 text-sm font-semibold disabled:opacity-50"
+              className="w-full bg-primary hover:bg-primary-dark active:scale-[0.98] transition-transform text-on-primary rounded-lg py-2.5 text-sm font-semibold disabled:opacity-50"
             >
               {loading ? 'Sending…' : 'Send reset link'}
             </button>
@@ -97,6 +103,6 @@ export default function ForgotPassword() {
           </form>
         )}
       </div>
-    </div>
+    </AuthShell>
   );
 }

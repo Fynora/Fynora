@@ -9,11 +9,11 @@ import { StatementScene } from './StatementScene';
  * What stands beside the form: the home page's headline, two of its ticks, and a sample statement.
  * AuthBrandPanel is for computers (1024px and wider); AuthBrandStrip is the logo and a moving headline
  * above the form on anything narrower. Exactly one of the two is displayed at any width, so the page always
- * has one main heading.
+ * has one main heading. Where the form's own heading is the main one (AuthShell's formIsMain), the
+ * panel's headline is plain words and the strip is the logo alone.
  *
  * Neither has a background of its own: the whole page is one surface in the person's own theme
- * (pages/AuthEntry.tsx). Neither takes any props: what they show never depends on the step or on the
- * person signing in.
+ * (AuthShell.tsx). What they show never depends on the step or on the person signing in.
  */
 
 function BrandLink({ size, className }: { size: number; className: string }) {
@@ -41,7 +41,8 @@ export function AuthAssurances({ className = '' }: { className?: string }) {
   );
 }
 
-export function AuthBrandPanel() {
+export function AuthBrandPanel({ headline = 'heading' }: { headline?: 'heading' | 'text' }) {
+  const Headline = headline === 'heading' ? 'h1' : 'p';
   return (
     // Spans the whole page, under the form's half, so the statement can reach past the middle. Its
     // words keep to the left half.
@@ -55,10 +56,10 @@ export function AuthBrandPanel() {
 
           {/* Level with the form's own heading, which starts at clamp(3rem, 14vh, 9rem); the logo and
               the space above it take the first 68px. */}
-          <h1 className="mt-[max(1.5rem,calc(clamp(3rem,14vh,9rem)-68px))] font-display font-extrabold text-ink tracking-[-0.04em] leading-[1.08] text-[clamp(2rem,3.4vw,3.5rem)]">
+          <Headline className="mt-[max(1.5rem,calc(clamp(3rem,14vh,9rem)-68px))] font-display font-extrabold text-ink tracking-[-0.04em] leading-[1.08] text-[clamp(2rem,3.4vw,3.5rem)]">
             <span className="block">{hero.headline}</span>{' '}
             <span className="block">{hero.headlineAccent}</span>
-          </h1>
+          </Headline>
 
           <AuthAssurances className="mt-5 text-muted lg:flex-row lg:flex-wrap lg:gap-x-7" />
         </div>
@@ -71,13 +72,13 @@ export function AuthBrandPanel() {
   );
 }
 
-export function AuthBrandStrip() {
+export function AuthBrandStrip({ headline = true }: { headline?: boolean }) {
   return (
     <div className="lg:hidden px-5 sm:px-8 pt-4">
       {/* As wide as the form under it, so their left edges line up on tablets. */}
       <div className="mx-auto max-w-[400px]">
         <BrandLink size={28} className="" />
-        <RupeeHeadline className="mt-2.5" />
+        {headline && <RupeeHeadline className="mt-2.5" />}
       </div>
     </div>
   );
