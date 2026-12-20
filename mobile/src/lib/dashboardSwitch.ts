@@ -14,6 +14,7 @@ export function useMoneyFlowDashboard(): 'new' | 'classic' | 'waiting' {
   // An answer saved by an older version of the app has no such field, and counts as no answer.
   const answer = data?.moneyFlowEnabled;
   const [last, setLast] = useState<{ value: string | null } | null>(null);
+  const [opened, setOpened] = useState(false);
 
   useEffect(() => {
     let here = true;
@@ -27,7 +28,12 @@ export function useMoneyFlowDashboard(): 'new' | 'classic' | 'waiting' {
   if (answer !== undefined) return answer ? 'new' : 'classic';
   if (last?.value) return last.value === 'off' ? 'classic' : 'new';
   // Nothing to go on. Once asking has ended, the new page says what went wrong and offers to try again.
-  return last === null || fetchStatus === 'fetching' ? 'waiting' : 'new';
+  // It stays from then on, whatever is being asked: the page asks for this same summary as it opens, so going
+  // back to waiting would take it away, and opening it again would ask again, without end.
+  if (opened) return 'new';
+  if (last === null || fetchStatus === 'fetching') return 'waiting';
+  setOpened(true);
+  return 'new';
 }
 
 /** The value belongs to the account that was signed in. */
