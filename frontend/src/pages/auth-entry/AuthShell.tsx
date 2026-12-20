@@ -7,24 +7,25 @@ interface AuthShellProps {
   children: ReactNode;
   /**
    * For the forgot, reset and verification pages. The form's own heading is the page's main heading,
-   * and phones show the logo alone above it: nobody on these has come to read about Fynora.
+   * so the headline beside or above it is plain words.
    */
   formIsMain?: boolean;
 }
 
 /** The surface shared by sign-in and the forgot, reset and verification pages. */
 export function AuthShell({ children, formIsMain = false }: AuthShellProps) {
+  const headline = formIsMain ? 'text' : 'heading';
   return (
     // One background for the whole page. No overflow-hidden here: it would stop AuthBrandPanel from
     // staying in view while the long register form scrolls.
     <div className="auth-page min-h-screen bg-surface dark:bg-bg flex flex-col lg:grid lg:grid-cols-[52fr_48fr]">
-      <AuthBrandPanel headline={formIsMain ? 'text' : 'heading'} />
-      <AuthBrandStrip headline={!formIsMain} />
+      <AuthBrandPanel headline={headline} />
+      <AuthBrandStrip headline={headline} />
 
       {/* The form starts a fixed distance from the top on computers instead of being centred. The
           steps differ in height, so centring would move the heading on every step. It shares its
           grid row with AuthBrandPanel, which runs underneath. */}
-      <main className={`relative z-10 flex-1 lg:col-start-2 lg:row-start-1 flex flex-col px-5 sm:px-8 pb-8 lg:pt-[clamp(3rem,14vh,9rem)] ${formIsMain ? 'pt-10' : 'pt-6'}`}>
+      <main className="relative z-10 flex-1 lg:col-start-2 lg:row-start-1 flex flex-col px-5 sm:px-8 pt-6 pb-8 lg:pt-[clamp(3rem,14vh,9rem)]">
         {children}
 
         <div className="mt-auto pt-8 flex flex-col items-center gap-4">

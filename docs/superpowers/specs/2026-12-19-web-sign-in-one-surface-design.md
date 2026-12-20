@@ -35,6 +35,9 @@ Round two changed the layout:
   went." stands on two lines above the form. On load the second line passes four sample payments, each
   getting its category, and stops on the sentence. The logo and headline are as wide as the form, so
   their left edges line up on tablets. The bigger headline moves Continue down by about 50px.
+  The forgot, reset and verification pages show it too (Sid, 2026-12-20), as plain words, because the
+  form's own heading is the main one there. Where such a page has no field, such as a link that has
+  expired, it repeats for as long as the page is open.
 - **iPhone Safari's bars.** Safari fills the areas behind its own bars with the body's colour, so the
   body takes the page's background on this screen.
 - **The suspended and reactivate cards** are at most 464px wide: the 400px form plus their padding. They

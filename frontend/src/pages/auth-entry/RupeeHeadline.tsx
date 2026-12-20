@@ -15,16 +15,17 @@ const PAYMENTS = [
 ];
 
 /**
- * The sign-in page's main heading on phones and tablets: "See where every rupee went." Its second
- * line passes four sample payments, each getting its category, and returns to the sentence itself.
+ * The headline above the form on phones and tablets: "See where every rupee went." Its second line
+ * passes four sample payments, each getting its category, and returns to the sentence itself.
  * It rests there for two seconds and plays again, until someone goes into a field: then it rolls to
  * the sentence and stays still, so nothing moves while they type. Its looks and motion are in
  * index.css (`.rupee-headline`).
  *
  * The sentence is what rests there with no animation, so a browser that can't run it, or a person who
- * asked for less motion, sees just the sentence. Screen readers get it once, as plain text.
+ * asked for less motion, sees just the sentence. Screen readers get it once, as plain text. It is the
+ * main heading on the sign-in page, and plain words where the form's own heading is (`as="p"`).
  */
-export function RupeeHeadline({ className = '' }: { className?: string }) {
+export function RupeeHeadline({ as: Tag = 'h1', className = '' }: { as?: 'h1' | 'p'; className?: string }) {
   const reelRef = useRef<HTMLSpanElement>(null);
   const [still, setStill] = useState(false);
 
@@ -44,7 +45,7 @@ export function RupeeHeadline({ className = '' }: { className?: string }) {
   }, [still]);
 
   return (
-    <h1 className={`rupee-headline ${still ? 'is-still' : ''} ${className}`}>
+    <Tag className={`rupee-headline ${still ? 'is-still' : ''} ${className}`}>
       <span className="sr-only">{hero.headlineAccent}</span>
       <span aria-hidden="true">
         <span className="block">{LEAD}</span>
@@ -60,6 +61,6 @@ export function RupeeHeadline({ className = '' }: { className?: string }) {
           </span>
         </span>
       </span>
-    </h1>
+    </Tag>
   );
 }

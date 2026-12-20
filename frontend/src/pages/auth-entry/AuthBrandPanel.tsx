@@ -9,8 +9,8 @@ import { StatementScene } from './StatementScene';
  * What stands beside the form: the home page's headline, two of its ticks, and a sample statement.
  * AuthBrandPanel is for computers (1024px and wider); AuthBrandStrip is the logo and a moving headline
  * above the form on anything narrower. Exactly one of the two is displayed at any width, so the page always
- * has one main heading. Where the form's own heading is the main one (AuthShell's formIsMain), the
- * panel's headline is plain words and the strip is the logo alone.
+ * has one main heading. Where the form's own heading is the main one (AuthShell's formIsMain), both
+ * headlines are plain words.
  *
  * Neither has a background of its own: the whole page is one surface in the person's own theme
  * (AuthShell.tsx). What they show never depends on the step or on the person signing in.
@@ -41,7 +41,11 @@ export function AuthAssurances({ className = '' }: { className?: string }) {
   );
 }
 
-export function AuthBrandPanel({ headline = 'heading' }: { headline?: 'heading' | 'text' }) {
+interface HeadlineProps {
+  headline?: 'heading' | 'text';
+}
+
+export function AuthBrandPanel({ headline = 'heading' }: HeadlineProps) {
   const Headline = headline === 'heading' ? 'h1' : 'p';
   return (
     // Spans the whole page, under the form's half, so the statement can reach past the middle. Its
@@ -72,13 +76,13 @@ export function AuthBrandPanel({ headline = 'heading' }: { headline?: 'heading' 
   );
 }
 
-export function AuthBrandStrip({ headline = true }: { headline?: boolean }) {
+export function AuthBrandStrip({ headline = 'heading' }: HeadlineProps) {
   return (
     <div className="lg:hidden px-5 sm:px-8 pt-4">
       {/* As wide as the form under it, so their left edges line up on tablets. */}
       <div className="mx-auto max-w-[400px]">
         <BrandLink size={28} className="" />
-        {headline && <RupeeHeadline className="mt-2.5" />}
+        <RupeeHeadline as={headline === 'heading' ? 'h1' : 'p'} className="mt-2.5" />
       </div>
     </div>
   );
