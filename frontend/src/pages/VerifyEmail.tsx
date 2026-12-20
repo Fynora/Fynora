@@ -1,69 +1,105 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { useAuth } from '../context/AuthContext';
 import { authApi } from '../api/endpoints';
+import { isTemporaryFailure, linkFailureMessage } from '../lib/linkFailure';
+import { trackNavigation } from '../lib/trackNavigation';
+import { AuthShell } from './auth-entry/AuthShell';
+import { useFocusOnChange } from './auth-entry/useFocusOnChange';
+
+const PRIMARY = 'block text-center w-full bg-primary hover:bg-primary-dark active:scale-[0.98] transition-transform text-on-primary rounded-lg py-2.5 text-sm font-semibold';
 
 /**
  * D-23. Lands from the link in the verification email (register(), or a fresh one loginWithGoogle
  * sends when it finds a matching but not-yet-verified account -- see AuthContext.loginWithGoogle's
- * own error message). Same "read the token, call the endpoint on mount, three states" shape as
- * ResetPassword.tsx's own token-landing page, simplified: no second factor, no form -- just
- * confirming a fact.
+ * own error message). Reads the token and calls the endpoint on mount: no second factor, no form.
+ *
+ * Both kinds of reader arrive here. The link sent by sign-up only works in a signed-in browser (see
+ * authApi.verifyEmail), and that reader goes on to the app; the Google and Apple one is for someone
+ * who is not signed in. A signed-in reader whose link failed can have a new one sent from Profile.
  */
 export default function VerifyEmail() {
   useDocumentTitle('Verify your email — Fynora');
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [done, setDone] = useState(false);
+  const signedIn = useAuth().token !== null;
+  const [view, setView] = useState<'checking' | 'done' | 'failed' | 'incomplete'>(token ? 'checking' : 'incomplete');
+  const [failure, setFailure] = useState({ message: '', canRetry: false });
+  const [attempt, setAttempt] = useState(1);
+
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useFocusOnChange(view, () => headingRef.current?.focus());
 
   useEffect(() => {
-    if (!token) {
-      setError('This link is incomplete. Open it again from your email, or request a new one.');
-      setLoading(false);
-      return;
-    }
-    authApi.verifyEmail(token)
-      .then(() => setDone(true))
-      .catch((err: any) => setError(err.response?.data?.message ?? "This link isn't valid or has expired. Request a new one from Fynora."))
-      .finally(() => setLoading(false));
-  }, [token]);
+    if (!token) return;
+    let current = true;
+    authApi.verifyEmail(token).then(
+      () => { if (current) setView('done'); },
+      (err: any) => {
+        if (!current) return;
+        setFailure({ message: linkFailureMessage(err), canRetry: isTemporaryFailure(err) });
+        setView('failed');
+      },
+    );
+    return () => { current = false; };
+  }, [token, attempt]);
+
+  function tryAgain() {
+    setView('checking');
+    setAttempt((n) => n + 1);
+  }
+
+  const heading = {
+    checking: 'Verifying your email…',
+    done: 'Email verified',
+    failed: "We couldn't verify your email",
+    incomplete: 'This link is incomplete',
+  }[view];
+
+  // Where a reader whose link did not work goes next.
+  const wayOn = signedIn
+    ? { to: '/app/profile', label: 'Go to your profile', onClick: () => trackNavigation('profile', 'contextual') }
+    : { to: '/auth', label: 'Go to sign in', onClick: undefined };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-bg">
-      <div className="bg-card rounded-xl2 p-8 w-full max-w-sm shadow-soft border border-border text-center">
-        <div className="flex items-center justify-center gap-2 mb-6">
-          <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-primary to-primary-dark flex items-center justify-center">
-            <Sparkles size={14} className="text-on-primary" strokeWidth={2.5} />
-          </span>
-          <span className="font-display font-extrabold tracking-wide text-ink">FYNORA</span>
-        </div>
+    <AuthShell formIsMain>
+      <div className="w-full max-w-[400px] mx-auto">
+        <h1 ref={headingRef} tabIndex={-1} className="font-display text-2xl font-bold text-ink mb-1 focus:outline-none">{heading}</h1>
 
-        {loading ? (
-          <p className="text-sm text-muted">Verifying your email…</p>
-        ) : done ? (
+        {view === 'checking' && <p className="text-sm text-muted">This takes a moment.</p>}
+
+        {view === 'done' && (
           <>
-            <h1 className="text-2xl font-bold mb-2 text-ink">Email verified</h1>
             <p className="text-sm text-muted mb-6">
-              You're all set. If you were signing in with Google, you can go back and try again.
+              {signedIn
+                ? "You're all set."
+                : "You're all set. If you were signing in with Google or Apple, go back and try again."}
             </p>
-            <Link
-              to="/auth"
-              className="inline-block w-full bg-primary hover:bg-primary-dark text-on-primary rounded-lg py-2.5 text-sm font-semibold"
-            >
-              Continue to sign in
-            </Link>
+            {signedIn
+              ? <Link to="/app" onClick={() => trackNavigation('home', 'contextual')} className={PRIMARY}>Continue to Fynora</Link>
+              : <Link to="/auth" className={PRIMARY}>Continue to sign in</Link>}
           </>
-        ) : (
+        )}
+
+        {(view === 'failed' || view === 'incomplete') && (
           <>
-            <h1 className="text-2xl font-bold mb-2 text-ink">Verification failed</h1>
-            <p className="text-sm text-danger mb-6">{error}</p>
-            <Link to="/auth" className="text-primary font-medium text-sm">Back to sign in</Link>
+            <p className="text-sm text-muted mb-6">
+              {view === 'failed' ? failure.message : 'Open it again from your email.'}
+            </p>
+            {view === 'failed' && failure.canRetry ? (
+              <>
+                <button type="button" onClick={tryAgain} className={PRIMARY}>Try again</button>
+                <p className="text-sm mt-4 text-center">
+                  <Link to={wayOn.to} onClick={wayOn.onClick} className="text-primary font-medium">{wayOn.label}</Link>
+                </p>
+              </>
+            ) : (
+              <Link to={wayOn.to} onClick={wayOn.onClick} className={PRIMARY}>{wayOn.label}</Link>
+            )}
           </>
         )}
       </div>
-    </div>
+    </AuthShell>
   );
 }

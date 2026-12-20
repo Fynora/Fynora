@@ -11,6 +11,9 @@ import { PasswordStep } from './auth-entry/PasswordStep';
 import { RegisterStep } from './auth-entry/RegisterStep';
 import ForgotPassword from './ForgotPassword';
 import ResetPassword from './ResetPassword';
+import VerifyEmail from './VerifyEmail';
+import VerifyEmailChange from './VerifyEmailChange';
+import VerifyPhone from './VerifyPhone';
 
 /**
  * The accessibility baseline for this app — a measurement, not a fix.
@@ -58,6 +61,9 @@ const PUBLIC_PAGES: ReadonlyArray<readonly [string, () => React.ReactElement]> =
   ['RegisterStep', () => <RegisterStep prefill={{}} referralCode={undefined} onSuccess={() => {}} onAccountExists={() => {}} onBack={() => {}} />],
   ['ForgotPassword', () => <ForgotPassword />],
   ['ResetPassword', () => <ResetPassword />],
+  ['VerifyEmail', () => <VerifyEmail />],
+  ['VerifyEmailChange', () => <VerifyEmailChange />],
+  ['VerifyPhone', () => <VerifyPhone />],
 ];
 
 beforeEach(() => {

@@ -1,9 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { emailChangeApi } from '../api/endpoints';
+import { isTemporaryFailure, linkFailureMessage } from '../lib/linkFailure';
 import { trackNavigation } from '../lib/trackNavigation';
+import { AuthShell } from './auth-entry/AuthShell';
+import { useFocusOnChange } from './auth-entry/useFocusOnChange';
+
+const PRIMARY = 'block text-center w-full bg-primary hover:bg-primary-dark active:scale-[0.98] transition-transform text-on-primary rounded-lg py-2.5 text-sm font-semibold';
 
 /**
  * Phase 4 (change email). Lands from the link ChangeEmailModal/EmailChangeService emails to the
@@ -22,7 +26,9 @@ import { trackNavigation } from '../lib/trackNavigation';
  * back to it rather than giving up immediately: if the session really was already fully done,
  * complete() returns the same success response it did the first time; if verify() failed for a
  * real reason (bad/expired token), complete() fails too (the session never reached EMAIL_VERIFIED),
- * and verify()'s own message is shown -- it's normally the more specific one.
+ * and verify()'s own message is shown -- it's normally the more specific one. Unless complete()
+ * never got an answer: then whether the change went through is not known, and the page says so and
+ * offers another try instead of showing verify()'s "already done".
  *
  * Reached inside the authenticated app shell (ProtectedRoute), unlike VerifyEmail.tsx: both
  * backend endpoints require the caller to already be logged in as the account making the change
@@ -34,49 +40,84 @@ export default function VerifyEmailChange() {
   const [searchParams] = useSearchParams();
   const sessionId = searchParams.get('sessionId');
   const token = searchParams.get('token');
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [newEmail, setNewEmail] = useState<string | null>(null);
+  const linkComplete = Boolean(sessionId && token);
+  const [view, setView] = useState<'checking' | 'done' | 'failed' | 'incomplete'>(linkComplete ? 'checking' : 'incomplete');
+  const [failure, setFailure] = useState({ message: '', canRetry: false });
+  const [newEmail, setNewEmail] = useState('');
+  const [attempt, setAttempt] = useState(1);
+
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useFocusOnChange(view, () => headingRef.current?.focus());
 
   useEffect(() => {
-    if (!sessionId || !token) {
-      setError('This link is incomplete. Open it again from your email, or request a new one.');
-      setLoading(false);
-      return;
-    }
+    if (!sessionId || !token) return;
+    let current = true;
 
     async function run(id: string, t: string) {
       try {
         await emailChangeApi.verify(id, t);
       } catch (verifyErr: any) {
         try {
-          const res = await emailChangeApi.complete(id);
-          setNewEmail(res.email);
-        } catch {
-          setError(verifyErr.response?.data?.message ?? "This link isn't valid or has expired. Request a new one from Fynora.");
+          return await emailChangeApi.complete(id);
+        } catch (completeErr: any) {
+          throw isTemporaryFailure(completeErr) ? completeErr : verifyErr;
         }
-        return;
       }
-      try {
-        const res = await emailChangeApi.complete(id);
-        setNewEmail(res.email);
-      } catch (completeErr: any) {
-        setError(completeErr.response?.data?.message ?? "This link isn't valid or has expired. Request a new one from Fynora.");
-      }
+      return emailChangeApi.complete(id);
     }
 
-    void run(sessionId, token).finally(() => setLoading(false));
-  }, [sessionId, token]);
+    run(sessionId, token).then(
+      (res) => {
+        if (!current) return;
+        setNewEmail(res.email);
+        setView('done');
+      },
+      (err: any) => {
+        if (!current) return;
+        setFailure({ message: linkFailureMessage(err), canRetry: isTemporaryFailure(err) });
+        setView('failed');
+      },
+    );
+    return () => { current = false; };
+  }, [sessionId, token, attempt]);
+
+  function tryAgain() {
+    setView('checking');
+    setAttempt((n) => n + 1);
+  }
+
+  const heading = {
+    checking: 'Confirming your new email…',
+    done: 'Email updated',
+    failed: "We couldn't confirm your new email",
+    incomplete: 'This link is incomplete',
+  }[view];
+
+  const canRetry = view === 'failed' && failure.canRetry;
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-bg">
-      <div className="bg-card rounded-xl2 p-8 w-full max-w-sm shadow-soft border border-border text-center">
-        <div className="flex items-center justify-center gap-2 mb-6">
-          <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-primary to-primary-dark flex items-center justify-center">
-            <Sparkles size={14} className="text-on-primary" strokeWidth={2.5} />
-          </span>
-          <span className="font-display font-extrabold tracking-wide text-ink">FYNORA</span>
-        </div>
+    <AuthShell formIsMain>
+      <div className="w-full max-w-[400px] mx-auto">
+        <h1 ref={headingRef} tabIndex={-1} className="font-display text-2xl font-bold text-ink mb-1 focus:outline-none">{heading}</h1>
+        <p className="text-sm text-muted break-words mb-6">
+          {view === 'checking' && 'This takes a moment.'}
+          {view === 'done' && <>Your account email is now <strong className="text-ink">{newEmail}</strong>. Use it to sign in from now on.</>}
+          {view === 'failed' && failure.message}
+          {view === 'incomplete' && 'Open it again from your email, or start the change again from your profile.'}
+        </p>
+
+        {canRetry && <button type="button" onClick={tryAgain} className={PRIMARY}>Try again</button>}
+        {view !== 'checking' && (
+          <p className={canRetry ? 'text-sm mt-4 text-center' : ''}>
+            <Link
+              to="/app/profile"
+              onClick={() => trackNavigation('profile', 'contextual')}
+              className={canRetry ? 'text-primary font-medium' : PRIMARY}
+            >
+              Back to Profile
+            </Link>
+          </p>
+        )}
 
         {/* Mobile has no way to intercept this page's own https:// URL directly (no hosted
             apple-app-site-association/assetlinks.json for a true universal/app link -- see
@@ -87,37 +128,16 @@ export default function VerifyEmailChange() {
             state -- someone reading this email on a phone likely wants to jump straight to the
             app rather than wait for (or even trigger) this browser tab's own attempt. */}
         {sessionId && token && (
-          <a
-            href={`finora://email-change-verify?sessionId=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(token)}`}
-            className="block text-xs text-primary font-medium mb-4"
-          >
-            Open in the Fynora app
-          </a>
-        )}
-
-        {loading ? (
-          <p className="text-sm text-muted">Confirming your new email…</p>
-        ) : newEmail ? (
-          <>
-            <h1 className="text-2xl font-bold mb-2 text-ink">Email updated</h1>
-            <p className="text-sm text-muted mb-6">
-              Your account email is now {newEmail}. Use this address to sign in from now on.
-            </p>
-            <Link
-              to="/app/profile" onClick={() => trackNavigation('profile', 'contextual')}
-              className="inline-block w-full bg-primary hover:bg-primary-dark text-on-primary rounded-lg py-2.5 text-sm font-semibold"
+          <p className="text-sm mt-4 text-center">
+            <a
+              href={`finora://email-change-verify?sessionId=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(token)}`}
+              className="text-primary font-medium"
             >
-              Back to Profile
-            </Link>
-          </>
-        ) : (
-          <>
-            <h1 className="text-2xl font-bold mb-2 text-ink">Confirmation failed</h1>
-            <p className="text-sm text-danger mb-6">{error}</p>
-            <Link to="/app/profile" onClick={() => trackNavigation('profile', 'contextual')} className="text-primary font-medium text-sm">Back to Profile</Link>
-          </>
+              Open in the Fynora app
+            </a>
+          </p>
         )}
       </div>
-    </div>
+    </AuthShell>
   );
 }

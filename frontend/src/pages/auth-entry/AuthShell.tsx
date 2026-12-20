@@ -6,13 +6,13 @@ import { AuthBrandPanel, AuthBrandStrip } from './AuthBrandPanel';
 interface AuthShellProps {
   children: ReactNode;
   /**
-   * For the forgot and reset password pages. The form's own heading is the page's main heading, and
-   * phones show the logo alone above it: someone locked out has not come to read about Fynora.
+   * For the forgot, reset and verification pages. The form's own heading is the page's main heading,
+   * and phones show the logo alone above it: nobody on these has come to read about Fynora.
    */
   formIsMain?: boolean;
 }
 
-/** The surface shared by sign-in and the forgot and reset password pages. */
+/** The surface shared by sign-in and the forgot, reset and verification pages. */
 export function AuthShell({ children, formIsMain = false }: AuthShellProps) {
   return (
     // One background for the whole page. No overflow-hidden here: it would stop AuthBrandPanel from
