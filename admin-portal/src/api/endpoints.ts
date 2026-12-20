@@ -938,8 +938,8 @@ export interface ActivationLandingPaths {
 }
 /**
  * One main-path step: signups whose furthest step ranks at or above it, those who reached the step
- * before but not this one, and of those, how many signed up before the import-funnel record began
- * (for a step known only from it; they may have reached it unrecorded).
+ * before but not this one, and of those, how many signed up before this step could be recorded (the
+ * consent step, the spending question or the import-funnel record came later than they did).
  */
 export interface ActivationReachedRow { step: ReachedStep; reached: number; lost: number; lostBeforeFunnelRecord: number }
 /** Every counted signup by the main-path steps they reached, in path order, and at their furthest step. */

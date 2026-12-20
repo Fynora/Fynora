@@ -20,6 +20,10 @@ class ReachedFunnelReportTest {
     /** A Monday: the week every user below signs up in unless said otherwise. */
     private static final LocalDate WEEK = LocalDate.of(2030, 6, 3);
     private static final LocalDate GO_LIVE = LocalDate.of(2030, 6, 1);
+    private static final LocalDate CONSENT_DAY = LocalDate.of(2030, 5, 20);
+    private static final LocalDate QUESTION_DAY = LocalDate.of(2030, 5, 10);
+    private static final ActivationFunnelService.StepStarts STARTS =
+            new ActivationFunnelService.StepStarts(GO_LIVE, CONSENT_DAY, QUESTION_DAY);
 
     private static ActivationFunnelService.Counted user(FunnelStep step) {
         return user(step, WEEK, WEEK.plusDays(2), false);
@@ -38,11 +42,15 @@ class ReachedFunnelReportTest {
 
     @Test
     void zeroSignups_everyStepIsPresentWithZeros() {
-        var reached = ActivationFunnelService.reached(List.of(), GO_LIVE);
+        var reached = ActivationFunnelService.reached(List.of(), STARTS);
 
         assertThat(reached.signups()).isZero();
         assertThat(reached.steps()).extracting("step", "reached", "lost", "lostBeforeFunnelRecord").containsExactly(
                 tuple(ReachedStep.SIGNED_UP, 0L, 0L, 0L),
+                tuple(ReachedStep.PHONE_VERIFIED, 0L, 0L, 0L),
+                tuple(ReachedStep.CONSENT_ANSWERED, 0L, 0L, 0L),
+                tuple(ReachedStep.SPENDING_ANSWERED, 0L, 0L, 0L),
+                tuple(ReachedStep.SETUP_FINISHED, 0L, 0L, 0L),
                 tuple(ReachedStep.OPENED_IMPORT, 0L, 0L, 0L),
                 tuple(ReachedStep.CHOSE_FILE, 0L, 0L, 0L),
                 tuple(ReachedStep.FILE_READ, 0L, 0L, 0L),
@@ -55,6 +63,10 @@ class ReachedFunnelReportTest {
     void reachedIsCumulative_andEachDropIsThePeopleStoppedBetweenTheTwoSteps() {
         List<ActivationFunnelService.Counted> people = new ArrayList<>();
         people.addAll(many(FunnelStep.SIGNED_UP, 5));
+        people.addAll(many(FunnelStep.PHONE_VERIFIED, 4));
+        people.addAll(many(FunnelStep.CONSENT_ANSWERED, 3));
+        people.addAll(many(FunnelStep.SPENDING_ANSWERED, 2));
+        people.addAll(many(FunnelStep.SETUP_FINISHED, 1));
         people.addAll(many(FunnelStep.OPENED_IMPORT, 2));
         people.addAll(many(FunnelStep.CHOSE_FILE, 1));
         people.addAll(many(FunnelStep.REFUSED, 1));
@@ -64,12 +76,16 @@ class ReachedFunnelReportTest {
         people.addAll(many(FunnelStep.REVIEWED_NOT_CONFIRMED, 1));
         people.addAll(many(FunnelStep.GOT_DATA_IN, 3));
 
-        var reached = ActivationFunnelService.reached(people, GO_LIVE);
+        var reached = ActivationFunnelService.reached(people, STARTS);
 
-        assertThat(reached.signups()).isEqualTo(16);
+        assertThat(reached.signups()).isEqualTo(26);
         assertThat(reached.steps()).extracting("step", "reached", "lost").containsExactly(
-                tuple(ReachedStep.SIGNED_UP, 16L, 0L),
-                tuple(ReachedStep.OPENED_IMPORT, 11L, 5L),
+                tuple(ReachedStep.SIGNED_UP, 26L, 0L),
+                tuple(ReachedStep.PHONE_VERIFIED, 21L, 5L),
+                tuple(ReachedStep.CONSENT_ANSWERED, 17L, 4L),
+                tuple(ReachedStep.SPENDING_ANSWERED, 14L, 3L),
+                tuple(ReachedStep.SETUP_FINISHED, 12L, 2L),
+                tuple(ReachedStep.OPENED_IMPORT, 11L, 1L),
                 tuple(ReachedStep.CHOSE_FILE, 9L, 2L),
                 // Refused, read failed and held all stopped before a file was read.
                 tuple(ReachedStep.FILE_READ, 5L, 4L),
@@ -81,13 +97,13 @@ class ReachedFunnelReportTest {
 
     @Test
     void everyoneAtOneStep_reachesEverythingUpToIt_andNothingAfter() {
-        var allIn = ActivationFunnelService.reached(many(FunnelStep.GOT_DATA_IN, 4), GO_LIVE);
+        var allIn = ActivationFunnelService.reached(many(FunnelStep.GOT_DATA_IN, 4), STARTS);
         assertThat(allIn.steps()).extracting("reached").containsOnly(4L);
         assertThat(allIn.steps()).extracting("lost").containsOnly(0L);
 
-        var allSignedUp = ActivationFunnelService.reached(many(FunnelStep.SIGNED_UP, 4), GO_LIVE);
-        assertThat(allSignedUp.steps()).extracting("reached").containsExactly(4L, 0L, 0L, 0L, 0L, 0L);
-        assertThat(allSignedUp.steps()).extracting("lost").containsExactly(0L, 4L, 0L, 0L, 0L, 0L);
+        var allSignedUp = ActivationFunnelService.reached(many(FunnelStep.SIGNED_UP, 4), STARTS);
+        assertThat(allSignedUp.steps()).extracting("reached").containsExactly(4L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L);
+        assertThat(allSignedUp.steps()).extracting("lost").containsExactly(0L, 4L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L);
     }
 
     /**
@@ -98,16 +114,20 @@ class ReachedFunnelReportTest {
     @Test
     void dropsIntoAStepKnownOnlyFromTheFunnelRecord_countWhoSignedUpBeforeItBegan() {
         List<ActivationFunnelService.Counted> people = List.of(
-                user(FunnelStep.SIGNED_UP, WEEK, GO_LIVE.minusDays(1), false),           // before: in the drop
-                user(FunnelStep.SIGNED_UP, WEEK, GO_LIVE, false),                        // on the first day: recorded
+                user(FunnelStep.SETUP_FINISHED, WEEK, GO_LIVE.minusDays(1), false),      // before: in the drop
+                user(FunnelStep.SETUP_FINISHED, WEEK, GO_LIVE, false),                   // on the first day: recorded
                 user(FunnelStep.READ_NOT_REVIEWED, WEEK, GO_LIVE.minusDays(3), false),   // before: review drop
                 user(FunnelStep.REFUSED, WEEK, GO_LIVE.minusDays(3), false),             // FILE_READ is not from the record
                 user(FunnelStep.GOT_DATA_IN, WEEK, GO_LIVE.minusDays(3), false));        // lost nowhere
 
-        var steps = ActivationFunnelService.reached(people, GO_LIVE).steps();
+        var steps = ActivationFunnelService.reached(people, STARTS).steps();
 
         assertThat(steps).extracting("step", "lost", "lostBeforeFunnelRecord").containsExactly(
                 tuple(ReachedStep.SIGNED_UP, 0L, 0L),
+                tuple(ReachedStep.PHONE_VERIFIED, 0L, 0L),
+                tuple(ReachedStep.CONSENT_ANSWERED, 0L, 0L),
+                tuple(ReachedStep.SPENDING_ANSWERED, 0L, 0L),
+                tuple(ReachedStep.SETUP_FINISHED, 0L, 0L),
                 tuple(ReachedStep.OPENED_IMPORT, 2L, 1L),
                 tuple(ReachedStep.CHOSE_FILE, 0L, 0L),
                 tuple(ReachedStep.FILE_READ, 1L, 0L),
@@ -117,9 +137,32 @@ class ReachedFunnelReportTest {
 
     @Test
     void withNoFunnelRecordYet_everyDropIntoARecordStepIsBeforeIt() {
-        var steps = ActivationFunnelService.reached(many(FunnelStep.SIGNED_UP, 3), null).steps();
+        var steps = ActivationFunnelService.reached(many(FunnelStep.SETUP_FINISHED, 3),
+                new ActivationFunnelService.StepStarts(null, CONSENT_DAY, QUESTION_DAY)).steps();
 
-        assertThat(steps.get(1).lostBeforeFunnelRecord()).isEqualTo(3);
+        assertThat(lostBefore(steps, ReachedStep.OPENED_IMPORT)).isEqualTo(3);
+    }
+
+    /** The consent step and the spending question were added later: each has its own first day. */
+    @Test
+    void dropsIntoAStepAddedLater_countWhoSignedUpBeforeThatStep() {
+        var steps = ActivationFunnelService.reached(List.of(
+                user(FunnelStep.PHONE_VERIFIED, WEEK, CONSENT_DAY.minusDays(1), false),  // before the consent step
+                user(FunnelStep.PHONE_VERIFIED, WEEK, CONSENT_DAY, false),               // met it
+                user(FunnelStep.CONSENT_ANSWERED, WEEK, QUESTION_DAY.minusDays(1), false), // before the question
+                user(FunnelStep.CONSENT_ANSWERED, WEEK, QUESTION_DAY, false),
+                // Phone verification and finishing setup were there all along.
+                user(FunnelStep.SIGNED_UP, WEEK, QUESTION_DAY.minusYears(1), false),
+                user(FunnelStep.SPENDING_ANSWERED, WEEK, QUESTION_DAY.minusYears(1), false)), STARTS).steps();
+
+        assertThat(lostBefore(steps, ReachedStep.CONSENT_ANSWERED)).isEqualTo(1);
+        assertThat(lostBefore(steps, ReachedStep.SPENDING_ANSWERED)).isEqualTo(1);
+        assertThat(lostBefore(steps, ReachedStep.PHONE_VERIFIED)).isZero();
+        assertThat(lostBefore(steps, ReachedStep.SETUP_FINISHED)).isZero();
+    }
+
+    private static long lostBefore(List<ActivationReportDto.ReachedRow> steps, ReachedStep step) {
+        return steps.stream().filter(r -> r.step() == step).findFirst().orElseThrow().lostBeforeFunnelRecord();
     }
 
     @Test
@@ -147,9 +190,10 @@ class ReachedFunnelReportTest {
             assertThat(quiet.reached().values()).containsOnly(0L);
             assertThat(quiet.cameBackLaterDay()).isZero();
         }
-        assertThat(rows.get(2).reached()).isEqualTo(Map.of(ReachedStep.SIGNED_UP, 1L, ReachedStep.OPENED_IMPORT, 1L,
-                ReachedStep.CHOSE_FILE, 1L, ReachedStep.FILE_READ, 0L, ReachedStep.REVIEW_OPENED, 0L,
-                ReachedStep.GOT_DATA_IN, 0L));
+        assertThat(rows.get(2).reached()).isEqualTo(Map.of(ReachedStep.SIGNED_UP, 1L,
+                ReachedStep.PHONE_VERIFIED, 1L, ReachedStep.CONSENT_ANSWERED, 1L, ReachedStep.SPENDING_ANSWERED, 1L,
+                ReachedStep.SETUP_FINISHED, 1L, ReachedStep.OPENED_IMPORT, 1L, ReachedStep.CHOSE_FILE, 1L,
+                ReachedStep.FILE_READ, 0L, ReachedStep.REVIEW_OPENED, 0L, ReachedStep.GOT_DATA_IN, 0L));
     }
 
     /** Signups dated after today (the shared IT database has some) end the rows at their own week. */
@@ -168,7 +212,7 @@ class ReachedFunnelReportTest {
         people.add(user(FunnelStep.OPENED_IMPORT, WEEK.plusWeeks(3), WEEK.plusWeeks(3), false));
 
         var rows = ActivationFunnelService.weeks(people, WEEK.plusWeeks(3));
-        var overall = ActivationFunnelService.reached(people, GO_LIVE);
+        var overall = ActivationFunnelService.reached(people, STARTS);
 
         for (var row : overall.steps()) {
             long summed = rows.stream().mapToLong(w -> w.reached().get(row.step())).sum();

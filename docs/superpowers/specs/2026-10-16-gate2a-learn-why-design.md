@@ -110,6 +110,15 @@ For each user, on each IST calendar day, at most once each:
   `AccountPurgeSweepServiceIT`.
 - The privacy line is in §8.
 
+*(Added 20 Dec 2026: four steps between signing up and opening import -- verified phone, answered
+consent, answered the spending question, finished setup. They are read from columns `users` already
+has, so nothing new is recorded and past signups are covered. Consent counts only once the phone is
+verified, because a password sign-up ticks the same boxes before that. `IMPORT_SCREEN_OPENED` is no
+longer recorded until setup is finished: the phone app's setup tour switches to the Import tab, and
+each tour had been stored as a visit. So the `NO_FILE` question (§4.1) no longer goes to someone who
+only saw the tour. Retaking the tour clears `onboarding_completed_at`, so until it is finished again
+that person reads as stopped before "finished setup", unless they had already chosen a file.)*
+
 With what is already recorded, each user's furthest step reads as one of:
 1. signed up;
 2. opened import;

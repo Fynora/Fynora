@@ -7,6 +7,14 @@ package com.finora.activation;
  */
 public enum FunnelStep {
     SIGNED_UP,
+    /** The phone number was confirmed. Nothing else in the app opens before it. */
+    PHONE_VERIFIED,
+    /** The consent step (V302): the Terms accepted and the AI question answered, yes or no. */
+    CONSENT_ANSWERED,
+    /** "How do you keep track of your spending today?" (V256). */
+    SPENDING_ANSWERED,
+    /** First-login setup finished or skipped: the app itself is open. */
+    SETUP_FINISHED,
     OPENED_IMPORT,
     CHOSE_FILE,
     /** Turned away before reading ({@code statement_analysis_sessions} REJECTED). */

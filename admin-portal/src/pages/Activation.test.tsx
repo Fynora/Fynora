@@ -27,7 +27,8 @@ const NO_TRACKING_ANSWERS = {
 };
 
 const STEPS = [
-  'SIGNED_UP', 'OPENED_IMPORT', 'CHOSE_FILE', 'REFUSED', 'READ_FAILED', 'HELD',
+  'SIGNED_UP', 'PHONE_VERIFIED', 'CONSENT_ANSWERED', 'SPENDING_ANSWERED', 'SETUP_FINISHED',
+  'OPENED_IMPORT', 'CHOSE_FILE', 'REFUSED', 'READ_FAILED', 'HELD',
   'READ_NOT_REVIEWED', 'REVIEWED_NOT_CONFIRMED', 'GOT_DATA_IN',
 ] as const;
 
@@ -35,15 +36,19 @@ function zero(some: Partial<Record<(typeof STEPS)[number], number>>): Record<(ty
   return { ...(Object.fromEntries(STEPS.map((s) => [s, 0])) as Record<(typeof STEPS)[number], number>), ...some };
 }
 
-/** The fixture week's counts (1 at SIGNED_UP ... 9 at GOT_DATA_IN, 45 people) by step reached. */
+/** The fixture week's counts (1 at SIGNED_UP ... 13 at GOT_DATA_IN, 91 people) by step reached. */
 const WEEK_REACHED = {
-  SIGNED_UP: 45, OPENED_IMPORT: 44, CHOSE_FILE: 42, FILE_READ: 24, REVIEW_OPENED: 17, GOT_DATA_IN: 9,
+  SIGNED_UP: 91, PHONE_VERIFIED: 90, CONSENT_ANSWERED: 88, SPENDING_ANSWERED: 85, SETUP_FINISHED: 81,
+  OPENED_IMPORT: 76, CHOSE_FILE: 70, FILE_READ: 36, REVIEW_OPENED: 25, GOT_DATA_IN: 13,
 };
 
 function emptyWeek(weekStart: string): ActivationWeekRow {
   return {
     weekStart, counts: zero({}), cameBackLaterDay: 0,
-    reached: { SIGNED_UP: 0, OPENED_IMPORT: 0, CHOSE_FILE: 0, FILE_READ: 0, REVIEW_OPENED: 0, GOT_DATA_IN: 0 },
+    reached: {
+      SIGNED_UP: 0, PHONE_VERIFIED: 0, CONSENT_ANSWERED: 0, SPENDING_ANSWERED: 0, SETUP_FINISHED: 0,
+      OPENED_IMPORT: 0, CHOSE_FILE: 0, FILE_READ: 0, REVIEW_OPENED: 0, GOT_DATA_IN: 0,
+    },
   };
 }
 
@@ -52,7 +57,8 @@ function signupWeek(weekStart: string, signedUp: number, gotDataIn: number): Act
   return {
     weekStart, counts: zero({ SIGNED_UP: signedUp, GOT_DATA_IN: gotDataIn }), cameBackLaterDay: gotDataIn,
     reached: {
-      SIGNED_UP: all, OPENED_IMPORT: gotDataIn, CHOSE_FILE: gotDataIn, FILE_READ: gotDataIn, REVIEW_OPENED: gotDataIn,
+      SIGNED_UP: all, PHONE_VERIFIED: gotDataIn, CONSENT_ANSWERED: gotDataIn, SPENDING_ANSWERED: gotDataIn,
+      SETUP_FINISHED: gotDataIn, OPENED_IMPORT: gotDataIn, CHOSE_FILE: gotDataIn, FILE_READ: gotDataIn, REVIEW_OPENED: gotDataIn,
       GOT_DATA_IN: gotDataIn,
     },
   };
@@ -69,14 +75,18 @@ function report(over: Partial<ActivationReport> = {}): ActivationReport {
     funnelGoLive: '2026-10-17',
     weeks: [{ weekStart: '2026-10-12', counts, reached: WEEK_REACHED, cameBackLaterDay: 2 }],
     reached: {
-      signups: 45,
+      signups: 91,
       steps: [
-        { step: 'SIGNED_UP', reached: 45, lost: 0, lostBeforeFunnelRecord: 0 },
-        { step: 'OPENED_IMPORT', reached: 44, lost: 1, lostBeforeFunnelRecord: 1 },
-        { step: 'CHOSE_FILE', reached: 42, lost: 2, lostBeforeFunnelRecord: 0 },
-        { step: 'FILE_READ', reached: 24, lost: 18, lostBeforeFunnelRecord: 0 },
-        { step: 'REVIEW_OPENED', reached: 17, lost: 7, lostBeforeFunnelRecord: 0 },
-        { step: 'GOT_DATA_IN', reached: 9, lost: 8, lostBeforeFunnelRecord: 0 },
+        { step: 'SIGNED_UP', reached: 91, lost: 0, lostBeforeFunnelRecord: 0 },
+        { step: 'PHONE_VERIFIED', reached: 90, lost: 1, lostBeforeFunnelRecord: 0 },
+        { step: 'CONSENT_ANSWERED', reached: 88, lost: 2, lostBeforeFunnelRecord: 1 },
+        { step: 'SPENDING_ANSWERED', reached: 85, lost: 3, lostBeforeFunnelRecord: 0 },
+        { step: 'SETUP_FINISHED', reached: 81, lost: 4, lostBeforeFunnelRecord: 0 },
+        { step: 'OPENED_IMPORT', reached: 76, lost: 5, lostBeforeFunnelRecord: 1 },
+        { step: 'CHOSE_FILE', reached: 70, lost: 6, lostBeforeFunnelRecord: 0 },
+        { step: 'FILE_READ', reached: 36, lost: 34, lostBeforeFunnelRecord: 0 },
+        { step: 'REVIEW_OPENED', reached: 25, lost: 11, lostBeforeFunnelRecord: 0 },
+        { step: 'GOT_DATA_IN', reached: 13, lost: 12, lostBeforeFunnelRecord: 0 },
       ],
       stoppedAt: counts,
     },
@@ -180,13 +190,14 @@ describe('Activation', () => {
     const table = screen.getByRole('table', { name: 'Furthest step by signup week' });
     const headers = within(table).getAllByRole('columnheader').map((h) => h.textContent);
     expect(headers).toEqual([
-      'Signup week', 'Signed up', 'Opened import', 'Chose a file', 'Refused', 'Read failed', 'Held',
+      'Signup week', 'Signed up', 'Verified phone', 'Answered consent', 'Answered spending question', 'Finished setup',
+      'Opened import', 'Chose a file', 'Refused', 'Read failed', 'Held',
       'Read, not reviewed', 'Reviewed, not confirmed', 'Got data in', 'Came back another day',
     ]);
     // The week's counts, in the same order, then the total row.
     expect(rowsOf(table)).toEqual([
-      ['12 Oct 2026', '1', '2', '3', '4', '5', '6', '7', '8', '9', '2'],
-      ['Total', '1', '2', '3', '4', '5', '6', '7', '8', '9', '2'],
+      ['12 Oct 2026', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '2'],
+      ['Total', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '2'],
     ]);
     expect(screen.getByRole('button', { name: 'Stopped at' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('list', { name: 'Steps reached' })).not.toBeInTheDocument();
@@ -196,7 +207,7 @@ describe('Activation', () => {
     renderPage();
 
     expect(await screen.findByLabelText('Verdict')).toHaveTextContent(
-      'Biggest drop: 18 of 42 chose a file but never had one read. Activation 20% (9 of 45 got data in). 2 came back another day.',
+      'Biggest drop: 34 of 70 chose a file but never had one read. Activation 14% (13 of 91 got data in). 2 came back another day.',
     );
   });
 
@@ -207,15 +218,18 @@ describe('Activation', () => {
     expect(screen.getByRole('button', { name: 'Reached' })).toHaveAttribute('aria-pressed', 'true');
     const items = within(list).getAllByRole('listitem');
     expect(items.map((i) => i.getAttribute('aria-label'))).toEqual([
-      'Signed up', 'Opened import', 'Chose a file', 'File read', 'Opened the review', 'Got data in',
+      'Signed up', 'Verified phone', 'Answered consent', 'Answered spending question', 'Finished setup',
+      'Opened import', 'Chose a file', 'File read', 'Opened the review', 'Got data in',
     ]);
-    expect(items[0]).toHaveTextContent('45 (100%)');
-    expect(items[1]).toHaveTextContent('44 (98%)−1 of 45 (2%) · 1 signed up before this step was recorded');
-    expect(items[3]).toHaveTextContent(
-      '24 (53%)−18 of 42 (43%) · biggest drop · No result 3 · Refused 4 · Read failed 5 · Held 6',
+    expect(items[0]).toHaveTextContent('91 (100%)');
+    expect(items[1]).toHaveTextContent('90 (99%)−1 of 91 (1%)');
+    expect(items[2]).toHaveTextContent('88 (97%)−2 of 90 (2%) · 1 signed up before this step was recorded');
+    expect(items[5]).toHaveTextContent('76 (84%)−5 of 81 (6%) · 1 signed up before this step was recorded');
+    expect(items[7]).toHaveTextContent(
+      '36 (40%)−34 of 70 (49%) · biggest drop · No result 7 · Refused 8 · Read failed 9 · Held 10',
     );
-    expect(items[5]).toHaveTextContent('9 (20%)−8 of 17 (47%)');
-    expect(items[5]).not.toHaveTextContent('biggest drop');
+    expect(items[9]).toHaveTextContent('13 (14%)−12 of 25 (48%)');
+    expect(items[9]).not.toHaveTextContent('biggest drop');
   });
 
   it('shows steps reached by signup week, with who came back and a total row', async () => {
@@ -223,12 +237,13 @@ describe('Activation', () => {
 
     const table = await screen.findByRole('table', { name: 'Steps reached by signup week' });
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
-      'Signup week', 'Signed up', 'Opened import', 'Chose a file', 'File read', 'Opened the review', 'Got data in',
+      'Signup week', 'Signed up', 'Verified phone', 'Answered consent', 'Answered spending question', 'Finished setup',
+      'Opened import', 'Chose a file', 'File read', 'Opened the review', 'Got data in',
       'Came back another day',
     ]);
     expect(rowsOf(table)).toEqual([
-      ['12 Oct 2026', '45', '44', '42', '24', '17', '9', '2'],
-      ['Total', '45', '44', '42', '24', '17', '9', '2'],
+      ['12 Oct 2026', '91', '90', '88', '85', '81', '76', '70', '36', '25', '13', '2'],
+      ['Total', '91', '90', '88', '85', '81', '76', '70', '36', '25', '13', '2'],
     ]);
     expect(within(table).queryAllByRole('link')).toHaveLength(0);
   });
@@ -246,20 +261,20 @@ describe('Activation', () => {
 
     const table = await screen.findByRole('table', { name: 'Steps reached by signup week' });
     expect(rowsOf(table)).toEqual([
-      ['31 Aug 2026', '3', '1', '1', '1', '1', '1', '1'],
+      ['31 Aug 2026', '3', '1', '1', '1', '1', '1', '1', '1', '1', '1', '1'],
       ['7 Sep 2026 – 21 Sep 2026', 'No signups in 3 weeks'],
-      ['28 Sep 2026', '3', '0', '0', '0', '0', '0', '0'],
-      ['5 Oct 2026', '2', '2', '2', '2', '2', '2', '2'],
-      ['12 Oct 2026', '2', '1', '1', '1', '1', '1', '1'],
+      ['28 Sep 2026', '3', '0', '0', '0', '0', '0', '0', '0', '0', '0', '0'],
+      ['5 Oct 2026', '2', '2', '2', '2', '2', '2', '2', '2', '2', '2', '2'],
+      ['12 Oct 2026', '2', '1', '1', '1', '1', '1', '1', '1', '1', '1', '1'],
       ['19 Oct 2026', 'No signups'],
-      ['Total', '10', '4', '4', '4', '4', '4', '4'],
+      ['Total', '10', '4', '4', '4', '4', '4', '4', '4', '4', '4', '4'],
     ]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Show all 10 weeks' }));
 
     const all = rowsOf(screen.getByRole('table', { name: 'Steps reached by signup week' }));
-    expect(all[0]).toEqual(['17 Aug 2026', '10', '5', '5', '5', '5', '5', '5']);
-    expect(all[all.length - 1]).toEqual(['Total', '21', '9', '9', '9', '9', '9', '9']);
+    expect(all[0]).toEqual(['17 Aug 2026', '10', '5', '5', '5', '5', '5', '5', '5', '5', '5', '5']);
+    expect(all[all.length - 1]).toEqual(['Total', '21', '9', '9', '9', '9', '9', '9', '9', '9', '9', '9']);
     expect(screen.getByRole('button', { name: 'Show the last 8 weeks only' })).toHaveAttribute('aria-expanded', 'true');
   });
 
@@ -275,7 +290,7 @@ describe('Activation', () => {
       weeks: [],
       reached: {
         signups: 0,
-        steps: (['SIGNED_UP', 'OPENED_IMPORT', 'CHOSE_FILE', 'FILE_READ', 'REVIEW_OPENED', 'GOT_DATA_IN'] as const)
+        steps: (['SIGNED_UP', 'PHONE_VERIFIED', 'CONSENT_ANSWERED', 'SPENDING_ANSWERED', 'SETUP_FINISHED', 'OPENED_IMPORT', 'CHOSE_FILE', 'FILE_READ', 'REVIEW_OPENED', 'GOT_DATA_IN'] as const)
           .map((step) => ({ step, reached: 0, lost: 0, lostBeforeFunnelRecord: 0 })),
         stoppedAt: zero({}),
       },
@@ -296,8 +311,8 @@ describe('Activation', () => {
     renderPage();
 
     const table = await screen.findByRole('table', { name: 'Furthest step by signup week' });
-    expect(rowsOf(table)[0]).toEqual(['12 Oct 2026', '2', '0', '0', '0', '0', '0', '0', '0', '1', '—']);
-    expect(rowsOf(table)[1]).toEqual(['Total', '2', '0', '0', '0', '0', '0', '0', '0', '1', '—']);
+    expect(rowsOf(table)[0]).toEqual(['12 Oct 2026', '2', '0', '0', '0', '0', '0', '0', '0', '0', '0', '0', '0', '1', '—']);
+    expect(rowsOf(table)[1]).toEqual(['Total', '2', '0', '0', '0', '0', '0', '0', '0', '0', '0', '0', '0', '1', '—']);
     expect(screen.queryByLabelText('Verdict')).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Funnel view' })).not.toBeInTheDocument();
   });
@@ -307,6 +322,8 @@ describe('Activation', () => {
     const toggle = await screen.findByRole('button', { name: 'About these numbers' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('Counts are small; one person changes them.')).not.toBeVisible();
+    expect(screen.getByText(/Finished setup includes people who skipped the rest of it/)).not.toBeVisible();
+    expect(screen.getByText(/setup tour was counted as opening import/)).not.toBeVisible();
 
     fireEvent.click(toggle);
 
@@ -508,7 +525,8 @@ describe('Activation', () => {
     const table = screen.getByRole('table', { name: 'Funnel by signup source' });
     const headers = within(table).getAllByRole('columnheader').map((h) => h.textContent);
     expect(headers).toEqual([
-      'Source', 'Signed up', 'Opened import', 'Chose a file', 'Refused', 'Read failed', 'Held',
+      'Source', 'Signed up', 'Verified phone', 'Answered consent', 'Answered spending question', 'Finished setup',
+      'Opened import', 'Chose a file', 'Refused', 'Read failed', 'Held',
       'Read, not reviewed', 'Reviewed, not confirmed', 'Got data in', 'Second import', 'Median days to second',
       'Came back another day',
     ]);
@@ -516,7 +534,7 @@ describe('Activation', () => {
     expect(rows.map((r) => r[0])).toEqual([
       'utm_source: reel', 'Google', "Friend's referral code", 'Direct (incl. mobile app)', 'Unknown (before tracking)',
     ]);
-    expect(rows[0]).toEqual(['utm_source: reel', '2', '0', '0', '0', '0', '0', '0', '0', '3', '2', '4.5 days', '1']);
+    expect(rows[0]).toEqual(['utm_source: reel', '2', '0', '0', '0', '0', '0', '0', '0', '0', '0', '0', '0', '3', '2', '4.5 days', '1']);
     expect(rows[1].slice(-3)).toEqual(['0', '—', '0']);
     expect(rows[4].slice(-3)).toEqual(['1', '1.0 day', '1']);
     expect(within(table).queryAllByRole('link')).toHaveLength(0);
@@ -599,9 +617,9 @@ describe('Activation', () => {
     renderPage();
 
     const totals = await screen.findByLabelText('Totals');
-    // weeks: counts 1..9 → 45 signups, 9 got data in.
-    expect(within(totals).getByText('Signups counted').nextSibling).toHaveTextContent('45');
-    expect(within(totals).getByText('Got data in').nextSibling).toHaveTextContent('9');
+    // weeks: counts 1..13 → 91 signups, 13 got data in.
+    expect(within(totals).getByText('Signups counted').nextSibling).toHaveTextContent('91');
+    expect(within(totals).getByText('Got data in').nextSibling).toHaveTextContent('13');
     expect(within(totals).getByText('Second import').nextSibling).toHaveTextContent('3');
     expect(within(totals).getByText('Median days, first to second import').nextSibling).toHaveTextContent('2.0 days');
     expect(within(totals).getByText('Came back another day').nextSibling).toHaveTextContent('2');
@@ -686,7 +704,10 @@ describe('Activation', () => {
   describe('release markers', () => {
     const win = (from: string, to: string, signups: number, gotIn: number, cameBack: number) => ({
       from, to, signups, cameBackLaterDay: cameBack,
-      reached: { SIGNED_UP: signups, OPENED_IMPORT: gotIn, CHOSE_FILE: gotIn, FILE_READ: gotIn, REVIEW_OPENED: gotIn, GOT_DATA_IN: gotIn },
+      reached: {
+        SIGNED_UP: signups, PHONE_VERIFIED: gotIn, CONSENT_ANSWERED: gotIn, SPENDING_ANSWERED: gotIn, SETUP_FINISHED: gotIn,
+        OPENED_IMPORT: gotIn, CHOSE_FILE: gotIn, FILE_READ: gotIn, REVIEW_OPENED: gotIn, GOT_DATA_IN: gotIn,
+      },
     });
     const markers = [
       { id: 1, date: '2026-10-14', label: 'Gate 2b live', before: win('2026-09-26', '2026-10-13', 10, 2, 0), after: win('2026-10-14', '2026-10-31', 8, 4, 1) },

@@ -802,6 +802,15 @@ function ActivationContent() {
             Reached counts a signup at every step up to the furthest one they reached. Refused, read failed and held
             stop between choosing a file and having one read. Weeks run Monday to Sunday, IST.
           </p>
+          <p>
+            Answered consent means the Terms were accepted and the AI question answered, yes or no, after the phone was
+            verified. Finished setup includes people who skipped the rest of it. Someone retaking the product tour from
+            Settings counts as not finished until they finish it again.
+          </p>
+          <p>
+            Until late December 2026, the phone app&apos;s setup tour was counted as opening import. For signups before
+            then, opened import can be higher than the number of people who chose to open it.
+          </p>
           <p>Only the answers follow the date range; every other count covers all signups.</p>
           <p>
             Import rate is got data in, of signups. A source or page with fewer than {MIN_SIGNUPS_TO_JUDGE} signups is

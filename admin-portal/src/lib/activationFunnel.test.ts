@@ -3,13 +3,22 @@ import type { ActivationReached, ActivationWeekRow, FunnelStep, ReachedStep } fr
 import { biggestDrop, percent, verdict, weekLines } from './activationFunnel';
 
 const FUNNEL: FunnelStep[] = [
-  'SIGNED_UP', 'OPENED_IMPORT', 'CHOSE_FILE', 'REFUSED', 'READ_FAILED', 'HELD',
+  'SIGNED_UP', 'PHONE_VERIFIED', 'CONSENT_ANSWERED', 'SPENDING_ANSWERED', 'SETUP_FINISHED',
+  'OPENED_IMPORT', 'CHOSE_FILE', 'REFUSED', 'READ_FAILED', 'HELD',
   'READ_NOT_REVIEWED', 'REVIEWED_NOT_CONFIRMED', 'GOT_DATA_IN',
 ];
-const PATH: ReachedStep[] = ['SIGNED_UP', 'OPENED_IMPORT', 'CHOSE_FILE', 'FILE_READ', 'REVIEW_OPENED', 'GOT_DATA_IN'];
+const PATH: ReachedStep[] = [
+  'SIGNED_UP', 'PHONE_VERIFIED', 'CONSENT_ANSWERED', 'SPENDING_ANSWERED', 'SETUP_FINISHED',
+  'OPENED_IMPORT', 'CHOSE_FILE', 'FILE_READ', 'REVIEW_OPENED', 'GOT_DATA_IN',
+];
 
-/** Reached counts in path order; lost is worked out from them. */
-function reached(counts: number[], lostBefore: Partial<Record<ReachedStep, number>> = {}): ActivationReached {
+/** Reached counts from finishing setup on, for signups who all got that far; lost is worked out from them. */
+function reached(fromSetup: number[], lostBefore: Partial<Record<ReachedStep, number>> = {}): ActivationReached {
+  return fullPath([...Array<number>(4).fill(fromSetup[0]), ...fromSetup], lostBefore);
+}
+
+/** Reached counts for every step, in path order. */
+function fullPath(counts: number[], lostBefore: Partial<Record<ReachedStep, number>> = {}): ActivationReached {
   return {
     signups: counts[0],
     steps: PATH.map((step, i) => ({
@@ -28,14 +37,28 @@ function week(weekStart: string, signedUp: number): ActivationWeekRow {
 describe('verdict', () => {
   it('names the biggest drop with its counts, the activation rate and who came back', () => {
     expect(verdict(reached([24, 15, 10, 8, 7, 6]), 1)).toBe(
-      'Biggest drop: 9 of 24 never opened import. Activation 25% (6 of 24 got data in). 1 came back another day.',
+      'Biggest drop: 9 of 24 finished setup but never opened import. Activation 25% (6 of 24 got data in). 1 came back another day.',
     );
   });
 
   it('says how many of the drop signed up before import-screen visits were recorded', () => {
     expect(verdict(reached([24, 15, 10, 8, 7, 6], { OPENED_IMPORT: 5 }), 0)).toBe(
-      'Biggest drop: 9 of 24 never opened import (5 of them signed up before import-screen visits were recorded). '
+      'Biggest drop: 9 of 24 finished setup but never opened import (5 of them signed up before import-screen visits were recorded). '
       + 'Activation 25% (6 of 24 got data in). 0 came back another day.',
+    );
+  });
+
+  it('describes a drop during setup, and what had not begun for the people who signed up too early for it', () => {
+    const rest = [2, 2, 2, 2, 2];
+    expect(verdict(fullPath([20, 8, 7, 6, 5, ...rest]), 0)).toMatch(/^Biggest drop: 12 of 20 never verified their phone\./);
+    expect(verdict(fullPath([20, 19, 8, 7, 6, ...rest], { CONSENT_ANSWERED: 3 }), 0)).toMatch(
+      /^Biggest drop: 11 of 19 verified their phone but never answered the consent step \(3 of them signed up before the consent step existed\)\./,
+    );
+    expect(verdict(fullPath([20, 19, 18, 7, 6, ...rest], { SPENDING_ANSWERED: 1 }), 0)).toMatch(
+      /^Biggest drop: 11 of 18 answered the consent step but not the spending question \(1 of them signed up before the spending question existed\)\./,
+    );
+    expect(verdict(fullPath([20, 19, 18, 17, 6, ...rest]), 0)).toMatch(
+      /^Biggest drop: 11 of 17 answered the spending question but never finished setup\./,
     );
   });
 
@@ -61,8 +84,8 @@ describe('verdict', () => {
   });
 
   it('handles everyone stopping at the first step', () => {
-    expect(verdict(reached([4, 0, 0, 0, 0, 0]), 0)).toBe(
-      'Biggest drop: 4 of 4 never opened import. Activation 0% (0 of 4 got data in). 0 came back another day.',
+    expect(verdict(fullPath([4, 0, 0, 0, 0, 0, 0, 0, 0, 0]), 0)).toBe(
+      'Biggest drop: 4 of 4 never verified their phone. Activation 0% (0 of 4 got data in). 0 came back another day.',
     );
   });
 });

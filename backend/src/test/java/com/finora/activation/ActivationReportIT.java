@@ -52,7 +52,9 @@ class ActivationReportIT extends AbstractIntegrationTest {
     @Test
     void countsEachUserAtTheirFurthestStep() throws Exception {
         signupAt(WEEK_A);                                                     // SIGNED_UP
-        funnel(signupAt(WEEK_A), "IMPORT_SCREEN_OPENED");                     // OPENED_IMPORT
+        User opened = signupAt(WEEK_A);
+        finishedSetup(opened);
+        funnel(opened, "IMPORT_SCREEN_OPENED");                               // OPENED_IMPORT
         User chose = signupAt(WEEK_A);
         funnel(chose, "IMPORT_SCREEN_OPENED");
         funnel(chose, "FILE_CHOSEN");                                         // CHOSE_FILE
@@ -81,6 +83,117 @@ class ActivationReportIT extends AbstractIntegrationTest {
         assertThat(counts.get("READ_NOT_REVIEWED").asLong()).isEqualTo(2);
         assertThat(counts.get("REVIEWED_NOT_CONFIRMED").asLong()).isEqualTo(1);
         assertThat(counts.get("GOT_DATA_IN").asLong()).isEqualTo(1);
+    }
+
+    /**
+     * The steps before import, each read from the column its own screen writes, through the real query.
+     * One user per step, plus the two that must not skip ahead.
+     */
+    @Test
+    void countsTheStepsBetweenSigningUpAndOpeningImport() throws Exception {
+        Instant week = Instant.parse("2035-02-07T06:00:00Z");                 // week of Monday 5 February 2035
+        signupAt(week);                                                       // SIGNED_UP
+        consented(signupAt(week));                                            // SIGNED_UP: boxes ticked on the sign-up form
+        User verified = signupAt(week);
+        phoneVerified(verified);                                              // PHONE_VERIFIED
+        User termsOnly = signupAt(week);
+        phoneVerified(termsOnly);
+        jdbc.update("UPDATE users SET terms_accepted_at = now(), terms_version = 'it' WHERE id = ?", termsOnly.getId());
+                                                                              // PHONE_VERIFIED: AI question not answered
+        User aiAnswerOnly = signupAt(week);
+        phoneVerified(aiAnswerOnly);
+        consented(aiAnswerOnly);
+        jdbc.update("UPDATE users SET terms_accepted_at = NULL, terms_version = NULL WHERE id = ?", aiAnswerOnly.getId());
+                                                                              // PHONE_VERIFIED: Terms not accepted
+        User consented = signupAt(week);
+        phoneVerified(consented);
+        consented(consented);                                                 // CONSENT_ANSWERED (AI answered "no")
+        User answered = signupAt(week);
+        phoneVerified(answered);
+        consented(answered);
+        answeredSpending(answered);                                           // SPENDING_ANSWERED
+        User touring = signupAt(week);
+        phoneVerified(touring);
+        consented(touring);
+        answeredSpending(touring);
+        funnel(touring, "IMPORT_SCREEN_OPENED");                              // SPENDING_ANSWERED: only the tour showed it
+        User finished = signupAt(week);
+        finishedSetup(finished);                                              // SETUP_FINISHED
+
+        JsonNode row = week(report(admin(), null, null), "2035-02-05");
+
+        JsonNode counts = row.get("counts");
+        assertThat(counts.get("SIGNED_UP").asLong()).isEqualTo(2);
+        assertThat(counts.get("PHONE_VERIFIED").asLong()).isEqualTo(3);
+        assertThat(counts.get("CONSENT_ANSWERED").asLong()).isEqualTo(1);
+        assertThat(counts.get("SPENDING_ANSWERED").asLong()).isEqualTo(2);
+        assertThat(counts.get("SETUP_FINISHED").asLong()).isEqualTo(1);
+        assertThat(counts.get("OPENED_IMPORT").asLong()).isZero();
+        JsonNode reached = row.get("reached");
+        assertThat(reached.get("SIGNED_UP").asLong()).isEqualTo(9);
+        assertThat(reached.get("PHONE_VERIFIED").asLong()).isEqualTo(7);
+        assertThat(reached.get("CONSENT_ANSWERED").asLong()).isEqualTo(4);
+        assertThat(reached.get("SPENDING_ANSWERED").asLong()).isEqualTo(3);
+        assertThat(reached.get("SETUP_FINISHED").asLong()).isEqualTo(1);
+        assertThat(reached.get("OPENED_IMPORT").asLong()).isZero();
+    }
+
+    /**
+     * A signup from before the consent step and the spending question existed, stopped after verifying
+     * the phone: in the consent drop, and counted as having signed up before that step.
+     */
+    @Test
+    void aDropIntoAStepAddedLater_saysWhoSignedUpBeforeIt() throws Exception {
+        long before = lostBefore(report(admin(), null, null), "CONSENT_ANSWERED");
+
+        phoneVerified(signupAt(Instant.parse("2020-03-04T06:00:00Z")));       // before V302 was applied here
+        phoneVerified(signupAt(Instant.parse("2035-03-07T06:00:00Z")));       // after it
+
+        assertThat(lostBefore(report(admin(), null, null), "CONSENT_ANSWERED") - before).isEqualTo(1);
+    }
+
+    /**
+     * Each later-added step is dated by its own migration. Here every migration was applied at once, so
+     * the two dates are set apart for this test: the spending question in April 2035, the consent step
+     * in June. Two May signups fall between them.
+     */
+    @Test
+    void eachLaterStepIsDatedByItsOwnMigration() throws Exception {
+        Timestamp spending = installedOn("256");
+        Timestamp consent = installedOn("302");
+        try {
+            setInstalledOn("256", Timestamp.valueOf("2035-04-01 06:00:00"));
+            setInstalledOn("302", Timestamp.valueOf("2035-06-01 06:00:00"));
+            JsonNode earlier = report(admin(), null, null);
+
+            Instant may = Instant.parse("2035-05-09T06:00:00Z");
+            phoneVerified(signupAt(may));                                     // lost at consent, before it existed
+            User noSpendingAnswer = signupAt(may);
+            phoneVerified(noSpendingAnswer);
+            consented(noSpendingAnswer);                                      // lost at the spending question, after it existed
+
+            JsonNode now = report(admin(), null, null);
+            assertThat(lostBefore(now, "CONSENT_ANSWERED") - lostBefore(earlier, "CONSENT_ANSWERED")).isEqualTo(1);
+            assertThat(lostBefore(now, "SPENDING_ANSWERED") - lostBefore(earlier, "SPENDING_ANSWERED")).isZero();
+        } finally {
+            setInstalledOn("256", spending);
+            setInstalledOn("302", consent);
+        }
+    }
+
+    private Timestamp installedOn(String version) {
+        return jdbc.queryForObject("SELECT installed_on FROM flyway_schema_history WHERE version = ?", Timestamp.class, version);
+    }
+
+    private void setInstalledOn(String version, Timestamp at) {
+        jdbc.update("UPDATE flyway_schema_history SET installed_on = ? WHERE version = ?", at, version);
+    }
+
+    private static long lostBefore(JsonNode report, String name) {
+        for (JsonNode step : report.get("reached").get("steps")) {
+            if (step.get("step").asText().equals(name)) return step.get("lostBeforeFunnelRecord").asLong();
+        }
+        throw new AssertionError("no " + name + " step");
     }
 
     /**
@@ -226,11 +339,11 @@ class ActivationReportIT extends AbstractIntegrationTest {
 
         JsonNode after = report(admin(), null, null);
 
-        assertThat(label(after, "trackingByStep", "SIGNED_UP", "PAPER") - label(before, "trackingByStep", "SIGNED_UP", "PAPER"))
+        assertThat(label(after, "trackingByStep", "SPENDING_ANSWERED", "PAPER") - label(before, "trackingByStep", "SPENDING_ANSWERED", "PAPER"))
                 .isEqualTo(1);
         assertThat(label(after, "trackingByStep", "SIGNED_UP", "NONE") - label(before, "trackingByStep", "SIGNED_UP", "NONE"))
                 .isEqualTo(1);
-        assertThat(label(after, "focusByStep", "SIGNED_UP", "SAVE_FOR_GOAL") - label(before, "focusByStep", "SIGNED_UP", "SAVE_FOR_GOAL"))
+        assertThat(label(after, "focusByStep", "SPENDING_ANSWERED", "SAVE_FOR_GOAL") - label(before, "focusByStep", "SPENDING_ANSWERED", "SAVE_FOR_GOAL"))
                 .isEqualTo(1);
         assertThat(label(after, "focusByStep", "SIGNED_UP", "NONE") - label(before, "focusByStep", "SIGNED_UP", "NONE"))
                 .isEqualTo(1);
@@ -638,10 +751,31 @@ class ActivationReportIT extends AbstractIntegrationTest {
         user.setFullName("Activation Report IT");
         user.setRole("USER");
         user.setAccountScope(User.SCOPE_USER);
-        user.setPhoneVerified(true);
         User saved = userRepository.save(user);
         jdbc.update("UPDATE users SET created_at = ? WHERE id = ?", Timestamp.from(createdAt), saved.getId());
         return saved;
+    }
+
+    private void phoneVerified(User user) {
+        jdbc.update("UPDATE users SET phone_verified = true WHERE id = ?", user.getId());
+    }
+
+    /** The consent step with AI features declined: an answer either way finishes it. */
+    private void consented(User user) {
+        jdbc.update("UPDATE users SET terms_accepted_at = now(), terms_version = 'it', ai_processing_consent = false, "
+                + "ai_processing_consent_at = now() WHERE id = ?", user.getId());
+    }
+
+    private void answeredSpending(User user) {
+        jdbc.update("UPDATE users SET spending_tracking_method = 'PAPER', spending_tracking_answered_at = now() WHERE id = ?",
+                user.getId());
+    }
+
+    private void finishedSetup(User user) {
+        phoneVerified(user);
+        consented(user);
+        answeredSpending(user);
+        jdbc.update("UPDATE users SET onboarding_completed_at = now() WHERE id = ?", user.getId());
     }
 
     private void funnel(User user, String event) {
