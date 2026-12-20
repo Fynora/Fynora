@@ -10,6 +10,7 @@ import AuthEntry from './AuthEntry';
 import { PasswordStep } from './auth-entry/PasswordStep';
 import { RegisterStep } from './auth-entry/RegisterStep';
 import ForgotPassword from './ForgotPassword';
+import ResetPassword from './ResetPassword';
 
 /**
  * The accessibility baseline for this app — a measurement, not a fix.
@@ -18,7 +19,7 @@ import ForgotPassword from './ForgotPassword';
  * performed and that attribute counts (mobile 51 across 46 files vs this app's 21 across 63) are a
  * proxy for effort, not conformance. So the first deliverable is a number.
  *
- * Scoped to the four pages an unauthenticated visitor can actually reach. They are the entire
+ * Scoped to the account pages an unauthenticated visitor can actually reach. They are the entire
  * public surface, they need no auth fixtures, and they are where an accessibility problem is most
  * likely to stop someone becoming a user at all. The authenticated pages are not covered yet; that
  * is a known gap, not an oversight.
@@ -56,6 +57,7 @@ const PUBLIC_PAGES: ReadonlyArray<readonly [string, () => React.ReactElement]> =
   ['PasswordStep', () => <PasswordStep identifier="jane@example.com" banner={null} onSuccess={() => {}} onNotYou={() => {}} />],
   ['RegisterStep', () => <RegisterStep prefill={{}} referralCode={undefined} onSuccess={() => {}} onAccountExists={() => {}} onBack={() => {}} />],
   ['ForgotPassword', () => <ForgotPassword />],
+  ['ResetPassword', () => <ResetPassword />],
 ];
 
 beforeEach(() => {

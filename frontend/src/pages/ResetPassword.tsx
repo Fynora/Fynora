@@ -1,7 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { authApi } from '../api/endpoints';
 import { PasswordInput } from '../components/PasswordInput';
@@ -13,6 +12,10 @@ import {
 } from '../lib/phoneAuth';
 import { reportHandledError } from '../lib/monitoring';
 import { PASSWORD_HINT } from '../lib/passwordHint';
+import { PHONE_PATTERN, sanitizeLocalPhoneNumber, sanitizePastedPhoneNumber } from '../lib/localPhoneNumber';
+import { useRestoreFocus } from '../lib/useRestoreFocus';
+import { AuthShell } from './auth-entry/AuthShell';
+import { useFocusOnChange } from './auth-entry/useFocusOnChange';
 import type { ConfirmationResult } from 'firebase/auth';
 
 const RECAPTCHA_CONTAINER_ID = 'reset-password-recaptcha';
@@ -27,13 +30,6 @@ function friendlyFirebaseError(err: any): string {
     default:
       return "We couldn't verify the code. Check it and try again, or request a new link if this one has expired.";
   }
-}
-
-// Mirrors Register.tsx's identical helper -- kept as its own local copy rather than a shared
-// module, same as Register.tsx's own (there's no third caller yet to justify extracting one).
-const PHONE_PATTERN = /^[6-9][0-9]{9}$/;
-function sanitizeLocalPhoneNumber(raw: string): string {
-  return raw.replace(/[^0-9]/g, '').slice(0, 10);
 }
 
 /**
@@ -74,6 +70,28 @@ export default function ResetPassword() {
   // the next try must send this again instead of asking Firebase to check a code it has already
   // used. The phone app's reset screen keeps it the same way. Cleared when a new code is sent.
   const verifiedIdToken = useRef<string | null>(null);
+
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useRestoreFocus(verifyingPhone || sendingOtp || loading);
+  useFocusOnChange(done ? 'done' : phoneConfirmed ? 'password' : 'phone', () => headingRef.current?.focus());
+
+  // D-26 unified entry: skips straight to /auth's password step rather than the identify step,
+  // since this user just proved phone ownership for an account that definitely exists. No
+  // `identifier` to prefill with, though -- ResetPasswordResponse only ever carries a message,
+  // never the account's email. Cancelled on leaving: the logo and the links under the form work
+  // while this waits, and must not be followed by a jump to sign-in.
+  useEffect(() => {
+    if (!done) return;
+    const id = setTimeout(() => {
+      void navigate('/auth', {
+        state: {
+          banner: 'Password reset successfully. Please sign in using your new password.',
+          skipToPassword: true,
+        },
+      });
+    }, 2000);
+    return () => clearTimeout(id);
+  }, [done, navigate]);
 
   async function sendOtp(fullPhoneNumber: string) {
     setSendingOtp(true);
@@ -140,18 +158,6 @@ export default function ResetPassword() {
       verifiedIdToken.current = firebaseIdToken;
       await authApi.resetPassword(token, firebaseIdToken, password);
       setDone(true);
-      setTimeout(() => {
-        // D-26 unified entry: skips straight to /auth's password step rather than the identify
-        // step, since this user just proved phone ownership for an account that definitely
-        // exists. No `identifier` to prefill with, though -- ResetPasswordResponse only ever
-        // carries a message, never the account's email.
-        void navigate('/auth', {
-          state: {
-            banner: 'Password reset successfully. Please sign in using your new password.',
-            skipToPassword: true,
-          },
-        });
-      }, 2000);
     } catch (err: any) {
       setError(err.response?.data?.message ?? friendlyFirebaseError(err));
     } finally {
@@ -160,15 +166,8 @@ export default function ResetPassword() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-bg">
-      <div className="bg-card rounded-xl2 p-8 w-full max-w-sm shadow-soft border border-border">
-        <div className="flex items-center gap-2 mb-6">
-          <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-primary to-primary-dark flex items-center justify-center">
-            <Sparkles size={14} className="text-on-primary" strokeWidth={2.5} />
-          </span>
-          <span className="font-display font-extrabold tracking-wide text-ink">FYNORA</span>
-        </div>
-
+    <AuthShell formIsMain>
+      <div className="w-full max-w-[400px] mx-auto">
         {/* Anchor for Firebase's invisible reCAPTCHA -- rendered once, outside the phone/otp
             step conditional below, and never unmounted while this page is up. sendOtp() (called
             from BOTH the phone step's submit and the otp step's "Resend code") constructs
@@ -182,20 +181,25 @@ export default function ResetPassword() {
 
         {done ? (
           <>
-            <h1 className="text-2xl font-bold mb-3 text-ink">Password updated</h1>
+            <h1 ref={headingRef} tabIndex={-1} className="font-display text-2xl font-bold text-ink mb-1 focus:outline-none">Password updated</h1>
             <p className="text-sm text-muted">Redirecting you to sign in…</p>
           </>
         ) : !token ? (
-          <p className="text-xs text-danger">
-            This link is incomplete. Open it again from your email, or request a new one.
-          </p>
+          <>
+            <h1 ref={headingRef} tabIndex={-1} className="font-display text-2xl font-bold text-ink mb-1 focus:outline-none">This link is incomplete</h1>
+            <p className="text-sm text-muted mb-6">Open it again from your email, or request a new one.</p>
+            <Link to="/forgot-password" className="block text-center w-full bg-primary hover:bg-primary-dark active:scale-[0.98] transition-transform text-on-primary rounded-lg py-2.5 text-sm font-semibold">Request a new link</Link>
+            <p className="text-sm mt-4 text-center">
+              <Link to="/auth" className="text-primary font-medium">Back to sign in</Link>
+            </p>
+          </>
         ) : !phoneConfirmed ? (
           <form onSubmit={submitPhoneNumber} noValidate>
-            <h1 className="text-2xl font-bold mb-2 text-ink">Confirm your mobile number</h1>
-            <p className="text-xs text-muted mb-4">
+            <h1 ref={headingRef} tabIndex={-1} className="font-display text-2xl font-bold text-ink mb-1 focus:outline-none">Confirm your mobile number</h1>
+            <p className="text-sm text-muted mb-6">
               Enter the mobile number on this account. We'll use it to send a verification code.
             </p>
-            {phoneError && <p className="text-danger text-sm mb-4">{phoneError}</p>}
+            {phoneError && <p role="alert" className="text-danger text-sm mb-4">{phoneError}</p>}
 
             <label htmlFor="reset-phone" className="block text-xs font-medium text-muted mb-1">Mobile number</label>
             <div className="relative mb-1">
@@ -206,9 +210,17 @@ export default function ResetPassword() {
               <input
                 id="reset-phone"
                 type="tel"
+                autoComplete="tel-national"
                 inputMode="numeric"
+                readOnly={verifyingPhone}
                 value={phoneLocal}
                 onChange={(e) => { setPhoneLocal(sanitizeLocalPhoneNumber(e.target.value)); setPhoneError(null); }}
+                onPaste={(e) => {
+                  e.preventDefault();
+                  if (verifyingPhone) return;
+                  setPhoneLocal(sanitizePastedPhoneNumber(e.clipboardData.getData('text')));
+                  setPhoneError(null);
+                }}
                 onBlur={() => markTouched('phone')}
                 placeholder="XXXXXXXXXX"
                 maxLength={10}
@@ -222,7 +234,7 @@ export default function ResetPassword() {
             <button
               type="submit"
               disabled={verifyingPhone || !phoneValid}
-              className="w-full bg-primary hover:bg-primary-dark text-on-primary rounded-lg py-2.5 text-sm font-semibold disabled:opacity-50"
+              className="w-full bg-primary hover:bg-primary-dark active:scale-[0.98] transition-transform text-on-primary rounded-lg py-2.5 text-sm font-semibold disabled:opacity-50"
             >
               {verifyingPhone ? 'Confirming…' : 'Continue'}
             </button>
@@ -233,26 +245,26 @@ export default function ResetPassword() {
           </form>
         ) : (
           <form onSubmit={handleSubmit} noValidate>
-            <h1 className="text-2xl font-bold mb-2 text-ink">Set a new password</h1>
-            {error && <p className="text-danger text-sm mb-4">{error}</p>}
+            <h1 ref={headingRef} tabIndex={-1} className="font-display text-2xl font-bold text-ink mb-5 focus:outline-none">Set a new password</h1>
+            {error && <p role="alert" className="text-danger text-sm mb-4">{error}</p>}
 
             <div className="mb-4">
               <label htmlFor="reset-otp" className="block text-xs font-medium text-muted mb-1">Verification code</label>
               <p className="text-xs text-muted mb-2">
-                {confirmation
-                  ? `Enter the 6-digit code sent to +91${phoneLocal}.`
-                  : 'Sending a verification code…'}
+                {sendingOtp && 'Sending a verification code…'}
+                {confirmation && `Enter the 6-digit code sent to +91${phoneLocal}.`}
               </p>
-              {otpError && <p className="text-danger text-xs mb-2">{otpError}</p>}
+              {otpError && <p role="alert" className="text-danger text-xs mb-2">{otpError}</p>}
               <input
                 id="reset-otp"
                 value={otp}
                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 onBlur={() => markTouched('otp')}
                 inputMode="numeric"
+                autoComplete="one-time-code"
                 placeholder="123456"
                 disabled={!confirmation}
-                className="bg-card text-ink w-full border border-border rounded-lg px-3 py-2.5 text-center text-lg tracking-[0.4em] font-mono focus:outline-none focus:ring-2 focus:ring-primary/30 mb-1 disabled:opacity-50"
+                className="w-full border border-border rounded-lg px-3 py-2.5 mb-1 text-center text-lg tracking-[0.5em] font-mono bg-card text-ink focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50"
               />
               <div className="flex items-center justify-between">
                 <p className="text-2xs h-3.5">
@@ -306,7 +318,7 @@ export default function ResetPassword() {
             <button
               type="submit"
               disabled={loading || !formValid}
-              className="w-full bg-primary hover:bg-primary-dark text-on-primary rounded-lg py-2.5 text-sm font-semibold disabled:opacity-50"
+              className="w-full bg-primary hover:bg-primary-dark active:scale-[0.98] transition-transform text-on-primary rounded-lg py-2.5 text-sm font-semibold disabled:opacity-50"
             >
               {loading ? 'Updating…' : 'Update password'}
             </button>
@@ -317,6 +329,6 @@ export default function ResetPassword() {
           </form>
         )}
       </div>
-    </div>
+    </AuthShell>
   );
 }

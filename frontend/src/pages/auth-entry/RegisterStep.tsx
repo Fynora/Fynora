@@ -14,18 +14,8 @@ import { EMAIL_PATTERN } from './identifierPatterns';
 import { ConsentChoices } from '../../components/consent/ConsentChoices';
 import { ConsentNotice } from '../../components/consent/ConsentNotice';
 import { PASSWORD_HINT } from '../../lib/passwordHint';
+import { PHONE_PATTERN, sanitizeLocalPhoneNumber, sanitizePastedPhoneNumber } from '../../lib/localPhoneNumber';
 
-function sanitizeLocalPhoneNumber(raw: string): string {
-  return raw.replace(/[^0-9]/g, '').slice(0, 10);
-}
-
-function sanitizePastedPhoneNumber(raw: string): string {
-  const digitsOnly = raw.replace(/[^0-9]/g, '');
-  const local = digitsOnly.length > 10 && digitsOnly.startsWith('91') ? digitsOnly.slice(2) : digitsOnly;
-  return local.slice(0, 10);
-}
-
-const PHONE_PATTERN = /^[6-9][0-9]{9}$/;
 const FULL_NAME_PATTERN = /^[\p{L}][\p{L}\s.'-]{0,98}[\p{L}]$/u;
 
 interface RegisterStepProps {
