@@ -34,7 +34,8 @@ class FirstStatementEmailTest {
         assertThat(m.sender()).isEqualTo(EmailMessage.Sender.SUPPORT);
         assertThat(m.html())
                 .contains("Hi Asha,")
-                .contains("href=\"https://app.fynora.net/app/import\"")
+                // Under /app/imports, the one import path the phone app opens (appLinks.config.js).
+                .contains("href=\"https://app.fynora.net/app/imports/new\"")
                 .contains("href=\"https://app.fynora.net/banks\"")
                 .contains("If the PDF is locked, enter the password you use to open it.")
                 .contains("Nothing is added to your accounts until you do.")

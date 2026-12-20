@@ -35,8 +35,9 @@ import java.util.UUID;
  *   <li>Only sign-ups between {@link #WAIT} and {@code max-age-days} old. The upper limit keeps the
  *       first run from emailing everyone who ever signed up.</li>
  *   <li>Only an address the customer proved is theirs: an unconfirmed one may be someone else's.</li>
- *   <li>Nobody with a statement already on its way, nobody using Import today, and nobody our team has
- *       already emailed to send a statement again.</li>
+ *   <li>Nobody with a statement already on its way, nobody using Import today, nobody sent
+ *       another email about a statement in the last {@link #AFTER_ANOTHER_EMAIL}, and nobody our team
+ *       has already emailed to send a statement again.</li>
  *   <li>A customer who switched statement emails off is never a candidate, so they cannot stay due on
  *       every run. The outbox would refuse them anyway.</li>
  * </ul>
@@ -48,6 +49,9 @@ public class FirstStatementEmailJob {
 
     /** How long after sign-up the email becomes due. */
     static final Duration WAIT = Duration.ofHours(24);
+    /** Quiet time after any other email about a statement: "your statement wasn't imported" must not be
+     *  followed within the hour by "add your first statement". */
+    static final Duration AFTER_ANOTHER_EMAIL = Duration.ofHours(24);
     /** Sent from this India time, on any day. */
     static final LocalTime SEND_FROM = LocalTime.of(10, 0);
     /** Never sent at or after this India time; whoever is left waits for the next morning. */
@@ -134,10 +138,13 @@ public class FirstStatementEmailJob {
                    AND NOT EXISTS (SELECT 1 FROM notifications n
                                     WHERE n.user_id = u.id AND n.type = 'IMPORT_RESEND_REQUESTED')
                    AND NOT EXISTS (SELECT 1 FROM notifications n
+                                    WHERE n.user_id = u.id AND n.channel = 'EMAIL'
+                                      AND starts_with(n.type, 'IMPORT_') AND n.created_at > ?)
+                   AND NOT EXISTS (SELECT 1 FROM notifications n
                                     WHERE n.notification_key = 'FIRST_STATEMENT_REMINDER_' || u.id || ':EMAIL')
                  ORDER BY u.created_at LIMIT ?
                 """, UUID.class, User.STATUS_ACTIVE, User.SCOPE_USER, utc(now.minus(WAIT)), utc(now.minus(maxAge)),
-                utc(now), local.toLocalDate(), BATCH_SIZE);
+                utc(now), local.toLocalDate(), utc(now.minus(AFTER_ANOTHER_EMAIL)), BATCH_SIZE);
     }
 
     /** java.time for the driver, as the rest of the code passes instants (ProductionCodeHygieneTest). */

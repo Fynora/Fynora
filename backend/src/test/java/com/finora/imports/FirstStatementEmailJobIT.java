@@ -250,14 +250,40 @@ class FirstStatementEmailJobIT extends AbstractIntegrationTest {
     @Test
     void nobodyOurTeamAlreadyAskedToSendAStatementAgain() {
         User asked = dueUser();
-        jdbc.update("INSERT INTO notifications (id, user_id, notification_key, type, category, channel, priority, "
-                + "title, message, next_attempt_at, created_at) VALUES (gen_random_uuid(), ?, ?, "
-                + "'IMPORT_RESEND_REQUESTED', 'FINANCIAL', 'EMAIL', 'NORMAL', 't', 'm', now(), now())",
-                asked.getId(), "IMPORT_RESEND_REQUEST_" + UUID.randomUUID() + ":EMAIL");
+        notified(asked, "IMPORT_RESEND_REQUESTED", "EMAIL", NOW.minus(Duration.ofHours(30)));
 
         job.runDue(NOW);
 
         assertNotEmailed(asked);
+    }
+
+    /** An earlier notification, as the outbox would have stored it. */
+    private void notified(User user, String type, String channel, Instant at) {
+        jdbc.update("INSERT INTO notifications (id, user_id, notification_key, type, category, channel, priority, "
+                + "status, title, message, next_attempt_at, created_at) VALUES (gen_random_uuid(), ?, ?, "
+                + "?, 'FINANCIAL', ?, 'NORMAL', 'SENT', 't', 'm', now(), ?)",
+                user.getId(), type + "_" + UUID.randomUUID() + ":" + channel, type, channel, Timestamp.from(at));
+    }
+
+    @Test
+    void waitsADayAfterAnyOtherEmailAboutAStatement() {
+        User justRejected = dueUser();
+        notified(justRejected, "IMPORT_STATEMENT_REJECTED", "EMAIL", NOW.minus(Duration.ofHours(24)).plusSeconds(1));
+        User rejectedADayAgo = dueUser();
+        notified(rejectedADayAgo, "IMPORT_STATEMENT_REJECTED", "EMAIL", NOW.minus(Duration.ofHours(24)));
+        // Only an email counts, and only one about a statement.
+        User pushOnly = dueUser();
+        notified(pushOnly, "IMPORT_STATEMENT_REJECTED", "PUSH", NOW.minus(Duration.ofHours(1)));
+        User signedIn = dueUser();
+        notified(signedIn, "NEW_SIGN_IN", "EMAIL", NOW.minus(Duration.ofHours(1)));
+
+        job.runDue(NOW);
+
+        assertNotEmailed(justRejected);
+        for (User user : List.of(rejectedADayAgo, pushOnly, signedIn)) assertEmailed(user);
+
+        job.runDue(NOW.plusSeconds(1));
+        assertEmailed(justRejected);
     }
 
     @Test

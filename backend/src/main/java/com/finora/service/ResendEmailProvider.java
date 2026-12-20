@@ -784,6 +784,9 @@ public class ResendEmailProvider implements EmailProvider {
      *  customer enters the one they already have. */
     EmailMessage buildFirstStatementMessage(String toEmail, String firstName) {
         String baseUrl = emailProperties.resolveBaseUrl(null);
+        // Not /app/import: the phone app opens links under /app/imports only, so that one would leave an
+        // app customer in a browser, signed out. The web sends this path on to the Import page.
+        String addStatementUrl = baseUrl + "/app/imports/new";
         String bodyHtml = """
                 <p>%s</p>
                 <p>Your Fynora account is set up, but it doesn't have a statement yet. Add one and Fynora
@@ -801,7 +804,7 @@ public class ResendEmailProvider implements EmailProvider {
                 """.formatted(HtmlUtils.htmlEscape(ResendRequestEmail.greeting(firstName)), baseUrl + "/banks");
         String heading = "Add your first bank statement";
         String html = EmailLayout.wrap(heading, bodyHtml,
-                new EmailLayout.CtaButton("Add a statement", baseUrl + "/app/import"),
+                new EmailLayout.CtaButton("Add a statement", addStatementUrl),
                 EmailLayout.Footer.SUPPORT_REPLY, emailProperties.getSupportFromAddress(),
                 notificationSettingsUrl());
         return EmailMessage.html(toEmail, heading, html, EmailMessage.Sender.SUPPORT);

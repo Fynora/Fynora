@@ -22,6 +22,7 @@ Active customer accounts, not internal ones, with a verified phone number and a 
 - have never saved a statement, deleted ones included;
 - have no statement on its way: being read, held for our check, or waiting for them to confirm;
 - have not used Import today: they may be in the middle of it;
+- have had no other email about a statement in the last 24 hours;
 - have not been emailed by our team to send a statement again;
 - have the Email switch on in their notification settings.
 
@@ -42,6 +43,9 @@ second instance never sends a second one.
 - **The existing Email switch,** not a new one. Its description in both apps now mentions this email.
 - **No password rules.** The email says a locked PDF opens with the password the customer already uses for
   it, never how a bank builds one (owner decision, 2026-10-31).
+- **The button goes to `/app/imports/new`.** The phone app opens links under `/app/imports`, not
+  `/app/import`, which would leave an app customer signed out in a browser. The web sends it on to Import.
+  Phone builds up to 1.2.5 open Statement History, which points to the Import tab; later ones open Import.
 - **The first name is read when the email is sent,** not stored in the outbox.
 - **Older sign-ups are not emailed** unless the number of days is raised. That is Sid's decision.
 

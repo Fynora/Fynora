@@ -11,6 +11,9 @@ describe('parseAppPathDeepLink', () => {
     ['https://app.fynora.net/app/settings', 'Settings'],
     ['https://app.fynora.net/app/imports/6f2a-job', 'Statements'],
     ['https://dev-app.fynora.net/app/imports', 'Statements'],
+    // The first-statement email's button.
+    ['https://app.fynora.net/app/imports/new', 'Import'],
+    ['https://app.fynora.net/app/imports/new-job', 'Statements'],
     ['finora://app/settings', 'Settings'],
     // The opt-out link in every FINANCIAL email: the switches are in General on mobile.
     ['https://app.fynora.net/app/settings?tab=notifications', 'SettingsGeneral'],
@@ -78,6 +81,22 @@ describe('useAppPathDeepLink', () => {
     urlListener?.({ url: 'https://app.fynora.net/app/imports/job-1' });
 
     expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
+  });
+
+  it('opens the Import tab, not a More screen, for the first-statement email', async () => {
+    const navigationRef = fakeNavigationRef();
+    const { rerender } = renderHook(
+      ({ ready, signedIn }: { ready: boolean; signedIn: boolean }) => useAppPathDeepLink(navigationRef, ready, signedIn),
+      { initialProps: { ready: false, signedIn: false } },
+    );
+    await Promise.resolve();
+
+    urlListener?.({ url: 'https://app.fynora.net/app/imports/new' });
+    expect(navigationRef.navigate).not.toHaveBeenCalled();
+    rerender({ ready: true, signedIn: true });
+
+    expect(navigationRef.navigate).toHaveBeenCalledTimes(1);
+    expect(navigationRef.navigate).toHaveBeenCalledWith('Import');
   });
 
   it('opens the ticket itself, with its id, when the support link arrives', async () => {
