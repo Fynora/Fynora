@@ -73,6 +73,22 @@ describe('AuthEntry orchestrator', () => {
     expect(panel.innerHTML).toBe(before);
   });
 
+  // An earlier entrance animation left the whole form invisible while the left side was already drawn.
+  it('never animates the form: nothing that moves is in or around it', () => {
+    renderAt();
+    const main = screen.getByRole('main');
+    const moving = '[class*="animat"], [class*="statement-"], [class*="rupee-"]';
+    expect(main.closest(moving)).toBeNull();
+    expect(main.querySelector(moving)).toBeNull();
+  });
+
+  it('draws the 3D statement on computers only', () => {
+    renderAt();
+    const scenes = document.querySelectorAll('.statement-scene');
+    expect(scenes).toHaveLength(1);
+    expect(scenes[0].closest('.hidden')).toHaveClass('lg:block');
+  });
+
   it('puts the form inside the main landmark', () => {
     renderAt();
     expect(within(screen.getByRole('main')).getByLabelText('Email or mobile number')).toBeInTheDocument();
