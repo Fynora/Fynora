@@ -44,6 +44,16 @@ public class BackgroundJobStore {
                 """, jobKey, utc(at), instance));
     }
 
+    /** Adds a row for a job that reports to Fynora, with the time Fynora began waiting for it; a job
+     *  that already has a row keeps it. */
+    public void startWatching(String jobKey, Instant since) {
+        ownTransaction.executeWithoutResult(status -> jdbc.update("""
+                INSERT INTO background_job_status (job_key, last_started_at, updated_at)
+                VALUES (?, ?, now())
+                ON CONFLICT (job_key) DO NOTHING
+                """, jobKey, utc(since)));
+    }
+
     /**
      * Records a finished run. OK and OFF are successes (they set {@code last_success_at} and clear the
      * failure streak); CRASHED and PARTLY_FAILED extend the streak, keep the first {@code broken_since},

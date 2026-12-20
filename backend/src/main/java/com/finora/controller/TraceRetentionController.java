@@ -1,6 +1,7 @@
 package com.finora.controller;
 
 import com.finora.imports.blanked.TraceRetentionService;
+import com.finora.observability.jobs.TraceRetentionCheckIn;
 import io.swagger.v3.oas.annotations.Hidden;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,6 +33,9 @@ import java.util.List;
  * logs a warning (never the key): there is no rate limit here, so the key's length is what makes
  * guessing it hopeless.
  *
+ * <p>Each answer is also the job's check-in: two days without one emails the admins
+ * ({@link TraceRetentionCheckIn}).
+ *
  * <p>{@code @Hidden}: infrastructure, not product API, like {@link HealthController}; no client
  * is generated from it.
  */
@@ -43,14 +47,16 @@ public class TraceRetentionController {
     private static final Logger log = LoggerFactory.getLogger(TraceRetentionController.class);
 
     static final int MAX_REFERENCES = 500;
-    static final int MIN_KEY_LENGTH = 32;
+    static final int MIN_KEY_LENGTH = TraceRetentionCheckIn.MIN_KEY_LENGTH;
 
     private final TraceRetentionService service;
+    private final TraceRetentionCheckIn checkIn;
     private final byte[] key;   // empty = off
 
-    public TraceRetentionController(TraceRetentionService service,
+    public TraceRetentionController(TraceRetentionService service, TraceRetentionCheckIn checkIn,
                                     @Value("${app.trace-retention.key:}") String key) {
         this.service = service;
+        this.checkIn = checkIn;
         if (!key.isEmpty() && key.length() < MIN_KEY_LENGTH) {
             log.warn("app.trace-retention.key is shorter than {} characters; the trace-retention endpoint stays off",
                     MIN_KEY_LENGTH);
@@ -72,6 +78,8 @@ public class TraceRetentionController {
         }
         List<String> refs = body == null || body.references() == null ? List.of() : body.references();
         if (refs.size() > MAX_REFERENCES) return ResponseEntity.badRequest().build();
-        return ResponseEntity.ok(new TraceRetentionAnswer(service.gone(refs)));
+        List<String> gone = service.gone(refs);
+        checkIn.answered(refs.size());
+        return ResponseEntity.ok(new TraceRetentionAnswer(gone));
     }
 }

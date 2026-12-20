@@ -67,6 +67,26 @@ describe('BackgroundJobs', () => {
     mockAuth(['PLATFORM_DIAGNOSTICS_VIEW']);
   });
 
+  it('aCheckInShowsWhenItLastReported_notARunOrItsDuration', async () => {
+    const checkIn = job({ key: 'TraceRetentionCheckIn', name: 'Statement copy deletion check-in', source: 'CHECK_IN',
+      lastStartedAt: '2026-11-01T08:30:00Z', runUrl: 'https://github.com/example/runs' });
+    vi.mocked(adminBackgroundJobsApi.list).mockResolvedValue([
+      { ...checkIn, key: 'late', state: 'OVERDUE' },
+      { ...checkIn, key: 'waiting', lastFinishedAt: null, lastSuccessAt: null },
+      checkIn,
+    ]);
+    renderPage('/background-jobs?job=late');
+
+    const [late, waiting, fine] = await screen.findAllByTestId('background-job');
+    expect(within(late).getByText(/^Hasn't reported since 13 Nov 2026/)).toBeInTheDocument();
+    expect(within(late).getByText('Last report:')).toBeInTheDocument();
+    expect(within(late).getByRole('link', { name: 'See its runs on GitHub' })).toHaveAttribute('href', checkIn.runUrl);
+    expect(within(late).queryByText('Failures, last 30 days')).not.toBeInTheDocument();
+    expect(within(waiting).getByText(/^No report yet, waiting since 01 Nov 2026/)).toBeInTheDocument();
+    expect(within(fine).getByText(/^Last reported 13 Nov 2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/took/)).not.toBeInTheDocument();
+  });
+
   it('showsBrokenJobsFirstWithTheirState', async () => {
     vi.mocked(adminBackgroundJobsApi.list).mockResolvedValue(JOBS);
     renderPage();

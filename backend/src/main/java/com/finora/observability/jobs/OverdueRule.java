@@ -18,6 +18,9 @@ import java.time.ZonedDateTime;
  *   <li>Cron job: overdue 30 minutes after a fire time it did not start for, or 30 minutes after a
  *       start that never finished. A fire time before the app started is not counted: the app was not
  *       up to run it.</li>
+ *   <li>Check-in: overdue once its {@code interval} has passed since it last reported, or since Fynora
+ *       first started watching for it. The app's start does not count: a deploy every day would
+ *       otherwise hide a job that has gone quiet.</li>
  * </ul>
  *
  * <p>Cron times are read in the JVM's zone, as Spring's scheduler reads them (no job sets a zone).
@@ -52,6 +55,11 @@ final class OverdueRule {
         return JobState.valueOf(status.lastOutcome().name());
     }
 
+    /** As below, except that a check-in never is: its row holds reports, not starts. */
+    static boolean isRunning(JobSchedule schedule, BackgroundJobStatus status) {
+        return schedule.source() != JobSchedule.Source.CHECK_IN && isRunning(status);
+    }
+
     /** Started and not finished since. */
     static boolean isRunning(BackgroundJobStatus status) {
         if (status == null || status.lastStartedAt() == null) return false;
@@ -65,6 +73,10 @@ final class OverdueRule {
             Instant owed = owedGitHubFire(schedule.cron(), status);
             return owed == null ? null : owed.plus(GITHUB_ALLOWANCE);
         }
+        if (schedule.source() == JobSchedule.Source.CHECK_IN) {
+            Instant last = lastActivity(status);
+            return last == null ? null : last.plus(schedule.interval());
+        }
         if (schedule.cron() != null) {
             if (isRunning(status)) return status.lastStartedAt().plus(CRON_ALLOWANCE);
             Instant expected = mostRecentFire(schedule.cron(), Instant.now());
@@ -72,14 +84,17 @@ final class OverdueRule {
         }
         Duration initialDelay = schedule.initialDelay() == null ? Duration.ZERO : schedule.initialDelay();
         Instant baseline = appStartedAt.plus(initialDelay);
-        Instant lastActivity = latest(status == null ? null : status.lastStartedAt(),
-                status == null ? null : status.lastFinishedAt());
+        Instant lastActivity = lastActivity(status);
         if (lastActivity != null && lastActivity.isAfter(baseline)) baseline = lastActivity;
         return baseline.plus(schedule.interval().multipliedBy(2)).plus(INTERVAL_SLACK);
     }
 
     static boolean isOverdue(JobSchedule schedule, BackgroundJobStatus status, Instant appStartedAt, Instant now) {
         if (schedule.source() == JobSchedule.Source.GITHUB) return githubOverdue(schedule.cron(), status, now);
+        if (schedule.source() == JobSchedule.Source.CHECK_IN) {
+            Instant overdueAt = overdueAt(schedule, status, appStartedAt);
+            return overdueAt != null && now.isAfter(overdueAt);
+        }
         return schedule.cron() != null
                 ? cronOverdue(schedule.cron(), status, appStartedAt, now)
                 : intervalOverdue(schedule, status, appStartedAt, now);
@@ -138,6 +153,10 @@ final class OverdueRule {
             last = next.toInstant();
         }
         return last;
+    }
+
+    private static Instant lastActivity(BackgroundJobStatus status) {
+        return status == null ? null : latest(status.lastStartedAt(), status.lastFinishedAt());
     }
 
     private static Instant latest(Instant a, Instant b) {

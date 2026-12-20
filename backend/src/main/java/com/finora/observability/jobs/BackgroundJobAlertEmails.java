@@ -20,7 +20,7 @@ final class BackgroundJobAlertEmails {
     /** Everything one email needs; {@code errorSummary} and the times may be null. */
     record Facts(String name, String purpose, JobState state, int failedItems, int handled, String errorSummary,
                  Instant brokenSince, Instant lastRunAt, Instant runningSince, Instant appStartedAt,
-                 Instant lastSuccessAt, String link, boolean github) {}
+                 Instant lastSuccessAt, String link, JobSchedule.Source source) {}
 
     private BackgroundJobAlertEmails() {}
 
@@ -37,7 +37,7 @@ final class BackgroundJobAlertEmails {
         html.append("<p><strong>").append(escape(f.name())).append("</strong>: ").append(escape(f.purpose())).append("</p>");
         if (kind == AlertKind.WORKING_AGAIN) {
             html.append("<p>It is working again");
-            if (f.lastSuccessAt() != null) html.append(": its last run finished normally at ").append(time(f.lastSuccessAt()));
+            if (f.lastSuccessAt() != null) html.append(checkIn(f) ? ": it reported to Fynora at " : ": its last run finished normally at ").append(time(f.lastSuccessAt()));
             html.append(".</p>");
         } else {
             if (kind == AlertKind.STILL_BROKEN) html.append("<p>Still not fixed after 24 hours.</p>");
@@ -45,10 +45,16 @@ final class BackgroundJobAlertEmails {
             if (f.errorSummary() != null && f.state() != JobState.OVERDUE) {
                 html.append("<li><strong>Error:</strong> ").append(escape(f.errorSummary())).append("</li>");
             }
-            if (f.brokenSince() != null) {
+            if (f.brokenSince() != null && !checkIn(f)) {
                 html.append("<li><strong>Broken since:</strong> ").append(time(f.brokenSince())).append("</li>");
             }
             html.append("</ul>");
+            if (checkIn(f)) {
+                html.append("<p>Until it runs, a customer who deletes their account may still have a statement copy in the ")
+                        .append("private repository. Common causes: GitHub billing or the spending limit, or Cloudflare blocking ")
+                        .append("the request.</p><p><a href=\"").append(escape(TraceRetentionCheckIn.RUNS_URL))
+                        .append("\">See its runs on GitHub</a></p>");
+            }
         }
         html.append("<p><a href=\"").append(escape(f.link())).append("\">Open this job on the Background jobs page</a></p>");
         return html.toString();
@@ -56,17 +62,22 @@ final class BackgroundJobAlertEmails {
 
     static String whatHappened(Facts f) {
         return switch (f.state()) {
-            case CRASHED -> f.github() ? "its last run failed" : "its last run crashed";
+            case CRASHED -> f.source() == JobSchedule.Source.GITHUB ? "its last run failed" : "its last run crashed";
             case PARTLY_FAILED -> f.handled() > 0
                     ? f.failedItems() + " of " + f.handled() + " items failed in its last run"
                     : f.failedItems() + (f.failedItems() == 1 ? " item" : " items") + " failed in its last run";
             case OVERDUE -> {
+                if (checkIn(f)) yield "it has not reported to Fynora since " + time(f.lastRunAt());
                 if (f.runningSince() != null) yield "it started at " + time(f.runningSince()) + " and has not finished";
                 if (f.lastRunAt() != null) yield "it has not run since " + time(f.lastRunAt());
                 yield "it has not run since the server started at " + time(f.appStartedAt());
             }
             case OK, OFF -> "it is fine";
         };
+    }
+
+    private static boolean checkIn(Facts f) {
+        return f.source() == JobSchedule.Source.CHECK_IN;
     }
 
     static String time(Instant at) {

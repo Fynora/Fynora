@@ -8,11 +8,13 @@ import java.time.Duration;
  * which has neither. {@code description} is the schedule in words.
  *
  * <p>{@code source} says whose rules apply: a backend job's cron is read in the JVM's zone, a GitHub
- * workflow's in UTC with GitHub's own allowances (see {@link OverdueRule}). {@code offReason} marks an
+ * workflow's in UTC with GitHub's own allowances (see {@link OverdueRule}), and a check-in is a job
+ * that runs elsewhere and reports to Fynora: its {@code interval} is how long it may stay silent.
+ * {@code offReason} marks an
  * entry shown as Off on purpose, whatever its stored row says.
  */
 public record JobSchedule(String key, Duration interval, Duration initialDelay, String cron, String description,
                           Source source, String offReason) {
 
-    public enum Source { BACKEND, GITHUB }
+    public enum Source { BACKEND, GITHUB, CHECK_IN }
 }

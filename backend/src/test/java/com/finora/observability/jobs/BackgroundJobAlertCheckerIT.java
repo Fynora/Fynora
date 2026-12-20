@@ -186,6 +186,18 @@ class BackgroundJobAlertCheckerIT extends AbstractIntegrationTest {
         return captor.getAllValues().stream().filter(m -> m.to().equals(to)).toList();
     }
 
+    /** No key is set here, so the endpoint is off and no report can come: an old row is not a silence. */
+    @Test
+    void theRetentionCheckInNeverEmailsWhileItsEndpointIsOff() {
+        jdbc.update("DELETE FROM background_job_status WHERE job_key = ?", TraceRetentionCheckIn.KEY);
+        store.finished(TraceRetentionCheckIn.KEY, "github", Instant.now().minus(Duration.ofDays(9)), JobOutcome.OK, 0, 2, null);
+
+        checker.check();
+
+        assertThat(sentTo(adminEmail)).noneMatch(m -> m.subject().contains(TraceRetentionCheckIn.INFO.name()));
+        jdbc.update("DELETE FROM background_job_status WHERE job_key = ?", TraceRetentionCheckIn.KEY);
+    }
+
     @Test
     void flagOff_sendsNothingButStillPrunes() {
         crashedRow(Instant.now().minus(Duration.ofDays(31)));

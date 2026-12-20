@@ -285,4 +285,37 @@ class OverdueRuleTest {
         assertThat(JobScheduleRegistry.describeGitHubCron("0 */6 * * *")).isEqualTo("every 6 hours");
         assertThat(JobScheduleRegistry.describeGitHubCron(null)).isEqualTo("when started by a push");
     }
+
+    // --- check-ins: a job elsewhere that reports to Fynora ---
+
+    private static final JobSchedule CHECK_IN = new JobSchedule("TraceRetentionCheckIn", Duration.ofDays(2), null, null,
+            "x", JobSchedule.Source.CHECK_IN, null);
+
+    private static BackgroundJobStatus checkInRow(Instant watchedSince, Instant lastReport) {
+        return new BackgroundJobStatus("TraceRetentionCheckIn", watchedSince, lastReport,
+                lastReport == null ? null : JobOutcome.OK, 0, 2, lastReport, 0, null, null, null, null, "github", null, null);
+    }
+
+    @Test
+    void aCheckIn_isOverdueOnlyAfterTwoDaysWithoutAReport() {
+        Instant reported = Instant.parse("2026-12-18T10:52:50Z");
+        BackgroundJobStatus row = checkInRow(Instant.parse("2026-11-01T00:00:00Z"), reported);
+        Instant limit = reported.plus(Duration.ofDays(2));
+
+        // The app's start is the moment asked about: a deploy never resets or hides the silence.
+        assertThat(OverdueRule.state(CHECK_IN, row, limit, limit)).isEqualTo(JobState.OK);
+        assertThat(OverdueRule.state(CHECK_IN, row, limit, limit.plusSeconds(1))).isEqualTo(JobState.OVERDUE);
+    }
+
+    @Test
+    void aCheckInThatNeverReported_isOverdueTwoDaysAfterWatchingBegan() {
+        Instant since = Instant.parse("2026-12-20T10:00:00Z");
+        BackgroundJobStatus row = checkInRow(since, null);
+
+        assertThat(OverdueRule.isRunning(CHECK_IN, row)).as("a watched job is not a run in progress").isFalse();
+        assertThat(OverdueRule.state(CHECK_IN, row, since, since.plus(Duration.ofDays(2)))).isEqualTo(JobState.OK);
+        assertThat(OverdueRule.state(CHECK_IN, row, since, since.plus(Duration.ofDays(2)).plusSeconds(1)))
+                .isEqualTo(JobState.OVERDUE);
+        assertThat(OverdueRule.state(CHECK_IN, null, since, since.plus(Duration.ofDays(9)))).isEqualTo(JobState.OK);
+    }
 }

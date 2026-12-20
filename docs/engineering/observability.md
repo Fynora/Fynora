@@ -360,7 +360,7 @@ Alert on rates and levels, never on individual retry events:
 | `SENTRY_DSN` | *(unset)* | **Unset disables monitoring entirely.** The safe default. |
 | `SENTRY_ENVIRONMENT` | `development` | Set to `production` on the deployed backend. |
 | `SENTRY_RELEASE` | *(unset)* | Set to the commit SHA so an error points at a deploy, not at "production". |
-| `APP_BACKGROUND_JOB_ALERTS_ENABLED` | `false` | Emails admins with `PLATFORM_DIAGNOSTICS_VIEW` when a scheduled job breaks, stays broken 24 h, or recovers. Runs are recorded and shown on the admin Background jobs page either way. See section 16. |
+| `APP_BACKGROUND_JOB_ALERTS_ENABLED` | `false` | Emails admins with `PLATFORM_DIAGNOSTICS_VIEW` when a scheduled job breaks, stays broken 24 h, or recovers. The deletion check-in's email is sent either way. Runs are recorded and shown on the admin Background jobs page either way. See section 16. |
 
 Fixed in `application.yml` and not intended to be overridden: `sentry.logging.enabled: false` (the
 starter would otherwise ship every ERROR log as an event, and a log line is the likeliest place a
@@ -1323,6 +1323,11 @@ Every `@Scheduled` method's runs are recorded (`com.finora.observability.jobs`, 
 - **Emails** (`APP_BACKGROUND_JOB_ALERTS_ENABLED`, off by default): one when a job breaks, one if it
   is still broken 24 hours later, one when it works again; at most one "broken" email per job per
   24 hours. Each email is claimed with a conditional update, so two instances send it once.
+- **The deletion check-in** (`TraceRetentionCheckIn`) is a job that runs elsewhere and reports here:
+  each question the private trace repository's `retention.yml` gets answered is a report, and two days
+  without one is Overdue. Its email ignores `APP_BACKGROUND_JOB_ALERTS_ENABLED`, because GitHub raises
+  nothing for a run it never starts and the page's own row for that workflow needs a GitHub token that
+  expires. It is Off, and silent, while `APP_TRACE_RETENTION_KEY` is unset or under 32 characters.
 - **Known limit:** all scheduled jobs share Spring's default single scheduler thread, so one slow
   run (for example `ImportJobWorker.poll` parsing a batch of statements) delays every other job and
   can make several show Overdue at once. That is a real delay, not a page fault.

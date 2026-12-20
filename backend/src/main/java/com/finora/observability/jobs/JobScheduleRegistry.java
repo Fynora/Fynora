@@ -34,10 +34,12 @@ public class JobScheduleRegistry {
     private static final Pattern DAILY = Pattern.compile("0 (\\d{1,2}) (\\d{1,2}) \\* \\* \\*");
 
     private final ObjectProvider<ScheduledTaskHolder> holders;
+    private final TraceRetentionCheckIn traceRetentionCheckIn;
     private volatile Instant appStartedAt = Instant.now();
 
-    public JobScheduleRegistry(ObjectProvider<ScheduledTaskHolder> holders) {
+    public JobScheduleRegistry(ObjectProvider<ScheduledTaskHolder> holders, TraceRetentionCheckIn traceRetentionCheckIn) {
         this.holders = holders;
+        this.traceRetentionCheckIn = traceRetentionCheckIn;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -65,6 +67,7 @@ public class JobScheduleRegistry {
             list.add(new JobSchedule(w.key(), null, null, w.cronUtc(), describeGitHubCron(w.cronUtc()),
                     JobSchedule.Source.GITHUB, w.offReason()));
         }
+        list.add(traceRetentionCheckIn.schedule());
         return list;
     }
 
