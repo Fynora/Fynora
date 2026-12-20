@@ -31,6 +31,15 @@ function copyColumn(): HTMLElement {
   return screen.getByRole('heading', { level: 1 }).parentElement as HTMLElement;
 }
 
+// "Hidden for its entrance". From framer-motion 15 an element that enters from opacity 0 is drawn at
+// 0.001 on its first frame, not 0, so the browser still counts it as painted (it keeps the page's
+// first-paint timing from waiting for the fade). That is invisible to the eye, so this asks for
+// "at most 0.001", which holds for the old exact 0 as well.
+function isHiddenForEntrance(el: HTMLElement | null | undefined): boolean {
+  const opacity = el?.style.opacity;
+  return opacity !== undefined && opacity !== '' && Number(opacity) <= 0.001;
+}
+
 describe('Hero', () => {
   let restoreMatchMedia: (() => void) | undefined;
 
@@ -92,7 +101,7 @@ describe('Hero', () => {
   it('starts the copy column hidden for its entrance on an ordinary mount', () => {
     vi.mocked(useReducedMotion).mockReturnValue(false);
     renderHero();
-    expect(copyColumn().style.opacity).toBe('0');
+    expect(isHiddenForEntrance(copyColumn())).toBe(true);
     expect(markHeroFirstFrameReplaced).toHaveBeenCalledTimes(1);
   });
 
@@ -104,7 +113,7 @@ describe('Hero', () => {
     expect(copyColumn().style.opacity).toBe('1');
     // Only the copy column: the dashboard preview was not in the first frame, so it still enters.
     const dashboardColumn = container.querySelector<HTMLElement>('.grid > .relative');
-    expect(dashboardColumn?.style.opacity).toBe('0');
+    expect(isHiddenForEntrance(dashboardColumn)).toBe(true);
   });
 
   it('firstFrame renders the copy column with no motion, and only empty placeholders for the rest', () => {
