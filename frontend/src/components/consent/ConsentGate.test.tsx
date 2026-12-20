@@ -1,8 +1,10 @@
+import { useEffect, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { ConsentGate } from './ConsentGate';
+import { AiFeaturesSection } from '../../pages/settings/AiFeaturesSection';
 import { userApi, type UserSettings } from '../../api/endpoints';
 
 vi.mock('../../api/endpoints', () => ({
@@ -13,8 +15,8 @@ vi.mock('../../api/endpoints', () => ({
 vi.mock('../DeleteAccountModal', () => ({
   DeleteAccountModal: () => <div data-testid="delete-account-modal" />,
 }));
-const { logout } = vi.hoisted(() => ({ logout: vi.fn() }));
-vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ email: 'consent-gate@example.com', logout }) }));
+const { logout, auth } = vi.hoisted(() => ({ logout: vi.fn(), auth: { email: 'consent-gate@example.com' } }));
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ email: auth.email, logout }) }));
 
 function profile(overrides: Partial<UserSettings> = {}): UserSettings {
   return {
@@ -41,6 +43,7 @@ beforeEach(() => {
   vi.mocked(userApi.get).mockReset();
   vi.mocked(userApi.consent).mockReset();
   logout.mockReset();
+  auth.email = 'consent-gate@example.com';
 });
 
 describe('ConsentGate', () => {
@@ -148,5 +151,96 @@ describe('ConsentGate', () => {
     expect(logout).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
     expect(screen.getByTestId('delete-account-modal')).toBeInTheDocument();
+  });
+});
+
+/**
+ * The Settings switch reads the same profile query as the gate, so opening it after a failed lookup
+ * asks again while the gate is watching.
+ */
+describe('ConsentGate once the profile could not be loaded', () => {
+  const pageOpened = vi.fn();
+
+  /** Stands for the signed-in app: the real AI features section is on it once Settings is opened. */
+  function AppPage() {
+    const [settings, setSettings] = useState(() => window.location.hash === '#settings');
+    useEffect(() => { pageOpened(); }, []);
+    return (
+      <>
+        <p>The app</p>
+        {/* In the address, as the real page is: a page taken away and shown again is still on Settings. */}
+        <button type="button" onClick={() => { window.location.hash = 'settings'; setSettings(true); }}>Open settings</button>
+        {settings && <AiFeaturesSection />}
+      </>
+    );
+  }
+
+  interface Lookup { answer: (p: UserSettings) => Promise<void>; fail: () => Promise<void> }
+  let lookups: Lookup[];
+
+  beforeEach(() => {
+    window.location.hash = '';
+    pageOpened.mockReset();
+    lookups = [];
+    vi.mocked(userApi.get).mockImplementation(() => new Promise((resolve, reject) => {
+      lookups.push({
+        answer: (p) => act(async () => resolve(p)),
+        fail: () => act(async () => reject(new Error('network down'))),
+      });
+    }));
+  });
+
+  function renderApp() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <MemoryRouter>
+        <QueryClientProvider client={client}>
+          <ConsentGate><AppPage /></ConsentGate>
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+    const view = render(tree());
+    return { rerender: () => view.rerender(tree()) };
+  }
+
+  async function openSettingsAfterFailedLookup() {
+    renderApp();
+    expect(screen.queryByText('The app')).not.toBeInTheDocument();
+    await lookups[0].fail();
+    fireEvent.click(await screen.findByRole('button', { name: 'Open settings' }));
+    await waitFor(() => expect(lookups).toHaveLength(2));
+  }
+
+  it('keeps the app on screen while Settings asks again, and asks only once more', async () => {
+    await openSettingsAfterFailedLookup();
+
+    expect(screen.getByText('The app')).toBeInTheDocument();
+    await lookups[1].fail();
+
+    expect(await screen.findByText(/couldn't load this setting/)).toBeInTheDocument();
+    expect(lookups).toHaveLength(2);
+    expect(pageOpened).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the consent step when the later answer says it is needed', async () => {
+    await openSettingsAfterFailedLookup();
+    await lookups[1].answer(profile({ termsAcceptanceRequired: true, aiProcessingConsent: null }));
+
+    expect(await screen.findByTestId('consent-notice')).toBeInTheDocument();
+    expect(screen.queryByText('The app')).not.toBeInTheDocument();
+  });
+
+  it('holds the page again for another account', async () => {
+    const { rerender } = renderApp();
+    await lookups[0].fail();
+    expect(await screen.findByText('The app')).toBeInTheDocument();
+
+    auth.email = 'someone-else@example.com';
+    rerender();
+
+    expect(screen.queryByText('The app')).not.toBeInTheDocument();
+    await waitFor(() => expect(lookups).toHaveLength(2));
+    await lookups[1].answer(profile({ email: 'someone-else@example.com' }));
+    expect(await screen.findByText('The app')).toBeInTheDocument();
   });
 });

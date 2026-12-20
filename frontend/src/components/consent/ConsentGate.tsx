@@ -21,9 +21,10 @@ export function consentRequired(profile: UserSettings): boolean {
  * that has not accepted the current Terms version, and for one that has not answered the AI
  * question. Comes first, before the spending question, onboarding and the app.
  *
- * The page waits while the profile loads, so the app never shows and then disappears behind the
- * step. If the profile fails to load, the app shows as usual: a network failure never locks anyone
- * out of their own money, and AI stays off on the server until the user says yes.
+ * The page waits while the profile is first looked up, so the app does not show and then disappear
+ * behind the step. If that lookup fails, the app shows as usual: a network failure never locks anyone
+ * out of their own money, and AI stays off on the server until the user says yes. The app then stays
+ * while the profile is asked for again, and gives way only if an answer says the step is needed.
  */
 export function ConsentGate({ children }: { children: ReactNode }) {
   const { email, logout } = useAuth();
@@ -50,6 +51,10 @@ export function ConsentGate({ children }: { children: ReactNode }) {
       />
     );
   }
-  if (profile.isPending) return <PageLoading />;
+  // isFetched, not isPending: a query that failed with nothing to show goes back to pending whenever it
+  // is asked again, and the Settings switch asks again as it opens. Going back to the loader would take
+  // the app away, and bringing it back would ask again, without end. The key names the account, so the
+  // next one is held for its own first lookup.
+  if (!profile.isFetched) return <PageLoading />;
   return <>{children}</>;
 }
