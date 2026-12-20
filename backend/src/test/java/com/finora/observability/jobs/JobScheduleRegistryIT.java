@@ -34,6 +34,17 @@ class JobScheduleRegistryIT extends AbstractIntegrationTest {
         assertThat(registry.appStartedAt()).isNotNull();
     }
 
+    /** No key is set in tests, as on any server that has not been given one. */
+    @Test
+    void theTraceRetentionCheckInIsOffWithoutAKey() {
+        assertThat(registry.all().stream().filter(s -> s.source() == JobSchedule.Source.CHECK_IN)).singleElement()
+                .satisfies(s -> {
+                    assertThat(s.key()).isEqualTo(TraceRetentionCheckIn.KEY);
+                    assertThat(s.offReason()).isEqualTo("No key is set, so the deletion endpoint is off");
+                    assertThat(BackgroundJobCatalog.infoFor(s.key())).isEqualTo(TraceRetentionCheckIn.INFO);
+                });
+    }
+
     @Test
     void listsTheTenGitHubWorkflowsAfterTheBackendJobs() {
         List<JobSchedule> github = registry.all().stream().filter(s -> s.source() == JobSchedule.Source.GITHUB).toList();

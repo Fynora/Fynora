@@ -45,7 +45,9 @@ import static org.mockito.Mockito.verify;
  * asked -- never a user, an email or a file name.
  */
 @ExtendWith(OutputCaptureExtension.class)
-@TestPropertySource(properties = "app.trace-retention.key=" + TraceRetentionIT.KEY)
+// The checker is held off: with the key set it emails about this job, and other tests plant that row.
+@TestPropertySource(properties = {"app.trace-retention.key=" + TraceRetentionIT.KEY,
+        "app.background-job-alerts.initial-delay-ms=3600000"})
 class TraceRetentionIT extends AbstractIntegrationTest {
 
     static final String KEY = "test-retention-key-for-this-integration-test-only";

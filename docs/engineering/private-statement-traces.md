@@ -86,6 +86,14 @@ the traces.
 If a public change that breaks a trace test merges anyway, the private repository's nightly run
 against `main` goes red and opens an issue there.
 
+## When the deletion job goes quiet
+
+`retention.yml` opens an issue when it fails, but a run GitHub never starts (a billing block, a
+disabled schedule) opens nothing. So Fynora notes each question it answers and emails the admins after
+two days without one; see "The deletion check-in" in `observability.md` section 16. Check the
+workflow's runs on GitHub first: a run with no steps was never started. If it ran and got a 403 with
+`cf-mitigated`, Cloudflare blocked it: keep Bot Fight Mode off for fynora.net.
+
 ## Cost
 
 Private repositories' Actions minutes count against the owner's 2,000-a-month allowance; public

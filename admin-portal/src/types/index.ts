@@ -174,9 +174,10 @@ export interface BackgroundJobDto {
   brokenSince: string | null;
   /** Started and not finished yet. */
   running: boolean;
-  /** BACKEND for the backend's own scheduled jobs, GITHUB for a watched GitHub workflow. */
-  source: 'BACKEND' | 'GITHUB';
-  /** The GitHub run's page, for GitHub rows. */
+  /** BACKEND for the backend's own scheduled jobs, GITHUB for a watched GitHub workflow, CHECK_IN for a
+   *  job elsewhere that reports to Fynora (lastFinishedAt is its last report). */
+  source: 'BACKEND' | 'GITHUB' | 'CHECK_IN';
+  /** The GitHub run's page, for GitHub rows; the job's page on GitHub, for a check-in. */
   runUrl: string | null;
   /** Why the row is Off on purpose, when it is. */
   offReason: string | null;

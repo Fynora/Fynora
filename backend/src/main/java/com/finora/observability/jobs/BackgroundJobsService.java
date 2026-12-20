@@ -74,9 +74,17 @@ public class BackgroundJobsService {
                 status == null ? 0 : status.lastHandled(),
                 status == null ? 0 : status.consecutiveFailures(),
                 status == null ? null : status.brokenSince(),
-                OverdueRule.isRunning(status),
+                OverdueRule.isRunning(schedule, status),
                 schedule.source().name(),
-                schedule.source() == JobSchedule.Source.GITHUB && status != null ? status.lastExternalUrl() : null,
+                runUrl(schedule, status),
                 schedule.offReason());
+    }
+
+    private static String runUrl(JobSchedule schedule, BackgroundJobStatus status) {
+        return switch (schedule.source()) {
+            case BACKEND -> null;
+            case GITHUB -> status == null ? null : status.lastExternalUrl();
+            case CHECK_IN -> TraceRetentionCheckIn.RUNS_URL;
+        };
     }
 }

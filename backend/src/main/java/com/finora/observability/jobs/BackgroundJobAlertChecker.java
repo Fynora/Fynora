@@ -28,7 +28,8 @@ import java.util.stream.Collectors;
  *
  * <p>Runs on every backend instance. Each email is claimed with a conditional update first
  * ({@link BackgroundJobStore#claimEmail}), so two instances never send the same one. Pruning always
- * runs; the emails only when {@code app.background-job-alerts.enabled} is true. This checker is a
+ * runs; the emails only when {@code app.background-job-alerts.enabled} is true, except the trace
+ * retention check-in's, which that switch does not hold back ({@link #emails}). This checker is a
  * recorded job too, and the page works out "overdue" itself, so a stuck checker still shows.
  */
 @Component
@@ -76,12 +77,12 @@ public class BackgroundJobAlertChecker {
     public void check() {
         Instant now = clock.instant();
         store.pruneFailuresBefore(now.minus(BackgroundJobsService.FAILURE_HISTORY));
-        if (!alertsEnabled) return;
 
         Map<String, BackgroundJobStatus> statuses = store.findAll().stream()
                 .collect(Collectors.toMap(BackgroundJobStatus::jobKey, Function.identity()));
         List<User> recipients = null;
         for (JobSchedule schedule : registry.all()) {
+            if (!emails(schedule)) continue;
             try {
                 BackgroundJobStatus status = statuses.get(schedule.key());
                 JobState state = OverdueRule.state(schedule, status, registry.appStartedAt(), now);
@@ -100,6 +101,16 @@ public class BackgroundJobAlertChecker {
         }
     }
 
+    /**
+     * The check-in emails whatever the switch says: Sid turned the job emails off on 2026-11-15 over
+     * nightly false alarms, and asked for this one on 2026-12-20. It can send at most three per
+     * silence, and what it reports is a deleted customer's statement copy possibly left behind. With
+     * the endpoint off no report can come, so there is nothing to say.
+     */
+    private boolean emails(JobSchedule schedule) {
+        return schedule.source() == JobSchedule.Source.CHECK_IN ? schedule.offReason() == null : alertsEnabled;
+    }
+
     private BackgroundJobAlertEmails.Facts facts(JobSchedule schedule, BackgroundJobStatus status, JobState state,
                                                  Instant now) {
         BackgroundJobCatalog.JobInfo info = BackgroundJobCatalog.infoFor(schedule.key());
@@ -108,7 +119,7 @@ public class BackgroundJobAlertChecker {
             error = store.failuresSince(schedule.key(), now.minus(BackgroundJobsService.FAILURE_HISTORY)).stream()
                     .findFirst().map(BackgroundJobFailure::errorSummary).orElse(null);
         }
-        boolean running = OverdueRule.isRunning(status);
+        boolean running = OverdueRule.isRunning(schedule, status);
         Instant lastRun = status == null ? null
                 : status.lastFinishedAt() != null ? status.lastFinishedAt() : status.lastStartedAt();
         Instant brokenSince = state == JobState.OVERDUE
@@ -119,7 +130,7 @@ public class BackgroundJobAlertChecker {
                 brokenSince, running ? null : lastRun, running ? status.lastStartedAt() : null,
                 registry.appStartedAt(), status == null ? null : status.lastSuccessAt(),
                 adminBaseUrl() + "/background-jobs?job=" + java.net.URLEncoder.encode(schedule.key(), java.nio.charset.StandardCharsets.UTF_8),
-                schedule.source() == JobSchedule.Source.GITHUB);
+                schedule.source());
     }
 
     private void send(List<User> recipients, AlertKind kind, BackgroundJobAlertEmails.Facts facts) {

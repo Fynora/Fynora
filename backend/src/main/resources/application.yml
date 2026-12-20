@@ -1030,7 +1030,8 @@ app:
     # TraceRetentionController: the private trace repository's nightly retention job asks which
     # held-item references are gone, and deletes the traces made from them. Its dedicated key, set
     # by the owner in Railway and nowhere in this repository. Unset (the default), or shorter than
-    # 32 characters, means off: the endpoint answers 404.
+    # 32 characters, means off: the endpoint answers 404. While on, two days without a question from
+    # that job emails the admins (TraceRetentionCheckIn), whatever background-job-alerts says below.
     key: ${APP_TRACE_RETENTION_KEY:}
   background-job-alerts:
     # Background jobs health (docs/superpowers/specs/2026-11-13-background-jobs-health-design.md).

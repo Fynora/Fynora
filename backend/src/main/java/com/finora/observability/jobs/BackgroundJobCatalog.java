@@ -156,10 +156,12 @@ public final class BackgroundJobCatalog {
         return Optional.ofNullable(JOBS.get(key));
     }
 
-    /** The name and purpose of any job on the page: a backend job, or a watched GitHub workflow (part 2). */
+    /** The name and purpose of any job on the page: a backend job, a watched GitHub workflow (part 2), or
+     *  the trace retention check-in. */
     public static JobInfo infoFor(String key) {
         JobInfo backend = JOBS.get(key);
         if (backend != null) return backend;
+        if (TraceRetentionCheckIn.KEY.equals(key)) return TraceRetentionCheckIn.INFO;
         return GitHubWorkflowCatalog.find(key).map(w -> new JobInfo(w.name(), w.purpose()))
                 .orElse(new JobInfo(key, ""));
     }

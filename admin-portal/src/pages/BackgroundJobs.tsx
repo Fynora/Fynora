@@ -32,6 +32,11 @@ function needsAttention(state: BackgroundJobState): boolean {
 
 /** One line on what is going on with the job, for the row itself. */
 export function jobSummary(job: BackgroundJobDto): string {
+  if (job.source === 'CHECK_IN' && job.state !== 'OFF') {
+    if (!job.lastFinishedAt) return `No report yet, waiting since ${formatIst(job.lastStartedAt)}`;
+    return job.state === 'OVERDUE'
+      ? `Hasn't reported since ${formatIst(job.lastFinishedAt)}` : `Last reported ${formatIst(job.lastFinishedAt)}`;
+  }
   switch (job.state) {
     case 'CRASHED':
       if (job.consecutiveFailures > 1) return `${job.consecutiveFailures} runs in a row failed`;
@@ -70,11 +75,11 @@ export function formatDuration(ms: number): string {
 
 /**
  * How long the job's last finished run took, from its last start and finish; null while it is
- * running, when it is switched off (an off run only checks its switch), or when either time is
- * missing or out of order. Shown so the jobs that hold the shared scheduler thread longest stand out.
+ * running, when it is switched off (an off run only checks its switch), for a check-in (its row holds
+ * reports, not runs), or when either time is missing or out of order. Shown so the jobs that hold the shared scheduler thread longest stand out.
  */
 export function lastRunDuration(job: BackgroundJobDto): string | null {
-  if (job.running || job.state === 'OFF' || !job.lastStartedAt || !job.lastFinishedAt) return null;
+  if (job.running || job.state === 'OFF' || job.source === 'CHECK_IN' || !job.lastStartedAt || !job.lastFinishedAt) return null;
   const ms = Date.parse(job.lastFinishedAt) - Date.parse(job.lastStartedAt);
   if (Number.isNaN(ms) || ms < 0) return null;
   return formatDuration(ms);
@@ -108,6 +113,7 @@ function FailureHistory({ jobKey, github }: { jobKey: string; github: boolean })
 function JobRow({ job, open, onToggle }: { job: BackgroundJobDto; open: boolean; onToggle: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const github = job.source === 'GITHUB';
+  const checkIn = job.source === 'CHECK_IN';
   // A GitHub run fails rather than crashes: same state, plainer word.
   const state = github && job.state === 'CRASHED' ? { ...STATE_LABEL.CRASHED, label: 'Failed' } : STATE_LABEL[job.state];
   const duration = lastRunDuration(job);
@@ -133,8 +139,8 @@ function JobRow({ job, open, onToggle }: { job: BackgroundJobDto; open: boolean;
           <p className="text-sm text-ink">{job.purpose}</p>
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">
             <div><dt className="inline text-muted">Runs: </dt><dd className="inline text-ink">{job.schedule}</dd></div>
-            <div><dt className="inline text-muted">Last run: </dt><dd className="inline text-ink">{formatIst(job.lastFinishedAt ?? job.lastStartedAt)}</dd></div>
-            <div><dt className="inline text-muted">Last success: </dt><dd className="inline text-ink">{formatIst(job.lastSuccessAt)}</dd></div>
+            <div><dt className="inline text-muted">{checkIn ? 'Last report: ' : 'Last run: '}</dt><dd className="inline text-ink">{formatIst(checkIn ? job.lastFinishedAt : job.lastFinishedAt ?? job.lastStartedAt)}</dd></div>
+            {!checkIn && <div><dt className="inline text-muted">Last success: </dt><dd className="inline text-ink">{formatIst(job.lastSuccessAt)}</dd></div>}
             {job.brokenSince && (
               <div><dt className="inline text-muted">Broken since: </dt><dd className="inline text-ink">{formatIst(job.brokenSince)}</dd></div>
             )}
@@ -142,13 +148,15 @@ function JobRow({ job, open, onToggle }: { job: BackgroundJobDto; open: boolean;
           {job.runUrl && (
             <a href={job.runUrl} target="_blank" rel="noopener noreferrer"
               className="inline-flex items-center text-sm font-medium text-primary underline underline-offset-2 py-2">
-              Open this run on GitHub
+              {job.source === 'CHECK_IN' ? 'See its runs on GitHub' : 'Open this run on GitHub'}
             </a>
           )}
-          <div>
-            <h3 className="text-xs font-semibold text-muted uppercase tracking-wide mb-2">Failures, last 30 days</h3>
-            <FailureHistory jobKey={job.key} github={github} />
-          </div>
+          {!checkIn && (
+            <div>
+              <h3 className="text-xs font-semibold text-muted uppercase tracking-wide mb-2">Failures, last 30 days</h3>
+              <FailureHistory jobKey={job.key} github={github} />
+            </div>
+          )}
         </div>
       )}
     </div>
