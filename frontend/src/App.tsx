@@ -212,7 +212,8 @@ export default function App() {
               than nesting under /app/import, since this is "look up one past import", a
               different concern from "start a new one". */}
           {/* The first-statement email's button. The phone app opens links under /app/imports but not
-              /app/import, so the email uses this path and the web sends it on. */}
+              /app/import, so the email uses this path and the web sends it on.
+              Untracked: an emailed link enters from outside the app. */}
           <Route path="/app/imports/new" element={<Navigate to="/app/import" replace />} />
           <Route path="/app/imports/:jobId" element={<Protected><ImportDetail /></Protected>} />
           <Route path="/app/statements" element={<Protected><StatementHistory /></Protected>} />

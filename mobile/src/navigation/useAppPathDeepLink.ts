@@ -83,7 +83,7 @@ export function useAppPathDeepLink(
     // back button and nothing to go back to. Once the stack exists the flag changes nothing.
     // useAppPathDeepLink.integration.test.tsx shows both outcomes against the real router.
     if (target.screen === 'Import') {
-      // A tab, not a More screen.
+      // A tab, not a More screen. Untracked: an emailed link enters from outside the app.
       navigationRef.navigate('Import');
     } else if (target.screen === 'SupportTicketDetail') {
       navigationRef.navigate('More', {

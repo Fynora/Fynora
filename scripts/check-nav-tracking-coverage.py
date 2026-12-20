@@ -83,7 +83,7 @@ MOBILE_SCREENS = {
 # new gap. Two kinds qualify, and only these two:
 #
 #   * a redirect, where a completed action decides the destination rather than the person, and
-#   * an arrival from outside the app (a push notification, an OS share sheet).
+#   * an arrival from outside the app (a push notification, an OS share sheet, an emailed link).
 #
 # Neither has an affordance behind it, so no NavEntryPointId describes it honestly, and counting
 # either would credit a destination with opens nobody navigated to.
@@ -105,6 +105,9 @@ EXCLUSIONS = [
     ("mobile/src/navigation/useShareIntentDeepLink.ts",
      "// Untracked, same reason as the error branch above: an OS share sheet is not an in-app"),
     ("mobile/src/navigation/AppTabs.tsx", "onAddTransaction={"),
+    ("mobile/src/navigation/useAppPathDeepLink.ts",
+     "// A tab, not a More screen. Untracked: an emailed link enters from outside the app."),
+    ("frontend/src/App.tsx", "Untracked: an emailed link enters from outside the app. */}"),
 ]
 
 WEB_NAV = re.compile(r"""(?:to|href)=["'](/app[a-z/\-]*)(?:\?[^"']*)?["']|navigate\(\s*[`"'](/app[a-z/\-]*)""")
