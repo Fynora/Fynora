@@ -116,6 +116,20 @@ class StatementStatusNotifierTest {
     }
 
     @Test
+    void notifyFirstStatement_requestsOneEmailKeyedOnTheUserAlone() {
+        java.util.UUID userId = java.util.UUID.randomUUID();
+
+        notifier.notifyFirstStatement(userId);
+
+        NotificationRequest sent = captureRequest();
+        assertThat(sent.type()).isEqualTo(NotificationType.FIRST_STATEMENT_REMINDER);
+        assertThat(sent.category()).isEqualTo(NotificationCategory.FINANCIAL);
+        assertThat(sent.channels()).containsExactly(NotificationChannel.EMAIL);
+        assertThat(sent.notificationKey()).isEqualTo("FIRST_STATEMENT_REMINDER_" + userId);
+        assertThat(sent.params()).isEmpty();
+    }
+
+    @Test
     void notifyConfirmReminder_countsSeveralStatementsInItsWording() {
         notifier.notifyConfirmReminder(java.util.UUID.randomUUID(), 3, java.time.Instant.now());
 

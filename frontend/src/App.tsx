@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { lazy, Suspense, useCallback, useState, type ReactNode } from 'react';
 import { AuthProvider } from './context/AuthContext';
 import { AccountQueryProvider } from './context/AccountQueryProvider';
@@ -211,6 +211,10 @@ export default function App() {
               Deliberately flat (/app/imports/:jobId), matching every other route above rather
               than nesting under /app/import, since this is "look up one past import", a
               different concern from "start a new one". */}
+          {/* The first-statement email's button. The phone app opens links under /app/imports but not
+              /app/import, so the email uses this path and the web sends it on.
+              Untracked: an emailed link enters from outside the app. */}
+          <Route path="/app/imports/new" element={<Navigate to="/app/import" replace />} />
           <Route path="/app/imports/:jobId" element={<Protected><ImportDetail /></Protected>} />
           <Route path="/app/statements" element={<Protected><StatementHistory /></Protected>} />
           <Route path="/app/budgets" element={<Protected><Budgets /></Protected>} />

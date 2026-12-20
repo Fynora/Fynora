@@ -11,9 +11,10 @@ const isFirstLaunchDelivery = createLaunchUrlGuard();
 /** A screen in the More stack that needs nothing but its name to open. */
 export type AppPathRoute = 'Settings' | 'SettingsGeneral' | 'Statements' | 'SupportTickets';
 
-/** Where an emailed link lands: a plain More-stack screen, or one support ticket by id. */
+/** Where an emailed link lands: a plain More-stack screen, the Import tab, or one support ticket by id. */
 export type AppPathTarget =
   | { screen: AppPathRoute }
+  | { screen: 'Import' }
   | { screen: 'SupportTicketDetail'; ticketId: string };
 
 // Ticket ids are UUIDs (SupportTicket extends BaseEntity). Anything else under /app/support/ is not a
@@ -26,7 +27,8 @@ const TICKET_PATH = /^\/app\/support\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
  * statement-import emails to /app/imports/<jobId>, and the support-ticket acknowledgement email to
  * /app/support/<ticketId>. The app has no per-job screen, so every import link goes to Statement
  * History, which is where a finished or held import is listed (the same destination a tapped
- * IMPORT_STATEMENT_* push already uses). A ticket does have its own screen, so that link opens it.
+ * IMPORT_STATEMENT_* push already uses). /app/imports/new, the first-statement email's button, is the
+ * exception: it opens the Import tab (a build from before it existed opens Statement History). A ticket does have its own screen, so that link opens it.
  * /app/billing is not here on purpose -- see APP_LINK_PATH_PREFIXES in appLinks.config.js.
  */
 export function parseAppPathDeepLink(url: string): AppPathTarget | null {
@@ -40,6 +42,7 @@ export function parseAppPathDeepLink(url: string): AppPathTarget | null {
   if (link.path === '/app/settings') {
     return { screen: link.params.tab === 'notifications' ? 'SettingsGeneral' : 'Settings' };
   }
+  if (link.path === '/app/imports/new') return { screen: 'Import' };
   if (pathIsUnder(link.path, '/app/imports')) return { screen: 'Statements' };
   // The list for the bare path (the web's "My Tickets"); one ticket for /app/support/<id>. Anything
   // deeper, or an id that is not a UUID, is not a link the backend emails.
@@ -79,7 +82,10 @@ export function useAppPathDeepLink(
     // target becomes its ONLY screen, so a screen with a native header (Settings, a ticket) has no
     // back button and nothing to go back to. Once the stack exists the flag changes nothing.
     // useAppPathDeepLink.integration.test.tsx shows both outcomes against the real router.
-    if (target.screen === 'SupportTicketDetail') {
+    if (target.screen === 'Import') {
+      // A tab, not a More screen. Untracked: an emailed link enters from outside the app.
+      navigationRef.navigate('Import');
+    } else if (target.screen === 'SupportTicketDetail') {
       navigationRef.navigate('More', {
         screen: 'SupportTicketDetail', params: { ticketId: target.ticketId }, initial: false,
       });

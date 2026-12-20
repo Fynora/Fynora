@@ -1223,6 +1223,13 @@ app:
     month-start:
       enabled: ${REMINDERS_MONTH_START_ENABLED:true}
       interval-ms: ${REMINDERS_MONTH_START_INTERVAL_MS:3600000}
+    # The day-after-sign-up email to a customer who has not saved a statement (FirstStatementEmailJob).
+    # Hourly; sends only 10:00-20:00 India time, once per customer ever (the outbox key), and only to
+    # people who signed up less than max-age-days ago. Raising that emails older sign-ups too.
+    first-statement:
+      enabled: ${REMINDERS_FIRST_STATEMENT_ENABLED:true}
+      interval-ms: ${REMINDERS_FIRST_STATEMENT_INTERVAL_MS:3600000}
+      max-age-days: ${REMINDERS_FIRST_STATEMENT_MAX_AGE_DAYS:4}
 
   # People Part 17 PR 1 (PeopleUploadNewsPush): about 3 hours after an upload, a push if its Part 15
   # card is still showing. Every 15 minutes; sends only 09:00-21:00 India time, once per upload (the

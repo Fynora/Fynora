@@ -119,6 +119,12 @@ public enum NotificationType {
     // gets at most one of either in a month. Never a bank, account or amount: it shows on lock screens.
     STATEMENT_MONTH_START_FIRST,
     STATEMENT_MONTH_START_NEXT,
+    // The day-after-sign-up email to a customer who has not saved a statement (FirstStatementEmailJob),
+    // category FINANCIAL, EMAIL only, support@ sender. The email is built by
+    // ResendEmailProvider.sendFirstStatementEmail; the template row (V382) is what the outbox stores.
+    // No params: the first name is read at send time. Keyed "FIRST_STATEMENT_REMINDER_" + user id, so
+    // a customer gets it once, ever.
+    FIRST_STATEMENT_REMINDER,
     /** People Part 17: about 3 hours after an upload whose Part 15 card is still showing. */
     PEOPLE_UPLOAD_NEWS,
     /** People Part 17 PR 2: a due date set on money owed to the user has passed. */

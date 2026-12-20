@@ -145,6 +145,15 @@ describe('App routing — /login and /register redirect to /auth', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/auth'));
   });
 
+  // The first-statement email's button (ResendEmailProvider.buildFirstStatementMessage). Read as
+  // ImportDetail's :jobId instead, it would open a "past import" that does not exist.
+  it('sends /app/imports/new to Import, and remembers it through sign-in', async () => {
+    window.history.pushState({}, '', '/app/imports/new');
+    render(<App />);
+    await waitFor(() => expect(window.location.pathname).toBe('/auth'));
+    expect((window.history.state as { usr?: { from?: string } }).usr?.from).toBe('/app/import');
+  });
+
   // A referral link is /register?ref=CODE (Refer & Earn, the invite card after an import). The
   // redirect used to drop the query, so the code never reached AuthEntry and no referral was made.
   it('keeps the referral code and campaign tags when /register redirects', async () => {
