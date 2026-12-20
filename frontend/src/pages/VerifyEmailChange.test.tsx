@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import VerifyEmailChange from './VerifyEmailChange';
 import { emailChangeApi } from '../api/endpoints';
@@ -25,8 +26,8 @@ function renderPage(sessionId: string | null, token: string | null) {
 
 describe('VerifyEmailChange', () => {
   beforeEach(() => {
-    vi.mocked(emailChangeApi.verify).mockReset();
-    vi.mocked(emailChangeApi.complete).mockReset();
+    vi.mocked(emailChangeApi.verify).mockReset().mockResolvedValue({ message: 'Verified.' });
+    vi.mocked(emailChangeApi.complete).mockReset().mockResolvedValue({ message: 'ok', email: 'jane.new@example.com' });
   });
 
   it('shows a loading state, then chains verify() into complete(), showing the new email on success', async () => {
@@ -37,7 +38,7 @@ describe('VerifyEmailChange', () => {
 
     expect(screen.getByText('Confirming your new email…')).toBeInTheDocument();
 
-    await waitFor(() => expect(screen.getByText('Email updated')).toBeInTheDocument());
+    expect(await screen.findByRole('heading', { level: 1, name: 'Email updated' })).toHaveFocus();
     expect(emailChangeApi.verify).toHaveBeenCalledWith('session-1', 'real-token');
     expect(emailChangeApi.complete).toHaveBeenCalledWith('session-1');
     expect(screen.getByText(/jane\.new@example\.com/)).toBeInTheDocument();
@@ -54,7 +55,7 @@ describe('VerifyEmailChange', () => {
 
     renderPage('session-1', 'wrong-token');
 
-    await waitFor(() => expect(screen.getByText('Confirmation failed')).toBeInTheDocument());
+    await screen.findByRole('heading', { level: 1, name: "We couldn't confirm your new email" });
     // verify()'s own message is shown, not complete()'s -- it's the more specific one for a
     // genuinely bad token; complete()'s generic "confirm the link first" would be confusing here.
     expect(screen.getByText('This verification link is invalid.')).toBeInTheDocument();
@@ -74,16 +75,50 @@ describe('VerifyEmailChange', () => {
 
     renderPage('session-1', 'already-used-token');
 
-    await waitFor(() => expect(screen.getByText('Email updated')).toBeInTheDocument());
+    expect(await screen.findByRole('heading', { level: 1, name: 'Email updated' })).toHaveFocus();
     expect(emailChangeApi.complete).toHaveBeenCalledWith('session-1');
     expect(screen.getByText(/jane\.new@example\.com/)).toBeInTheDocument();
+  });
+
+  it('does not call a good link invalid when the connection failed, and lets them try again', async () => {
+    vi.mocked(emailChangeApi.verify).mockRejectedValueOnce(new Error('Network Error')).mockResolvedValue({ message: 'Verified.' });
+    vi.mocked(emailChangeApi.complete)
+      .mockRejectedValueOnce(new Error('Network Error'))
+      .mockResolvedValue({ message: 'ok', email: 'jane.new@example.com' });
+    const user = userEvent.setup();
+    renderPage('session-1', 'real-token');
+
+    expect(await screen.findByText("We couldn't reach Fynora. Check your connection and try again.")).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Email updated' })).toHaveFocus();
+  });
+
+  it('offers another try when only the last step lost its connection', async () => {
+    vi.mocked(emailChangeApi.verify).mockRejectedValue({
+      response: { status: 400, data: { message: 'This step is already done or has expired. Please start again.' } },
+    });
+    vi.mocked(emailChangeApi.complete).mockRejectedValue(new Error('Network Error'));
+    renderPage('session-1', 'real-token');
+
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText(/already done/)).not.toBeInTheDocument();
+  });
+
+  it('offers no retry for a link the server refused', async () => {
+    const refusal = { response: { status: 400, data: { message: "This link isn't valid." } } };
+    vi.mocked(emailChangeApi.verify).mockRejectedValue(refusal);
+    vi.mocked(emailChangeApi.complete).mockRejectedValue(refusal);
+    renderPage('session-1', 'real-token');
+
+    expect(await screen.findByText("This link isn't valid.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
   it('shows an error immediately, with no API calls, when the link is missing sessionId or token', () => {
     renderPage('session-1', null);
 
-    expect(screen.getByText('Confirmation failed')).toBeInTheDocument();
-    expect(screen.getByText(/link is incomplete/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'This link is incomplete' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Profile' })).toHaveAttribute('href', '/app/profile');
     expect(emailChangeApi.verify).not.toHaveBeenCalled();
   });
 
@@ -105,6 +140,6 @@ describe('VerifyEmailChange', () => {
   it('omits the open-in-app link when the URL is missing sessionId or token, since there is nothing valid to hand the app', () => {
     renderPage('session-1', null);
 
-    expect(screen.queryByRole('link', { name: /open in the finora app/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /open in the fynora app/i })).not.toBeInTheDocument();
   });
 });

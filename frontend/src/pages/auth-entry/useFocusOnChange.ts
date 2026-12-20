@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 /**
  * Runs `focus` when `view` changes: the button that was just pressed is gone by then, and the
@@ -7,7 +7,8 @@ import { useEffect, useRef } from 'react';
  */
 export function useFocusOnChange(view: string, focus: () => void) {
   const lastView = useRef(view);
-  useEffect(() => {
+  // A layout effect, so that the new view is never on the page without its focus.
+  useLayoutEffect(() => {
     if (lastView.current === view) return;
     lastView.current = view;
     focus();

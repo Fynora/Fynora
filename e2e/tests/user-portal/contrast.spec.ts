@@ -46,7 +46,7 @@ test('every signed-in screen meets WCAG AA text contrast in both themes', async 
 });
 
 const PUBLIC_ROUTES = [
-  '/', '/login', '/register', '/forgot-password', '/reset-password', '/reset-password?token=e2e', '/about', '/help', '/contact', '/careers', '/trust',
+  '/', '/login', '/register', '/forgot-password', '/reset-password', '/reset-password?token=e2e', '/verify-email', '/about', '/help', '/contact', '/careers', '/trust',
   '/your-data', '/terms', '/privacy', '/cookie-policy', '/refund-policy', '/shipping-policy',
 ];
 

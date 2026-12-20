@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import VerifyPhone from './VerifyPhone';
@@ -169,7 +169,10 @@ describe('VerifyPhone', () => {
     vi.mocked(sendPhoneVerificationCode).mockRejectedValue(new Error('network error'));
     renderVerifyPhone();
 
+    // Before anything has failed, the page says it is sending.
+    expect(screen.getByRole('status')).toHaveTextContent(/sending a verification code/i);
     expect(await screen.findByText(/could not send a verification code/i)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent("We haven't sent a code yet.");
   });
 
   it('disables Resend with a countdown right after a manual resend, so it cannot be spammed', async () => {
@@ -198,22 +201,152 @@ describe('VerifyPhone', () => {
       </MemoryRouter>
     );
 
-    await user.click(await screen.findByRole('button', { name: /sign out and try again later/i }));
+    await user.click(await screen.findByRole('button', { name: /^sign out$/i }));
 
     expect(logout).toHaveBeenCalled();
   });
 
-  it('does not offer the Log Out escape hatch for a wrong-code error -- that only needs a retype', async () => {
+  // An unverified account is sent back to this page from everywhere in the app, so without these a
+  // number mistyped at sign-up was a dead end: the code goes to someone else's phone and is "sent".
+  it('always offers Change number and Sign out, also when the code was sent', async () => {
+    renderVerifyPhone();
+    await screen.findByText(/\+•••••••••705/);
+
+    expect(screen.getByRole('button', { name: /^change number$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^sign out$/i })).toBeInTheDocument();
+  });
+
+  it('has one main heading at every step, and moves focus to it when the step changes', async () => {
+    const user = userEvent.setup();
+    renderVerifyPhone();
+    await screen.findByText(/\+•••••••••705/);
+    const headings = () => screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent);
+    expect(headings()).toEqual(['Verify your mobile number']);
+    expect(document.body).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: /^change number$/i }));
+    expect(headings()).toEqual(['Change your number']);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+
+    await user.type(screen.getByPlaceholderText('XXXXXXXXXX'), '9888888888'); // synthetic-ok
+    await user.click(screen.getByRole('button', { name: /send code/i }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Confirm your number' })).toHaveFocus();
+    expect(headings()).toHaveLength(1);
+  });
+
+  it('lets the phone offer the code from the message, and announces a wrong one', async () => {
     vi.mocked(confirmPhoneVerificationCode).mockRejectedValue({ code: 'auth/invalid-verification-code' });
     const user = userEvent.setup();
     renderVerifyPhone();
     await screen.findByText(/\+•••••••••705/);
+    const code = screen.getByLabelText('Verification code');
+    expect(code).toHaveAttribute('autocomplete', 'one-time-code');
 
-    await user.type(screen.getByPlaceholderText('123456'), '000000');
+    await user.type(code, '000000');
+    await user.click(screen.getByRole('button', { name: /^verify$/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/that code is incorrect/i);
+  });
+
+  it('keeps the code fixed, and cannot send another, while it is being checked', async () => {
+    vi.mocked(confirmPhoneVerificationCode).mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    renderVerifyPhone();
+    await screen.findByText(/\+•••••••••705/);
+    await user.type(screen.getByLabelText('Verification code'), '123456');
     await user.click(screen.getByRole('button', { name: /^verify$/i }));
 
-    expect(await screen.findByText(/that code is incorrect/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /sign out and try again later/i })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Verification code')).toHaveAttribute('readonly');
+    expect(screen.getByRole('button', { name: /resend/i })).toBeDisabled();
+  });
+
+  /** Firebase accepts a code once. When our own server then failed, trying again asked Firebase to
+   *  check the used code, so a correct code was reported as expired. */
+  it('trying again after a server failure reuses the accepted code instead of checking it twice', async () => {
+    vi.mocked(phoneApi.verify).mockRejectedValueOnce(new Error('Network Error'));
+    const setPhoneVerified = vi.fn();
+    const user = userEvent.setup();
+    renderVerifyPhone();
+    vi.mocked(useAuth).mockReturnValue({ ...vi.mocked(useAuth)(), setPhoneVerified });
+    await screen.findByText(/\+•••••••••705/);
+    await user.type(screen.getByLabelText('Verification code'), '123456');
+    await user.click(screen.getByRole('button', { name: /^verify$/i }));
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: /^verify$/i }));
+
+    await waitFor(() => expect(setPhoneVerified).toHaveBeenCalledWith(true));
+    expect(confirmPhoneVerificationCode).toHaveBeenCalledTimes(1);
+    expect(phoneApi.verify).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets someone in whose first try worked but whose answer was lost', async () => {
+    vi.mocked(phoneApi.verify)
+      .mockRejectedValueOnce(new Error('Network Error'))
+      .mockRejectedValueOnce({ response: { data: { message: 'This code was already used.' } } });
+    const setPhoneVerified = vi.fn();
+    const user = userEvent.setup();
+    renderVerifyPhone();
+    vi.mocked(useAuth).mockReturnValue({ ...vi.mocked(useAuth)(), setPhoneVerified });
+    await screen.findByText(/\+•••••••••705/);
+    await user.type(screen.getByLabelText('Verification code'), '123456');
+    await user.click(screen.getByRole('button', { name: /^verify$/i }));
+    await screen.findByRole('alert');
+    vi.mocked(userApi.get).mockResolvedValue({ ...(await userApi.get()), phoneVerified: true });
+    await user.click(screen.getByRole('button', { name: /^verify$/i }));
+
+    await waitFor(() => expect(setPhoneVerified).toHaveBeenCalledWith(true));
+  });
+
+  it('checks a new code with Firebase after a resend, not the one accepted before', async () => {
+    vi.mocked(phoneApi.verify).mockRejectedValueOnce(new Error('Network Error'));
+    const user = userEvent.setup();
+    renderVerifyPhone();
+    await screen.findByText(/\+•••••••••705/);
+    await user.type(screen.getByLabelText('Verification code'), '123456');
+    await user.click(screen.getByRole('button', { name: /^verify$/i }));
+    await screen.findByRole('alert');
+    const secondMessage = { confirm: vi.fn() } as any;
+    vi.mocked(sendPhoneVerificationCode).mockResolvedValue(secondMessage);
+    await user.click(screen.getByRole('button', { name: /resend/i }));
+    await waitFor(() => expect(screen.getByLabelText('Verification code')).toHaveFocus());
+    await user.type(screen.getByLabelText('Verification code'), '654321');
+    await user.click(screen.getByRole('button', { name: /^verify$/i }));
+
+    await waitFor(() => expect(confirmPhoneVerificationCode).toHaveBeenLastCalledWith(secondMessage, '654321'));
+  });
+
+  it('still finishes with the accepted code after looking at Change number and going back', async () => {
+    vi.mocked(phoneApi.verify).mockRejectedValueOnce(new Error('Network Error'));
+    const user = userEvent.setup();
+    renderVerifyPhone();
+    await screen.findByText(/\+•••••••••705/);
+    await user.type(screen.getByLabelText('Verification code'), '123456');
+    await user.click(screen.getByRole('button', { name: /^verify$/i }));
+    await screen.findByRole('alert');
+    // A number the server refuses: no code is sent, so the accepted one still stands.
+    vi.mocked(phoneChangeApi.start).mockRejectedValue({ response: { data: { message: 'An account with this mobile number already exists.' } } });
+    await user.click(screen.getByRole('button', { name: /^change number$/i }));
+    await user.type(screen.getByPlaceholderText('XXXXXXXXXX'), '9888888888'); // synthetic-ok
+    await user.click(screen.getByRole('button', { name: /send code/i }));
+    await screen.findByText(/already exists/);
+    await user.click(screen.getByRole('button', { name: /^back$/i }));
+    await user.click(screen.getByRole('button', { name: /^verify$/i }));
+
+    await waitFor(() => expect(phoneApi.verify).toHaveBeenCalledTimes(2));
+    expect(confirmPhoneVerificationCode).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the wrong-code error even after a resend that failed', async () => {
+    const user = userEvent.setup();
+    renderVerifyPhone();
+    await screen.findByText(/\+•••••••••705/);
+    vi.mocked(sendPhoneVerificationCode).mockRejectedValue({ code: 'auth/too-many-requests' });
+    await user.click(screen.getByRole('button', { name: /resend/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not send/i);
+
+    vi.mocked(confirmPhoneVerificationCode).mockRejectedValue({ code: 'auth/invalid-verification-code' });
+    await user.type(screen.getByLabelText('Verification code'), '000000');
+    await user.click(screen.getByRole('button', { name: /^verify$/i }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/that code is incorrect/i));
   });
 
   it('greets a returning user with "Welcome back!" when arriving from Login.tsx', async () => {
@@ -256,7 +389,7 @@ describe('VerifyPhone', () => {
       await screen.findByText('Add your mobile number');
 
       expect(screen.queryByRole('button', { name: /^back$/i })).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /sign out and try again later/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^sign out$/i })).toBeInTheDocument();
     });
 
     it('logs out on click, same as the ordinary send-failure escape hatch', async () => {
@@ -274,7 +407,7 @@ describe('VerifyPhone', () => {
       );
       await screen.findByText('Add your mobile number');
 
-      await user.click(screen.getByRole('button', { name: /sign out and try again later/i }));
+      await user.click(screen.getByRole('button', { name: /^sign out$/i }));
 
       expect(logout).toHaveBeenCalled();
     });
@@ -292,7 +425,7 @@ describe('VerifyPhone', () => {
       expect(await screen.findByText(/\+•••••••••888/)).toBeInTheDocument();
     });
 
-    it('retrying via "Didn\'t get a code? Change number" still shows the no-number state, not the ordinary Change Number one', async () => {
+    it('changing a wrong number still shows the no-number state, not the ordinary Change Number one', async () => {
       const user = userEvent.setup();
       renderVerifyPhone();
       await screen.findByText('Add your mobile number');
@@ -300,17 +433,16 @@ describe('VerifyPhone', () => {
       await user.click(screen.getByRole('button', { name: /send code/i }));
       await screen.findByText(/\+•••••••••888/);
 
-      await user.click(screen.getByRole('button', { name: /didn't get a code\? change number/i }));
+      await user.click(screen.getByRole('button', { name: /wrong number\? change it/i }));
 
       expect(await screen.findByText('Add your mobile number')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^back$/i })).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /sign out and try again later/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^sign out$/i })).toBeInTheDocument();
     });
   });
 
   describe('Change Number', () => {
-    /** Gets to the "enter a new number" form -- only reachable from the sendError state, the
-     *  same escape hatch Log Out is offered alongside. Does NOT render itself -- the caller
+    /** Gets to the "enter a new number" form. Does NOT render itself -- the caller
      *  renders first (via renderVerifyPhone() or its own render() call with custom mocks), since
      *  renderVerifyPhone() always installs its own fresh useAuth mock and would silently discard
      *  a caller's own setPhoneVerified/logout spy set up beforehand. */
@@ -318,11 +450,100 @@ describe('VerifyPhone', () => {
       await user.click(await screen.findByRole('button', { name: /^change number$/i }));
     }
 
-    it('is not offered until the original send has actually failed', async () => {
+    it('can be reached after the code was sent, for a number mistyped at sign-up', async () => {
+      const user = userEvent.setup();
       renderVerifyPhone();
       await screen.findByText(/\+•••••••••705/);
+      await openChangeNumberForm(user);
+      await user.type(screen.getByPlaceholderText('XXXXXXXXXX'), '9888888888'); // synthetic-ok
+      await user.click(screen.getByRole('button', { name: /send code/i }));
 
-      expect(screen.queryByRole('button', { name: /^change number$/i })).not.toBeInTheDocument();
+      expect(await screen.findByText(/\+•••••••••888/)).toBeInTheDocument();
+      expect(phoneChangeApi.start).toHaveBeenCalledWith('+919888888888'); // synthetic-ok
+    });
+
+    /** Renders, asks for a code to a new number and types it in. */
+    async function typeCodeForNewNumber(user: ReturnType<typeof userEvent.setup>, setPhoneVerified = vi.fn()) {
+      renderVerifyPhone();
+      vi.mocked(useAuth).mockReturnValue({ ...vi.mocked(useAuth)(), setPhoneVerified });
+      await screen.findByText(/\+•••••••••705/);
+      await openChangeNumberForm(user);
+      await user.type(screen.getByPlaceholderText('XXXXXXXXXX'), '9888888888'); // synthetic-ok
+      await user.click(screen.getByRole('button', { name: /send code/i }));
+      await screen.findByText(/\+•••••••••888/);
+      await user.type(screen.getByLabelText('Verification code'), '654321');
+      return setPhoneVerified;
+    }
+
+    it('keeps the number fixed while the code is being sent', async () => {
+      vi.mocked(phoneChangeApi.start).mockReturnValue(new Promise(() => {}));
+      const user = userEvent.setup();
+      renderVerifyPhone();
+      await openChangeNumberForm(user);
+      const field = screen.getByPlaceholderText('XXXXXXXXXX');
+      await user.type(field, '9888888888'); // synthetic-ok
+      await user.click(screen.getByRole('button', { name: /send code/i }));
+
+      await user.click(field);
+      await user.paste('9777777777'); // synthetic-ok
+      expect(field).toHaveValue('9888888888'); // synthetic-ok
+      expect(field).toHaveAttribute('readonly');
+    });
+
+    it('sends another code to the same number without typing it again', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+        vi.mocked(phoneChangeApi.start)
+          .mockResolvedValueOnce({ sessionId: 'change-session-1', maskedPhone: '+•••••••••888' })
+          .mockResolvedValueOnce({ sessionId: 'change-session-2', maskedPhone: '+•••••••••888' });
+        await typeCodeForNewNumber(user);
+        expect(screen.getByRole('button', { name: /resend in \d+s/i })).toBeDisabled();
+        for (let i = 0; i < 31; i++) await act(() => vi.advanceTimersByTimeAsync(1000));
+
+        await user.click(screen.getByRole('button', { name: "Didn't get a code? Resend" }));
+        await waitFor(() => expect(phoneChangeApi.start).toHaveBeenCalledTimes(2));
+        expect(phoneChangeApi.start).toHaveBeenLastCalledWith('+919888888888'); // synthetic-ok
+        await waitFor(() => expect(screen.getByLabelText('Verification code')).toHaveFocus());
+        expect(screen.getByLabelText('Verification code')).toHaveValue('');
+
+        await user.type(screen.getByLabelText('Verification code'), '111111');
+        await user.click(screen.getByRole('button', { name: /confirm number/i }));
+        await waitFor(() => expect(phoneChangeApi.complete).toHaveBeenCalledWith('change-session-2'));
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('trying again after the last step failed finishes the change without a new code', async () => {
+      vi.mocked(phoneChangeApi.complete).mockRejectedValueOnce(new Error('Network Error'));
+      // What the server answers once the code has been accepted for this change.
+      vi.mocked(phoneChangeApi.verifyOtp)
+        .mockResolvedValueOnce({ message: 'Verified.' })
+        .mockRejectedValue({ response: { data: { message: 'This step is already done or has expired. Please start again.' } } });
+      const user = userEvent.setup();
+      const setPhoneVerified = await typeCodeForNewNumber(user);
+      await user.click(screen.getByRole('button', { name: /confirm number/i }));
+      await screen.findByRole('alert');
+      await user.click(screen.getByRole('button', { name: /confirm number/i }));
+
+      await waitFor(() => expect(setPhoneVerified).toHaveBeenCalledWith(true));
+      expect(confirmPhoneVerificationCode).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows why the code was refused when trying again cannot finish the change either', async () => {
+      const refusal = { response: { data: { message: "The verified phone number doesn't match." } } };
+      vi.mocked(phoneChangeApi.verifyOtp).mockRejectedValue(refusal);
+      vi.mocked(phoneChangeApi.complete).mockRejectedValue({ response: { data: { message: 'Verify the code first.' } } });
+      const user = userEvent.setup();
+      const setPhoneVerified = await typeCodeForNewNumber(user);
+      await user.click(screen.getByRole('button', { name: /confirm number/i }));
+      await screen.findByRole('alert');
+      await user.click(screen.getByRole('button', { name: /confirm number/i }));
+
+      await waitFor(() => expect(phoneChangeApi.complete).toHaveBeenCalled());
+      expect(await screen.findByRole('alert')).toHaveTextContent("doesn't match");
+      expect(setPhoneVerified).not.toHaveBeenCalled();
     });
 
     it('rejects an invalid number without submitting', async () => {
