@@ -4,7 +4,7 @@ import { onboardingApi } from '../api/endpoints';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/Button';
 import { useTheme } from '../theme';
-import { useOnboardingStep } from './OnboardingStepContext';
+import { useOnboardingStep, type SetupLanding } from './OnboardingStepContext';
 import { WelcomeScreen } from './WelcomeScreen';
 import { FinancialFocusScreen } from './FinancialFocusScreen';
 import { SuccessScreen } from './SuccessScreen';
@@ -22,7 +22,7 @@ export function OnboardingNavigator() {
   // Expo Observe time to interactive, app-wide only: these steps are not navigator screens, so
   // there is no route to attach (see useMarkAppInteractive in src/lib/observe.ts).
   useMarkAppInteractive(true);
-  const { step, setStep } = useOnboardingStep();
+  const { step, setStep, setLanding } = useOnboardingStep();
   const { setOnboardingCompleted } = useAuth();
   const c = useTheme();
   // Bug fix: none of this flow's API calls (complete/setFinancialFocus) had any error handling --
@@ -30,15 +30,17 @@ export function OnboardingNavigator() {
   // A new user stranded on Welcome/Focus/Success by a transient network blip right after
   // registering had no way to tell what happened or that pressing again would help. Same fix as
   // web's OnboardingFlow.tsx (see that file's own comment); unlike web, nothing here needs
-  // finishOnboarding to rethrow -- SuccessScreen's buttons all call onDone directly and don't
-  // navigate anywhere themselves (see that file's own comment on why), so there's no downstream
-  // caller that needs to distinguish success from failure the way web's goThenNavigate does.
+  // finishOnboarding to rethrow -- the screen a SuccessScreen button leads to is set only after
+  // completion succeeds, so no caller has to tell success from failure the way web's
+  // goThenNavigate does.
   const [error, setError] = useState<string | null>(null);
 
-  async function finishOnboarding() {
+  async function finishOnboarding(landing: SetupLanding | null = null) {
     setError(null);
     try {
       await onboardingApi.complete();
+      // Together with the flag below, which is what mounts the tabs: useSetupLanding then opens it.
+      setLanding(landing);
       setOnboardingCompleted(true);
     } catch {
       setError(ERROR_MESSAGE);

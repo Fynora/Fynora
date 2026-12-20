@@ -62,4 +62,24 @@ describe('OnboardingStepContext', () => {
 
     expect(screen.getByText('welcome')).toBeTruthy();
   });
+
+  // A screen picked at the end of setup but not opened yet must not open for someone else.
+  it.each([
+    ['signing out', { token: 'tok', onboardingCompleted: false }, { token: null, onboardingCompleted: false }],
+    ['running setup again', { token: 'tok', onboardingCompleted: true }, { token: 'tok', onboardingCompleted: false }],
+  ])('forgets the screen picked at the end of setup on %s', (_name, before, after) => {
+    function LandingProbe() {
+      const { landing, setLanding } = useOnboardingStep();
+      return <Pressable accessibilityRole="button" onPress={() => setLanding('import')}><Text>{landing ?? 'none'}</Text></Pressable>;
+    }
+    (useAuth as jest.Mock).mockReturnValue(before);
+    const { rerender } = render(<OnboardingStepProvider><LandingProbe /></OnboardingStepProvider>);
+    fireEvent.press(screen.getByText('none'));
+    expect(screen.getByText('import')).toBeTruthy();
+
+    (useAuth as jest.Mock).mockReturnValue(after);
+    rerender(<OnboardingStepProvider><LandingProbe /></OnboardingStepProvider>);
+
+    expect(screen.getByText('none')).toBeTruthy();
+  });
 });
