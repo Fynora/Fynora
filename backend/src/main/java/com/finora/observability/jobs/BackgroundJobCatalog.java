@@ -48,6 +48,8 @@ public final class BackgroundJobCatalog {
                 "Starts promotional push campaigns when their time slot comes.");
         put("StatementMonthStartNudge.scheduledRun", "Month-start statement reminder",
                 "Reminds customers at the start of a month to import last month's statement.");
+        put("FirstStatementEmailJob.scheduledRun", "First statement email",
+                "Emails customers, the day after sign-up, who have not added a statement yet.");
         put("PeopleUploadNewsPush.scheduledRun", "After-upload money with people push",
                 "Tells customers, a few hours after an upload, about shares that came in or are still to come.");
         put("PeopleRemindersPush.scheduledRun", "Money with people reminders",

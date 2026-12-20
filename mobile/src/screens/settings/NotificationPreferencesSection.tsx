@@ -15,7 +15,7 @@ type PrefKey = `${NotificationPreference['category']}:${NotificationPreference['
 const PREF_COPY: Partial<Record<PrefKey, { label: string; description: string; noticeVersion?: string; policyAnchor?: string }>> = {
   'FINANCIAL:EMAIL': {
     label: 'Email',
-    description: 'Statement and referral updates by email: a statement is ready, being checked or resolved, and referral rewards.',
+    description: 'Statement and referral updates by email: a statement is ready, being checked or resolved, and referral rewards. Also one email after you sign up, if you haven\'t added a statement yet.',
   },
   'FINANCIAL:PUSH': {
     label: 'Push notifications',

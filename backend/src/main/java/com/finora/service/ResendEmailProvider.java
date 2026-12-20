@@ -776,6 +776,38 @@ public class ResendEmailProvider implements EmailProvider {
     }
 
     @Override
+    public EmailResult sendFirstStatementEmail(String toEmail, String firstName) {
+        return send(buildFirstStatementMessage(toEmail, firstName));
+    }
+
+    /** Never how a bank builds a statement password (owner decision, 2026-10-31), only that the
+     *  customer enters the one they already have. */
+    EmailMessage buildFirstStatementMessage(String toEmail, String firstName) {
+        String baseUrl = emailProperties.resolveBaseUrl(null);
+        String bodyHtml = """
+                <p>%s</p>
+                <p>Your Fynora account is set up, but it doesn't have a statement yet. Add one and Fynora
+                lists your transactions and sorts them into categories.</p>
+                <ol>
+                <li>Download a recent statement as a PDF from your bank's app or website, or find one your
+                bank has emailed you. <a href="%s">See the steps for some banks</a>.</li>
+                <li>Open Import in Fynora and choose the file.</li>
+                <li>If the PDF is locked, enter the password you use to open it.</li>
+                <li>Check the transactions and confirm. Nothing is added to your accounts until you do.</li>
+                </ol>
+                <p>Fynora never asks for your bank login.</p>
+                <p>Tried already and it didn't work? Reply and tell us which bank it's from. Please don't
+                send the statement or its password by email.</p>
+                """.formatted(HtmlUtils.htmlEscape(ResendRequestEmail.greeting(firstName)), baseUrl + "/banks");
+        String heading = "Add your first bank statement";
+        String html = EmailLayout.wrap(heading, bodyHtml,
+                new EmailLayout.CtaButton("Add a statement", baseUrl + "/app/import"),
+                EmailLayout.Footer.SUPPORT_REPLY, emailProperties.getSupportFromAddress(),
+                notificationSettingsUrl());
+        return EmailMessage.html(toEmail, heading, html, EmailMessage.Sender.SUPPORT);
+    }
+
+    @Override
     public EmailResult sendResendRequestEmail(String toEmail, String firstName, java.time.LocalDate failedOn) {
         return send(buildResendRequestMessage(toEmail, firstName, failedOn));
     }

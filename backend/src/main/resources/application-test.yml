@@ -64,9 +64,11 @@ app:
     # mid-test. Tests call UnconfirmedImportReminder.remindDue() directly.
     confirm-reminder:
       enabled: false
-  # Same reasoning: tests drive StatementMonthStartNudge.runDue() directly at fixed instants.
+  # Same reasoning: tests drive StatementMonthStartNudge/FirstStatementEmailJob.runDue() directly at fixed instants.
   reminders:
     month-start:
+      enabled: false
+    first-statement:
       enabled: false
 
   # Same reasoning: tests drive PeopleUploadNewsPush/PeopleRemindersPush/PeopleMonthlyEmailJob.runDue() directly at fixed instants.

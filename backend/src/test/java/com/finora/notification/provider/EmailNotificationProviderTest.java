@@ -219,6 +219,21 @@ class EmailNotificationProviderTest {
         verify(emailProvider, never()).send(any());
     }
 
+    /** The name comes from the account when the email is sent; the outbox row never holds it. */
+    @Test
+    void send_delegatesTheFirstStatementEmail_withTheNameFromTheAccount() {
+        User user = activeUser();
+        user.setFullName("ASHA RAO");
+        when(userRepository.findById(any())).thenReturn(Optional.of(user));
+        when(emailProvider.sendFirstStatementEmail(any(), any()))
+                .thenReturn(EmailResult.success(ProviderType.RESEND, "id-1"));
+
+        provider.send(notification(NotificationType.FIRST_STATEMENT_REMINDER));
+
+        verify(emailProvider).sendFirstStatementEmail("user@example.com", "Asha");
+        verify(emailProvider, never()).send(any());
+    }
+
     /** A missing, unreadable or impossible count still sends the reminder, in its singular wording,
      *  which is true of at least one statement. */
     @Test

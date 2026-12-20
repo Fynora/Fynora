@@ -92,6 +92,24 @@ public class StatementStatusNotifier {
                         .getDisplayName(TextStyle.FULL, Locale.ENGLISH)))).isEmpty();
     }
 
+    /**
+     * The day-after-sign-up email to a customer who has not saved a statement -- see {@code
+     * FirstStatementEmailJob}. The key has no date, so a customer gets it once, ever. FINANCIAL, the
+     * category behind the one Email switch customers have and the email's opt-out line points to.
+     *
+     * @return whether it was queued (false when switched off or already sent)
+     */
+    public boolean notifyFirstStatement(UUID userId) {
+        return !notificationService.request(NotificationRequest.of(
+                userId,
+                NotificationType.FIRST_STATEMENT_REMINDER,
+                NotificationCategory.FINANCIAL,
+                NotificationPriority.NORMAL,
+                "FIRST_STATEMENT_REMINDER_" + userId,
+                Set.of(NotificationChannel.EMAIL),
+                Map.of())).isEmpty();
+    }
+
     /** The outbox key both month-start types share, before the channel suffix the outbox adds. */
     public static String monthStartKey(UUID userId, YearMonth month) {
         return "STATEMENT_MONTH_START_" + userId + "_" + month;

@@ -151,6 +151,13 @@ public interface EmailProvider {
      *  @param waitingCount how many statements it covers, at least 1 */
     EmailResult sendStatementConfirmReminderEmail(String toEmail, int waitingCount);
 
+    /** The day after sign-up, to a customer who has not saved a statement (FirstStatementEmailJob):
+     *  how to get the file, that a locked PDF is fine, and a button to the Import page. support@
+     *  sender, so a customer who got stuck can reply to a person.
+     *
+     *  @param firstName the customer's first name, or null for "Hi there," */
+    EmailResult sendFirstStatementEmail(String toEmail, String firstName);
+
     /** Asks a customer stuck on an upload to send the statement again, through the app's "send for
      *  review" offer (StuckCustomerResendService). Words from {@link ResendRequestEmail}; support@
      *  sender, so a reply reaches a person; a button to the Import page.

@@ -11,6 +11,7 @@ import com.finora.service.EmailLayout;
 import com.finora.service.EmailMessage;
 import com.finora.service.EmailProvider;
 import com.finora.service.EmailResult;
+import com.finora.service.ResendRequestEmail;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Optional;
@@ -43,6 +44,8 @@ public class EmailNotificationProvider implements NotificationChannelProvider {
             EnumSet.of(NotificationType.IMPORT_STATEMENT_HELD, NotificationType.IMPORT_STATEMENT_READY,
                     NotificationType.IMPORT_STATEMENT_RESOLVED, NotificationType.IMPORT_STATEMENT_REJECTED,
                     NotificationType.IMPORT_STATEMENT_CONFIRM_REMINDER,
+                    // Invites a customer who got stuck on their first statement to reply.
+                    NotificationType.FIRST_STATEMENT_REMINDER,
                     NotificationType.IMPORT_STATEMENT_OPENED_FOR_FIX,
                     // Our team asks the customer to send a statement again; a reply should reach a person.
                     NotificationType.IMPORT_RESEND_REQUESTED,
@@ -124,6 +127,9 @@ public class EmailNotificationProvider implements NotificationChannelProvider {
                 // Everything settled since it was queued: no email, and no retry would change that.
                 if (monthly.isEmpty()) return ChannelSendResult.permanentFailure(PROVIDER_NAME, "nothing to send");
                 result = emailProvider.send(monthly.get());
+            } else if (notification.getType() == NotificationType.FIRST_STATEMENT_REMINDER) {
+                result = emailProvider.sendFirstStatementEmail(
+                        u.getEmail(), ResendRequestEmail.firstNameOf(u.getFullName()));
             } else {
                 result = sendFor(u.getEmail(), notification);
             }
