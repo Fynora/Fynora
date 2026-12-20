@@ -15,9 +15,18 @@ describe('AuthShell', () => {
   it('leaves the main heading to the form when the form is the page', () => {
     render(<MemoryRouter><AuthShell formIsMain><h1>Reset your password</h1></AuthShell></MemoryRouter>);
     expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(['Reset your password']);
-    // Still drawn on computers, as plain words; phones get the logo without the moving headline.
     expect(screen.getByText('Upload a bank statement.').closest('.hidden.lg\\:block')).not.toBeNull();
     expect(screen.getAllByRole('link', { name: 'FYNORA' })).toHaveLength(2);
+  });
+
+  // Sid, 2026-12-20: phones get the moving headline on these pages too, as plain words.
+  it.each([true, false])('shows the moving headline on phones, in the same place (form is the page: %s)', (formIsMain) => {
+    const { container } = render(<MemoryRouter><AuthShell formIsMain={formIsMain}><p>Form</p></AuthShell></MemoryRouter>);
+    const moving = container.querySelectorAll('.rupee-headline');
+    expect(moving).toHaveLength(1);
+    expect(moving[0].tagName).toBe(formIsMain ? 'P' : 'H1');
+    expect(moving[0].closest('.lg\\:hidden')).not.toBeNull();
+    expect(screen.getByRole('main')).toHaveClass('pt-6');
   });
 
   it('links to the legal pages under the form', () => {

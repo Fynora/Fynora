@@ -46,6 +46,12 @@ describe('AuthBrandStrip', () => {
     expect(screen.queryByText('Sample statement')).not.toBeInTheDocument();
   });
 
+  it('keeps the same words, but not as a heading, where the form has the main heading', () => {
+    renderInRouter(<AuthBrandStrip headline="text" />);
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    expect(screen.getByText('See where every rupee went.')).toHaveClass('sr-only');
+  });
+
   it("lines up with the form's left edge on tablets, where the form is a 400px column", () => {
     renderInRouter(<AuthBrandStrip />);
     expect(screen.getByRole('link', { name: 'FYNORA' }).parentElement).toHaveClass('mx-auto', 'max-w-[400px]');
