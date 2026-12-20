@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import AuthEntry from './AuthEntry';
 import { AuthProvider } from '../context/AuthContext';
@@ -23,6 +23,16 @@ function AppStub() {
   return <div>App home</div>;
 }
 
+function VerifyPhoneProbe() {
+  const location = useLocation();
+  return (
+    <>
+      <div>Verify phone</div>
+      <div data-testid="verify-phone-state">{JSON.stringify(location.state)}</div>
+    </>
+  );
+}
+
 // Lets a test navigate to /auth WITH router state, the same way ResetPassword.tsx's deep link does.
 function NavigateWithState({ state }: { state: unknown }) {
   const navigate = useNavigate();
@@ -37,7 +47,7 @@ function renderAt(initialState: unknown = undefined) {
         <Routes>
           <Route path="/auth" element={<AuthEntry />} />
           <Route path="/app" element={<AppStub />} />
-          <Route path="/verify-phone" element={<div>Verify phone</div>} />
+          <Route path="/verify-phone" element={<VerifyPhoneProbe />} />
           <Route path="/start" element={<NavigateWithState state={initialState} />} />
         </Routes>
       </AuthProvider>
@@ -142,6 +152,8 @@ describe('AuthEntry orchestrator', () => {
     await userEvent.click(screen.getByRole('button', { name: /create account/i }));
 
     await waitFor(() => expect(screen.getByText('Verify phone')).toBeInTheDocument());
+    // fromLogin is what makes that page say "Welcome back", which a new sign-up must not be told.
+    expect(screen.getByTestId('verify-phone-state')).not.toHaveTextContent('fromLogin');
   });
 
   it('register 409 switches to the password step with the identifier and a banner, not a page navigation', async () => {

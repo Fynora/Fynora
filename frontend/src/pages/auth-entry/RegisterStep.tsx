@@ -21,7 +21,7 @@ const FULL_NAME_PATTERN = /^[\p{L}][\p{L}\s.'-]{0,98}[\p{L}]$/u;
 interface RegisterStepProps {
   prefill: { email?: string; phoneNumber?: string };
   referralCode: string | undefined;
-  onSuccess: (phoneVerified: boolean) => void;
+  onSuccess: (phoneVerified: boolean, isNewAccount?: boolean) => void;
   onAccountExists: (identifier: string) => void;
   // Back to the first step, for someone who mistyped there or already has an account.
   onBack: () => void;
@@ -95,7 +95,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
     try {
       const { phoneVerified } = await register(email.trim(), password, trimmedName, `+91${phoneNumber}`, referralCode,
         { acceptedTerms: true, aiProcessingConsent: aiEnabled });
-      onSuccess(phoneVerified);
+      onSuccess(phoneVerified, true);
     } catch (err: any) {
       setError(err.response?.data?.message ?? "We couldn't create your account. Please try again.");
       if (err.response?.status === 409) {

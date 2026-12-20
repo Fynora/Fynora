@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import VerifyEmail from './VerifyEmail';
 import { useAuth } from '../context/AuthContext';
 import { authApi } from '../api/endpoints';
@@ -9,12 +9,23 @@ import { authApi } from '../api/endpoints';
 vi.mock('../api/endpoints', () => ({ authApi: { verifyEmail: vi.fn() } }));
 vi.mock('../context/AuthContext', () => ({ useAuth: vi.fn() }));
 
+function SignInProbe() {
+  return <div data-testid="sign-in-state">{JSON.stringify(useLocation().state)}</div>;
+}
+
+function setSession(signedIn: boolean, bootstrapping = false) {
+  vi.mocked(useAuth).mockReturnValue({ token: signedIn ? 'tok' : null, bootstrapping } as ReturnType<typeof useAuth>);
+}
+
 function renderVerifyEmail(token: string | null, { signedIn = false } = {}) {
-  vi.mocked(useAuth).mockReturnValue({ token: signedIn ? 'tok' : null } as ReturnType<typeof useAuth>);
+  setSession(signedIn);
   const path = token ? `/verify-email?token=${token}` : '/verify-email';
   render(
     <MemoryRouter initialEntries={[path]}>
-      <Routes><Route path="/verify-email" element={<VerifyEmail />} /></Routes>
+      <Routes>
+        <Route path="/verify-email" element={<VerifyEmail />} />
+        <Route path="/auth" element={<SignInProbe />} />
+      </Routes>
     </MemoryRouter>
   );
   return userEvent.setup();
@@ -83,5 +94,53 @@ describe('VerifyEmail', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'This link is incomplete' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to sign in' })).toBeInTheDocument();
     expect(authApi.verifyEmail).not.toHaveBeenCalled();
+  });
+
+  // The page asks the server before this browser's session has been restored, and the answer to the
+  // first usually arrives sooner. A signed-in reader must not be shown the signed-out ending first.
+  it('waits for the session to be restored before saying where to go next', async () => {
+    setSession(false, true);
+    const page = () => (
+      <MemoryRouter initialEntries={['/verify-email?token=real-token']}>
+        <Routes><Route path="/verify-email" element={<VerifyEmail />} /></Routes>
+      </MemoryRouter>
+    );
+    const { rerender } = render(page());
+    await act(async () => {});
+
+    expect(authApi.verifyEmail).toHaveBeenCalledOnce();
+    expect(screen.getByRole('heading', { level: 1, name: 'Verifying your email…' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /continue/i })).not.toBeInTheDocument();
+
+    setSession(true);
+    rerender(page());
+    expect(await heading('Email verified')).toHaveFocus();
+    expect(screen.getByRole('link', { name: 'Continue to Fynora' })).toBeInTheDocument();
+    expect(authApi.verifyEmail).toHaveBeenCalledOnce();
+  });
+
+  describe('a sign-up link, which needs a session of its own account', () => {
+    beforeEach(() => {
+      vi.mocked(authApi.verifyEmail).mockRejectedValue({
+        response: { status: 403, data: { message: 'Sign in to Fynora on this device, then open the link in the email again.' } },
+      });
+    });
+
+    it('brings a signed-out reader back to the link once they have signed in', async () => {
+      const user = renderVerifyEmail('real-token');
+
+      expect(await screen.findByText('Sign in to Fynora on this device to finish verifying your email.')).toBeInTheDocument();
+      await user.click(screen.getByRole('link', { name: 'Sign in' }));
+      expect(screen.getByTestId('sign-in-state')).toHaveTextContent(
+        JSON.stringify({ from: '/verify-email?token=real-token' }),
+      );
+    });
+
+    it('does not tell someone signed in to another account to sign in', async () => {
+      renderVerifyEmail('real-token', { signedIn: true });
+
+      expect(await screen.findByText(/This link is for a different Fynora account/)).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /sign in/i })).not.toBeInTheDocument();
+    });
   });
 });

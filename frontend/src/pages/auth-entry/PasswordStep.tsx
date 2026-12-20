@@ -20,6 +20,7 @@ import {
   resetPhoneVerification,
   friendlySendError,
 } from '../../lib/phoneAuth';
+import { friendlyCodeError } from '../../lib/phoneCodeError';
 
 interface PasswordStepProps {
   identifier: string;
@@ -36,17 +37,6 @@ interface PasswordStepProps {
 // own rate limiting (phone channel) are the real limits either way.
 const OTP_RESEND_COOLDOWN_SECONDS = 30;
 const OTP_RECAPTCHA_CONTAINER_ID = 'password-step-otp-recaptcha';
-
-function friendlyFirebaseVerifyError(err: any): string {
-  switch (err?.code) {
-    case 'auth/invalid-verification-code':
-      return 'That code is incorrect. Check it and try again.';
-    case 'auth/code-expired':
-      return 'This code has expired. Request a new one.';
-    default:
-      return "We couldn't verify the code. Please try again.";
-  }
-}
 
 export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess, onNotYou, focusOnMount = false }: PasswordStepProps) {
   const { login, loginWithGoogle, loginWithApple, loginWithEmailOtpRequest, loginWithEmailOtpVerify, loginWithPhoneOtp } = useAuth();
@@ -256,7 +246,7 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
       } else if (phoneConfirmation) {
         // A wrong/expired SMS code is rejected by Firebase on-device, so there is no backend
         // response to read a message from -- map its error code, same wording VerifyPhone.tsx uses.
-        setOtpError(err.response?.data?.message ?? friendlyFirebaseVerifyError(err));
+        setOtpError(err.response?.data?.message ?? friendlyCodeError(err));
       } else {
         setOtpError(err.response?.data?.message ?? "That code didn't work or has expired. Check it or request a new one.");
       }

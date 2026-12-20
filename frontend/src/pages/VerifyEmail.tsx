@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useAuth } from '../context/AuthContext';
 import { authApi } from '../api/endpoints';
@@ -18,15 +18,22 @@ const PRIMARY = 'block text-center w-full bg-primary hover:bg-primary-dark activ
  * Both kinds of reader arrive here. The link sent by sign-up only works in a signed-in browser (see
  * authApi.verifyEmail), and that reader goes on to the app; the Google and Apple one is for someone
  * who is not signed in. A signed-in reader whose link failed can have a new one sent from Profile.
+ * A sign-up link opened without that session is refused unspent, so signing in comes back here.
  */
 export default function VerifyEmail() {
   useDocumentTitle('Verify your email — Fynora');
   const [searchParams] = useSearchParams();
+  const { search } = useLocation();
   const token = searchParams.get('token');
-  const signedIn = useAuth().token !== null;
-  const [view, setView] = useState<'checking' | 'done' | 'failed' | 'incomplete'>(token ? 'checking' : 'incomplete');
+  const { token: session, bootstrapping } = useAuth();
+  const signedIn = session !== null;
+  const [outcome, setOutcome] = useState<'checking' | 'done' | 'failed' | 'needsSession' | 'incomplete'>(token ? 'checking' : 'incomplete');
   const [failure, setFailure] = useState({ message: '', canRetry: false });
   const [attempt, setAttempt] = useState(1);
+
+  // The link is usually answered before this browser's session is restored, and every ending below
+  // depends on whether there is one.
+  const view = bootstrapping ? 'checking' : outcome;
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   useFocusOnChange(view, () => headingRef.current?.focus());
@@ -35,18 +42,18 @@ export default function VerifyEmail() {
     if (!token) return;
     let current = true;
     authApi.verifyEmail(token).then(
-      () => { if (current) setView('done'); },
+      () => { if (current) setOutcome('done'); },
       (err: any) => {
         if (!current) return;
         setFailure({ message: linkFailureMessage(err), canRetry: isTemporaryFailure(err) });
-        setView('failed');
+        setOutcome(err?.response?.status === 403 ? 'needsSession' : 'failed');
       },
     );
     return () => { current = false; };
   }, [token, attempt]);
 
   function tryAgain() {
-    setView('checking');
+    setOutcome('checking');
     setAttempt((n) => n + 1);
   }
 
@@ -54,6 +61,7 @@ export default function VerifyEmail() {
     checking: 'Verifying your email…',
     done: 'Email verified',
     failed: "We couldn't verify your email",
+    needsSession: signedIn ? "We couldn't verify your email" : 'Sign in to verify your email',
     incomplete: 'This link is incomplete',
   }[view];
 
@@ -81,6 +89,20 @@ export default function VerifyEmail() {
               : <Link to="/auth" className={PRIMARY}>Continue to sign in</Link>}
           </>
         )}
+
+        {view === 'needsSession' && (signedIn ? (
+          <>
+            <p className="text-sm text-muted mb-6">
+              This link is for a different Fynora account. Sign out, then open it again from your email.
+            </p>
+            <Link to={wayOn.to} onClick={wayOn.onClick} className={PRIMARY}>{wayOn.label}</Link>
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-muted mb-6">Sign in to Fynora on this device to finish verifying your email.</p>
+            <Link to="/auth" state={{ from: `/verify-email${search}` }} className={PRIMARY}>Sign in</Link>
+          </>
+        ))}
 
         {(view === 'failed' || view === 'incomplete') && (
           <>

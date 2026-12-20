@@ -1665,15 +1665,11 @@ public class AuthService {
             log.warn("verifyEmail: link {} for user {} is spent, the account is unverified, and no newer link exists",
                     evt.getId(), evt.getUserId());
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "This verification link can no longer be used. Sign in with Google or Apple again and "
-                            + "we'll email you a new one.");
+                    "This verification link can no longer be used. " + howToGetANewLink(evt));
         }
         if (evt.getExpiresAt().isBefore(Instant.now())) {
-            // There is no resend endpoint: loginWithOAuthIdentity is what mints a fresh link for an
-            // existing unverified account, so that is the way forward to name.
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "This verification link has expired. Sign in with Google or Apple again and we'll "
-                            + "email you a new one.");
+                    "This verification link has expired. " + howToGetANewLink(evt));
         }
         if (user == null) {
             throw new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again.");
@@ -1687,6 +1683,19 @@ public class AuthService {
 
         auditService.record(user.getId(), "EMAIL_VERIFIED", "User", user.getId());
         return new VerifyEmailResponse("Your email has been verified.");
+    }
+
+    /**
+     * The way to a fresh link, which depends on who holds this one. A Google or Apple conflict link
+     * is replaced by trying that sign-in again (loginWithOAuthIdentity mints one for an unverified
+     * account). A sign-up link's reader may have neither, and asks for one while signed in
+     * ({@link #resendEmailVerification}); the button carries the same words in the web app's
+     * profile and the phone app's security settings.
+     */
+    private static String howToGetANewLink(EmailVerificationToken link) {
+        return link.isFromSignUp()
+                ? "Sign in to Fynora and choose \"Send verification email\" next to your email address to get a new one."
+                : "Sign in with Google or Apple again and we'll email you a new one.";
     }
 
     /**
