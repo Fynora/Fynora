@@ -33,6 +33,8 @@ export interface AdminMemberDto {
   status: 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED' | 'PENDING_DELETION' | 'RETIRED';
   phoneVerified: boolean;
   hasPhone: boolean;
+  /** The owner opened a verification link; security emails go only to a verified address. */
+  emailVerified: boolean;
   twoStepEnabled: boolean;
   hasSignedIn: boolean;
   createdAt: string;

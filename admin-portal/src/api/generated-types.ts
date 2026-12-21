@@ -11997,6 +11997,7 @@ export interface components {
             status?: string;
             phoneVerified?: boolean;
             hasPhone?: boolean;
+            emailVerified?: boolean;
             twoStepEnabled?: boolean;
             hasSignedIn?: boolean;
             /** Format: date-time */

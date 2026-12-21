@@ -27,6 +27,7 @@ vi.mock('../api/endpoints', () => ({
   adminFeatureFlagsApi: { list: vi.fn(), update: vi.fn() },
   adminMfaApi: { status: vi.fn(), enroll: vi.fn(), confirm: vi.fn(), disable: vi.fn() },
   userApi: { get: vi.fn() },
+  emailVerificationApi: { verify: vi.fn(), resend: vi.fn() },
 }));
 
 const notifySuccess = vi.fn();
@@ -74,7 +75,7 @@ describe('Settings', () => {
     vi.mocked(adminFeatureFlagsApi.list).mockReset().mockResolvedValue([RECURRING_FLAG]);
     vi.mocked(adminFeatureFlagsApi.update).mockReset();
     vi.mocked(adminMfaApi.status).mockReset().mockResolvedValue({ enabled: false });
-    vi.mocked(userApi.get).mockReset().mockResolvedValue({ phoneNumber: '+919876543705', signInMethod: 'PASSWORD' }); // synthetic-ok
+    vi.mocked(userApi.get).mockReset().mockResolvedValue({ email: 'admin@example.com', emailVerified: true, phoneNumber: '+919876543705', signInMethod: 'PASSWORD' }); // synthetic-ok
     notifySuccess.mockReset();
     notifyError.mockReset();
   });

@@ -116,6 +116,7 @@ function SetupState({ member }: { member: AdminMemberDto }) {
   if (member.status === 'RETIRED') return <span className="text-muted">—</span>;
   const steps = [
     { done: member.hasSignedIn, label: 'Signed in' },
+    { done: member.emailVerified, label: member.emailVerified ? 'Email verified' : 'Email not verified' },
     { done: member.phoneVerified, label: member.hasPhone ? 'Phone verified' : 'No phone yet' },
     { done: member.twoStepEnabled, label: 'Two-step on' },
   ];

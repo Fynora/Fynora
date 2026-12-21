@@ -40,7 +40,7 @@ function renderVerifyPhone() {
 
 describe('VerifyPhone (admin portal)', () => {
   beforeEach(() => {
-    vi.mocked(userApi.get).mockReset().mockResolvedValue({ phoneNumber: '+919876543705', signInMethod: 'PASSWORD' }); // synthetic-ok
+    vi.mocked(userApi.get).mockReset().mockResolvedValue({ email: 'admin@example.com', emailVerified: true, phoneNumber: '+919876543705', signInMethod: 'PASSWORD' }); // synthetic-ok
     vi.mocked(sendPhoneVerificationCode).mockReset().mockResolvedValue(FAKE_CONFIRMATION);
     vi.mocked(confirmPhoneVerificationCode).mockReset().mockResolvedValue('fake-firebase-id-token');
     vi.mocked(phoneApi.verify).mockReset().mockResolvedValue({ message: 'Phone number verified.' });
@@ -107,7 +107,7 @@ describe('VerifyPhone (admin portal)', () => {
 // phone-change flow, which saves the number and marks it verified.
 describe('VerifyPhone (admin portal), account with no number yet', () => {
   beforeEach(() => {
-    vi.mocked(userApi.get).mockReset().mockResolvedValue({ phoneNumber: null, signInMethod: 'PASSWORD' });
+    vi.mocked(userApi.get).mockReset().mockResolvedValue({ email: 'admin@example.com', emailVerified: true, phoneNumber: null, signInMethod: 'PASSWORD' });
     vi.mocked(sendPhoneVerificationCode).mockReset().mockResolvedValue(FAKE_CONFIRMATION);
     vi.mocked(confirmPhoneVerificationCode).mockReset().mockResolvedValue('fake-firebase-id-token');
     vi.mocked(phoneApi.verify).mockReset();

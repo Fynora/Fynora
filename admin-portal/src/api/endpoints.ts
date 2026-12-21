@@ -142,7 +142,17 @@ export const meApi = {
 // Google credential.
 export const userApi = {
   // phoneNumber is null for an admin added from the Admins page until they add their own number.
-  get: () => api.get<{ phoneNumber: string | null; signInMethod: 'PASSWORD' | 'GOOGLE' }>('/users/me').then((r) => r.data),
+  get: () => api.get<{ email: string; emailVerified: boolean; phoneNumber: string | null; signInMethod: 'PASSWORD' | 'GOOGLE' }>('/users/me').then((r) => r.data),
+};
+
+// The account's own email address. A verification link opens /verify-email here, and works only
+// from this account's own session (AuthService.verifyEmail). Security emails -- two-step turned on
+// or off -- go only to a verified address.
+export const emailVerificationApi = {
+  verify: (token: string) =>
+    api.post<{ message: string }>('/auth/verify-email', { token }).then((r) => r.data),
+  resend: () =>
+    api.post<{ alreadyVerified: boolean; message: string }>('/users/me/email-verification/resend').then((r) => r.data),
 };
 
 // SEC-03: self-service TOTP MFA for the signed-in admin's own account -- see AdminMfaController's

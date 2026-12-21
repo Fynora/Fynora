@@ -16,7 +16,9 @@ import { safeReturnPath } from '../lib/returnTo';
  * `next`: that is a first sign-in, not one that came from a link.
  */
 function nextRouteFor(phoneVerified: boolean, next: string | null): string {
-  if (!phoneVerified) return '/verify-phone';
+  // An email verification link is the exception: it is open to an admin who is still setting up,
+  // and its token would be lost on the way through phone verification.
+  if (!phoneVerified && !next?.startsWith('/verify-email?')) return '/verify-phone';
   return next ?? '/';
 }
 

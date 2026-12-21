@@ -40,6 +40,9 @@ class AdminTeamControllerIT extends AbstractIntegrationTest {
     @Autowired private JwtService jwtService;
     @Autowired private RefreshTokenRepository refreshTokens;
     @Autowired private PasswordEncoder passwordEncoder;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    private com.finora.service.EmailProvider emailProvider;
+    @Autowired private com.finora.config.EmailProperties emailProperties;
     @Autowired private com.finora.repository.AuditLogRepository auditLogs;
 
     /** Active admin-portal Super Admins that have signed in, other than the two given: the
@@ -193,6 +196,17 @@ class AdminTeamControllerIT extends AbstractIntegrationTest {
         assertThat(login.getStatusCode()).as(login.getBody()).isEqualTo(HttpStatus.OK);
         String newToken = mapper.readTree(login.getBody()).at("/data/token").asText();
 
+        // The new admin's address starts unverified, and a link to the admin portal's own
+        // /verify-email page was sent. It works only from the new admin's own session.
+        assertThat(created.isEmailVerified()).isFalse();
+        org.mockito.ArgumentCaptor<String> link = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(emailProvider, org.mockito.Mockito.timeout(5000))
+                .sendEmailVerificationEmail(org.mockito.ArgumentMatchers.eq(newEmail), link.capture());
+        assertThat(link.getValue()).startsWith(emailProperties.getAdminAppBaseUrl() + "/verify-email?token=");
+        String firstLinkBody = "{\"token\":\"" + link.getValue().substring(link.getValue().indexOf("token=") + 6) + "\"}";
+        ResponseEntity<String> signedOut = call(HttpMethod.POST, "/api/v1/auth/verify-email", noAuth, firstLinkBody);
+        assertThat(signedOut.getStatusCode()).as(signedOut.getBody()).isEqualTo(HttpStatus.FORBIDDEN);
+
         // While the old account holds the number, the new one cannot take it.
         ResponseEntity<String> taken = call(HttpMethod.POST, "/api/v1/users/me/phone-change/start",
                 bearer(newToken), "{\"newPhoneNumber\":\"" + oldPhone + "\"}");
@@ -228,6 +242,20 @@ class AdminTeamControllerIT extends AbstractIntegrationTest {
         User newAfter = userRepository.findById(newId).orElseThrow();
         assertThat(newAfter.getPhoneNumber()).isEqualTo(oldPhone);
         assertThat(newAfter.isPhoneVerified()).isTrue();
+
+        // 6. Settings' "Send the link again" also links to the admin portal, and the new link
+        //    verifies the address from the new admin's own session.
+        ResponseEntity<String> resent = call(HttpMethod.POST, "/api/v1/users/me/email-verification/resend",
+                bearer(newToken), null);
+        assertThat(resent.getStatusCode()).as(resent.getBody()).isEqualTo(HttpStatus.OK);
+        org.mockito.Mockito.verify(emailProvider, org.mockito.Mockito.timeout(5000).times(2))
+                .sendEmailVerificationEmail(org.mockito.ArgumentMatchers.eq(newEmail), link.capture());
+        String secondLink = link.getAllValues().get(link.getAllValues().size() - 1);
+        assertThat(secondLink).startsWith(emailProperties.getAdminAppBaseUrl() + "/verify-email?token=");
+        ResponseEntity<String> verified = call(HttpMethod.POST, "/api/v1/auth/verify-email", bearer(newToken),
+                "{\"token\":\"" + secondLink.substring(secondLink.indexOf("token=") + 6) + "\"}");
+        assertThat(verified.getStatusCode()).as(verified.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(userRepository.findById(newId).orElseThrow().isEmailVerified()).isTrue();
 
         // The retired account is listed last, retired, and cannot be retired twice.
         ResponseEntity<String> again = call(HttpMethod.POST, "/api/v1/admin/admins/" + old.getId() + "/retire",

@@ -34,6 +34,7 @@ function member(overrides: Partial<AdminMemberDto>): AdminMemberDto {
     status: 'ACTIVE',
     phoneVerified: true,
     hasPhone: true,
+    emailVerified: true,
     twoStepEnabled: true,
     hasSignedIn: true,
     createdAt: '2026-08-05T10:00:00Z',
@@ -79,12 +80,13 @@ describe('Admins page', () => {
   it('lists admin accounts, marks your own, and shows how far each has set up', async () => {
     vi.mocked(adminTeamApi.list).mockResolvedValue([
       member({ fullName: 'Old Admin', you: true }),
-      member({ fullName: 'New Admin', email: 'new.admin@example.com', hasSignedIn: false, hasPhone: false, phoneVerified: false, twoStepEnabled: false }),
+      member({ fullName: 'New Admin', email: 'new.admin@example.com', emailVerified: false, hasSignedIn: false, hasPhone: false, phoneVerified: false, twoStepEnabled: false }),
     ]);
     renderPage(['SUPER_ADMIN']);
 
     const newRow = (await screen.findByText('New Admin')).closest('tr') as HTMLElement;
     expect(within(newRow).getByText(/No phone yet/)).toBeInTheDocument();
+    expect(within(newRow).getByText(/Email not verified/)).toBeInTheDocument();
     const oldRow = screen.getByText('Old Admin').closest('tr') as HTMLElement;
     expect(within(oldRow).getByText('You')).toBeInTheDocument();
     expect(within(oldRow).getByRole('button', { name: /Retire my account/ })).toBeInTheDocument();

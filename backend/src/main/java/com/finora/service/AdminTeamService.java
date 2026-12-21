@@ -186,6 +186,7 @@ public class AdminTeamService {
                 status,
                 user.isPhoneVerified(),
                 hasPhone,
+                user.isEmailVerified(),
                 adminMfaService.isEnrolled(user.getId()),
                 hasSignedIn(user.getId()),
                 user.getCreatedAt(),

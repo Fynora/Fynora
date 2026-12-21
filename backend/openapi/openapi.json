@@ -29836,6 +29836,9 @@
                     "hasPhone": {
                         "type": "boolean"
                     },
+                    "emailVerified": {
+                        "type": "boolean"
+                    },
                     "twoStepEnabled": {
                         "type": "boolean"
                     },

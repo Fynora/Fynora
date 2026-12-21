@@ -496,7 +496,31 @@ public class AuthService {
         subscriptionService.provisionFreeSubscription(user.getId());
         auditService.record(user.getId(), "ADMIN_ACCOUNT_CREATED", "User", user.getId(),
                 Map.of("createdBy", actingAdminId.toString()));
+
+        // The address was typed by the adding admin, not proven by its owner, so it starts
+        // unverified, and security emails (two-step and passkey changes) go only to verified
+        // addresses. The link opens the admin portal's own /verify-email page, which works while
+        // the new admin is signed in there -- the same rule as a sign-up link (verifyEmail).
+        UUID newUserId = user.getId();
+        String verifyLink = emailVerificationLink(user,
+                mintEmailVerificationToken(newUserId, EmailVerificationToken.ORIGIN_SIGN_UP));
+        AfterCommit.run("admin email verification email", () -> {
+            EmailResult result = emailProvider.sendEmailVerificationEmail(email, verifyLink);
+            auditService.recordEvenOnRollback(newUserId, "EMAIL_SENT", "User", newUserId, Map.of(
+                    "type", "email_verification", "provider", result.provider().name(),
+                    "success", result.success()));
+        });
         return user;
+    }
+
+    /** Where a verification link for {@code user} opens: the admin portal for an admin-portal
+     *  account (it cannot sign in to the customer website, where the link must be opened while
+     *  signed in), the customer website otherwise. */
+    private String emailVerificationLink(User user, String rawToken) {
+        String base = User.SCOPE_ADMIN.equals(user.getAccountScope())
+                ? emailProperties.getAdminAppBaseUrl()
+                : emailProperties.resolveBaseUrl(null);
+        return base + "/verify-email?token=" + rawToken;
     }
 
     /** The uniqueness checks + row creation + default-category seeding every user-creation path
@@ -1586,8 +1610,8 @@ public class AuthService {
             throw new ApiException(ErrorCode.AUTH_VERIFICATION_RESEND_LIMIT);
         }
         String email = user.getEmail();
-        String verifyLink = emailProperties.resolveBaseUrl(null) + "/verify-email?token="
-                + mintEmailVerificationToken(userId, EmailVerificationToken.ORIGIN_SIGN_UP);
+        String verifyLink = emailVerificationLink(user,
+                mintEmailVerificationToken(userId, EmailVerificationToken.ORIGIN_SIGN_UP));
         AfterCommit.run("email verification email (resend)", () -> {
             EmailResult result = emailProvider.sendEmailVerificationEmail(email, verifyLink);
             auditService.recordEvenOnRollback(userId, "EMAIL_SENT", "User", userId, Map.of(

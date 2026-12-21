@@ -22,6 +22,8 @@ public final class AdminTeamDtos {
      *
      * @param status          ACTIVE, SUSPENDED or RETIRED (a retired account is stored as DELETED)
      * @param hasSignedIn     the account has completed a sign-in at least once
+     * @param emailVerified   the account's owner opened a verification link sent to the address;
+     *                        security emails go only to a verified address
      * @param twoStepEnabled  the account has a finished authenticator-app enrolment
      * @param you             this row is the signed-in admin's own account
      */
@@ -33,6 +35,7 @@ public final class AdminTeamDtos {
             String status,
             boolean phoneVerified,
             boolean hasPhone,
+            boolean emailVerified,
             boolean twoStepEnabled,
             boolean hasSignedIn,
             Instant createdAt,
