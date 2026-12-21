@@ -3284,6 +3284,9 @@ export interface SavedStatementPassword {
   periodStart: string | null;
   periodEnd: string | null;
   savedAt: string;
+  /** Fynora's name for the statement; null when it cannot be named, then show fileName. */
+  displayTitle: string | null;
+  displaySubtitle: string | null;
 }
 
 export const statementPasswordsApi = {

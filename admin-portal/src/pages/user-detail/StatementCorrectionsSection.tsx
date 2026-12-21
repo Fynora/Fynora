@@ -55,7 +55,14 @@ export function StatementCorrectionsSection({ userId }: { userId: string }) {
             <li key={c.statementImportId}
                 className="flex items-center justify-between gap-3 text-sm py-2 border-b border-border last:border-b-0">
               <div className="min-w-0">
-                <p className="text-ink font-medium truncate">{c.accountName ?? 'Account'} · {c.fileName ?? 'statement'}</p>
+                <p className="text-ink font-medium truncate">
+                  {c.displayTitle
+                    ? [c.displayTitle, c.displaySubtitle].filter(Boolean).join(' · ')
+                    : `${c.accountName ?? 'Account'} · ${c.fileName ?? 'statement'}`}
+                </p>
+                {c.displayTitle && c.fileName && (
+                  <p className="text-xs text-muted truncate">Uploaded as: {c.fileName}</p>
+                )}
                 <p className="text-xs text-muted">
                   {c.periodStart && c.periodEnd ? `${c.periodStart} to ${c.periodEnd} · ` : ''}
                   {c.rowsChanged} changed · {c.rowsAdded} added · {c.rowsRemoved} removed
