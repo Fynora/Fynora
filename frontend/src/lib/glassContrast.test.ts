@@ -84,7 +84,8 @@ describe.each([
     const fill = value(theme === 'light' ? '.flow-hero' : '.dark .flow-hero', 'background');
     for (const under of behind) {
       const hero = over(fill, under);
-      for (const written of ['#F4F1EC', '#D3CEC4', '#B5B2A9', '#fbbf24', '#f87171']) {
+      // #8ED3AE is also written as text: the People totals band's "Owed to you" (`.people-hero`).
+      for (const written of ['#F4F1EC', '#D3CEC4', '#B5B2A9', '#fbbf24', '#f87171', '#8ED3AE']) {
         expect(contrast(hex(written).rgb, hero), written).toBeGreaterThanOrEqual(4.5);
       }
       for (const part of ['#F4F1EC', '#D3CEC4', '#B5B0A6', '#99958C', '#837F77', '#7A766E', '#8ED3AE', '#3DA870']) {

@@ -74,7 +74,7 @@ describe.each([['light', light], ['dark', dark]] as const)('money flow hero in t
     expect(Math.max(...surfaces.flat())).toBeLessThanOrEqual(40);
   });
 
-  it.each(['text', 'mid', 'soft', 'warn', 'over'] as const)('%s clears 4.5:1 as text', (key) => {
+  it.each(['text', 'mid', 'soft', 'warn', 'over', 'in'] as const)('%s clears 4.5:1 as text', (key) => {
     expect(worst(FLOW_TONES[key])).toBeGreaterThanOrEqual(4.5);
   });
 

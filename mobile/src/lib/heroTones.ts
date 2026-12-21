@@ -73,6 +73,8 @@ export const FLOW_TONES = {
   soft: '#B5B2A9',
   warn: '#FBBF24',
   over: '#F87171',
+  /** Money coming to the user, as text: the People band's "Owed to you". */
+  in: '#8ED3AE',
   /** Words on a button filled with `text`. */
   onText: '#161513',
   divider: 'rgba(255,255,255,0.16)',
