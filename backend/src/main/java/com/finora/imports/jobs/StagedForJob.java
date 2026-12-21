@@ -76,6 +76,11 @@ public record StagedForJob(UUID sessionId, int totalParsed, int stagedRows, Stri
         return detected == null ? null : detected.suggestedName();
     }
 
+    private static boolean bankRecognised(DetectedAccountInfo detected) {
+        return detected.bank() != null && detected.bank().id() != null
+                && !com.finora.util.BankRegistry.UNKNOWN_ID.equals(detected.bank().id());
+    }
+
     public static StagedForJob of(StagingSessionResponse response) {
         var staging = response.staging();
         return new StagedForJob(
@@ -97,12 +102,23 @@ public record StagedForJob(UUID sessionId, int totalParsed, int stagedRows, Stri
             // The first section's bank, not a joined list: a composite statement's sections are
             // several accounts at ONE bank, so naming it once is accurate, and a notification
             // titled "Your HDFC Bank, HDFC Bank statement is ready" is not.
+            // A section whose bank was recognised first: suggestedName is never null -- an
+            // unrecognised section carries the "Bank Statement Import" fallback -- so taking the
+            // first section's name gave that fallback whenever the first section was a summary
+            // table that named no bank, though a later ledger did.
             String bank = sections.stream()
                     .map(StagedAccountSection::detectedAccount)
+                    .filter(java.util.Objects::nonNull)
+                    .filter(StagedForJob::bankRecognised)
                     .map(StagedForJob::bankNameOf)
                     .filter(java.util.Objects::nonNull)
                     .findFirst()
-                    .orElse(null);
+                    .orElseGet(() -> sections.stream()
+                            .map(StagedAccountSection::detectedAccount)
+                            .map(StagedForJob::bankNameOf)
+                            .filter(java.util.Objects::nonNull)
+                            .findFirst()
+                            .orElse(null));
             return new StagedForJob(response.sessionId(),
                     sections.stream().mapToInt(StagedAccountSection::totalParsed).sum(), staged, bank,
                     sections.stream()

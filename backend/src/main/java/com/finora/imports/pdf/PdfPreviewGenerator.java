@@ -422,6 +422,13 @@ public class PdfPreviewGenerator {
         // the fallback for a ledger whose balance chain yields none. Never applied to a card section
         // -- see PrintedBalanceExtractor.
         PrintedBalanceExtractor.PrintedBalances printedBalances = PrintedBalanceExtractor.extract(positioned, ctx);
+        // The bank the whole document names, for a section whose own text names none: a composite
+        // statement prints its IFSC and branch block above the first table only. Read from every
+        // section's own text, in order -- never from the rows, where a counterparty's bank and
+        // IFSC appear. See DocumentContext.documentBank.
+        List<String> everySectionsText = new ArrayList<>();
+        for (PdfTableLocator.LocatedSection located : doc.sections()) everySectionsText.addAll(located.auxiliaryText());
+        ctx.recordDocumentBank(BankRegistry.detect(filename, everySectionsText));
         // A different real document (ICICI) prints its own account number with no label at all,
         // positioned directly under the transaction table's own "Date" column header -- neither
         // scrambled nor label-anchored, so AccountNumberGridExtractor alone can't recover it. See
@@ -895,8 +902,13 @@ public class PdfPreviewGenerator {
                 // The printed summary belongs to the one ledger that printed it: only a single-
                 // section document's ledger, and only one that staged rows, may take it. Measured:
                 // without the rows condition a composite's zero-row deposit section took its
-                // sibling savings ledger's printed balances.
-                sectionCount == 1 && !section.rows().isEmpty() ? printedBalances : PrintedBalanceExtractor.PrintedBalances.NONE,
+                // sibling savings ledger's printed balances. A section of a composite statement
+                // takes only the balance lines printed inside its own table, and only one that
+                // staged rows -- see PrintedBalanceExtractor.fromLedgerRows.
+                section.rows().isEmpty() ? PrintedBalanceExtractor.PrintedBalances.NONE
+                        : sectionCount == 1 ? printedBalances
+                        : staged.isEmpty() ? PrintedBalanceExtractor.PrintedBalances.NONE
+                        : PrintedBalanceExtractor.fromLedgerRows(section.rows()),
                 cardFactsApply);
         // Per section rather than per file: a composite statement's sections have separate balance
         // chains, and one can verify while another does not.
@@ -1465,6 +1477,17 @@ public class PdfPreviewGenerator {
     }
 
     /**
+     * A section's bank: its own when its own text names one, else the one the whole document names
+     * (see {@link DocumentContext#documentBank}), else unrecognised. Returns {@code own} itself
+     * unless the document's bank is taken, so a caller can tell the two apart.
+     */
+    static BankRegistry.BankInfo bankFor(BankRegistry.BankInfo own, BankRegistry.BankInfo document) {
+        if (!BankRegistry.UNKNOWN_ID.equals(own.id())) return own;
+        if (document == null || BankRegistry.UNKNOWN_ID.equals(document.id())) return own;
+        return document;
+    }
+
+    /**
      * Metadata, bank identity and the credit-card text signal -- every fact about a section that
      * applies whether it turns out to be a ledger or a deposit schedule. Factored out once both
      * {@link #buildDetectedAccountInfo} (ledger) and {@link #buildProductSections} (deposit) needed
@@ -1474,6 +1497,15 @@ public class PdfPreviewGenerator {
                                            ProductDiscovery.DiscoveredProduct product, DocumentContext ctx) {
         PdfMetadataExtractor.ExtractedMetadata metadata = metadataExtractor.extract(section.auxiliaryText(), ctx);
         BankRegistry.BankInfo bank = BankRegistry.detect(filename, new ArrayList<>(section.auxiliaryText()));
+        // A section whose own text names no bank takes the one the whole document names: a
+        // statement is issued by one bank. Before the identity hash below is built from it, so
+        // next month's statement matches the same account. A section that names a bank keeps its
+        // own, even where the document as a whole reads otherwise.
+        BankRegistry.BankInfo sectionBank = bankFor(bank, ctx == null ? null : ctx.documentBank());
+        if (sectionBank != bank) {
+            bank = sectionBank;
+            ctx.record("BANK_FROM_DOCUMENT");
+        }
         String suggestedName = bank.officialName() != null ? bank.officialName() : "Bank Statement Import";
 
         // A credit-card statement's own signal rarely lives in a table COLUMN the way CSV's

@@ -178,4 +178,42 @@ class StagedForJobTest {
                 .as("neither section produced a report, but both produced a period")
                 .isEmpty();
     }
+
+    // ---- The bank name a composite statement is held and announced under.
+
+    private static ImportDto.StagedAccountSection named(String suggestedName, String bankId) {
+        ImportDto.DetectedAccountInfo d = new ImportDto.DetectedAccountInfo(suggestedName, "SAVINGS", null, null,
+                AUG_1, AUG_31, null, null, null, null, null, null, null,
+                bankId == null ? null : com.finora.accounts.AccountDto.BankDto.from(com.finora.util.BankRegistry.get(bankId)),
+                "SAVINGS", 0.0, false, List.of(), null, null, null, null, null, null, null, null);
+        return new ImportDto.StagedAccountSection(d, List.of(), 0, 0, List.of());
+    }
+
+    /** A summary table first, naming no bank, then the ledger that does: the ledger's bank, not
+     *  the "Bank Statement Import" fallback the first section carries. */
+    @Test
+    void takesTheFirstRecognisedBank_notAnUnrecognisedFirstSectionsFallback() {
+        StagedForJob staged = StagedForJob.of(multiAccount(
+                named("Bank Statement Import", com.finora.util.BankRegistry.UNKNOWN_ID),
+                named("Punjab National Bank", "PNB")));
+
+        assertThat(staged.bankName()).isEqualTo("Punjab National Bank");
+    }
+
+    @Test
+    void whenNoSectionsBankWasRecognised_theFirstNameStands() {
+        StagedForJob staged = StagedForJob.of(multiAccount(
+                named("Bank Statement Import", com.finora.util.BankRegistry.UNKNOWN_ID),
+                named("Bank Statement Import", null)));
+
+        assertThat(staged.bankName()).isEqualTo("Bank Statement Import");
+    }
+
+    @Test
+    void twoRecognisedBanks_theFirstStands() {
+        StagedForJob staged = StagedForJob.of(multiAccount(
+                named("Punjab National Bank", "PNB"), named("HDFC Bank", "HDFC")));
+
+        assertThat(staged.bankName()).isEqualTo("Punjab National Bank");
+    }
 }

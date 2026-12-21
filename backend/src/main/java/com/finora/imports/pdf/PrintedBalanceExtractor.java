@@ -87,6 +87,59 @@ public final class PrintedBalanceExtractor {
         return new PrintedBalances(opening, closing);
     }
 
+    /**
+     * The opening and closing balance one ledger section prints INSIDE its own table: a located
+     * row with a cell that reads exactly "Opening Balance" (or "Closing Balance") and a figure
+     * under the Balance column.
+     *
+     * <p>{@link #extract} reads the whole document, so on a statement with more than one account
+     * section its figures cannot be given to any one section (see the caller). A line inside a
+     * section's own table is that account's alone: a Punjab National Bank statement prints a
+     * savings ledger and a second, empty account's ledger one after the other, each ending in its
+     * own "Closing Balance" line. Measured on a synthetic copy of that layout: with the document's
+     * printed balances withheld, the savings ledger's closing balance was not established, its own
+     * closing line (label under Deposit, dated like the last row) counted as a row whose amount
+     * could not be read, and the statement was held although every transaction was read.
+     *
+     * <p>Only the explicit labels: a page's "carried forward" restates a running balance part way
+     * through. A side printed more than once with different figures is not read at all, rather
+     * than guessing which line is the account's own.
+     *
+     * @param rows the section's located rows, header-keyed, as {@link PdfTableLocator} gives them
+     */
+    public static PrintedBalances fromLedgerRows(List<java.util.Map<String, String>> rows) {
+        if (rows == null || rows.isEmpty()) return PrintedBalances.NONE;
+        BigDecimal opening = null, closing = null;
+        boolean openingConflict = false, closingConflict = false;
+        for (java.util.Map<String, String> row : rows) {
+            // The Balance cell holds the figure, never the label.
+            String balanceKey = CsvParser.firstNonBlankKey(row, "balance", "running balance", "closing balance");
+            if (balanceKey == null) continue;
+            boolean isOpening = false, isClosing = false;
+            for (java.util.Map.Entry<String, String> cell : row.entrySet()) {
+                if (cell.getValue() == null || balanceKey.equals(cell.getKey())) continue;
+                String text = cell.getValue().trim().replaceAll(":$", "").trim();
+                if (EXPLICIT_OPENING_LABEL.matcher(text).matches()) isOpening = true;
+                if (EXPLICIT_CLOSING_LABEL.matcher(text).matches()) isClosing = true;
+            }
+            if (isOpening == isClosing) continue;
+            BigDecimal value = CsvParser.parseNumeric(row.get(balanceKey));
+            if (value == null) continue;
+            if (isOpening) {
+                if (opening != null && opening.compareTo(value) != 0) openingConflict = true;
+                opening = value;
+            } else {
+                if (closing != null && closing.compareTo(value) != 0) closingConflict = true;
+                closing = value;
+            }
+        }
+        if (openingConflict) opening = null;
+        if (closingConflict) closing = null;
+        return opening == null && closing == null ? PrintedBalances.NONE : new PrintedBalances(opening, closing);
+    }
+
+    private static final Pattern EXPLICIT_OPENING_LABEL = Pattern.compile("(?i)^(?:opening\\s+balance|opening\\s+bal\\.?)$");
+
     private static boolean isATransactionTableHeader(List<PositionedText> row) {
         for (PositionedText t : row) if (TABLE_HEADER_WORD.matcher(t.text()).find()) return true;
         return false;
