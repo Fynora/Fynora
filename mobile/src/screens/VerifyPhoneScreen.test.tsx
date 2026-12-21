@@ -136,6 +136,111 @@ describe('VerifyPhoneScreen -- ordinary verify flow', () => {
   });
 });
 
+// The number can be verified in the meantime on the website or another phone. Then there is
+// nothing left to do here: no new text, and no password the screen has no field for.
+describe('VerifyPhoneScreen -- number already verified elsewhere', () => {
+  function reauthError() {
+    return Object.assign(new Error('Request failed'), {
+      isAxiosError: true,
+      response: { status: 403, data: { errorCode: 'AUTH_019', message: 'Enter your current password to change your phone number.' } },
+    });
+  }
+
+  it('goes on without sending a text when the number is already verified', async () => {
+    userApiMock.get.mockResolvedValue({ phoneNumber: PHONE, phoneVerified: true } as never);
+    renderScreen();
+    await settle();
+    expect(sendCode).not.toHaveBeenCalled();
+    expect(mockSetPhoneVerified).toHaveBeenCalledWith(true);
+  });
+
+  it('goes on instead of sending another text when Resend finds it verified', async () => {
+    userApiMock.get.mockResolvedValueOnce({ phoneNumber: PHONE, phoneVerified: false } as never);
+    sendCode.mockResolvedValue({} as never);
+    renderScreen();
+    await settle();
+    expect(sendCode).toHaveBeenCalledTimes(1);
+
+    userApiMock.get.mockResolvedValue({ phoneNumber: PHONE, phoneVerified: true } as never);
+    fireEvent.press(screen.getByText(/Resend/));
+    await settle();
+    expect(sendCode).toHaveBeenCalledTimes(1);
+    expect(mockSetPhoneVerified).toHaveBeenCalledWith(true);
+  });
+
+  it('goes on when the server refuses the code because the number was verified meanwhile', async () => {
+    userApiMock.get.mockResolvedValueOnce({ phoneNumber: PHONE, phoneVerified: false } as never);
+    sendCode.mockResolvedValue({} as never);
+    renderScreen();
+    await settle();
+
+    confirmCode.mockResolvedValue('id-token');
+    phoneApiMock.verify.mockRejectedValue(Object.assign(new Error('Request failed'), {
+      isAxiosError: true, response: { status: 400, data: { message: 'Phone number is already verified' } },
+    }));
+    userApiMock.get.mockResolvedValue({ phoneNumber: PHONE, phoneVerified: true } as never);
+    fireEvent.changeText(screen.getByPlaceholderText('123456'), '123456');
+    fireEvent.press(screen.getByText('Verify'));
+    await settle();
+    expect(mockSetPhoneVerified).toHaveBeenCalledWith(true);
+  });
+
+  it('goes on when Change number is refused because the number was verified meanwhile', async () => {
+    userApiMock.get.mockResolvedValueOnce({ phoneNumber: PHONE, phoneVerified: false } as never);
+    // Change number shows once the first text fails to send.
+    sendCode.mockRejectedValue({ code: 'auth/network-request-failed' });
+    renderScreen();
+    await settle();
+
+    phoneChangeApiMock.start.mockRejectedValue(reauthError());
+    userApiMock.get.mockResolvedValue({ phoneNumber: PHONE, phoneVerified: true } as never);
+    fireEvent.press(screen.getByText('Change number'));
+    await settle();
+    fireEvent.changeText(screen.getByPlaceholderText('XXXXXXXXXX'), '9876543211'); // synthetic-ok
+    fireEvent.press(screen.getByText('Send code'));
+    await settle();
+    expect(mockSetPhoneVerified).toHaveBeenCalledWith(true);
+  });
+
+  it('still shows the error when the code is wrong and the number is not verified', async () => {
+    userApiMock.get.mockResolvedValue({ phoneNumber: PHONE, phoneVerified: false } as never);
+    sendCode.mockResolvedValue({} as never);
+    renderScreen();
+    await settle();
+    confirmCode.mockRejectedValue({ code: 'auth/invalid-verification-code' });
+    fireEvent.changeText(screen.getByPlaceholderText('123456'), '000000');
+    fireEvent.press(screen.getByText('Verify'));
+    await settle();
+    expect(mockSetPhoneVerified).not.toHaveBeenCalled();
+    expect(screen.getByText('That code is incorrect. Check it and try again.')).toBeTruthy();
+  });
+});
+
+// The same two gaps the web page had (fixed there in #2900 and #2904).
+describe('VerifyPhoneScreen -- ways out of the code screen', () => {
+  it('offers Change number after a text was sent, for a number mistyped at sign-up', async () => {
+    userApiMock.get.mockResolvedValue({ phoneNumber: PHONE, phoneVerified: false } as never);
+    sendCode.mockResolvedValue({} as never);
+    renderScreen();
+    await settle();
+    fireEvent.press(screen.getByText('Change number'));
+    await settle();
+    expect(screen.getByText('Change your number')).toBeTruthy();
+  });
+
+  // Half an hour after signing in, the server answers a change with "sign out and sign in again".
+  it('offers Sign out beside Back on the change-number step', async () => {
+    userApiMock.get.mockResolvedValue({ phoneNumber: PHONE, phoneVerified: false } as never);
+    sendCode.mockResolvedValue({} as never);
+    renderScreen();
+    await settle();
+    fireEvent.press(screen.getByText('Change number'));
+    await settle();
+    expect(screen.getByText('Back')).toBeTruthy();
+    expect(screen.getByText('Sign out')).toBeTruthy();
+  });
+});
+
 describe('VerifyPhoneScreen -- missing phone number (Google/Apple sign-up)', () => {
   it('never calls sendPhoneVerificationCode(null) and routes into the add-number form instead', async () => {
     userApiMock.get.mockResolvedValue({ phoneNumber: null } as never);

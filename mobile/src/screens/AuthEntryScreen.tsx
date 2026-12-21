@@ -14,7 +14,7 @@ import { authApi } from '../api/endpoints';
 import { apiErrorCode, apiErrorDetails, toUserMessage } from '../lib/apiError';
 import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
 import { AUTH_ACCOUNT_DEACTIVATED } from '../api/errorCodes';
-import { EMAIL_PATTERN, looksLikeValidIdentifier } from '../lib/validation';
+import { EMAIL_PATTERN, looksLikeValidIdentifier, normalizeIdentifier } from '../lib/validation';
 import { suspendedTokenFrom } from '../lib/suspension';
 import { spacing, useTheme } from '../theme';
 import type { AuthStackParamList } from '../navigation/types';
@@ -89,7 +89,7 @@ export function AuthEntryScreen({ navigation }: Props) {
     setLoading(true);
     const startedAt = requestStartedAt();
     try {
-      const trimmed = identifier.trim();
+      const trimmed = normalizeIdentifier(identifier);
       const { nextAction } = await authApi.identify(trimmed);
       if (nextAction === 'CONTINUE') {
         const isEmail = EMAIL_PATTERN.test(trimmed);

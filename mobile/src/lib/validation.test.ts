@@ -1,5 +1,5 @@
 import {
-  EMAIL_PATTERN, FULL_NAME_PATTERN, PHONE_PATTERN, looksLikeValidIdentifier, parsePositiveAmount,
+  EMAIL_PATTERN, FULL_NAME_PATTERN, PHONE_PATTERN, looksLikeValidIdentifier, normalizeIdentifier, parsePositiveAmount,
   PASSWORD_HINT, sanitizeOtp, sanitizePhoneNumber,
 } from './validation';
 
@@ -105,6 +105,32 @@ describe('EMAIL_PATTERN', () => {
   });
 });
 
+// Contact lists and autofill write a number with spaces or hyphens, which the server's pattern refuses.
+const SPACED_PHONES: [string, string][] = [
+  ['98765 43210', '9876543210'], // synthetic-ok: invented boundary values
+  ['98765-43210', '9876543210'], // synthetic-ok
+  [' +91 98765 43210 ', '+919876543210'], // synthetic-ok
+  ['+91-(98765)-43210', '+919876543210'], // synthetic-ok
+  ['098765 43210', '9876543210'], // synthetic-ok: a trunk "0" in front
+  ['91 98765 43210', '9876543210'], // synthetic-ok: country code without the plus
+  ['919876543210', '9876543210'], // synthetic-ok
+];
+
+describe('normalizeIdentifier', () => {
+  it.each(SPACED_PHONES)('sends %s as %s', (typed, sent) => {
+    expect(normalizeIdentifier(typed)).toBe(sent);
+  });
+
+  it('only trims an email address', () => {
+    expect(normalizeIdentifier('  jane@example.com ')).toBe('jane@example.com');
+  });
+
+  it('leaves text that is not a mobile number once spaces are gone as typed, only trimmed', () => {
+    expect(normalizeIdentifier(' jane doe@example.com ')).toBe('jane doe@example.com');
+    expect(normalizeIdentifier('12345 678')).toBe('12345 678');
+  });
+});
+
 describe('looksLikeValidIdentifier', () => {
   it.each(VALID_EMAILS)('accepts the email %s', (e) => {
     expect(looksLikeValidIdentifier(e)).toBe(true);
@@ -128,6 +154,10 @@ describe('looksLikeValidIdentifier', () => {
 
   // The reported bug: neither a real email (no "@domain.tld") nor a real phone number, but
   // non-blank -- the old `identifier.trim().length > 0` gate let it straight through.
+  it.each(SPACED_PHONES)('accepts the mobile number written as %s', (typed) => {
+    expect(looksLikeValidIdentifier(typed)).toBe(true);
+  });
+
   it('rejects "123@"', () => {
     expect(looksLikeValidIdentifier('123@')).toBe(false);
   });

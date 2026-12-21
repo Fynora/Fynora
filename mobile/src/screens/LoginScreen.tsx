@@ -14,7 +14,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiErrorCode, apiErrorDetails, toUserMessage } from '../lib/apiError';
 import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
 import { AUTH_ACCOUNT_DEACTIVATED, AUTH_OTP_INVALID_OR_EXPIRED } from '../api/errorCodes';
-import { looksLikeValidIdentifier, EMAIL_PATTERN, sanitizeOtp } from '../lib/validation';
+import { looksLikeValidIdentifier, normalizeIdentifier, EMAIL_PATTERN, sanitizeOtp } from '../lib/validation';
 import { suspendedTokenFrom } from '../lib/suspension';
 import { sendPhoneVerificationCode, confirmPhoneVerificationCode } from '../lib/phoneAuth';
 import { spacing, useTheme } from '../theme';
@@ -85,7 +85,9 @@ export function LoginScreen({ navigation, route }: Props) {
   // `confirmation` state.
   const [phoneConfirmation, setPhoneConfirmation] = useState<PhoneConfirmation | null>(null);
 
-  const isEmailIdentifier = EMAIL_PATTERN.test(identifier.trim());
+  // What is sent for what was typed: a mobile number loses its spaces and hyphens.
+  const sentIdentifier = normalizeIdentifier(identifier);
+  const isEmailIdentifier = EMAIL_PATTERN.test(sentIdentifier);
 
   // Ticks the resend cooldown down to 0 once a second, same mechanism VerifyPhoneScreen's own
   // resendCooldown effect uses.
@@ -146,7 +148,7 @@ export function LoginScreen({ navigation, route }: Props) {
     try {
       // No navigation on success: RootNavigator swaps the whole Auth stack out once AuthContext
       // holds a token, and picks VerifyPhone vs. the app from phoneVerified. See its own comment.
-      await login(identifier.trim(), password);
+      await login(sentIdentifier, password);
     } catch (err) {
       reportTransportFailure(err, 'login:submit', startedAt);
       handleAuthError(err, "We couldn't sign you in. Check your details and try again.");
@@ -164,6 +166,18 @@ export function LoginScreen({ navigation, route }: Props) {
     setMode('otp');
   }
 
+  // A code belongs to the address it was sent to, so changing that address means asking again.
+  // Otherwise a corrected number is still checked against the code sent to the mistyped one.
+  function handleIdentifierChange(next: string) {
+    setIdentifier(next);
+    if (mode !== 'otp' || otpStage !== 'verify') return;
+    setPhoneConfirmation(null);
+    setOtpCode('');
+    setOtpError(null);
+    setOtpResendCooldown(0);
+    setOtpStage('request');
+  }
+
   function backToPassword() {
     setOtpError(null);
     setMode('password');
@@ -177,12 +191,11 @@ export function LoginScreen({ navigation, route }: Props) {
     const startedAt = requestStartedAt();
     try {
       if (isEmailIdentifier) {
-        await loginWithEmailOtpRequest(identifier.trim());
+        await loginWithEmailOtpRequest(sentIdentifier);
       } else {
         // Firebase requires E.164 -- a bare 10-digit number (lib/validation's own
         // PHONE_LIKE_PATTERN accepts either shape) needs the +91 prefix added first.
-        const trimmed = identifier.trim();
-        const e164 = trimmed.startsWith('+') ? trimmed : `+91${trimmed}`;
+        const e164 = sentIdentifier.startsWith('+') ? sentIdentifier : `+91${sentIdentifier}`;
         const confirmation = await sendPhoneVerificationCode(e164);
         setPhoneConfirmation(confirmation);
       }
@@ -214,7 +227,7 @@ export function LoginScreen({ navigation, route }: Props) {
         const idToken = await confirmPhoneVerificationCode(phoneConfirmation, otpCode);
         await loginWithPhoneOtp(idToken);
       } else {
-        await loginWithEmailOtpVerify(identifier.trim(), otpCode);
+        await loginWithEmailOtpVerify(sentIdentifier, otpCode);
       }
       // No navigation on success, same reasoning as handleSubmit -- RootNavigator reacts to the
       // token AuthContext just persisted.
@@ -356,7 +369,10 @@ export function LoginScreen({ navigation, route }: Props) {
       <TextField
         label="Email or mobile number"
         value={identifier}
-        onChangeText={setIdentifier}
+        onChangeText={handleIdentifierChange}
+        // Locked while a request is out, as on the web: a code sent for an address corrected
+        // meanwhile would otherwise open the code step for the old one.
+        editable={!(loading || otpSending || otpVerifying)}
         placeholder="you@example.com"
         autoCapitalize="none"
         autoCorrect={false}

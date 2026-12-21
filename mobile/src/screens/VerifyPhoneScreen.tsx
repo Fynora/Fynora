@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AuthScreenLayout } from '../components/AuthScreenLayout';
 import { Button } from '../components/Button';
@@ -15,7 +15,7 @@ import { maskPhone } from '../lib/maskPhone';
 import { apiErrorCode, toUserMessage } from '../lib/apiError';
 import { reportHandledError, reportTransportFailure, requestStartedAt } from '../lib/monitoring';
 import { PHONE_PATTERN, sanitizeOtp, sanitizePhoneNumber } from '../lib/validation';
-import { AUTH_PHONE_ALREADY_REGISTERED } from '../api/errorCodes';
+import { AUTH_PHONE_ALREADY_REGISTERED, AUTH_REAUTH_REQUIRED } from '../api/errorCodes';
 import { spacing, useTheme } from '../theme';
 import { useMarkInteractive } from '../lib/observe';
 
@@ -99,6 +99,12 @@ export function VerifyPhoneScreen() {
       // fresh here (this screen is only ever reached authenticated) and handed straight to
       // Firebase, which sends the code itself; this backend never does.
       const settings = await userApi.get();
+      // Verified meanwhile, on the website or another phone: nothing is left to do here, so no
+      // text is sent (this also runs for Resend).
+      if (settings.phoneVerified) {
+        setPhoneVerified(true);
+        return;
+      }
       setPhoneNumber(settings.phoneNumber);
       // Bug fix: a Google/Apple sign-up reaches this screen with NO phone number on file at all
       // (AuthService.createOAuthUserRecord leaves it null) -- there is nothing to send a code to
@@ -130,10 +136,25 @@ export function VerifyPhoneScreen() {
     }
   }
 
+  /** After a refusal: when the account's number turns out to be verified by now (on the website or
+   *  another phone), the refusal does not matter, so this goes on into the app instead. */
+  async function goOnIfVerifiedByNow(): Promise<boolean> {
+    try {
+      const settings = await userApi.get();
+      if (!settings.phoneVerified) return false;
+      setPhoneVerified(true);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  const sendFirstCode = useEffectEvent(() => { void startVerification(); });
+
   useEffect(() => {
     if (startedRef.current) return;
     startedRef.current = true;
-    void startVerification();
+    sendFirstCode();
   }, []);
 
   function startChangingNumber() {
@@ -179,6 +200,9 @@ export function VerifyPhoneScreen() {
       setChangeOtp('');
       setMode('confirmNewNumber');
     } catch (err) {
+      // A verified number can only be changed with the account password, which this screen has
+      // no field for. If the number was verified meanwhile, there is nothing to change.
+      if (apiErrorCode(err) === AUTH_REAUTH_REQUIRED && (await goOnIfVerifiedByNow())) return;
       reportHandledError(err, 'verify-phone-change-number-send-otp', phoneAuthDiagnostics());
       reportTransportFailure(err, 'verify-phone:change-number-send', startedAt);
       setChangeErrorCode(apiErrorCode(err));
@@ -245,12 +269,17 @@ export function VerifyPhoneScreen() {
     setVerifyError(null);
     setLoading(true);
     const startedAt = requestStartedAt();
+    let codeAccepted = false;
     try {
       const idToken = await confirmPhoneVerificationCode(confirmation, otp);
+      codeAccepted = true;
       await phoneApi.verify(idToken);
       // No navigation: flipping this flag is what moves RootNavigator to the app stack.
       setPhoneVerified(true);
     } catch (err) {
+      // The code was right but the server refused it: when the number was verified meanwhile
+      // (website or another phone), that refusal does not matter.
+      if (codeAccepted && (await goOnIfVerifiedByNow())) return;
       // Same gap, same fix as handleConfirmPhoneChange's catch above -- this is the other
       // confirm-step handler on this screen and had the identical blind spot.
       reportHandledError(err, 'phone-verification-confirm', phoneAuthDiagnostics());
@@ -293,7 +322,12 @@ export function VerifyPhoneScreen() {
             // code to in the first place (see startVerification's own comment above).
             <Button label="Sign out" variant="link" onPress={logout} />
           ) : (
-            <Button label="Back" variant="link" onPress={() => setMode('verify')} />
+            // Sign out too: half an hour after signing in, the server answers a change with
+            // "sign out and sign in again" (PhoneChangeService.start).
+            <View style={styles.footerActions}>
+              <Button label="Back" variant="link" onPress={() => setMode('verify')} />
+              <Button label="Sign out" variant="link" onPress={logout} />
+            </View>
           )
         }
       >
@@ -474,6 +508,15 @@ export function VerifyPhoneScreen() {
         />
       </View>
 
+      {/* A number mistyped at sign-up still gets its text, at someone else's phone: without this
+          the only way out was Sign out, which leads straight back here. The send-failure box
+          above has its own Change number. */}
+      {sendError ? null : (
+        <View style={styles.resendRow}>
+          <Button label="Change number" variant="link" onPress={startChangingNumber} />
+        </View>
+      )}
+
       <Text style={[styles.hint, { color: c.mutedInk }]}>
         Verification is required before you can use your account.
       </Text>
@@ -499,6 +542,11 @@ const styles = StyleSheet.create({
   },
   sendErrorActions: {
     flexDirection: 'row',
+    gap: spacing.md,
+  },
+  footerActions: {
+    flexDirection: 'row',
+    justifyContent: 'center',
     gap: spacing.md,
   },
 });
