@@ -4,6 +4,7 @@ import {
   clearAdminSession, getAdminToken, getSessionNumber, persistAdminSession, refreshAccessToken, setAdminToken,
 } from '../api/client';
 import { safeStorage } from '../lib/safeStorage';
+import { PasskeyCancelled, signInWithPasskey } from '../lib/passkeys';
 import { MFA_ENROLLMENT_REQUIRED } from '../api/errorCodes';
 
 // Any one of these being present is enough to open the admin shell -- deliberately not "must be
@@ -103,6 +104,9 @@ export interface AdminAuthState {
   // AuthContext.login().
   login: (identifier: string, password: string) => Promise<boolean>;
   completeMfaChallenge: (challengeToken: string, code: string) => Promise<boolean>;
+  // Admin passkeys (V383): the passkey is both sign-in steps, so no code step follows. Resolves
+  // like login(); rejects with PasskeyCancelled (lib/passkeys.ts) when the browser prompt was closed.
+  loginWithPasskey: () => Promise<boolean>;
   completePhoneVerification: () => Promise<void>;
   completeMfaEnrollment: () => Promise<void>;
   logout: () => void;
@@ -347,6 +351,32 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     return applySuccessfulAuth(response);
   }
 
+  /** Admin passkeys (V383). The browser's passkey prompt, then the same session handling a password
+   *  sign-in gets. A closed prompt is passed on as it is (PasskeyCancelled), so Login.tsx can stay
+   *  quiet about it; anything else becomes an AdminAccessError with the server's message. */
+  async function loginWithPasskey(): Promise<boolean> {
+    let response;
+    try {
+      response = await signInWithPasskey();
+    } catch (err: any) {
+      if (err instanceof PasskeyCancelled) throw err;
+      // Only a refusal says anything about the passkey. No response means the server was not
+      // reached; a 5xx with no message of its own (a proxy's 502) is a fault on our side.
+      const status: number | undefined = err?.response?.status;
+      const fallback = !err?.response
+        ? "Couldn't reach Fynora. Check your connection and try again."
+        : status !== undefined && status >= 500
+          ? 'Something went wrong on our side. Try again in a moment, or sign in with your password.'
+          : "That passkey didn't work. Try again, or sign in with your password.";
+      throw new AdminAccessError(
+        err?.response?.data?.message ?? fallback,
+        err?.response?.data?.errorCode,
+        err?.response?.data?.details,
+      );
+    }
+    return applySuccessfulAuth(response);
+  }
+
   /** Called by VerifyPhone.tsx after a successful OTP check -- marks verification complete and
    *  runs the same permissions fetch login() would have run directly, had phoneVerified already
    *  been true. Throws the same AdminAccessError login() would (e.g. no admin permission),
@@ -426,7 +456,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AdminAuthContext.Provider
-      value={{ token, email, fullName, phoneVerified, permissions, roles, loading, mfaEnrollmentRequired, login, completeMfaChallenge, completePhoneVerification, completeMfaEnrollment, logout, hasPermission }}
+      value={{ token, email, fullName, phoneVerified, permissions, roles, loading, mfaEnrollmentRequired, login, completeMfaChallenge, loginWithPasskey, completePhoneVerification, completeMfaEnrollment, logout, hasPermission }}
     >
       {children}
     </AdminAuthContext.Provider>

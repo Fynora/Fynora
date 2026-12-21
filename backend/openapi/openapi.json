@@ -6378,6 +6378,56 @@
                 }
             }
         },
+        "/api/v1/auth/passkey/start": {
+            "post": {
+                "tags": [
+                    "auth-controller"
+                ],
+                "operationId": "passkeyStart",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseCeremonyResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/passkey/finish": {
+            "post": {
+                "tags": [
+                    "auth-controller"
+                ],
+                "operationId": "passkeyFinish",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PasskeySignInRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseAuthResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/auth/otp/phone/login": {
             "post": {
                 "tags": [
@@ -10309,6 +10359,66 @@
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ApiResponseActivationReleaseMarkerSaved"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin-passkeys/register/start": {
+            "post": {
+                "tags": [
+                    "admin-passkey-controller"
+                ],
+                "operationId": "startRegistration",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StartRegistrationRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseCeremonyResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin-passkeys/register/finish": {
+            "post": {
+                "tags": [
+                    "admin-passkey-controller"
+                ],
+                "operationId": "finishRegistration",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FinishRegistrationRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponsePasskeyDto"
                                 }
                             }
                         }
@@ -17514,6 +17624,26 @@
                 }
             }
         },
+        "/api/v1/admin-passkeys": {
+            "get": {
+                "tags": [
+                    "admin-passkey-controller"
+                ],
+                "operationId": "list_35",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListPasskeyDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin-mfa/status": {
             "get": {
                 "tags": [
@@ -18033,6 +18163,37 @@
                         "schema": {
                             "type": "integer",
                             "format": "int64"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin-passkeys/{id}": {
+            "delete": {
+                "tags": [
+                    "admin-passkey-controller"
+                ],
+                "operationId": "remove",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -26639,6 +26800,63 @@
                     "token"
                 ]
             },
+            "ApiResponseCeremonyResponse": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/CeremonyResponse"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "CeremonyResponse": {
+                "type": "object",
+                "properties": {
+                    "ceremonyId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "options": {
+                        "$ref": "#/components/schemas/JsonNode"
+                    }
+                }
+            },
+            "JsonNode": {},
+            "PasskeySignInRequest": {
+                "type": "object",
+                "properties": {
+                    "ceremonyId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "credential": {
+                        "$ref": "#/components/schemas/JsonNode"
+                    }
+                },
+                "required": [
+                    "ceremonyId",
+                    "credential"
+                ]
+            },
             "PhoneOtpLoginRequest": {
                 "type": "object",
                 "properties": {
@@ -29695,6 +29913,90 @@
                     "details": {
                         "type": "object",
                         "additionalProperties": {}
+                    }
+                }
+            },
+            "StartRegistrationRequest": {
+                "type": "object",
+                "properties": {
+                    "currentPassword": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "type": "string"
+                    }
+                }
+            },
+            "FinishRegistrationRequest": {
+                "type": "object",
+                "properties": {
+                    "ceremonyId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "credential": {
+                        "$ref": "#/components/schemas/JsonNode"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 60,
+                        "minLength": 0
+                    }
+                },
+                "required": [
+                    "ceremonyId",
+                    "credential",
+                    "name"
+                ]
+            },
+            "ApiResponsePasskeyDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/PasskeyDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "PasskeyDto": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "lastUsedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "synced": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -45168,6 +45470,37 @@
                     },
                     "approximate": {
                         "type": "boolean"
+                    }
+                }
+            },
+            "ApiResponseListPasskeyDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PasskeyDto"
+                        }
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
                     }
                 }
             },

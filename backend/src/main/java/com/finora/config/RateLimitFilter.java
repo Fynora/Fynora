@@ -517,10 +517,16 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 PARSER.parse("/api/v1/auth/register"),
                 PARSER.parse("/api/v1/auth/otp/email/request"),
                 PARSER.parse("/api/v1/auth/otp/email/login"),
-                PARSER.parse("/api/v1/auth/mfa/verify"));
+                PARSER.parse("/api/v1/auth/mfa/verify"),
+                PARSER.parse("/api/v1/auth/passkey/start"),
+                PARSER.parse("/api/v1/auth/passkey/finish"));
         this.limitedEndpoints = List.of(
                 new LimitedEndpoint(PARSER.parse("/api/v1/auth/login"), loginLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/auth/refresh"), refreshLimiter),
+                // Admin passkeys (V383). A sign-in like /auth/login, so the same budget: start
+                // writes a ceremony row and finish checks a signature, both for anyone who asks.
+                new LimitedEndpoint(PARSER.parse("/api/v1/auth/passkey/start"), loginLimiter),
+                new LimitedEndpoint(PARSER.parse("/api/v1/auth/passkey/finish"), loginLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/auth/register"), registerLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/auth/google"), googleLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/auth/apple"), appleLimiter),
@@ -579,6 +585,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 // FYN-17: the customer two-step changes each check the password or a Google/Apple
                 // token again, so a stolen session could otherwise try passwords here without
                 // limit. Same budget as changing the password, for the same reason.
+                // Admin passkeys (V383): adding one checks the password and the two-step code
+                // again, so it has the budget of a password change, as /mfa/enroll does.
+                new LimitedEndpoint(PARSER.parse("/api/v1/admin-passkeys/register/start"), passwordChangeLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/mfa/enroll"), passwordChangeLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/mfa/confirm"), passwordChangeLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/mfa/disable"), passwordChangeLimiter),

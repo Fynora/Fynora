@@ -8,6 +8,8 @@ import { ADMIN_SESSION_ENDED_REASON_KEY } from '../api/client';
 import { AUTH_MFA_REQUIRED } from '../api/errorCodes';
 import { safeStorage } from '../lib/safeStorage';
 import { safeReturnPath } from '../lib/returnTo';
+import { PasskeyCancelled, passkeysSupported } from '../lib/passkeys';
+import { KeyRound } from 'lucide-react';
 
 /**
  * Where a successful sign-in goes: phone verification first when it is still pending (the backend
@@ -21,7 +23,9 @@ function nextRouteFor(phoneVerified: boolean, next: string | null): string {
 }
 
 export default function Login() {
-  const { token, phoneVerified, login, completeMfaChallenge } = useAdminAuth();
+  const { token, phoneVerified, login, completeMfaChallenge, loginWithPasskey } = useAdminAuth();
+  // Read once: whether this browser can use passkeys does not change while the page is open.
+  const [canUsePasskeys] = useState(() => passkeysSupported());
   const navigate = useNavigate();
   const location = useLocation();
   const next = safeReturnPath(new URLSearchParams(location.search).get('next'));
@@ -102,6 +106,22 @@ export default function Login() {
         setMfaChallengeToken(err.details.mfaChallengeToken);
       } else {
         setError(err?.message ?? 'Sign in failed. Check your credentials and try again.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handlePasskeySignIn() {
+    setError(null);
+    setSubmitting(true);
+    try {
+      const verified = await loginWithPasskey();
+      void navigate(nextRouteFor(verified, next));
+    } catch (err: any) {
+      // Closing the browser's passkey prompt is a choice, not a failure: say nothing.
+      if (!(err instanceof PasskeyCancelled)) {
+        setError(err?.message ?? "That passkey didn't work. Try again, or sign in with your password.");
       }
     } finally {
       setSubmitting(false);
@@ -240,6 +260,25 @@ export default function Login() {
           >
             {submitting ? 'Signing in…' : 'Sign in'}
           </button>
+
+          {/* Admin passkeys (V383): one step, no password or code. A plain button,
+              type="button", so pressing Enter in the fields above still submits the password. */}
+          {canUsePasskeys && (
+            <>
+              <div className="flex items-center gap-3 text-xs text-muted" aria-hidden="true">
+                <span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" />
+              </div>
+              <button
+                type="button"
+                onClick={() => void handlePasskeySignIn()}
+                disabled={submitting}
+                className="w-full inline-flex items-center justify-center gap-2 border border-border bg-card hover:bg-bg text-ink font-semibold rounded-lg py-2.5 text-sm disabled:opacity-50"
+              >
+                <KeyRound size={16} aria-hidden="true" />
+                Sign in with a passkey
+              </button>
+            </>
+          )}
         </form>
 
         <p className="text-center text-xs text-muted mt-6">

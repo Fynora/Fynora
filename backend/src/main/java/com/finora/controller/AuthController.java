@@ -24,11 +24,14 @@ public class AuthController {
     private final JwtService jwtService;
     private final GoogleIdTokenVerifierService googleIdTokenVerifierService;
     private final AppleIdTokenVerifierService appleIdTokenVerifierService;
+    private final com.finora.service.AdminPasskeyService adminPasskeyService;
 
     public AuthController(AuthService authService, RefreshTokenCookie refreshTokenCookie,
                            JwtService jwtService,
                            GoogleIdTokenVerifierService googleIdTokenVerifierService,
-                           AppleIdTokenVerifierService appleIdTokenVerifierService) {
+                           AppleIdTokenVerifierService appleIdTokenVerifierService,
+                           com.finora.service.AdminPasskeyService adminPasskeyService) {
+        this.adminPasskeyService = adminPasskeyService;
         this.refreshTokenCookie = refreshTokenCookie;
         this.authService = authService;
         this.jwtService = jwtService;
@@ -81,6 +84,23 @@ public class AuthController {
     @PostMapping("/mfa/verify")
     public ResponseEntity<ApiResponse<AuthResponse>> verifyMfa(@Valid @RequestBody MfaVerifyRequest request) {
         AuthResponse response = authService.completeMfaLogin(request.challengeToken(), request.code());
+        return withRefreshCookie(response)
+                .body(ApiResponse.ok(response, "Signed in"));
+    }
+
+    /** Admin passkeys (V383), step 1 of signing in: the options for
+     *  {@code navigator.credentials.get()}. No account is named; the passkey chosen says whose it is. */
+    @PostMapping("/passkey/start")
+    public ApiResponse<com.finora.dto.AdminPasskeyDtos.CeremonyResponse> passkeyStart() {
+        return ApiResponse.ok(adminPasskeyService.startSignIn());
+    }
+
+    /** Admin passkeys (V383), step 2: the browser's answer. Same AuthResponse shape and
+     *  refresh-cookie handling as login(). */
+    @PostMapping("/passkey/finish")
+    public ResponseEntity<ApiResponse<AuthResponse>> passkeyFinish(
+            @Valid @RequestBody com.finora.dto.AdminPasskeyDtos.PasskeySignInRequest request) {
+        AuthResponse response = authService.loginWithPasskey(request.ceremonyId(), request.credential());
         return withRefreshCookie(response)
                 .body(ApiResponse.ok(response, "Signed in"));
     }

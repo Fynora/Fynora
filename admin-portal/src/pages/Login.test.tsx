@@ -7,6 +7,7 @@ import { useAdminAuth, AdminAccessError } from '../context/AdminAuthContext';
 import { mockAdminAuthState } from '../test/mockAdminAuth';
 import { setupApi } from '../api/endpoints';
 import { AUTH_MFA_REQUIRED } from '../api/errorCodes';
+import { PasskeyCancelled, passkeysSupported } from '../lib/passkeys';
 
 // Real AdminAccessError kept (not replaced), not just useAdminAuth mocked -- Login.tsx does
 // `err instanceof AdminAccessError` in its login() catch block to decide whether to start the
@@ -17,6 +18,12 @@ vi.mock('../context/AdminAuthContext', async (importOriginal) => {
 });
 vi.mock('../api/endpoints', () => ({
   setupApi: { status: vi.fn() },
+}));
+// jsdom has no WebAuthn, so the passkey button is hidden unless a test says the browser has it.
+// PasskeyCancelled stays real: Login.tsx tells a closed prompt apart with instanceof.
+vi.mock('../lib/passkeys', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/passkeys')>()),
+  passkeysSupported: vi.fn(() => false),
 }));
 
 function renderLogin(state?: { message?: string }) {
@@ -265,5 +272,71 @@ describe('Login — back to the page that was opened', () => {
     await signIn(user);
 
     expect(await screen.findByText('Verify phone page')).toBeInTheDocument();
+  });
+
+  describe('passkey sign-in', () => {
+    beforeEach(() => {
+      vi.mocked(setupApi.status).mockResolvedValue({ setupRequired: false, installationKeyAvailable: true });
+    });
+
+    it('offers no passkey button where the browser cannot use passkeys', async () => {
+      vi.mocked(passkeysSupported).mockReturnValue(false);
+      renderLogin();
+      await screen.findByRole('button', { name: 'Sign in' });
+      expect(screen.queryByRole('button', { name: /passkey/i })).not.toBeInTheDocument();
+    });
+
+    it('signs in with a passkey alone and goes to the dashboard', async () => {
+      vi.mocked(passkeysSupported).mockReturnValue(true);
+      const loginWithPasskey = vi.fn().mockResolvedValue(true);
+      const login = vi.fn();
+      vi.mocked(useAdminAuth).mockReturnValue(mockAdminAuthState({ token: null, login, loginWithPasskey }));
+      renderLogin();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Sign in with a passkey' }));
+
+      await waitFor(() => expect(screen.getByText('Dashboard page')).toBeInTheDocument());
+      expect(loginWithPasskey).toHaveBeenCalledTimes(1);
+      expect(login).not.toHaveBeenCalled();
+    });
+
+    it('goes to phone verification when the passkey account still needs it', async () => {
+      vi.mocked(passkeysSupported).mockReturnValue(true);
+      vi.mocked(useAdminAuth).mockReturnValue(mockAdminAuthState({
+        token: null, loginWithPasskey: vi.fn().mockResolvedValue(false) }));
+      renderLogin();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Sign in with a passkey' }));
+
+      await waitFor(() => expect(screen.getByText('Verify phone page')).toBeInTheDocument());
+    });
+
+    it('says nothing when the passkey prompt is closed', async () => {
+      vi.mocked(passkeysSupported).mockReturnValue(true);
+      vi.mocked(useAdminAuth).mockReturnValue(mockAdminAuthState({
+        token: null, loginWithPasskey: vi.fn().mockRejectedValue(new PasskeyCancelled()) }));
+      renderLogin();
+
+      const button = await screen.findByRole('button', { name: 'Sign in with a passkey' });
+      await userEvent.click(button);
+
+      await waitFor(() => expect(button).toBeEnabled());
+      expect(screen.queryByText(/didn't work/i)).not.toBeInTheDocument();
+      expect(screen.queryByText('Dashboard page')).not.toBeInTheDocument();
+    });
+
+    it("shows the server's reason when the passkey is refused", async () => {
+      vi.mocked(passkeysSupported).mockReturnValue(true);
+      vi.mocked(useAdminAuth).mockReturnValue(mockAdminAuthState({
+        token: null,
+        loginWithPasskey: vi.fn().mockRejectedValue(
+          new AdminAccessError("That passkey didn't work. Try again, or sign in with your password.")),
+      }));
+      renderLogin();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Sign in with a passkey' }));
+
+      expect(await screen.findByText(/That passkey didn't work/)).toBeInTheDocument();
+    });
   });
 });

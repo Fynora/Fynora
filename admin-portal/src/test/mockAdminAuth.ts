@@ -27,6 +27,7 @@ export function mockAdminAuthState(overrides: Partial<AdminAuthState> = {}): Adm
     mfaEnrollmentRequired: false,
     login: vi.fn(),
     completeMfaChallenge: vi.fn(),
+    loginWithPasskey: vi.fn(),
     completePhoneVerification: vi.fn(),
     completeMfaEnrollment: vi.fn(),
     logout: vi.fn(),

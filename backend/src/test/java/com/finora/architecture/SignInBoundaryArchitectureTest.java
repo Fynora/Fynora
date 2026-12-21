@@ -89,7 +89,8 @@ class SignInBoundaryArchitectureTest {
         assertThat(callersOf(classes, AUTH + ".completeSignIn"))
                 .as("every sign-in method ends in completeSignIn")
                 .contains(AUTH + ".finishSignIn", AUTH + ".loginWithEmailOtp", AUTH + ".loginWithPhoneOtp",
-                        AUTH + ".loginWithOAuthIdentity", AUTH + ".reactivate", AUTH + ".register");
+                        AUTH + ".loginWithOAuthIdentity", AUTH + ".loginWithPasskey", AUTH + ".reactivate",
+                        AUTH + ".register");
     }
 
     @GuardianSelfTest(rule = "FG-035")
