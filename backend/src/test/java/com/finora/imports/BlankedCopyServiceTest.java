@@ -242,7 +242,9 @@ class BlankedCopyServiceTest {
             assertThat(d.maskedTokens()).contains("Xxxxxxxxx", "Xxxx", "xxxx?", "xxxxxxx", "xxxx@xxxxxxx.xxx");
             String copyText = String.join(" ", TraceFormat.parse(copy.trace()).stream().map(PositionedText::text).toList());
             assertThat(d.maskedTokens()).allSatisfy(t -> {
-                assertThat(t).matches("[Xx9\\p{Punct}]+");
+                // A long digit group's placeholder can end in its ordinal (redactor version 7);
+                // read back, it is all 9s.
+                assertThat(PdfTraceRedactor.withoutPlaceholders(t)).matches("[Xx9\\p{Punct}]+");
                 assertThat(copyText).contains(t);
             });
         });

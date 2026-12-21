@@ -172,6 +172,9 @@ public final class BlankedCopyComparison {
      *  production list. */
     static boolean sameDescription(String real, String copy, Set<String> sentences) {
         if (real == null || copy == null) return real == null && copy == null;
+        // The copy keeps distinct long digit groups distinct (redactor version 7); a line masked on
+        // its own writes every one as 9s. Read the copy's placeholders as the 9s they stand for.
+        copy = PdfTraceRedactor.withoutPlaceholders(copy);
         String joined = PdfTraceRedactor.redactLine(real);
         if (copy.equals(joined)) return true;
 
@@ -308,13 +311,22 @@ public final class BlankedCopyComparison {
         return out.toString();
     }
 
-    /** The copy's own tokens that were masked: they hold an X, x or 9 run the redactor wrote. */
+    /** The copy's own tokens that were masked: they hold an X, x or 9 run the redactor wrote, or a
+     *  placeholder it wrote for a long digit group (judged with the placeholder read as 9s). */
     private static List<String> maskedTokens(String copyDescription) {
         if (copyDescription == null) return List.of();
-        return Arrays.stream(copyDescription.split("\\s+"))
-                .filter(t -> t.chars().anyMatch(Character::isLetterOrDigit))
-                .filter(t -> t.chars().allMatch(c -> c == 'X' || c == 'x' || c == '9' || !Character.isLetterOrDigit(c)))
-                .toList();
+        // Turning placeholders back to 9s changes digits only, so the two split alike.
+        String[] shown = copyDescription.split("\\s+");
+        String[] read = PdfTraceRedactor.withoutPlaceholders(copyDescription).split("\\s+");
+        List<String> out = new ArrayList<>();
+        for (int k = 0; k < shown.length; k++) {
+            String t = read[k];
+            if (t.chars().anyMatch(Character::isLetterOrDigit)
+                    && t.chars().allMatch(c -> c == 'X' || c == 'x' || c == '9' || !Character.isLetterOrDigit(c))) {
+                out.add(shown[k]);
+            }
+        }
+        return out;
     }
 
     private static void section(int s, Field field, Object a, Object b, List<Difference> out) {

@@ -65,6 +65,14 @@ statement furniture (a column header, a metadata label, a date, an amount, a ban
 else is replaced character-for-character, preserving length and character class, because length is
 structure: it determines where a run ends and therefore whether the bug reproduces.
 
+From redactor version 7, distinct long digit groups (six or more digits with nothing between them)
+in one document stay distinct. The first distinct group of each length is all 9s, as before. Each
+later one is 9s followed by its ordinal in base 9 (digits 0 to 8), with at least eight 9s first, so
+a group of eight digits or fewer stays all 9s. The same group always gets the same placeholder,
+whatever is printed beside it, and nothing of the number itself is shown. Without this, two
+different account numbers became one number, and the copy of a two-account statement read as one
+account. Copies made under earlier versions are read as before.
+
 Two version markers are recorded into every trace:
 
 | Marker | Changes when | Maintained |
