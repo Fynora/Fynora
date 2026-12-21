@@ -53,6 +53,12 @@ beforeEach(() => { lastRing = null; });
 const title = (n: number) => screen.getByLabelText(new RegExp(`^Step ${n} of 5\\.`));
 
 describe('TourOverlay', () => {
+  // Claiming every touch on the overlay stopped the card's words from scrolling (large text).
+  it("leaves touches to the card, so a long step's words can scroll", () => {
+    renderTour();
+    expect(screen.getByTestId('tour-overlay-root').props.onStartShouldSetResponder).toBeUndefined();
+  });
+
   it('shows step 1 of 5 and moves on with Next', () => {
     renderTour();
     expect(title(1)).toHaveAccessibleName('Step 1 of 5. Your money at a glance');

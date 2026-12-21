@@ -136,8 +136,10 @@ export function TourOverlay({ steps, navigateToTab, onFinish, onSkip, onAddState
       testID="tour-overlay-root"
       style={[StyleSheet.absoluteFill, styles.scrim]}
       onLayout={() => setLayoutTick((t) => t + 1)}
-      // Takes every touch: the app underneath is shown, not used, during the tour.
-      onStartShouldSetResponder={() => true}
+      // No onStartShouldSetResponder here. This full-screen view already sits on top, so a touch
+      // never reaches the app underneath (checked on the iPhone 17 simulator: a tap on the tab bar
+      // did nothing). Claiming the touch as well stopped the card's words from scrolling at large
+      // text sizes, which left the end of a step unreadable.
     >
       <TourSpotlight rect={ring} />
       <Animated.View entering={cardIn} style={[styles.cardWrap, { bottom }]}>
