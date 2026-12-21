@@ -4,9 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import StatementHistory from './StatementHistory';
-import { statementImportsApi, importJobsApi } from '../api/endpoints';
+import { statementImportsApi, importJobsApi, entitlementsApi } from '../api/endpoints';
 import type { ImportJobProgress } from '../api/endpoints';
-import { PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED } from '../api/errorCodes';
+import {
+  ENTITLEMENT_REQUIRED, PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED, RATE_LIMITED, STATEMENT_SUMMARY_TOO_LARGE,
+} from '../api/errorCodes';
 import type { AccountStatementGroup } from '../types';
 
 // Scoped to re-importing a password-protected statement -- the one flow on this page where the
@@ -18,7 +20,12 @@ vi.mock('../api/endpoints', () => ({
     reimport: vi.fn(),
     remove: vi.fn(),
     downloadFile: vi.fn(),
+    downloadSummary: vi.fn(),
     transactions: vi.fn(),
+  },
+  // Free unless a test says otherwise: the summary PDF is a Plus and Premium feature.
+  entitlementsApi: {
+    mine: vi.fn().mockResolvedValue({ planCode: 'FREE', planName: 'Free', features: {} }),
   },
   importJobsApi: {
     recent: vi.fn(),
@@ -66,6 +73,10 @@ const groups: AccountStatementGroup[] = [{
     importedAt: '2026-08-01T10:00:00Z',
     duplicateCount: 0,
     storedSize: null,
+    displayTitle: null,
+    displaySubtitle: null,
+    downloadFileName: null,
+    summaryFileName: null,
   }],
 }];
 
@@ -670,5 +681,204 @@ describe('StatementHistory — account accordion toggle', () => {
 
     await user.click(toggle);
     expect(screen.queryByText('protected-statement.pdf')).not.toBeInTheDocument();
+  });
+});
+
+describe('StatementHistory — Fynora names and the summary PDF', () => {
+  // Synthetic: the names the server sends for a statement it can name (StatementName).
+  const named: AccountStatementGroup[] = [{
+    ...groups[0],
+    statements: [{
+      ...groups[0].statements[0],
+      fileName: 'Credit%20Card%20Statement.pdf',
+      statementPeriodStart: '2026-11-01',
+      statementPeriodEnd: '2026-11-30',
+      displayTitle: 'Axis Savings \u2022\u20221234',
+      displaySubtitle: 'Nov 2026 statement',
+      downloadFileName: 'Fynora_Axis_S_1234_Nov2026.pdf',
+      summaryFileName: 'Fynora_Axis_S_1234_Nov2026_Summary.pdf',
+    }],
+  }];
+  const plus = { planCode: 'PLUS', planName: 'Plus', features: { STATEMENT_SUMMARY_PDF: true } };
+  const free = { planCode: 'FREE', planName: 'Free', features: {} };
+
+  beforeEach(() => {
+    navigate.mockReset();
+    vi.mocked(statementImportsApi.listGroupedByAccount).mockReset().mockResolvedValue(named);
+    vi.mocked(statementImportsApi.downloadFile).mockReset().mockResolvedValue(undefined);
+    vi.mocked(statementImportsApi.downloadSummary).mockReset().mockResolvedValue(undefined);
+    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([]);
+    vi.mocked(entitlementsApi.mine).mockReset().mockResolvedValue(free);
+  });
+
+  it('shows Fynora\'s name, not the uploaded file name, and speaks the last four as "ending"', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+
+    expect(await screen.findByText('Axis Savings \u2022\u20221234')).toBeInTheDocument();
+    expect(screen.getByText('Axis Savings ending 1234')).toHaveClass('sr-only');
+    expect(screen.getByText('Nov 2026 statement')).toBeInTheDocument();
+    expect(screen.queryByText('Credit%20Card%20Statement.pdf')).not.toBeInTheDocument();
+  });
+
+  it('saves the original under its Fynora file name', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+    await user.click(await screen.findByTitle('Download original file'));
+
+    expect(statementImportsApi.downloadFile).toHaveBeenCalledWith('stmt-1', 'Fynora_Axis_S_1234_Nov2026.pdf');
+  });
+
+  it('downloads the summary for a plan that includes it', async () => {
+    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+    await user.click(await screen.findByTitle('Download Fynora summary PDF'));
+
+    await waitFor(() => expect(statementImportsApi.downloadSummary)
+      .toHaveBeenCalledWith('stmt-1', 'Fynora_Axis_S_1234_Nov2026_Summary.pdf'));
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('marks the summary as Plus on Free and opens the plans instead of downloading', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+    await user.click(await screen.findByTitle('Fynora summary PDF: Plus and Premium. See plans'));
+
+    expect(navigate).toHaveBeenCalledWith('/app/billing');
+    expect(statementImportsApi.downloadSummary).not.toHaveBeenCalled();
+  });
+
+  it('opens the plans when the server says the plan does not include it', async () => {
+    // The plan check failed to load, so the page asks the server, which refuses.
+    vi.mocked(entitlementsApi.mine).mockRejectedValue(new Error('offline'));
+    vi.mocked(statementImportsApi.downloadSummary).mockRejectedValue(rejectWith(ENTITLEMENT_REQUIRED));
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+    await user.click(await screen.findByTitle('Download Fynora summary PDF'));
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/app/billing'));
+  });
+
+  it('says why when a statement is too large for a summary', async () => {
+    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
+    vi.mocked(statementImportsApi.downloadSummary).mockRejectedValue(rejectWith(STATEMENT_SUMMARY_TOO_LARGE));
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+    await user.click(await screen.findByTitle('Download Fynora summary PDF'));
+
+    expect(await screen.findByText('server copy')).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('says to wait when too many summaries were asked for', async () => {
+    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
+    vi.mocked(statementImportsApi.downloadSummary).mockRejectedValue(rejectWith(RATE_LIMITED));
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+    await user.click(await screen.findByTitle('Download Fynora summary PDF'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('server copy');
+  });
+
+  it('gives a general message for any other failure, and clears it on the next try', async () => {
+    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
+    vi.mocked(statementImportsApi.downloadSummary).mockRejectedValueOnce(new Error('network'));
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+    await user.click(await screen.findByTitle('Download Fynora summary PDF'));
+    expect(await screen.findByText("We couldn't make the summary PDF. Please try again.")).toBeInTheDocument();
+
+    await user.click(screen.getByTitle('Download Fynora summary PDF'));
+    await waitFor(() => expect(statementImportsApi.downloadSummary).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText("We couldn't make the summary PDF. Please try again."))
+      .not.toBeInTheDocument());
+  });
+
+  it('saves a statement it cannot name under a safe summary file name', async () => {
+    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
+    vi.mocked(statementImportsApi.listGroupedByAccount).mockResolvedValue([{
+      ...named[0],
+      statements: [{ ...named[0].statements[0], displayTitle: null, displaySubtitle: null,
+        downloadFileName: null, summaryFileName: null }],
+    }]);
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+    await user.click(await screen.findByTitle('Download Fynora summary PDF'));
+
+    await waitFor(() => expect(statementImportsApi.downloadSummary)
+      .toHaveBeenCalledWith('stmt-1', 'Fynora_Summary.pdf'));
+  });
+
+  it('asks for one summary at a time per statement while it is being made', async () => {
+    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
+    let finish: () => void = () => {};
+    vi.mocked(statementImportsApi.downloadSummary).mockReturnValue(new Promise<void>((r) => { finish = r; }));
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+    const button = await screen.findByTitle('Download Fynora summary PDF');
+    await user.click(button);
+    await user.click(button);
+
+    expect(statementImportsApi.downloadSummary).toHaveBeenCalledTimes(1);
+    finish();
+  });
+
+  it('shows a download failure inside the statement\'s window, where the user is looking', async () => {
+    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
+    vi.mocked(statementImportsApi.downloadSummary).mockRejectedValue(rejectWith(STATEMENT_SUMMARY_TOO_LARGE));
+    vi.mocked(statementImportsApi.downloadFile).mockRejectedValue(new Error('network'));
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+    await user.click(await screen.findByTitle('View import summary'));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.click(within(dialog).getByRole('button', { name: /download summary/i }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('server copy');
+
+    await user.click(within(dialog).getByRole('button', { name: /download original/i }));
+    expect(await within(dialog).findByText("We couldn't download the original file. Please try again."))
+      .toBeInTheDocument();
+    expect(within(dialog).queryByText('server copy')).not.toBeInTheDocument();
+  });
+
+  it('shows the uploaded name and both downloads in the statement\'s summary', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+    await user.click(await screen.findByTitle('View import summary'));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Credit%20Card%20Statement.pdf')).toBeInTheDocument();
+    expect(within(dialog).getByText('The exact file you uploaded, unchanged.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /download summary/i })).toHaveTextContent('Plus');
+
+    await user.click(within(dialog).getByRole('button', { name: /download original/i }));
+    expect(statementImportsApi.downloadFile).toHaveBeenCalledWith('stmt-1', 'Fynora_Axis_S_1234_Nov2026.pdf');
+  });
+
+  it('finds a statement by its Fynora name and month', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+    const search = await screen.findByPlaceholderText(/search by bank/i);
+
+    await user.type(search, 'nov 2026');
+    expect(screen.getByText('Nov 2026 statement')).toBeInTheDocument();
+
+    await user.clear(search);
+    await user.type(search, 'dec 2026');
+    expect(screen.queryByText('Nov 2026 statement')).not.toBeInTheDocument();
   });
 });

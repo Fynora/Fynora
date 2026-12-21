@@ -361,6 +361,9 @@ export interface WaitingCorrection {
   rowsRemoved: number;
   factsChanged: number;
   checkedAt: string;
+  /** Fynora's name for the statement, as its owner sees it; null when there is none. */
+  displayTitle?: string | null;
+  displaySubtitle?: string | null;
 }
 
 export interface AppliedCorrection {

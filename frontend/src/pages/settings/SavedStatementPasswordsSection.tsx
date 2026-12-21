@@ -3,6 +3,8 @@ import { statementPasswordsApi, type SavedStatementPassword } from '../../api/en
 import { Button } from '../../design-system/Button';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { formatDateDDMMMYYYY } from '../../utils/date';
+import { StatementName } from '../../components/StatementName';
+import { spokenStatementTitle, statementTitle } from '../../lib/statementName';
 
 /** An instant as the viewer's own calendar day (YYYY-MM-DD) -- slicing the UTC string would show
  *  the previous day for anything saved before 05:30 IST. */
@@ -86,7 +88,7 @@ export function SavedStatementPasswordsSection() {
             {items.map((i) => (
               <li key={i.statementImportId} className="flex items-center justify-between gap-3 px-3 py-2">
                 <div className="min-w-0">
-                  <p className="text-sm text-ink break-all">{i.fileName}</p>
+                  <StatementName statement={i} titleClassName="text-sm text-ink break-words" showSubtitle={false} />
                   <p className="text-2xs text-muted">
                     {[i.accountName, period(i), `saved ${formatDateDDMMMYYYY(localDay(i.savedAt))}`]
                       .filter(Boolean).join(' · ')}
@@ -97,7 +99,7 @@ export function SavedStatementPasswordsSection() {
                   size="sm"
                   disabled={busyId !== null || removingAll}
                   onClick={() => void remove(i.statementImportId)}
-                  aria-label={`Remove saved password for ${i.fileName}`}
+                  aria-label={`Remove saved password for ${spokenStatementTitle(statementTitle(i))}`}
                 >
                   Remove
                 </Button>

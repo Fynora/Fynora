@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { X, ChevronDown, ChevronRight } from 'lucide-react';
 import type { RefreshRunDetail, RefreshRowView } from '../../api/endpoints';
 import { useDialogA11y } from '../../design-system';
+import { StatementName } from '../StatementName';
 import { formatDateDDMMMYYYY } from '../../utils/date';
 import { describeChange, fieldValue, inr, outcomeLabel, period } from './refreshFormat';
 
@@ -63,7 +64,7 @@ function ResultCard({ result: r }: { result: RefreshRunDetail }) {
         disabled={!hasDetail}
       >
         <div className="min-w-0">
-          <p className="text-sm font-medium text-ink break-all">{r.fileName ?? 'Statement'}</p>
+          <StatementName statement={r} titleClassName="text-sm font-medium text-ink break-words" showSubtitle={false} />
           {heading && <p className="text-2xs text-muted">{heading}</p>}
           <p className={`text-xs mt-1 ${r.status === 'APPLIED' || r.status === 'NO_CHANGES' ? 'text-ink' : 'text-warning'}`}>
             {outcomeLabel(r)}

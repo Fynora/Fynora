@@ -845,6 +845,15 @@ export interface StatementSummary {
   // own doc comment on the backend). Not currently rendered anywhere; exposed so a future
   // storage-usage feature can be sized from real numbers instead of a guess.
   storedSize: number | null;
+  // Fynora's name for the statement (StatementName on the backend), worked out on every read:
+  // displayTitle "Axis Credit Card ••1234", displaySubtitle "Nov 2026 statement". fileName above
+  // stays the name the file was uploaded with ("Uploaded as"). downloadFileName and
+  // summaryFileName are the names the two downloads save under. All four are null when the server
+  // has no account to name the statement by; see lib/statementName for the fallback.
+  displayTitle: string | null;
+  displaySubtitle: string | null;
+  downloadFileName: string | null;
+  summaryFileName: string | null;
 }
 
 export interface AccountStatementGroup {
