@@ -5,6 +5,7 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.core.io.ClassPathResource;
 
 import java.io.IOException;
@@ -18,7 +19,15 @@ import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Lays out synthetic statements and reads the text back out of the PDF. */
+/**
+ * Lays out synthetic statements and reads the text back out of the PDF.
+ *
+ * <p>Isolated: two tests here time the build. The unit suite runs test classes side by side
+ * (junit-platform.properties), and with the CPU shared the same 20,000-row build measured 0.5 s
+ * alone, 3.8 s inside the full suite on a 10-core Mac and 11.7 s on a 4-core CI runner. Run alone,
+ * the limits measure the PDF code, not the other tests.
+ */
+@Isolated
 class StatementSummaryPdfTest {
 
     private static final LocalDate MADE_ON = LocalDate.parse("2026-12-21");
