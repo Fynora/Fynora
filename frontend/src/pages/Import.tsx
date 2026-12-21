@@ -26,6 +26,7 @@ import {
 } from '../api/importFailureMessages';
 import importHero from '../assets/import/import-hero.png';
 import { BankLogo } from '../components/BankLogo';
+import { StatementName } from '../components/StatementName';
 import { PasswordInput } from '../components/PasswordInput';
 import { MaskedAccountNumber } from '../components/MaskedAccountNumber';
 import { VerificationPanel } from '../components/VerificationPanel';
@@ -1813,7 +1814,7 @@ export default function Import() {
                   <thead>
                     <tr className="text-left text-muted uppercase text-2xs tracking-wide">
                       <th className="pb-2 pr-3 font-semibold">Date</th>
-                      <th className="pb-2 pr-3 font-semibold">File Name</th>
+                      <th className="pb-2 pr-3 font-semibold">Statement</th>
                       <th className="pb-2 pr-3 font-semibold">Bank / Account</th>
                       <th className="pb-2 pr-3 font-semibold">Period</th>
                       <th className="pb-2 font-semibold">Transactions</th>
@@ -1823,7 +1824,13 @@ export default function Import() {
                     {recentImports.map(({ statement, group }) => (
                       <tr key={statement.id}>
                         <td className="py-2 pr-3 text-muted whitespace-nowrap">{formatDate(statement.importedAt)}</td>
-                        <td className="py-2 pr-3 text-ink font-medium truncate max-w-[160px]">{statement.fileName}</td>
+                        <td className="py-2 pr-3 max-w-[180px]">
+                          <StatementName
+                            statement={statement}
+                            titleClassName="text-ink font-medium truncate"
+                            subtitleClassName="text-2xs text-muted truncate"
+                          />
+                        </td>
                         <td className="py-2 pr-3">
                           <span className="flex items-center gap-2">
                             <BankLogo bank={group.bank} size={18} />

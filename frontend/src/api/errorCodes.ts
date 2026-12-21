@@ -77,6 +77,11 @@ export const AUTH_ACCOUNT_SUSPENDED = 'AUTH_018';
 // frontend has to TELL THEM APART" reasoning ErrorCode.ACCOUNT_LIMIT_REACHED's own comment gives.
 export const ACCOUNT_LIMIT_REACHED = 'ENTITLEMENT_002';
 export const STATEMENT_PERIOD_TOO_LONG = 'ENTITLEMENT_003';
+// A feature the person's plan does not include (EntitlementService on the backend), e.g. the Fynora
+// summary PDF on Free.
+export const ENTITLEMENT_REQUIRED = 'ENTITLEMENT_001';
+// The summary PDF refuses a statement with more than 20,000 rows (StatementSummaryPdfService).
+export const STATEMENT_SUMMARY_TOO_LARGE = 'STATEMENT_SUMMARY_001';
 // V302: the user has not said yes to "AI features" -- Ask Fyn shows the Settings link instead of an outage.
 export const FYN_AI_CONSENT_OFF = 'PRIVACY_001';
 // V302: the Terms or Privacy Policy changed while the consent step was open.

@@ -6,6 +6,8 @@ import {
 } from '../../api/endpoints';
 import { Button, useDialogA11y } from '../../design-system';
 import { PasswordInput } from '../PasswordInput';
+import { StatementName } from '../StatementName';
+import { spokenStatementTitle, statementTitle } from '../../lib/statementName';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { RefreshSummaryDialog } from './RefreshSummaryDialog';
 import { period } from './refreshFormat';
@@ -111,11 +113,11 @@ export function StatementRefreshBanner({ plain = false }: {
                 {locked.map((s) => (
                   <li key={s.statementImportId} className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm text-ink break-all">{s.fileName}</p>
+                      <StatementName statement={s} titleClassName="text-sm text-ink break-words" showSubtitle={false} />
                       <p className="text-2xs text-muted">{[s.accountName, period(s.periodStart, s.periodEnd)].filter(Boolean).join(' · ')}</p>
                     </div>
                     <Button variant="secondary" size="sm" onClick={() => setAsking(s)} disabled={busy}
-                      aria-label={`Enter the password for ${s.fileName}`}>
+                      aria-label={`Enter the password for ${spokenStatementTitle(statementTitle(s))}`}>
                       Enter password
                     </Button>
                   </li>
@@ -208,7 +210,7 @@ function RefreshPasswordDialog({
             </button>
           </div>
           <p className="text-xs text-muted">
-            <span className="text-ink font-medium break-all">{statement.fileName}</span> is password protected.
+            <span className="text-ink font-medium break-words">{statementTitle(statement)}</span> is password protected.
             Enter the password your bank uses for it.
           </p>
           <div>
@@ -259,5 +261,6 @@ function emptyDetail(s: RefreshPendingStatement): RefreshRunDetail {
     periodStart: s.periodStart, periodEnd: s.periodEnd, status: 'NO_CHANGES', createdAt: null,
     rowsChanged: 0, rowsAdded: 0, rowsRemoved: 0, factsChanged: 0, balanceChange: null, reason: null,
     changed: [], added: [], removed: [], skippedAsDuplicate: [], facts: [],
+    displayTitle: s.displayTitle, displaySubtitle: s.displaySubtitle,
   };
 }
