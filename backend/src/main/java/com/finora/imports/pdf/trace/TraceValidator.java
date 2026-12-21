@@ -193,9 +193,9 @@ public final class TraceValidator {
      * Every number the copy shows (any Unicode number category) is judged, so digits moved to
      * another place are caught too. A '9' is never counted (it reads the same masked or not), and
      * neither is the fixed fifth character '0' of an IFSC whose copy is the IFSC rule's own output:
-     * it is the format, not data. From redactor version 7 neither is a digit of a long number that
-     * is exactly the placeholder digit {@link NumberGroups#placeholders} gives that place: made from
-     * the order distinct numbers first appear in, never from their digits.
+     * it is the format, not data. From redactor version 7 neither is a digit of a long digit group
+     * that is exactly the placeholder digit {@link NumberGroups#placeholders} gives that place: made
+     * from the order distinct groups first appear in, never from their digits.
      */
     public static List<String> copyLeaks(List<PositionedText> original, List<PositionedText> copy) {
         if (original.size() != copy.size()) return List.of(COPY_DOES_NOT_LINE_UP);
@@ -248,9 +248,9 @@ public final class TraceValidator {
     /**
      * The fail-closed backstop behind the redactor's number rules. Printed lines are rebuilt from
      * the runs and read with the redactor's own model ({@link NumberGroups}), treating a group made
-     * only of '9', and every group of a number in the redactor's placeholder shape (at least four
-     * 9s, then the ordinal in digits 0 to 8; see {@code NumberGroups.placeholder}), as the
-     * redactor's mask. Refused: a number of six or more digits in clear made of
+     * only of '9', and a long digit group in the redactor's placeholder shape (at least eight 9s,
+     * then the ordinal in digits 0 to 8; see {@code NumberGroups.isMaskedGroup}), as the redactor's
+     * mask. Refused: a number of six or more digits in clear made of
      * groups joined by short separators (a mobile, card, account or Aadhaar number printed in
      * pieces, in one run, across runs or wrapped onto the next line), and a short group in clear glued to a slash, an at sign, a
      * colon, an underscore or a format character (an identifier's digits, as in a UPI id wrapped

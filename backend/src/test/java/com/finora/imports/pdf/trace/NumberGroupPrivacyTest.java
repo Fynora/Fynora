@@ -92,10 +92,9 @@ class NumberGroupPrivacyTest {
     @MethodSource("multiRunProbes")
     void theRedactorMasksEveryDigitOfANumberSplitAcrossRuns(List<PositionedText> runs) {
         List<PositionedText> redacted = PdfTraceRedactor.redact(runs);
-        // A digit the redactor writes as a long number's placeholder is made from the order the
-        // document's distinct numbers appear in, not from the number: where it happens to equal the
-        // statement's digit, nothing of the number shows (the card wrapped between its groups ends
-        // in 1, and so does the placeholder of the document's second eight-digit number).
+        // A digit the redactor writes as a long digit group's placeholder is made from the order
+        // the document's distinct groups appear in, not from the number: where it happens to equal
+        // the statement's digit, nothing of the number shows.
         char[][] placeholders = NumberGroups.placeholders(runs);
         for (int i = 0; i < runs.size(); i++) {
             assertThat(clearDigits(runs.get(i).text(), redacted.get(i).text(), placeholders[i]))

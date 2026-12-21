@@ -72,12 +72,12 @@ public final class PdfTraceRedactor {
     // TraceValidator.copyLeaks compares the copy with the statement digit by digit.
     // Version 6: a printed line whose whole text is a listed bank sentence (BankSentences) is kept
     // as printed. A line holding a sentence and anything else is masked as before.
-    // Version 7: distinct long numbers stay distinct (NumberGroups.placeholders). Up to version 6
-    // every masked digit became 9, so two different account numbers of one length became the same
-    // number, and reading the copy took the second account's "Account Number" line for the first
-    // account's repeated on a new page: a two-account statement read as one account. Now the first
-    // distinct number of each length is still all 9s, and each later one ends in its ordinal,
-    // written in digits 0 to 8 after at least four 9s. Copies made under earlier versions read as
+    // Version 7: distinct long digit groups stay distinct (NumberGroups.placeholders). Up to
+    // version 6 every masked digit became 9, so two different account numbers of one length became
+    // the same number, and reading the copy took the second account's "Account Number" line for the
+    // first account's repeated on a new page: a two-account statement read as one account. Now the
+    // first distinct group of each length is still all 9s, and each later one ends in its ordinal,
+    // written in digits 0 to 8 after at least eight 9s. Copies made under earlier versions read as
     // before; nothing reads the version to decide how to read a copy.
     public static final int REDACTOR_VERSION = 7;
 
@@ -384,7 +384,7 @@ public final class PdfTraceRedactor {
     }
 
     /**
-     * The masked text with each masked digit of a long number replaced by its placeholder digit
+     * The masked text with each masked digit of a long digit group replaced by its placeholder digit
      * (see {@link NumberGroups#placeholders}). Only a '9' is replaced: an IFSC's own output and every
      * other character stay as they are. Masking writes one code point per code point, so the two
      * texts are walked code point by code point.
@@ -397,8 +397,8 @@ public final class PdfTraceRedactor {
         while (i < original.length() && j < masked.length()) {
             int cp = original.codePointAt(i);
             int shown = masked.codePointAt(j);
-            // A placeholder digit is set only where the statement has a digit of a long number, and
-            // no rule keeps such a digit in clear, so a '9' there is always one the masking wrote.
+            // A placeholder digit is set only where the statement has a digit of a long digit group,
+            // and no rule keeps such a digit in clear, so a '9' there is always one the masking wrote.
             out.appendCodePoint(shown == '9' && placeholders[i] != 0 ? placeholders[i] : shown);
             i += Character.charCount(cp);
             j += Character.charCount(shown);
@@ -407,8 +407,8 @@ public final class PdfTraceRedactor {
         return out.toString();
     }
 
-    /** The text with every placeholder {@link #redact} writes for a later distinct long number
-     *  (9s, then the number's ordinal) turned back to all 9s, which is how {@link #redactLine} masks
+    /** The text with every placeholder {@link #redact} writes for a later distinct long digit
+     *  group (9s, then the group's ordinal) turned back to all 9s, which is how {@link #redactLine} masks
      *  a line on its own. For comparing a copy's text with {@link #redactLine} of the statement's. */
     public static String withoutPlaceholders(String text) {
         return NumberGroups.withoutPlaceholders(text);

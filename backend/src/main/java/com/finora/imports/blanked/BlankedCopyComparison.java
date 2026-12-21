@@ -172,8 +172,8 @@ public final class BlankedCopyComparison {
      *  production list. */
     static boolean sameDescription(String real, String copy, Set<String> sentences) {
         if (real == null || copy == null) return real == null && copy == null;
-        // The copy keeps distinct long numbers distinct (redactor version 7); a line masked on its
-        // own writes every one as 9s. Read the copy's placeholders as the 9s they stand for.
+        // The copy keeps distinct long digit groups distinct (redactor version 7); a line masked on
+        // its own writes every one as 9s. Read the copy's placeholders as the 9s they stand for.
         copy = PdfTraceRedactor.withoutPlaceholders(copy);
         String joined = PdfTraceRedactor.redactLine(real);
         if (copy.equals(joined)) return true;
@@ -312,7 +312,7 @@ public final class BlankedCopyComparison {
     }
 
     /** The copy's own tokens that were masked: they hold an X, x or 9 run the redactor wrote, or a
-     *  placeholder it wrote for a long number (judged with the placeholder read as 9s). */
+     *  placeholder it wrote for a long digit group (judged with the placeholder read as 9s). */
     private static List<String> maskedTokens(String copyDescription) {
         if (copyDescription == null) return List.of();
         // Turning placeholders back to 9s changes digits only, so the two split alike.
