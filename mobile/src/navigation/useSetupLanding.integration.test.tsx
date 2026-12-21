@@ -94,9 +94,9 @@ describe('the last setup screen, against the real React Navigation container', (
     jest.mocked(trackNavigation).mockReset();
   });
 
-  it('opens Import from "Import statement", with Home to go back to', async () => {
+  it('opens Import from "Add a statement", with Home to go back to', async () => {
     render(<App />);
-    await press('Import statement');
+    await press('Add a statement');
 
     expect(openTab().name).toBe('Import');
     expect(trackNavigation).toHaveBeenCalledTimes(1);
@@ -105,17 +105,17 @@ describe('the last setup screen, against the real React Navigation container', (
     expect(openTab().name).toBe('Home');
   });
 
-  it('opens Accounts over the More menu from "Add account"', async () => {
+  it('opens Accounts over the More menu from "Add an account instead"', async () => {
     render(<App />);
-    await press('Add account');
+    await press('Add an account instead');
 
     expect(openTab().name).toBe('More');
     expect(openTab().state?.routes.map((r) => r.name)).toEqual(['MoreHome', 'Accounts']);
   });
 
-  it('opens Home from "Go to Home"', async () => {
+  it('opens Home from "Explore the app first"', async () => {
     render(<App />);
-    await press('Go to Home');
+    await press('Explore the app first');
 
     expect(openTab().name).toBe('Home');
     expect(trackNavigation).not.toHaveBeenCalled();
@@ -124,16 +124,16 @@ describe('the last setup screen, against the real React Navigation container', (
   it('goes nowhere when saving fails, and the next button pressed decides', async () => {
     jest.mocked(onboardingApi.complete).mockRejectedValueOnce(new Error('offline'));
     render(<App />);
-    await press('Import statement');
+    await press('Add a statement');
     expect(screen.getByText(/couldn't save that/i)).toBeTruthy();
 
-    await press('Go to Home');
+    await press('Explore the app first');
     expect(openTab().name).toBe('Home');
   });
 
   it('opens it once: a later visit elsewhere is not pulled back', async () => {
     render(<App />);
-    await press('Import statement');
+    await press('Add a statement');
     act(() => navigationRef.navigate('Home'));
 
     expect(openTab().name).toBe('Home');
@@ -141,7 +141,7 @@ describe('the last setup screen, against the real React Navigation container', (
 
   it('keeps a shared file that was waiting for the tabs', async () => {
     render(<App sharedFile />);
-    await press('Import statement');
+    await press('Add a statement');
 
     expect(openTab().name).toBe('Import');
     expect(openTab().params).toEqual({ sharedFile: SHARED });

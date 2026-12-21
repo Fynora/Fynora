@@ -19,14 +19,6 @@ jest.mock('./OnboardingStepContext', () => ({
   useOnboardingStep: jest.fn(),
 }));
 
-jest.mock('../theme', () => ({
-  useTheme: () => ({
-    bg: '#fff', ink: '#000', muted: '#888', danger: '#dc2626', primary: '#000', border: '#ccc', card: '#fff',
-  }),
-  spacing: { sm: 8, md: 16 },
-  radius: { md: 8, lg: 12, xl: 16 },
-}));
-
 // Bug fix regression coverage: mobile counterpart of frontend/src/onboarding/OnboardingFlow.test.tsx
 // -- see that file's own comment. None of this component's API calls had error handling before;
 // a rejected complete()/setFinancialFocus() left an unhandled promise rejection and the pressed
@@ -108,11 +100,11 @@ describe('OnboardingNavigator', () => {
   });
 
   describe('success step', () => {
-    it('completes onboarding when "Go to Home" succeeds', async () => {
+    it('completes onboarding when "Explore the app first" succeeds', async () => {
       (onboardingApi.complete as jest.Mock).mockResolvedValue(undefined);
       renderAtStep('success');
 
-      fireEvent.press(screen.getByText('Go to Home'));
+      fireEvent.press(screen.getByText('Explore the app first'));
 
       await waitFor(() => expect(setOnboardingCompleted).toHaveBeenCalledWith(true));
     });
@@ -121,7 +113,7 @@ describe('OnboardingNavigator', () => {
       (onboardingApi.complete as jest.Mock).mockRejectedValue(new Error('network error'));
       renderAtStep('success');
 
-      fireEvent.press(screen.getByText('Go to Home'));
+      fireEvent.press(screen.getByText('Explore the app first'));
 
       await waitFor(() => expect(screen.getByText(/couldn't save that/i)).toBeTruthy());
       expect(setOnboardingCompleted).not.toHaveBeenCalled();

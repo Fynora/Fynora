@@ -393,7 +393,7 @@ describe('RootNavigator', () => {
   });
 
   // Step 2's "Add a statement" finishes setup with Import to open, as the last setup screen's
-  // "Import statement" does (useSetupLanding then opens it).
+  // "Add a statement" does (useSetupLanding then opens it).
   it("finishes setup with Import to open from the tour's Add a statement", async () => {
     mockedUseAuth.mockReturnValue(authState({ token: 'tok', phoneVerified: true, onboardingCompleted: false }));
     mockedUseOnboardingStep.mockReturnValue(onboardingStep('tour'));

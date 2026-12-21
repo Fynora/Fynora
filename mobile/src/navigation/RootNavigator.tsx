@@ -147,7 +147,7 @@ export function RootNavigator() {
   function onTourEnd() {
     setOnboardingStep('success');
   }
-  // The tour's "Add a statement": finishes setup as the last setup screen's "Import statement"
+  // The tour's "Add a statement": finishes setup as the last setup screen's "Add a statement"
   // does, and useSetupLanding then opens Import.
   const { finish: finishSetup, error: finishSetupError } = useFinishSetup();
 
