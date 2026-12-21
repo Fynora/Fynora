@@ -505,7 +505,7 @@ public class AuthService {
         String verifyLink = emailVerificationLink(user,
                 mintEmailVerificationToken(newUserId, EmailVerificationToken.ORIGIN_SIGN_UP));
         AfterCommit.run("admin email verification email", () -> {
-            EmailResult result = emailProvider.sendEmailVerificationEmail(email, verifyLink);
+            EmailResult result = emailProvider.sendAdminEmailVerificationEmail(email, verifyLink);
             auditService.recordEvenOnRollback(newUserId, "EMAIL_SENT", "User", newUserId, Map.of(
                     "type", "email_verification", "provider", result.provider().name(),
                     "success", result.success()));
@@ -1612,8 +1612,11 @@ public class AuthService {
         String email = user.getEmail();
         String verifyLink = emailVerificationLink(user,
                 mintEmailVerificationToken(userId, EmailVerificationToken.ORIGIN_SIGN_UP));
+        boolean adminAccount = User.SCOPE_ADMIN.equals(user.getAccountScope());
         AfterCommit.run("email verification email (resend)", () -> {
-            EmailResult result = emailProvider.sendEmailVerificationEmail(email, verifyLink);
+            EmailResult result = adminAccount
+                    ? emailProvider.sendAdminEmailVerificationEmail(email, verifyLink)
+                    : emailProvider.sendEmailVerificationEmail(email, verifyLink);
             auditService.recordEvenOnRollback(userId, "EMAIL_SENT", "User", userId, Map.of(
                     "type", "email_verification_resend", "provider", result.provider().name(),
                     "success", result.success()));
@@ -1728,11 +1731,11 @@ public class AuthService {
             log.warn("verifyEmail: link {} for user {} is spent, the account is unverified, and no newer link exists",
                     evt.getId(), evt.getUserId());
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "This verification link can no longer be used. " + howToGetANewLink(evt));
+                    "This verification link can no longer be used. " + howToGetANewLink(evt, user));
         }
         if (evt.getExpiresAt().isBefore(Instant.now())) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "This verification link has expired. " + howToGetANewLink(evt));
+                    "This verification link has expired. " + howToGetANewLink(evt, user));
         }
         if (user == null) {
             throw new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again.");
@@ -1755,7 +1758,12 @@ public class AuthService {
      * ({@link #resendEmailVerification}); the button carries the same words in the web app's
      * profile and the phone app's security settings.
      */
-    private static String howToGetANewLink(EmailVerificationToken link) {
+    private static String howToGetANewLink(EmailVerificationToken link, User user) {
+        // An admin-portal account resends from Settings there; the customer app's button is not
+        // somewhere it can sign in.
+        if (user != null && User.SCOPE_ADMIN.equals(user.getAccountScope())) {
+            return "Sign in to the admin portal and choose \"Send the link again\" under Settings to get a new one.";
+        }
         return link.isFromSignUp()
                 ? "Sign in to Fynora and choose \"Send verification email\" next to your email address to get a new one."
                 : "Sign in with Google or Apple again and we'll email you a new one.";

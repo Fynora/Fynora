@@ -48,6 +48,21 @@ class ResendEmailProviderTest {
     }
 
     @Test
+    void adminEmailVerification_saysWhyAndWhereToOpenIt_andNeverToIgnoreIt() {
+        EmailMessage message = provider.buildAdminEmailVerificationMessage(
+                "admin@example.test", "https://admin.fynora.net/verify-email?token=abc");
+
+        assertThat(message.subject()).isEqualTo("Verify your Fynora admin email address");
+        assertThat(message.html()).contains("https://admin.fynora.net/verify-email?token=abc");
+        assertThat(message.html()).contains("Verify email");
+        assertThat(message.html()).contains("expires in 24 hours");
+        assertThat(message.html()).contains("security emails about your admin account");
+        assertThat(message.html()).contains("Send the link again");
+        // The customer email's "you can safely ignore this" would tell a new admin to ignore it.
+        assertThat(message.html()).doesNotContain("ignore");
+    }
+
+    @Test
     void emailChangeVerification_hasTheExpectedSubjectButtonAndExpiry() {
         EmailMessage message = provider.buildEmailChangeVerificationMessage(
                 "new@example.test", "https://app.fynora.net/email-change-verify?token=abc");

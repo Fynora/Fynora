@@ -201,7 +201,7 @@ class AdminTeamControllerIT extends AbstractIntegrationTest {
         assertThat(created.isEmailVerified()).isFalse();
         org.mockito.ArgumentCaptor<String> link = org.mockito.ArgumentCaptor.forClass(String.class);
         org.mockito.Mockito.verify(emailProvider, org.mockito.Mockito.timeout(5000))
-                .sendEmailVerificationEmail(org.mockito.ArgumentMatchers.eq(newEmail), link.capture());
+                .sendAdminEmailVerificationEmail(org.mockito.ArgumentMatchers.eq(newEmail), link.capture());
         assertThat(link.getValue()).startsWith(emailProperties.getAdminAppBaseUrl() + "/verify-email?token=");
         String firstLinkBody = "{\"token\":\"" + link.getValue().substring(link.getValue().indexOf("token=") + 6) + "\"}";
         ResponseEntity<String> signedOut = call(HttpMethod.POST, "/api/v1/auth/verify-email", noAuth, firstLinkBody);
@@ -249,8 +249,11 @@ class AdminTeamControllerIT extends AbstractIntegrationTest {
                 bearer(newToken), null);
         assertThat(resent.getStatusCode()).as(resent.getBody()).isEqualTo(HttpStatus.OK);
         org.mockito.Mockito.verify(emailProvider, org.mockito.Mockito.timeout(5000).times(2))
-                .sendEmailVerificationEmail(org.mockito.ArgumentMatchers.eq(newEmail), link.capture());
+                .sendAdminEmailVerificationEmail(org.mockito.ArgumentMatchers.eq(newEmail), link.capture());
         String secondLink = link.getAllValues().get(link.getAllValues().size() - 1);
+        // Both went out with the admin wording, never the customer email's.
+        org.mockito.Mockito.verify(emailProvider, org.mockito.Mockito.never())
+                .sendEmailVerificationEmail(org.mockito.ArgumentMatchers.eq(newEmail), org.mockito.ArgumentMatchers.anyString());
         assertThat(secondLink).startsWith(emailProperties.getAdminAppBaseUrl() + "/verify-email?token=");
         ResponseEntity<String> verified = call(HttpMethod.POST, "/api/v1/auth/verify-email", bearer(newToken),
                 "{\"token\":\"" + secondLink.substring(secondLink.indexOf("token=") + 6) + "\"}");
