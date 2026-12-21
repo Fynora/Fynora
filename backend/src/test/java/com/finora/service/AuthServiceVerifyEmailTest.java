@@ -199,6 +199,27 @@ class AuthServiceVerifyEmailTest {
     }
 
     @Test
+    void verifyEmail_withAnExpiredLink_forAnAdminPortalAccount_namesTheAdminPortalsResend() {
+        EmailVerificationToken t = token(Instant.now().minusSeconds(60), null);
+        when(emailVerificationTokenRepository.findByTokenHash(TokenHasher.sha256("raw-token")))
+                .thenReturn(Optional.of(t));
+        when(emailVerificationTokenRepository.claimIfUnused(eq(t.getId()), any())).thenReturn(1);
+        User u = unverifiedUser();
+        u.setAccountScope(User.SCOPE_ADMIN);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(u));
+
+        try {
+            authService.verifyEmail("raw-token", userId);
+        } catch (ApiException e) {
+            assertThat(e.getMessage()).contains("expired").contains("admin portal")
+                    .contains("Send the link again").doesNotContain("Send verification email");
+            assertThat(u.isEmailVerified()).isFalse();
+            return;
+        }
+        throw new AssertionError("Expected verifyEmail() to throw for an expired token");
+    }
+
+    @Test
     void verifyEmail_withAnAlreadyUsedToken_forAnUnverifiedAccount_isRejected() {
         // Used, no newer link for the account, account still unverified -- spending it must not
         // verify anything.

@@ -43,7 +43,7 @@ describe('MfaSection', () => {
     vi.mocked(adminMfaApi.enroll).mockReset();
     vi.mocked(adminMfaApi.confirm).mockReset();
     vi.mocked(adminMfaApi.disable).mockReset();
-    vi.mocked(userApi.get).mockReset().mockResolvedValue({ phoneNumber: '+919876543705', signInMethod: 'PASSWORD' }); // synthetic-ok
+    vi.mocked(userApi.get).mockReset().mockResolvedValue({ email: 'admin@example.com', emailVerified: true, phoneNumber: '+919876543705', signInMethod: 'PASSWORD' }); // synthetic-ok
     notifySuccess.mockReset();
     notifyError.mockReset();
     mockClipboard();
@@ -141,7 +141,7 @@ describe('MfaSection', () => {
 
     it('disables MFA with the current password for a PASSWORD-method admin', async () => {
       const user = userEvent.setup();
-      vi.mocked(userApi.get).mockResolvedValue({ phoneNumber: '+919876543705', signInMethod: 'PASSWORD' }); // synthetic-ok
+      vi.mocked(userApi.get).mockResolvedValue({ email: 'admin@example.com', emailVerified: true, phoneNumber: '+919876543705', signInMethod: 'PASSWORD' }); // synthetic-ok
       vi.mocked(adminMfaApi.disable).mockResolvedValue(undefined);
 
       renderSection();
@@ -168,7 +168,7 @@ describe('MfaSection', () => {
 
     it('shows a Google reauth prompt instead of a password field for a GOOGLE-method admin, gated behind entering a code first', async () => {
       const user = userEvent.setup();
-      vi.mocked(userApi.get).mockResolvedValue({ phoneNumber: '+919876543705', signInMethod: 'GOOGLE' }); // synthetic-ok
+      vi.mocked(userApi.get).mockResolvedValue({ email: 'admin@example.com', emailVerified: true, phoneNumber: '+919876543705', signInMethod: 'GOOGLE' }); // synthetic-ok
 
       renderSection();
       await user.click(await screen.findByRole('button', { name: /disable/i }));

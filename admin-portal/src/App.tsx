@@ -24,7 +24,9 @@ const SetupMfa = lazy(() => import('./pages/SetupMfa'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Users = lazy(() => import('./pages/Users'));
 const UserDetail = lazy(() => import('./pages/UserDetail'));
+const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
 const Roles = lazy(() => import('./pages/Roles'));
+const Admins = lazy(() => import('./pages/Admins'));
 const Banks = lazy(() => import('./pages/Banks'));
 const MerchantIntelligence = lazy(() => import('./pages/MerchantIntelligence'));
 const MerchantTemplates = lazy(() => import('./pages/MerchantTemplates'));
@@ -101,10 +103,14 @@ export default function App() {
               {/* allowMfaSetup: the one protected route an admin who has not yet enrolled in two-factor
                   authentication must still reach, or there is no way to ever enrol. */}
               <Route path="/setup-mfa" element={<ProtectedRoute allowMfaSetup><SetupMfa /></ProtectedRoute>} />
+              {/* The email verification link: open to an admin still setting up (phone, two-step),
+                  because the link works only while signed in and only once. */}
+              <Route path="/verify-email" element={<ProtectedRoute allowUnverified allowMfaSetup><VerifyEmail /></ProtectedRoute>} />
               <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
               <Route path="/users" element={<ProtectedRoute><Users /></ProtectedRoute>} />
               <Route path="/users/:id" element={<ProtectedRoute><UserDetail /></ProtectedRoute>} />
               <Route path="/roles" element={<ProtectedRoute><Roles /></ProtectedRoute>} />
+              <Route path="/admins" element={<ProtectedRoute><Admins /></ProtectedRoute>} />
               <Route path="/banks" element={<ProtectedRoute><Banks /></ProtectedRoute>} />
               <Route path="/merchants" element={<ProtectedRoute><MerchantIntelligence /></ProtectedRoute>} />
               <Route path="/merchant-templates" element={<ProtectedRoute><MerchantTemplates /></ProtectedRoute>} />

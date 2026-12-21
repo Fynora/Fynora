@@ -5,6 +5,7 @@ import { AdminLayout } from '../components/AdminLayout';
 import { RequirePermission } from '../components/ProtectedRoute';
 import { MfaSection } from '../components/MfaSection';
 import { PasskeySection } from '../components/PasskeySection';
+import { EmailSection } from '../components/EmailSection';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { platformSettingsApi, adminFeatureFlagsApi } from '../api/endpoints';
 import { useNotify } from '../context/NotificationContext';
@@ -266,6 +267,7 @@ export default function Settings() {
         {/* Deliberately outside RequirePermission below: this is "manage your own account's
             second factor," not a platform-wide setting, so it's available to every signed-in
             admin regardless of which permissions they hold -- see MfaSection's own doc comment. */}
+        <EmailSection />
         <MfaSection />
         <PasskeySection />
       </div>

@@ -302,7 +302,8 @@ describe('Sidebar — grouped by job', () => {
       'Reconciliation Explorer']],
     ['Messages to customers', ['Notifications', 'Push Campaigns', 'Festival App Icon']],
     ['Server health', ['System Health', 'Background jobs', 'Integrations', 'Platform Diagnostics']],
-    ['Admin and settings', ['Roles & Permissions', 'Audit Log', 'Settings']],
+    // Admins added 2026-12-21 (Sid): admin accounts listed apart from the customers on Users.
+    ['Admin and settings', ['Admins', 'Roles & Permissions', 'Audit Log', 'Settings']],
   ];
 
   it('shows every page under the job it is for, in the approved order', () => {

@@ -10,7 +10,7 @@ import type { components } from './generated-types';
 import type {
 
   AccountDto, AdminAuditLogRow, ActivationFunnelDto, BillingOfferAdmin, BillingOfferCreateRequest, BillingOfferEndResult, BillingOfferPlanOption, AppIconNow, AppIconOption, AppIconScheduleEntry, AppIconScheduleSaveRequest, ActivityTrendPointDto, AdminReferralSummaryDto, AdminUpdateUserRequest, AuditLogDto, BankDto, CategoryConfidencePoint,
-  CoverageDto, PlusGiftState,
+  CoverageDto, PlusGiftState, AdminMemberDto, AddAdminRequest,
   RuleOverviewDto, RuleOverviewFilter, RuleOverviewSort, RulePreviewDto, RulePreviewRequest,
   HeldImportRow, HeldImportDetail, HeldImportSummary,
   HeldStatementRow, HeldStatementQuery, HeldStatementDetail, HeldStatementRerunResult, HeldRejectionCause,
@@ -147,7 +147,18 @@ export const meApi = {
 // GoogleReauthPrompt needs it to decide whether disabling MFA asks for a password or a fresh
 // Google credential.
 export const userApi = {
-  get: () => api.get<{ phoneNumber: string; signInMethod: 'PASSWORD' | 'GOOGLE' }>('/users/me').then((r) => r.data),
+  // phoneNumber is null for an admin added from the Admins page until they add their own number.
+  get: () => api.get<{ email: string; emailVerified: boolean; phoneNumber: string | null; signInMethod: 'PASSWORD' | 'GOOGLE' }>('/users/me').then((r) => r.data),
+};
+
+// The account's own email address. A verification link opens /verify-email here, and works only
+// from this account's own session (AuthService.verifyEmail). Security emails -- two-step turned on
+// or off -- go only to a verified address.
+export const emailVerificationApi = {
+  verify: (token: string) =>
+    api.post<{ message: string }>('/auth/verify-email', { token }).then((r) => r.data),
+  resend: () =>
+    api.post<{ alreadyVerified: boolean; message: string }>('/users/me/email-verification/resend').then((r) => r.data),
 };
 
 // SEC-03: self-service TOTP MFA for the signed-in admin's own account -- see AdminMfaController's
@@ -263,6 +274,34 @@ export const adminUsersApi = {
   // Support-assisted account deletion (AdminUserService.purge): instant and irreversible --
   // anonymizes the account and deletes its financial data, like the customer's own deletion.
   purge: (id: string) => api.post<void>(`/admin/users/${id}/purge`).then(() => undefined),
+};
+
+// The Admins page (Sid, 2026-12-21): admin-portal accounts, listed apart from customer accounts.
+// Adding and retiring need a Super Admin -- see AdminTeamController on the backend.
+export const adminTeamApi = {
+  list: () => api.get<AdminMemberDto[]>('/admin/admins').then((r) => r.data),
+  add: (request: AddAdminRequest) =>
+    api.post<AdminMemberDto>('/admin/admins', request).then((r) => r.data),
+  retire: (id: string) =>
+    api.post<AdminMemberDto>(`/admin/admins/${id}/retire`).then((r) => r.data),
+};
+
+// Setting a first phone number on an account that has none -- an admin added from the Admins page
+// starts without one. The same backend flow as the user app's (PhoneChangeService): start opens a
+// session for the number, Firebase sends the code, verify-otp proves it, complete saves it.
+export const phoneChangeApi = {
+  start: (newPhoneNumber: string) =>
+    api.post<{ sessionId: string; maskedPhone: string }>(
+      '/users/me/phone-change/start', { newPhoneNumber }
+    ).then((r) => r.data),
+  verifyOtp: (sessionId: string, firebaseIdToken: string) =>
+    api.post<{ message: string }>(
+      '/users/me/phone-change/verify-otp', { sessionId, firebaseIdToken }
+    ).then((r) => r.data),
+  complete: (sessionId: string) =>
+    api.post<{ message: string; phoneNumber: string }>(
+      '/users/me/phone-change/complete', { sessionId }
+    ).then((r) => r.data),
 };
 
 export const adminRolesApi = {

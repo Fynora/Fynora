@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Users, ShieldCheck, ScrollText, HeartPulse, LogOut, Landmark, Settings,
   ListFilter, Store, FileCode, Sparkles, GitMerge, BarChart3, Stethoscope, FileSearch, ListRestart , BadgeCheck, Fingerprint, Route,
   CreditCard, Gift, Plug, Waypoints, Lightbulb, ListOrdered, ChevronDown, ChevronRight, Bell, Clock, ShieldAlert,
-  LifeBuoy, MessageSquare, MailCheck, Megaphone, Footprints, Smartphone, BadgePercent, Activity, ServerCrash, Inbox, Gauge } from 'lucide-react';
+  LifeBuoy, MessageSquare, MailCheck, Megaphone, Footprints, Smartphone, BadgePercent, Activity, ServerCrash, Inbox, Gauge, UserCog } from 'lucide-react';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { BrandMark } from './BrandMark';
 import { initials } from '../lib/initials';
@@ -108,6 +108,8 @@ const GROUPS = [
   {
     label: 'Admin and settings',
     links: [
+      // Admin-portal accounts, apart from the customers on Users (Sid, 2026-12-21).
+      { to: '/admins', label: 'Admins', icon: UserCog, end: false, permission: 'USER_VIEW' },
       { to: '/roles', label: 'Roles & Permissions', icon: ShieldCheck, end: false, permission: 'ROLE_MANAGE' },
       { to: '/audit', label: 'Audit Log', icon: ScrollText, end: false, permission: 'AUDIT_VIEW' },
       { to: '/settings', label: 'Settings', icon: Settings, end: false, permission: 'SYSTEM_SETTINGS' },

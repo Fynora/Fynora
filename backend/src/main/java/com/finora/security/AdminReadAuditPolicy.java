@@ -86,6 +86,7 @@ public final class AdminReadAuditPolicy {
 
             // Listings that show several people's personal fields.
             entry(A + "/users", Rule.manyUsers()),                       // email, name, phone
+            entry(A + "/admins", Rule.manyUsers()),                      // admin accounts' emails and names
             entry(A + "/audit-logs", Rule.manyUsers()),                  // user ids and event details
             entry(A + "/diagnostics", Rule.manyUsers()),                 // recent imports: email, file name
             entry(A + "/system/recent-imports", Rule.manyUsers()),       // email, file name

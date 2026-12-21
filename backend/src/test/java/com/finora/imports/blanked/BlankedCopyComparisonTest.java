@@ -428,6 +428,19 @@ class BlankedCopyComparisonTest {
         assertThat(BlankedCopyComparison.sameDescription(real, copy, SENTENCES)).isTrue();
     }
 
+    /** Redactor version 7 keeps distinct long numbers distinct: a later one ends in its ordinal.
+     *  The real line masked on its own writes all 9s, so the copy's placeholder is read as 9s. */
+    @Test
+    void aPlaceholderInTheCopyMatchesTheNinesTheLineMaskedOnItsOwnWrites() {
+        String real = "UPI/DR/100000000002/SYNTH B/SBIN/P";   // synthetic-ok: invented reference
+        String copy = "XXX/XX/999999999991/XXXXX X/XXXX/X";
+        assertThat(PdfTraceRedactor.redactLine(real)).isEqualTo("XXX/XX/999999999999/XXXXX X/XXXX/X");
+        assertThat(BlankedCopyComparison.sameDescription(real, copy, java.util.Set.of())).isTrue();
+        // A different number of digits, or a word in its place, still differs.
+        assertThat(BlankedCopyComparison.sameDescription(real, "XXX/XX/99999999991/XXXXX X/XXXX/X", java.util.Set.of())).isFalse();
+        assertThat(BlankedCopyComparison.sameDescription(real, "XXX/XX/XXXXXXXXXXXX/XXXXX X/XXXX/X", java.util.Set.of())).isFalse();
+    }
+
     @Test
     void aFooterTheCopyMaskedStillMatchesByTheOldRules() {
         // The footer's printed line held something else as well, so the copy masked it.

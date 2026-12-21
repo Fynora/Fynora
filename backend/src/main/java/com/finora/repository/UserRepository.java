@@ -203,6 +203,22 @@ public interface UserRepository extends JpaRepository<User, UUID> {
                                        @Param("activeStatus") String activeStatus);
 
     /**
+     * Serialises every change that can take SUPER_ADMIN away from an account -- retiring an admin
+     * (AdminTeamService.retire) and revoking the role (RoleService.revokeRole) -- until the calling
+     * transaction ends (a Postgres transaction-scoped advisory lock). Each checks that another
+     * Super Admin remains before it acts; two at once could each see the other as that remaining
+     * one and leave the portal with none. Taken before anything is read, so the second change
+     * reads what the first committed.
+     */
+    @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended('super-admin-guard', 0))) AS locked",
+            nativeQuery = true)
+    int lockSuperAdminChanges();
+
+    /** Every account in one portal scope, oldest first -- the Admins page lists the ADMIN scope.
+     *  A handful of rows, so no paging. */
+    List<User> findByAccountScopeOrderByCreatedAtAsc(String accountScope);
+
+    /**
      * Reads just the phone-verified flag for one user, for {@code PhoneVerificationFilter}.
      *
      * <p>That filter ran a full {@code findById} on every authenticated request purely to read one

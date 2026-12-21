@@ -202,6 +202,7 @@ describe('Login — back to the page that was opened', () => {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/held-statements/:heldId" element={<div>Held statement page</div>} />
+          <Route path="/verify-email" element={<div>Verify email page</div>} />
           <Route path="/verify-phone" element={<div>Verify phone page</div>} />
           <Route path="/" element={<div>Dashboard page</div>} />
         </Routes>
@@ -228,6 +229,26 @@ describe('Login — back to the page that was opened', () => {
     await signIn(user);
 
     expect(await screen.findByText('Held statement page')).toBeInTheDocument();
+  });
+
+  it('opens an email verification link even before the phone is verified, so its token is not lost', async () => {
+    const user = userEvent.setup();
+    vi.mocked(useAdminAuth).mockReturnValue(mockAdminAuthState({ token: null, login: vi.fn().mockResolvedValue(false) }));
+
+    renderAt('/login?next=%2Fverify-email%3Ftoken%3Dsample-token');
+    await signIn(user);
+
+    expect(await screen.findByText('Verify email page')).toBeInTheDocument();
+  });
+
+  it('still sends an unverified admin to phone verification for any other linked page', async () => {
+    const user = userEvent.setup();
+    vi.mocked(useAdminAuth).mockReturnValue(mockAdminAuthState({ token: null, login: vi.fn().mockResolvedValue(false) }));
+
+    renderAt('/login?next=%2Fheld-statements%2FHLD-2026-100001');
+    await signIn(user);
+
+    expect(await screen.findByText('Verify phone page')).toBeInTheDocument();
   });
 
   it('opens the linked page after the two-factor code too', async () => {

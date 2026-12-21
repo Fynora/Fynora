@@ -36,6 +36,12 @@ public class NoOpEmailProvider implements EmailProvider, SilentProductionFallbac
     }
 
     @Override
+    public EmailResult sendAdminEmailVerificationEmail(String toEmail, String verifyLink) {
+        log.info("No email provider configured — would have sent an admin email verification link to {}", LogSanitizer.sanitize(toEmail));
+        return EmailResult.failure(ProviderType.RESEND, "No email provider configured");
+    }
+
+    @Override
     public EmailResult sendEmailVerificationEmail(String toEmail, String verifyLink) {
         // Same reasoning as sendPasswordResetEmail above -- the link itself isn't logged, only
         // that one would have been sent.
