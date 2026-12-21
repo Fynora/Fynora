@@ -39,6 +39,7 @@ class CategorySuggestionSweepIT extends AbstractIntegrationTest {
     @Autowired private CategoryRepository categoryRepository;
     @Autowired private UserMerchantCategoryResolutionService resolutionService;
     @Autowired private com.finora.repository.UserMerchantCategoryResolutionRepository resolutionRepository;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private UUID userId;
     private UUID accountId;
@@ -445,11 +446,13 @@ class CategorySuggestionSweepIT extends AbstractIntegrationTest {
         return transactionRepository.save(t).getId();
     }
 
+    /** Runs passes until nothing is left to re-check; see {@link com.finora.testsupport.SweepDrain}
+     *  for why the bound is progress rather than a pass count. */
     private void drain() {
-        for (int pass = 0; pass < 20; pass++) {
-            if (sweepService.sweep().drained()) return;
-        }
-        throw new AssertionError("Re-check did not drain in 20 passes -- the sweep is not making progress.");
+        com.finora.testsupport.SweepDrain.untilEmpty("Category re-check (CategorySuggestionSweepIT)", sweepService::sweep,
+                com.finora.service.CategorySuggestionSweepService.Result::drained,
+                () -> com.finora.testsupport.CategorySuggestionCandidates.count(transactionRepository),
+                () -> com.finora.testsupport.CategorySuggestionCandidates.describe(transactionRepository, jdbc));
     }
 
     private UUID seed(String description, Transaction.Type type, boolean waiting, boolean chosen) {

@@ -749,39 +749,11 @@ class CounterpartyBackfillSweepIT extends AbstractIntegrationTest {
 
     // --- helpers -----------------------------------------------------------------------------
 
-    /**
-     * Runs passes until the candidate set is empty, and fails the moment a pass leaves it no
-     * smaller -- the honest way for "the sweep spins forever" to present, without hanging the suite.
-     *
-     * <p>Bounded by progress, not by a pass count. The candidate set is table-wide, so the first
-     * drain in this class also types every untyped row the classes before it left behind, and how
-     * many that is depends on which classes ran first. A full local verify (every IT in one JVM,
-     * one database) measured 10,004 candidates at this class's first drain on 2026-12-21: each of
-     * the 20 passes the old cap allowed typed exactly 500 rows with none skipped or failed, and the
-     * last 4 rows -- another class's paging fixtures -- were simply never reached. A fixed cap
-     * cannot be right for a backlog of unknown size; "every pass shrinks the set" is the property
-     * being tested, and the loop ends because the set is a finite count that strictly decreases.
-     */
+    /** Runs passes until the candidate set is empty; see {@link com.finora.testsupport.SweepDrain}
+     *  for why the bound is progress rather than a pass count. */
     private void drain() {
-        long remaining = remainingCandidates();
-        for (int pass = 0; ; pass++) {
-            var result = sweepService.sweep();
-            long after = remainingCandidates();
-            if (result.drained()) {
-                // The sweep's "drained" is a short page, not a count: a row it read and failed to
-                // stamp would still be a candidate. Checked here rather than trusted.
-                if (after != 0) {
-                    throw new AssertionError("Backfill reported drained on pass " + pass + " with " + after
-                            + " candidate(s) left, " + result + ".\n" + candidatesByUser());
-                }
-                return;
-            }
-            if (after >= remaining) {
-                throw new AssertionError("Backfill made no progress on pass " + pass + ": " + remaining
-                        + " candidate(s) before, " + after + " after, " + result + ".\n" + candidatesByUser());
-            }
-            remaining = after;
-        }
+        com.finora.testsupport.SweepDrain.untilEmpty("Counterparty backfill", sweepService::sweep,
+                CounterpartyBackfillSweepService.Result::drained, this::remainingCandidates, this::candidatesByUser);
     }
 
     /** The rows the sweep's discovery query matches -- its JPQL plus the entity's

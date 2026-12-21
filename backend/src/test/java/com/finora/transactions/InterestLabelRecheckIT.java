@@ -86,11 +86,27 @@ class InterestLabelRecheckIT extends AbstractIntegrationTest {
         jdbc.execute(insert.substring(0, insert.length() - 1) + " ON CONFLICT DO NOTHING");
     }
 
+    /** Runs passes until the queue is empty; see {@link com.finora.testsupport.SweepDrain} for why
+     *  the bound is progress rather than a pass count. */
     private void drain() {
-        for (int pass = 0; pass < 100; pass++) {
-            if (sweepService.sweep().drained()) return;
-        }
-        throw new AssertionError("the interest label recheck never drained");
+        com.finora.testsupport.SweepDrain.untilEmpty("Interest label recheck", sweepService::sweep,
+                com.finora.service.InterestLabelRecheckSweepService.Result::drained,
+                () -> jdbc.queryForObject("SELECT count(*) FROM interest_label_recheck", Long.class),
+                this::queuedByUser);
+    }
+
+    /** Whose rows are still queued -- the email names the test class that seeded them. */
+    private String queuedByUser() {
+        StringBuilder out = new StringBuilder("Still queued for the interest label recheck:\n");
+        jdbc.queryForList("""
+                SELECT t.user_id, u.email, count(*) AS n,
+                       count(*) FILTER (WHERE t.id IS NULL) AS transaction_gone
+                FROM interest_label_recheck q
+                LEFT JOIN transactions t ON t.id = q.transaction_id
+                LEFT JOIN users u ON u.id = t.user_id
+                GROUP BY t.user_id, u.email ORDER BY n DESC LIMIT 40
+                """).forEach(row -> out.append("  ").append(row).append('\n'));
+        return out.toString();
     }
 
     @Test
