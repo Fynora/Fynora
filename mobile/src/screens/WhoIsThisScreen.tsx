@@ -59,7 +59,10 @@ export function WhoIsThisScreen({ route, navigation }: {
   const whoQ = useQuery({
     queryKey: ['quick-sort-who', month, round],
     // After every skip taken so far is saved, or the list would ask them again.
-    queryFn: () => quickSortSkipsSaved().then(() => transactionsApi.quickSortWho(month)),
+    queryFn: async () => {
+      await quickSortSkipsSaved();
+      return transactionsApi.quickSortWho(month);
+    },
     // Never shown from an earlier visit: a payee skipped since would be asked again.
     gcTime: 0,
   });
