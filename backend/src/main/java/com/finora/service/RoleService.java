@@ -177,6 +177,9 @@ public class RoleService {
         // is no automated way back -- recovery means direct database access. deleteRole() and
         // deletePermission() already refuse to remove something still in use; this is the same
         // class of guard on the one operation that did not have it.
+        // Locked first, so a retire (AdminTeamService.retire) running at the same moment cannot
+        // pass its own "another Super Admin remains" check against this account.
+        if (User.SUPER_ADMIN_ROLE.equals(roleName)) userRepository.lockSuperAdminChanges();
         if (User.SUPER_ADMIN_ROLE.equals(roleName)
                 && userRepository.countActiveUsersWithRole(User.SUPER_ADMIN_ROLE, User.STATUS_ACTIVE) <= 1) {
             throw new ApiException(HttpStatus.CONFLICT,

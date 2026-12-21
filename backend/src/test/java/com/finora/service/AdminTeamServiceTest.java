@@ -226,6 +226,32 @@ class AdminTeamServiceTest {
     }
 
     @Test
+    void add_refusesFirstRunSetupsOwnRole_beforeMakingAnyAccount() {
+        User actor = admin("actor@example.com", true);
+
+        assertThatThrownBy(() -> service.add(actor.getId(),
+                new AddAdminRequest("new@example.com", "New Admin", " bootstrap_admin ", "a-long-password")))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("first-run setup only");
+        org.mockito.Mockito.verifyNoInteractions(authService, roleService);
+    }
+
+    @Test
+    void retire_takesTheSuperAdminLock_beforeReadingAnything() {
+        User old = admin("old@example.com", true);
+        User other = admin("other@example.com", true);
+        activeSuperAdmins(old, other);
+        signedIn(other, true);
+
+        service.retire(old.getId(), old.getId());
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(userRepository);
+        order.verify(userRepository).lockSuperAdminChanges();
+        order.verify(userRepository).findById(old.getId());
+        order.verify(userRepository).findActiveUsersWithRole(User.SUPER_ADMIN_ROLE, User.STATUS_ACTIVE);
+    }
+
+    @Test
     void addRequest_neverPrintsThePassword() {
         AddAdminRequest request = new AddAdminRequest("a@example.com", "A Person", "SUPER_ADMIN", "secret-value-123");
         assertThat(request.toString()).doesNotContain("secret-value-123");

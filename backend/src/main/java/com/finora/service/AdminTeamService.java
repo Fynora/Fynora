@@ -95,6 +95,11 @@ public class AdminTeamService {
      */
     @Transactional
     public AdminMemberDto add(UUID actingAdminId, AddAdminRequest request) {
+        // First-run setup's own role: it exists only to hand SUPER_ADMIN to the first real
+        // administrator, and SetupService takes it away again. No account added here needs it.
+        if (BootstrapService.BOOTSTRAP_IDENTIFIER.equalsIgnoreCase(request.roleName().trim())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "That role is for first-run setup only. Choose another role.");
+        }
         User created = authService.adminCreateAdminAccount(
                 request.email(), request.fullName(), request.password(), actingAdminId);
         roleService.assignRole(actingAdminId, created.getId(), request.roleName().trim());
@@ -104,6 +109,7 @@ public class AdminTeamService {
     /** Retires an admin-portal account; see this class's own doc comment. Your own included. */
     @Transactional
     public AdminMemberDto retire(UUID actingAdminId, UUID targetId) {
+        userRepository.lockSuperAdminChanges();
         User target = userRepository.findById(targetId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Admin account not found."));
         if (!User.SCOPE_ADMIN.equals(target.getAccountScope())) {

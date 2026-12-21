@@ -90,6 +90,17 @@ describe('Admins page', () => {
     expect(within(oldRow).getByRole('button', { name: /Retire my account/ })).toBeInTheDocument();
   });
 
+  it("opens an admin's own page from their name, where roles and suspension are changed", async () => {
+    vi.mocked(adminTeamApi.list).mockResolvedValue([
+      member({ id: 'admin-1', fullName: 'Second Admin' }),
+      member({ id: 'admin-2', fullName: 'Gone Admin', status: 'RETIRED', roleNames: [] }),
+    ]);
+    renderPage(['SUPER_ADMIN']);
+
+    expect(await screen.findByRole('link', { name: 'Second Admin' })).toHaveAttribute('href', '/users/admin-1');
+    expect(screen.queryByRole('link', { name: 'Gone Admin' })).not.toBeInTheDocument();
+  });
+
   it('shows a retired account with its email released and no retire button', async () => {
     vi.mocked(adminTeamApi.list).mockResolvedValue([
       member({ fullName: 'Gone Admin', email: 'retired-sample@example.com', status: 'RETIRED', roleNames: [] }),

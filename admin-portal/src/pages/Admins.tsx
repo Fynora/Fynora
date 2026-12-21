@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, UserX } from 'lucide-react';
 import { AdminLayout } from '../components/AdminLayout';
@@ -38,7 +39,10 @@ function AddAdminForm({ onCancel, onSubmit, submitting, error }: {
   const { data: roles } = useQuery({ queryKey: ['admin-roles-for-add-admin'], queryFn: () => adminRolesApi.listRoles() });
   // Only roles that open something in this portal. A role with no permissions (USER) gives an
   // admin account nothing to do here.
-  const roleOptions = (roles ?? []).filter((r) => r.permissions.length > 0).map((r) => r.name);
+  // BOOTSTRAP_ADMIN is first-run setup's own role, never one to hand out (the server refuses it).
+  const roleOptions = (roles ?? [])
+    .filter((r) => r.permissions.length > 0 && r.name !== 'BOOTSTRAP_ADMIN')
+    .map((r) => r.name);
   if (!roleOptions.includes(form.roleName)) roleOptions.unshift(form.roleName);
 
   return (
@@ -171,7 +175,11 @@ function AdminsTable() {
       header: 'Name',
       render: (m) => (
         <span className="font-medium text-ink">
-          {m.fullName}
+          {/* The account's own page holds its roles, suspension and profile: the same page a
+              customer's row opens. A retired account has nothing left to change there. */}
+          {m.status === 'RETIRED'
+            ? m.fullName
+            : <Link to={`/users/${m.id}`} className="hover:text-primary">{m.fullName}</Link>}
           {m.you && <span className="ml-2 text-[11px] font-semibold rounded-full px-2 py-0.5 bg-primary/10 text-primary">You</span>}
         </span>
       ),
