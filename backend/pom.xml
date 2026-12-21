@@ -268,7 +268,7 @@
     <dependency>
       <groupId>com.auth0</groupId>
       <artifactId>jwks-rsa</artifactId>
-      <version>0.24.2</version>
+      <version>0.24.3</version>
     </dependency>
 
     <!-- Validation -->
@@ -355,7 +355,7 @@
     <dependency>
       <groupId>software.amazon.awssdk</groupId>
       <artifactId>s3</artifactId>
-      <version>2.60.4</version>
+      <version>2.61.3</version>
       <exclusions>
         <exclusion>
           <groupId>software.amazon.awssdk</groupId>
@@ -366,7 +366,7 @@
     <dependency>
       <groupId>software.amazon.awssdk</groupId>
       <artifactId>apache-client</artifactId>
-      <version>2.60.4</version>
+      <version>2.61.3</version>
     </dependency>
 
     <!-- Firebase Admin SDK: server-side verification of Firebase ID tokens issued by Firebase
@@ -483,7 +483,7 @@
     <dependency>
       <groupId>io.sentry</groupId>
       <artifactId>sentry-spring-boot-starter-jakarta</artifactId>
-      <version>8.68.0</version>
+      <version>8.69.0</version>
     </dependency>
 
     <!-- Metrics export. Micrometer core already arrives with spring-boot-starter-actuator; this
