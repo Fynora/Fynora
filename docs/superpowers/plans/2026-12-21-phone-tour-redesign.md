@@ -9,8 +9,8 @@
 is highlighted with an animated ring, the card is compact and good-looking, and the five steps put
 "add a statement" second.
 
-**Architecture:** `TourOverlay` stays a transparent `AppModal` rendered by `RootNavigator` over the
-real `AppTabs`. Every step targets a control on the always-mounted bottom bar, measured with
+**Architecture:** `TourOverlay` becomes a full-screen absolutely placed `View` (not a native modal)
+rendered by `RootNavigator` beside the real `AppTabs`, in the same root. Every step targets a control on the always-mounted bottom bar, measured with
 `measureInWindow` relative to the overlay's own root. The overlay is split into a pure geometry
 helper, a spotlight ring, and a card; motion uses Reanimated 4 and honours Reduce Motion.
 
@@ -34,11 +34,11 @@ helper, a spotlight ring, and a card; motion uses Reanimated 4 and honours Reduc
 
 ## Review Focus
 
-1. **Android back during the tour** — must skip the tour, never leave a blank modal. Test in Task 3.
-2. **Target not measurable** (ref null, zero size, `measureInWindow` never calls back) — card shows,
-   no ring, Next still works. Test in Task 2 and Task 4.
-3. **Fast repeated taps on Next** (two taps before a re-render) — must not skip past step 5 or call
-   `onFinish` twice. Test in Task 3.
+1. **Android back during the tour** — must skip the tour. Test in Task 3.
+2. **Target not measurable, or measured late** (no ref, zero/NaN size, a result arriving after the
+   step changed) — card shows, no ring or the right ring, Next still works. Tests in Tasks 2 and 4.
+3. **Fast repeated taps on any button** (two taps before a re-render) — one step per tap burst, never
+   past step 5, `onFinish`/`onSkip` once. Test in Task 3.
 4. **Large text (1.3x and above) on a 320 pt wide phone** — card grows upward, buttons stay on one
    row or wrap without clipping, card never covers the bottom bar. Checked in Task 5 on the
    simulator.
@@ -51,7 +51,11 @@ helper, a spotlight ring, and a card; motion uses Reanimated 4 and honours Reduc
 
 **Files:**
 - Modify: `mobile/src/onboarding/tourSteps.ts`
-- Modify: `mobile/src/navigation/AppTabs.tsx:184-201` (register `more`)
+- Modify: `mobile/src/navigation/FloatingTabBar.tsx` (register each tab's `Pressable` as the
+  target named by its route: Home→`home`, Transactions→`transactions`, Insights→`insights`,
+  More→`more`; read `RegisterContext` through a new `useTourRegister()` export of
+  `TourTargetRegistry.tsx` that returns `(key, node) => void`)
+- Modify: `mobile/src/navigation/AppTabs.tsx:184-201` (remove icon-only registrations; keep `import`)
 - Modify: `mobile/src/screens/MoreScreen.tsx:95-107` (drop `accounts`, `budgets`, `goals`
   registrations and their `ref` use in the row map)
 - Test: `mobile/src/onboarding/tourSteps.test.ts` (new), `mobile/src/navigation/AppTabs.test.tsx`
@@ -71,15 +75,17 @@ it('has the five steps in order, adding a statement second', () => {
     ['home', 'Home'], ['import', 'Home'], ['transactions', 'Transactions'],
     ['insights', 'Insights'], ['more', 'More'],
   ]);
-  expect(TOUR_STEPS[1].title).toBe('Start here: add a statement');
-  expect(TOUR_STEPS[1].body).toBe('Tap + and choose a PDF or CSV from your bank. Fynora reads it and sorts every transaction.');
+  expect(TOUR_STEPS[1].title).toBe('Add your first statement');
+  expect(TOUR_STEPS[1].body).toBe('Tap + and choose a PDF or CSV statement from your bank. You check the transactions before anything is added.');
 });
 it('gives every step an icon', () => {
   for (const s of TOUR_STEPS) expect(s.icon).toMatch(/^[a-z-]+$/);
 });
 ```
 `AppTabs.test.tsx`, in `AppTabs tour target registration`: add `<TargetProbe tourKey="more" />`
-and expect `probe-more` to read `found`; rename the test to include `more`.
+and expect all five probes (`home`, `transactions`, `import`, `insights`, `more`) to read `found`;
+rename the test to say so. This renders the real `FloatingTabBar`, so it proves the new
+registrations.
 
 - [ ] **Step 2: Run and see them fail**
 
@@ -88,9 +94,10 @@ Expected: FAIL (seven steps; `probe-more` reads `missing`).
 
 - [ ] **Step 3: Implement**
 
-Write the five steps with the spec's titles, lines and icons (`home`, `document-text`,
-`swap-horizontal`, `stats-chart`, `flag`). In `AppTabs`, `const registerMore = useRegisterTourTarget('more')`
-and add `More: registerMore` to `registerByTab`; update the comment above it. In `MoreScreen`,
+Write the five steps with the spec's §5.1 titles, lines and icons (`home`, `document-text`,
+`swap-horizontal`, `stats-chart`, `flag`). Register targets in `FloatingTabBar` with ref callbacks
+kept stable per route key (memoise per key, see the comment at the top of `TourTargetRegistry.tsx`
+on why an unstable ref callback loops); remove `registerByTab` from `AppTabs` and its comment. In `MoreScreen`,
 remove the three registrations and the row `ref`, and its comment.
 
 - [ ] **Step 4: Run the tests and the More screen tests**
@@ -114,8 +121,9 @@ Expected: PASS. (`TourOverlay.test.tsx` still passes: it uses its own steps.)
   - `RING_PAD = 6` (points added on each side)
   - `ringRect(target: Rect | null, origin: Rect | null, pad?: number): Rect | null` — target minus
     origin, grown by `pad`; `null` when either is null or the target has zero width or height.
-  - `measureRect(node: { measureInWindow(cb: (x: number, y: number, w: number, h: number) => void): void } | null, timeoutMs?: number): Promise<Rect | null>`
-    — resolves `null` for a null node, or if no callback within `timeoutMs` (default 500).
+  - `measureRect(node: { measureInWindow(cb: (x: number, y: number, w: number, h: number) => void): void } | null): Promise<Rect | null>`
+    — resolves `null` for a null node or a result with any non-finite number. No timeout: the
+    overlay drops stale results instead (Task 4).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -130,13 +138,9 @@ it('has no ring without a target, without an origin, or for a zero-size target',
   expect(ringRect({ x: 1, y: 1, width: 10, height: 10 }, null)).toBeNull();
   expect(ringRect({ x: 1, y: 1, width: 0, height: 10 }, o)).toBeNull();
 });
-it('measureRect resolves null for a null node and after the timeout', async () => {
+it('measureRect resolves null for a null node or a non-number result', async () => {
   await expect(measureRect(null)).resolves.toBeNull();
-  jest.useFakeTimers();
-  const p = measureRect({ measureInWindow: () => {} }, 500);
-  jest.advanceTimersByTime(500);
-  await expect(p).resolves.toBeNull();
-  jest.useRealTimers();
+  await expect(measureRect({ measureInWindow: (cb) => cb(NaN, 2, 3, 4) })).resolves.toBeNull();
 });
 it('measureRect resolves the measured rect', async () => {
   await expect(measureRect({ measureInWindow: (cb) => cb(1, 2, 3, 4) }))
@@ -167,36 +171,47 @@ it('measureRect resolves the measured rect', async () => {
     with `testID="tour-card"`.
 
 Behaviour (spec §5.2, §5.3):
-- `AppModal transparent animationType="fade" onRequestClose={onSkip}`; backdrop
-  `rgba(0,0,0,0.08)`, no other dim.
-- Card absolutely placed: `left/right: 16`, `bottom: useTabBarSpace() + 12`, glass surface, radius 20.
+- Root: `View` with `StyleSheet.absoluteFill`, `testID="tour-overlay-root"`, backdrop
+  `rgba(0,0,0,0.08)`, taking every touch (no `pointerEvents` pass-through); no `AppModal`.
+  `BackHandler.addEventListener('hardwareBackPress', …)` calls `onSkip` and returns `true`; removed on
+  unmount.
+- Card absolutely placed: `left/right: 16`, `bottom: pillCoverHeight(insets.bottom) + 12`,
+  `maxHeight: windowHeight - insets.top - pillCoverHeight(insets.bottom) - 24`, glass surface,
+  radius 20; the title and line sit in a `ScrollView` that only scrolls when the cap is reached.
 - Header row: icon in a tinted circle (`Ionicons`, size 20, circle 36) + "Skip tour" button
   (`Button variant="link"`) at the right.
 - Title, line; footer row: dots (`count` dots, active one 18×6 pill, others 6×6), then Back
   (`Ionicons chevron-back` pressable, `accessibilityLabel="Back"`, only when `index > 0`) and the
   primary `Button` labelled "Next" or "Done".
-- Card accessibility: container `accessibilityLabel={`Step ${index + 1} of ${count}. ${step.title}`}`
-  on the title group, `accessibilityLiveRegion="polite"`.
+- Screen readers: card container `accessibilityViewIsModal`; `RootNavigator` passes
+  `importantForAccessibility="no-hide-descendants"` to the `AppTabs` wrapper while the tour shows.
+  Title group `accessibilityLabel={`Step ${index + 1} of ${count}. ${step.title}`}`; on each step
+  change, `AccessibilityInfo.setAccessibilityFocus` on it and, on iOS,
+  `AccessibilityInfo.announceForAccessibility` with the same text; Android uses
+  `accessibilityLiveRegion="polite"`.
 - Next: `hapticSelection()`, or `hapticSuccess()` on Done. Back: `hapticSelection()`.
-- One finish only: a ref flag set on the first Done/Skip; later calls are ignored. Next on the
-  last index never increments past it.
+- One guard for all four buttons: a ref `busy` set on any press and cleared in an effect after the
+  new step has rendered; presses while set are ignored. Done/Skip set a `finished` ref that is never
+  cleared. Next on the last index never increments past it.
 - Motion: card enters with `FadeInDown.duration(280)` (`FadeIn` when reduced); the title/line/icon
-  group is keyed by `step.key` and enters `SlideInRight`/`SlideInLeft` by `direction`, exits the
-  other way, 220 ms (`FadeIn`/`FadeOut` when reduced); icon scales 0.85→1 with `withSpring`
-  (skipped when reduced); active dot width animates with `withTiming(…, { duration: 200 })`
-  (instant when reduced).
+  group is keyed by `step.key` and enters with a custom entering animation: opacity 0→1 and
+  translateX `12 * direction`→0 over 220 ms (opacity only when reduced). Not `SlideInRight`, which
+  starts a window width away. Icon scales 0.85→1 with `withSpring` (skipped when reduced); active
+  dot width animates with `withTiming(…, { duration: 200 })` (instant when reduced).
 
 - [ ] **Step 1: Write the failing tests** (keep `TourTargetProvider` wrapper; mock
   `../lib/haptics`)
 
 ```ts
-it('shows step 1 of 5 and moves on with Next', …)        // 'Your money at a glance', label 'Step 1 of 5. …', then 'Start here: add a statement'
+it('shows step 1 of 5 and moves on with Next', …)        // 'Your money at a glance', label 'Step 1 of 5. …', then 'Add your first statement'
 it('navigates to each step’s tab', …)                     // navigateToTab called with 'Home', then on step 3 'Transactions'
 it('has no Back on step 1 and goes back from step 2', …)  // queryByLabelText('Back') null; after Next, press Back → step 1
 it('says Done on the last step and finishes once', …)     // press Next ×4; button 'Done'; press Done twice → onFinish called 1 time, hapticSuccess 1 time
 it('Skip tour calls onSkip once, from any step', …)       // on step 5 press 'Skip tour' twice → onSkip 1 time
-it('Android back skips the tour', …)                      // fire onRequestClose on the AppModal (getByTestId on its child, UNSAFE_getByType(Modal).props.onRequestClose()) → onSkip called
+it('Android back skips the tour', …)                      // spy BackHandler.addEventListener, call the handler → returns true, onSkip called; listener removed on unmount
+it('moves one step per burst of taps', …)                 // on steps 1-4, two Next presses in one act → advances exactly one step; two Back presses → back one
 it('never goes past the last step on fast taps', …)       // on step 5, two Done presses in one act → onFinish 1, title still 'Plan ahead'
+it('announces each step to screen readers', …)            // Platform.OS 'ios': announceForAccessibility called with 'Step 2 of 5. Add your first statement'
 it('uses a selection haptic for Next and Back', …)
 ```
 
@@ -224,13 +239,13 @@ it('uses a selection haptic for Next and Back', …)
 
 Behaviour:
 - `TourOverlay` measures the overlay root (`ref`) and the current step's target (`useTourTarget(step.key)`)
-  with `measureRect`, one `requestAnimationFrame` after the step changes and on
-  `useWindowDimensions()` change; sets `ringRect(target, origin)`. A stale measurement (step changed
-  while waiting) is dropped.
+  with `measureRect` when the step changes, when the root's `onLayout` fires, when the target
+  registration changes, and on `useWindowDimensions()` change; sets `ringRect(target, origin)`.
+  Each measurement carries a counter; a result whose counter is not the latest is dropped.
 - Motion: position and size glide with `withSpring` (damping 18, stiffness 180) from the previous
   rect; first appearance fades in 200 ms. While shown and `pulse` is true and Reduce Motion is off,
   a second outline scales 1→1.06 and fades 0.6→0 on `withRepeat(withTiming(…, { duration: 1600 }), -1)`.
-  Reduced: rect set instantly, no pulse.
+  Reduced: rect set instantly, no pulse. `cancelAnimation` on the pulse value on unmount.
 - `pulse` defaults to `process.env.JEST_WORKER_ID === undefined` so no repeat runs in Jest.
 
 - [ ] **Step 1: Write the failing tests**
@@ -246,6 +261,7 @@ via a probe component using `useRegisterTourTarget('home')`, and mock the overla
 ```ts
 it('puts the ring around the step’s target', …)          // after act + rAF: spotlight left 94, top 794, width 52
 it('shows the card without a ring when the target is missing', …) // step with key 'more' not registered: no spotlight, 'Next' works
+it('drops a measurement that arrives after the step changed', …)  // target 'home' holds its callback; press Next; then fire it → ring stays at step 2's rect
 ```
 
 - [ ] **Step 2: Run** — FAIL.
@@ -277,10 +293,16 @@ Done → last setup screen. Repeat with Reduce Motion on (Settings > Accessibili
 with Larger Text at its largest standard size, and on the smallest simulator width available.
 
 - [ ] **Step 3: Android emulator** (launch with `-gpu host`): same five-step check, plus the back
-  button skips the tour, and the ring lines up with the status bar shown (edge-to-edge).
+  button skips the tour, and the ring lines up, with both gesture navigation and three-button
+  navigation, in light and dark.
+
+- [ ] **Step 3b: Screen readers**: VoiceOver on the iOS simulator (Accessibility Inspector) and
+  TalkBack on the emulator: each step is announced, focus lands on the card, the app behind cannot
+  be reached, buttons read "Skip tour", "Back", "Next", "Done". A real phone is not available to
+  this session; say so in the pull request.
 
 - [ ] **Step 4: Fix anything found, re-run Steps 1-3 for what it touched.**
 
 - [ ] **Step 5: Push and open the pull request** (repository public: open it after the push; check
-  `gh repo view --json visibility` first). Body: what changed, screenshots of steps 1, 2 and 5, the
+  `gh repo view --json visibility` first). Body: what changed, the ChatGPT review and what was taken, screenshots of steps 1, 2 and 5, the
   devices checked, what was not checked, "reaches people with the next store build after 1.2.5".
