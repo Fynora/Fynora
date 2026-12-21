@@ -19,6 +19,8 @@ import com.finora.accounts.AccountDto;
 import com.finora.imports.ConfirmedRowIntegrity;
 import com.finora.imports.CoverageWarnings;
 import com.finora.imports.ImportService;
+import com.finora.imports.naming.StatementName;
+import com.finora.imports.naming.StatementNames;
 import com.finora.imports.StatementPeriodPolicy;
 import com.finora.imports.trust.HoldDecision;
 import com.finora.imports.trust.TrustPredicate;
@@ -82,6 +84,7 @@ public class StatementImportService {
         this.reimportClaimRepository = reimportClaimRepository;
         this.balanceCoverage = new com.finora.accounts.BalanceCoverage(statementImportRepository, transactionRepository);
         this.rowBalanceEffect = new com.finora.accounts.RowBalanceEffect(statementImportRepository);
+        this.statementNames = new StatementNames(accountRepository, statementImportRepository, bankManagementService);
     }
 
     /** The password the caller gave, else the one the user saved for this statement, else null. */
@@ -91,6 +94,7 @@ public class StatementImportService {
     }
 
     private final com.finora.accounts.BalanceCoverage balanceCoverage;
+    private final StatementNames statementNames;
     private final com.finora.accounts.RowBalanceEffect rowBalanceEffect;
 
     /**
@@ -154,10 +158,12 @@ public class StatementImportService {
                 continue;
             }
 
-            List<Summary> statements = entry.getValue().stream()
-                    .map(s -> Summary.from(s, duplicateCounts.getOrDefault(s.getId(), 0)))
-                    .toList();
             AccountDto.BankDto bank = bankManagementService.resolve(account.getBankId());
+            List<Summary> statements = entry.getValue().stream()
+                    .map(s -> Summary.from(s, duplicateCounts.getOrDefault(s.getId(), 0),
+                            StatementNames.of(account, bank, s.getStatementPeriodStart(), s.getStatementPeriodEnd(),
+                                    s.getImportedAt(), s.getSourceFormat(), s.getSupersededBy() != null)))
+                    .toList();
             groups.add(new AccountGroup(
                     entry.getKey(), account.getName(), account.getAccountType().name(), bank,
                     statements, isDeleted, account.getDeletedAt(),
@@ -198,7 +204,7 @@ public class StatementImportService {
         long duplicateCount = transactionRepository.findByStatementImportId(statementImportId).stream()
                 .filter(t -> t.getReconciliationStatus() == Transaction.ReconciliationStatus.DUPLICATE)
                 .count();
-        return Summary.from(si, (int) duplicateCount);
+        return Summary.from(si, (int) duplicateCount, statementNames.of(si));
     }
 
     @Transactional(readOnly = true)
@@ -237,8 +243,11 @@ public class StatementImportService {
         // database, fileContent is lazily fetched, and reading it outside would throw
         // LazyInitializationException. An object-storage read does not care, but the call has to be
         // safe for both states while the migration is in progress.
-        return new FileDownload(si.getFileName(), statementContentService.read(si),
-                contentTypeFor(si.getSourceFormat()));
+        // The Fynora name (StatementName), e.g. Fynora_Axis_CC_1234_Nov2026.pdf; the bytes are the
+        // exact uploaded file. Falls back to the uploaded name only if the account row is gone.
+        StatementName name = statementNames.of(si);
+        return new FileDownload(name == null ? si.getFileName() : name.originalFileName(),
+                statementContentService.read(si), contentTypeFor(si.getSourceFormat()));
     }
 
     /**

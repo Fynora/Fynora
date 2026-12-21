@@ -113,6 +113,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
     // each call costs a Turnstile check and up to a 7 MB body read. The converter's own limits
     // (ConverterLimits) do the real counting once Turnstile has passed.
     private final RateLimiter convertRequestLimiter;
+    // The Fynora statement summary PDF (Plus): each call reads up to 20,000 of a statement's rows
+    // and builds a PDF of up to about 2 MB. 15 per 10 minutes (as for statement refresh) is far more than anyone downloading
+    // their own statements needs, and stops a loop keeping the database and a CPU busy.
+    private final RateLimiter statementSummaryLimiter;
     // Shared across all three password-change steps rather than one limiter each -- a caller
     // working through the flow normally touches all three anyway, so bucketing them together is
     // both simpler and doesn't require guessing a separate reasonable ceiling for each individual
@@ -374,6 +378,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
      *  per hour are counted separately, in StatementSendService. */
     static final int DEFAULT_SEND_STATEMENT_MAX = 20, DEFAULT_SEND_STATEMENT_WINDOW = 600;
     static final int DEFAULT_CONVERT_REQUEST_MAX = 20, DEFAULT_CONVERT_REQUEST_WINDOW = 600;
+    static final int DEFAULT_STATEMENT_SUMMARY_MAX = 15, DEFAULT_STATEMENT_SUMMARY_WINDOW = 600;
 
     /**
      * The shipped configuration, for tests.
@@ -411,7 +416,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 DEFAULT_STATEMENT_REFRESH_MAX, DEFAULT_STATEMENT_REFRESH_WINDOW,
                 DEFAULT_AUTH_GLOBAL_MAX, DEFAULT_AUTH_GLOBAL_WINDOW,
                 DEFAULT_SEND_STATEMENT_MAX, DEFAULT_SEND_STATEMENT_WINDOW,
-                DEFAULT_CONVERT_REQUEST_MAX, DEFAULT_CONVERT_REQUEST_WINDOW);
+                DEFAULT_CONVERT_REQUEST_MAX, DEFAULT_CONVERT_REQUEST_WINDOW,
+                DEFAULT_STATEMENT_SUMMARY_MAX, DEFAULT_STATEMENT_SUMMARY_WINDOW);
     }
 
     /**
@@ -482,7 +488,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
             @Value("${app.rate-limit.send-statement.max:20}") int sendStatementMax,
             @Value("${app.rate-limit.send-statement.window-seconds:600}") int sendStatementWindow,
             @Value("${app.rate-limit.convert-request.max:20}") int convertRequestMax,
-            @Value("${app.rate-limit.convert-request.window-seconds:600}") int convertRequestWindow) {
+            @Value("${app.rate-limit.convert-request.window-seconds:600}") int convertRequestWindow,
+            @Value("${app.rate-limit.statement-summary.max:15}") int statementSummaryMax,
+            @Value("${app.rate-limit.statement-summary.window-seconds:600}") int statementSummaryWindow) {
         this.objectMapper = objectMapper;
         this.clientIpResolver = clientIpResolver;
         this.corsConfigurationSource = corsConfigurationSource;
@@ -512,6 +520,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         this.authGlobalLimiter = new RateLimiter(authGlobalMax, authGlobalWindow, "auth-global", redisTemplate);
         this.sendStatementLimiter = new RateLimiter(sendStatementMax, sendStatementWindow, "send-statement", redisTemplate);
         this.convertRequestLimiter = new RateLimiter(convertRequestMax, convertRequestWindow, "convert-request", redisTemplate);
+        this.statementSummaryLimiter = new RateLimiter(statementSummaryMax, statementSummaryWindow, "statement-summary", redisTemplate);
         this.authGlobalEndpoints = List.of(
                 PARSER.parse("/api/v1/auth/login"),
                 PARSER.parse("/api/v1/auth/register"),
@@ -624,7 +633,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 new LimitedEndpoint(PARSER.parse("/api/v1/integrations/setu/links"), linkInitiateLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/fyn/chat/screenshot"), fynScreenshotLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/statement-imports/{id}/refresh"), statementRefreshLimiter),
-                new LimitedEndpoint(PARSER.parse("/api/v1/statement-refresh/apply"), statementRefreshLimiter));
+                new LimitedEndpoint(PARSER.parse("/api/v1/statement-refresh/apply"), statementRefreshLimiter),
+                new LimitedEndpoint(PARSER.parse("/api/v1/statement-imports/{id}/summary"), statementSummaryLimiter));
     }
 
     @Override

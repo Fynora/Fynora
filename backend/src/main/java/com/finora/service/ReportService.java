@@ -114,16 +114,8 @@ public class ReportService {
         // Sum of the categories, each floored -- see RefundNetting.spendTotal.
         BigDecimal expense = spend.spendTotal(txnsForTotals);
 
-        Map<String, BigDecimal> byCategory = RefundNetting.withSpendLeft(txns.stream()
-                .filter(spend::countsAsSpend)
-                .collect(Collectors.groupingBy(
-                        t -> categoriesById.containsKey(t.getCategoryId()) ? categoriesById.get(t.getCategoryId()).getName() : "Uncategorized",
-                        Collectors.reducing(BigDecimal.ZERO, spend::spendAmount, BigDecimal::add))));
-
-        List<ReportDto.CategoryAmount> categories = byCategory.entrySet().stream()
-                .sorted((a, b) -> b.getValue().compareTo(a.getValue()))
-                .map(e -> new ReportDto.CategoryAmount(e.getKey(), e.getValue()))
-                .toList();
+        Map<String, BigDecimal> byCategory = spendByCategory(txns, spend, categoriesById);
+        List<ReportDto.CategoryAmount> categories = largestFirst(byCategory);
 
         // Biggest purchases and spend per day read the SAME rows and netting as the category list
         // above (txns filtered by countsAsSpend, amounts through spendAmount), so a row listed here
@@ -443,6 +435,38 @@ public class ReportService {
     public RangeTotals forRange(UUID userId, LocalDate from, LocalDate to) {
         RangeReader reader = readerFor(userId);
         return totalsOf(reportableIn(reader, from, to), reader.refunds(), reader.flow());
+    }
+
+    /** Spending by category: the one rule behind {@link #forMonth}'s category list and
+     *  {@link #categorySpendOf}. {@code txns} have been through {@code ReportRows.reportable}. */
+    private static Map<String, BigDecimal> spendByCategory(List<Transaction> txns, RefundNetting spend,
+                                                           Map<UUID, Category> categoriesById) {
+        return RefundNetting.withSpendLeft(txns.stream()
+                .filter(spend::countsAsSpend)
+                .collect(Collectors.groupingBy(
+                        t -> categoriesById.containsKey(t.getCategoryId()) ? categoriesById.get(t.getCategoryId()).getName() : "Uncategorized",
+                        Collectors.reducing(BigDecimal.ZERO, spend::spendAmount, BigDecimal::add))));
+    }
+
+    private static List<ReportDto.CategoryAmount> largestFirst(Map<String, BigDecimal> byCategory) {
+        return byCategory.entrySet().stream()
+                .sorted((a, b) -> b.getValue().compareTo(a.getValue()))
+                .map(e -> new ReportDto.CategoryAmount(e.getKey(), e.getValue()))
+                .toList();
+    }
+
+    /**
+     * Spending by category for one statement's own rows (the Fynora statement summary PDF), by the
+     * same rule as the Reports page's category list: the same reportable-row filter, refund netting
+     * and transfer/flow classification. {@code Window.NONE}: the People ledger's spending is not on
+     * any bank statement, so none is added here.
+     */
+    @Transactional(readOnly = true)
+    public List<ReportDto.CategoryAmount> categorySpendOf(UUID userId, java.util.Collection<Transaction> rows) {
+        RangeReader reader = readerFor(userId);
+        List<Transaction> txns = reader.rows().reportable(rows, com.finora.people.ReportRows.Window.NONE);
+        return largestFirst(spendByCategory(txns, reader.refunds().withUnlinkedOffsets(txns, reader.flow()),
+                reader.categoriesById()));
     }
 
     /** What {@link #forRange} needs besides the rows of its range, none of which depends on the range. */

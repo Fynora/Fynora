@@ -14,6 +14,7 @@ import com.finora.security.CurrentUser;
 import com.finora.service.StatementImportService;
 import com.finora.util.DownloadHeaders;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -58,10 +59,14 @@ public class StatementImportController {
         // by inferring from fileName.endsWith('.pdf') -- the exact heuristic the backend rejected
         // -- and web only survived because link.download ignores the type. Serving the right type
         // means neither client has to compensate.
+        // no-store: a bank statement must not stay in a browser, proxy or CDN cache. nosniff: the
+        // browser must take the declared type, never guess from bytes the person uploaded.
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(file.contentType()))
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         DownloadHeaders.attachment(file.fileName()))
+                .cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff")
                 .body(file.content());
     }
 

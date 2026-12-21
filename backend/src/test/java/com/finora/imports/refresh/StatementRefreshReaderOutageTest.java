@@ -133,7 +133,7 @@ class StatementRefreshReaderOutageTest {
         when(runs.findFirstByStatementImportIdOrderByCreatedAtDesc(statementId)).thenReturn(Optional.empty());
         when(refresh.refresh(userId, statementId, null)).thenThrow(new ApiException(ErrorCode.IMPORT_SYSTEM_BUSY));
         StatementRefreshUserService users = new StatementRefreshUserService(previews, runs, statements, accounts,
-                refresh, mock(StatementPasswordService.class));
+                refresh, mock(StatementPasswordService.class), mock(com.finora.imports.naming.StatementNames.class));
 
         ApiException busy = catchThrowableOfType(ApiException.class, () -> users.refreshAll(userId));
 

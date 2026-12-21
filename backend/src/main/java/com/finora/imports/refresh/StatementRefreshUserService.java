@@ -12,6 +12,8 @@ import com.finora.dto.StatementRefreshOutcome;
 import com.finora.entity.StatementImport;
 import com.finora.entity.StatementRefreshRun;
 import com.finora.exception.ApiException;
+import com.finora.imports.naming.StatementName;
+import com.finora.imports.naming.StatementNames;
 import com.finora.imports.passwords.StatementPasswordService;
 import com.finora.repository.AccountRepository;
 import com.finora.repository.StatementImportRepository;
@@ -48,28 +50,33 @@ public class StatementRefreshUserService {
     private final AccountRepository accountRepository;
     private final StatementRefreshService refreshService;
     private final StatementPasswordService statementPasswordService;
+    private final StatementNames statementNames;
 
     public StatementRefreshUserService(StatementRefreshPreviewRepository previewRepository,
                                        StatementRefreshRunRepository runRepository,
                                        StatementImportRepository statementImportRepository,
                                        AccountRepository accountRepository,
                                        StatementRefreshService refreshService,
-                                       StatementPasswordService statementPasswordService) {
+                                       StatementPasswordService statementPasswordService,
+                                       StatementNames statementNames) {
         this.previewRepository = previewRepository;
         this.runRepository = runRepository;
         this.statementImportRepository = statementImportRepository;
         this.accountRepository = accountRepository;
         this.refreshService = refreshService;
         this.statementPasswordService = statementPasswordService;
+        this.statementNames = statementNames;
     }
 
     public RefreshOverview overview(UUID userId) {
         if (!refreshService.enabled()) return new RefreshOverview(false, false, List.of(), List.of());
         List<RefreshPendingStatement> updatable = new ArrayList<>();
         List<RefreshPendingStatement> needsPassword = new ArrayList<>();
-        for (PendingStatement p : offerable(userId)) {
-            if (canUpdateWithoutAsking(p)) updatable.add(view(p));
-            else needsPassword.add(view(p));
+        List<PendingStatement> pending = offerable(userId);
+        Map<UUID, StatementName> names = pending.isEmpty() ? Map.of() : statementNames.forUser(userId);
+        for (PendingStatement p : pending) {
+            if (canUpdateWithoutAsking(p)) updatable.add(view(p, names.get(p.getStatementImportId())));
+            else needsPassword.add(view(p, names.get(p.getStatementImportId())));
         }
         return new RefreshOverview(true, statementPasswordService.enabled(), updatable, needsPassword);
     }
@@ -83,9 +90,11 @@ public class StatementRefreshUserService {
         if (!refreshService.enabled()) throw new ApiException(HttpStatus.NOT_FOUND, "Not found");
         List<PendingStatement> todo = offerable(userId).stream().filter(this::canUpdateWithoutAsking).toList();
         List<RefreshRunDetail> results = new ArrayList<>();
+        Map<UUID, StatementName> names = todo.isEmpty() ? Map.of() : statementNames.forUser(userId);
         for (PendingStatement p : todo.subList(0, Math.min(MAX_PER_CALL, todo.size()))) {
+            StatementName name = names.get(p.getStatementImportId());
             try {
-                results.add(detailOf(refreshService.refresh(userId, p.getStatementImportId(), null), p));
+                results.add(detailOf(refreshService.refresh(userId, p.getStatementImportId(), null), p, name));
             } catch (ApiException e) {
                 if (e.getCode() == com.finora.exception.ErrorCode.IMPORT_SYSTEM_BUSY) {
                     // Busy, or the statement reader restarting (FYN-04): nothing about this statement
@@ -97,7 +106,8 @@ public class StatementRefreshUserService {
                 // Deleted, replaced or its account deleted since the list was read: nothing to update.
                 results.add(new RefreshRunDetail(null, p.getStatementImportId(), p.getFileName(), p.getAccountName(),
                         p.getPeriodStart(), p.getPeriodEnd(), "FAILED", null, 0, 0, 0, 0, null,
-                        "NO_LONGER_AVAILABLE", List.of(), List.of(), List.of(), List.of(), List.of()));
+                        "NO_LONGER_AVAILABLE", List.of(), List.of(), List.of(), List.of(), List.of(),
+                        title(name), subtitle(name)));
             }
         }
         int remaining = (int) offerable(userId).stream().filter(this::canUpdateWithoutAsking).count();
@@ -112,9 +122,10 @@ public class StatementRefreshUserService {
         StatementImport statement = statementImportRepository.findById(run.getStatementImportId()).orElse(null);
         String accountName = statement == null ? null
                 : accountRepository.findById(statement.getAccountId()).map(a -> a.getName()).orElse(null);
+        StatementName name = statement == null ? null : statementNames.of(statement);
         return detail(run, statement == null ? null : statement.getFileName(), accountName,
                 statement == null ? null : statement.getStatementPeriodStart(),
-                statement == null ? null : statement.getStatementPeriodEnd());
+                statement == null ? null : statement.getStatementPeriodEnd(), name);
     }
 
     /**
@@ -148,20 +159,39 @@ public class StatementRefreshUserService {
         return "CHANGES".equals(p.getStatus()) || p.getPasswordSaved();
     }
 
-    private static RefreshPendingStatement view(PendingStatement p) {
+    private static RefreshPendingStatement view(PendingStatement p, StatementName name) {
         return new RefreshPendingStatement(p.getStatementImportId(), p.getStatus(), p.getFileName(), p.getAccountName(),
                 p.getPeriodStart(), p.getPeriodEnd(), p.getRowsChanged(), p.getRowsAdded(),
-                p.getRowsRemoved() + p.getRowsConflicting(), p.getFactsChanged(), p.getPasswordSaved());
+                p.getRowsRemoved() + p.getRowsConflicting(), p.getFactsChanged(), p.getPasswordSaved(),
+                title(name), subtitle(name));
     }
 
-    private RefreshRunDetail detailOf(StatementRefreshOutcome outcome, PendingStatement p) {
+    private static String title(StatementName name) {
+        return name == null ? null : name.title();
+    }
+
+    private static String subtitle(StatementName name) {
+        return name == null ? null : name.subtitle();
+    }
+
+    private RefreshRunDetail detailOf(StatementRefreshOutcome outcome, PendingStatement p, StatementName name) {
         if (outcome.runId() == null) {
             return new RefreshRunDetail(null, p.getStatementImportId(), p.getFileName(), p.getAccountName(),
                     p.getPeriodStart(), p.getPeriodEnd(), outcome.status().name(), null, 0, 0, 0, 0, null,
-                    outcome.reason(), List.of(), List.of(), List.of(), List.of(), List.of());
+                    outcome.reason(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                    title(name), subtitle(name));
         }
         StatementRefreshRun run = runRepository.findById(outcome.runId()).orElseThrow();
-        return detail(run, p.getFileName(), p.getAccountName(), p.getPeriodStart(), p.getPeriodEnd());
+        // Named and dated as the statement is now: a refresh can correct its period
+        // (StatementRefreshService applies STATEMENT_PERIOD_START/END), and the list the person goes
+        // back to already shows the new name.
+        StatementImport after = statementImportRepository.findById(p.getStatementImportId()).orElse(null);
+        if (after == null) {
+            return detail(run, p.getFileName(), p.getAccountName(), p.getPeriodStart(), p.getPeriodEnd(), name);
+        }
+        StatementName current = statementNames.of(after);
+        return detail(run, p.getFileName(), p.getAccountName(), after.getStatementPeriodStart(),
+                after.getStatementPeriodEnd(), current == null ? name : current);
     }
 
     /** Public for DataExportService, so statement_refresh_runs.json carries exactly the "what
@@ -169,6 +199,12 @@ public class StatementRefreshUserService {
     @SuppressWarnings("unchecked")
     public static RefreshRunDetail detail(StatementRefreshRun run, String fileName, String accountName,
                                    java.time.LocalDate periodStart, java.time.LocalDate periodEnd) {
+        return detail(run, fileName, accountName, periodStart, periodEnd, null);
+    }
+
+    static RefreshRunDetail detail(StatementRefreshRun run, String fileName, String accountName,
+                                   java.time.LocalDate periodStart, java.time.LocalDate periodEnd,
+                                   StatementName name) {
         Map<String, Object> d = run.getDetail() == null ? Map.of() : run.getDetail();
         List<Map<String, Object>> changed = list(d.get("changed"));
         List<Map<String, Object>> facts = list(d.get("facts"));
@@ -185,7 +221,8 @@ public class StatementRefreshUserService {
                         str(m.get("date")), str(m.get("description")), str(m.get("amount")), str(m.get("type")),
                         Boolean.TRUE.equals(m.get("userEdited")))).toList(),
                 list(d.get("skippedAsDuplicate")).stream().map(StatementRefreshUserService::row).toList(),
-                facts.stream().map(StatementRefreshUserService::field).toList());
+                facts.stream().map(StatementRefreshUserService::field).toList(),
+                title(name), subtitle(name));
     }
 
     private static RefreshRowView row(Map<String, Object> m) {

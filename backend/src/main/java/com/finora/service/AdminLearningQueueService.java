@@ -6,7 +6,11 @@ import com.finora.dto.PagedResponse;
 import com.finora.entity.MerchantLearningEvent;
 import com.finora.entity.MerchantLearningEvent.Status;
 import com.finora.exception.ApiException;
+import com.finora.imports.naming.StatementName;
+import com.finora.imports.naming.StatementNames;
 import com.finora.repository.MerchantLearningEventRepository;
+import com.finora.repository.MerchantLearningEventRepository.LearningQueueRow;
+import com.finora.repository.StatementImportRepository;
 import com.finora.util.EnumParsing;
 import com.finora.util.PageBounds;
 import org.springframework.data.domain.PageRequest;
@@ -16,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -52,13 +57,19 @@ public class AdminLearningQueueService {
     private final MerchantLearningEventRepository repository;
     private final MerchantLearningEventWorker worker;
     private final AuditService auditService;
+    private final StatementImportRepository statementImportRepository;
+    private final StatementNames statementNames;
 
     public AdminLearningQueueService(MerchantLearningEventRepository repository,
                                       MerchantLearningEventWorker worker,
-                                      AuditService auditService) {
+                                      AuditService auditService,
+                                      StatementImportRepository statementImportRepository,
+                                      StatementNames statementNames) {
         this.repository = repository;
         this.worker = worker;
         this.auditService = auditService;
+        this.statementImportRepository = statementImportRepository;
+        this.statementNames = statementNames;
     }
 
     @Transactional(readOnly = true)
@@ -74,7 +85,8 @@ public class AdminLearningQueueService {
         var result = repository.findQueueRows(filter, PageRequest.of(
                 PageBounds.safePage(page), PageBounds.safeSize(size > 0 ? size : 25),
                 Sort.by(direction, property, "id")));
-        return PagedResponse.of(result.map(LearningQueueDto::from));
+        Map<UUID, String> titles = statementTitles(result.getContent());
+        return PagedResponse.of(result.map(row -> LearningQueueDto.from(row, titles.get(row.getStatementImportId()))));
     }
 
     /** The filter chips' counts. Five cheap indexed counts rather than paging the whole table to
@@ -170,11 +182,24 @@ public class AdminLearningQueueService {
 
     // --- internals ----------------------------------------------------------------------------
 
+    /** Fynora's name for each statement on the page, read once per statement (a page holds at most
+     *  PageBounds' maximum rows). A deleted statement, or one that cannot be named, is left out. */
+    private Map<UUID, String> statementTitles(List<LearningQueueRow> rows) {
+        Map<UUID, String> titles = new HashMap<>();
+        for (LearningQueueRow row : rows) {
+            UUID id = row.getStatementImportId();
+            if (id == null || titles.containsKey(id)) continue;
+            StatementName name = statementImportRepository.findById(id).map(statementNames::of).orElse(null);
+            titles.put(id, name == null ? null : name.title());
+        }
+        return titles;
+    }
+
     /** Read back through the same projection the list uses, so a detail view and the row an
      *  operator clicked can never disagree about anything. */
     private LearningQueueDto single(UUID eventId) {
         return repository.findQueueRowById(eventId)
-                .map(LearningQueueDto::from)
+                .map(row -> LearningQueueDto.from(row, statementTitles(List.of(row)).get(row.getStatementImportId())))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "No such learning event."));
     }
 

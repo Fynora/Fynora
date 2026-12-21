@@ -50,4 +50,15 @@ class StatementImportControllerDownloadTest {
     void anAsciiStatementName_keepsTheHeaderItAlwaysHad() {
         assertThat(dispositionFor("hdfc-oct.csv")).isEqualTo("attachment; filename=\"hdfc-oct.csv\"");
     }
+
+    @Test
+    void theDownload_isNeverCachedAndItsTypeIsNotSniffed() {
+        dispositionFor("Fynora_Axis_CC_1234_Nov2026.csv");
+        ResponseEntity<byte[]> response = controller.downloadFile(statementId);
+
+        assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+        assertThat(response.getHeaders().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION))
+                .isEqualTo("attachment; filename=\"Fynora_Axis_CC_1234_Nov2026.csv\"");
+    }
 }

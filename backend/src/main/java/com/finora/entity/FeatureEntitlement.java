@@ -60,6 +60,9 @@ public class FeatureEntitlement {
     // not gated on a customer entitlement. This key exists only for if that ever becomes
     // customer-facing.
     public static final String FYN_IMPORT_ASSIST = "FYN_IMPORT_ASSIST";
+    // V384. The Fynora summary PDF of one saved statement (StatementSummaryPdfService). PLUS and
+    // PREMIUM; Free gets no row and is refused. Names and "Download original" are not gated.
+    public static final String STATEMENT_SUMMARY_PDF = "STATEMENT_SUMMARY_PDF";
 
     @Id
     @GeneratedValue

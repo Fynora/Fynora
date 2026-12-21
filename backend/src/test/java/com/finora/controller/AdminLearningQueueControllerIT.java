@@ -3,14 +3,18 @@ package com.finora.controller;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finora.AbstractIntegrationTest;
+import com.finora.entity.Account;
 import com.finora.entity.Category;
 import com.finora.entity.Merchant;
 import com.finora.entity.MerchantLearningEvent;
+import com.finora.entity.StatementImport;
 import com.finora.entity.User;
+import com.finora.repository.AccountRepository;
 import com.finora.repository.CategoryRepository;
 import com.finora.repository.MerchantLearningEventRepository;
 import com.finora.repository.MerchantRepository;
 import com.finora.repository.RefreshTokenRepository;
+import com.finora.repository.StatementImportRepository;
 import com.finora.repository.UserRepository;
 import com.finora.security.JwtService;
 import com.finora.testsupport.TestSessions;
@@ -21,7 +25,10 @@ import org.springframework.http.*;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,6 +53,8 @@ class AdminLearningQueueControllerIT extends AbstractIntegrationTest {
     @Autowired private CategoryRepository categoryRepository;
     @Autowired private JwtService jwtService;
     @Autowired private RefreshTokenRepository refreshTokens;
+    @Autowired private AccountRepository accountRepository;
+    @Autowired private StatementImportRepository statementImportRepository;
     private final ObjectMapper mapper = new ObjectMapper();
 
     private User createUser(String role) {
@@ -73,6 +82,10 @@ class AdminLearningQueueControllerIT extends AbstractIntegrationTest {
 
     /** A FAILED event with full correlation, i.e. the row an operator actually opens this page for. */
     private MerchantLearningEvent failedEvent(User owner) {
+        return failedEvent(owner, null);
+    }
+
+    private MerchantLearningEvent failedEvent(User owner, UUID statementImportId) {
         Merchant merchant = new Merchant();
         merchant.setUserId(owner.getId());
         merchant.setCanonicalName("Queue IT Merchant " + UUID.randomUUID());
@@ -84,7 +97,7 @@ class AdminLearningQueueControllerIT extends AbstractIntegrationTest {
         Category savedCategory = categoryRepository.save(category);
 
         MerchantLearningEvent event = MerchantLearningEvent.pending(
-                owner.getId(), savedMerchant.getId(), savedCategory.getId(), null, null);
+                owner.getId(), savedMerchant.getId(), savedCategory.getId(), statementImportId, null);
         for (int i = 0; i < MerchantLearningEvent.MAX_ATTEMPTS; i++) {
             event.recordFailure("constraint violation on (user, merchant, category)", Instant.now());
         }
@@ -184,6 +197,48 @@ class AdminLearningQueueControllerIT extends AbstractIntegrationTest {
 
         JsonNode dto = mapper.readTree(response.getBody()).get("data");
         assertThat(dto.get("importSessionId").isNull()).isTrue();
+        assertThat(dto.get("statementDisplayTitle").isNull()).as("no statement, no name").isTrue();
+    }
+
+    /** The statement an event came from is named as its owner sees it, beside the uploaded name. */
+    @Test
+    void anEventFromAStatement_carriesTheStatementsFynoraName() throws Exception {
+        User admin = createUser("ADMIN");
+        User owner = createUser("USER");
+        Account account = new Account();
+        account.setUserId(owner.getId());
+        account.setName("Synthetic savings");
+        account.setAccountType(Account.Type.SAVINGS);
+        account.setBankId("AXIS");
+        account.setAccountNumberMasked("XXXXXXXX1234");
+        account.setBalance(BigDecimal.ZERO);
+        UUID accountId = accountRepository.save(account).getId();
+        StatementImport statement = new StatementImport();
+        statement.setUserId(owner.getId());
+        statement.setAccountId(accountId);
+        statement.setFileName("synthetic-upload.pdf");
+        statement.setSourceFormat("PDF");
+        statement.setFileContent("%PDF-1.4\n%%EOF\n".getBytes(StandardCharsets.US_ASCII));
+        statement.setContentHash("learning-queue-it-" + UUID.randomUUID());
+        statement.setStatementPeriodStart(LocalDate.of(2026, 11, 1));
+        statement.setStatementPeriodEnd(LocalDate.of(2026, 11, 30));
+        UUID statementId = statementImportRepository.save(statement).getId();
+        MerchantLearningEvent event = failedEvent(owner, statementId);
+
+        ResponseEntity<String> one = restTemplate.exchange("/api/v1/admin/learning-queue/" + event.getId(),
+                HttpMethod.GET, new HttpEntity<>(bearerFor(admin)), String.class);
+        JsonNode dto = mapper.readTree(one.getBody()).get("data");
+        assertThat(dto.get("statementFileName").asText()).isEqualTo("synthetic-upload.pdf");
+        assertThat(dto.get("statementDisplayTitle").asText()).isEqualTo("Axis Savings \u2022\u20221234");
+
+        ResponseEntity<String> page = restTemplate.exchange("/api/v1/admin/learning-queue?size=100",
+                HttpMethod.GET, new HttpEntity<>(bearerFor(admin)), String.class);
+        JsonNode row = null;
+        for (JsonNode r : mapper.readTree(page.getBody()).get("data").get("content")) {
+            if (r.get("id").asText().equals(event.getId().toString())) row = r;
+        }
+        assertThat(row).as("the event is on the first page").isNotNull();
+        assertThat(row.get("statementDisplayTitle").asText()).isEqualTo("Axis Savings \u2022\u20221234");
     }
 
     // --- actions ------------------------------------------------------------------------------

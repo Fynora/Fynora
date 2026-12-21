@@ -22,7 +22,10 @@ public final class StatementRefreshDtos {
      */
     public record RefreshPendingStatement(UUID statementImportId, String status, String fileName, String accountName,
                                           LocalDate periodStart, LocalDate periodEnd, int rowsChanged, int rowsAdded,
-                                          int rowsRemoved, int factsChanged, boolean passwordSaved) {}
+                                          int rowsRemoved, int factsChanged, boolean passwordSaved,
+                                          // The Fynora name (StatementName); null if the statement's
+                                          // account row is gone, when clients fall back to fileName.
+                                          String displayTitle, String displaySubtitle) {}
 
     /**
      * The banner's data. {@code enabled} false means refreshing is switched off on this deployment
@@ -55,7 +58,9 @@ public final class StatementRefreshDtos {
                                    BigDecimal balanceChange, String reason,
                                    List<RefreshChangedRow> changed, List<RefreshRowView> added,
                                    List<RefreshRemovedRow> removed, List<RefreshRowView> skippedAsDuplicate,
-                                   List<RefreshFieldChange> facts) {}
+                                   List<RefreshFieldChange> facts,
+                                   // The Fynora name, as on RefreshPendingStatement.
+                                   String displayTitle, String displaySubtitle) {}
 
     /** {@code remaining}: statements still to update after this call -- the client calls again. */
     public record RefreshAllResult(List<RefreshRunDetail> results, int remaining) {}
