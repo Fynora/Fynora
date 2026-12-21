@@ -49,6 +49,17 @@ describe('SavedStatementPasswordsSection', () => {
     expectHaptics({ success: 1 });
   });
 
+  it("names each statement by Fynora's name, said aloud as \"ending\"", async () => {
+    api.list.mockResolvedValue({ saveAvailable: true, items: [
+      { ...item('s1', 'Credit%20Card%20Statement.pdf'), displayTitle: 'Axis Savings \u2022\u20221234', displaySubtitle: 'Jul 2026 statement' },
+    ] });
+    renderSection();
+
+    expect(await screen.findByText('Axis Savings \u2022\u20221234')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Axis Savings ending 1234')).toBeOnTheScreen();
+    expect(screen.queryByText('Credit%20Card%20Statement.pdf')).not.toBeOnTheScreen();
+  });
+
   it('a removal that fails gives one error', async () => {
     api.list.mockResolvedValue({ saveAvailable: true, items: [item('s1', 'july.pdf')] });
     api.remove.mockRejectedValueOnce(new Error('down'));

@@ -20,6 +20,9 @@ import java.util.UUID;
  * one and lost it ({@code statementDeleted = true}). Collapsing the two into one message would
  * tell the second case it "predates tracking," which is false. Both are real, statable answers --
  * not an error -- mirroring {@code ImportRowTraceDto}'s own doc comment on the same point.
+ *
+ * <p>{@code displayTitle}/{@code displaySubtitle} are Fynora's name for the statement
+ * (StatementName), shown in place of the uploaded {@code fileName}; null when it cannot be named.
  */
 public record TransactionSourceDto(
         boolean available,
@@ -31,13 +34,15 @@ public record TransactionSourceDto(
         Instant importedAt,
         String accountName,
         LocalDate statementPeriodStart,
-        LocalDate statementPeriodEnd
+        LocalDate statementPeriodEnd,
+        String displayTitle,
+        String displaySubtitle
 ) {
     public static TransactionSourceDto notAvailable(String sourceLabel) {
-        return new TransactionSourceDto(false, sourceLabel, false, null, null, null, null, null, null, null);
+        return new TransactionSourceDto(false, sourceLabel, false, null, null, null, null, null, null, null, null, null);
     }
 
     public static TransactionSourceDto statementDeleted(String sourceLabel) {
-        return new TransactionSourceDto(false, sourceLabel, true, null, null, null, null, null, null, null);
+        return new TransactionSourceDto(false, sourceLabel, true, null, null, null, null, null, null, null, null, null);
     }
 }

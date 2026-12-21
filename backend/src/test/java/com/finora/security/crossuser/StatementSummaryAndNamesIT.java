@@ -93,6 +93,7 @@ class StatementSummaryAndNamesIT extends CrossUserRefusalSupport {
         t.setDescription(narration);
         t.setSource(Transaction.Source.CSV_IMPORT);
         t.setStatementImportId(ownersStatement.getId());
+        t.setSourceRowPosition(3);
         ownersRow = transactions.save(t);
     }
 
@@ -130,6 +131,16 @@ class StatementSummaryAndNamesIT extends CrossUserRefusalSupport {
                 "/api/v1/statement-imports/" + ownersStatement.getId()).getBody()).path("data");
         assertThat(detail.path("displayTitle").asText()).isEqualTo("Axis Credit Card \u2022\u20221234");
         assertThat(detail.path("fileName").asText()).isEqualTo(uploadedName);
+    }
+
+    @Test
+    void aTransactionsSource_namesItsStatementTheSameWay() throws Exception {
+        JsonNode source = json.readTree(call(owner, HttpMethod.GET,
+                "/api/v1/transactions/" + ownersRow.getId() + "/source").getBody()).path("data");
+        assertThat(source.path("available").asBoolean()).isTrue();
+        assertThat(source.path("displayTitle").asText()).isEqualTo("Axis Credit Card \u2022\u20221234");
+        assertThat(source.path("displaySubtitle").asText()).isEqualTo("Nov 2026 statement");
+        assertThat(source.path("fileName").asText()).isEqualTo(uploadedName);
     }
 
     @Test

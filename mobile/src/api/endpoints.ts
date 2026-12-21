@@ -896,6 +896,36 @@ export const importJobsApi = {
     api.post<ImportJobProgress>(`/import/jobs/${jobId}/password`, { password }).then((r) => r.data),
 };
 
+/** GETs a statement file as bytes and hands it to the share sheet -- see downloadFile's comment. */
+async function shareStatementFile(path: string, fileName: string) {
+  if (!(await Sharing.isAvailableAsync())) {
+    throw new Error('Sharing is not available on this device.');
+  }
+  let res;
+  try {
+    res = await api.get<ArrayBuffer>(path, { responseType: 'arraybuffer' });
+  } catch (err) {
+    // responseType: 'arraybuffer' applies to ERROR responses too, so on a 4xx/5xx error.response.data
+    // is an ArrayBuffer rather than the parsed {message, errorCode} envelope. client.ts's interceptor
+    // tests error.response?.data?.message, an ArrayBuffer has no such property, the normalising
+    // branch is skipped, and the caller gets an error with no readable detail -- for a path whose
+    // backend failures are specific and actionable ("Statement ... is in object storage, but no
+    // storage provider is configured"). Decoding the buffer back to text restores the envelope the
+    // rest of the app expects.
+    throw await withArrayBufferErrorMessage(err);
+  }
+  const file = new File(Paths.cache, fileName);
+  // A previous share of the same statement leaves the file behind; writeSync() will not overwrite.
+  if (file.exists) file.delete();
+  file.create();
+  file.writeSync(encodeBase64(res.data), { encoding: 'base64' });
+  await shareFileAndCleanUp(file, {
+    mimeType: fileName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'text/csv',
+    UTI: fileName.toLowerCase().endsWith('.pdf') ? 'com.adobe.pdf' : 'public.comma-separated-values-text',
+    dialogTitle: fileName,
+  });
+}
+
 export const statementImportsApi = {
   listGroupedByAccount: () => api.get<AccountStatementGroup[]>('/statement-imports').then((r) => r.data),
   detail: (id: string) => api.get<StatementSummary>(`/statement-imports/${id}`).then((r) => r.data),
@@ -914,34 +944,10 @@ export const statementImportsApi = {
    * arraybuffer -> base64 because expo-file-system's writeSync() takes a string; axios on React Native
    * has no Blob to hand over.
    */
-  downloadFile: async (id: string, fileName: string) => {
-    if (!(await Sharing.isAvailableAsync())) {
-      throw new Error('Sharing is not available on this device.');
-    }
-    let res;
-    try {
-      res = await api.get<ArrayBuffer>(`/statement-imports/${id}/file`, { responseType: 'arraybuffer' });
-    } catch (err) {
-      // responseType: 'arraybuffer' applies to ERROR responses too, so on a 4xx/5xx error.response.data
-      // is an ArrayBuffer rather than the parsed {message, errorCode} envelope. client.ts's interceptor
-      // tests error.response?.data?.message, an ArrayBuffer has no such property, the normalising
-      // branch is skipped, and the caller gets an error with no readable detail -- for a path whose
-      // backend failures are specific and actionable ("Statement ... is in object storage, but no
-      // storage provider is configured"). Decoding the buffer back to text restores the envelope the
-      // rest of the app expects.
-      throw await withArrayBufferErrorMessage(err);
-    }
-    const file = new File(Paths.cache, fileName);
-    // A previous share of the same statement leaves the file behind; writeSync() will not overwrite.
-    if (file.exists) file.delete();
-    file.create();
-    file.writeSync(encodeBase64(res.data), { encoding: 'base64' });
-    await shareFileAndCleanUp(file, {
-      mimeType: fileName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'text/csv',
-      UTI: fileName.toLowerCase().endsWith('.pdf') ? 'com.adobe.pdf' : 'public.comma-separated-values-text',
-      dialogTitle: fileName,
-    });
-  },
+  downloadFile: (id: string, fileName: string) => shareStatementFile(`/statement-imports/${id}/file`, fileName),
+  /** Fynora's summary PDF of the statement (Plus and Premium). The server refuses a plan without it
+   *  with ENTITLEMENT_001; the bank's own PDF is never changed. Shared the same way as the original. */
+  downloadSummary: (id: string, fileName: string) => shareStatementFile(`/statement-imports/${id}/summary`, fileName),
   // `password` is only ever needed for a statement originally uploaded as a protected PDF: the
   // stored bytes are still encrypted, and the password used at upload is deliberately never
   // persisted, so it has to be supplied again here. In the body, never the URL -- a document
@@ -3261,6 +3267,10 @@ export interface SavedStatementPassword {
   periodStart: string | null;
   periodEnd: string | null;
   savedAt: string;
+  /** Fynora's name for the statement (StatementName); null when it cannot be named, then show
+   *  fileName. Absent from a server older than the names. */
+  displayTitle?: string | null;
+  displaySubtitle?: string | null;
 }
 
 export const statementPasswordsApi = {
@@ -3284,6 +3294,10 @@ export interface RefreshPendingStatement {
   rowsRemoved: number;
   factsChanged: number;
   passwordSaved: boolean;
+  /** Fynora's name for the statement (StatementName); null when it cannot be named, then show
+   *  fileName. Absent from a server older than the names. */
+  displayTitle?: string | null;
+  displaySubtitle?: string | null;
 }
 
 export interface RefreshOverview {
@@ -3312,6 +3326,10 @@ export interface RefreshRunDetail {
   runId: string | null;
   statementImportId: string;
   fileName: string | null;
+  /** Fynora's name for the statement (StatementName); null when it cannot be named, then show
+   *  fileName. Absent from a server older than the names. */
+  displayTitle?: string | null;
+  displaySubtitle?: string | null;
   accountName: string | null;
   periodStart: string | null;
   periodEnd: string | null;

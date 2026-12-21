@@ -30917,6 +30917,12 @@
                     "statementPeriodEnd": {
                         "type": "string",
                         "format": "date"
+                    },
+                    "displayTitle": {
+                        "type": "string"
+                    },
+                    "displaySubtitle": {
+                        "type": "string"
                     }
                 }
             },

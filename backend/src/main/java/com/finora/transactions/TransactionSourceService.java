@@ -3,6 +3,8 @@ package com.finora.transactions;
 import com.finora.entity.Account;
 import com.finora.entity.StatementImport;
 import com.finora.entity.Transaction;
+import com.finora.imports.naming.StatementName;
+import com.finora.imports.naming.StatementNames;
 import com.finora.repository.AccountRepository;
 import com.finora.repository.StatementImportRepository;
 import com.finora.repository.TransactionRepository;
@@ -29,13 +31,16 @@ public class TransactionSourceService {
     private final TransactionRepository transactionRepository;
     private final StatementImportRepository statementImportRepository;
     private final AccountRepository accountRepository;
+    private final StatementNames statementNames;
 
     public TransactionSourceService(TransactionRepository transactionRepository,
                                      StatementImportRepository statementImportRepository,
-                                     AccountRepository accountRepository) {
+                                     AccountRepository accountRepository,
+                                     StatementNames statementNames) {
         this.transactionRepository = transactionRepository;
         this.statementImportRepository = statementImportRepository;
         this.accountRepository = accountRepository;
+        this.statementNames = statementNames;
     }
 
     public TransactionSourceDto explainSource(UUID userId, UUID transactionId) {
@@ -61,8 +66,12 @@ public class TransactionSourceService {
         String accountName = accountRepository.findById(statementImport.getAccountId())
                 .map(Account::getName).orElse(null);
 
+        // Named as everywhere else in the app; the uploaded name stays beside it.
+        StatementName name = statementNames.of(statementImport);
+
         return new TransactionSourceDto(true, sourceLabel, false, statementImport.getId(),
                 statementImport.getFileName(), t.getSourceRowPosition(), statementImport.getImportedAt(),
-                accountName, statementImport.getStatementPeriodStart(), statementImport.getStatementPeriodEnd());
+                accountName, statementImport.getStatementPeriodStart(), statementImport.getStatementPeriodEnd(),
+                name == null ? null : name.title(), name == null ? null : name.subtitle());
     }
 }

@@ -147,6 +147,28 @@ describe('StatementRefreshBanner (mobile)', () => {
     await waitFor(() => expectHaptics({ error: 1 }));
   });
 
+  it("names a locked statement and its result by Fynora's name", async () => {
+    const names = { displayTitle: 'Axis Savings \u2022\u20221234', displaySubtitle: 'Jul 2026 statement' };
+    api.overview.mockResolvedValue({ enabled: true, savePasswordAvailable: false, updatable: [],
+      needsPassword: [pending('locked', { status: 'NEEDS_PASSWORD', ...names })] });
+    api.refreshOne.mockResolvedValue({ statementId: 'locked', status: 'APPLIED', reason: null, runId: 'run-locked' });
+    api.run.mockResolvedValue(detail('locked', names));
+    renderBanner();
+
+    expect(await screen.findByText('Axis Savings \u2022\u20221234')).toBeOnTheScreen();
+    expect(screen.queryByText('locked.pdf')).not.toBeOnTheScreen();
+    fireEvent.press(screen.getByTestId('statement-refresh-password-locked'));
+    expect(screen.getAllByText('Axis Savings \u2022\u20221234').length).toBeGreaterThan(0);
+    expect(screen.getByLabelText(
+      'Axis Savings ending 1234 is password protected. Enter the password your bank uses for it.')).toBeOnTheScreen();
+    fireEvent.changeText(screen.getByLabelText('Statement password'), 'SYNTH1234');
+    fireEvent.press(screen.getByTestId('refresh-password-submit'));
+
+    expect(await screen.findByTestId('refresh-summary')).toBeOnTheScreen();
+    expect(screen.getAllByLabelText('Axis Savings ending 1234').length).toBeGreaterThan(0);
+    expect(screen.queryByText('locked.pdf')).not.toBeOnTheScreen();
+  });
+
   it('does not offer to keep the password where the server cannot', async () => {
     api.overview.mockResolvedValue({ enabled: true, savePasswordAvailable: false, updatable: [],
       needsPassword: [pending('locked', { status: 'NEEDS_PASSWORD' })] });
