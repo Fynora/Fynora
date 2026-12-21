@@ -1,75 +1,164 @@
-import { useEffect, useState } from 'react';
-import { Text, View, StyleSheet } from 'react-native';
-import { AppModal } from '../components/AppModal';
-import { Button } from '../components/Button';
-import { useTheme } from '../theme';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { BackHandler, StyleSheet, View, useWindowDimensions, type ViewInstance } from 'react-native';
+import Animated, { useReducedMotion, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { hapticSelection, hapticSuccess } from '../lib/haptics';
+import { pillCoverHeight } from '../navigation/tabBarLayout';
+import { spacing } from '../theme';
+import { TourCard } from './TourCard';
+import { TourSpotlight } from './TourSpotlight';
+import { measureRect, ringRect, type Rect } from './tourGeometry';
+import { useTourTarget } from './TourTargetRegistry';
 import type { TourStep } from './tourSteps';
-import { GlassSurface } from '../components/GlassSurface';
 
 interface Props {
   steps: TourStep[];
   navigateToTab: (tab: TourStep['tab']) => void;
   onFinish: () => void;
   onSkip: () => void;
+  /** The step's own action ("Add a statement"): leaves the tour to do it. Resolves false when that
+   *  could not be saved, and the tour stays. */
+  onAddStatement: () => Promise<boolean>;
+  /** Shown on the card, e.g. when leaving the tour to add a statement could not be saved. */
+  error?: string | null;
 }
 
-export function TourOverlay({ steps, navigateToTab, onFinish, onSkip }: Props) {
-  const c = useTheme();
+/** Room between the card and the top of the bottom bar, and above the card. */
+const CARD_GAP = spacing.ms;
+const CARD_MS = 280;
+
+/**
+ * The setup tour, drawn over the real app (RootNavigator renders it beside AppTabs). Not a native
+ * modal: it lives in the same React Native root as the bottom bar, so the two measureInWindow
+ * results it subtracts are in one coordinate space (on Android a native modal is its own window,
+ * whose real offset the shadow tree does not know -- see tourGeometry.ts). It takes every touch
+ * so the app cannot be tapped underneath, but dims it only slightly, so it stays readable. The
+ * lock screen and the launch animation are plain views above the root, so they cover this too.
+ * Design: docs/superpowers/specs/2026-12-21-phone-tour-redesign-design.md.
+ */
+export function TourOverlay({ steps, navigateToTab, onFinish, onSkip, onAddStatement, error }: Props) {
+  const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  const reduced = useReducedMotion();
   const [index, setIndex] = useState(0);
+  const [direction, setDirection] = useState<1 | -1>(1);
   const step = steps[index];
   const isLast = index === steps.length - 1;
+
+  // One press at a time across Next, Back, Done, Skip and the step's action: a second tap before
+  // the step it asked for has rendered is ignored. Leaving the tour is final.
+  const busy = useRef(false);
+  const left = useRef(false);
+  useEffect(() => { busy.current = false; }, [index]);
+  const once = useCallback((run: () => void) => {
+    if (busy.current || left.current) return;
+    busy.current = true;
+    run();
+  }, []);
+  const leave = useCallback((run: () => void) => {
+    if (left.current) return;
+    left.current = true;
+    run();
+  }, []);
 
   useEffect(() => {
     navigateToTab(step.tab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step.tab]);
 
-  function next() {
+  const next = () => once(() => {
     if (isLast) {
-      onFinish();
+      hapticSuccess();
+      leave(onFinish);
     } else {
-      setIndex((i) => i + 1);
+      hapticSelection();
+      setDirection(1);
+      setIndex((i) => Math.min(i + 1, steps.length - 1));
     }
-  }
-
-  function back() {
+  });
+  const back = () => once(() => {
+    if (index === 0) { busy.current = false; return; }
+    hapticSelection();
+    setDirection(-1);
     setIndex((i) => Math.max(0, i - 1));
-  }
+  });
+  const skip = () => leave(onSkip);
+  // Leaves only if saving worked; otherwise the card stays, shows the error, and can be pressed
+  // again. Held busy while the request is out, so a second tap does not send a second one.
+  const action = () => once(() => {
+    hapticSelection();
+    void onAddStatement().then((done) => {
+      if (done) left.current = true;
+      busy.current = false;
+    });
+  });
 
-  // The spotlight cutout itself (reading useTourTarget(step.key), measuring it via
-  // measureInWindow, and drawing an react-native-svg mask around it) is a deliberate follow-up,
-  // not built here: a step that just navigated needs to wait for the new screen to mount and the
-  // target ref to register before there is anything to measure, which is a real race this
-  // component doesn't resolve yet. The tooltip content and Next/Back/Skip/Finish flow -- the
-  // thing every test in this file actually exercises -- ships first.
+  // Android back skips the tour.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      leave(onSkip);
+      return true;
+    });
+    return () => sub.remove();
+  }, [leave, onSkip]);
+
+  // Where the ring goes. Re-measured when the step, the target, the overlay's layout or the window
+  // changes; a result that comes back after something newer was asked for is dropped.
+  const rootRef = useRef<ViewInstance>(null);
+  const target = useTourTarget(step.key);
+  const [ring, setRing] = useState<Rect | null>(null);
+  const [layoutTick, setLayoutTick] = useState(0);
+  const latest = useRef(0);
+  useLayoutEffect(() => {
+    const ask = ++latest.current;
+    void Promise.all([measureRect(target), measureRect(rootRef.current)]).then(([t, o]) => {
+      if (ask === latest.current) setRing(ringRect(t, o));
+    });
+  }, [target, layoutTick, window.width, window.height]);
+
+  const bottom = pillCoverHeight(insets.bottom) + CARD_GAP;
+  const maxHeight = Math.max(0, window.height - insets.top - bottom - CARD_GAP);
+
+  const cardIn = () => {
+    'worklet';
+    return {
+      initialValues: { opacity: 0, transform: [{ translateY: reduced ? 0 : 24 }] },
+      animations: {
+        opacity: withTiming(1, { duration: CARD_MS }),
+        transform: [{ translateY: withTiming(0, { duration: CARD_MS }) }],
+      },
+    };
+  };
+
   return (
-    <AppModal transparent animationType="fade">
-      <View style={styles.backdrop}>
-        <GlassSurface style={styles.card}>
-          <Text style={[styles.title, { color: c.ink }]}>{step.title}</Text>
-          <Text style={[styles.body, { color: c.muted }]}>{step.body}</Text>
-          <View style={styles.row}>
-            <Text onPress={onSkip} style={{ color: c.muted, fontSize: 12 }}>Skip</Text>
-            <View style={styles.row}>
-              {index > 0 && (
-                <>
-                  <Button label="Back" onPress={back} variant="link" />
-                  <View style={{ width: 8 }} />
-                </>
-              )}
-              <Button label={isLast ? 'Finish' : 'Next'} onPress={next} />
-            </View>
-          </View>
-        </GlassSurface>
-      </View>
-    </AppModal>
+    <View
+      ref={rootRef}
+      testID="tour-overlay-root"
+      style={[StyleSheet.absoluteFill, styles.scrim]}
+      onLayout={() => setLayoutTick((t) => t + 1)}
+      // Takes every touch: the app underneath is shown, not used, during the tour.
+      onStartShouldSetResponder={() => true}
+    >
+      <TourSpotlight rect={ring} />
+      <Animated.View entering={cardIn} style={[styles.cardWrap, { bottom }]}>
+        <TourCard
+          step={step}
+          index={index}
+          count={steps.length}
+          direction={direction}
+          error={error}
+          maxHeight={maxHeight}
+          onNext={next}
+          onBack={back}
+          onSkip={skip}
+          onAction={action}
+        />
+      </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
-  card: { borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 20 },
-  title: { fontSize: 18, fontWeight: '700', marginBottom: 6 },
-  body: { fontSize: 14, marginBottom: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  scrim: { backgroundColor: 'rgba(0,0,0,0.08)' },
+  cardWrap: { position: 'absolute', left: spacing.md, right: spacing.md },
 });

@@ -160,12 +160,20 @@ jest.mock('../onboarding/OnboardingStepContext', () => ({
   useOnboardingStep: jest.fn(),
 }));
 
+// The props RootNavigator last gave the tour, for the "Add a statement" test.
+let mockTourProps: { onAddStatement: () => Promise<boolean>; error?: string | null } | null = null;
 jest.mock('../onboarding/TourOverlay', () => ({
-  TourOverlay: () => {
+  TourOverlay: (props: typeof mockTourProps) => {
+    mockTourProps = props;
     const { Text } = require('react-native');
     return <Text testID="tour-overlay">TourOverlay</Text>;
   },
 }));
+// Only the tour's "Add a statement" reaches it here (through useFinishSetup).
+jest.mock('../onboarding/useFinishSetup', () => ({
+  useFinishSetup: () => ({ finish: mockFinish, error: null }),
+}));
+const mockFinish = jest.fn(() => Promise.resolve(true));
 
 jest.mock('../onboarding/TourTargetRegistry', () => ({
   TourTargetProvider: ({ children }: { children: ReactNode }) => children,
@@ -375,11 +383,24 @@ describe('RootNavigator', () => {
 
     render(<RootNavigator />);
 
-    expect(screen.getByTestId('app-tabs')).toBeTruthy();
+    // Shown, but out of screen readers' reach: during the tour only its card can be read.
+    expect(screen.getByTestId('app-tabs', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByTestId('app-tabs')).toBeNull();
     expect(screen.getByTestId('tour-overlay')).toBeTruthy();
     expect(screen.queryByTestId('onboarding-navigator')).toBeNull();
     // Never on top of the tour.
     expect(screen.queryByTestId('referral-code-prompt')).toBeNull();
+  });
+
+  // Step 2's "Add a statement" finishes setup with Import to open, as the last setup screen's
+  // "Import statement" does (useSetupLanding then opens it).
+  it("finishes setup with Import to open from the tour's Add a statement", async () => {
+    mockedUseAuth.mockReturnValue(authState({ token: 'tok', phoneVerified: true, onboardingCompleted: false }));
+    mockedUseOnboardingStep.mockReturnValue(onboardingStep('tour'));
+    render(<RootNavigator />);
+
+    await expect(mockTourProps?.onAddStatement()).resolves.toBe(true);
+    expect(mockFinish).toHaveBeenCalledWith('import');
   });
 
   it('offers the reset-password screen in the signed-out stack, and only there', () => {

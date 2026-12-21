@@ -1,4 +1,4 @@
-import { ActivityIndicator, StyleSheet } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import type { ComponentProps } from 'react';
 import { NavigationContainer, DefaultTheme, DarkTheme, useNavigationContainerRef } from '@react-navigation/native';
 import { ObserveNavigationProvider } from 'expo-observe/integrations/react-navigation';
@@ -17,6 +17,7 @@ import { TourTargetProvider } from '../onboarding/TourTargetRegistry';
 import { ReferralCodePrompt } from '../components/ReferralCodePrompt';
 import { TourOverlay } from '../onboarding/TourOverlay';
 import { TOUR_STEPS, type TourStep } from '../onboarding/tourSteps';
+import { useFinishSetup } from '../onboarding/useFinishSetup';
 import { useAuth } from '../context/AuthContext';
 import { useFontsReady, useTheme, useThemeSetting } from '../theme';
 import { glassFill } from '../theme/glass';
@@ -146,6 +147,9 @@ export function RootNavigator() {
   function onTourEnd() {
     setOnboardingStep('success');
   }
+  // The tour's "Add a statement": finishes setup as the last setup screen's "Import statement"
+  // does, and useSetupLanding then opens Import.
+  const { finish: finishSetup, error: finishSetupError } = useFinishSetup();
 
   // Session restore reads SecureStore asynchronously (see AuthContext). Rendering anything
   // route-dependent before it resolves would show Login to an already-signed-in user for a frame.
@@ -296,8 +300,18 @@ export function RootNavigator() {
           // design spec's §7 addendum. Both read/write the same TourTargetProvider instance
           // wrapped around this whole tree (see its own comment above).
           <>
-            <AppTabs />
-            <TourOverlay steps={TOUR_STEPS} navigateToTab={navigateToTab} onFinish={onTourEnd} onSkip={onTourEnd} />
+            {/* Shown, not used, during the tour: screen readers reach only the tour's card. */}
+            <View style={styles.flexFill} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+              <AppTabs />
+            </View>
+            <TourOverlay
+              steps={TOUR_STEPS}
+              navigateToTab={navigateToTab}
+              onFinish={onTourEnd}
+              onSkip={onTourEnd}
+              onAddStatement={() => finishSetup('import')}
+              error={finishSetupError}
+            />
           </>
         ) : (
           <OnboardingNavigator />
@@ -326,6 +340,7 @@ export function RootNavigator() {
 type ObserveNavigationRef = ComponentProps<typeof ObserveNavigationProvider>['navigationRef'];
 
 const styles = StyleSheet.create({
+  flexFill: { flex: 1 },
   splash: {
     flex: 1,
     alignItems: 'center',
