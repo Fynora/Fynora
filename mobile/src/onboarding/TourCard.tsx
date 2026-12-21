@@ -3,8 +3,7 @@ import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, V
 import Animated, { useAnimatedStyle, useReducedMotion, withTiming, withSpring, useSharedValue } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Button } from '../components/Button';
-import { GlassSurface } from '../components/GlassSurface';
-import { radius, spacing, typography, useTheme } from '../theme';
+import { radius, shadows, spacing, typography, useTheme } from '../theme';
 import { withAlpha } from '../theme/glass';
 import type { TourStep } from './tourSteps';
 
@@ -75,7 +74,15 @@ export function TourCard({ step, index, count, direction, error, maxHeight, onNe
   };
 
   return (
-    <GlassSurface testID="tour-card" style={[styles.card, { maxHeight }]} accessibilityViewIsModal>
+    // A solid card, not a GlassSurface: it floats over the live app, and on iOS 26+ the glass let
+    // the screen's own text read through the tour's words -- even with a solid fill, which
+    // GlassSurface puts inside the glass view (iPhone 17 simulator, 2026-12-21). The edge and the
+    // lift stay those of the app's cards.
+    <View
+      testID="tour-card"
+      style={[styles.card, { maxHeight, backgroundColor: c.card, borderColor: c.glassEdge }]}
+      accessibilityViewIsModal
+    >
       <View style={styles.header}>
         <Animated.View
           key={`icon-${step.key}`}
@@ -139,7 +146,7 @@ export function TourCard({ step, index, count, direction, error, maxHeight, onNe
           />
         </View>
       </View>
-    </GlassSurface>
+    </View>
   );
 }
 
@@ -159,7 +166,13 @@ function Dot({ active, reduced }: { active: boolean; reduced: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.xxl, padding: spacing.md, gap: spacing.ms },
+  card: {
+    borderRadius: radius.xxl,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: spacing.md,
+    gap: spacing.ms,
+    boxShadow: shadows.card,
+  },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   iconCircle: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   skip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.xs },
