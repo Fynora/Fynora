@@ -65,6 +65,13 @@ statement furniture (a column header, a metadata label, a date, an amount, a ban
 else is replaced character-for-character, preserving length and character class, because length is
 structure: it determines where a run ends and therefore whether the bug reproduces.
 
+From redactor version 7, distinct long numbers (six or more digits) in one document stay distinct.
+The first distinct number of each length is all 9s, as before. Each later one is 9s followed by its
+ordinal in base 9 (digits 0 to 8), with at least four 9s first. The same number always gets the same
+placeholder, and nothing of the number itself is shown. Without this, two different account numbers
+became one number, and the copy of a two-account statement read as one account. Copies made under
+earlier versions are read as before.
+
 Two version markers are recorded into every trace:
 
 | Marker | Changes when | Maintained |

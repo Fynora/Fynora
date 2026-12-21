@@ -92,8 +92,14 @@ class NumberGroupPrivacyTest {
     @MethodSource("multiRunProbes")
     void theRedactorMasksEveryDigitOfANumberSplitAcrossRuns(List<PositionedText> runs) {
         List<PositionedText> redacted = PdfTraceRedactor.redact(runs);
+        // A digit the redactor writes as a long number's placeholder is made from the order the
+        // document's distinct numbers appear in, not from the number: where it happens to equal the
+        // statement's digit, nothing of the number shows (the card wrapped between its groups ends
+        // in 1, and so does the placeholder of the document's second eight-digit number).
+        char[][] placeholders = NumberGroups.placeholders(runs);
         for (int i = 0; i < runs.size(); i++) {
-            assertThat(clearDigits(runs.get(i).text(), redacted.get(i).text())).as(runs.get(i).text()).isZero();
+            assertThat(clearDigits(runs.get(i).text(), redacted.get(i).text(), placeholders[i]))
+                    .as(runs.get(i).text()).isZero();
         }
         assertThat(TraceValidator.privacyKinds(redacted)).isEmpty();
     }
@@ -331,11 +337,19 @@ class NumberGroupPrivacyTest {
     /** How many of the original's ASCII digits are still the same digit, at the same place, in the
      *  redacted text, by code point. */
     private static int clearDigits(String original, String redacted) {
-        int[] a = original.codePoints().toArray();
+        return clearDigits(original, redacted, new char[original.length()]);
+    }
+
+    /** As {@link #clearDigits(String, String)}, not counting a digit that is the placeholder digit
+     *  for its place (by char index of the original). */
+    private static int clearDigits(String original, String redacted, char[] placeholders) {
         int[] b = redacted.codePoints().toArray();
         int clear = 0;
-        for (int i = 0; i < Math.min(a.length, b.length); i++) {
-            if (a[i] >= '0' && a[i] <= '9' && a[i] != '9' && b[i] == a[i]) clear++;
+        int i = 0;
+        for (int at = 0; at < original.length() && i < b.length; i++) {
+            int a = original.codePointAt(at);
+            if (a >= '0' && a <= '9' && a != '9' && b[i] == a && placeholders[at] != a) clear++;
+            at += Character.charCount(a);
         }
         return clear;
     }

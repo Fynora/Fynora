@@ -125,8 +125,10 @@ final class NumberGroups {
     }
 
     /**
-     * @param maskedAware a group made only of '9' is the redactor's mask, not a number in clear: it
-     *                    takes no part in a chain (the backstop reads redacted text).
+     * @param maskedAware a group made only of '9', or a group of a number in the redactor's
+     *                    placeholder shape (see {@link #placeholder}), is the redactor's mask, not a
+     *                    number in clear: it takes no part in a chain (the backstop reads redacted
+     *                    text).
      */
     static Kind[] scan(String text, boolean maskedAware) {
         List<Chain> chains = chains(text, maskedAware);
@@ -147,6 +149,24 @@ final class NumberGroups {
     }
 
     static List<Chain> chains(String text, boolean maskedAware) {
+        List<int[]> elements = elements(text);
+        if (maskedAware) {
+            // The redactor's mask: a group made only of '9', and every group of a number the
+            // redactor wrote as a placeholder (see placeholder).
+            java.util.Set<Integer> placeholderGroups = new java.util.HashSet<>();
+            for (Chain chain : link(text, elements)) {
+                if (isPlaceholder(chain, text)) {
+                    for (int[] el : chain.elements) if (el[2] == 0) placeholderGroups.add(el[0]);
+                }
+            }
+            elements.removeIf(el -> el[2] == 0
+                    && (placeholderGroups.contains(el[0]) || text.substring(el[0], el[1]).chars().allMatch(c -> c == '9')));
+        }
+        return link(text, elements);
+    }
+
+    /** The text's values and digit groups, in order: [start, end, isUnit]. */
+    private static List<int[]> elements(String text) {
         int n = text.length();
         boolean[] unit = units(text);
         List<int[]> elements = new ArrayList<>();
@@ -159,13 +179,15 @@ final class NumberGroups {
             } else if (isDigit(text.codePointAt(i))) {
                 int s = i;
                 while (i < n && !unit[i] && isDigit(text.codePointAt(i))) i += Character.charCount(text.codePointAt(i));
-                if (!(maskedAware && text.substring(s, i).chars().allMatch(c -> c == '9'))) {
-                    elements.add(new int[] {s, i, 0});
-                }
+                elements.add(new int[] {s, i, 0});
             } else {
                 i += Character.charCount(text.codePointAt(i));
             }
         }
+        return elements;
+    }
+
+    private static List<Chain> link(String text, List<int[]> elements) {
         List<Chain> chains = new ArrayList<>();
         int e = 0;
         while (e < elements.size()) {
@@ -434,6 +456,156 @@ final class NumberGroups {
     private static float averageCharWidth(PositionedText run) {
         if (run.width() <= 0f) return 0f;
         return run.width() / Math.max(1, run.text().codePointCount(0, run.text().length()));
+    }
+
+    // ---------------------------------------------------------------- placeholders
+
+    /** A placeholder keeps at least this many leading 9s, so it reads as a mask (the privacy
+     *  checks' placeholder rule is four of one character in a row) wherever a ten-digit window of it
+     *  is taken for a mobile number. */
+    static final int PLACEHOLDER_LEADING_NINES = 4;
+    /** At most this many trailing digits carry the ordinal. */
+    static final int PLACEHOLDER_MAX_SUFFIX = 6;
+    private static final Pattern PLACEHOLDER_DIGITS = Pattern.compile(
+            "9{" + PLACEHOLDER_LEADING_NINES + ",}[1-8][0-8]{0," + (PLACEHOLDER_MAX_SUFFIX - 1) + "}");
+
+    /**
+     * The digits the redactor writes for a long number: all 9s for the first distinct number of its
+     * length in the document (ordinal 0, which is what every redactor up to version 6 wrote for
+     * every number), and for a later one the ordinal in base 9 (digits 0 to 8) at the end, after
+     * 9s. The tail after the last 9 is therefore exactly the ordinal, so two ordinals never give
+     * the same digits. Made from the ordinal and the length only: nothing of the number itself.
+     * An ordinal that needs more than {@value #PLACEHOLDER_MAX_SUFFIX} digits, or would leave
+     * fewer than {@value #PLACEHOLDER_LEADING_NINES} leading 9s, gets all 9s, as before version 7:
+     * a six-digit number has room for 80 distinct ordinals, a seven-digit one 728, a ten-digit one
+     * 531,440.
+     */
+    static String placeholder(int length, int ordinal) {
+        String suffix = ordinal <= 0 ? "" : Integer.toString(ordinal, 9);
+        if (suffix.length() > Math.min(PLACEHOLDER_MAX_SUFFIX, length - PLACEHOLDER_LEADING_NINES)) suffix = "";
+        return "9".repeat(length - suffix.length()) + suffix;
+    }
+
+    /** A number on its own line long enough to be masked as one: a digit group and
+     *  {@value #LONG_DIGITS} or more digits. */
+    private static boolean isLongOnItsLine(Chain chain) {
+        return chain.hasGroup && chain.digits >= LONG_DIGITS;
+    }
+
+    /** The chain's digits in order, as printed (any script). */
+    private static String digitsOf(Chain chain, String text) {
+        StringBuilder digits = new StringBuilder();
+        for (int[] el : chain.elements) {
+            text.substring(el[0], el[1]).codePoints().filter(NumberGroups::isDigit).forEach(digits::appendCodePoint);
+        }
+        return digits.toString();
+    }
+
+    /** Whether the chain is a placeholder the redactor writes from ordinal 1 on: long on its line,
+     *  ASCII digits only, at least {@value #PLACEHOLDER_LEADING_NINES} 9s and then the ordinal. A
+     *  number printed in exactly that shape on a statement is read as a mask too; it can only be
+     *  9s and at most {@value #PLACEHOLDER_MAX_SUFFIX} small digits. */
+    private static boolean isPlaceholder(Chain chain, String text) {
+        return isLongOnItsLine(chain) && PLACEHOLDER_DIGITS.matcher(digitsOf(chain, text)).matches();
+    }
+
+    /**
+     * Per char of each run: the digit the redactor writes in place of a masked digit of a long
+     * number, or 0 where there is none. Read over the printed lines exactly as {@link #scanByLine}
+     * reads them. Each number long on its own line gets {@link #placeholder}: the same digits (by
+     * value, any script) always get the same placeholder, and the distinct numbers of one length are
+     * numbered in reading order, so two different account numbers stay two different numbers in the
+     * copy. Shared by the redactor, which writes these digits, and by
+     * {@link TraceValidator#copyLeaks}, which accepts exactly these digits and no others.
+     *
+     * <p>The ordinal is written only where the copy-only backstop ({@link TraceValidator#privacyKinds})
+     * is sure to read it as a mask: the copy's rounded positions can make the backstop join fewer runs
+     * into a line than the redactor did, and a short piece holding ordinal digits, read alone, would
+     * be a number in clear. So an occurrence takes the ordinal only when the whole number is in one
+     * run, or when its last digit group has {@value #LONG_DIGITS} or more digits and room in it for
+     * the ordinal after {@value #PLACEHOLDER_LEADING_NINES} 9s. A number takes it only when every
+     * occurrence can, and otherwise is all 9s everywhere, so one number never gets two placeholders.
+     *
+     * <p>Not covered, all 9s as before version 7: a number long only because it wraps onto the next
+     * printed line, a number of fewer than {@value #LONG_DIGITS} digits (a bank printing only the last
+     * four digits of an account), and a number that cannot take its ordinal by the rule above.
+     */
+    static char[][] placeholders(List<PositionedText> runs) {
+        char[][] out = new char[runs.size()][];
+        for (int r = 0; r < runs.size(); r++) {
+            String text = runs.get(r).text();
+            out[r] = new char[text == null ? 0 : text.length()];
+        }
+        // First pass: every occurrence, and per number the most ordinal digits all of its
+        // occurrences have room for.
+        record Occurrence(Line line, Chain chain, String key) {}
+        List<Occurrence> occurrences = new ArrayList<>();
+        java.util.Map<String, Integer> room = new java.util.HashMap<>();
+        for (Line line : lines(runs, REDACTOR_GAP_MARGIN)) {
+            String text = line.text();
+            for (Chain chain : chains(text, false)) {
+                if (!isLongOnItsLine(chain)) continue;
+                StringBuilder key = new StringBuilder();
+                digitsOf(chain, text).codePoints().forEach(cp -> key.append((char) ('0' + Character.digit(cp, 10))));
+                occurrences.add(new Occurrence(line, chain, key.toString()));
+                room.merge(key.toString(), suffixRoom(line, chain, key.length()), Math::min);
+            }
+        }
+        // Second pass: ordinals in reading order per length, then the digits.
+        java.util.Map<Integer, java.util.Map<String, Integer>> ordinals = new java.util.HashMap<>();
+        for (Occurrence occurrence : occurrences) {
+            String key = occurrence.key();
+            var byValue = ordinals.computeIfAbsent(key.length(), length -> new java.util.HashMap<>());
+            int ordinal = byValue.computeIfAbsent(key, value -> byValue.size());
+            String digits = placeholder(key.length(), ordinal);
+            // The ordinal is what follows the leading 9s.
+            if (digits.replaceFirst("^9*", "").length() > room.get(key)) digits = "9".repeat(key.length());
+            String text = occurrence.line().text();
+            int d = 0;
+            for (int[] el : occurrence.chain().elements) {
+                int c = el[0];
+                while (c < el[1]) {
+                    int cp = text.codePointAt(c);
+                    if (isDigit(cp)) {
+                        int[] o = occurrence.line().origin().get(c);
+                        if (o != null) out[o[0]][o[1]] = digits.charAt(d);
+                        d++;
+                    }
+                    c += Character.charCount(cp);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** How many trailing ordinal digits this occurrence has room for (see {@link #placeholders}). */
+    private static int suffixRoom(Line line, Chain chain, int length) {
+        java.util.Set<Integer> runsOfDigits = new java.util.HashSet<>();
+        for (int[] el : chain.elements) {
+            for (int c = el[0]; c < el[1]; c++) {
+                int[] o = line.origin().get(c);
+                if (o != null && isDigit(line.text().codePointAt(c))) runsOfDigits.add(o[0]);
+            }
+        }
+        if (runsOfDigits.size() == 1) return length - PLACEHOLDER_LEADING_NINES;
+        int[] last = chain.elements.get(chain.elements.size() - 1);
+        if (last[2] != 0) return 0;
+        int lastDigits = (int) line.text().substring(last[0], last[1]).codePoints().filter(NumberGroups::isDigit).count();
+        return lastDigits >= LONG_DIGITS ? lastDigits - PLACEHOLDER_LEADING_NINES : 0;
+    }
+
+    /** The text with every placeholder the redactor wrote from ordinal 1 on turned back to all 9s,
+     *  which is how a line masked on its own reads. Every other character is kept. */
+    static String withoutPlaceholders(String text) {
+        if (text == null) return null;
+        char[] out = text.toCharArray();
+        for (Chain chain : chains(text, false)) {
+            if (!isPlaceholder(chain, text)) continue;
+            for (int[] el : chain.elements) {
+                for (int c = el[0]; c < el[1]; c++) if (out[c] >= '0' && out[c] <= '8') out[c] = '9';
+            }
+        }
+        return new String(out);
     }
 
     /** {@link #scan} over each printed line (joined with the redactor's margin), mapped back to
