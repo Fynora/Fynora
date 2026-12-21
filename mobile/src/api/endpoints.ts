@@ -324,13 +324,21 @@ export const transactionsApi = {
       .then((r) => r.data),
   similar: (id: string) =>
     api.get<SimilarSummary>(`/transactions/${id}/similar`).then((r) => r.data),
-  // Quick sort -- see QuickSortService. skip: payees skipped in earlier batches; preview: only the
-  // question count is shown (import success), so the server does not count it as a batch shown.
-  // source: where it is asked (a counter tag only); sent only when given.
-  quickSort: (skip = 0, preview = false, source?: QuickSortSource) =>
+  // Quick sort -- see QuickSortService. The server leaves out the questions the user skipped (they are
+  // saved: quickSortSkip). preview: only the question count is shown (import success), so the server
+  // does not count it as a batch shown. source: where it is asked (a counter tag only); sent only when
+  // given.
+  quickSort: (preview = false, source?: QuickSortSource) =>
     api.get<QuickSortBatch>('/transactions/quick-sort', {
-      params: { skip, ...(preview ? { preview } : {}), ...(source ? { source } : {}) },
+      params: { ...(preview ? { preview } : {}), ...(source ? { source } : {}) },
     }).then((r) => r.data),
+  // "Skip": saved, so the question stays away after the app reopens and on other devices for a while.
+  quickSortSkip: (questionId: string, source?: QuickSortSource) =>
+    api.post<{ askAgainAt: string | null }>('/transactions/quick-sort/skip',
+      { questionId, ...(source ? { source } : {}) }).then((r) => r.data),
+  // "Ask the skipped ones again": every skipped question comes back from the next batch.
+  quickSortAskSkippedAgain: () =>
+    api.post<{ cleared: number }>('/transactions/quick-sort/ask-skipped-again', {}).then((r) => r.data),
   // who: the "Who is this?" answer, sent only when one was picked ("Not sure" sends none).
   quickSortAnswer: (anchorTransactionId: string, category: string, kind: QuickSortKind, source?: QuickSortSource,
     who?: CounterpartyWho | null) =>

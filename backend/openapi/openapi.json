@@ -3186,6 +3186,36 @@
                 }
             }
         },
+        "/api/v1/transactions/quick-sort/skip": {
+            "post": {
+                "tags": [
+                    "quick-sort-controller"
+                ],
+                "operationId": "skip",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SkipRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseSkipResult"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/transactions/quick-sort/more": {
             "post": {
                 "tags": [
@@ -3229,6 +3259,26 @@
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ApiResponseKeepRestResult"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/transactions/quick-sort/ask-skipped-again": {
+            "post": {
+                "tags": [
+                    "quick-sort-controller"
+                ],
+                "operationId": "askSkippedAgain",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseAskSkippedAgainResult"
                                 }
                             }
                         }
@@ -22621,6 +22671,63 @@
                     }
                 }
             },
+            "SkipRequest": {
+                "type": "object",
+                "properties": {
+                    "questionId": {
+                        "type": "string",
+                        "maxLength": 300,
+                        "minLength": 0
+                    },
+                    "source": {
+                        "type": "string",
+                        "enum": [
+                            "QUICK_SORT",
+                            "DASHBOARD"
+                        ]
+                    }
+                },
+                "required": [
+                    "questionId"
+                ]
+            },
+            "ApiResponseSkipResult": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/SkipResult"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "SkipResult": {
+                "type": "object",
+                "properties": {
+                    "askAgainAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
             "KeepRestRequest": {
                 "type": "object",
                 "properties": {
@@ -22667,6 +22774,43 @@
                 }
             },
             "KeepRestResult": {
+                "type": "object",
+                "properties": {
+                    "cleared": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
+            "ApiResponseAskSkippedAgainResult": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/AskSkippedAgainResult"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "AskSkippedAgainResult": {
                 "type": "object",
                 "properties": {
                     "cleared": {
@@ -31218,6 +31362,10 @@
                     },
                     "rest": {
                         "$ref": "#/components/schemas/Rest"
+                    },
+                    "skipped": {
+                        "type": "integer",
+                        "format": "int32"
                     }
                 }
             },

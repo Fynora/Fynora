@@ -1044,7 +1044,7 @@ describe('categorization review nudge', () => {
     expect(await screen.findByText('Sort a few payments')).toBeTruthy();
     expect(screen.getByText('SAMPLE STORE')).toBeTruthy();
     expect(screen.queryByText(/need a quick look/)).toBeNull();
-    expect(transactions.quickSort).toHaveBeenCalledWith(0, false, 'DASHBOARD');
+    expect(transactions.quickSort).toHaveBeenCalledWith(false, 'DASHBOARD');
   });
 
   it("opens Transactions narrowed to the payee from the card's See all", async () => {

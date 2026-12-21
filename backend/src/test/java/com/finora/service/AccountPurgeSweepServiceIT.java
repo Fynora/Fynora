@@ -250,6 +250,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
     @Autowired private com.finora.repository.SenderInflowRuleRepository senderInflowRuleRepository;
     @Autowired private com.finora.repository.UserCounterpartyAnswerRepository userCounterpartyAnswerRepository;
     @Autowired private com.finora.repository.SubscriptionExitSurveyStore subscriptionExitSurveyStore;
+    @Autowired private com.finora.repository.QuickSortSkipRepository quickSortSkipRepository;
     @Autowired private com.finora.imports.StuckCustomerService stuckCustomerService;
     // Not passed to the service constructor -- fixture setup and assertions only, the same role
     // roleRepository already plays below.
@@ -326,6 +327,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
                 phoneVerificationProvider);
         built.setCounterpartyAnswerRepository(userCounterpartyAnswerRepository);
         built.setSubscriptionExitSurveyStore(subscriptionExitSurveyStore);
+        built.setQuickSortSkipRepository(quickSortSkipRepository);
         built.setStuckCustomerService(stuckCustomerService);
         built.setUserKeyService(userKeyService);
         ReflectionTestUtils.setField(built, "sweepEnabled", true);
@@ -461,6 +463,19 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
 
         sweepAndAssertOwnUserPurged();
         assertThat(subscriptionExitSurveyStore.findByUserId(userId)).isEmpty();
+    }
+
+    /** V385: the questions the customer skipped are their own preference, so they go with the account. */
+    @Test
+    @Transactional
+    void purgeDeletesSkippedQuickSortQuestions() {
+        entityManager.flush(); // plain SQL below, which does not flush the new user by itself
+        Instant now = Instant.now();
+        quickSortSkipRepository.recordSkip(userId, "vpa:samplea|EXPENSE", now, now.plusSeconds(60), now.plusSeconds(120));
+        assertThat(quickSortSkipRepository.findByUserIdOrderBySkippedAtAsc(userId)).hasSize(1);
+
+        sweepAndAssertOwnUserPurged();
+        assertThat(quickSortSkipRepository.findByUserIdOrderBySkippedAtAsc(userId)).isEmpty();
     }
 
     @Test

@@ -894,7 +894,7 @@ public class DataExportService {
                 merchantCategoryVotes, statementRefreshRuns, activityDays, spendingTracking, importFunnelDays,
                 activationAnswers, insightAcknowledgements, signupSource, invitePrompt, aiInsights, sharedPayments,
                 termsAcceptances, notificationPreferenceHistory, suspensionOf(user), counterpartyAnswersOf(userId),
-                exitSurveysOf(userId));
+                exitSurveysOf(userId), quickSortSkipsOf(userId));
     }
 
     /** The customer's "who is this?" answers; setter-injected so the unit tests that build this
@@ -926,6 +926,20 @@ public class DataExportService {
         if (subscriptionExitSurveyStore == null) return List.of();
         return subscriptionExitSurveyStore.findByUserId(userId).stream()
                 .map(com.finora.dto.DataExportDto.SubscriptionExitSurveyExportDto::from).toList();
+    }
+
+    /** Skipped Quick sort questions (V385); setter-injected for the same reason. Unset exports none. */
+    private com.finora.repository.QuickSortSkipRepository quickSortSkipRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setQuickSortSkipRepository(com.finora.repository.QuickSortSkipRepository repository) {
+        this.quickSortSkipRepository = repository;
+    }
+
+    private List<com.finora.dto.DataExportDto.QuickSortSkipExportDto> quickSortSkipsOf(UUID userId) {
+        if (quickSortSkipRepository == null) return List.of();
+        return quickSortSkipRepository.findByUserIdOrderBySkippedAtAsc(userId).stream()
+                .map(com.finora.dto.DataExportDto.QuickSortSkipExportDto::from).toList();
     }
 
     /** Privacy workstream 10: a suspended customer may download their data, and the suspension is
@@ -977,6 +991,7 @@ public class DataExportService {
             writeJsonEntry(zos, "support_tickets.json", bundle.supportTickets());
             writeJsonEntry(zos, "feedback.json", bundle.feedback());
             writeJsonEntry(zos, "subscription_exit_feedback.json", bundle.subscriptionExitSurveys());
+            writeJsonEntry(zos, "quick_sort_skipped_questions.json", bundle.quickSortSkips());
             // F-03 fix (audit, 2026-09-18) -- see buildBundle's own comment on this same block.
             writeJsonEntry(zos, "fyn_chat_conversations.json", bundle.chatConversations());
             writeJsonEntry(zos, "fyn_chat_messages.json", bundle.chatMessages());
@@ -1136,6 +1151,7 @@ public class DataExportService {
                 new ManifestEntry("support_tickets.json", "Your support requests, with the names of any files you attached (not the files themselves).", bundle.supportTickets().size()),
                 new ManifestEntry("feedback.json", "Feedback you've submitted through the app.", bundle.feedback().size()),
                 new ManifestEntry("subscription_exit_feedback.json", "Your paid plans that ended, when Fynora asked why you didn't continue, and what you answered.", bundle.subscriptionExitSurveys().size()),
+                new ManifestEntry("quick_sort_skipped_questions.json", "The Quick sort questions you skipped, how many times, and when Fynora may ask them again.", bundle.quickSortSkips().size()),
                 // F-03 fix (audit, 2026-09-18): these eight were previously missing from both this
                 // list and the excluded one below -- not exported and not disclosed as excluded.
                 new ManifestEntry("fyn_chat_conversations.json", "Your conversations with Fyn.", bundle.chatConversations().size()),
@@ -1302,7 +1318,8 @@ public class DataExportService {
             List<com.finora.dto.DataExportDto.NotificationPreferenceChangeExportDto> notificationPreferenceHistory,
             List<com.finora.dto.DataExportDto.SuspensionExportDto> suspension,
             List<com.finora.dto.DataExportDto.CounterpartyAnswerExportDto> counterpartyAnswers,
-            List<com.finora.dto.DataExportDto.SubscriptionExitSurveyExportDto> subscriptionExitSurveys
+            List<com.finora.dto.DataExportDto.SubscriptionExitSurveyExportDto> subscriptionExitSurveys,
+            List<com.finora.dto.DataExportDto.QuickSortSkipExportDto> quickSortSkips
     ) {}
 
     /** An {@code imports/} entry to write: just enough for {@link #writeZip} to re-fetch the row

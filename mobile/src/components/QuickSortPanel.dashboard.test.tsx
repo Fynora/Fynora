@@ -12,6 +12,9 @@ jest.mock('../api/endpoints', () => ({
     quickSortAnswer: jest.fn(),
     quickSortMore: jest.fn(),
     quickSortKeepRest: jest.fn(),
+    // Saving a skip, and bringing the skipped questions back: resolved unless a test says otherwise.
+    quickSortSkip: jest.fn(() => Promise.resolve({ askAgainAt: null })),
+    quickSortAskSkippedAgain: jest.fn(() => Promise.resolve({ cleared: 1 })),
   },
   categoriesApi: { list: jest.fn().mockResolvedValue([]) },
 }));
@@ -102,7 +105,7 @@ describe('QuickSortPanel on the Dashboard', () => {
     renderDashboardPanel();
     fireEvent.press(await screen.findByRole('button', { name: 'Groceries' }));
     await waitFor(() => expect(tx.quickSortAnswer).toHaveBeenCalledWith('txn-1', 'Groceries', 'SHOP', 'DASHBOARD'));
-    expect(tx.quickSort).toHaveBeenCalledWith(0, false, 'DASHBOARD');
+    expect(tx.quickSort).toHaveBeenCalledWith(false, 'DASHBOARD');
   });
 
   it('never offers Stop asking about these or Sort 10 more', async () => {
@@ -123,6 +126,17 @@ describe('QuickSortPanel on the Dashboard', () => {
     fireEvent.press(await screen.findByRole('button', { name: 'Skip' }));
     expect(await screen.findByText('4 people or businesses still to sort')).toBeOnTheScreen();
     expect(tx.quickSortAnswer).not.toHaveBeenCalled();
+    expect(tx.quickSortSkip).toHaveBeenCalledTimes(3);
+    expect(tx.quickSortSkip).toHaveBeenCalledWith('vpa:shop1|EXPENSE', 'DASHBOARD');
+  });
+
+  // Skipped on an earlier visit: the Dashboard does not come back to say they are still waiting.
+  it('shows nothing when the only questions left were skipped earlier', async () => {
+    tx.quickSort.mockResolvedValue(batch([], { waitingTotal: 500, skipped: 2 }));
+    const { onLoaded } = renderDashboardPanel();
+    await waitFor(() => expect(onLoaded).toHaveBeenCalledWith(0));
+    expect(screen.queryByText('Sort a few payments')).not.toBeOnTheScreen();
+    expect(screen.queryByText(/still to sort/)).not.toBeOnTheScreen();
   });
 
   it('Not now hides the card, remembers today and lets the nudge return', async () => {

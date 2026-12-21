@@ -49,6 +49,7 @@ class QuickSortIT extends AbstractIntegrationTest {
     @Autowired private JwtService jwtService;
     @Autowired private RefreshTokenRepository refreshTokens;
     @Autowired private MeterRegistry meterRegistry;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final ObjectMapper mapper = new ObjectMapper();
 
     private User user;
@@ -593,6 +594,116 @@ class QuickSortIT extends AbstractIntegrationTest {
         JsonNode batch = batch(0);
         assertThat(batch.get("sortedTotal").decimalValue()).isEqualByComparingTo("130");
         assertThat(batch.get("waitingTotal").decimalValue()).isEqualByComparingTo("610");
+    }
+
+    @Test
+    void aSkippedQuestionStaysAwayOnEveryLaterFetchAndItsMoneyStillWaits() throws Exception {
+        seed(user.getId(), accountId, "vpa:samplea", 100);
+        seed(user.getId(), accountId, "vpa:sampleb", 50);
+        double skippedBefore = count("finora.quick_sort.skipped");
+
+        java.time.Instant before = java.time.Instant.now();
+        JsonNode skipped = data(skip("vpa:samplea|EXPENSE", user));
+        // A refresh is a new fetch with nothing from the screen before it: skip=0.
+        JsonNode first = batch(0);
+        JsonNode second = batch(0);
+
+        java.time.Instant askAgainAt = java.time.Instant.parse(skipped.get("askAgainAt").asText());
+        assertThat(java.time.Duration.between(before, askAgainAt).toDays()).isEqualTo(30);
+        for (JsonNode b : List.of(first, second)) {
+            assertThat(questionIds(b)).containsExactly("vpa:sampleb|EXPENSE");
+            assertThat(b.get("skipped").asInt()).isEqualTo(1);
+            assertThat(b.get("waitingTotal").decimalValue()).isEqualByComparingTo("150");
+        }
+        assertThat(count("finora.quick_sort.skipped") - skippedBefore).isEqualTo(1);
+
+        // A double tap, or the same question skipped on another device: same snooze, counted once.
+        JsonNode again = data(skip("vpa:samplea|EXPENSE", user));
+        assertThat(java.time.Instant.parse(again.get("askAgainAt").asText())).isEqualTo(askAgainAt);
+        assertThat(count("finora.quick_sort.skipped") - skippedBefore).isEqualTo(1);
+        assertThat(skipCount("vpa:samplea|EXPENSE")).isEqualTo(1);
+    }
+
+    @Test
+    void aSkipWhoseSnoozeRanOutIsAskedAgainAndASecondAndThirdSkipLastLonger() throws Exception {
+        seed(user.getId(), accountId, "vpa:samplea", 100);
+        data(skip("vpa:samplea|EXPENSE", user));
+
+        endSnooze("vpa:samplea|EXPENSE");
+        assertThat(questionIds(batch(0))).containsExactly("vpa:samplea|EXPENSE");
+        assertThat(batch(0).get("skipped").asInt()).isZero();
+
+        java.time.Instant before = java.time.Instant.now();
+        JsonNode second = data(skip("vpa:samplea|EXPENSE", user));
+        assertThat(java.time.Duration.between(before, java.time.Instant.parse(second.get("askAgainAt").asText())).toDays())
+                .isEqualTo(90);
+        assertThat(skipCount("vpa:samplea|EXPENSE")).isEqualTo(2);
+
+        endSnooze("vpa:samplea|EXPENSE");
+        JsonNode third = data(skip("vpa:samplea|EXPENSE", user));
+        assertThat(third.get("askAgainAt").isNull()).isTrue();
+        assertThat(skipCount("vpa:samplea|EXPENSE")).isEqualTo(3);
+        assertThat(questionIds(batch(0))).isEmpty();
+        assertThat(batch(0).get("skipped").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void askSkippedAgainBringsBackEverySkippedQuestion() throws Exception {
+        seed(user.getId(), accountId, "vpa:samplea", 100);
+        seed(user.getId(), accountId, "vpa:sampleb", 50);
+        data(skip("vpa:samplea|EXPENSE", user));
+        data(skip("vpa:sampleb|EXPENSE", user));
+        assertThat(questionIds(batch(0))).isEmpty();
+
+        JsonNode cleared = data(post("/api/v1/transactions/quick-sort/ask-skipped-again", "", user));
+
+        assertThat(cleared.get("cleared").asInt()).isEqualTo(2);
+        JsonNode b = batch(0);
+        assertThat(questionIds(b)).containsExactly("vpa:samplea|EXPENSE", "vpa:sampleb|EXPENSE");
+        assertThat(b.get("skipped").asInt()).isZero();
+    }
+
+    @Test
+    void oneCustomersSkipNeverHidesAnotherCustomersQuestion() throws Exception {
+        seed(user.getId(), accountId, "vpa:samplea", 100);
+        User other = newUser();
+        newAccount(other.getId());
+        data(skip("vpa:samplea|EXPENSE", other));
+
+        assertThat(questionIds(batch(0))).containsExactly("vpa:samplea|EXPENSE");
+        assertThat(skipCount("vpa:samplea|EXPENSE")).isZero();
+
+        // And "Ask the skipped ones again" clears only the caller's own.
+        data(skip("vpa:samplea|EXPENSE", user));
+        data(post("/api/v1/transactions/quick-sort/ask-skipped-again", "", other));
+        assertThat(questionIds(batch(0))).isEmpty();
+    }
+
+    @Test
+    void aSkipNamesAQuestionWithinLimits() {
+        assertThat(skip("  ", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(skip("k".repeat(301), user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(post("/api/v1/transactions/quick-sort/skip", "{}", user).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(skip("k".repeat(300), user).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    private ResponseEntity<String> skip(String questionId, User who) {
+        return post("/api/v1/transactions/quick-sort/skip",
+                "{\"questionId\":\"" + questionId + "\",\"source\":\"QUICK_SORT\"}", who);
+    }
+
+    /** The user's skip count for {@code key}; 0 when never skipped. */
+    private int skipCount(String key) {
+        List<Integer> counts = jdbc.queryForList("SELECT skip_count FROM quick_sort_skips WHERE user_id = ? AND question_key = ?",
+                Integer.class, user.getId(), key);
+        return counts.isEmpty() ? 0 : counts.get(0);
+    }
+
+    /** As if the snooze ran out: a second ago. */
+    private void endSnooze(String key) {
+        assertThat(jdbc.update("UPDATE quick_sort_skips SET snoozed_until = now() - interval '1 second' "
+                + "WHERE user_id = ? AND question_key = ?", user.getId(), key)).isEqualTo(1);
     }
 
     // --- helpers ---

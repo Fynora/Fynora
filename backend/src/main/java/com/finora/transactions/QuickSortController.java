@@ -27,7 +27,9 @@ public class QuickSortController {
     }
 
     /**
-     * One batch, after the first {@code skip} payees (the ones the user skipped). {@code preview}:
+     * One batch. Questions the customer skipped are left out (see {@link #skip}). {@code skip}: how
+     * many questions an app build from before saved skips skipped in its open screen; a current build
+     * sends 0. {@code preview}:
      * the caller only shows how many questions there are (the import summary's button), so it is
      * not counted as a batch shown.
      */
@@ -55,6 +57,18 @@ public class QuickSortController {
     @PostMapping("/tag")
     public ApiResponse<QuickSortDto.TagResult> tag(@Valid @RequestBody QuickSortDto.TagRequest request) {
         return ApiResponse.ok(quickSortService.tag(currentUser.id(), request));
+    }
+
+    /** "Skip": the question is not asked again for a while, on any device. Nothing is filed. */
+    @PostMapping("/skip")
+    public ApiResponse<QuickSortDto.SkipResult> skip(@Valid @RequestBody QuickSortDto.SkipRequest request) {
+        return ApiResponse.ok(quickSortService.skip(currentUser.id(), request));
+    }
+
+    /** "Ask the skipped ones again": every skipped question is asked again. */
+    @PostMapping("/ask-skipped-again")
+    public ApiResponse<QuickSortDto.AskSkippedAgainResult> askSkippedAgain() {
+        return ApiResponse.ok(quickSortService.askSkippedAgain(currentUser.id()));
     }
 
     /** "Sort 10 more": recorded so the usage counters show whether one batch is enough. */

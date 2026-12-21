@@ -21,7 +21,7 @@ describe('QuickSortCta', () => {
     tx.quickSort.mockResolvedValue({ questions: [q('a'), q('b'), q('c')], waitingTotal: 30, rest: noRest });
     render(<QuickSortCta onPress={jest.fn()} />);
     expect(await screen.findByText('Sort 3 questions')).toBeTruthy();
-    expect(tx.quickSort).toHaveBeenCalledWith(0, true);
+    expect(tx.quickSort).toHaveBeenCalledWith(true);
   });
 
   it('says question for one, and pressing it opens Quick sort', async () => {

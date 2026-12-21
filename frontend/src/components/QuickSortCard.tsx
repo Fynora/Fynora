@@ -15,6 +15,7 @@ import { relationshipLabel, type Relationship } from '../lib/relationships';
 import { QuickSortTagLine } from './QuickSortTagLine';
 import { QuickSortPattern } from './QuickSortPattern';
 import { safeStorage } from '../lib/safeStorage';
+import { quickSortSkipsSaved, saveQuickSortSkip } from '../lib/quickSortSkips';
 import { useReportAvailable } from '../hooks/useReportAvailable';
 import {
   DASHBOARD_QUESTION_LIMIT, DASHBOARD_QUICK_SORT_KEY, isHiddenToday, notNowValue,
@@ -62,7 +63,9 @@ function PayoffLine({ text, onUndo, disabled = false }: { text: string | null; o
 /**
  * Quick sort: a few payee questions, biggest money first, in place of studying every waiting row.
  * The server (QuickSortService) decides the batch -- 80% of the waiting money or 10 questions --
- * and the answers offered; this card asks one question at a time. Progress is the money sorted
+ * and the answers offered; this card asks one question at a time. Skip is saved on the server, so a
+ * skipped question stays away after a refresh, on other devices and in later batches; the batch
+ * says how many it left out for that reason, and "Ask the skipped ones again" brings them back. Progress is the money sorted
  * out of everything that waited, earlier visits included (the batch's sortedTotal), so it carries
  * across "Sort 10 more" and across visits.
  *
@@ -91,7 +94,9 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
   // The line after an answer (spec 2026-11-15-quick-sort-answer-payoff-design.md): until the next
   // answer or skip.
   const [payoff, setPayoff] = useState<string | null>(null);
-  const [skipped, setSkipped] = useState(0);
+  // Questions skipped (or put back by an Undo) since the last batch was loaded. The ones skipped
+  // before that are the batch's own count, batch.skipped.
+  const [skippedHere, setSkippedHere] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showMore, setShowMore] = useState(false);
@@ -110,10 +115,15 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
     answeredTotal: number | null;
   } | null>(null);
 
-  function load(skip: number, first = false) {
-    (dashboard ? transactionsApi.quickSort(skip, false, 'DASHBOARD') : transactionsApi.quickSort(skip))
+  function load(first = false) {
+    // After every skip taken so far is saved, here or on another screen, or the batch would ask them again.
+    void quickSortSkipsSaved()
+      .then(() => (dashboard ? transactionsApi.quickSort(false, 'DASHBOARD') : transactionsApi.quickSort()))
       .then((b) => {
         setBatch(b);
+        // The server now counts every skip it saved (batch.skipped); one it could not save is back
+        // in the batch as a question.
+        setSkippedHere(0);
         // A fresh batch's canTag is the server's word: a tag undone since is offered again.
         setTaggedIds(new Set());
         setIndex(0);
@@ -131,13 +141,16 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
   // One fetch per mount; "Not now" earlier today skips it. Mount-only on purpose: "Not now" pressed
   // later sets hidden, which must not refetch, and load is a fresh closure every render.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!hidden) load(0, true); }, []);
+  useEffect(() => { if (!hidden) load(true); }, []);
 
   // The dashboard asks the batch's first few, in the server's order.
   const asked = !batch ? 0 : dashboard ? Math.min(batch.questions.length, DASHBOARD_QUESTION_LIMIT) : batch.questions.length;
+  // Every skipped question still waiting: the ones skipped before this batch and the ones since.
+  const skipped = (batch?.skipped ?? 0) + skippedHere;
   // Still waiting once this visit's few are done: the batch's unasked questions, the ones skipped here
-  // (skipping files nothing), and every payee after the batch.
-  const stillWaiting = batch ? batch.questions.length - asked + skipped + batch.rest.questions : 0;
+  // (skipping files nothing), and every payee after the batch. Not the ones skipped on an earlier
+  // visit: the Dashboard does not come back to say a question it was told to skip is still waiting.
+  const stillWaiting = batch ? batch.questions.length - asked + skippedHere + batch.rest.questions : 0;
   // The dashboard's card is kept while a tag's Undo is on offer, even with nothing left to ask.
   const dashboardDone = index >= asked && stillWaiting === 0 && !tagUndo;
   useReportAvailable(hidden || unloadable ? false : batch ? !!startTotal && !dashboardDone : undefined, onAvailable);
@@ -222,7 +235,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
       // "Ask the skipped ones again" (or the Dashboard's waiting count) brings the payee back.
       if (restored > 0 && answeredTotal !== null) {
         setAnsweredInBatch((n) => n - answeredTotal);
-        setSkipped((n) => n + 1);
+        setSkippedHere((n) => n + 1);
       }
       setPayoff(restored > 0 ? 'Undone.' : "This can't be undone: who they are has changed since.");
       setTagUndo(null);
@@ -260,10 +273,11 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
     }
   }
 
-  function skip() {
+  function skip(q: QuickSortQuestion) {
+    saveQuickSortSkip(q.id, dashboard ? 'DASHBOARD' : undefined);
     setPayoff(null);
     setTagUndo(null);
-    setSkipped((n) => n + 1);
+    setSkippedHere((n) => n + 1);
     setIndex((i) => i + 1);
     setWho(undefined);
     setShowMore(false);
@@ -277,13 +291,21 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
     } catch {
       // Only a usage counter; the next batch is what matters.
     }
-    load(skipped);
+    load();
   }
 
-  function askSkippedAgain() {
-    setSkipped(0);
+  async function askSkippedAgain() {
+    setSaving(true);
     setError(null);
-    load(0);
+    try {
+      await quickSortSkipsSaved();
+      await transactionsApi.quickSortAskSkippedAgain();
+      load();
+    } catch {
+      setError("We couldn't bring the skipped questions back. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function stopAsking() {
@@ -373,7 +395,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
               <QuickSortTagLine payee={current.payee} disabled={saving} onPick={(t) => void tag(current, t)} />
             )}
             <div className="flex justify-end gap-3">
-              <button type="button" disabled={saving} className="text-sm text-muted underline" onClick={skip}>
+              <button type="button" disabled={saving} className="text-sm text-muted underline" onClick={() => skip(current)}>
                 Skip
               </button>
               <button type="button" disabled={saving} className="text-sm text-muted underline" onClick={notNow}>
@@ -456,7 +478,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
               onClick={() => setShowMore((v) => !v)}>
               {current.kind === 'GUESS' ? 'Change' : 'More…'}
             </button>
-            <button type="button" disabled={saving} className="px-3 py-1.5 text-sm text-muted underline" onClick={skip}>
+            <button type="button" disabled={saving} className="px-3 py-1.5 text-sm text-muted underline" onClick={() => skip(current)}>
               Skip
             </button>
           </div>
@@ -520,9 +542,9 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
             <p className="text-sm text-ink">
               You skipped {skipped} {skipped === 1 ? "question. It's" : "questions. They're"} still waiting.
             </p>
-            <button type="button"
-              className="rounded-lg border border-border px-3 py-2 text-sm text-ink"
-              onClick={askSkippedAgain}>
+            <button type="button" disabled={saving}
+              className="rounded-lg border border-border px-3 py-2 text-sm text-ink disabled:opacity-60"
+              onClick={() => void askSkippedAgain()}>
               Ask the skipped ones again
             </button>
           </div>

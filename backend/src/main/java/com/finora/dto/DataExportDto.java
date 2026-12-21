@@ -514,6 +514,16 @@ public final class DataExportDto {
     public record CounterpartyAnswerExportDto(UUID id, String counterpartyKey, String counterpartyType,
                                               java.time.Instant createdAt, java.time.Instant updatedAt) {}
 
+    /** V385: one Quick sort question the customer skipped. {@code questionKey} names the payee and
+     *  direction ("key|EXPENSE"), or one payment ("row:" and its id). {@code askAgainAt} is when it may
+     *  be asked again; null: not until the customer chooses "Ask the skipped ones again". */
+    public record QuickSortSkipExportDto(String questionKey, int timesSkipped, java.time.Instant lastSkippedAt,
+                                         java.time.Instant askAgainAt) {
+        public static QuickSortSkipExportDto from(com.finora.entity.QuickSortSkip s) {
+            return new QuickSortSkipExportDto(s.getQuestionKey(), s.getSkipCount(), s.getSkippedAt(), s.getSnoozedUntil());
+        }
+    }
+
     /** V375: one paid plan that ended and the question Fynora asked about it, answered or not. */
     public record SubscriptionExitSurveyExportDto(
             UUID id, java.time.LocalDate paidUntil, String planCode, String billingCycle, String provider,

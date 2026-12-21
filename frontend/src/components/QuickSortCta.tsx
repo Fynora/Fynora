@@ -14,7 +14,7 @@ export function QuickSortCta() {
   const [count, setCount] = useState(0);
 
   useEffect(() => {
-    transactionsApi.quickSort(0, true)
+    transactionsApi.quickSort(true)
       .then((b) => setCount(b.questions.length))
       .catch(() => setCount(0));
   }, []);

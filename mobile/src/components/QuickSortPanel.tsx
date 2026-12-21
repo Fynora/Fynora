@@ -14,6 +14,7 @@ import { fmtCurrency, fmtDate } from '../lib/format';
 import { hapticError, hapticSuccess } from '../lib/haptics';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { safeStorage } from '../lib/safeStorage';
+import { quickSortSkipsSaved, saveQuickSortSkip } from '../lib/quickSortSkips';
 import {
   DASHBOARD_QUESTION_LIMIT, DASHBOARD_QUICK_SORT_KEY, isHiddenToday, notNowValue,
 } from '../lib/dashboardQuickSort';
@@ -78,7 +79,9 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   const [index, setIndex] = useState(0);
   const [startTotal, setStartTotal] = useState<number | null>(null);
   const [answeredInBatch, setAnsweredInBatch] = useState(0);
-  const [skipped, setSkipped] = useState(0);
+  // Questions skipped (or put back by an Undo) since the last batch was loaded. The ones skipped
+  // before that are the batch's own count, batch.skipped.
+  const [skippedHere, setSkippedHere] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -102,12 +105,17 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
     answeredTotal: number | null;
   } | null>(null);
 
-  function load(skip: number, first: boolean) {
+  function load(first: boolean) {
     // From when it was asked, not answered: a rename in between is newer than these names.
     const askedAt = Date.now();
-    (dashboard ? transactionsApi.quickSort(skip, false, 'DASHBOARD') : transactionsApi.quickSort(skip))
+    // After every skip taken so far is saved, here or on another screen, or the batch would ask them again.
+    void quickSortSkipsSaved()
+      .then(() => (dashboard ? transactionsApi.quickSort(false, 'DASHBOARD') : transactionsApi.quickSort()))
       .then((b) => {
         setBatch(b);
+        // The server now counts every skip it saved (batch.skipped); one it could not save is back
+        // in the batch as a question.
+        setSkippedHere(0);
         // A fresh batch's canTag is the server's word: a tag undone since is offered again.
         setTaggedIds(new Set());
         setLoadedAt(askedAt);
@@ -131,7 +139,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   // Loads once, on mount. Dashboard: reads "Not now" first and skips the fetch if it was taken today.
   useEffect(() => {
     if (!dashboard) {
-      load(0, true);
+      load(true);
       return;
     }
     let cancelled = false;
@@ -144,7 +152,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
           onLoaded?.(0);
         } else {
           setHidden(false);
-          load(0, true);
+          load(true);
         }
       });
     return () => { cancelled = true; };
@@ -153,9 +161,12 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
 
   // The dashboard asks the batch's first few, in the server's order. Still waiting once they are
   // done: the unasked rest of the batch, the ones skipped here (skipping files nothing), and every
-  // payee after the batch.
+  // payee after the batch. Not the ones skipped on an earlier visit: the Dashboard does not come back
+  // to say a question it was told to skip is still waiting.
   const asked = batch ? (dashboard ? Math.min(batch.questions.length, DASHBOARD_QUESTION_LIMIT) : batch.questions.length) : 0;
-  const stillWaiting = batch ? batch.questions.length - asked + skipped + batch.rest.questions : 0;
+  const stillWaiting = batch ? batch.questions.length - asked + skippedHere + batch.rest.questions : 0;
+  // Every skipped question still waiting: the ones skipped before this batch and the ones since.
+  const skipped = (batch?.skipped ?? 0) + skippedHere;
   const dashboardFinished = dashboard && batch !== null && index >= asked && stillWaiting === 0;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- onLoaded is the screen's callback, not state
   useEffect(() => { if (dashboardFinished && index > 0) onLoaded?.(0); }, [dashboardFinished]);
@@ -249,7 +260,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
       // "Ask the skipped ones again" (or the Dashboard's waiting count) brings the payee back.
       if (restored > 0 && answeredTotal !== null) {
         setAnsweredInBatch((n) => n - answeredTotal);
-        setSkipped((n) => n + 1);
+        setSkippedHere((n) => n + 1);
       }
       hapticSuccess();
       const text = restored > 0 ? 'Undone.' : "This can't be undone: who they are has changed since.";
@@ -295,9 +306,10 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
     }
   }
 
-  function skip() {
+  function skip(q: QuickSortQuestion) {
+    saveQuickSortSkip(q.id, dashboard ? 'DASHBOARD' : undefined);
     setTagUndo(null);
-    setSkipped((n) => n + 1);
+    setSkippedHere((n) => n + 1);
     setIndex((i) => i + 1);
     setWho(undefined);
     setError(null);
@@ -311,14 +323,23 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
     } catch {
       // Only a usage counter; the next batch is what matters.
     }
-    load(skipped, false);
+    load(false);
   }
 
-  function askSkippedAgain() {
-    setSkipped(0);
+  async function askSkippedAgain() {
+    setSaving(true);
     setError(null);
     setSaved(null);
-    load(0, false);
+    try {
+      await quickSortSkipsSaved();
+      await transactionsApi.quickSortAskSkippedAgain();
+      load(false);
+    } catch {
+      hapticError();
+      setError("We couldn't bring the skipped questions back. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function stopAsking() {
@@ -417,7 +438,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
             </View>
             {tagLine(current)}
             <View style={styles.dashboardActions}>
-              <Pressable onPress={skip} disabled={saving} accessibilityRole="button" style={[styles.skip, saving && styles.dimmed]}>
+              <Pressable onPress={() => skip(current)} disabled={saving} accessibilityRole="button" style={[styles.skip, saving && styles.dimmed]}>
                 <Text style={[styles.skipText, { color: c.mutedInk }]}>Skip</Text>
               </Pressable>
               <Pressable onPress={notNow} disabled={saving} accessibilityRole="button" style={[styles.skip, saving && styles.dimmed]}>
@@ -497,7 +518,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
           </View>
           {tagLine(current)}
           {/* Apart from the answers: Skip saves nothing, and as a chip among them it read as one. */}
-          <Pressable onPress={skip} disabled={saving} accessibilityRole="button" style={[styles.skip, saving && styles.dimmed]}>
+          <Pressable onPress={() => skip(current)} disabled={saving} accessibilityRole="button" style={[styles.skip, saving && styles.dimmed]}>
             <Text style={[styles.skipText, { color: c.mutedInk }]}>Skip for now</Text>
           </Pressable>
         </View>
@@ -517,7 +538,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
           <Text style={[styles.body, { color: c.ink }]}>
             You skipped {skipped} {skipped === 1 ? "question. It's" : "questions. They're"} still waiting.
           </Text>
-          <View style={styles.chips}>{chip('Ask the skipped ones again', askSkippedAgain)}</View>
+          <View style={styles.chips}>{chip('Ask the skipped ones again', () => void askSkippedAgain())}</View>
         </View>
       )}
 

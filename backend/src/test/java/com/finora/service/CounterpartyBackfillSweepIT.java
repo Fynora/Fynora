@@ -528,6 +528,29 @@ class CounterpartyBackfillSweepIT extends AbstractIntegrationTest {
                 "ALWAYS_PERSON=vpa:sampleuser", "EVERY_MONTH=vpa:sampleuser|category-1");
     }
 
+    /** A skipped Quick sort question stays skipped under the payee's new key, both directions, as long. */
+    @Test
+    void aSkippedQuickSortQuestionStaysSkippedUnderTheNewKey() {
+        seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF117", "name:old sunil");
+        jdbcTemplate.update("INSERT INTO quick_sort_skips (user_id, question_key, skip_count, snoozed_until) "
+                + "VALUES (?, 'name:old sunil|EXPENSE', 2, TIMESTAMPTZ '2027-03-01 00:00:00+00')", userId);
+        jdbcTemplate.update("INSERT INTO quick_sort_skips (user_id, question_key, skip_count, snoozed_until) "
+                + "VALUES (?, 'name:old sunil|INCOME', 3, NULL)", userId);
+        // Another payee whose key only starts the same way, and a one-payment question: neither moves.
+        jdbcTemplate.update("INSERT INTO quick_sort_skips (user_id, question_key) VALUES (?, 'name:old sunil kumar|EXPENSE')", userId);
+        jdbcTemplate.update("INSERT INTO quick_sort_skips (user_id, question_key) VALUES (?, ?)",
+                userId, "row:" + UUID.randomUUID());
+
+        drain();
+
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT question_key || '=' || skip_count || '=' || coalesce(to_char(snoozed_until AT TIME ZONE 'UTC', 'YYYY-MM-DD'), 'never')
+                FROM quick_sort_skips WHERE user_id = ? AND question_key LIKE 'vpa:%'""", String.class, userId))
+                .containsExactlyInAnyOrder("vpa:sampleuser|EXPENSE=2=2027-03-01", "vpa:sampleuser|INCOME=3=never");
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM quick_sort_skips WHERE user_id = ?", Integer.class, userId))
+                .isEqualTo(6);
+    }
+
     @Test
     void anotherCustomersDataUnderTheSameKeyIsNotTouched() {
         UUID mine = userId;

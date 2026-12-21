@@ -980,6 +980,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/transactions/quick-sort/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["skip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions/quick-sort/more": {
         parameters: {
             query?: never;
@@ -1006,6 +1022,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["keepRest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/quick-sort/ask-skipped-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["askSkippedAgain"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9421,6 +9453,27 @@ export interface components {
             /** @enum {string} */
             previousRelationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
         };
+        SkipRequest: {
+            questionId: string;
+            /** @enum {string} */
+            source?: "QUICK_SORT" | "DASHBOARD";
+        };
+        ApiResponseSkipResult: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["SkipResult"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        SkipResult: {
+            /** Format: date-time */
+            askAgainAt?: string;
+        };
         KeepRestRequest: {
             transactionIds: string[];
         };
@@ -9437,6 +9490,22 @@ export interface components {
             };
         };
         KeepRestResult: {
+            /** Format: int32 */
+            cleared?: number;
+        };
+        ApiResponseAskSkippedAgainResult: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["AskSkippedAgainResult"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        AskSkippedAgainResult: {
             /** Format: int32 */
             cleared?: number;
         };
@@ -12570,6 +12639,8 @@ export interface components {
             waitingTotal?: number;
             sortedTotal?: number;
             rest?: components["schemas"]["Rest"];
+            /** Format: int32 */
+            skipped?: number;
         };
         Question: {
             id?: string;
@@ -20489,6 +20560,30 @@ export interface operations {
             };
         };
     };
+    skip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkipRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSkipResult"];
+                };
+            };
+        };
+    };
     more: {
         parameters: {
             query?: never;
@@ -20529,6 +20624,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseKeepRestResult"];
+                };
+            };
+        };
+    };
+    askSkippedAgain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAskSkippedAgainResult"];
                 };
             };
         };
