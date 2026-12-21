@@ -96,7 +96,15 @@ export function TourCard({ step, index, count, direction, error, maxHeight, onNe
         </Pressable>
       </View>
 
-      <ScrollView style={styles.words} bounces={false} showsVerticalScrollIndicator={false}>
+      {/* Keyed by step: one scroll view kept the last step's scroll position, so a step after a
+          long one opened part-way down with its title cut off (largest text, 2026-12-21). */}
+      <ScrollView
+        key={`scroll-${step.key}`}
+        testID="tour-words"
+        style={styles.words}
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+      >
         <Animated.View key={`words-${step.key}`} entering={wordsIn}>
           <View
             ref={titleRef}
