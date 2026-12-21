@@ -159,6 +159,8 @@ describe('StatementRefreshBanner (mobile)', () => {
     expect(screen.queryByText('locked.pdf')).not.toBeOnTheScreen();
     fireEvent.press(screen.getByTestId('statement-refresh-password-locked'));
     expect(screen.getAllByText('Axis Savings \u2022\u20221234').length).toBeGreaterThan(0);
+    expect(screen.getByLabelText(
+      'Axis Savings ending 1234 is password protected. Enter the password your bank uses for it.')).toBeOnTheScreen();
     fireEvent.changeText(screen.getByLabelText('Statement password'), 'SYNTH1234');
     fireEvent.press(screen.getByTestId('refresh-password-submit'));
 

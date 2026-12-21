@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { StatementName } from './StatementName';
-import { statementTitle } from '../lib/statementName';
+import { spokenStatementTitle, statementTitle } from '../lib/statementName';
 import {
   KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
@@ -200,7 +200,11 @@ function RefreshPasswordSheet({
         <GlassSurface style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]}
           testID="refresh-password-sheet">
           <Text style={[styles.title, { color: c.ink }]}>Update this statement</Text>
-          <Text style={[styles.body, { color: c.muted }]}>
+          <Text
+            style={[styles.body, { color: c.muted }]}
+            // "••1234" read aloud is "bullet bullet"; say "ending 1234" instead.
+            accessibilityLabel={`${spokenStatementTitle(statementTitle(statement))} is password protected. Enter the password your bank uses for it.`}
+          >
             <Text style={{ color: c.ink }}>{statementTitle(statement)}</Text> is password protected. Enter the
             password your bank uses for it.
           </Text>

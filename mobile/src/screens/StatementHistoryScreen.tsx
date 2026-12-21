@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   FlatList, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet,
   Text, TextInput, View
@@ -34,7 +34,7 @@ import { useLargeFontScale } from '../lib/useLargeFontScale';
 import { radius, spacing, useTheme } from '../theme';
 import type { AppTabParamList, MoreStackParamList } from '../navigation/types';
 import { StatementName } from '../components/StatementName';
-import { statementTitle } from '../lib/statementName';
+import { spokenStatementTitle, statementTitle } from '../lib/statementName';
 import type { AccountStatementGroup, StatementSummary } from '../types';
 import { trackNavigation } from '../lib/trackNavigation';
 import { StatementRefreshBanner } from '../components/StatementRefreshBanner';
@@ -83,8 +83,12 @@ export function StatementHistoryScreen() {
   // Set only once the server has told us this statement needs a password. `wrong` separates "we
   // have not asked yet" from "you answered and the document rejected it".
   const [passwordPrompt, setPasswordPrompt] = useState<{ statement: StatementSummary; wrong: boolean } | null>(null);
-  // Statements whose summary PDF is being made: a set, so two at once each keep their own state.
-  const [summaryBusyIds, setSummaryBusyIds] = useState<ReadonlySet<string>>(new Set());
+  // The one download in progress, original or summary. One at a time: each ends in the share
+  // sheet, which shows one file at a time, and both write the file into the same cache folder under
+  // its name (two unnamed summaries are both Fynora_Summary.pdf, so a second would replace the
+  // first's file while its sheet is open). The ref catches a second tap before the state renders.
+  const [downloading, setDownloading] = useState<{ statementId: string; kind: 'summary' | 'original' } | null>(null);
+  const downloadingRef = useRef(false);
   // A failed download, tied to its statement so its open details window can show it (the page's
   // message sits behind that window).
   const [downloadError, setDownloadError] = useState<{ statementId: string; message: string } | null>(null);
@@ -208,23 +212,37 @@ export function StatementHistoryScreen() {
     }
   }
 
-  async function handleShare(statement: StatementSummary) {
-    setBusyId(statement.id);
+  /** Runs one download, if none is running; `onError` answers a failure. */
+  async function download(
+    statement: StatementSummary, kind: 'summary' | 'original', run: () => Promise<void>, onError: (e: unknown) => void,
+  ) {
+    if (downloadingRef.current) return;
+    downloadingRef.current = true;
+    setDownloading({ statementId: statement.id, kind });
     setError(null);
     setDownloadError(null);
-    const startedAt = requestStartedAt();
     try {
-      // Fynora's file name (Fynora_Axis_S_1234_Nov2026.pdf); the bytes are exactly what was uploaded.
-      await statementImportsApi.downloadFile(statement.id, statement.downloadFileName ?? statement.fileName);
+      await run();
     } catch (e) {
-      reportTransportFailure(e, 'statement-history:share', startedAt);
-      setDownloadError({
-        statementId: statement.id,
-        message: toUserMessage(e, "We couldn't open the original file. Please try again."),
-      });
+      onError(e);
     } finally {
-      setBusyId(null);
+      downloadingRef.current = false;
+      setDownloading(null);
     }
+  }
+
+  async function handleShare(statement: StatementSummary) {
+    const startedAt = requestStartedAt();
+    await download(statement, 'original',
+      // Fynora's file name (Fynora_Axis_S_1234_Nov2026.pdf); the bytes are exactly what was uploaded.
+      () => statementImportsApi.downloadFile(statement.id, statement.downloadFileName ?? statement.fileName),
+      (e) => {
+        reportTransportFailure(e, 'statement-history:share', startedAt);
+        setDownloadError({
+          statementId: statement.id,
+          message: toUserMessage(e, "We couldn't open the original file. Please try again."),
+        });
+      });
   }
 
   function showPlans() {
@@ -238,34 +256,24 @@ export function StatementHistoryScreen() {
       showPlans();
       return;
     }
-    if (summaryBusyIds.has(statement.id)) return;
-    setError(null);
-    setDownloadError(null);
-    setSummaryBusyIds((ids) => new Set(ids).add(statement.id));
     const startedAt = requestStartedAt();
-    try {
+    await download(statement, 'summary',
       // The server names every statement it can; one it cannot name still gets a safe file name.
-      await statementImportsApi.downloadSummary(statement.id, statement.summaryFileName ?? 'Fynora_Summary.pdf');
-    } catch (e) {
-      if (apiErrorCode(e) === ENTITLEMENT_REQUIRED) {
-        // The plan changed since the screen loaded, or the plan check was still loading.
-        void queryClient.invalidateQueries({ queryKey: ['entitlements'] });
-        showPlans();
-      } else {
+      () => statementImportsApi.downloadSummary(statement.id, statement.summaryFileName ?? 'Fynora_Summary.pdf'),
+      (e) => {
+        if (apiErrorCode(e) === ENTITLEMENT_REQUIRED) {
+          // The plan changed since the screen loaded, or the plan check was still loading.
+          void queryClient.invalidateQueries({ queryKey: ['entitlements'] });
+          showPlans();
+          return;
+        }
         reportTransportFailure(e, 'statement-history:summary', startedAt);
         // The server's own words for a statement too large to summarise and for too many requests.
         setDownloadError({
           statementId: statement.id,
           message: toUserMessage(e, "We couldn't make the summary PDF. Please try again."),
         });
-      }
-    } finally {
-      setSummaryBusyIds((ids) => {
-        const next = new Set(ids);
-        next.delete(statement.id);
-        return next;
       });
-    }
   }
 
   return (
@@ -328,7 +336,7 @@ export function StatementHistoryScreen() {
               open={openAccounts.has(group.accountId) || groups.length === 1}
               onToggle={() => toggleAccount(group.accountId)}
               busyId={busyId}
-              summaryBusyIds={summaryBusyIds}
+              downloading={downloading}
               summaryLocked={summaryIncluded === false}
               onReimport={(s) => void handleReimport(s)}
               onDelete={confirmDelete}
@@ -345,8 +353,10 @@ export function StatementHistoryScreen() {
           detail={detail}
           onClose={() => { setDetail(null); setDownloadError(null); }}
           summaryLocked={summaryIncluded === false}
-          summaryBusy={summaryBusyIds.has(detail.statement.id)}
-          originalBusy={busyId === detail.statement.id}
+          summaryBusy={downloading?.statementId === detail.statement.id && downloading.kind === 'summary'}
+          originalBusy={downloading?.statementId === detail.statement.id && downloading.kind === 'original'}
+          // Another download is running: these wait for it.
+          downloadsDisabled={downloading !== null || busyId === detail.statement.id}
           downloadError={downloadError?.statementId === detail.statement.id ? downloadError.message : null}
           onSummary={() => void handleSummary(detail.statement)}
           onOriginal={() => void handleShare(detail.statement)}
@@ -478,13 +488,13 @@ function RecentImportsCard({ jobs, onUploadAnother }: { jobs: ImportJobProgress[
 }
 
 function AccountGroupCard({
-  group, open, onToggle, busyId, summaryBusyIds, summaryLocked, onReimport, onDelete, onShare, onSummary, onView,
+  group, open, onToggle, busyId, downloading, summaryLocked, onReimport, onDelete, onShare, onSummary, onView,
 }: {
   group: AccountStatementGroup;
   open: boolean;
   onToggle: () => void;
   busyId: string | null;
-  summaryBusyIds: ReadonlySet<string>;
+  downloading: { statementId: string; kind: 'summary' | 'original' } | null;
   summaryLocked: boolean;
   onReimport: (s: StatementSummary) => void;
   onDelete: (s: StatementSummary) => void;
@@ -524,7 +534,9 @@ function AccountGroupCard({
 
       {open
         ? group.statements.map((s) => {
-            const busy = busyId === s.id;
+            const downloadingHere = downloading?.statementId === s.id;
+            // Re-import, delete or a download of this statement in progress.
+            const busy = busyId === s.id || downloadingHere;
             return (
               <View key={s.id} style={[styles.statementRow, { borderTopColor: c.border }]}>
                 <StatementName statement={s} titleStyle={styles.fileName} />
@@ -556,10 +568,13 @@ function AccountGroupCard({
                       : 'Download Fynora summary PDF'}
                     icon={summaryLocked ? 'lock-closed-outline' : 'document-text-outline'}
                     onPress={() => onSummary(s)}
-                    busy={summaryBusyIds.has(s.id)}
+                    busy={busy}
+                    // One download at a time across the screen (see `downloading`).
+                    disabled={downloading !== null}
                     tag={summaryLocked ? 'Plus' : undefined}
                   />
-                  <RowAction label="Share file" icon="share-outline" onPress={() => onShare(s)} busy={busy} />
+                  <RowAction label="Share file" icon="share-outline" onPress={() => onShare(s)} busy={busy}
+                    disabled={downloading !== null} />
                   <RowAction label="Delete" icon="trash-outline" onPress={() => onDelete(s)} busy={busy} danger />
                 </View>
               </View>
@@ -640,7 +655,11 @@ function ReimportPasswordModal({
         <View style={styles.modalBackdrop}>
           <Card style={styles.modalCard}>
             <SectionHeading title="Unlock this statement" />
-            <Text style={[styles.body, { color: c.muted }]}>
+            <Text
+              style={[styles.body, { color: c.muted }]}
+              // "••1234" read aloud is "bullet bullet"; say "ending 1234" instead.
+              accessibilityLabel={`${spokenStatementTitle(statementTitle(prompt.statement))} is password protected. Re-importing it needs its password.`}
+            >
               <Text style={{ color: c.ink }}>{statementTitle(prompt.statement)}</Text> is password protected.
               Re-importing it needs its password.
             </Text>
@@ -693,13 +712,14 @@ function ReimportPasswordModal({
 }
 
 function StatementDetailModal({
-  detail, onClose, summaryLocked, summaryBusy, originalBusy, downloadError, onSummary, onOriginal,
+  detail, onClose, summaryLocked, summaryBusy, originalBusy, downloadsDisabled, downloadError, onSummary, onOriginal,
 }: {
   detail: Detail;
   onClose: () => void;
   summaryLocked: boolean;
   summaryBusy: boolean;
   originalBusy: boolean;
+  downloadsDisabled: boolean;
   downloadError: string | null;
   onSummary: () => void;
   onOriginal: () => void;
@@ -749,11 +769,11 @@ function StatementDetailModal({
               <View style={styles.download}>
                 <Pressable
                   onPress={onSummary}
-                  disabled={summaryBusy}
+                  disabled={downloadsDisabled}
                   accessibilityRole="button"
                   accessibilityLabel={summaryLocked ? 'Download summary: Plus and Premium. See plans' : 'Download summary'}
-                  accessibilityState={{ disabled: summaryBusy, busy: summaryBusy }}
-                  style={[styles.downloadButton, { borderColor: c.border }, summaryBusy && styles.actionDisabled]}
+                  accessibilityState={{ disabled: downloadsDisabled, busy: summaryBusy }}
+                  style={[styles.downloadButton, { borderColor: c.border }, downloadsDisabled && styles.actionDisabled]}
                 >
                   <Ionicons name={summaryLocked ? 'lock-closed-outline' : 'document-text-outline'} size={16} color={c.ink} />
                   <Text style={[styles.downloadText, { color: c.ink }]}>{summaryBusy ? 'Making…' : 'Download summary'}</Text>
@@ -764,14 +784,14 @@ function StatementDetailModal({
               <View style={styles.download}>
                 <Pressable
                   onPress={onOriginal}
-                  disabled={originalBusy}
+                  disabled={downloadsDisabled}
                   accessibilityRole="button"
                   accessibilityLabel="Download original"
-                  accessibilityState={{ disabled: originalBusy, busy: originalBusy }}
-                  style={[styles.downloadButton, { borderColor: c.border }, originalBusy && styles.actionDisabled]}
+                  accessibilityState={{ disabled: downloadsDisabled, busy: originalBusy }}
+                  style={[styles.downloadButton, { borderColor: c.border }, downloadsDisabled && styles.actionDisabled]}
                 >
                   <Ionicons name="download-outline" size={16} color={c.ink} />
-                  <Text style={[styles.downloadText, { color: c.ink }]}>Download original</Text>
+                  <Text style={[styles.downloadText, { color: c.ink }]}>{originalBusy ? 'Opening…' : 'Download original'}</Text>
                 </Pressable>
                 <Text style={[styles.helpText, { color: c.mutedInk }]}>The exact file you uploaded, unchanged.</Text>
               </View>
@@ -841,7 +861,8 @@ const styles = StyleSheet.create({
   downloads: { gap: spacing.sm },
   download: { gap: 4 },
   downloadButton: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    // Wraps at large text sizes rather than running past the button's edge.
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6,
     borderWidth: 1, borderRadius: radius.md, minHeight: 44, paddingHorizontal: 12,
   },
   downloadText: { fontSize: 14, fontWeight: '600' },

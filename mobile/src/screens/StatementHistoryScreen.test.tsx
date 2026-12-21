@@ -799,6 +799,70 @@ describe("StatementHistoryScreen — Fynora's names and the summary PDF", () => 
     await act(async () => { finish(); });
   });
 
+  it('runs one download at a time: the share sheet shows one file, and both use the same cache folder', async () => {
+    plans.mine.mockResolvedValue(plus);
+    let finish: () => void = () => {};
+    api.downloadSummary.mockReturnValue(new Promise<void>((r) => { finish = r; }));
+    api.listGroupedByAccount.mockResolvedValue([{
+      ...named[0],
+      statements: [
+        named[0].statements[0],
+        { ...named[0].statements[0], id: 'stmt-2', displayTitle: 'HDFC Savings \u2022\u20221234',
+          displaySubtitle: 'Oct 2026 statement', summaryFileName: null, downloadFileName: null },
+      ],
+    }]);
+    renderScreen();
+    const summaries = await screen.findAllByLabelText('Download Fynora summary PDF');
+    fireEvent.press(summaries[0]);
+    await settle();
+
+    // Every download action now waits, on this row and the other.
+    for (const b of screen.getAllByLabelText('Download Fynora summary PDF')) {
+      expect(b).toBeDisabled();
+    }
+    for (const b of screen.getAllByLabelText('Share file')) {
+      expect(b).toBeDisabled();
+    }
+    fireEvent.press(screen.getAllByLabelText('Download Fynora summary PDF')[1]);
+    fireEvent.press(screen.getAllByLabelText('Share file')[1]);
+    await settle();
+    expect(api.downloadSummary).toHaveBeenCalledTimes(1);
+    expect(api.downloadFile).not.toHaveBeenCalled();
+
+    await act(async () => { finish(); });
+    expect(screen.getAllByLabelText('Share file')[1]).not.toBeDisabled();
+    fireEvent.press(screen.getAllByLabelText('Share file')[1]);
+    await settle();
+    expect(api.downloadFile).toHaveBeenCalledWith('stmt-2', 'Credit%20Card%20Statement.pdf');
+  });
+
+  it('holds the details window\'s downloads while one is running', async () => {
+    plans.mine.mockResolvedValue(plus);
+    let finish: () => void = () => {};
+    api.downloadFile.mockReturnValue(new Promise<void>((r) => { finish = r; }));
+    renderScreen();
+    await openDetails();
+    fireEvent.press(screen.getByLabelText('Download original'));
+    await settle();
+
+    expect(screen.getByText('Opening…')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Download summary')).toBeDisabled();
+    fireEvent.press(screen.getByLabelText('Download summary'));
+    await settle();
+    expect(api.downloadSummary).not.toHaveBeenCalled();
+    await act(async () => { finish(); });
+    expect(screen.getByLabelText('Download summary')).not.toBeDisabled();
+  });
+
+  it('says the last four as "ending" in the re-import password prompt', async () => {
+    api.reimport.mockRejectedValue(rejectWith(PDF_PASSWORD_REQUIRED));
+    renderScreen();
+    fireEvent.press(await screen.findByLabelText('Re-import'));
+    await settle();
+    expect(screen.getByLabelText(
+      'HDFC Savings ending 1234 is password protected. Re-importing it needs its password.')).toBeOnTheScreen();
+  });
+
   it('shows the uploaded name and both downloads in the details, with a failure shown there', async () => {
     plans.mine.mockResolvedValue(plus);
     api.downloadSummary.mockRejectedValue(rejectWith(STATEMENT_SUMMARY_TOO_LARGE));
