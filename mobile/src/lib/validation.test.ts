@@ -111,6 +111,9 @@ const SPACED_PHONES: [string, string][] = [
   ['98765-43210', '9876543210'], // synthetic-ok
   [' +91 98765 43210 ', '+919876543210'], // synthetic-ok
   ['+91-(98765)-43210', '+919876543210'], // synthetic-ok
+  ['098765 43210', '9876543210'], // synthetic-ok: a trunk "0" in front
+  ['91 98765 43210', '9876543210'], // synthetic-ok: country code without the plus
+  ['919876543210', '9876543210'], // synthetic-ok
 ];
 
 describe('normalizeIdentifier', () => {

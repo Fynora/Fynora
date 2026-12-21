@@ -370,6 +370,9 @@ export function LoginScreen({ navigation, route }: Props) {
         label="Email or mobile number"
         value={identifier}
         onChangeText={handleIdentifierChange}
+        // Locked while a request is out, as on the web: a code sent for an address corrected
+        // meanwhile would otherwise open the code step for the old one.
+        editable={!(loading || otpSending || otpVerifying)}
         placeholder="you@example.com"
         autoCapitalize="none"
         autoCorrect={false}

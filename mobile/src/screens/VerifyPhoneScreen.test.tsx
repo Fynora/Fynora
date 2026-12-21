@@ -216,6 +216,31 @@ describe('VerifyPhoneScreen -- number already verified elsewhere', () => {
   });
 });
 
+// The same two gaps the web page had (fixed there in #2900 and #2904).
+describe('VerifyPhoneScreen -- ways out of the code screen', () => {
+  it('offers Change number after a text was sent, for a number mistyped at sign-up', async () => {
+    userApiMock.get.mockResolvedValue({ phoneNumber: PHONE, phoneVerified: false } as never);
+    sendCode.mockResolvedValue({} as never);
+    renderScreen();
+    await settle();
+    fireEvent.press(screen.getByText('Change number'));
+    await settle();
+    expect(screen.getByText('Change your number')).toBeTruthy();
+  });
+
+  // Half an hour after signing in, the server answers a change with "sign out and sign in again".
+  it('offers Sign out beside Back on the change-number step', async () => {
+    userApiMock.get.mockResolvedValue({ phoneNumber: PHONE, phoneVerified: false } as never);
+    sendCode.mockResolvedValue({} as never);
+    renderScreen();
+    await settle();
+    fireEvent.press(screen.getByText('Change number'));
+    await settle();
+    expect(screen.getByText('Back')).toBeTruthy();
+    expect(screen.getByText('Sign out')).toBeTruthy();
+  });
+});
+
 describe('VerifyPhoneScreen -- missing phone number (Google/Apple sign-up)', () => {
   it('never calls sendPhoneVerificationCode(null) and routes into the add-number form instead', async () => {
     userApiMock.get.mockResolvedValue({ phoneNumber: null } as never);

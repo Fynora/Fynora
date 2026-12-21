@@ -334,6 +334,25 @@ describe('LoginScreen identifier corrections', () => {
     expect(confirmCode).toHaveBeenCalledWith(second, '222222');
   });
 
+  // As on the web, the address is locked while a code is on its way: a correction then would open
+  // the code step for the number corrected away.
+  it('locks the number while the code is sending, and unlocks it on the code step', async () => {
+    let finish: (v: unknown) => void = () => {};
+    sendCode.mockReturnValueOnce(new Promise((r) => { finish = r; }) as never);
+    renderScreen();
+    fireEvent.changeText(screen.getByLabelText('Email or mobile number'), '9876543211'); // synthetic-ok
+    fireEvent.press(screen.getByRole('button', { name: 'Use a code instead' }));
+    await settle();
+    fireEvent.press(screen.getByTestId('otp-send-code'));
+    expect(screen.getByLabelText('Email or mobile number').props.editable).toBe(false);
+    fireEvent.changeText(screen.getByLabelText('Email or mobile number'), '9876543210'); // synthetic-ok
+    expect(screen.getByLabelText('Email or mobile number').props.value).toBe('9876543211'); // synthetic-ok
+
+    await act(async () => { finish({}); });
+    expect(screen.getByTestId('otp-code-field')).toBeTruthy();
+    expect(screen.getByLabelText('Email or mobile number').props.editable).toBe(true);
+  });
+
   it('asks for a new code when the email is corrected after one was sent', async () => {
     mockLoginWithEmailOtpRequest.mockResolvedValue({ devCode: null });
     renderScreen();

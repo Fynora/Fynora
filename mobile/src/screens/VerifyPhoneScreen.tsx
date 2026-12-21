@@ -322,7 +322,12 @@ export function VerifyPhoneScreen() {
             // code to in the first place (see startVerification's own comment above).
             <Button label="Sign out" variant="link" onPress={logout} />
           ) : (
-            <Button label="Back" variant="link" onPress={() => setMode('verify')} />
+            // Sign out too: half an hour after signing in, the server answers a change with
+            // "sign out and sign in again" (PhoneChangeService.start).
+            <View style={styles.footerActions}>
+              <Button label="Back" variant="link" onPress={() => setMode('verify')} />
+              <Button label="Sign out" variant="link" onPress={logout} />
+            </View>
           )
         }
       >
@@ -503,6 +508,15 @@ export function VerifyPhoneScreen() {
         />
       </View>
 
+      {/* A number mistyped at sign-up still gets its text, at someone else's phone: without this
+          the only way out was Sign out, which leads straight back here. The send-failure box
+          above has its own Change number. */}
+      {sendError ? null : (
+        <View style={styles.resendRow}>
+          <Button label="Change number" variant="link" onPress={startChangingNumber} />
+        </View>
+      )}
+
       <Text style={[styles.hint, { color: c.mutedInk }]}>
         Verification is required before you can use your account.
       </Text>
@@ -528,6 +542,11 @@ const styles = StyleSheet.create({
   },
   sendErrorActions: {
     flexDirection: 'row',
+    gap: spacing.md,
+  },
+  footerActions: {
+    flexDirection: 'row',
+    justifyContent: 'center',
     gap: spacing.md,
   },
 });

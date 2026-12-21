@@ -44,7 +44,11 @@ export function looksLikeValidIdentifier(raw: string): boolean {
 export function normalizeIdentifier(raw: string): string {
   const trimmed = raw.trim();
   const compact = trimmed.replace(/[\s()-]/g, '');
-  return PHONE_LIKE_PATTERN.test(compact) ? compact : trimmed;
+  if (PHONE_LIKE_PATTERN.test(compact)) return compact;
+  // Contact lists also hold a number with a trunk "0" or the country code without its plus
+  // ("098765...", "9198765..."), which the server's pattern refuses: send the 10 digits.
+  const local = compact.replace(/^(?:0|91)(?=[6-9][0-9]{9}$)/, '');
+  return PHONE_LIKE_PATTERN.test(local) ? local : trimmed;
 }
 
 /**
