@@ -168,12 +168,17 @@ platforms, honest step 2 and 3 wording, the stage-by-stage measure (§7). Not ta
 animation (Sid asked for it; it stays short and honours Reduce Motion). Open for Sid: step 2's
 button (see §9).
 
-## 9. Open: what step 2's button does
+## 9. Step 2's button (decided: A)
 
 The card asks people to tap "+", but the tour takes touches. Option A (recommended): step 2 shows
 "Add a statement" as its main button, which ends the tour, finishes setup and opens Import (the
 `import` landing that the last setup screen already uses), with "Next" beside it to continue the
 tour. Option B: keep only "Next"; people add a statement from the last setup screen.
+
+Sid chose A on 2026-12-21. "Add a statement" finishes setup the same way the last setup screen's
+"Import statement" does (`onboardingApi.complete()`, landing `import`, which `useSetupLanding`
+opens); that code moves into a shared `useFinishSetup` hook. If finishing fails, the card shows
+"We couldn't save that. Please try again." and stays on step 2.
 
 ## 10. Left to the builder
 
