@@ -54,6 +54,12 @@ public class CurrentUserDetailsService implements UserDetailsService {
 
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new UsernameNotFoundException("No user with id " + userId));
+        // A deleted account (purged, or a retired admin -- AdminTeamService.retire) is no
+        // principal any more. Login and refresh already refuse it; this stops an access token
+        // issued before the deletion at its very next request instead of at its expiry.
+        if (user.isDeleted()) {
+            throw new UsernameNotFoundException("Account " + userId + " is deleted");
+        }
 
         // Authorities now come from AuthorizationService (docs/engineering-directive-phase1.md,
         // Priority 2) rather than a single hardcoded "ROLE_" + user.getRole() -- see that class

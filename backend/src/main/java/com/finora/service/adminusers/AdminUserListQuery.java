@@ -194,7 +194,9 @@ public class AdminUserListQuery {
     private record Where(String sql, Map<String, Object> params) {}
 
     private Where where(UserListFilter f) {
-        StringBuilder sql = new StringBuilder(" WHERE TRUE");
+        // Customer accounts only (Sid, 2026-12-21): the Users list and the Admins list are
+        // separate pages. Admin-portal accounts are listed by AdminTeamService instead.
+        StringBuilder sql = new StringBuilder(" WHERE u.account_scope = 'USER'");
         Map<String, Object> params = new LinkedHashMap<>();
         if (f.q() != null) {
             sql.append(" AND (LOWER(u.email) LIKE LOWER('%' || :q || '%') ESCAPE '\\'")

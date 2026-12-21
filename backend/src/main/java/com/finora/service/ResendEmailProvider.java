@@ -187,6 +187,29 @@ public class ResendEmailProvider implements EmailProvider {
     }
 
     @Override
+    public EmailResult sendAdminEmailVerificationEmail(String toEmail, String verifyLink) {
+        return send(buildAdminEmailVerificationMessage(toEmail, verifyLink));
+    }
+
+    EmailMessage buildAdminEmailVerificationMessage(String toEmail, String verifyLink) {
+        String bodyHtml = """
+                <p>You have an account on the Fynora admin portal. Verify this email address so that
+                security emails about your admin account, such as two-step sign-in being turned off,
+                reach you.</p>
+                <p>Open the link in the browser where you sign in to the admin portal. If you are not
+                signed in, it will ask you to sign in first.</p>
+                <p>This verification link expires in 24 hours. If it has expired, sign in to the admin
+                portal and choose "Send the link again" under Settings.</p>
+                <p>If you don't expect to have a Fynora admin account, don't open the link, and tell us
+                at the address below.</p>
+                """;
+        String html = EmailLayout.wrap("Verify your admin email", bodyHtml,
+                new EmailLayout.CtaButton("Verify email", verifyLink), EmailLayout.Footer.SUPPORT_LINK,
+                emailProperties.getSupportFromAddress());
+        return EmailMessage.html(toEmail, "Verify your Fynora admin email address", html);
+    }
+
+    @Override
     public EmailResult sendEmailChangeVerificationEmail(String toEmail, String verifyLink) {
         return send(buildEmailChangeVerificationMessage(toEmail, verifyLink));
     }

@@ -460,6 +460,69 @@ public class AuthService {
         return user;
     }
 
+    /**
+     * The Admins page's "Add admin" (AdminTeamService.add): an ADMIN-scope account with a
+     * starting password the adding admin chose, and no phone number. The new admin adds their own
+     * number at their first sign-in (the admin portal's VerifyPhone page, through
+     * PhoneChangeService, which already sets a first number for an account that has none).
+     *
+     * <p>No phone here on purpose. The number has to be one the new admin can receive codes on,
+     * and only they can prove that; and the number they want may still be held by another admin
+     * account until that one is retired (uq_users_phone_scope allows one admin account per number).
+     *
+     * <p>Otherwise the same row createUserRecord makes, including the default categories, the
+     * curated merchants and the Free subscription, as first-run setup's admin account has.
+     */
+    @Transactional
+    public User adminCreateAdminAccount(String rawEmail, String rawFullName, String password, UUID actingAdminId) {
+        String email = rawEmail.trim().toLowerCase();
+        String fullName = rawFullName.trim();
+        weakPasswordGuard.check(password, email, fullName, null);
+        if (userRepository.existsByEmailIgnoreCaseAndAccountScope(email, User.SCOPE_ADMIN)) {
+            throw new ApiException(ErrorCode.AUTH_EMAIL_ALREADY_REGISTERED);
+        }
+
+        User user = new User();
+        user.setEmail(email);
+        user.setAccountScope(User.SCOPE_ADMIN);
+        user.setPasswordHash(passwordEncoder.encode(password));
+        user.setFullName(fullName);
+        user.setPhoneNumber(null);
+        user = userRepository.save(user);
+        passwordHistoryService.record(user.getId(), user.getPasswordHash());
+
+        seedDefaultCategories(user.getId());
+        merchantSeedService.seedCuratedMerchants(user.getId());
+        subscriptionService.provisionFreeSubscription(user.getId());
+        auditService.record(user.getId(), "ADMIN_ACCOUNT_CREATED", "User", user.getId(),
+                Map.of("createdBy", actingAdminId.toString()));
+
+        // The address was typed by the adding admin, not proven by its owner, so it starts
+        // unverified, and security emails (two-step and passkey changes) go only to verified
+        // addresses. The link opens the admin portal's own /verify-email page, which works while
+        // the new admin is signed in there -- the same rule as a sign-up link (verifyEmail).
+        UUID newUserId = user.getId();
+        String verifyLink = emailVerificationLink(user,
+                mintEmailVerificationToken(newUserId, EmailVerificationToken.ORIGIN_SIGN_UP));
+        AfterCommit.run("admin email verification email", () -> {
+            EmailResult result = emailProvider.sendAdminEmailVerificationEmail(email, verifyLink);
+            auditService.recordEvenOnRollback(newUserId, "EMAIL_SENT", "User", newUserId, Map.of(
+                    "type", "email_verification", "provider", result.provider().name(),
+                    "success", result.success()));
+        });
+        return user;
+    }
+
+    /** Where a verification link for {@code user} opens: the admin portal for an admin-portal
+     *  account (it cannot sign in to the customer website, where the link must be opened while
+     *  signed in), the customer website otherwise. */
+    private String emailVerificationLink(User user, String rawToken) {
+        String base = User.SCOPE_ADMIN.equals(user.getAccountScope())
+                ? emailProperties.getAdminAppBaseUrl()
+                : emailProperties.resolveBaseUrl(null);
+        return base + "/verify-email?token=" + rawToken;
+    }
+
     /** The uniqueness checks + row creation + default-category seeding every user-creation path
      *  needs, regardless of what happens after (register() continues into minting tokens;
      *  adminCreateUser() stops here). */
@@ -1547,10 +1610,13 @@ public class AuthService {
             throw new ApiException(ErrorCode.AUTH_VERIFICATION_RESEND_LIMIT);
         }
         String email = user.getEmail();
-        String verifyLink = emailProperties.resolveBaseUrl(null) + "/verify-email?token="
-                + mintEmailVerificationToken(userId, EmailVerificationToken.ORIGIN_SIGN_UP);
+        String verifyLink = emailVerificationLink(user,
+                mintEmailVerificationToken(userId, EmailVerificationToken.ORIGIN_SIGN_UP));
+        boolean adminAccount = User.SCOPE_ADMIN.equals(user.getAccountScope());
         AfterCommit.run("email verification email (resend)", () -> {
-            EmailResult result = emailProvider.sendEmailVerificationEmail(email, verifyLink);
+            EmailResult result = adminAccount
+                    ? emailProvider.sendAdminEmailVerificationEmail(email, verifyLink)
+                    : emailProvider.sendEmailVerificationEmail(email, verifyLink);
             auditService.recordEvenOnRollback(userId, "EMAIL_SENT", "User", userId, Map.of(
                     "type", "email_verification_resend", "provider", result.provider().name(),
                     "success", result.success()));
@@ -1665,11 +1731,11 @@ public class AuthService {
             log.warn("verifyEmail: link {} for user {} is spent, the account is unverified, and no newer link exists",
                     evt.getId(), evt.getUserId());
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "This verification link can no longer be used. " + howToGetANewLink(evt));
+                    "This verification link can no longer be used. " + howToGetANewLink(evt, user));
         }
         if (evt.getExpiresAt().isBefore(Instant.now())) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "This verification link has expired. " + howToGetANewLink(evt));
+                    "This verification link has expired. " + howToGetANewLink(evt, user));
         }
         if (user == null) {
             throw new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again.");
@@ -1692,7 +1758,12 @@ public class AuthService {
      * ({@link #resendEmailVerification}); the button carries the same words in the web app's
      * profile and the phone app's security settings.
      */
-    private static String howToGetANewLink(EmailVerificationToken link) {
+    private static String howToGetANewLink(EmailVerificationToken link, User user) {
+        // An admin-portal account resends from Settings there; the customer app's button is not
+        // somewhere it can sign in.
+        if (user != null && User.SCOPE_ADMIN.equals(user.getAccountScope())) {
+            return "Sign in to the admin portal and choose \"Send the link again\" under Settings to get a new one.";
+        }
         return link.isFromSignUp()
                 ? "Sign in to Fynora and choose \"Send verification email\" next to your email address to get a new one."
                 : "Sign in with Google or Apple again and we'll email you a new one.";

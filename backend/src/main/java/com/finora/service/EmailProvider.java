@@ -26,6 +26,11 @@ public interface EmailProvider {
      *  not-yet-verified account (see AuthService.loginWithGoogle) -- the same link either way,
      *  since verifying is the same action regardless of which flow asked for it. */
     EmailResult sendEmailVerificationEmail(String toEmail, String verifyLink);
+    /** The same link for an admin-portal account: sent when a Super Admin adds the account, and
+     *  from Settings there. Its own wording because the owner did not create the account
+     *  ("ignore this if you didn't sign up" would tell a new admin to ignore it), and because the
+     *  link must be opened while signed in to the admin portal. */
+    EmailResult sendAdminEmailVerificationEmail(String toEmail, String verifyLink);
     /** Phase 4 (change email). Sent to the NEW address the account is moving to, never the old
      *  one -- proving control of that address is the entire point of this link, the same role
      *  sendEmailVerificationEmail plays at registration. */

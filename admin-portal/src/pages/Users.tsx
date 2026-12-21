@@ -54,7 +54,11 @@ function CreateUserForm({
   // USER always offered even before the fetch resolves (or if it fails) -- it's the real
   // default every new account gets regardless of what this dropdown shows, so the form is never
   // stuck without a valid selection.
-  const roleOptions: RoleDto[] = roles?.length ? roles : [{ id: 'USER', name: 'USER', description: 'Standard user', permissions: [] }];
+  // Customer roles only: a role carrying permissions opens the admin portal, which a customer
+  // account cannot hold (RoleService.requireScopeCanHold refuses it). Admins are added on the
+  // Admins page.
+  const customerRoles = (roles ?? []).filter((r) => r.permissions.length === 0);
+  const roleOptions: RoleDto[] = customerRoles.length ? customerRoles : [{ id: 'USER', name: 'USER', description: 'Standard user', permissions: [] }];
 
   return (
     <FormPanel
@@ -595,7 +599,7 @@ function UsersTable() {
 
 export default function Users() {
   return (
-    <AdminLayout title="Users" subtitle="Search, review, and manage every account on the platform">
+    <AdminLayout title="Users" subtitle="Search, review, and manage customer accounts. Admin accounts are on the Admins page.">
       <RequirePermission permission="USER_VIEW">
         <UsersTable />
       </RequirePermission>
