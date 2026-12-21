@@ -4,6 +4,8 @@ import com.finora.entity.Account;
 import com.finora.entity.StatementImport;
 import com.finora.entity.Transaction;
 import com.finora.exception.ApiException;
+import com.finora.imports.naming.StatementName;
+import com.finora.imports.naming.StatementNames;
 import com.finora.repository.AccountRepository;
 import com.finora.repository.StatementImportRepository;
 import com.finora.repository.TransactionRepository;
@@ -32,6 +34,7 @@ class TransactionSourceServiceTest {
     private TransactionRepository transactionRepository;
     private StatementImportRepository statementImportRepository;
     private AccountRepository accountRepository;
+    private StatementNames statementNames;
     private TransactionSourceService service;
 
     private final UUID userId = UUID.randomUUID();
@@ -44,7 +47,9 @@ class TransactionSourceServiceTest {
         transactionRepository = mock(TransactionRepository.class);
         statementImportRepository = mock(StatementImportRepository.class);
         accountRepository = mock(AccountRepository.class);
-        service = new TransactionSourceService(transactionRepository, statementImportRepository, accountRepository);
+        statementNames = mock(StatementNames.class);
+        service = new TransactionSourceService(transactionRepository, statementImportRepository, accountRepository,
+                statementNames);
     }
 
     @Test
@@ -64,6 +69,8 @@ class TransactionSourceServiceTest {
         Account account = new Account();
         account.setName("HDFC Savings");
         when(accountRepository.findById(accountId)).thenReturn(Optional.of(account));
+        when(statementNames.of(si)).thenReturn(
+                new StatementName("HDFC Savings \u2022\u20221234", "Mar 2026 statement", "f.pdf", "f_Summary.pdf"));
 
         TransactionSourceDto result = service.explainSource(userId, txnId);
 
@@ -77,6 +84,8 @@ class TransactionSourceServiceTest {
         assertThat(result.accountName()).isEqualTo("HDFC Savings");
         assertThat(result.statementPeriodStart()).isEqualTo(LocalDate.of(2026, 3, 1));
         assertThat(result.statementPeriodEnd()).isEqualTo(LocalDate.of(2026, 3, 31));
+        assertThat(result.displayTitle()).isEqualTo("HDFC Savings \u2022\u20221234");
+        assertThat(result.displaySubtitle()).isEqualTo("Mar 2026 statement");
     }
 
     @Test
@@ -160,6 +169,7 @@ class TransactionSourceServiceTest {
         assertThat(result.statementDeleted()).isFalse();
         assertThat(result.accountName()).isNull();
         assertThat(result.fileName()).isEqualTo("stmt.csv");
+        assertThat(result.displayTitle()).as("an account that is gone leaves no Fynora name").isNull();
     }
 
     @Test
