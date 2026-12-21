@@ -15,7 +15,19 @@ export function saveQuickSortSkip(questionId: string, source?: QuickSortSource):
   pending = Promise.all([pending, saving]);
 }
 
-/** Settles once every skip taken so far is saved or has failed. Load a batch after it. */
+/**
+ * The longest a batch waits for skips still being saved. A request can stall (the web app's requests
+ * have no time limit, the phone's wait 30 s): past this the batch loads anyway, and a skip saved later
+ * only means that question is asked once more.
+ */
+export const SKIP_SAVE_WAIT_MS = 5_000;
+
+/**
+ * Settles once every skip taken so far is saved or has failed, or after SKIP_SAVE_WAIT_MS, whichever
+ * comes first. Load a batch after it.
+ */
 export function quickSortSkipsSaved(): Promise<unknown> {
-  return pending;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise((resolve) => { timer = setTimeout(resolve, SKIP_SAVE_WAIT_MS); });
+  return Promise.race([pending, waited]).finally(() => clearTimeout(timer));
 }

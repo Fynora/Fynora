@@ -274,12 +274,24 @@ public class QuickSortService {
         return new QuickSortDto.KeepRestResult(cleared);
     }
 
+    /** One batch of questions, leaving out the ones the customer skipped ({@link #skip}). */
+    @Transactional(readOnly = true)
+    public QuickSortDto.Batch batch(UUID userId) {
+        return batch(userId, 0, true);
+    }
+
     /**
-     * One batch of questions, leaving out the ones the customer skipped ({@link #skip}). {@code skip}
-     * is for an app build from before saved skips: how many questions it skipped in its open screen.
+     * One batch for an app build from before saved skips, exactly as it was before them: starting
+     * after the first {@code skip} questions (the ones it skipped in its open screen), saved skips not
+     * left out. That build can neither show nor clear a saved skip, so leaving them out would have it
+     * say "all sorted" while their money still waits.
      */
     @Transactional(readOnly = true)
     public QuickSortDto.Batch batch(UUID userId, int skip) {
+        return batch(userId, skip, false);
+    }
+
+    private QuickSortDto.Batch batch(UUID userId, int skip, boolean leaveOutSaved) {
         List<Account> accounts = accountRepository.findByUserId(userId);
         List<UUID> liveAccountIds = accounts.stream().map(Account::getId).toList();
         if (liveAccountIds.isEmpty()) return empty();
@@ -296,11 +308,12 @@ public class QuickSortService {
 
         // Skipped money is still waiting: it stays in the total the progress line counts against.
         BigDecimal waitingTotal = sum(waiting, 0, waiting.size());
-        Set<String> snoozed = skips == null ? Set.of() : Set.copyOf(skips.findSnoozedKeys(userId, java.time.Instant.now()));
+        Set<String> snoozed = skips == null || !leaveOutSaved
+                ? Set.of() : Set.copyOf(skips.findSnoozedKeys(userId, java.time.Instant.now()));
         List<Group> groups = waiting.stream().filter(g -> !snoozed.contains(g.id)).toList();
         int skipped = waiting.size() - groups.size();
-        // skip: how many questions an app build from before saved skips skipped in its open screen.
-        // It counts from the first question not saved as skipped. A current build always sends 0.
+        // skip: how many questions an app build from before saved skips skipped in its open screen
+        // (0 for a current build, whose skips are saved and left out above).
         int start = Math.min(Math.max(skip, 0), groups.size());
         BigDecimal target = sum(groups, start, groups.size()).multiply(coverageTarget);
         int end = start;

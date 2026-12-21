@@ -27,17 +27,21 @@ public class QuickSortController {
     }
 
     /**
-     * One batch. Questions the customer skipped are left out (see {@link #skip}). {@code skip}: how
-     * many questions an app build from before saved skips skipped in its open screen; a current build
-     * sends 0. {@code preview}:
+     * One batch. Questions the customer skipped are left out (see {@link #skip}). {@code skip} is sent
+     * only by an app build from before saved skips (always, 0 included): how many questions it skipped
+     * in its open screen. Such a build gets the batch exactly as before, saved skips not left out: it
+     * cannot show or clear them, so leaving them out would have it say "all sorted" while they wait.
+     * A current build never sends it. {@code preview}:
      * the caller only shows how many questions there are (the import summary's button), so it is
      * not counted as a batch shown.
      */
     @GetMapping
-    public ApiResponse<QuickSortDto.Batch> batch(@RequestParam(defaultValue = "0") int skip,
+    public ApiResponse<QuickSortDto.Batch> batch(@RequestParam(required = false) Integer skip,
                                                  @RequestParam(defaultValue = "false") boolean preview,
                                                  @RequestParam(defaultValue = "QUICK_SORT") QuickSortDto.Source source) {
-        QuickSortDto.Batch batch = quickSortService.batch(currentUser.id(), Math.max(skip, 0));
+        QuickSortDto.Batch batch = skip == null
+                ? quickSortService.batch(currentUser.id())
+                : quickSortService.batch(currentUser.id(), Math.max(skip, 0));
         if (!preview) metrics.batchShown(batch.questions().size(), source);
         return ApiResponse.ok(batch);
     }

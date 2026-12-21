@@ -11608,8 +11608,7 @@
                         "required": false,
                         "schema": {
                             "type": "integer",
-                            "format": "int32",
-                            "default": 0
+                            "format": "int32"
                         }
                     },
                     {
@@ -22677,7 +22676,8 @@
                     "questionId": {
                         "type": "string",
                         "maxLength": 300,
-                        "minLength": 0
+                        "minLength": 0,
+                        "pattern": "\\s*(row:[0-9a-fA-F-]{36}|\\S.*\\|(EXPENSE|INCOME))\\s*"
                     },
                     "source": {
                         "type": "string",

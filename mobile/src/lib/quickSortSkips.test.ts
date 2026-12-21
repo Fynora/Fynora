@@ -1,5 +1,5 @@
 import { transactionsApi } from '../api/endpoints';
-import { quickSortSkipsSaved, saveQuickSortSkip } from './quickSortSkips';
+import { SKIP_SAVE_WAIT_MS, quickSortSkipsSaved, saveQuickSortSkip } from './quickSortSkips';
 
 jest.mock('../api/endpoints', () => ({ transactionsApi: { quickSortSkip: jest.fn() } }));
 
@@ -31,5 +31,21 @@ describe('quickSortSkips', () => {
     expect(await settled(quickSortSkipsSaved())).toBe(false);
     second(new Error('offline'));
     expect(await settled(quickSortSkipsSaved())).toBe(true);
+  });
+
+  it('stops waiting for a skip that never answers, so the next batch still loads', async () => {
+    jest.useFakeTimers();
+    try {
+      skipApi.mockReturnValueOnce(new Promise(() => {}));
+      saveQuickSortSkip('vpa:stalled|EXPENSE');
+      let done = false;
+      void quickSortSkipsSaved().then(() => { done = true; });
+      await jest.advanceTimersByTimeAsync(SKIP_SAVE_WAIT_MS - 1);
+      expect(done).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(done).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

@@ -604,9 +604,9 @@ class QuickSortIT extends AbstractIntegrationTest {
 
         java.time.Instant before = java.time.Instant.now();
         JsonNode skipped = data(skip("vpa:samplea|EXPENSE", user));
-        // A refresh is a new fetch with nothing from the screen before it: skip=0.
-        JsonNode first = batch(0);
-        JsonNode second = batch(0);
+        // A refresh is a new fetch with nothing from the screen before it.
+        JsonNode first = current();
+        JsonNode second = current();
 
         java.time.Instant askAgainAt = java.time.Instant.parse(skipped.get("askAgainAt").asText());
         assertThat(java.time.Duration.between(before, askAgainAt).toDays()).isEqualTo(30);
@@ -630,8 +630,8 @@ class QuickSortIT extends AbstractIntegrationTest {
         data(skip("vpa:samplea|EXPENSE", user));
 
         endSnooze("vpa:samplea|EXPENSE");
-        assertThat(questionIds(batch(0))).containsExactly("vpa:samplea|EXPENSE");
-        assertThat(batch(0).get("skipped").asInt()).isZero();
+        assertThat(questionIds(current())).containsExactly("vpa:samplea|EXPENSE");
+        assertThat(current().get("skipped").asInt()).isZero();
 
         java.time.Instant before = java.time.Instant.now();
         JsonNode second = data(skip("vpa:samplea|EXPENSE", user));
@@ -643,8 +643,8 @@ class QuickSortIT extends AbstractIntegrationTest {
         JsonNode third = data(skip("vpa:samplea|EXPENSE", user));
         assertThat(third.get("askAgainAt").isNull()).isTrue();
         assertThat(skipCount("vpa:samplea|EXPENSE")).isEqualTo(3);
-        assertThat(questionIds(batch(0))).isEmpty();
-        assertThat(batch(0).get("skipped").asInt()).isEqualTo(1);
+        assertThat(questionIds(current())).isEmpty();
+        assertThat(current().get("skipped").asInt()).isEqualTo(1);
     }
 
     @Test
@@ -653,12 +653,12 @@ class QuickSortIT extends AbstractIntegrationTest {
         seed(user.getId(), accountId, "vpa:sampleb", 50);
         data(skip("vpa:samplea|EXPENSE", user));
         data(skip("vpa:sampleb|EXPENSE", user));
-        assertThat(questionIds(batch(0))).isEmpty();
+        assertThat(questionIds(current())).isEmpty();
 
         JsonNode cleared = data(post("/api/v1/transactions/quick-sort/ask-skipped-again", "", user));
 
         assertThat(cleared.get("cleared").asInt()).isEqualTo(2);
-        JsonNode b = batch(0);
+        JsonNode b = current();
         assertThat(questionIds(b)).containsExactly("vpa:samplea|EXPENSE", "vpa:sampleb|EXPENSE");
         assertThat(b.get("skipped").asInt()).isZero();
     }
@@ -670,23 +670,50 @@ class QuickSortIT extends AbstractIntegrationTest {
         newAccount(other.getId());
         data(skip("vpa:samplea|EXPENSE", other));
 
-        assertThat(questionIds(batch(0))).containsExactly("vpa:samplea|EXPENSE");
+        assertThat(questionIds(current())).containsExactly("vpa:samplea|EXPENSE");
         assertThat(skipCount("vpa:samplea|EXPENSE")).isZero();
 
         // And "Ask the skipped ones again" clears only the caller's own.
         data(skip("vpa:samplea|EXPENSE", user));
         data(post("/api/v1/transactions/quick-sort/ask-skipped-again", "", other));
-        assertThat(questionIds(batch(0))).isEmpty();
+        assertThat(questionIds(current())).isEmpty();
     }
 
     @Test
     void aSkipNamesAQuestionWithinLimits() {
         assertThat(skip("  ", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(skip("k".repeat(301), user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(skip("k".repeat(293) + "|EXPENSE", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(post("/api/v1/transactions/quick-sort/skip", "{}", user).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(skip("k".repeat(300), user).getStatusCode()).isEqualTo(HttpStatus.OK);
+        // Not a question's id: no direction, another direction, a row that is not a payment id.
+        assertThat(skip("vpa:samplea", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(skip("vpa:samplea|TRANSFER", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(skip("|EXPENSE", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(skip("row:not-a-payment", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(skipCount("vpa:samplea")).isZero();
+
+        assertThat(skip("k".repeat(292) + "|EXPENSE", user).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(skip("vpa:samplea|INCOME", user).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(skip("row:" + UUID.randomUUID(), user).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(skip(" vpa:samplea|EXPENSE ", user).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(skipCount("vpa:samplea|EXPENSE")).isEqualTo(1);
     }
+
+    @Test
+    void anOlderAppBuildStillGetsSkippedQuestionsAndNoSkippedCount() throws Exception {
+        // A build from before saved skips always sends skip, and can neither show nor clear a saved
+        // skip: it gets the batch as before, so it never says "all sorted" while money waits.
+        seed(user.getId(), accountId, "vpa:samplea", 500);
+        assertThat(skip("vpa:samplea|EXPENSE", user).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        JsonNode old = batch(0);
+        assertThat(questionIds(old)).containsExactly("vpa:samplea|EXPENSE");
+        assertThat(old.get("skipped").asInt()).isZero();
+        assertThat(questionIds(current())).isEmpty();
+        assertThat(current().get("skipped").asInt()).isEqualTo(1);
+    }
+
+
 
     private ResponseEntity<String> skip(String questionId, User who) {
         return post("/api/v1/transactions/quick-sort/skip",
@@ -708,6 +735,13 @@ class QuickSortIT extends AbstractIntegrationTest {
 
     // --- helpers ---
 
+    /** The batch as a current app build asks for it: no skip parameter. */
+    private JsonNode current() throws Exception {
+        return data(restTemplate.exchange("/api/v1/transactions/quick-sort", HttpMethod.GET,
+                new HttpEntity<>(bearerFor(user)), String.class));
+    }
+
+    /** The batch as an app build from before saved skips asks for it: always with skip. */
     private JsonNode batch(int skip) throws Exception {
         return data(restTemplate.exchange("/api/v1/transactions/quick-sort?skip=" + skip, HttpMethod.GET,
                 new HttpEntity<>(bearerFor(user)), String.class));

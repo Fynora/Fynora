@@ -157,7 +157,7 @@ class QuickSortServiceTest {
         com.finora.repository.QuickSortSkipRepository skips = savedSkips("vpa:b|EXPENSE");
         shop("vpa:a", 50); shop("vpa:b", 30); Transaction c = shop("vpa:c", 20);
 
-        QuickSortDto.Batch batch = service.batch(userId, 0);
+        QuickSortDto.Batch batch = service.batch(userId);
 
         assertThat(batch.questions()).extracting(QuickSortDto.Question::id).doesNotContain("vpa:b|EXPENSE")
                 .startsWith("vpa:a|EXPENSE");
@@ -173,7 +173,7 @@ class QuickSortServiceTest {
         savedSkips("vpa:a|INCOME", "vpa:zz|EXPENSE");
         shop("vpa:a", 50);
 
-        QuickSortDto.Batch batch = service.batch(userId, 0);
+        QuickSortDto.Batch batch = service.batch(userId);
 
         assertThat(batch.questions()).extracting(QuickSortDto.Question::id).containsExactly("vpa:a|EXPENSE");
         // Only skipped questions still waiting are counted: the others name nothing waiting now.
@@ -181,14 +181,22 @@ class QuickSortServiceTest {
     }
 
     @Test
-    void anOlderBuildsSkipCountsFromTheFirstQuestionNotSavedAsSkipped() {
-        savedSkips("vpa:a|EXPENSE");
-        shop("vpa:a", 50); shop("vpa:b", 30); Transaction c = shop("vpa:c", 20);
+    void anOlderBuildGetsTheBatchAsBeforeWithSavedSkipsAskedAndItsOwnSkipCounted() {
+        // A build from before saved skips can neither show nor clear them: left out, its screen would
+        // say "all sorted" while their money still waits.
+        savedSkips("vpa:a|EXPENSE", "vpa:b|EXPENSE");
+        Transaction a = shop("vpa:a", 50); Transaction b = shop("vpa:b", 30); Transaction c = shop("vpa:c", 20);
 
-        QuickSortDto.Batch batch = service.batch(userId, 1);
+        QuickSortDto.Batch fromStart = service.batch(userId, 0);
+        QuickSortDto.Batch afterOne = service.batch(userId, 1);
 
-        assertThat(batch.questions()).extracting(QuickSortDto.Question::anchorTransactionId).containsExactly(c.getId());
-        assertThat(batch.skipped()).isEqualTo(1);
+        // 80% of the money: the two saved skips, asked all the same.
+        assertThat(fromStart.questions()).extracting(QuickSortDto.Question::anchorTransactionId)
+                .containsExactly(a.getId(), b.getId());
+        assertThat(fromStart.skipped()).isZero();
+        assertThat(afterOne.questions()).extracting(QuickSortDto.Question::anchorTransactionId)
+                .containsExactly(b.getId(), c.getId());
+        assertThat(afterOne.skipped()).isZero();
     }
 
     @Test
@@ -196,7 +204,7 @@ class QuickSortServiceTest {
         savedSkips("vpa:a|EXPENSE", "vpa:b|EXPENSE");
         shop("vpa:a", 50); shop("vpa:b", 30);
 
-        QuickSortDto.Batch batch = service.batch(userId, 0);
+        QuickSortDto.Batch batch = service.batch(userId);
 
         assertThat(batch.questions()).isEmpty();
         assertThat(batch.rest().questions()).isZero();
@@ -211,7 +219,7 @@ class QuickSortServiceTest {
         shop(null, 70);
         savedSkips("row:" + one.getId());
 
-        QuickSortDto.Batch batch = service.batch(userId, 0);
+        QuickSortDto.Batch batch = service.batch(userId);
 
         assertThat(batch.questions()).hasSize(1).extracting(QuickSortDto.Question::anchorTransactionId)
                 .doesNotContain(one.getId());

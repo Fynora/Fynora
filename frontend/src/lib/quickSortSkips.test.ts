@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { transactionsApi } from '../api/endpoints';
-import { quickSortSkipsSaved, saveQuickSortSkip } from './quickSortSkips';
+import { SKIP_SAVE_WAIT_MS, quickSortSkipsSaved, saveQuickSortSkip } from './quickSortSkips';
 
 vi.mock('../api/endpoints', () => ({ transactionsApi: { quickSortSkip: vi.fn() } }));
 
@@ -30,5 +30,21 @@ describe('quickSortSkips', () => {
     expect(await settled(quickSortSkipsSaved())).toBe(false);
     second(new Error('offline'));
     expect(await settled(quickSortSkipsSaved())).toBe(true);
+  });
+
+  it('stops waiting for a skip that never answers, so the next batch still loads', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(transactionsApi.quickSortSkip).mockReturnValueOnce(new Promise(() => {}));
+      saveQuickSortSkip('vpa:stalled|EXPENSE');
+      let done = false;
+      void quickSortSkipsSaved().then(() => { done = true; });
+      await vi.advanceTimersByTimeAsync(SKIP_SAVE_WAIT_MS - 1);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

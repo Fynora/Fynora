@@ -51,7 +51,11 @@ public final class QuickSortDto {
      * @param source     where it was skipped; absent counts as {@link Source#QUICK_SORT}
      */
     public record SkipRequest(@jakarta.validation.constraints.NotBlank
-                              @jakarta.validation.constraints.Size(max = 300) String questionId,
+                              @jakarta.validation.constraints.Size(max = 300)
+                              // A question's id as a batch sends it: a payee and direction, or one row.
+                              @jakarta.validation.constraints.Pattern(
+                                      regexp = "\\s*(row:[0-9a-fA-F-]{36}|\\S.*\\|(EXPENSE|INCOME))\\s*")
+                              String questionId,
                               Source source) {
 
         /** {@link #source()}, with an absent one counted as the full Quick sort. */
