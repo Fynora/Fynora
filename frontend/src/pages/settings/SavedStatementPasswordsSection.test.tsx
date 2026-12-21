@@ -8,9 +8,10 @@ vi.mock('../../api/endpoints', () => ({
   statementPasswordsApi: { list: vi.fn(), remove: vi.fn(), removeAll: vi.fn() },
 }));
 
-const item = (id: string, fileName: string) => ({
+const item = (id: string, fileName: string, displayTitle: string | null = null) => ({
   statementImportId: id, fileName, accountName: 'Savings',
   periodStart: '2026-07-01', periodEnd: '2026-07-31', savedAt: '2026-08-02T10:00:00Z',
+  displayTitle, displaySubtitle: displayTitle ? 'Jul 2026 statement' : null,
 });
 
 describe('SavedStatementPasswordsSection', () => {
@@ -33,6 +34,19 @@ describe('SavedStatementPasswordsSection', () => {
     await waitFor(() => expect(statementPasswordsApi.remove).toHaveBeenCalledWith('s1'));
     await waitFor(() => expect(screen.queryByText('july.pdf')).not.toBeInTheDocument());
     expect(screen.getByText('june.pdf')).toBeInTheDocument();
+  });
+
+  it("names each statement by Fynora's name, and says it aloud as \"ending\"", async () => {
+    vi.mocked(statementPasswordsApi.list).mockResolvedValue({
+      saveAvailable: true, items: [item('s1', 'Credit%20Card%20Statement.pdf', 'Axis Savings \u2022\u20221234')],
+    });
+    const user = userEvent.setup();
+    render(<SavedStatementPasswordsSection />);
+
+    expect(await screen.findByText('Axis Savings \u2022\u20221234')).toBeInTheDocument();
+    expect(screen.queryByText('Credit%20Card%20Statement.pdf')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove saved password for Axis Savings ending 1234' }));
+    await waitFor(() => expect(statementPasswordsApi.remove).toHaveBeenCalledWith('s1'));
   });
 
   it('removes all only after the user confirms', async () => {

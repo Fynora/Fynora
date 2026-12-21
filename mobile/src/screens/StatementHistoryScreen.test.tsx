@@ -1,8 +1,10 @@
 import { act, render, screen, waitFor, fireEvent } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StatementHistoryScreen } from './StatementHistoryScreen';
-import { importJobsApi, statementImportsApi, type ImportJobProgress } from '../api/endpoints';
-import { PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED } from '../api/errorCodes';
+import { entitlementsApi, importJobsApi, statementImportsApi, type ImportJobProgress } from '../api/endpoints';
+import {
+  ENTITLEMENT_REQUIRED, PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED, RATE_LIMITED, STATEMENT_SUMMARY_TOO_LARGE,
+} from '../api/errorCodes';
 import type { AccountStatementGroup } from '../types';
 import { HELD_LABEL, detail as jobDetail, label as jobLabel } from '../lib/importJob';
 import { expectSkeletonNotSpinner, never } from '../test/loadingStates';
@@ -21,8 +23,11 @@ jest.mock('../api/endpoints', () => ({
     reimport: jest.fn(),
     remove: jest.fn(),
     downloadFile: jest.fn(),
+    downloadSummary: jest.fn(),
     transactions: jest.fn(),
   },
+  // Free unless a test says otherwise: the summary PDF is Plus and Premium.
+  entitlementsApi: { mine: jest.fn().mockResolvedValue({ planCode: 'FREE', planName: 'Free', features: {} }) },
   // The "Recent imports" card: empty unless a test says otherwise, so it renders nothing.
   importJobsApi: {
     recent: jest.fn().mockResolvedValue([]),
@@ -35,8 +40,9 @@ jest.mock('../api/endpoints', () => ({
 // `mock`-prefixed so Jest allows the factory below to close over it -- the factory is hoisted
 // above this declaration, and that prefix is the documented opt-out.
 const mockNavigateToImport = jest.fn();
+const mockNavigateInMore = jest.fn();
 jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ getParent: () => ({ navigate: mockNavigateToImport }) }),
+  useNavigation: () => ({ getParent: () => ({ navigate: mockNavigateToImport }), navigate: mockNavigateInMore }),
 }));
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -676,5 +682,223 @@ describe('StatementHistoryScreen — a locked statement waiting for its password
 
     expect(await screen.findByText('Statement check on hold', { exact: false })).toBeOnTheScreen();
     expect(screen.queryByLabelText('Statement password')).not.toBeOnTheScreen();
+  });
+});
+
+describe("StatementHistoryScreen — Fynora's names and the summary PDF", () => {
+  // Synthetic: the names the server sends for a statement it can name (StatementName).
+  const named: AccountStatementGroup[] = [{
+    ...groups[0],
+    statements: [{
+      ...groups[0].statements[0],
+      fileName: 'Credit%20Card%20Statement.pdf',
+      statementPeriodStart: '2026-11-01',
+      statementPeriodEnd: '2026-11-30',
+      displayTitle: 'HDFC Savings \u2022\u20221234',
+      displaySubtitle: 'Nov 2026 statement',
+      downloadFileName: 'Fynora_HDFC_S_1234_Nov2026.pdf',
+      summaryFileName: 'Fynora_HDFC_S_1234_Nov2026_Summary.pdf',
+    }],
+  }];
+  const plus = { planCode: 'PLUS', planName: 'Plus', features: { STATEMENT_SUMMARY_PDF: true } };
+  const free = { planCode: 'FREE', planName: 'Free', features: {} };
+  const plans = entitlementsApi as jest.Mocked<typeof entitlementsApi>;
+
+  beforeEach(() => {
+    mockNavigateInMore.mockReset();
+    api.listGroupedByAccount.mockReset().mockResolvedValue(named);
+    api.downloadFile.mockReset().mockResolvedValue(undefined);
+    api.downloadSummary.mockReset().mockResolvedValue(undefined);
+    plans.mine.mockReset().mockResolvedValue(free);
+  });
+
+  async function openDetails() {
+    fireEvent.press(await screen.findByLabelText('Summary'));
+    await settle();
+  }
+
+  it("shows Fynora's name, not the uploaded file name, and speaks the last four as \"ending\"", async () => {
+    renderScreen();
+    expect(await screen.findByText('HDFC Savings \u2022\u20221234')).toBeOnTheScreen();
+    expect(screen.getByText('Nov 2026 statement')).toBeOnTheScreen();
+    expect(screen.getAllByLabelText('HDFC Savings ending 1234, Nov 2026 statement').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Credit%20Card%20Statement.pdf')).not.toBeOnTheScreen();
+  });
+
+  it('falls back to the uploaded name when the server sends no Fynora name', async () => {
+    api.listGroupedByAccount.mockResolvedValue(groups);
+    renderScreen();
+    expect(await screen.findByText('protected-statement.pdf')).toBeOnTheScreen();
+  });
+
+  it('shares the original under its Fynora file name', async () => {
+    renderScreen();
+    fireEvent.press(await screen.findByLabelText('Share file'));
+    await settle();
+    expect(api.downloadFile).toHaveBeenCalledWith('stmt-1', 'Fynora_HDFC_S_1234_Nov2026.pdf');
+  });
+
+  it('downloads the summary for a plan that includes it', async () => {
+    plans.mine.mockResolvedValue(plus);
+    renderScreen();
+    fireEvent.press(await screen.findByLabelText('Download Fynora summary PDF'));
+    await settle();
+    expect(api.downloadSummary).toHaveBeenCalledWith('stmt-1', 'Fynora_HDFC_S_1234_Nov2026_Summary.pdf');
+    expect(mockNavigateInMore).not.toHaveBeenCalled();
+  });
+
+  it('marks the summary as Plus on Free and opens the plans instead of downloading', async () => {
+    renderScreen();
+    fireEvent.press(await screen.findByLabelText('Fynora summary PDF: Plus and Premium. See plans'));
+    await settle();
+    expect(screen.getByText('Plus')).toBeOnTheScreen();
+    expect(mockNavigateInMore).toHaveBeenCalledWith('Subscription');
+    expect(api.downloadSummary).not.toHaveBeenCalled();
+  });
+
+  it('opens the plans when the server says the plan does not include it', async () => {
+    // The plan check failed to load, so the screen asks the server, which refuses.
+    plans.mine.mockRejectedValue(new Error('offline'));
+    api.downloadSummary.mockRejectedValue(rejectWith(ENTITLEMENT_REQUIRED));
+    renderScreen();
+    fireEvent.press(await screen.findByLabelText('Download Fynora summary PDF'));
+    await settle();
+    expect(mockNavigateInMore).toHaveBeenCalledWith('Subscription');
+  });
+
+  it.each([STATEMENT_SUMMARY_TOO_LARGE, RATE_LIMITED])('gives the server\'s reason for %s', async (code) => {
+    plans.mine.mockResolvedValue(plus);
+    api.downloadSummary.mockRejectedValue(rejectWith(code));
+    renderScreen();
+    fireEvent.press(await screen.findByLabelText('Download Fynora summary PDF'));
+    await settle();
+    expect(await screen.findByText('server copy')).toBeOnTheScreen();
+    expect(mockNavigateInMore).not.toHaveBeenCalled();
+  });
+
+  it('saves a statement it cannot name under a safe summary file name', async () => {
+    plans.mine.mockResolvedValue(plus);
+    api.listGroupedByAccount.mockResolvedValue(groups);
+    renderScreen();
+    fireEvent.press(await screen.findByLabelText('Download Fynora summary PDF'));
+    await settle();
+    expect(api.downloadSummary).toHaveBeenCalledWith('stmt-1', 'Fynora_Summary.pdf');
+  });
+
+  it('asks for one summary at a time per statement while it is being made', async () => {
+    plans.mine.mockResolvedValue(plus);
+    let finish: () => void = () => {};
+    api.downloadSummary.mockReturnValue(new Promise<void>((r) => { finish = r; }));
+    renderScreen();
+    const button = await screen.findByLabelText('Download Fynora summary PDF');
+    fireEvent.press(button);
+    await settle();
+    fireEvent.press(button);
+    await settle();
+    expect(api.downloadSummary).toHaveBeenCalledTimes(1);
+    await act(async () => { finish(); });
+  });
+
+  it('runs one download at a time: the share sheet shows one file, and both use the same cache folder', async () => {
+    plans.mine.mockResolvedValue(plus);
+    let finish: () => void = () => {};
+    api.downloadSummary.mockReturnValue(new Promise<void>((r) => { finish = r; }));
+    api.listGroupedByAccount.mockResolvedValue([{
+      ...named[0],
+      statements: [
+        named[0].statements[0],
+        { ...named[0].statements[0], id: 'stmt-2', displayTitle: 'HDFC Savings \u2022\u20221234',
+          displaySubtitle: 'Oct 2026 statement', summaryFileName: null, downloadFileName: null },
+      ],
+    }]);
+    renderScreen();
+    const summaries = await screen.findAllByLabelText('Download Fynora summary PDF');
+    fireEvent.press(summaries[0]);
+    await settle();
+
+    // Every download action now waits, on this row and the other.
+    for (const b of screen.getAllByLabelText('Download Fynora summary PDF')) {
+      expect(b).toBeDisabled();
+    }
+    for (const b of screen.getAllByLabelText('Share file')) {
+      expect(b).toBeDisabled();
+    }
+    fireEvent.press(screen.getAllByLabelText('Download Fynora summary PDF')[1]);
+    fireEvent.press(screen.getAllByLabelText('Share file')[1]);
+    await settle();
+    expect(api.downloadSummary).toHaveBeenCalledTimes(1);
+    expect(api.downloadFile).not.toHaveBeenCalled();
+
+    await act(async () => { finish(); });
+    expect(screen.getAllByLabelText('Share file')[1]).not.toBeDisabled();
+    fireEvent.press(screen.getAllByLabelText('Share file')[1]);
+    await settle();
+    expect(api.downloadFile).toHaveBeenCalledWith('stmt-2', 'Credit%20Card%20Statement.pdf');
+  });
+
+  it('holds the details window\'s downloads while one is running', async () => {
+    plans.mine.mockResolvedValue(plus);
+    let finish: () => void = () => {};
+    api.downloadFile.mockReturnValue(new Promise<void>((r) => { finish = r; }));
+    renderScreen();
+    await openDetails();
+    fireEvent.press(screen.getByLabelText('Download original'));
+    await settle();
+
+    expect(screen.getByText('Opening…')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Download summary')).toBeDisabled();
+    fireEvent.press(screen.getByLabelText('Download summary'));
+    await settle();
+    expect(api.downloadSummary).not.toHaveBeenCalled();
+    await act(async () => { finish(); });
+    expect(screen.getByLabelText('Download summary')).not.toBeDisabled();
+  });
+
+  it('says the last four as "ending" in the re-import password prompt', async () => {
+    api.reimport.mockRejectedValue(rejectWith(PDF_PASSWORD_REQUIRED));
+    renderScreen();
+    fireEvent.press(await screen.findByLabelText('Re-import'));
+    await settle();
+    expect(screen.getByLabelText(
+      'HDFC Savings ending 1234 is password protected. Re-importing it needs its password.')).toBeOnTheScreen();
+  });
+
+  it('shows the uploaded name and both downloads in the details, with a failure shown there', async () => {
+    plans.mine.mockResolvedValue(plus);
+    api.downloadSummary.mockRejectedValue(rejectWith(STATEMENT_SUMMARY_TOO_LARGE));
+    api.downloadFile.mockRejectedValueOnce(new Error('Sharing is not available on this device.'));
+    renderScreen();
+    await openDetails();
+
+    expect(screen.getByText('Uploaded as')).toBeOnTheScreen();
+    expect(screen.getByText('Credit%20Card%20Statement.pdf')).toBeOnTheScreen();
+    expect(screen.getByText('Made by Fynora from your transactions.')).toBeOnTheScreen();
+    expect(screen.getByText('The exact file you uploaded, unchanged.')).toBeOnTheScreen();
+
+    fireEvent.press(screen.getByLabelText('Download summary'));
+    await settle();
+    expect(await screen.findByText('server copy')).toBeOnTheScreen();
+
+    fireEvent.press(screen.getByLabelText('Download original'));
+    await settle();
+    expect(api.downloadFile).toHaveBeenCalledWith('stmt-1', 'Fynora_HDFC_S_1234_Nov2026.pdf');
+    expect(screen.queryByText('server copy')).not.toBeOnTheScreen();
+  });
+
+  it('marks the summary button in the details as Plus on Free', async () => {
+    renderScreen();
+    await openDetails();
+    fireEvent.press(screen.getByLabelText('Download summary: Plus and Premium. See plans'));
+    await settle();
+    expect(mockNavigateInMore).toHaveBeenCalledWith('Subscription');
+    expect(api.downloadSummary).not.toHaveBeenCalled();
+  });
+
+  it("names the statement by Fynora's name when asking to delete it", async () => {
+    const alert = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
+    renderScreen();
+    fireEvent.press(await screen.findByLabelText('Delete'));
+    expect(alert.mock.calls[0][1]).toContain('"HDFC Savings \u2022\u20221234"');
+    alert.mockRestore();
   });
 });

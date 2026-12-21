@@ -313,7 +313,10 @@ function EventDetail({
         <Field label="Affected user" value={event.userEmail} id={event.userId} href={`/users/${event.userId}`} />
         <Field
           label="Statement"
-          value={event.statementFileName}
+          // Fynora's name, as the user sees it, with the uploaded name beside it.
+          value={event.statementDisplayTitle
+            ? `${event.statementDisplayTitle}${event.statementFileName ? ` (uploaded as ${event.statementFileName})` : ''}`
+            : event.statementFileName}
           id={event.statementImportId}
           // The originating import lives on the user's own detail page -- the only place in the
           // admin portal that renders a specific user's statement imports.

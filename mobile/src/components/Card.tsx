@@ -56,10 +56,18 @@ export function EmptyState({ message, actionLabel, onAction }: {
  *  `{ flexDirection: 'row', flexWrap: 'wrap' }` for the two-per-row layout StatementHistoryScreen
  *  and TransactionSourceModal both use. Previously two nearly-identical private copies of this
  *  same component (and its styles) lived in those two files. */
-export function DetailField({ label, value }: { label: string; value: string }) {
+export function DetailField({ label, value, spokenValue }: {
+  label: string;
+  value: string;
+  /** What a screen reader says for the value when it differs from the text, e.g. "ending 1234". */
+  spokenValue?: string;
+}) {
   const c = useTheme();
   return (
-    <View style={styles.detailField}>
+    <View
+      style={styles.detailField}
+      {...(spokenValue && spokenValue !== value ? { accessible: true, accessibilityLabel: `${label}, ${spokenValue}` } : {})}
+    >
       <Text style={[styles.detailFieldLabel, { color: c.muted }]}>{label}</Text>
       <Text style={[styles.detailFieldValue, { color: c.ink }]}>{value}</Text>
     </View>

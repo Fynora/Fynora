@@ -135,6 +135,7 @@ export const PLANS: Plan[] = [
       'Unlimited accounts',
       'Statements longer than one month',
       'Advanced reports: spending trends, top merchants, comparison across years',
+      'A Fynora summary PDF of every statement',
       'Ask Fyn with no daily limit (fair use)',
     ],
   },
@@ -177,6 +178,8 @@ export const COMPARISON: { label: string; free: boolean; plus: boolean; premium:
   // importing month by month. Reworded to the rule, matching Plus's own feature list and the public
   // LANDING_COMPARISON (owner's decision, 2026-10-06).
   { label: 'Statements longer than one month', free: false, plus: true, premium: true },
+  // FeatureEntitlement.STATEMENT_SUMMARY_PDF (V384), enforced by StatementSummaryPdfService.
+  { label: 'Statement summary PDF', free: false, plus: true, premium: true },
   { label: 'Long-term trends', free: false, plus: true, premium: true },
 ];
 
@@ -191,7 +194,8 @@ export type LandingCell = boolean | string;
  * Free vs Plus for the public comparison table. Separate from COMPARISON on purpose: that one is
  * three columns of booleans read by the in-app Billing page. Every row here is enforced in code
  * (AccountService.FREE_ACCOUNT_LIMIT, FreeStatementPeriod, the
- * ADVANCED_REPORTS entitlement, FYN_CHAT via FynChatOrchestrationService). There is no Gmail row:
+ * ADVANCED_REPORTS and STATEMENT_SUMMARY_PDF entitlements, FYN_CHAT via FynChatOrchestrationService).
+ * There is no Gmail row:
  * Gmail sync is dropped for v1 (owner, 2026-09-21).
  */
 export const LANDING_COMPARISON: { label: string; free: LandingCell; plus: LandingCell }[] = [
@@ -201,6 +205,7 @@ export const LANDING_COMPARISON: { label: string; free: LandingCell; plus: Landi
   { label: 'Accounts', free: 'Up to 2', plus: 'No limit' },
   { label: 'Statement length', free: 'One month', plus: 'Longer' },
   { label: 'Advanced reports', free: false, plus: true },
+  { label: 'Statement summary PDF', free: false, plus: true },
   { label: 'Ask Fyn', free: 'Small daily limit', plus: 'No daily limit (fair use)' },
 ];
 

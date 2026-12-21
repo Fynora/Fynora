@@ -15,7 +15,7 @@ function pending(id: string, over: Partial<RefreshPendingStatement> = {}): Refre
   return {
     statementImportId: id, status: 'CHANGES', fileName: `${id}.pdf`, accountName: 'Savings',
     periodStart: '2026-07-01', periodEnd: '2026-07-31', rowsChanged: 1, rowsAdded: 0, rowsRemoved: 0,
-    factsChanged: 0, passwordSaved: false, ...over,
+    factsChanged: 0, passwordSaved: false, displayTitle: null, displaySubtitle: null, ...over,
   };
 }
 
@@ -26,7 +26,7 @@ function detail(id: string, over: Partial<RefreshRunDetail> = {}): RefreshRunDet
     rowsChanged: 1, rowsAdded: 0, rowsRemoved: 0, factsChanged: 0, balanceChange: -405, reason: null,
     changed: [{ transactionId: 't1', date: '2026-07-01', description: 'SAMPLE GROCER', amount: '450', type: 'EXPENSE',
       changes: [{ field: 'AMOUNT', before: '45', after: '450' }] }],
-    added: [], removed: [], skippedAsDuplicate: [], facts: [], ...over,
+    added: [], removed: [], skippedAsDuplicate: [], facts: [], displayTitle: null, displaySubtitle: null, ...over,
   };
 }
 

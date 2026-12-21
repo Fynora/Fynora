@@ -953,6 +953,17 @@ export const statementImportsApi = {
       throw await withBlobErrorMessage(err);
     }
   },
+  // Fynora's summary PDF of the statement (Plus and Premium). A Free plan gets
+  // ENTITLEMENT_REQUIRED and a statement too large to lay out STATEMENT_SUMMARY_TOO_LARGE;
+  // withBlobErrorMessage keeps their errorCode readable, as for downloadFile above.
+  downloadSummary: async (id: string, fileName: string) => {
+    try {
+      const res = await api.get(`/statement-imports/${id}/summary`, { responseType: 'blob' });
+      downloadBlob(res.data as Blob, fileName);
+    } catch (err) {
+      throw await withBlobErrorMessage(err);
+    }
+  },
   // `password` is only ever needed for a statement originally uploaded as a protected PDF: the
   // stored bytes are still encrypted, and the password used at upload is deliberately never
   // persisted, so it has to be supplied again here. In the body, never the URL -- a document
@@ -3281,6 +3292,9 @@ export interface SavedStatementPassword {
   periodStart: string | null;
   periodEnd: string | null;
   savedAt: string;
+  /** Fynora's name for the statement; null when it cannot be named, then show fileName. */
+  displayTitle: string | null;
+  displaySubtitle: string | null;
 }
 
 export const statementPasswordsApi = {
@@ -3304,6 +3318,9 @@ export interface RefreshPendingStatement {
   rowsRemoved: number;
   factsChanged: number;
   passwordSaved: boolean;
+  /** Fynora's name for the statement; null when it cannot be named, then show fileName. */
+  displayTitle: string | null;
+  displaySubtitle: string | null;
 }
 
 export interface RefreshOverview {
@@ -3349,6 +3366,9 @@ export interface RefreshRunDetail {
   removed: (RefreshRowView & { userEdited: boolean })[];
   skippedAsDuplicate: RefreshRowView[];
   facts: RefreshFieldChange[];
+  /** Fynora's name for the statement as it is after this refresh; null: show fileName. */
+  displayTitle: string | null;
+  displaySubtitle: string | null;
 }
 
 export interface StatementRefreshOutcome {

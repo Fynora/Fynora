@@ -12520,6 +12520,8 @@ export interface components {
             statementPeriodStart?: string;
             /** Format: date */
             statementPeriodEnd?: string;
+            displayTitle?: string;
+            displaySubtitle?: string;
         };
         ApiResponseSimilarSummary: {
             success?: boolean;

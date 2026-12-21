@@ -49,6 +49,8 @@ export const AUTH_ACCOUNT_DEACTIVATED = 'AUTH_007';
 // The Free plan's two limits. ImportScreen branches on these to offer the plans screen next to the
 // refusal, instead of a dead-end error -- same pair, same reason, as the web copy's
 // ACCOUNT_LIMIT_REACHED / STATEMENT_PERIOD_TOO_LONG.
+/** The plan does not include the feature asked for (EntitlementService), e.g. the statement summary PDF. */
+export const ENTITLEMENT_REQUIRED = 'ENTITLEMENT_001';
 export const ACCOUNT_LIMIT_REACHED = 'ENTITLEMENT_002';
 export const STATEMENT_PERIOD_TOO_LONG = 'ENTITLEMENT_003';
 // V302: the user has not said yes to "AI features" -- Ask Fyn offers the Settings switch instead of an outage.
@@ -97,6 +99,8 @@ export const EMPTY_FILE = 'IMPORT_021';
 export const WRONG_FILE_TYPE = 'IMPORT_022';
 export const UPLOAD_MALWARE_DETECTED = 'UPLOAD_001';
 export const RATE_LIMITED = 'RATE_LIMITED';
+/** The statement has too many rows to make a summary PDF of. The message says so. */
+export const STATEMENT_SUMMARY_TOO_LARGE = 'STATEMENT_SUMMARY_001';
 
 /** People Part 16: the payment is already in another event; ask before moving it (send move: true). */
 export const PEOPLE_EVENT_BILL_TAKEN = 'TXN_030';

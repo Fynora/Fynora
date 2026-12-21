@@ -8,6 +8,7 @@ import { Card, DetailField, EmptyState, SectionHeading } from './Card';
 import { toUserMessage } from '../lib/apiError';
 import { reportTransportFailure } from '../lib/monitoring';
 import { fmtDate } from '../lib/format';
+import { spokenStatementTitle } from '../lib/statementName';
 import { spacing } from '../theme';
 import { LoadFailed } from './LoadFailed';
 import { SkeletonGroup, SkeletonText } from './skeletons/Skeletons';
@@ -46,6 +47,11 @@ export function TransactionSourceModal({ transactionId, onClose }: { transaction
 
   if (transactionId === null) return null;
 
+  // Fynora's name for the statement ("Axis Savings ••1234 · Nov 2026 statement"), else the uploaded one.
+  const statementLine = data?.displayTitle
+    ? [data.displayTitle, data.displaySubtitle].filter(Boolean).join(' · ')
+    : data?.fileName ?? 'Unknown file';
+
   return (
     <AppModal visible transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdrop}>
@@ -72,7 +78,8 @@ export function TransactionSourceModal({ transactionId, onClose }: { transaction
             } />
           ) : (
             <View style={styles.fieldGrid}>
-              <DetailField label="Bank statement" value={data.fileName ?? 'Unknown file'} />
+              <DetailField label="Bank statement" value={statementLine} spokenValue={spokenStatementTitle(statementLine)} />
+              {data.displayTitle && data.fileName ? <DetailField label="Uploaded as" value={data.fileName} /> : null}
               {data.accountName ? <DetailField label="Account" value={data.accountName} /> : null}
               <DetailField label="Row in statement" value={`Row ${data.rowPosition}`} />
               {data.statementPeriodStart || data.statementPeriodEnd ? (

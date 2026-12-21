@@ -6,6 +6,7 @@ const run = (status: RefreshRunDetail['status'], reason: string | null): Refresh
   runId: null, statementImportId: '00000000-0000-0000-0000-000000000001', fileName: null, accountName: null,
   periodStart: null, periodEnd: null, status, createdAt: null, rowsChanged: 0, rowsAdded: 0, rowsRemoved: 0,
   factsChanged: 0, balanceChange: null, reason, changed: [], added: [], removed: [], skippedAsDuplicate: [], facts: [],
+  displayTitle: null, displaySubtitle: null,
 });
 
 describe('outcomeLabel', () => {
