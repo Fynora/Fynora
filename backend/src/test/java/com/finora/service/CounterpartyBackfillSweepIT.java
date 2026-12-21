@@ -72,7 +72,8 @@ class CounterpartyBackfillSweepIT extends AbstractIntegrationTest {
         account.setBalance(BigDecimal.valueOf(10000));
         accountId = accountRepository.save(account).getId();
 
-        // Big enough that a drain finishes in few passes even behind another class's rows.
+        // Big enough that a drain behind another class's rows needs few passes; drain() itself is
+        // bounded by progress, not by how many passes it takes.
         ReflectionTestUtils.setField(sweepService, "batchSize", 500);
     }
 
@@ -748,16 +749,40 @@ class CounterpartyBackfillSweepIT extends AbstractIntegrationTest {
 
     // --- helpers -----------------------------------------------------------------------------
 
-    /**
-     * Runs passes until the candidate set is empty. Bounded so a bug that stops the sweep making
-     * progress fails the test rather than hanging the suite -- which is the honest way for
-     * "the sweep spins forever" to present.
-     */
+    /** Runs passes until the candidate set is empty; see {@link com.finora.testsupport.SweepDrain}
+     *  for why the bound is progress rather than a pass count. */
     private void drain() {
-        for (int pass = 0; pass < 20; pass++) {
-            if (sweepService.sweep().drained()) return;
-        }
-        throw new AssertionError("Backfill did not drain in 20 passes -- the sweep is not making progress.");
+        com.finora.testsupport.SweepDrain.untilEmpty("Counterparty backfill", sweepService::sweep,
+                CounterpartyBackfillSweepService.Result::drained, this::remainingCandidates, this::candidatesByUser);
+    }
+
+    /** The rows the sweep's discovery query matches -- its JPQL plus the entity's
+     *  {@code deleted_at IS NULL} restriction -- counted in SQL, independently of the sweep. */
+    private long remainingCandidates() {
+        return jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM transactions
+                WHERE deleted_at IS NULL
+                  AND (counterparty_classifier_version IS NULL OR counterparty_classifier_version < ?)
+                """, Long.class, CounterpartyClassifier.VERSION);
+    }
+
+    /** For a stalled drain: whose rows are stuck (the email names the test class that seeded them)
+     *  and what they look like, so the failure says why rather than only that. */
+    private String candidatesByUser() {
+        StringBuilder out = new StringBuilder("Remaining candidates by user:\n");
+        jdbcTemplate.queryForList("""
+                SELECT t.user_id, u.email, count(*) AS n,
+                       count(*) FILTER (WHERE t.description IS NULL) AS no_description,
+                       count(*) FILTER (WHERE t.counterparty_type_set_by_customer) AS set_by_customer,
+                       count(*) FILTER (WHERE t.counterparty_classifier_version IS NULL) AS never_typed,
+                       max(length(t.description)) AS longest_description
+                FROM transactions t LEFT JOIN users u ON u.id = t.user_id
+                WHERE t.deleted_at IS NULL
+                  AND (t.counterparty_classifier_version IS NULL OR t.counterparty_classifier_version < ?)
+                GROUP BY t.user_id, u.email ORDER BY n DESC LIMIT 40
+                """, CounterpartyClassifier.VERSION)
+                .forEach(row -> out.append("  ").append(row).append('\n'));
+        return out.toString();
     }
 
     /** A row in the state every transaction was in before V143: typed by nothing. */

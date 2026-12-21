@@ -73,6 +73,8 @@ class LooseCardBillTransferRepairIT extends AbstractIntegrationTest {
         accountId = accountRepository.save(account).getId();
         ReflectionTestUtils.setField(sweepService, "batchSize", 500);
         ReflectionTestUtils.setField(sweepService, "looseTransfersDrained", false);
+        // drain() counts every phase the sweep has, so every phase must run.
+        ReflectionTestUtils.setField(sweepService, "personCreditsDrained", false);
     }
 
     @Test
@@ -202,11 +204,13 @@ class LooseCardBillTransferRepairIT extends AbstractIntegrationTest {
         for (int i = 0; i < 20 && learningWorker.drainOnce() > 0; i++) { }
     }
 
+    /** Runs passes until nothing is left to re-check; see {@link com.finora.testsupport.SweepDrain}
+     *  for why the bound is progress rather than a pass count. */
     private void drain() {
-        for (int pass = 0; pass < 20; pass++) {
-            if (sweepService.sweep().drained()) return;
-        }
-        throw new AssertionError("Re-check did not drain in 20 passes.");
+        com.finora.testsupport.SweepDrain.untilEmpty("Category re-check (LooseCardBillTransferRepairIT)", sweepService::sweep,
+                com.finora.service.CategorySuggestionSweepService.Result::drained,
+                () -> com.finora.testsupport.CategorySuggestionCandidates.count(transactionRepository),
+                () -> com.finora.testsupport.CategorySuggestionCandidates.describe(transactionRepository, jdbc));
     }
 
     private Transaction only(String description) {
