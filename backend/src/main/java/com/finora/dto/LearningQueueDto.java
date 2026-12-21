@@ -55,10 +55,17 @@ public record LearningQueueDto(
         String categoryName,
         UUID statementImportId,
         String statementFileName,
-        UUID importSessionId
+        UUID importSessionId,
+        // Fynora's name for that statement as its owner sees it (StatementName), beside the
+        // uploaded file name; null when there is no statement or it cannot be named.
+        String statementDisplayTitle
 ) {
 
     public static LearningQueueDto from(LearningQueueRow row) {
+        return from(row, null);
+    }
+
+    public static LearningQueueDto from(LearningQueueRow row, String statementDisplayTitle) {
         return new LearningQueueDto(
                 row.getId(),
                 row.getStatus().name(),
@@ -81,7 +88,8 @@ public record LearningQueueDto(
                 row.getCategoryName(),
                 row.getStatementImportId(),
                 row.getStatementFileName(),
-                row.getImportSessionId());
+                row.getImportSessionId(),
+                statementDisplayTitle);
     }
 
     /** The counts behind the status filter chips, so the page can show "3 failed" without

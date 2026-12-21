@@ -11727,6 +11727,7 @@ export interface components {
             statementFileName?: string;
             /** Format: uuid */
             importSessionId?: string;
+            statementDisplayTitle?: string;
         };
         ApiResponseProfileView: {
             success?: boolean;
@@ -12911,6 +12912,8 @@ export interface components {
             periodEnd?: string;
             /** Format: date-time */
             savedAt?: string;
+            displayTitle?: string;
+            displaySubtitle?: string;
         };
         SavedStatementPasswordList: {
             saveAvailable?: boolean;
@@ -15715,6 +15718,8 @@ export interface components {
             factsChanged?: number;
             /** Format: date-time */
             checkedAt?: string;
+            displayTitle?: string;
+            displaySubtitle?: string;
         };
         ApiResponseListSearchResultDto: {
             success?: boolean;

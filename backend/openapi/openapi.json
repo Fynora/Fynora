@@ -29030,6 +29030,9 @@
                     "importSessionId": {
                         "type": "string",
                         "format": "uuid"
+                    },
+                    "statementDisplayTitle": {
+                        "type": "string"
                     }
                 }
             },
@@ -32113,6 +32116,12 @@
                     "savedAt": {
                         "type": "string",
                         "format": "date-time"
+                    },
+                    "displayTitle": {
+                        "type": "string"
+                    },
+                    "displaySubtitle": {
+                        "type": "string"
                     }
                 }
             },
@@ -39372,6 +39381,12 @@
                     "checkedAt": {
                         "type": "string",
                         "format": "date-time"
+                    },
+                    "displayTitle": {
+                        "type": "string"
+                    },
+                    "displaySubtitle": {
+                        "type": "string"
                     }
                 }
             },

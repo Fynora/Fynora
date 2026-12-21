@@ -2,6 +2,8 @@ package com.finora.imports.refresh;
 
 import com.finora.entity.StatementImport;
 import com.finora.exception.ApiException;
+import com.finora.imports.naming.StatementName;
+import com.finora.imports.naming.StatementNames;
 import com.finora.notification.api.NotificationService;
 import com.finora.repository.StatementImportRepository;
 import com.finora.repository.StatementRefreshPreviewRepository.PendingStatement;
@@ -34,8 +36,9 @@ class AdminStatementCorrectionServiceTest {
     private final StatementImportRepository statements = mock(StatementImportRepository.class);
     private final AuditService audit = mock(AuditService.class);
     private final NotificationService notifications = mock(NotificationService.class);
+    private final StatementNames names = mock(StatementNames.class);
     private final AdminStatementCorrectionService service =
-            new AdminStatementCorrectionService(userService, refreshService, statements, audit, notifications);
+            new AdminStatementCorrectionService(userService, refreshService, statements, audit, notifications, names);
 
     @Test
     @SuppressWarnings("unchecked")
@@ -92,5 +95,39 @@ class AdminStatementCorrectionServiceTest {
         assertThatThrownBy(() -> service.apply(UUID.randomUUID(), UUID.randomUUID(), "Applying the checked card correction"))
                 .isInstanceOfSatisfying(ApiException.class,
                         e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    @Test
+    void waitingCorrections_carryTheStatementsFynoraName_besideTheUploadedOne() {
+        UUID owner = UUID.randomUUID();
+        UUID named = UUID.randomUUID();
+        UUID unnamed = UUID.randomUUID();
+        PendingStatement a = mock(PendingStatement.class);
+        when(a.getStatementImportId()).thenReturn(named);
+        when(a.getFileName()).thenReturn("synthetic-upload.pdf");
+        PendingStatement b = mock(PendingStatement.class);
+        when(b.getStatementImportId()).thenReturn(unnamed);
+        when(b.getFileName()).thenReturn("synthetic-other.pdf");
+        when(userService.correctionsReady(owner)).thenReturn(List.of(a, b));
+        when(names.forUser(owner)).thenReturn(Map.of(named,
+                new StatementName("Axis Savings \u2022\u20221234", "Nov 2026 statement", "f.pdf", "f_Summary.pdf")));
+
+        var waiting = service.waiting(owner);
+
+        assertThat(waiting.get(0).fileName()).isEqualTo("synthetic-upload.pdf");
+        assertThat(waiting.get(0).displayTitle()).isEqualTo("Axis Savings \u2022\u20221234");
+        assertThat(waiting.get(0).displaySubtitle()).isEqualTo("Nov 2026 statement");
+        // Its account row is gone: no Fynora name, the uploaded name still there.
+        assertThat(waiting.get(1).displayTitle()).isNull();
+        assertThat(waiting.get(1).fileName()).isEqualTo("synthetic-other.pdf");
+    }
+
+    @Test
+    void noWaitingCorrections_readsNoNames() {
+        UUID owner = UUID.randomUUID();
+        when(userService.correctionsReady(owner)).thenReturn(List.of());
+
+        assertThat(service.waiting(owner)).isEmpty();
+        verify(names, never()).forUser(any());
     }
 }

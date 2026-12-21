@@ -200,6 +200,9 @@ On statement history (web and phone) and the statement detail page:
   returns to.
 - **Rate limit.** The summary download is limited to 15 per 10 minutes per address, as statement
   refresh is: each call reads up to 20,000 rows and builds a PDF of up to about 2 MB.
+- **More lists name statements.** Settings' saved statement passwords, the admin portal's waiting
+  corrections and its learning queue now carry the Fynora name beside the uploaded one (they sent
+  only the uploaded name). The data export keeps what is stored, as its statements do.
 - **Very large amounts.** Amounts can have 14 digits; the amount columns now widen to fit the widest
   amount instead of running into the category text.
 - **Checked and not a problem:** the extension of "Download original" comes from the saved format,

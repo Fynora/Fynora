@@ -4,6 +4,8 @@ import com.finora.dto.StatementRefreshOutcome;
 import com.finora.entity.StatementImport;
 import com.finora.entity.StatementRefreshRun;
 import com.finora.exception.ApiException;
+import com.finora.imports.naming.StatementName;
+import com.finora.imports.naming.StatementNames;
 import com.finora.imports.original.OriginalStatementViewService;
 import com.finora.notification.api.NotificationRequest;
 import com.finora.notification.api.NotificationService;
@@ -59,9 +61,12 @@ public class AdminStatementCorrectionService {
     private static final Logger log = LoggerFactory.getLogger(AdminStatementCorrectionService.class);
     private static final DateTimeFormatter PERIOD = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
+    /** {@code displayTitle}/{@code displaySubtitle}: Fynora's name for the statement, as its owner
+     *  sees it (StatementName), shown beside the uploaded {@code fileName}; null when unnamed. */
     public record WaitingCorrection(UUID statementImportId, String fileName, String accountName,
                                     LocalDate periodStart, LocalDate periodEnd, int rowsChanged,
-                                    int rowsAdded, int rowsRemoved, int factsChanged, Instant checkedAt) {}
+                                    int rowsAdded, int rowsRemoved, int factsChanged, Instant checkedAt,
+                                    String displayTitle, String displaySubtitle) {}
 
     public record AppliedCorrection(UUID statementImportId, String status, int rowsChanged, int rowsAdded,
                                     int rowsRemoved, int factsChanged, BigDecimal balanceChange,
@@ -72,22 +77,27 @@ public class AdminStatementCorrectionService {
     private final StatementImportRepository statementImportRepository;
     private final AuditService auditService;
     private final NotificationService notificationService;
+    private final StatementNames statementNames;
 
     public AdminStatementCorrectionService(StatementRefreshUserService userService,
                                            StatementRefreshService refreshService,
                                            StatementImportRepository statementImportRepository,
                                            AuditService auditService,
-                                           NotificationService notificationService) {
+                                           NotificationService notificationService,
+                                           StatementNames statementNames) {
         this.userService = userService;
         this.refreshService = refreshService;
         this.statementImportRepository = statementImportRepository;
         this.auditService = auditService;
         this.notificationService = notificationService;
+        this.statementNames = statementNames;
     }
 
     /** The user's statements with a checked correction waiting, newest check first. */
     public List<WaitingCorrection> waiting(UUID userId) {
-        return userService.correctionsReady(userId).stream().map(AdminStatementCorrectionService::view).toList();
+        List<PendingStatement> pending = userService.correctionsReady(userId);
+        Map<UUID, StatementName> names = pending.isEmpty() ? Map.of() : statementNames.forUser(userId);
+        return pending.stream().map(p -> view(p, names.get(p.getStatementImportId()))).toList();
     }
 
     /** Applies the waiting correction for one statement, for its owner. */
@@ -198,9 +208,10 @@ public class AdminStatementCorrectionService {
         }
     }
 
-    private static WaitingCorrection view(PendingStatement p) {
+    private static WaitingCorrection view(PendingStatement p, StatementName name) {
         return new WaitingCorrection(p.getStatementImportId(), p.getFileName(), p.getAccountName(),
                 p.getPeriodStart(), p.getPeriodEnd(), p.getRowsChanged(), p.getRowsAdded(),
-                p.getRowsRemoved() + p.getRowsConflicting(), p.getFactsChanged(), p.getComputedAt());
+                p.getRowsRemoved() + p.getRowsConflicting(), p.getFactsChanged(), p.getComputedAt(),
+                name == null ? null : name.title(), name == null ? null : name.subtitle());
     }
 }
