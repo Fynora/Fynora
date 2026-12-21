@@ -3,14 +3,18 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
-  ChevronDown, ChevronRight, FileText, Download, RefreshCw, Trash2, Eye, ListChecks, X, Clock,
+  ChevronDown, ChevronRight, FileText, Download, RefreshCw, Trash2, Eye, ListChecks, X, Clock, Crown,
   Search, UploadCloud, CalendarDays, History, Landmark, Sparkles, FilterX, type LucideIcon,
 } from 'lucide-react';
-import { importJobsApi, statementImportsApi, type ImportJobProgress } from '../api/endpoints';
-import { PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED } from '../api/errorCodes';
+import { entitlementsApi, importJobsApi, statementImportsApi, type ImportJobProgress } from '../api/endpoints';
+import {
+  ENTITLEMENT_REQUIRED, PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED, STATEMENT_SUMMARY_TOO_LARGE,
+} from '../api/errorCodes';
 import { BankLogo } from '../components/BankLogo';
 import { StatementRefreshBanner } from '../components/statementRefresh/StatementRefreshBanner';
 import { PasswordInput } from '../components/PasswordInput';
+import { StatementName } from '../components/StatementName';
+import { statementSubtitle, statementTitle } from '../lib/statementName';
 import {
   failureReason, isDismissable, listedRecentImports, recentImportsRefetchIntervalMs, label as jobLabel,
 } from '../lib/importJob';
@@ -20,6 +24,9 @@ import { formatDate } from '../utils/date';
 import { FinoraCard, EmptyState, ConfirmDialog, QuickActionCard, Skeleton, useDialogA11y } from '../design-system';
 import heroIllustration from '../assets/statement-history/statement-history-hero.png';
 import { trackNavigation } from '../lib/trackNavigation';
+
+// The Fynora summary PDF is a Plus and Premium feature (FeatureEntitlement.STATEMENT_SUMMARY_PDF).
+const SUMMARY_FEATURE = 'STATEMENT_SUMMARY_PDF';
 
 function fmt(n: number | null) {
   if (n === null || n === undefined) return '—';
@@ -58,6 +65,13 @@ export default function StatementHistory() {
   // Which statement's delete confirmation is showing, if any -- a custom in-app modal
   // (ConfirmDialog) instead of the browser's own confirm(), which rendered as unstyled OS chrome.
   const [confirmDelete, setConfirmDelete] = useState<StatementSummary | null>(null);
+  const [summaryBusyId, setSummaryBusyId] = useState<string | null>(null);
+
+  // Whether the plan includes the summary PDF: true, false, or null while unknown (loading or
+  // failed). Only a known "no" shows the Plus badge and goes straight to the plans; while unknown
+  // the button asks the server, which decides either way.
+  const { data: entitlements } = useQuery({ queryKey: ['entitlements'], queryFn: () => entitlementsApi.mine() });
+  const summaryIncluded: boolean | null = entitlements ? entitlements.features[SUMMARY_FEATURE] === true : null;
 
   const { data: groups, isLoading } = useQuery({
     queryKey: ['statement-imports'],
@@ -156,7 +170,7 @@ export default function StatementHistory() {
           if (dateFrom && (!s.statementPeriodStart || s.statementPeriodStart < dateFrom)) return false;
           if (dateTo && (!s.statementPeriodEnd || s.statementPeriodEnd > dateTo)) return false;
           if (term) {
-            const haystack = `${s.fileName} ${g.accountName} ${g.bank.officialName ?? ''} ${g.bank.shortName}`.toLowerCase();
+            const haystack = `${statementTitle(s)} ${s.displaySubtitle ?? ''} ${s.fileName} ${g.accountName} ${g.bank.officialName ?? ''} ${g.bank.shortName}`.toLowerCase();
             if (!haystack.includes(term)) return false;
           }
           return true;
@@ -232,9 +246,39 @@ export default function StatementHistory() {
 
   async function handleDownload(statement: StatementSummary) {
     try {
-      await statementImportsApi.downloadFile(statement.id, statement.fileName);
+      await statementImportsApi.downloadFile(statement.id, statement.downloadFileName ?? statement.fileName);
     } catch {
       setError("We couldn't download the original file. Please try again.");
+    }
+  }
+
+  function showPlans() {
+    trackNavigation('subscription', 'contextual');
+    void navigate('/app/billing');
+  }
+
+  async function handleSummary(statement: StatementSummary) {
+    if (summaryIncluded === false) {
+      showPlans();
+      return;
+    }
+    setSummaryBusyId(statement.id);
+    try {
+      await statementImportsApi.downloadSummary(
+        statement.id, statement.summaryFileName ?? `${statementTitle(statement)} summary.pdf`);
+    } catch (e: any) {
+      const code = e?.response?.data?.errorCode;
+      if (code === ENTITLEMENT_REQUIRED) {
+        // The plan changed since the page loaded, or the plan check above was still loading.
+        void queryClient.invalidateQueries({ queryKey: ['entitlements'] });
+        showPlans();
+      } else if (code === STATEMENT_SUMMARY_TOO_LARGE) {
+        setError(e.response.data.message);
+      } else {
+        setError("We couldn't make the summary PDF. Please try again.");
+      }
+    } finally {
+      setSummaryBusyId(null);
     }
   }
 
@@ -310,7 +354,7 @@ export default function StatementHistory() {
                 <div className="relative sm:col-span-2 lg:col-span-2">
                   <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
                   <input
-                    placeholder="Search by bank, file name, or period…"
+                    placeholder="Search by bank, statement name, or month…"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     className="w-full bg-card text-ink border border-border rounded-lg pl-8 pr-3 py-2 text-sm"
@@ -434,7 +478,7 @@ export default function StatementHistory() {
                   {group.statements.map((s) => (
                     <div key={s.id} className="px-5 py-3.5 flex items-center justify-between gap-4 flex-wrap">
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-ink truncate">{s.fileName}</p>
+                        <StatementName statement={s} />
                         <p className="text-xs text-muted">
                           {s.statementPeriodStart ? `${fmtDate(s.statementPeriodStart)} – ${fmtDate(s.statementPeriodEnd)}` : 'Period unknown'}
                           {' · '}Imported {fmtDate(s.importedAt)}
@@ -479,6 +523,11 @@ export default function StatementHistory() {
                         >
                           <RefreshCw size={14} />
                         </ActionButton>
+                        <SummaryButton
+                          locked={summaryIncluded === false}
+                          busy={summaryBusyId === s.id}
+                          onClick={() => handleSummary(s)}
+                        />
                         <ActionButton title="Download original file" onClick={() => handleDownload(s)}>
                           <Download size={14} />
                         </ActionButton>
@@ -525,11 +574,20 @@ export default function StatementHistory() {
         </div>
       </div>
 
-      {viewing && <StatementDetailModal viewing={viewing} onClose={() => setViewing(null)} />}
+      {viewing && (
+        <StatementDetailModal
+          viewing={viewing}
+          onClose={() => setViewing(null)}
+          summaryLocked={summaryIncluded === false}
+          summaryBusy={summaryBusyId === viewing.statement.id}
+          onSummary={() => handleSummary(viewing.statement)}
+          onOriginal={() => handleDownload(viewing.statement)}
+        />
+      )}
 
       {confirmDelete && (
         <ConfirmDialog
-          title={`Delete "${confirmDelete.fileName}"?`}
+          title={`Delete "${statementTitle(confirmDelete)}"?`}
           message={`This deletes the statement and the ${confirmDelete.transactionsImported} transaction(s) it imported, and moves the account balance back. Your other transactions stay.`}
           confirmLabel="Delete"
           danger
@@ -685,7 +743,7 @@ function ReimportPasswordModal({
           </div>
 
           <p className="text-xs text-muted">
-            <span className="text-ink font-medium break-all">{prompt.statement.fileName}</span> is
+            <span className="text-ink font-medium break-all">{statementTitle(prompt.statement)}</span> is
             password protected, so re-importing needs its password.
           </p>
 
@@ -855,11 +913,36 @@ function ActionButton({
   );
 }
 
+// The Fynora summary PDF, beside "Download original" and the same size. On a plan without it, a
+// small crown marks it as Plus and it opens the plans instead (handleSummary).
+function SummaryButton({ locked, busy, onClick }: { locked: boolean; busy: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      title={locked ? 'Fynora summary PDF: Plus and Premium. See plans' : 'Download Fynora summary PDF'}
+      onClick={onClick}
+      disabled={busy}
+      className="relative w-8 h-8 rounded-lg border border-border flex items-center justify-center text-muted hover:text-ink hover:bg-bg disabled:opacity-40"
+    >
+      <FileText size={14} />
+      {locked && (
+        <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-premium flex items-center justify-center" aria-hidden="true">
+          <Crown size={9} className="text-on-premium" />
+        </span>
+      )}
+    </button>
+  );
+}
+
 function StatementDetailModal({
-  viewing, onClose,
+  viewing, onClose, summaryLocked, summaryBusy, onSummary, onOriginal,
 }: {
   viewing: { mode: 'summary' | 'transactions'; statement: StatementSummary };
   onClose: () => void;
+  summaryLocked: boolean;
+  summaryBusy: boolean;
+  onSummary: () => void;
+  onOriginal: () => void;
 }) {
   const { data: transactions, isLoading } = useQuery({
     queryKey: ['statement-import-transactions', viewing.statement.id],
@@ -876,12 +959,15 @@ function StatementDetailModal({
         <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="statement-detail-title" tabIndex={-1} className="bg-card border border-border rounded-xl2 shadow-soft w-full max-w-lg max-h-[80vh] overflow-y-auto p-5 pointer-events-auto">
           <div className="flex items-center justify-between mb-4">
             <h3 id="statement-detail-title" className="font-semibold text-ink text-sm">
-              {viewing.mode === 'summary' ? 'Import summary' : 'Imported transactions'} — {viewing.statement.fileName}
+              {viewing.mode === 'summary' ? 'Import summary' : 'Imported transactions'} — {statementTitle(viewing.statement)}
             </h3>
             <button aria-label="Close" type="button" onClick={onClose} className="text-muted hover:text-ink">
               <X size={18} />
             </button>
           </div>
+          {statementSubtitle(viewing.statement) && (
+            <p className="-mt-3 mb-4 text-xs text-muted">{statementSubtitle(viewing.statement)}</p>
+          )}
 
           {viewing.mode === 'summary' ? (
             <div className="grid grid-cols-2 gap-3 text-sm">
@@ -902,6 +988,36 @@ function StatementDetailModal({
               <Field label="Transactions imported">{viewing.statement.transactionsImported}</Field>
               <Field label="Transactions skipped">{viewing.statement.transactionsSkipped}</Field>
               <Field label="Possible duplicates found">{viewing.statement.duplicateCount}</Field>
+              <div className="col-span-2">
+                <p className="text-2xs uppercase text-muted">Uploaded as</p>
+                <p className="text-ink break-all">{viewing.statement.fileName}</p>
+              </div>
+              <div className="col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <div>
+                  <button
+                    type="button" onClick={onSummary} disabled={summaryBusy}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-ink hover:bg-bg disabled:opacity-40"
+                  >
+                    <FileText size={14} aria-hidden="true" />
+                    {summaryBusy ? 'Making summary…' : 'Download summary'}
+                    {summaryLocked && (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-premium px-1.5 py-0.5 text-2xs font-bold text-on-premium">
+                        <Crown size={9} aria-hidden="true" /> Plus
+                      </span>
+                    )}
+                  </button>
+                  <p className="mt-1 text-2xs text-muted">Made by Fynora from your transactions.</p>
+                </div>
+                <div>
+                  <button
+                    type="button" onClick={onOriginal}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-ink hover:bg-bg"
+                  >
+                    <Download size={14} aria-hidden="true" /> Download original
+                  </button>
+                  <p className="mt-1 text-2xs text-muted">The exact file you uploaded, unchanged.</p>
+                </div>
+              </div>
             </div>
           ) : isLoading ? (
             <p className="text-sm text-muted">Loading…</p>

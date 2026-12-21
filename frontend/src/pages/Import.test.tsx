@@ -4310,8 +4310,8 @@ describe('Import — redesigned upload-step chrome', () => {
       deletedAt: null,
       primarySource: 'MANUAL' as const,
       statements: [
-        { id: 's1', fileName: 'jan.csv', statementPeriodStart: '2026-01-01', statementPeriodEnd: '2026-01-31', openingBalance: 0, closingBalance: 0, totalAmountDue: null, paymentDueDate: null, transactionsImported: 12, transactionsSkipped: 0, importedAt: '2026-01-05T00:00:00Z', duplicateCount: 0, storedSize: null },
-        { id: 's2', fileName: 'feb.csv', statementPeriodStart: '2026-02-01', statementPeriodEnd: '2026-02-28', openingBalance: 0, closingBalance: 0, totalAmountDue: null, paymentDueDate: null, transactionsImported: 20, transactionsSkipped: 0, importedAt: '2026-02-05T00:00:00Z', duplicateCount: 0, storedSize: null },
+        { id: 's1', fileName: 'jan.csv', statementPeriodStart: '2026-01-01', statementPeriodEnd: '2026-01-31', openingBalance: 0, closingBalance: 0, totalAmountDue: null, paymentDueDate: null, transactionsImported: 12, transactionsSkipped: 0, importedAt: '2026-01-05T00:00:00Z', duplicateCount: 0, storedSize: null, displayTitle: null, displaySubtitle: null, downloadFileName: null, summaryFileName: null },
+        { id: 's2', fileName: 'feb.csv', statementPeriodStart: '2026-02-01', statementPeriodEnd: '2026-02-28', openingBalance: 0, closingBalance: 0, totalAmountDue: null, paymentDueDate: null, transactionsImported: 20, transactionsSkipped: 0, importedAt: '2026-02-05T00:00:00Z', duplicateCount: 0, storedSize: null, displayTitle: null, displaySubtitle: null, downloadFileName: null, summaryFileName: null },
       ],
     };
     vi.mocked(statementImportsApi.listGroupedByAccount).mockResolvedValue([group]);
@@ -4347,7 +4347,7 @@ describe('Import — redesigned upload-step chrome', () => {
       deletedAt: '2026-01-01T00:00:00Z',
       primarySource: 'MANUAL' as const,
       statements: [
-        { id: 's-deleted', fileName: 'old.csv', statementPeriodStart: null, statementPeriodEnd: null, openingBalance: 0, closingBalance: 0, totalAmountDue: null, paymentDueDate: null, transactionsImported: 5, transactionsSkipped: 0, importedAt: '2026-03-01T00:00:00Z', duplicateCount: 0, storedSize: null },
+        { id: 's-deleted', fileName: 'old.csv', statementPeriodStart: null, statementPeriodEnd: null, openingBalance: 0, closingBalance: 0, totalAmountDue: null, paymentDueDate: null, transactionsImported: 5, transactionsSkipped: 0, importedAt: '2026-03-01T00:00:00Z', duplicateCount: 0, storedSize: null, displayTitle: null, displaySubtitle: null, downloadFileName: null, summaryFileName: null },
       ],
     };
     vi.mocked(statementImportsApi.listGroupedByAccount).mockResolvedValue([deletedGroup]);
