@@ -222,6 +222,31 @@ it('uses a selection haptic for Next and Back', …)
 
 ---
 
+### Task 3b: Step 2's "Add a statement" opens Import (spec §9, option A)
+
+**Files:**
+- Create: `mobile/src/onboarding/useFinishSetup.ts`, test `useFinishSetup.test.tsx`
+- Modify: `mobile/src/onboarding/OnboardingNavigator.tsx` (use the hook; behaviour unchanged)
+- Modify: `mobile/src/onboarding/TourCard.tsx`, `TourOverlay.tsx`, `tourSteps.ts`
+  (`TourStep.action?: { label: string }` on step 2 only: `{ label: 'Add a statement' }`)
+- Modify: `mobile/src/navigation/RootNavigator.tsx` (pass `onAddStatement`, `error`)
+- Test: `TourOverlay.test.tsx`, `OnboardingNavigator.test.tsx`, `RootNavigator.test.tsx`
+
+**Interfaces:**
+- Produces: `useFinishSetup(): { finish: (landing: SetupLanding | null) => Promise<boolean>; error: string | null }`
+  — `onboardingApi.complete()`, then `setLanding(landing)` and `setOnboardingCompleted(true)`;
+  on failure sets `error` to "We couldn't save that. Please try again." and returns `false`.
+- `TourOverlay` gains `onAddStatement: () => void` and `error?: string | null`.
+
+- [ ] **Step 1: Failing tests** — step 2 shows "Add a statement" as the primary button and "Next"
+  as secondary; pressing it calls `onAddStatement` once (same guard as the other buttons); other
+  steps have no such button; `error` renders as an alert on the card. `useFinishSetup`: success sets
+  landing and completed; failure returns false and sets the message. `RootNavigator`: the tour's
+  `onAddStatement` calls `finish('import')`.
+- [ ] **Step 2: Run** — FAIL. **Step 3: Implement.** **Step 4: Run** `src/onboarding
+  src/navigation` — PASS, including the existing `OnboardingNavigator` tests unchanged.
+- [ ] **Step 5: Commit** — `feat(mobile): add a statement straight from the tour`
+
 ### Task 4: The spotlight ring and its motion
 
 **Files:**

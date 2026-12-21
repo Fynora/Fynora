@@ -165,8 +165,8 @@ ChatGPT reviewed this design and plan on 2026-12-21. Taken: same-root overlay in
 modal (§5.2, §5.4), whole-tab targets, one guard for every button, a capped card, small in-card
 motion instead of full-window slides, cancelled pulse, screen-reader announcements on both
 platforms, honest step 2 and 3 wording, the stage-by-stage measure (§7). Not taken: cutting the
-animation (Sid asked for it; it stays short and honours Reduce Motion). Open for Sid: step 2's
-button (see §9).
+animation (Sid asked for it; it stays short and honours Reduce Motion). Step 2's button: Sid
+chose A (§9).
 
 ## 9. Step 2's button (decided: A)
 
