@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { transactionsApi } from '../api/endpoints';
 import { SKIP_SAVE_WAIT_MS, quickSortSkipsSaved, saveQuickSortSkip } from './quickSortSkips';
 
-vi.mock('../api/endpoints', () => ({ transactionsApi: { quickSortSkip: vi.fn() } }));
+vi.mock('../api/endpoints', () => ({ transactionsApi: { quickSortSkip: vi.fn(), quickSortWhoSkip: vi.fn() } }));
 
 /** Whether the promise has settled after the queued microtasks run. */
 async function settled(p: Promise<unknown>): Promise<boolean> {
@@ -46,5 +46,23 @@ describe('quickSortSkips', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('waits for a "Tell us who" skip too, which goes to its own endpoint', async () => {
+    // A fresh copy of the module: the stalled skip of the test before never settles in this one.
+    vi.resetModules();
+    const fresh = await import('./quickSortSkips');
+    const api = (await import('../api/endpoints')).transactionsApi;
+    let saved!: (v: { askAgainAt: string | null }) => void;
+    vi.mocked(api.quickSortWhoSkip).mockReturnValueOnce(new Promise((r) => { saved = r; }));
+    vi.mocked(api.quickSortSkip).mockClear();
+
+    fresh.saveWhoSkip('who:vpa:a');
+
+    expect(api.quickSortWhoSkip).toHaveBeenCalledWith('who:vpa:a');
+    expect(api.quickSortSkip).not.toHaveBeenCalled();
+    expect(await settled(fresh.quickSortSkipsSaved())).toBe(false);
+    saved({ askAgainAt: null });
+    expect(await settled(fresh.quickSortSkipsSaved())).toBe(true);
   });
 });

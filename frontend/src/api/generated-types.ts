@@ -964,6 +964,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/transactions/quick-sort/who/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["whoSkip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/quick-sort/who/ask-skipped-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["whoAskSkippedAgain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions/quick-sort/tag": {
         parameters: {
             query?: never;
@@ -9419,6 +9451,41 @@ export interface components {
             /** Format: uuid */
             pairedTransactionId: string;
         };
+        WhoSkipRequest: {
+            questionId: string;
+        };
+        ApiResponseSkipResult: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["SkipResult"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        SkipResult: {
+            /** Format: date-time */
+            askAgainAt?: string;
+        };
+        ApiResponseAskSkippedAgainResult: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["AskSkippedAgainResult"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        AskSkippedAgainResult: {
+            /** Format: int32 */
+            cleared?: number;
+        };
         TagRequest: {
             /** Format: uuid */
             anchorTransactionId: string;
@@ -9458,22 +9525,6 @@ export interface components {
             /** @enum {string} */
             source?: "QUICK_SORT" | "DASHBOARD";
         };
-        ApiResponseSkipResult: {
-            success?: boolean;
-            message?: string;
-            data?: components["schemas"]["SkipResult"];
-            /** Format: date-time */
-            timestamp?: string;
-            errorCode?: string;
-            requestId?: string;
-            details?: {
-                [key: string]: unknown;
-            };
-        };
-        SkipResult: {
-            /** Format: date-time */
-            askAgainAt?: string;
-        };
         KeepRestRequest: {
             transactionIds: string[];
         };
@@ -9490,22 +9541,6 @@ export interface components {
             };
         };
         KeepRestResult: {
-            /** Format: int32 */
-            cleared?: number;
-        };
-        ApiResponseAskSkippedAgainResult: {
-            success?: boolean;
-            message?: string;
-            data?: components["schemas"]["AskSkippedAgainResult"];
-            /** Format: date-time */
-            timestamp?: string;
-            errorCode?: string;
-            requestId?: string;
-            details?: {
-                [key: string]: unknown;
-            };
-        };
-        AskSkippedAgainResult: {
             /** Format: int32 */
             cleared?: number;
         };
@@ -12706,6 +12741,8 @@ export interface components {
             questions?: components["schemas"]["WhoQuestion"][];
             /** Format: int32 */
             total?: number;
+            /** Format: int32 */
+            skipped?: number;
         };
         WhoQuestion: {
             /** Format: uuid */
@@ -12724,6 +12761,7 @@ export interface components {
             typicalLow?: number;
             typicalHigh?: number;
             recent?: components["schemas"]["Sample"][];
+            id?: string;
         };
         ApiResponseListTransactionDto: {
             success?: boolean;
@@ -20534,6 +20572,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseTransactionDto"];
+                };
+            };
+        };
+    };
+    whoSkip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhoSkipRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSkipResult"];
+                };
+            };
+        };
+    };
+    whoAskSkippedAgain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAskSkippedAgainResult"];
                 };
             };
         };

@@ -715,6 +715,143 @@ class QuickSortIT extends AbstractIntegrationTest {
 
 
 
+    @Test
+    void aPayeeSkippedInTellUsWhoStaysAwayAfterARefreshAndInOtherMonths() throws Exception {
+        unknown("vpa:samplea", 300, LocalDate.of(2026, 9, 20));
+        unknown("vpa:samplea", 100, LocalDate.of(2026, 8, 20));
+        unknown("vpa:sampleb", 200, LocalDate.of(2026, 9, 19));
+        double skippedBefore = count("finora.quick_sort.who_skipped");
+        JsonNode before = who("2026-09");
+        assertThat(whoIds(before)).containsExactly("who:vpa:samplea", "who:vpa:sampleb");
+
+        java.time.Instant at = java.time.Instant.now();
+        JsonNode skipped = data(whoSkip("who:vpa:samplea", user));
+        // A refresh, or the screen opened again: a new fetch with nothing from the screen before it.
+        for (JsonNode b : List.of(who("2026-09"), who("2026-09"))) {
+            assertThat(whoIds(b)).containsExactly("who:vpa:sampleb");
+            assertThat(b.get("total").asInt()).isEqualTo(1);
+            assertThat(b.get("skipped").asInt()).isEqualTo(1);
+        }
+        // A skip names the payee, so another month's list leaves it out too.
+        JsonNode august = who("2026-08");
+        assertThat(whoIds(august)).isEmpty();
+        assertThat(august.get("skipped").asInt()).isEqualTo(1);
+        assertThat(java.time.Duration.between(at, java.time.Instant.parse(skipped.get("askAgainAt").asText())).toDays())
+                .isEqualTo(30);
+        // A double tap, or another device: the same snooze, counted once.
+        data(whoSkip(" who:vpa:samplea ", user));
+        assertThat(skipCount("who:vpa:samplea")).isEqualTo(1);
+        assertThat(count("finora.quick_sort.who_skipped") - skippedBefore).isEqualTo(1);
+        // Nothing is said about who the payee is.
+        assertThat(transactionRepository.findAll().stream()
+                .filter(t -> user.getId().equals(t.getUserId()) && "vpa:samplea".equals(t.getCounterpartyKey()))
+                .map(Transaction::getCounterpartyType)).containsOnly(CounterpartyType.UNKNOWN);
+
+        endSnooze("who:vpa:samplea");
+        assertThat(whoIds(who("2026-09"))).containsExactly("who:vpa:samplea", "who:vpa:sampleb");
+    }
+
+    @Test
+    void tellUsWhoAndQuickSortSkipsAreSeparateAndAskAgainClearsOnlyItsOwn() throws Exception {
+        unknown("vpa:samplea", 300, LocalDate.of(2026, 9, 20));
+        data(whoSkip("who:vpa:samplea", user));
+        // Quick sort still asks its own question about the payee's payments.
+        assertThat(questionIds(current())).containsExactly("vpa:samplea|EXPENSE");
+        data(skip("vpa:samplea|EXPENSE", user));
+        assertThat(questionIds(current())).isEmpty();
+
+        JsonNode quickCleared = data(post("/api/v1/transactions/quick-sort/ask-skipped-again", "", user));
+        assertThat(quickCleared.get("cleared").asInt()).isEqualTo(1);
+        assertThat(questionIds(current())).containsExactly("vpa:samplea|EXPENSE");
+        assertThat(whoIds(who("2026-09"))).isEmpty();
+
+        data(skip("vpa:samplea|EXPENSE", user));
+        JsonNode whoCleared = data(post("/api/v1/transactions/quick-sort/who/ask-skipped-again", "", user));
+        assertThat(whoCleared.get("cleared").asInt()).isEqualTo(1);
+        JsonNode back = who("2026-09");
+        assertThat(whoIds(back)).containsExactly("who:vpa:samplea");
+        assertThat(back.get("skipped").asInt()).isZero();
+        assertThat(questionIds(current())).isEmpty();
+    }
+
+    @Test
+    void anOlderAppBuildStillGetsSkippedPayeesInTellUsWho() throws Exception {
+        // A build from before saved skips always sends skip=0, and can neither save, show nor clear one.
+        unknown("vpa:samplea", 300, LocalDate.of(2026, 9, 20));
+        unknown("vpa:sampleb", 200, LocalDate.of(2026, 9, 19));
+        data(whoSkip("who:vpa:samplea", user));
+
+        JsonNode old = data(restTemplate.exchange("/api/v1/transactions/quick-sort/who?month=2026-09&skip=0",
+                HttpMethod.GET, new HttpEntity<>(bearerFor(user)), String.class));
+        assertThat(whoIds(old)).containsExactly("who:vpa:samplea", "who:vpa:sampleb");
+        assertThat(old.get("total").asInt()).isEqualTo(2);
+        assertThat(old.get("skipped").asInt()).isZero();
+        JsonNode oldAfterOne = data(restTemplate.exchange("/api/v1/transactions/quick-sort/who?month=2026-09&skip=1",
+                HttpMethod.GET, new HttpEntity<>(bearerFor(user)), String.class));
+        assertThat(whoIds(oldAfterOne)).containsExactly("who:vpa:sampleb");
+        assertThat(whoIds(who("2026-09"))).containsExactly("who:vpa:sampleb");
+    }
+
+    @Test
+    void oneCustomersTellUsWhoSkipNeverHidesAnotherCustomersPayee() throws Exception {
+        unknown("vpa:samplea", 300, LocalDate.of(2026, 9, 20));
+        User other = newUser();
+        newAccount(other.getId());
+        data(whoSkip("who:vpa:samplea", other));
+        assertThat(whoIds(who("2026-09"))).containsExactly("who:vpa:samplea");
+
+        data(whoSkip("who:vpa:samplea", user));
+        data(post("/api/v1/transactions/quick-sort/who/ask-skipped-again", "", other));
+        assertThat(whoIds(who("2026-09"))).isEmpty();
+    }
+
+    @Test
+    void aTellUsWhoSkipNamesAPayeeWithinLimits() {
+        assertThat(whoSkip("  ", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(whoSkip("who:", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(whoSkip("who: vpa:a", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(whoSkip("vpa:samplea", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        // A Quick sort question's id is not a "Tell us who" one, nor the other way round.
+        assertThat(whoSkip("vpa:samplea|EXPENSE", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(skip("who:vpa:samplea", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(whoSkip("who:" + "k".repeat(297), user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(post("/api/v1/transactions/quick-sort/who/skip", "{}", user).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM quick_sort_skips WHERE user_id = ?", Integer.class,
+                user.getId())).isZero();
+
+        assertThat(whoSkip("who:" + "k".repeat(296), user).getStatusCode()).isEqualTo(HttpStatus.OK);
+        // A name key holds spaces.
+        assertThat(whoSkip("who:name:sample shop", user).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(skipCount("who:name:sample shop")).isEqualTo(1);
+    }
+
+    private ResponseEntity<String> whoSkip(String questionId, User who) {
+        return post("/api/v1/transactions/quick-sort/who/skip", "{\"questionId\":\"" + questionId + "\"}", who);
+    }
+
+    /** "Tell us who" for {@code month} as a current app build asks for it: no skip parameter. */
+    private JsonNode who(String month) throws Exception {
+        return data(restTemplate.exchange("/api/v1/transactions/quick-sort/who?month=" + month, HttpMethod.GET,
+                new HttpEntity<>(bearerFor(user)), String.class));
+    }
+
+    private static List<String> whoIds(JsonNode batch) {
+        List<String> ids = new java.util.ArrayList<>();
+        batch.get("questions").forEach(q -> ids.add(q.get("id").asText()));
+        return ids;
+    }
+
+    /** A payment of the user's to a payee nothing says who they are, on {@code date}. */
+    private UUID unknown(String key, double amount, LocalDate date) {
+        UUID id = seed(user.getId(), accountId, key, amount);
+        Transaction t = reload(id);
+        t.setCounterpartyType(CounterpartyType.UNKNOWN);
+        t.setTxnDate(date);
+        transactionRepository.save(t);
+        return id;
+    }
+
     private ResponseEntity<String> skip(String questionId, User who) {
         return post("/api/v1/transactions/quick-sort/skip",
                 "{\"questionId\":\"" + questionId + "\",\"source\":\"QUICK_SORT\"}", who);

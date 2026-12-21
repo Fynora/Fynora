@@ -514,13 +514,17 @@ public final class DataExportDto {
     public record CounterpartyAnswerExportDto(UUID id, String counterpartyKey, String counterpartyType,
                                               java.time.Instant createdAt, java.time.Instant updatedAt) {}
 
-    /** V385: one Quick sort question the customer skipped. {@code questionKey} names the payee and
-     *  direction ("key|EXPENSE"), or one payment ("row:" and its id). {@code askAgainAt} is when it may
-     *  be asked again; null: not until the customer chooses "Ask the skipped ones again". */
-    public record QuickSortSkipExportDto(String questionKey, int timesSkipped, java.time.Instant lastSkippedAt,
-                                         java.time.Instant askAgainAt) {
+    /** V385: one question the customer skipped. {@code askedIn} says where: "Quick sort", whose
+     *  {@code questionKey} names the payee and direction ("key|EXPENSE") or one payment ("row:" and its
+     *  id), or "Tell us who", whose key names the payee ("who:" and its key). {@code askAgainAt} is when
+     *  it may be asked again; null: not until the customer chooses "Ask the skipped ones again". */
+    public record QuickSortSkipExportDto(String askedIn, String questionKey, int timesSkipped,
+                                         java.time.Instant lastSkippedAt, java.time.Instant askAgainAt) {
         public static QuickSortSkipExportDto from(com.finora.entity.QuickSortSkip s) {
-            return new QuickSortSkipExportDto(s.getQuestionKey(), s.getSkipCount(), s.getSkippedAt(), s.getSnoozedUntil());
+            String askedIn = s.getQuestionKey().startsWith(com.finora.repository.QuickSortSkipRepository.WHO_PREFIX)
+                    ? "Tell us who" : "Quick sort";
+            return new QuickSortSkipExportDto(askedIn, s.getQuestionKey(), s.getSkipCount(), s.getSkippedAt(),
+                    s.getSnoozedUntil());
         }
     }
 

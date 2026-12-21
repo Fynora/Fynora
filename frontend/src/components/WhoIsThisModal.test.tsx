@@ -8,13 +8,16 @@ import { transactionsApi } from '../api/endpoints';
 import type { WhoQuestion } from '../types';
 
 vi.mock('../api/endpoints', () => ({
-  transactionsApi: { quickSortWho: vi.fn(), setCounterparty: vi.fn() },
+  transactionsApi: {
+    quickSortWho: vi.fn(), setCounterparty: vi.fn(), quickSortWhoSkip: vi.fn(), quickSortWhoAskSkippedAgain: vi.fn(),
+  },
 }));
 
 function who(n: number): WhoQuestion {
   return {
     anchorTransactionId: `txn-${n}`, payee: `SAMPLE PAYEE ${n}`, payments: 3, total: 900, latestDate: '2026-11-20',
     samples: [{ id: `txn-${n}`, date: '2026-11-20', description: 'UPI/SAMPLE/REF', amount: 300, type: 'EXPENSE' }],
+    id: `who:vpa:sample${n}`,
   };
 }
 
@@ -31,14 +34,17 @@ function renderModal(onClose = vi.fn(), client = new QueryClient()) {
 
 describe('WhoIsThisModal', () => {
   beforeEach(() => {
-    vi.mocked(transactionsApi.quickSortWho).mockReset().mockResolvedValue({ questions: [who(1), who(2)], total: 2 });
+    vi.mocked(transactionsApi.quickSortWho).mockReset().mockResolvedValue({ questions: [who(1), who(2)], total: 2, skipped: 0 });
     vi.mocked(transactionsApi.setCounterparty).mockReset().mockResolvedValue({ changed: 3, remembered: true });
+    vi.mocked(transactionsApi.quickSortWhoSkip).mockReset().mockResolvedValue({ askAgainAt: '2027-01-20T00:00:00Z' });
+    vi.mocked(transactionsApi.quickSortWhoAskSkippedAgain).mockReset().mockResolvedValue({ cleared: 1 });
   });
 
   it('asks for the month the card showed', async () => {
     renderModal();
     expect(await screen.findByText('SAMPLE PAYEE 1')).toBeInTheDocument();
-    expect(transactionsApi.quickSortWho).toHaveBeenCalledWith('2026-11', 0);
+    // No skip parameter: that is how the server tells this build from one before saved skips.
+    expect(transactionsApi.quickSortWho).toHaveBeenCalledWith('2026-11');
   });
 
   it('saves an answer and moves to the next payee', async () => {
@@ -49,12 +55,81 @@ describe('WhoIsThisModal', () => {
     expect(await screen.findByText('SAMPLE PAYEE 2')).toBeInTheDocument();
   });
 
-  it('Not sure moves on without saving anything', async () => {
+  it('Not sure saves a skip, says nothing about who the payee is, and moves on', async () => {
     renderModal();
     await screen.findByText('SAMPLE PAYEE 1');
     await userEvent.click(screen.getByRole('button', { name: 'Not sure' }));
     expect(await screen.findByText('SAMPLE PAYEE 2')).toBeInTheDocument();
+    expect(transactionsApi.quickSortWhoSkip).toHaveBeenCalledWith('who:vpa:sample1');
     expect(transactionsApi.setCounterparty).not.toHaveBeenCalled();
+    expect(screen.getByText('2 of 2')).toBeInTheDocument();
+  });
+
+  it('opened again, leaves out the payee skipped before and offers to ask it again', async () => {
+    // The server's answer after a refresh: the skipped payee left out and counted.
+    vi.mocked(transactionsApi.quickSortWho)
+      .mockResolvedValueOnce({ questions: [who(2)], total: 1, skipped: 1 })
+      .mockResolvedValueOnce({ questions: [who(1)], total: 1, skipped: 0 });
+    renderModal();
+    expect(await screen.findByText('SAMPLE PAYEE 2')).toBeInTheDocument();
+    expect(screen.queryByText('SAMPLE PAYEE 1')).not.toBeInTheDocument();
+    expect(screen.getByText('1 of 1')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Shop' }));
+
+    expect(await screen.findByText("That's everyone for this month.")).toBeInTheDocument();
+    expect(screen.getByText("You skipped 1 payee. It's still not known.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ask the skipped ones again' }));
+
+    expect(transactionsApi.quickSortWhoAskSkippedAgain).toHaveBeenCalled();
+    expect(await screen.findByText('SAMPLE PAYEE 1')).toBeInTheDocument();
+  });
+
+  it('counts the skips of this visit on the last screen, and none when nothing was skipped', async () => {
+    renderModal();
+    await screen.findByText('SAMPLE PAYEE 1');
+    await userEvent.click(screen.getByRole('button', { name: 'Not sure' }));
+    await screen.findByText('SAMPLE PAYEE 2');
+    await userEvent.click(screen.getByRole('button', { name: 'Not sure' }));
+    expect(await screen.findByText("You skipped 2 payees. They're still not known.")).toBeInTheDocument();
+  });
+
+  it('fetches the next page once this one is done, leaving out every payee dealt with here', async () => {
+    vi.mocked(transactionsApi.quickSortWho)
+      .mockResolvedValueOnce({ questions: [who(1), who(2)], total: 3, skipped: 0 })
+      // A skip still saving when the page is fetched again: the server sends it once more.
+      .mockResolvedValueOnce({ questions: [who(1), who(3)], total: 2, skipped: 0 });
+    renderModal();
+    await screen.findByText('SAMPLE PAYEE 1');
+    expect(screen.getByText('1 of 3')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Not sure' }));
+    await screen.findByText('SAMPLE PAYEE 2');
+    await userEvent.click(screen.getByRole('button', { name: 'Person' }));
+
+    expect(await screen.findByText('SAMPLE PAYEE 3')).toBeInTheDocument();
+    expect(screen.getByText('3 of 3')).toBeInTheDocument();
+    expect(transactionsApi.quickSortWho).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops when a fetched page brings nothing new, rather than fetching without end', async () => {
+    vi.mocked(transactionsApi.quickSortWho)
+      .mockResolvedValueOnce({ questions: [who(1)], total: 2, skipped: 0 })
+      .mockResolvedValue({ questions: [who(1)], total: 2, skipped: 0 });
+    renderModal();
+    await screen.findByText('SAMPLE PAYEE 1');
+    await userEvent.click(screen.getByRole('button', { name: 'Shop' }));
+
+    expect(await screen.findByText("That's everyone for this month.")).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(transactionsApi.quickSortWho).toHaveBeenCalledTimes(2);
+  });
+
+  it("a skip that fails to save still moves on", async () => {
+    vi.mocked(transactionsApi.quickSortWhoSkip).mockRejectedValue(new Error('offline'));
+    renderModal();
+    await screen.findByText('SAMPLE PAYEE 1');
+    await userEvent.click(screen.getByRole('button', { name: 'Not sure' }));
+    expect(await screen.findByText('SAMPLE PAYEE 2')).toBeInTheDocument();
+    expect(screen.queryByText(/couldn't/)).not.toBeInTheDocument();
   });
 
   it('says when every payee is done', async () => {
@@ -79,7 +154,7 @@ describe('WhoIsThisModal', () => {
   });
 
   it("shows the payee's pattern without calling its payments waiting", async () => {
-    vi.mocked(transactionsApi.quickSortWho).mockResolvedValue({ questions: [{ ...who(1), allPayments: 3, firstDate: '2026-11-08', typicalLow: 900, typicalHigh: 1200, recent: who(1).samples }], total: 1 });
+    vi.mocked(transactionsApi.quickSortWho).mockResolvedValue({ questions: [{ ...who(1), allPayments: 3, firstDate: '2026-11-08', typicalLow: 900, typicalHigh: 1200, recent: who(1).samples }], total: 1, skipped: 0 });
     renderModal();
     expect(await screen.findByText(/3 payments since/)).toBeInTheDocument();
     expect(screen.queryByText(/waiting/)).not.toBeInTheDocument();

@@ -1027,12 +1027,16 @@ export interface WhoQuestion {
   typicalLow?: number | null;
   typicalHigh?: number | null;
   recent?: QuickSortSample[];
+  /** The question's own id ("who:" and the payee's key), sent back when it is skipped. */
+  id: string;
 }
 
 export interface WhoBatch {
   questions: WhoQuestion[];
-  /** How many such payees the month has in all. */
+  /** How many such payees the month has to ask about in all, not just this page; not the skipped ones. */
   total: number;
+  /** Payees left out because the user skipped them; "Ask the skipped ones again" brings them back. */
+  skipped: number;
 }
 
 export interface QuickSortRest {

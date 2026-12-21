@@ -257,11 +257,45 @@ class QuickSortServiceTest {
     }
 
     @Test
-    void askSkippedAgainClearsEverySkip() {
+    void askSkippedAgainClearsQuickSortsSkipsOnly() {
         com.finora.repository.QuickSortSkipRepository skips = savedSkips();
-        when(skips.deleteByUserId(userId)).thenReturn(3);
+        when(skips.deleteQuickSortSkips(userId)).thenReturn(3);
 
         assertThat(service.askSkippedAgain(userId).cleared()).isEqualTo(3);
+        org.mockito.Mockito.verify(skips, org.mockito.Mockito.never()).deleteByUserId(any());
+        org.mockito.Mockito.verify(skips, org.mockito.Mockito.never()).deleteWhoSkips(any());
+    }
+
+    @Test
+    void tellUsWhosAskSkippedAgainClearsItsOwnSkipsOnly() {
+        com.finora.repository.QuickSortSkipRepository skips = savedSkips();
+        when(skips.deleteWhoSkips(userId)).thenReturn(2);
+
+        assertThat(service.whoAskSkippedAgain(userId).cleared()).isEqualTo(2);
+        org.mockito.Mockito.verify(skips, org.mockito.Mockito.never()).deleteByUserId(any());
+        org.mockito.Mockito.verify(skips, org.mockito.Mockito.never()).deleteQuickSortSkips(any());
+    }
+
+    @Test
+    void aTellUsWhoSkipSnoozesAsAQuickSortSkipAndCountsOnlyAWrittenOne() {
+        com.finora.repository.QuickSortSkipRepository skips = savedSkips();
+        com.finora.observability.QuickSortMetrics metrics = mock(com.finora.observability.QuickSortMetrics.class);
+        ReflectionTestUtils.setField(service, "metrics", metrics);
+        when(skips.recordSkip(eq(userId), eq("who:vpa:a"), any(), any(), any())).thenReturn(1, 0);
+        when(skips.findByUserIdAndQuestionKey(userId, "who:vpa:a")).thenReturn(java.util.Optional.empty());
+
+        service.whoSkip(userId, new QuickSortDto.WhoSkipRequest(" who:vpa:a "));
+        service.whoSkip(userId, new QuickSortDto.WhoSkipRequest("who:vpa:a"));
+
+        org.mockito.ArgumentCaptor<java.time.Instant> now = org.mockito.ArgumentCaptor.forClass(java.time.Instant.class);
+        org.mockito.ArgumentCaptor<java.time.Instant> first = org.mockito.ArgumentCaptor.forClass(java.time.Instant.class);
+        org.mockito.ArgumentCaptor<java.time.Instant> second = org.mockito.ArgumentCaptor.forClass(java.time.Instant.class);
+        org.mockito.Mockito.verify(skips, org.mockito.Mockito.times(2))
+                .recordSkip(eq(userId), eq("who:vpa:a"), now.capture(), first.capture(), second.capture());
+        assertThat(java.time.Duration.between(now.getValue(), first.getValue())).hasDays(30);
+        assertThat(java.time.Duration.between(now.getValue(), second.getValue())).hasDays(90);
+        org.mockito.Mockito.verify(metrics, org.mockito.Mockito.times(1)).whoSkipped();
+        org.mockito.Mockito.verify(metrics, org.mockito.Mockito.never()).skipped(any());
     }
 
     /** Wires a skip repository whose snoozed questions are {@code keys}. */

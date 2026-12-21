@@ -32,6 +32,14 @@ public class QuickSortMetrics {
         sourced("finora.quick_sort.skipped", "A Quick sort question was skipped", source).increment();
     }
 
+    /** "Not sure" in "Tell us who", and the skip saved (a repeat while it is still skipped is not counted). */
+    public void whoSkipped() {
+        Counter.builder("finora.quick_sort.who_skipped")
+                .description("A Tell us who payee was skipped")
+                .register(registry)
+                .increment();
+    }
+
     /** A question was answered; {@code kind} is the question's kind (PERSON_PAID, SHOP, GUESS, MONEY_IN). */
     public void answered(String kind, QuickSortDto.Source source) {
         Counter.builder("finora.quick_sort.answered")

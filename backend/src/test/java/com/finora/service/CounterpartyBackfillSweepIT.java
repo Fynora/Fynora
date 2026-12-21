@@ -551,6 +551,26 @@ class CounterpartyBackfillSweepIT extends AbstractIntegrationTest {
                 .isEqualTo(6);
     }
 
+    /** A payee skipped in "Tell us who" stays skipped under its new key, as long; a longer key that only
+     *  starts the same way does not move. */
+    @Test
+    void aPayeeSkippedInTellUsWhoStaysSkippedUnderTheNewKey() {
+        seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF118", "name:old sunil");
+        jdbcTemplate.update("INSERT INTO quick_sort_skips (user_id, question_key, skip_count, snoozed_until) "
+                + "VALUES (?, 'who:name:old sunil', 2, TIMESTAMPTZ '2027-03-01 00:00:00+00')", userId);
+        jdbcTemplate.update("INSERT INTO quick_sort_skips (user_id, question_key) VALUES (?, 'who:name:old sunil kumar')", userId);
+
+        drain();
+
+        // Copied, as an answer is: the old key keeps its skip too, for rows not yet re-keyed.
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT question_key || '=' || skip_count || '=' || coalesce(to_char(snoozed_until AT TIME ZONE 'UTC', 'YYYY-MM-DD'), 'never')
+                FROM quick_sort_skips WHERE user_id = ? AND question_key <> 'who:name:old sunil kumar'""", String.class, userId))
+                .containsExactlyInAnyOrder("who:name:old sunil=2=2027-03-01", "who:vpa:sampleuser=2=2027-03-01");
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM quick_sort_skips WHERE user_id = ?", Integer.class, userId))
+                .isEqualTo(3);
+    }
+
     @Test
     void anotherCustomersDataUnderTheSameKeyIsNotTouched() {
         UUID mine = userId;

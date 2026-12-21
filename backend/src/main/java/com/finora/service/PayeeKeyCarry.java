@@ -100,6 +100,14 @@ public class PayeeKeyCarry {
                 WHERE s.user_id = ? AND left(s.question_key, length(CAST(? AS text)) + 1) = CAST(? AS text) || '|'
                 ON CONFLICT (user_id, question_key) DO NOTHING""",
                 newKey, oldKey, userId, oldKey, oldKey);
+        // A payee skipped in "Tell us who" is named "who:<key>" (QuickSortSkipRepository.WHO_PREFIX).
+        jdbc.update("""
+                INSERT INTO quick_sort_skips (id, user_id, question_key, skip_count, skipped_at, snoozed_until)
+                SELECT gen_random_uuid(), s.user_id, 'who:' || CAST(? AS text), s.skip_count, s.skipped_at, s.snoozed_until
+                FROM quick_sort_skips s
+                WHERE s.user_id = ? AND s.question_key = 'who:' || CAST(? AS text)
+                ON CONFLICT (user_id, question_key) DO NOTHING""",
+                newKey, userId, oldKey);
     }
 
     /** A loan line about one payment goes where that payment goes. */

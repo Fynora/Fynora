@@ -364,11 +364,12 @@ public class QuickSortService {
                 .map(com.finora.entity.QuickSortSkip::getSnoozedUntil).orElse(null));
     }
 
-    /** "Ask the skipped ones again": every skipped question is asked again from the next batch. */
+    /** "Ask the skipped ones again": every skipped question is asked again from the next batch. Only
+     *  Quick sort's: a payee skipped in "Tell us who" stays skipped there ({@link #whoAskSkippedAgain}). */
     @Transactional
     public QuickSortDto.AskSkippedAgainResult askSkippedAgain(UUID userId) {
         if (skips == null) throw new IllegalStateException("Quick sort skips are not wired");
-        return new QuickSortDto.AskSkippedAgainResult(skips.deleteByUserId(userId));
+        return new QuickSortDto.AskSkippedAgainResult(skips.deleteQuickSortSkips(userId));
     }
 
     /**
@@ -449,10 +450,31 @@ public class QuickSortService {
                         && (askWho || anchor.getCounterpartyType() == com.finora.util.CounterpartyType.PERSON));
     }
 
-    /** "Tell us who": a page of the month's unknown payees, ranked as UnknownPayees ranks them. */
+    /**
+     * "Tell us who": a page of the month's unknown payees, ranked as UnknownPayees ranks them, leaving
+     * out the ones the customer skipped ({@link #whoSkip}). A skip names the payee, not the month: a
+     * payee skipped in one month's list is left out of every month's until its snooze runs out.
+     */
+    @Transactional(readOnly = true)
+    public QuickSortDto.WhoBatch whoBatch(UUID userId, java.time.YearMonth month) {
+        return whoBatch(userId, month, 0, true);
+    }
+
+    /**
+     * "Tell us who" for an app build from before saved skips, exactly as it was before them: starting
+     * after the first {@code skip} payees, saved skips not left out. That build can neither save, show
+     * nor clear a skip, so leaving them out would hide payees it has no way to bring back.
+     */
     @Transactional(readOnly = true)
     public QuickSortDto.WhoBatch whoBatch(UUID userId, java.time.YearMonth month, int skip) {
-        List<UnknownPayees.Group> groups = unknownPayees.forMonth(userId, month);
+        return whoBatch(userId, month, skip, false);
+    }
+
+    private QuickSortDto.WhoBatch whoBatch(UUID userId, java.time.YearMonth month, int skip, boolean leaveOutSaved) {
+        List<UnknownPayees.Group> all = unknownPayees.forMonth(userId, month);
+        Set<String> snoozed = skips == null || !leaveOutSaved || all.isEmpty()
+                ? Set.of() : Set.copyOf(skips.findSnoozedWhoKeys(userId, java.time.Instant.now()));
+        List<UnknownPayees.Group> groups = all.stream().filter(g -> !snoozed.contains(whoId(g.key()))).toList();
         int start = Math.min(Math.max(skip, 0), groups.size());
         int end = Math.min(start + maxQuestions, groups.size());
         List<QuickSortDto.WhoQuestion> questions = new ArrayList<>();
@@ -465,9 +487,37 @@ public class QuickSortService {
                     .toList();
             questions.add(new QuickSortDto.WhoQuestion(anchor.getId(), PayeeLabel.of(anchor, "Unknown payee"),
                     g.rows().size(), g.monthOut(), g.latest(), samples, pattern.payments(), pattern.firstDate(),
-                    pattern.typicalLow(), pattern.typicalHigh(), pattern.recent()));
+                    pattern.typicalLow(), pattern.typicalHigh(), pattern.recent(), whoId(g.key())));
         }
-        return new QuickSortDto.WhoBatch(questions, groups.size());
+        return new QuickSortDto.WhoBatch(questions, groups.size(), all.size() - groups.size());
+    }
+
+    /** A "Tell us who" question's id, as the batch sends it and a skip saves it. */
+    static String whoId(String payeeMainKey) {
+        return com.finora.repository.QuickSortSkipRepository.WHO_PREFIX + payeeMainKey;
+    }
+
+    /**
+     * "Not sure" in "Tell us who": the payee is not asked about there again until its snooze runs out,
+     * the same snoozes as a Quick sort skip ({@link #skip}). Nothing is saved about who the payee is,
+     * and Quick sort still asks its own question about the payee's payments.
+     */
+    @Transactional
+    public QuickSortDto.SkipResult whoSkip(UUID userId, QuickSortDto.WhoSkipRequest req) {
+        if (skips == null) throw new IllegalStateException("Quick sort skips are not wired");
+        java.time.Instant now = java.time.Instant.now();
+        String key = req.questionId().trim();
+        int written = skips.recordSkip(userId, key, now, now.plus(FIRST_SNOOZE), now.plus(SECOND_SNOOZE));
+        if (written > 0) metrics.whoSkipped();
+        return new QuickSortDto.SkipResult(skips.findByUserIdAndQuestionKey(userId, key)
+                .map(com.finora.entity.QuickSortSkip::getSnoozedUntil).orElse(null));
+    }
+
+    /** "Tell us who"'s "Ask the skipped ones again": its own skips only, not Quick sort's. */
+    @Transactional
+    public QuickSortDto.AskSkippedAgainResult whoAskSkippedAgain(UUID userId) {
+        if (skips == null) throw new IllegalStateException("Quick sort skips are not wired");
+        return new QuickSortDto.AskSkippedAgainResult(skips.deleteWhoSkips(userId));
     }
 
     /**

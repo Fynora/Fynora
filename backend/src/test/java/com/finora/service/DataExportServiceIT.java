@@ -622,6 +622,7 @@ class DataExportServiceIT extends AbstractIntegrationTest {
     void exportIncludesSkippedQuickSortQuestions() throws Exception {
         java.time.Instant now = java.time.Instant.parse("2026-12-21T10:00:00Z");
         quickSortSkipRepository.recordSkip(userId, "vpa:samplea|EXPENSE", now, now.plusSeconds(60), now.plusSeconds(120));
+        quickSortSkipRepository.recordSkip(userId, "who:vpa:samplec", now.plusSeconds(1), now.plusSeconds(60), now.plusSeconds(120));
         User otherUser = new User();
         otherUser.setEmail("export-it-skip-" + UUID.randomUUID() + "@example.com");
         otherUser.setPasswordHash(passwordEncoder.encode(PASSWORD));
@@ -632,11 +633,15 @@ class DataExportServiceIT extends AbstractIntegrationTest {
         Map<String, byte[]> entries = export();
 
         JsonNode skips = new ObjectMapper().readTree(entries.get("quick_sort_skipped_questions.json"));
-        assertThat(skips).hasSize(1);
+        assertThat(skips).hasSize(2);
         assertThat(skips.get(0).get("questionKey").asText()).isEqualTo("vpa:samplea|EXPENSE");
+        assertThat(skips.get(0).get("askedIn").asText()).isEqualTo("Quick sort");
         assertThat(skips.get(0).get("timesSkipped").asInt()).isEqualTo(1);
         assertThat(skips.get(0).fieldNames()).toIterable()
-                .containsExactlyInAnyOrder("questionKey", "timesSkipped", "lastSkippedAt", "askAgainAt");
+                .containsExactlyInAnyOrder("askedIn", "questionKey", "timesSkipped", "lastSkippedAt", "askAgainAt");
+        // A payee skipped in "Tell us who" (same table, "who:" key).
+        assertThat(skips.get(1).get("questionKey").asText()).isEqualTo("who:vpa:samplec");
+        assertThat(skips.get(1).get("askedIn").asText()).isEqualTo("Tell us who");
         JsonNode manifest = new ObjectMapper().readTree(entries.get("manifest.json"));
         java.util.List<String> included = new java.util.ArrayList<>();
         manifest.get("included").forEach(n -> included.add(n.get("name").asText()));

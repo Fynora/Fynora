@@ -36,12 +36,32 @@ public interface QuickSortSkipRepository extends JpaRepository<QuickSortSkip, UU
     int recordSkip(@Param("userId") UUID userId, @Param("questionKey") String questionKey, @Param("now") Instant now,
                    @Param("firstUntil") Instant firstUntil, @Param("secondUntil") Instant secondUntil);
 
-    /** The questions not to ask at {@code now}: snoozed past it, or until asked for again. */
+    /**
+     * The Quick sort questions not to ask at {@code now}: snoozed past it, or until asked for again.
+     * Not the "Tell us who" ones, whose keys start "who:" ({@link #WHO_PREFIX}).
+     */
     @Query("""
            SELECT s.questionKey FROM QuickSortSkip s
            WHERE s.userId = :userId AND (s.snoozedUntil IS NULL OR s.snoozedUntil > :now)
+             AND s.questionKey NOT LIKE 'who:%'
            """)
     List<String> findSnoozedKeys(@Param("userId") UUID userId, @Param("now") Instant now);
+
+    /**
+     * A "Tell us who" question's key: "who:" and the payee's main key. A payee key starts "vpa:",
+     * "name:", "masked:" or the cut-VPA prefix (CounterpartyIdentity.keyOf), so it never starts "who:",
+     * and it never holds "|", so it never names a Quick sort question ("&lt;key&gt;|&lt;direction&gt;", "row:...").
+     * The queries below spell the prefix out as a literal: JPQL takes no constant.
+     */
+    String WHO_PREFIX = "who:";
+
+    /** The "Tell us who" questions not to ask at {@code now}, as {@link #findSnoozedKeys} for Quick sort. */
+    @Query("""
+           SELECT s.questionKey FROM QuickSortSkip s
+           WHERE s.userId = :userId AND (s.snoozedUntil IS NULL OR s.snoozedUntil > :now)
+             AND s.questionKey LIKE 'who:%'
+           """)
+    List<String> findSnoozedWhoKeys(@Param("userId") UUID userId, @Param("now") Instant now);
 
     Optional<QuickSortSkip> findByUserIdAndQuestionKey(UUID userId, String questionKey);
 
@@ -49,10 +69,20 @@ public interface QuickSortSkipRepository extends JpaRepository<QuickSortSkip, UU
     List<QuickSortSkip> findByUserIdOrderBySkippedAtAsc(UUID userId);
 
     /**
-     * "Ask the skipped ones again", and AccountPurgeSweepService: the ON DELETE CASCADE never fires
-     * there, since the purge anonymizes the {@code users} row rather than deleting it.
+     * Every skip of the user, Quick sort's and "Tell us who"'s: AccountPurgeSweepService. The ON DELETE
+     * CASCADE never fires there, since the purge anonymizes the {@code users} row rather than deleting it.
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM QuickSortSkip s WHERE s.userId = :userId")
     int deleteByUserId(@Param("userId") UUID userId);
+
+    /** Quick sort's "Ask the skipped ones again": its own skips only, not "Tell us who"'s. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM QuickSortSkip s WHERE s.userId = :userId AND s.questionKey NOT LIKE 'who:%'")
+    int deleteQuickSortSkips(@Param("userId") UUID userId);
+
+    /** "Tell us who"'s "Ask the skipped ones again": its own skips only, not Quick sort's. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM QuickSortSkip s WHERE s.userId = :userId AND s.questionKey LIKE 'who:%'")
+    int deleteWhoSkips(@Param("userId") UUID userId);
 }

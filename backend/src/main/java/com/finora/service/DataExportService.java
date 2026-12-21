@@ -1151,7 +1151,7 @@ public class DataExportService {
                 new ManifestEntry("support_tickets.json", "Your support requests, with the names of any files you attached (not the files themselves).", bundle.supportTickets().size()),
                 new ManifestEntry("feedback.json", "Feedback you've submitted through the app.", bundle.feedback().size()),
                 new ManifestEntry("subscription_exit_feedback.json", "Your paid plans that ended, when Fynora asked why you didn't continue, and what you answered.", bundle.subscriptionExitSurveys().size()),
-                new ManifestEntry("quick_sort_skipped_questions.json", "The Quick sort questions you skipped, how many times, and when Fynora may ask them again.", bundle.quickSortSkips().size()),
+                new ManifestEntry("quick_sort_skipped_questions.json", "The Quick sort and \"Tell us who\" questions you skipped, how many times, and when Fynora may ask them again.", bundle.quickSortSkips().size()),
                 // F-03 fix (audit, 2026-09-18): these eight were previously missing from both this
                 // list and the excluded one below -- not exported and not disclosed as excluded.
                 new ManifestEntry("fyn_chat_conversations.json", "Your conversations with Fyn.", bundle.chatConversations().size()),
