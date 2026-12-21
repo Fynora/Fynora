@@ -153,6 +153,126 @@ class QuickSortServiceTest {
     }
 
     @Test
+    void aSavedSkipIsLeftOutButItsMoneyStillWaits() {
+        com.finora.repository.QuickSortSkipRepository skips = savedSkips("vpa:b|EXPENSE");
+        shop("vpa:a", 50); shop("vpa:b", 30); Transaction c = shop("vpa:c", 20);
+
+        QuickSortDto.Batch batch = service.batch(userId);
+
+        assertThat(batch.questions()).extracting(QuickSortDto.Question::id).doesNotContain("vpa:b|EXPENSE")
+                .startsWith("vpa:a|EXPENSE");
+        assertThat(batch.questions()).extracting(QuickSortDto.Question::anchorTransactionId).contains(c.getId());
+        assertThat(batch.skipped()).isEqualTo(1);
+        assertThat(batch.waitingTotal()).isEqualByComparingTo("100");
+        // Read at the moment of the batch: a snooze that runs out brings the question back by itself.
+        org.mockito.Mockito.verify(skips).findSnoozedKeys(eq(userId), any(java.time.Instant.class));
+    }
+
+    @Test
+    void aSkipOfAnotherDirectionOrPayeeLeavesThisQuestionIn() {
+        savedSkips("vpa:a|INCOME", "vpa:zz|EXPENSE");
+        shop("vpa:a", 50);
+
+        QuickSortDto.Batch batch = service.batch(userId);
+
+        assertThat(batch.questions()).extracting(QuickSortDto.Question::id).containsExactly("vpa:a|EXPENSE");
+        // Only skipped questions still waiting are counted: the others name nothing waiting now.
+        assertThat(batch.skipped()).isZero();
+    }
+
+    @Test
+    void anOlderBuildGetsTheBatchAsBeforeWithSavedSkipsAskedAndItsOwnSkipCounted() {
+        // A build from before saved skips can neither show nor clear them: left out, its screen would
+        // say "all sorted" while their money still waits.
+        savedSkips("vpa:a|EXPENSE", "vpa:b|EXPENSE");
+        Transaction a = shop("vpa:a", 50); Transaction b = shop("vpa:b", 30); Transaction c = shop("vpa:c", 20);
+
+        QuickSortDto.Batch fromStart = service.batch(userId, 0);
+        QuickSortDto.Batch afterOne = service.batch(userId, 1);
+
+        // 80% of the money: the two saved skips, asked all the same.
+        assertThat(fromStart.questions()).extracting(QuickSortDto.Question::anchorTransactionId)
+                .containsExactly(a.getId(), b.getId());
+        assertThat(fromStart.skipped()).isZero();
+        assertThat(afterOne.questions()).extracting(QuickSortDto.Question::anchorTransactionId)
+                .containsExactly(b.getId(), c.getId());
+        assertThat(afterOne.skipped()).isZero();
+    }
+
+    @Test
+    void everyQuestionSkippedIsAnEmptyBatchThatStillCountsTheMoney() {
+        savedSkips("vpa:a|EXPENSE", "vpa:b|EXPENSE");
+        shop("vpa:a", 50); shop("vpa:b", 30);
+
+        QuickSortDto.Batch batch = service.batch(userId);
+
+        assertThat(batch.questions()).isEmpty();
+        assertThat(batch.rest().questions()).isZero();
+        assertThat(batch.rest().transactionIds()).isEmpty();
+        assertThat(batch.skipped()).isEqualTo(2);
+        assertThat(batch.waitingTotal()).isEqualByComparingTo("80");
+    }
+
+    @Test
+    void aOneRowQuestionIsSkippedByItsOwnId() {
+        Transaction one = shop(null, 80);
+        shop(null, 70);
+        savedSkips("row:" + one.getId());
+
+        QuickSortDto.Batch batch = service.batch(userId);
+
+        assertThat(batch.questions()).hasSize(1).extracting(QuickSortDto.Question::anchorTransactionId)
+                .doesNotContain(one.getId());
+        assertThat(batch.skipped()).isEqualTo(1);
+    }
+
+    @Test
+    void skipSnoozesThirtyDaysThenNinetyAndCountsOnlyAWrittenSkip() {
+        com.finora.repository.QuickSortSkipRepository skips = savedSkips();
+        com.finora.observability.QuickSortMetrics metrics = mock(com.finora.observability.QuickSortMetrics.class);
+        ReflectionTestUtils.setField(service, "metrics", metrics);
+        java.time.Instant until = java.time.Instant.parse("2027-01-20T00:00:00Z");
+        com.finora.entity.QuickSortSkip saved = mock(com.finora.entity.QuickSortSkip.class);
+        when(saved.getSnoozedUntil()).thenReturn(until);
+        when(skips.findByUserIdAndQuestionKey(userId, "vpa:a|EXPENSE")).thenReturn(java.util.Optional.of(saved));
+        when(skips.recordSkip(eq(userId), eq("vpa:a|EXPENSE"), any(), any(), any())).thenReturn(1, 0);
+
+        java.time.Instant before = java.time.Instant.now();
+        QuickSortDto.SkipResult result = service.skip(userId,
+                new QuickSortDto.SkipRequest("  vpa:a|EXPENSE ", QuickSortDto.Source.DASHBOARD));
+        // A repeat while still snoozed writes nothing (the repository's 0) and is not counted again.
+        service.skip(userId, new QuickSortDto.SkipRequest("vpa:a|EXPENSE", null));
+
+        assertThat(result.askAgainAt()).isEqualTo(until);
+        org.mockito.ArgumentCaptor<java.time.Instant> now = org.mockito.ArgumentCaptor.forClass(java.time.Instant.class);
+        org.mockito.ArgumentCaptor<java.time.Instant> first = org.mockito.ArgumentCaptor.forClass(java.time.Instant.class);
+        org.mockito.ArgumentCaptor<java.time.Instant> second = org.mockito.ArgumentCaptor.forClass(java.time.Instant.class);
+        org.mockito.Mockito.verify(skips, org.mockito.Mockito.times(2))
+                .recordSkip(eq(userId), eq("vpa:a|EXPENSE"), now.capture(), first.capture(), second.capture());
+        assertThat(now.getAllValues().get(0)).isBetween(before, java.time.Instant.now());
+        assertThat(java.time.Duration.between(now.getAllValues().get(0), first.getAllValues().get(0))).hasDays(30);
+        assertThat(java.time.Duration.between(now.getAllValues().get(0), second.getAllValues().get(0))).hasDays(90);
+        org.mockito.Mockito.verify(metrics).skipped(QuickSortDto.Source.DASHBOARD);
+        org.mockito.Mockito.verify(metrics, org.mockito.Mockito.never()).skipped(QuickSortDto.Source.QUICK_SORT);
+    }
+
+    @Test
+    void askSkippedAgainClearsEverySkip() {
+        com.finora.repository.QuickSortSkipRepository skips = savedSkips();
+        when(skips.deleteByUserId(userId)).thenReturn(3);
+
+        assertThat(service.askSkippedAgain(userId).cleared()).isEqualTo(3);
+    }
+
+    /** Wires a skip repository whose snoozed questions are {@code keys}. */
+    private com.finora.repository.QuickSortSkipRepository savedSkips(String... keys) {
+        com.finora.repository.QuickSortSkipRepository skips = mock(com.finora.repository.QuickSortSkipRepository.class);
+        when(skips.findSnoozedKeys(eq(userId), any())).thenReturn(List.of(keys));
+        service.setSkips(skips);
+        return skips;
+    }
+
+    @Test
     void skipPastTheEndIsAnEmptyBatch() {
         shop("vpa:a", 50);
 

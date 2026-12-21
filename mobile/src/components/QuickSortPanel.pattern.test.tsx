@@ -11,6 +11,9 @@ jest.mock('../api/endpoints', () => ({
     quickSortAnswer: jest.fn(),
     quickSortMore: jest.fn(),
     quickSortKeepRest: jest.fn(),
+    // Saving a skip, and bringing the skipped questions back: resolved unless a test says otherwise.
+    quickSortSkip: jest.fn(() => Promise.resolve({ askAgainAt: null })),
+    quickSortAskSkippedAgain: jest.fn(() => Promise.resolve({ cleared: 1 })),
   },
   categoriesApi: { list: jest.fn().mockResolvedValue([]) },
 }));

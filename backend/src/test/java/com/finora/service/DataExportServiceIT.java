@@ -69,6 +69,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class DataExportServiceIT extends AbstractIntegrationTest {
 
     @Autowired private UserRepository userRepository;
+    @Autowired private com.finora.repository.QuickSortSkipRepository quickSortSkipRepository;
     @Autowired private AccountRepository accountRepository;
     @Autowired private StatementImportRepository statementImportRepository;
     @Autowired private AuditLogRepository auditLogRepository;
@@ -613,6 +614,33 @@ class DataExportServiceIT extends AbstractIntegrationTest {
         assertThat(acks.get(0).get("kind").asText()).isEqualTo("CARD_STATEMENT_MISSING");
         assertThat(acks.get(0).get("itemKey").asText()).isEqualTo("2026-09");
         assertThat(acks.get(0).fieldNames()).toIterable().containsExactlyInAnyOrder("kind", "itemKey", "acknowledgedAt");
+    }
+
+    /** Skipped Quick sort questions (V385) leave as the question, how many times, and when it may be
+     *  asked again, and only this user's rows. */
+    @Test
+    void exportIncludesSkippedQuickSortQuestions() throws Exception {
+        java.time.Instant now = java.time.Instant.parse("2026-12-21T10:00:00Z");
+        quickSortSkipRepository.recordSkip(userId, "vpa:samplea|EXPENSE", now, now.plusSeconds(60), now.plusSeconds(120));
+        User otherUser = new User();
+        otherUser.setEmail("export-it-skip-" + UUID.randomUUID() + "@example.com");
+        otherUser.setPasswordHash(passwordEncoder.encode(PASSWORD));
+        otherUser.setFullName("Other Export Test User");
+        UUID otherUserId = userRepository.save(otherUser).getId();
+        quickSortSkipRepository.recordSkip(otherUserId, "vpa:sampleb|EXPENSE", now, now.plusSeconds(60), now.plusSeconds(120));
+
+        Map<String, byte[]> entries = export();
+
+        JsonNode skips = new ObjectMapper().readTree(entries.get("quick_sort_skipped_questions.json"));
+        assertThat(skips).hasSize(1);
+        assertThat(skips.get(0).get("questionKey").asText()).isEqualTo("vpa:samplea|EXPENSE");
+        assertThat(skips.get(0).get("timesSkipped").asInt()).isEqualTo(1);
+        assertThat(skips.get(0).fieldNames()).toIterable()
+                .containsExactlyInAnyOrder("questionKey", "timesSkipped", "lastSkippedAt", "askAgainAt");
+        JsonNode manifest = new ObjectMapper().readTree(entries.get("manifest.json"));
+        java.util.List<String> included = new java.util.ArrayList<>();
+        manifest.get("included").forEach(n -> included.add(n.get("name").asText()));
+        assertThat(included).contains("quick_sort_skipped_questions.json");
     }
 
     /** Where the sign-up came from (V286) leaves as the referring host, the four tags and the date,

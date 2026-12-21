@@ -380,6 +380,14 @@ public class AccountPurgeSweepService {
         this.subscriptionExitSurveyStore = repository;
     }
 
+    /** Skipped Quick sort questions (V385); setter-injected for the same reason. */
+    private com.finora.repository.QuickSortSkipRepository quickSortSkipRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setQuickSortSkipRepository(com.finora.repository.QuickSortSkipRepository repository) {
+        this.quickSortSkipRepository = repository;
+    }
+
     public AccountPurgeSweepService(UserRepository userRepository,
                                      GmailConnectionService gmailConnectionService,
                                      GmailConnectionRepository gmailConnectionRepository,
@@ -1121,6 +1129,8 @@ public class AccountPurgeSweepService {
             invitePromptRepository.deleteByUserId(userId);
             // V323: AI sorting runs, same anonymize-not-delete trap.
             aiSortRunRepository.deleteByUserId(userId);
+            // V385: skipped Quick sort questions, same anonymize-not-delete trap.
+            if (quickSortSkipRepository != null) quickSortSkipRepository.deleteByUserId(userId);
             // V281: shared payments and loans, same anonymize-not-delete trap.
             peopleData.deleteByUserId(userId);
             recurringDismissalRepository.deleteByUserId(userId);

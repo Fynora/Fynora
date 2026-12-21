@@ -19,6 +19,9 @@ vi.mock('../api/endpoints', () => ({
     quickSortMore: vi.fn(),
     quickSortKeepRest: vi.fn(),
     quickSortTag: vi.fn(),
+    // Saving a skip, and bringing the skipped questions back: resolved unless a test says otherwise.
+    quickSortSkip: vi.fn(() => Promise.resolve({ askAgainAt: null })),
+    quickSortAskSkippedAgain: vi.fn(() => Promise.resolve({ cleared: 1 })),
   },
   categoriesApi: { list: vi.fn(), options: vi.fn(), create: vi.fn() },
   peopleApi: { undoRelationship: vi.fn() },
@@ -192,6 +195,8 @@ describe('QuickSortCard', () => {
     vi.mocked(transactionsApi.quickSortAnswer).mockReset().mockResolvedValue({ filed: 1 });
     vi.mocked(transactionsApi.quickSortMore).mockReset().mockResolvedValue({} as any);
     vi.mocked(transactionsApi.quickSortKeepRest).mockReset().mockResolvedValue({ cleared: 2 });
+    vi.mocked(transactionsApi.quickSortSkip).mockReset().mockResolvedValue({ askAgainAt: null });
+    vi.mocked(transactionsApi.quickSortAskSkippedAgain).mockReset().mockResolvedValue({ cleared: 1 });
     vi.mocked(categoriesApi.list).mockResolvedValue([] as any);
     vi.mocked(categoriesApi.options).mockResolvedValue({ icons: [], colors: [] } as any);
   });
@@ -256,7 +261,7 @@ describe('QuickSortCard', () => {
     expect(transactionsApi.quickSortAnswer).toHaveBeenCalledWith('txn-1', 'Groceries', 'GUESS');
   });
 
-  it('skip moves on without answering', async () => {
+  it('skip saves the skip and moves on without answering', async () => {
     vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([
       question(),
       question({ id: 'vpa:second|EXPENSE', anchorTransactionId: 'txn-2', payee: 'SECOND SHOP' }),
@@ -264,7 +269,52 @@ describe('QuickSortCard', () => {
     renderCard();
     await userEvent.click(await screen.findByRole('button', { name: 'Skip' }));
     expect(await screen.findByText('SECOND SHOP')).toBeInTheDocument();
+    expect(transactionsApi.quickSortSkip).toHaveBeenCalledWith('vpa:sample|EXPENSE', undefined);
     expect(transactionsApi.quickSortAnswer).not.toHaveBeenCalled();
+  });
+
+  // The complaint this fixes: skip, refresh, and the same question was asked again at once.
+  it('after a refresh, questions skipped earlier are counted and not asked', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([], { waitingTotal: 500, skipped: 2 }));
+    renderCard();
+    expect(await screen.findByText("You skipped 2 questions. They're still waiting.")).toBeInTheDocument();
+    expect(screen.queryByText(/That's all for now/)).not.toBeInTheDocument();
+    expect(transactionsApi.quickSort).toHaveBeenCalledWith();
+  });
+
+  it('counts questions skipped earlier with the ones skipped now', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([question()], { skipped: 2 }));
+    renderCard();
+    await userEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    expect(await screen.findByText("You skipped 3 questions. They're still waiting.")).toBeInTheDocument();
+  });
+
+  it('a skip that could not be saved still moves on, without an error', async () => {
+    vi.mocked(transactionsApi.quickSortSkip).mockRejectedValue(new Error('offline'));
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([
+      question(),
+      question({ id: 'vpa:second|EXPENSE', anchorTransactionId: 'txn-2', payee: 'SECOND SHOP' }),
+    ]));
+    renderCard();
+    await userEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    expect(await screen.findByText('SECOND SHOP')).toBeInTheDocument();
+    expect(screen.queryByText(/couldn't/)).not.toBeInTheDocument();
+  });
+
+  it('the next batch waits until the skip is saved, so it does not ask it again', async () => {
+    let saved!: (v: { askAgainAt: string | null }) => void;
+    vi.mocked(transactionsApi.quickSortSkip).mockReturnValue(new Promise((r) => { saved = r; }));
+    vi.mocked(transactionsApi.quickSort)
+      .mockResolvedValueOnce(batch([question()], { rest: { questions: 1, payments: 1, amount: 5, transactionIds: ['r1'] } }))
+      .mockResolvedValueOnce(batch([question({ id: 'c', anchorTransactionId: 'txn-3', payee: 'NEXT SHOP' })], { skipped: 1 }));
+    renderCard();
+    await userEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Sort 10 more' }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(transactionsApi.quickSort).toHaveBeenCalledTimes(1);
+    saved({ askAgainAt: null });
+    expect(await screen.findByText('NEXT SHOP')).toBeInTheDocument();
+    expect(transactionsApi.quickSort).toHaveBeenCalledTimes(2);
   });
 
   it('after the batch, offers more and stop asking with the exact wording', async () => {
@@ -292,7 +342,7 @@ describe('QuickSortCard', () => {
     expect(await screen.findByText(/That's all for now/)).toBeInTheDocument();
   });
 
-  it('sort 10 more records it and fetches past the skipped payees', async () => {
+  it('sort 10 more records it and fetches the next batch, which the server leaves the skipped payee out of', async () => {
     vi.mocked(transactionsApi.quickSort)
       .mockResolvedValueOnce(batch([question(), question({ id: 'b', anchorTransactionId: 'txn-2', payee: 'SKIPPED' })], {
         rest: { questions: 1, payments: 1, amount: 50, transactionIds: ['r1'] },
@@ -307,7 +357,8 @@ describe('QuickSortCard', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Skip' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Sort 10 more' }));
     expect(transactionsApi.quickSortMore).toHaveBeenCalled();
-    expect(transactionsApi.quickSort).toHaveBeenLastCalledWith(1);
+    expect(transactionsApi.quickSortSkip).toHaveBeenCalledWith('b', undefined);
+    expect(transactionsApi.quickSort).toHaveBeenLastCalledWith();
     expect(await screen.findByText('NEXT SHOP')).toBeInTheDocument();
     // Sorted out of everything that waited: 2,000 of 10,000 is 20%.
     expect(screen.getByText(/You've sorted 20% of the money waiting for a category/)).toBeInTheDocument();
@@ -380,14 +431,25 @@ describe('QuickSortCard', () => {
     expect(await screen.findByText("You skipped 1 question. It's still waiting.")).toBeInTheDocument();
     expect(screen.queryByText(/That's all for now/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Ask the skipped ones again' }));
-    expect(transactionsApi.quickSort).toHaveBeenLastCalledWith(0);
     expect(await screen.findByText('ASKED AGAIN')).toBeInTheDocument();
+    expect(transactionsApi.quickSortAskSkippedAgain).toHaveBeenCalledTimes(1);
+    expect(transactionsApi.quickSort).toHaveBeenLastCalledWith();
+  });
+
+  it('says so when the skipped questions cannot be brought back', async () => {
+    vi.mocked(transactionsApi.quickSortAskSkippedAgain).mockRejectedValue(new Error('boom'));
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([], { waitingTotal: 500, skipped: 1 }));
+    renderCard();
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask the skipped ones again' }));
+    expect(await screen.findByText("We couldn't bring the skipped questions back. Please try again.")).toBeInTheDocument();
+    expect(screen.getByText("You skipped 1 question. It's still waiting.")).toBeInTheDocument();
+    expect(transactionsApi.quickSort).toHaveBeenCalledTimes(1);
   });
 
   it('stays visible with the skipped message when Sort 10 more comes back empty', async () => {
     vi.mocked(transactionsApi.quickSort)
       .mockResolvedValueOnce(batch([question()], { rest: { questions: 1, payments: 1, amount: 5, transactionIds: ['r1'] } }))
-      .mockResolvedValueOnce(batch([], { waitingTotal: 5 }));
+      .mockResolvedValueOnce(batch([], { waitingTotal: 5, skipped: 1 }));
     renderCard();
     await userEvent.click(await screen.findByRole('button', { name: 'Skip' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Sort 10 more' }));
@@ -491,6 +553,8 @@ describe('QuickSortCard on the Dashboard', () => {
     vi.mocked(transactionsApi.quickSortAnswer).mockReset().mockResolvedValue({ filed: 1 });
     vi.mocked(transactionsApi.quickSortMore).mockReset().mockResolvedValue({} as any);
     vi.mocked(transactionsApi.quickSortKeepRest).mockReset().mockResolvedValue({ cleared: 2 });
+    vi.mocked(transactionsApi.quickSortSkip).mockReset().mockResolvedValue({ askAgainAt: null });
+    vi.mocked(transactionsApi.quickSortAskSkippedAgain).mockReset().mockResolvedValue({ cleared: 1 });
     vi.mocked(categoriesApi.list).mockResolvedValue([] as any);
     vi.mocked(categoriesApi.options).mockResolvedValue({ icons: [], colors: [] } as any);
   });
@@ -541,7 +605,7 @@ describe('QuickSortCard on the Dashboard', () => {
     vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch(shops(2)));
     renderDashboardCard();
     await userEvent.click(await screen.findByRole('button', { name: 'Groceries' }));
-    expect(transactionsApi.quickSort).toHaveBeenCalledWith(0, false, 'DASHBOARD');
+    expect(transactionsApi.quickSort).toHaveBeenCalledWith(false, 'DASHBOARD');
     expect(transactionsApi.quickSortAnswer).toHaveBeenCalledWith('txn-1', 'Groceries', 'SHOP', 'DASHBOARD');
   });
 
@@ -565,6 +629,17 @@ describe('QuickSortCard on the Dashboard', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Skip' }));
     expect(await screen.findByText('4 people or businesses still to sort')).toBeInTheDocument();
     expect(transactionsApi.quickSortAnswer).not.toHaveBeenCalled();
+    expect(transactionsApi.quickSortSkip).toHaveBeenCalledTimes(3);
+    expect(transactionsApi.quickSortSkip).toHaveBeenCalledWith(shops(1)[0].id, 'DASHBOARD');
+  });
+
+  // Skipped on an earlier visit: the Dashboard does not come back to say they are still waiting.
+  it('renders nothing when the only questions left were skipped earlier', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([], { waitingTotal: 500, skipped: 2 }));
+    const { container } = renderDashboardCard();
+    await waitFor(() => expect(transactionsApi.quickSort).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('Not now hides the card and remembers today for this account', async () => {

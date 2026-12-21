@@ -13,7 +13,7 @@ export function QuickSortCta({ onPress, onCount }: { onPress: () => void; onCoun
   // done step makes "See Insights" the main one when nothing is waiting). Pass a stable function
   // (a state setter): a new one each render would ask again.
   useEffect(() => {
-    transactionsApi.quickSort(0, true)
+    transactionsApi.quickSort(true)
       .then((b) => b.questions.length)
       .catch(() => 0)
       .then((n) => {

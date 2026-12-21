@@ -20,9 +20,9 @@ import java.util.UUID;
  * touched: those stay under the key the bank's narration gave at the time.
  *
  * <p>Two shapes. What is <b>copied</b> (an answer, a family mark, a recurring answer's alias, a
- * question marked "Got it") stays on the old key too, for rows not yet re-keyed, and never replaces
- * what the new key already has. What is <b>moved</b> (a loan line, a split rule) counts money, so it
- * can be in one place only.
+ * question marked "Got it", a skipped Quick sort question) stays on the old key too, for rows not yet
+ * re-keyed, and never replaces what the new key already has. What is <b>moved</b> (a loan line, a split
+ * rule) counts money, so it can be in one place only.
  *
  * <p>Runs inside the sweep's transaction. Remembered senders and learned categories are carried by
  * their own repositories. {@code PayeeKeyCarryGuardIT} fails when a table with a payee key is in
@@ -90,6 +90,16 @@ public class PayeeKeyCarry {
                   AND (a.item_key = ? OR left(a.item_key, length(CAST(? AS text)) + 1) = CAST(? AS text) || '|')
                 ON CONFLICT (user_id, kind, item_key) DO NOTHING""",
                 newKey, oldKey, userId, oldKey, oldKey, oldKey);
+        // A skipped Quick sort question (V385) is named "<key>|<direction>": the payee's new key keeps
+        // the question away just as long. A "row:" question names a payment, not a payee.
+        jdbc.update("""
+                INSERT INTO quick_sort_skips (id, user_id, question_key, skip_count, skipped_at, snoozed_until)
+                SELECT gen_random_uuid(), s.user_id, CAST(? AS text) || substr(s.question_key, length(CAST(? AS text)) + 1),
+                       s.skip_count, s.skipped_at, s.snoozed_until
+                FROM quick_sort_skips s
+                WHERE s.user_id = ? AND left(s.question_key, length(CAST(? AS text)) + 1) = CAST(? AS text) || '|'
+                ON CONFLICT (user_id, question_key) DO NOTHING""",
+                newKey, oldKey, userId, oldKey, oldKey);
     }
 
     /** A loan line about one payment goes where that payment goes. */

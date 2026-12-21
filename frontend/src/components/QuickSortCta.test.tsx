@@ -36,7 +36,7 @@ describe('QuickSortCta', () => {
     });
     renderCta();
     expect(await screen.findByRole('button', { name: 'Sort 3 questions' })).toBeInTheDocument();
-    expect(transactionsApi.quickSort).toHaveBeenCalledWith(0, true);
+    expect(transactionsApi.quickSort).toHaveBeenCalledWith(true);
   });
 
   it('says question for one', async () => {

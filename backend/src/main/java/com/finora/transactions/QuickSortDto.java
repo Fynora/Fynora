@@ -32,13 +32,43 @@ public final class QuickSortDto {
     /**
      * One batch of questions.
      *
-     * @param waitingTotal all money still waiting for review, including this batch
+     * @param waitingTotal all money still waiting for review, including this batch and the questions
+     *                     the customer skipped
      * @param sortedTotal  the money Quick sort already filed, on the same accounts: the client shows
      *                     progress as sortedTotal / (sortedTotal + waitingTotal), so a visit picks up
      *                     where the last one ended rather than starting again at 0%
      * @param rest         what is left after this batch, for "Stop asking about these"
+     * @param skipped      questions still waiting that are left out because the customer skipped them
+     *                     (QuickSortService.skip); "Ask the skipped ones again" brings them back
      */
-    public record Batch(List<Question> questions, BigDecimal waitingTotal, BigDecimal sortedTotal, Rest rest) {}
+    public record Batch(List<Question> questions, BigDecimal waitingTotal, BigDecimal sortedTotal, Rest rest,
+                        int skipped) {}
+
+    /**
+     * A skipped question.
+     *
+     * @param questionId the question's {@link Question#id()}
+     * @param source     where it was skipped; absent counts as {@link Source#QUICK_SORT}
+     */
+    public record SkipRequest(@jakarta.validation.constraints.NotBlank
+                              @jakarta.validation.constraints.Size(max = 300)
+                              // A question's id as a batch sends it: a payee and direction, or one row.
+                              @jakarta.validation.constraints.Pattern(
+                                      regexp = "\\s*(row:[0-9a-fA-F-]{36}|\\S.*\\|(EXPENSE|INCOME))\\s*")
+                              String questionId,
+                              Source source) {
+
+        /** {@link #source()}, with an absent one counted as the full Quick sort. */
+        public Source sourceOrDefault() {
+            return source == null ? Source.QUICK_SORT : source;
+        }
+    }
+
+    /** @param askAgainAt when the question may be asked again; null: not until "Ask the skipped ones again" */
+    public record SkipResult(java.time.Instant askAgainAt) {}
+
+    /** @param cleared how many skipped questions will be asked again */
+    public record AskSkippedAgainResult(int cleared) {}
 
     /**
      * One payee (or one row, when its key names no single payee).

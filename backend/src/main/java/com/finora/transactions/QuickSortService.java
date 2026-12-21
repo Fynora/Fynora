@@ -39,10 +39,17 @@ import java.util.UUID;
  * <h2>The batch</h2>
  *
  * <p>Groups are ranked by money, then by their latest payment, then by id, so a batch is
- * deterministic. A batch takes groups until it covers {@code coverageTarget} of the money from the
- * skip point on, or {@code maxQuestions} -- both properties, because 80% rests on one account.
+ * deterministic. A batch takes groups until it covers {@code coverageTarget} of the money not
+ * skipped, or {@code maxQuestions} -- both properties, because 80% rests on one account.
  * A key that names no one payee (CounterpartyIdentity.identifiesOnePayee) never groups: each of its
  * rows is its own question, so one answer cannot file a stranger's payment (#1930, #1947).
+ *
+ * <h2>Skipped questions</h2>
+ *
+ * <p>A skip is saved ({@link #skip}), so a refresh, another device or a later visit does not ask the
+ * question again at once. A batch leaves out every question still snoozed and says how many it left
+ * out; "Ask the skipped ones again" ({@link #askSkippedAgain}) clears them. A skip is never a reason
+ * to file anything: the payments stay waiting, and their money stays in {@code waitingTotal}.
  */
 @Service
 public class QuickSortService {
@@ -115,6 +122,20 @@ public class QuickSortService {
     void setPeople(com.finora.people.PeopleService people) {
         this.people = people;
     }
+
+    /** Saved skips; setter-injected for the same reason. Without it nothing is saved or left out. */
+    private com.finora.repository.QuickSortSkipRepository skips;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSkips(com.finora.repository.QuickSortSkipRepository skips) {
+        this.skips = skips;
+    }
+
+    /** How long a first skip keeps a question away. */
+    static final java.time.Duration FIRST_SNOOZE = java.time.Duration.ofDays(30);
+    /** How long a second skip, after the first one ran out, keeps it away. A third keeps it away
+     *  until the customer asks for the skipped questions again. */
+    static final java.time.Duration SECOND_SNOOZE = java.time.Duration.ofDays(90);
 
     private com.finora.util.PayeeJoins joins(UUID userId) {
         return com.finora.people.PayeeJoinReader.forUser(joinReader, userId);
@@ -253,9 +274,24 @@ public class QuickSortService {
         return new QuickSortDto.KeepRestResult(cleared);
     }
 
-    /** One batch of questions, starting after the first {@code skip} groups (ones the user skipped). */
+    /** One batch of questions, leaving out the ones the customer skipped ({@link #skip}). */
+    @Transactional(readOnly = true)
+    public QuickSortDto.Batch batch(UUID userId) {
+        return batch(userId, 0, true);
+    }
+
+    /**
+     * One batch for an app build from before saved skips, exactly as it was before them: starting
+     * after the first {@code skip} questions (the ones it skipped in its open screen), saved skips not
+     * left out. That build can neither show nor clear a saved skip, so leaving them out would have it
+     * say "all sorted" while their money still waits.
+     */
     @Transactional(readOnly = true)
     public QuickSortDto.Batch batch(UUID userId, int skip) {
+        return batch(userId, skip, false);
+    }
+
+    private QuickSortDto.Batch batch(UUID userId, int skip, boolean leaveOutSaved) {
         List<Account> accounts = accountRepository.findByUserId(userId);
         List<UUID> liveAccountIds = accounts.stream().map(Account::getId).toList();
         if (liveAccountIds.isEmpty()) return empty();
@@ -265,12 +301,19 @@ public class QuickSortService {
         // money still not counted.
         com.finora.service.FlowTotals.Context flow =
                 inflowChoices.contextFor(userId, accounts, categoryRepository.findByUserId(userId));
-        List<Group> groups = groups(joins(userId), transactionRepository
+        List<Group> waiting = groups(joins(userId), transactionRepository
                 .findByUserIdAndNeedsCategoryReviewTrueAndAccountIdInOrderByTxnDateDesc(userId, liveAccountIds)
                 .stream().filter(t -> !askedAsMoneyIn(t, flow)).toList());
-        if (groups.isEmpty()) return empty();
+        if (waiting.isEmpty()) return empty();
 
-        BigDecimal waitingTotal = sum(groups, 0, groups.size());
+        // Skipped money is still waiting: it stays in the total the progress line counts against.
+        BigDecimal waitingTotal = sum(waiting, 0, waiting.size());
+        Set<String> snoozed = skips == null || !leaveOutSaved
+                ? Set.of() : Set.copyOf(skips.findSnoozedKeys(userId, java.time.Instant.now()));
+        List<Group> groups = waiting.stream().filter(g -> !snoozed.contains(g.id)).toList();
+        int skipped = waiting.size() - groups.size();
+        // skip: how many questions an app build from before saved skips skipped in its open screen
+        // (0 for a current build, whose skips are saved and left out above).
         int start = Math.min(Math.max(skip, 0), groups.size());
         BigDecimal target = sum(groups, start, groups.size()).multiply(coverageTarget);
         int end = start;
@@ -301,7 +344,31 @@ public class QuickSortService {
         }
         BigDecimal sortedTotal = transactionRepository.sumQuickSortedAmount(userId, liveAccountIds);
         return new QuickSortDto.Batch(questions, waitingTotal, sortedTotal == null ? BigDecimal.ZERO : sortedTotal,
-                new QuickSortDto.Rest(groups.size() - end, restPayments, sum(groups, end, groups.size()), restIds));
+                new QuickSortDto.Rest(groups.size() - end, restPayments, sum(groups, end, groups.size()), restIds),
+                skipped);
+    }
+
+    /**
+     * "Skip": the question is not asked again until its snooze runs out (FIRST_SNOOZE, then
+     * SECOND_SNOOZE, then not until asked for). Nothing is filed. The id is the customer's own
+     * question's, as a batch sent it; an id that names no question of theirs keeps nothing away.
+     */
+    @Transactional
+    public QuickSortDto.SkipResult skip(UUID userId, QuickSortDto.SkipRequest req) {
+        if (skips == null) throw new IllegalStateException("Quick sort skips are not wired");
+        java.time.Instant now = java.time.Instant.now();
+        String key = req.questionId().trim();
+        int written = skips.recordSkip(userId, key, now, now.plus(FIRST_SNOOZE), now.plus(SECOND_SNOOZE));
+        if (written > 0) metrics.skipped(req.sourceOrDefault());
+        return new QuickSortDto.SkipResult(skips.findByUserIdAndQuestionKey(userId, key)
+                .map(com.finora.entity.QuickSortSkip::getSnoozedUntil).orElse(null));
+    }
+
+    /** "Ask the skipped ones again": every skipped question is asked again from the next batch. */
+    @Transactional
+    public QuickSortDto.AskSkippedAgainResult askSkippedAgain(UUID userId) {
+        if (skips == null) throw new IllegalStateException("Quick sort skips are not wired");
+        return new QuickSortDto.AskSkippedAgainResult(skips.deleteByUserId(userId));
     }
 
     /**
@@ -488,7 +555,7 @@ public class QuickSortService {
     private static QuickSortDto.Batch empty() {
         // Nothing waiting hides Quick sort on every client, so its progress is never shown.
         return new QuickSortDto.Batch(List.of(), BigDecimal.ZERO, BigDecimal.ZERO,
-                new QuickSortDto.Rest(0, 0, BigDecimal.ZERO, List.of()));
+                new QuickSortDto.Rest(0, 0, BigDecimal.ZERO, List.of()), 0);
     }
 
     private static final class Group {

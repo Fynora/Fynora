@@ -1049,4 +1049,7 @@ export interface QuickSortBatch {
    *  Optional: a server from before it was added does not send it. */
   sortedTotal?: number;
   rest: QuickSortRest;
+  /** Questions still waiting that the batch leaves out because the user skipped them; "Ask the
+   *  skipped ones again" brings them back. Optional: a server from before saved skips does not send it. */
+  skipped?: number;
 }
