@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { entitlementsApi, importJobsApi, statementImportsApi, type ImportJobProgress } from '../api/endpoints';
 import {
-  ENTITLEMENT_REQUIRED, PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED, STATEMENT_SUMMARY_TOO_LARGE,
+  ENTITLEMENT_REQUIRED, PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED, RATE_LIMITED, STATEMENT_SUMMARY_TOO_LARGE,
 } from '../api/errorCodes';
 import { BankLogo } from '../components/BankLogo';
 import { StatementRefreshBanner } from '../components/statementRefresh/StatementRefreshBanner';
@@ -65,7 +65,11 @@ export default function StatementHistory() {
   // Which statement's delete confirmation is showing, if any -- a custom in-app modal
   // (ConfirmDialog) instead of the browser's own confirm(), which rendered as unstyled OS chrome.
   const [confirmDelete, setConfirmDelete] = useState<StatementSummary | null>(null);
-  const [summaryBusyId, setSummaryBusyId] = useState<string | null>(null);
+  // Statements whose summary is being made: a set, so two at once each keep their own state.
+  const [summaryBusyIds, setSummaryBusyIds] = useState<ReadonlySet<string>>(new Set());
+  // A failed download, tied to its statement so the statement's own window can show it too (the
+  // page's message sits behind that window).
+  const [downloadError, setDownloadError] = useState<{ statementId: string; message: string } | null>(null);
 
   // Whether the plan includes the summary PDF: true, false, or null while unknown (loading or
   // failed). Only a known "no" shows the Plus badge and goes straight to the plans; while unknown
@@ -245,10 +249,14 @@ export default function StatementHistory() {
   }
 
   async function handleDownload(statement: StatementSummary) {
+    setDownloadError(null);
     try {
       await statementImportsApi.downloadFile(statement.id, statement.downloadFileName ?? statement.fileName);
-    } catch {
-      setError("We couldn't download the original file. Please try again.");
+    } catch (e: any) {
+      setDownloadError({
+        statementId: statement.id,
+        message: e?.response?.data?.message ?? "We couldn't download the original file. Please try again.",
+      });
     }
   }
 
@@ -262,23 +270,35 @@ export default function StatementHistory() {
       showPlans();
       return;
     }
-    setSummaryBusyId(statement.id);
+    if (summaryBusyIds.has(statement.id)) return;
+    setDownloadError(null);
+    setSummaryBusyIds((ids) => new Set(ids).add(statement.id));
     try {
-      await statementImportsApi.downloadSummary(
-        statement.id, statement.summaryFileName ?? `${statementTitle(statement)} summary.pdf`);
+      // The server names every statement it can; one it cannot name still gets a safe file name.
+      await statementImportsApi.downloadSummary(statement.id, statement.summaryFileName ?? 'Fynora_Summary.pdf');
     } catch (e: any) {
       const code = e?.response?.data?.errorCode;
       if (code === ENTITLEMENT_REQUIRED) {
         // The plan changed since the page loaded, or the plan check above was still loading.
         void queryClient.invalidateQueries({ queryKey: ['entitlements'] });
         showPlans();
-      } else if (code === STATEMENT_SUMMARY_TOO_LARGE) {
-        setError(e.response.data.message);
       } else {
-        setError("We couldn't make the summary PDF. Please try again.");
+        // Too large (STATEMENT_SUMMARY_TOO_LARGE) and too many requests (RATE_LIMITED) say why
+        // and what to do; anything else gets the general message.
+        const known = code === STATEMENT_SUMMARY_TOO_LARGE || code === RATE_LIMITED;
+        setDownloadError({
+          statementId: statement.id,
+          message: known && e.response.data.message
+            ? e.response.data.message
+            : "We couldn't make the summary PDF. Please try again.",
+        });
       }
     } finally {
-      setSummaryBusyId(null);
+      setSummaryBusyIds((ids) => {
+        const next = new Set(ids);
+        next.delete(statement.id);
+        return next;
+      });
     }
   }
 
@@ -299,7 +319,8 @@ export default function StatementHistory() {
 
       <StatementRefreshBanner />
 
-      {error && <p className="text-danger text-sm">{error}</p>}
+      {error && <p role="alert" className="text-danger text-sm">{error}</p>}
+      {downloadError && !viewing && <p role="alert" className="text-danger text-sm">{downloadError.message}</p>}
 
       {accountGroups.length > 0 && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -525,7 +546,7 @@ export default function StatementHistory() {
                         </ActionButton>
                         <SummaryButton
                           locked={summaryIncluded === false}
-                          busy={summaryBusyId === s.id}
+                          busy={summaryBusyIds.has(s.id)}
                           onClick={() => handleSummary(s)}
                         />
                         <ActionButton title="Download original file" onClick={() => handleDownload(s)}>
@@ -577,9 +598,10 @@ export default function StatementHistory() {
       {viewing && (
         <StatementDetailModal
           viewing={viewing}
-          onClose={() => setViewing(null)}
+          onClose={() => { setViewing(null); setDownloadError(null); }}
           summaryLocked={summaryIncluded === false}
-          summaryBusy={summaryBusyId === viewing.statement.id}
+          summaryBusy={summaryBusyIds.has(viewing.statement.id)}
+          downloadError={downloadError?.statementId === viewing.statement.id ? downloadError.message : null}
           onSummary={() => handleSummary(viewing.statement)}
           onOriginal={() => handleDownload(viewing.statement)}
         />
@@ -935,12 +957,13 @@ function SummaryButton({ locked, busy, onClick }: { locked: boolean; busy: boole
 }
 
 function StatementDetailModal({
-  viewing, onClose, summaryLocked, summaryBusy, onSummary, onOriginal,
+  viewing, onClose, summaryLocked, summaryBusy, downloadError, onSummary, onOriginal,
 }: {
   viewing: { mode: 'summary' | 'transactions'; statement: StatementSummary };
   onClose: () => void;
   summaryLocked: boolean;
   summaryBusy: boolean;
+  downloadError: string | null;
   onSummary: () => void;
   onOriginal: () => void;
 }) {
@@ -1017,6 +1040,9 @@ function StatementDetailModal({
                   </button>
                   <p className="mt-1 text-2xs text-muted">The exact file you uploaded, unchanged.</p>
                 </div>
+                {downloadError && (
+                  <p role="alert" className="sm:col-span-2 text-xs text-danger">{downloadError}</p>
+                )}
               </div>
             </div>
           ) : isLoading ? (

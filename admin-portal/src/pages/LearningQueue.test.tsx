@@ -112,6 +112,19 @@ describe('LearningQueue', () => {
     expect(screen.getByText('hdfc-july.pdf')).toBeInTheDocument();
   });
 
+  it("names the statement by Fynora's name, with the uploaded name beside it", async () => {
+    mockAuth(['LEARNING_QUEUE_MANAGE']);
+    vi.mocked(adminLearningQueueApi.list).mockResolvedValue({
+      content: [{ ...failedEvent, statementDisplayTitle: 'HDFC Savings \u2022\u20221234' }],
+      page: 0, size: 25, totalElements: 1, totalPages: 1,
+    });
+    renderPage();
+
+    await waitFor(() => expect(screen.getByText('SWIGGY')).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(screen.getByText('HDFC Savings \u2022\u20221234 (uploaded as hdfc-july.pdf)')).toBeInTheDocument();
+  });
+
   /** An import with no staging session says so. A placeholder id would send an operator chasing a
    *  session that never existed and conclude the data is corrupt. */
   it('says an import had no session rather than inventing one', async () => {

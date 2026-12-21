@@ -7,7 +7,7 @@ import StatementHistory from './StatementHistory';
 import { statementImportsApi, importJobsApi, entitlementsApi } from '../api/endpoints';
 import type { ImportJobProgress } from '../api/endpoints';
 import {
-  ENTITLEMENT_REQUIRED, PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED, STATEMENT_SUMMARY_TOO_LARGE,
+  ENTITLEMENT_REQUIRED, PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED, RATE_LIMITED, STATEMENT_SUMMARY_TOO_LARGE,
 } from '../api/errorCodes';
 import type { AccountStatementGroup } from '../types';
 
@@ -775,6 +775,82 @@ describe('StatementHistory — Fynora names and the summary PDF', () => {
 
     expect(await screen.findByText('server copy')).toBeInTheDocument();
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('says to wait when too many summaries were asked for', async () => {
+    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
+    vi.mocked(statementImportsApi.downloadSummary).mockRejectedValue(rejectWith(RATE_LIMITED));
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+    await user.click(await screen.findByTitle('Download Fynora summary PDF'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('server copy');
+  });
+
+  it('gives a general message for any other failure, and clears it on the next try', async () => {
+    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
+    vi.mocked(statementImportsApi.downloadSummary).mockRejectedValueOnce(new Error('network'));
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+    await user.click(await screen.findByTitle('Download Fynora summary PDF'));
+    expect(await screen.findByText("We couldn't make the summary PDF. Please try again.")).toBeInTheDocument();
+
+    await user.click(screen.getByTitle('Download Fynora summary PDF'));
+    await waitFor(() => expect(statementImportsApi.downloadSummary).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText("We couldn't make the summary PDF. Please try again."))
+      .not.toBeInTheDocument());
+  });
+
+  it('saves a statement it cannot name under a safe summary file name', async () => {
+    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
+    vi.mocked(statementImportsApi.listGroupedByAccount).mockResolvedValue([{
+      ...named[0],
+      statements: [{ ...named[0].statements[0], displayTitle: null, displaySubtitle: null,
+        downloadFileName: null, summaryFileName: null }],
+    }]);
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+    await user.click(await screen.findByTitle('Download Fynora summary PDF'));
+
+    await waitFor(() => expect(statementImportsApi.downloadSummary)
+      .toHaveBeenCalledWith('stmt-1', 'Fynora_Summary.pdf'));
+  });
+
+  it('asks for one summary at a time per statement while it is being made', async () => {
+    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
+    let finish: () => void = () => {};
+    vi.mocked(statementImportsApi.downloadSummary).mockReturnValue(new Promise<void>((r) => { finish = r; }));
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+    const button = await screen.findByTitle('Download Fynora summary PDF');
+    await user.click(button);
+    await user.click(button);
+
+    expect(statementImportsApi.downloadSummary).toHaveBeenCalledTimes(1);
+    finish();
+  });
+
+  it('shows a download failure inside the statement\'s window, where the user is looking', async () => {
+    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
+    vi.mocked(statementImportsApi.downloadSummary).mockRejectedValue(rejectWith(STATEMENT_SUMMARY_TOO_LARGE));
+    vi.mocked(statementImportsApi.downloadFile).mockRejectedValue(new Error('network'));
+    const user = userEvent.setup();
+    renderPage();
+    await openAccount(user);
+    await user.click(await screen.findByTitle('View import summary'));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.click(within(dialog).getByRole('button', { name: /download summary/i }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('server copy');
+
+    await user.click(within(dialog).getByRole('button', { name: /download original/i }));
+    expect(await within(dialog).findByText("We couldn't download the original file. Please try again."))
+      .toBeInTheDocument();
+    expect(within(dialog).queryByText('server copy')).not.toBeInTheDocument();
   });
 
   it('shows the uploaded name and both downloads in the statement\'s summary', async () => {

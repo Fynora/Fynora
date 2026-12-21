@@ -33,6 +33,22 @@ describe('StatementCorrectionsSection', () => {
     await waitFor(() => expect(screen.getByText(/no correction is waiting/i)).toBeInTheDocument());
   });
 
+  it("names the statement by Fynora's name, with the uploaded name under it", async () => {
+    vi.mocked(adminStatementCorrectionsApi.waiting).mockResolvedValue([
+      { ...WAITING, displayTitle: 'Axis Card \u2022\u20221234', displaySubtitle: 'Mar 2026 statement' },
+    ]);
+    renderSection();
+    expect(await screen.findByText('Axis Card \u2022\u20221234 · Mar 2026 statement')).toBeInTheDocument();
+    expect(screen.getByText('Uploaded as: statement.csv')).toBeInTheDocument();
+  });
+
+  it('falls back to the account and uploaded name when the statement has no Fynora name', async () => {
+    vi.mocked(adminStatementCorrectionsApi.waiting).mockResolvedValue([{ ...WAITING, displayTitle: null }]);
+    renderSection();
+    expect(await screen.findByText('Card · statement.csv')).toBeInTheDocument();
+    expect(screen.queryByText(/Uploaded as/)).not.toBeInTheDocument();
+  });
+
   it('applies only with a reason of at least 15 characters, and sends the trimmed reason', async () => {
     vi.mocked(adminStatementCorrectionsApi.waiting).mockResolvedValue([WAITING]);
     vi.mocked(adminStatementCorrectionsApi.apply).mockResolvedValue({

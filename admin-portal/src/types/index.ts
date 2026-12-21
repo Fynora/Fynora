@@ -1730,6 +1730,8 @@ export interface LearningQueueEvent {
   statementFileName: string | null;
   /** Null when the import never had a staging session -- never a placeholder. */
   importSessionId: string | null;
+  /** Fynora's name for the statement, as its owner sees it; null when there is none. */
+  statementDisplayTitle?: string | null;
 }
 
 export interface LearningQueueSummary {
