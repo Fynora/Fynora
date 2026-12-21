@@ -78,6 +78,10 @@ export const AUTH_OTP_INVALID_OR_EXPIRED = 'AUTH_013';
 // client.ts answers by signing out. Same wire code as the web copy.
 export const AUTH_ACCOUNT_SUSPENDED = 'AUTH_018';
 
+// PhoneChangeService.start: a verified number may only be changed with the account password, and
+// an unverified one only within half an hour of signing in. Mirrors frontend/src/api/errorCodes.ts.
+export const AUTH_REAUTH_REQUIRED = 'AUTH_019';
+
 // Gate 2a: two import codes that are not the statement being refused. BUSY means the file was never
 // judged (try again shortly); HELD means it went to the team for a look. "What will you do now?"
 // is asked about neither -- see isStatementRefusal in importFailureMessages.ts.

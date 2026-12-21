@@ -121,6 +121,16 @@ describe('AuthEntryScreen', () => {
   // The web app's equivalent bug: "123@" is non-blank, so the old `length > 0` gate let it
   // straight through to /auth/identify with zero feedback -- it isn't a real email (no
   // "@domain.tld") and isn't a real phone number either.
+  it('looks up a mobile number typed with spaces without them, and passes that on', async () => {
+    jest.mocked(authApi.identify).mockResolvedValue({ nextAction: 'EXISTS' } as never);
+    renderScreen();
+    fireEvent.changeText(screen.getByLabelText('Email or mobile number'), '98765 43210'); // synthetic-ok
+    fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
+    await settle();
+    expect(authApi.identify).toHaveBeenCalledWith('9876543210'); // synthetic-ok
+    expect(mockNavigate).toHaveBeenCalledWith('Login', { identifier: '9876543210' }); // synthetic-ok
+  });
+
   it('shows a validation error and makes no API call when the identifier looks like neither an email nor a phone number', async () => {
     renderScreen();
 

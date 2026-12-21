@@ -4,6 +4,7 @@ import { AUTH_ACCOUNT_DEACTIVATED } from '../api/errorCodes';
 import { ThemeProvider } from '../theme';
 import type { AuthStackParamList } from '../navigation/types';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { sendPhoneVerificationCode, confirmPhoneVerificationCode } from '../lib/phoneAuth';
 
 /**
  * Scoped to the reactivation flow -- the one piece of LoginScreen's logic this test file exists
@@ -270,6 +271,83 @@ describe('LoginScreen prefill from AuthEntry', () => {
 
     expect(screen.getByLabelText('Password')).toBeTruthy();
     expect(screen.getByText('Forgot password?')).toBeTruthy();
+  });
+});
+
+// The same two bugs the web sign-in page had (fixed there in #2893).
+describe('LoginScreen identifier corrections', () => {
+  const sendCode = jest.mocked(sendPhoneVerificationCode);
+  const confirmCode = jest.mocked(confirmPhoneVerificationCode);
+  beforeEach(() => {
+    mockLogin.mockReset();
+    mockLoginWithEmailOtpRequest.mockReset();
+    mockLoginWithEmailOtpVerify.mockReset();
+    mockLoginWithPhoneOtp.mockReset();
+    sendCode.mockReset();
+    confirmCode.mockReset();
+  });
+
+  it('signs in with a mobile number typed with spaces, sent without them', async () => {
+    mockLogin.mockResolvedValue(true);
+    renderScreen();
+    fireEvent.changeText(screen.getByLabelText('Email or mobile number'), '98765 43210'); // synthetic-ok
+    fireEvent.changeText(screen.getByLabelText('Password'), 'Sample-pass-1');
+    fireEvent.press(screen.getByTestId('login-submit'));
+    await settle();
+    expect(mockLogin).toHaveBeenCalledWith('9876543210', 'Sample-pass-1'); // synthetic-ok
+  });
+
+  it('sends a code to a mobile number typed with hyphens', async () => {
+    sendCode.mockResolvedValue({} as never);
+    renderScreen();
+    fireEvent.changeText(screen.getByLabelText('Email or mobile number'), '98765-43210'); // synthetic-ok
+    fireEvent.press(screen.getByRole('button', { name: 'Use a code instead' }));
+    await settle();
+    fireEvent.press(screen.getByTestId('otp-send-code'));
+    await settle();
+    expect(sendCode).toHaveBeenCalledWith('+919876543210'); // synthetic-ok
+  });
+
+  it('asks for a new code when the number is corrected after one was sent, and checks the new one', async () => {
+    const first = { which: 'first' }, second = { which: 'second' };
+    sendCode.mockResolvedValueOnce(first as never).mockResolvedValueOnce(second as never);
+    confirmCode.mockResolvedValue('id-token');
+    mockLoginWithPhoneOtp.mockResolvedValue(true);
+    renderScreen();
+    fireEvent.changeText(screen.getByLabelText('Email or mobile number'), '9876543211'); // synthetic-ok
+    fireEvent.press(screen.getByRole('button', { name: 'Use a code instead' }));
+    await settle();
+    fireEvent.press(screen.getByTestId('otp-send-code'));
+    await settle();
+    fireEvent.changeText(screen.getByTestId('otp-code-field'), '111111');
+
+    fireEvent.changeText(screen.getByLabelText('Email or mobile number'), '9876543210'); // synthetic-ok
+    expect(screen.queryByTestId('otp-code-field')).toBeNull();
+    fireEvent.press(screen.getByTestId('otp-send-code'));
+    await settle();
+    expect(sendCode).toHaveBeenLastCalledWith('+919876543210'); // synthetic-ok
+    expect(screen.getByTestId('otp-code-field').props.value).toBe('');
+
+    fireEvent.changeText(screen.getByTestId('otp-code-field'), '222222');
+    fireEvent.press(screen.getByTestId('otp-verify'));
+    await settle();
+    expect(confirmCode).toHaveBeenCalledWith(second, '222222');
+  });
+
+  it('asks for a new code when the email is corrected after one was sent', async () => {
+    mockLoginWithEmailOtpRequest.mockResolvedValue({ devCode: null });
+    renderScreen();
+    fireEvent.changeText(screen.getByLabelText('Email or mobile number'), 'jane@example.net');
+    fireEvent.press(screen.getByRole('button', { name: 'Use a code instead' }));
+    await settle();
+    fireEvent.press(screen.getByTestId('otp-send-code'));
+    await settle();
+
+    fireEvent.changeText(screen.getByLabelText('Email or mobile number'), 'jane@example.com');
+    expect(screen.queryByTestId('otp-code-field')).toBeNull();
+    fireEvent.press(screen.getByTestId('otp-send-code'));
+    await settle();
+    expect(mockLoginWithEmailOtpRequest).toHaveBeenLastCalledWith('jane@example.com');
   });
 });
 

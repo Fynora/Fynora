@@ -32,8 +32,19 @@ export const PHONE_LIKE_PATTERN = /^(\+91)?[6-9][0-9]{9}$/;
  * with no feedback at all (found via the web app's equivalent bug, frontend/src/pages/auth-entry).
  */
 export function looksLikeValidIdentifier(raw: string): boolean {
+  const identifier = normalizeIdentifier(raw);
+  return EMAIL_PATTERN.test(identifier) || PHONE_LIKE_PATTERN.test(identifier);
+}
+
+/**
+ * What to send for what was typed. Contact lists and autofill write a mobile number with spaces,
+ * hyphens or brackets, which the server's pattern refuses. Anything that is not a mobile number
+ * once those are gone is only trimmed. Same rule as the web app's identifierPatterns.ts.
+ */
+export function normalizeIdentifier(raw: string): string {
   const trimmed = raw.trim();
-  return EMAIL_PATTERN.test(trimmed) || PHONE_LIKE_PATTERN.test(trimmed);
+  const compact = trimmed.replace(/[\s()-]/g, '');
+  return PHONE_LIKE_PATTERN.test(compact) ? compact : trimmed;
 }
 
 /**
