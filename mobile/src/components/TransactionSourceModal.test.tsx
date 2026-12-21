@@ -61,6 +61,19 @@ describe('TransactionSourceModal (Track C/C7)', () => {
     expect(transactions.source).toHaveBeenCalledWith('t-1');
   });
 
+  it("names the statement by Fynora's name, with the uploaded name beside it", async () => {
+    transactions.source.mockResolvedValue(source({
+      displayTitle: 'HDFC Savings \u2022\u20221234', displaySubtitle: 'Mar 2026 statement',
+    }));
+
+    renderModal('t-1');
+
+    expect(await screen.findByText('HDFC Savings \u2022\u20221234 · Mar 2026 statement')).toBeTruthy();
+    expect(screen.getByLabelText('Bank statement, HDFC Savings ending 1234 · Mar 2026 statement')).toBeTruthy();
+    expect(screen.getByText('Uploaded as')).toBeTruthy();
+    expect(screen.getByText('march-statement.pdf')).toBeTruthy();
+  });
+
   it('states plainly that a manual entry has no statement row, rather than an error', async () => {
     transactions.source.mockResolvedValue(source({
       available: false, sourceLabel: 'MANUAL', statementImportId: null, fileName: null,

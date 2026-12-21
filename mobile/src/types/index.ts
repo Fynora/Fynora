@@ -202,6 +202,10 @@ export interface TransactionSource {
   accountName: string | null;
   statementPeriodStart: string | null;
   statementPeriodEnd: string | null;
+  /** Fynora's name for the statement (StatementName); null when it cannot be named, then show
+   *  fileName. Absent from a server older than the names. */
+  displayTitle?: string | null;
+  displaySubtitle?: string | null;
 }
 
 /**
@@ -747,6 +751,13 @@ export interface StatementSummary {
   // transactions are currently flagged ReconciliationStatus.DUPLICATE. Computed on read
   // (StatementImportDto.Summary), not new storage.
   duplicateCount: number;
+  /** Fynora's name for the statement (StatementName); null when it cannot be named, then show
+   *  fileName. Absent from a server older than the names. */
+  displayTitle?: string | null;
+  displaySubtitle?: string | null;
+  /** File names for the original and for Fynora's summary PDF, e.g. Fynora_Axis_S_1234_Nov2026.pdf. */
+  downloadFileName?: string | null;
+  summaryFileName?: string | null;
 }
 
 export interface AccountStatementGroup {

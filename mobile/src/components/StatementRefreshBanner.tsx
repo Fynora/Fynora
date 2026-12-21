@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from 'react';
+import { StatementName } from './StatementName';
+import { statementTitle } from '../lib/statementName';
 import {
   KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
@@ -113,7 +115,8 @@ export function StatementRefreshBanner({ plain = false }: {
               {locked.map((s) => (
                 <View key={s.statementImportId} style={styles.lockedRow}>
                   <View style={styles.flex}>
-                    <Text style={[styles.fileName, { color: c.ink }]}>{s.fileName}</Text>
+                    {/* No second line: the one below gives the account and dates. */}
+                    <StatementName statement={s} titleStyle={styles.fileName} showSubtitle={false} />
                     <Text style={[styles.meta, { color: c.mutedInk }]} numberOfLines={1}>
                       {[s.accountName, period(s.periodStart, s.periodEnd)].filter(Boolean).join(' · ')}
                     </Text>
@@ -198,7 +201,7 @@ function RefreshPasswordSheet({
           testID="refresh-password-sheet">
           <Text style={[styles.title, { color: c.ink }]}>Update this statement</Text>
           <Text style={[styles.body, { color: c.muted }]}>
-            <Text style={{ color: c.ink }}>{statement.fileName}</Text> is password protected. Enter the
+            <Text style={{ color: c.ink }}>{statementTitle(statement)}</Text> is password protected. Enter the
             password your bank uses for it.
           </Text>
           <View style={[styles.passwordRow, { borderColor: wrong ? c.danger : c.border, backgroundColor: c.inputBg }]}>
@@ -287,7 +290,7 @@ function ResultCard({ result: r }: { result: RefreshRunDetail }) {
   const ok = r.status === 'APPLIED' || r.status === 'NO_CHANGES';
   return (
     <View style={[styles.result, { borderColor: c.border }]} testID="refresh-result">
-      <Text style={[styles.fileName, { color: c.ink }]}>{r.fileName ?? 'Statement'}</Text>
+      <StatementName statement={r} titleStyle={styles.fileName} showSubtitle={false} />
       {heading ? <Text style={[styles.meta, { color: c.mutedInk }]}>{heading}</Text> : null}
       <Text style={[styles.body, { color: ok ? c.ink : c.warningInk }]}>
         {outcomeLabel(r)}{r.status === 'APPLIED' ? counts(r) : ''}
@@ -360,6 +363,7 @@ function RowLine({ row }: { row: RefreshRowView }) {
 function emptyDetail(s: RefreshPendingStatement): RefreshRunDetail {
   return {
     runId: null, statementImportId: s.statementImportId, fileName: s.fileName, accountName: s.accountName,
+    displayTitle: s.displayTitle ?? null, displaySubtitle: s.displaySubtitle ?? null,
     periodStart: s.periodStart, periodEnd: s.periodEnd, status: 'NO_CHANGES', createdAt: null,
     rowsChanged: 0, rowsAdded: 0, rowsRemoved: 0, factsChanged: 0, balanceChange: null, reason: null,
     changed: [], added: [], removed: [], skippedAsDuplicate: [], facts: [],

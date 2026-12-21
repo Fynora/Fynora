@@ -8,15 +8,16 @@ import { AppModal } from '../components/AppModal';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { importJobsApi, statementImportsApi, type ImportJobProgress } from '../api/endpoints';
+import { entitlementsApi, importJobsApi, statementImportsApi, type ImportJobProgress } from '../api/endpoints';
 import {
   detail as jobDetail, failureReason, isDismissable, isHeld, isReviewExpired, label as jobLabel,
   listedRecentImports, recentImportsRefetchIntervalMs,
 } from '../lib/importJob';
-import { PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED } from '../api/errorCodes';
+import { ENTITLEMENT_REQUIRED, PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED } from '../api/errorCodes';
 import { Button } from '../components/Button';
 import { Card, DetailField, EmptyState, SectionHeading } from '../components/Card';
 import { HeldPasswordPanel } from '../components/HeldPasswordPanel';
@@ -31,7 +32,9 @@ import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { useKeyedSingleFlight } from '../lib/useSingleFlight';
 import { useLargeFontScale } from '../lib/useLargeFontScale';
 import { radius, spacing, useTheme } from '../theme';
-import type { AppTabParamList } from '../navigation/types';
+import type { AppTabParamList, MoreStackParamList } from '../navigation/types';
+import { StatementName } from '../components/StatementName';
+import { statementTitle } from '../lib/statementName';
 import type { AccountStatementGroup, StatementSummary } from '../types';
 import { trackNavigation } from '../lib/trackNavigation';
 import { StatementRefreshBanner } from '../components/StatementRefreshBanner';
@@ -47,6 +50,9 @@ function daysUntilRemoved(deletedAt: string): string {
 }
 
 type Detail = { mode: 'summary' | 'transactions'; statement: StatementSummary };
+
+/** The plan feature behind Fynora's summary PDF (V384): Plus and Premium. */
+const SUMMARY_FEATURE = 'STATEMENT_SUMMARY_PDF';
 
 /**
  * Statement History — every imported statement, grouped by the account it landed in rather than by
@@ -77,6 +83,20 @@ export function StatementHistoryScreen() {
   // Set only once the server has told us this statement needs a password. `wrong` separates "we
   // have not asked yet" from "you answered and the document rejected it".
   const [passwordPrompt, setPasswordPrompt] = useState<{ statement: StatementSummary; wrong: boolean } | null>(null);
+  // Statements whose summary PDF is being made: a set, so two at once each keep their own state.
+  const [summaryBusyIds, setSummaryBusyIds] = useState<ReadonlySet<string>>(new Set());
+  // A failed download, tied to its statement so its open details window can show it (the page's
+  // message sits behind that window).
+  const [downloadError, setDownloadError] = useState<{ statementId: string; message: string } | null>(null);
+
+  // Whether the plan includes the summary PDF: true, false, or null while unknown (then the server
+  // decides, and refuses with ENTITLEMENT_001).
+  const { data: entitlements } = useQuery({
+    queryKey: ['entitlements'],
+    queryFn: () => entitlementsApi.mine(),
+    staleTime: 60_000,
+  });
+  const summaryIncluded = entitlements ? entitlements.features[SUMMARY_FEATURE] === true : null;
 
   const { data: groups = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['statement-imports'],
@@ -162,7 +182,7 @@ export function StatementHistoryScreen() {
   function confirmDelete(statement: StatementSummary) {
     AppAlert.alert(
       'Delete this import?',
-      `This deletes "${statement.fileName}" and the ${statement.transactionsImported} transaction(s) it imported, and moves the account balance back. Your other transactions stay.`,
+      `This deletes "${statementTitle(statement)}" and the ${statement.transactionsImported} transaction(s) it imported, and moves the account balance back. Your other transactions stay.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: () => void handleDelete(statement) },
@@ -191,14 +211,60 @@ export function StatementHistoryScreen() {
   async function handleShare(statement: StatementSummary) {
     setBusyId(statement.id);
     setError(null);
+    setDownloadError(null);
     const startedAt = requestStartedAt();
     try {
-      await statementImportsApi.downloadFile(statement.id, statement.fileName);
+      // Fynora's file name (Fynora_Axis_S_1234_Nov2026.pdf); the bytes are exactly what was uploaded.
+      await statementImportsApi.downloadFile(statement.id, statement.downloadFileName ?? statement.fileName);
     } catch (e) {
       reportTransportFailure(e, 'statement-history:share', startedAt);
-      setError(toUserMessage(e, "We couldn't open the original file. Please try again."));
+      setDownloadError({
+        statementId: statement.id,
+        message: toUserMessage(e, "We couldn't open the original file. Please try again."),
+      });
     } finally {
       setBusyId(null);
+    }
+  }
+
+  function showPlans() {
+    trackNavigation('subscription', 'contextual');
+    setDetail(null);
+    (navigation as unknown as NativeStackNavigationProp<MoreStackParamList>).navigate('Subscription');
+  }
+
+  async function handleSummary(statement: StatementSummary) {
+    if (summaryIncluded === false) {
+      showPlans();
+      return;
+    }
+    if (summaryBusyIds.has(statement.id)) return;
+    setError(null);
+    setDownloadError(null);
+    setSummaryBusyIds((ids) => new Set(ids).add(statement.id));
+    const startedAt = requestStartedAt();
+    try {
+      // The server names every statement it can; one it cannot name still gets a safe file name.
+      await statementImportsApi.downloadSummary(statement.id, statement.summaryFileName ?? 'Fynora_Summary.pdf');
+    } catch (e) {
+      if (apiErrorCode(e) === ENTITLEMENT_REQUIRED) {
+        // The plan changed since the screen loaded, or the plan check was still loading.
+        void queryClient.invalidateQueries({ queryKey: ['entitlements'] });
+        showPlans();
+      } else {
+        reportTransportFailure(e, 'statement-history:summary', startedAt);
+        // The server's own words for a statement too large to summarise and for too many requests.
+        setDownloadError({
+          statementId: statement.id,
+          message: toUserMessage(e, "We couldn't make the summary PDF. Please try again."),
+        });
+      }
+    } finally {
+      setSummaryBusyIds((ids) => {
+        const next = new Set(ids);
+        next.delete(statement.id);
+        return next;
+      });
     }
   }
 
@@ -222,7 +288,12 @@ export function StatementHistoryScreen() {
 
         {error ? (
           <Card style={{ ...styles.section, borderColor: c.danger }}>
-            <Text style={[styles.body, { color: c.dangerInk }]}>{error}</Text>
+            <Text style={[styles.body, { color: c.dangerInk }]} accessibilityRole="alert">{error}</Text>
+          </Card>
+        ) : null}
+        {downloadError && !detail ? (
+          <Card style={{ ...styles.section, borderColor: c.danger }}>
+            <Text style={[styles.body, { color: c.dangerInk }]} accessibilityRole="alert">{downloadError.message}</Text>
           </Card>
         ) : null}
 
@@ -257,16 +328,30 @@ export function StatementHistoryScreen() {
               open={openAccounts.has(group.accountId) || groups.length === 1}
               onToggle={() => toggleAccount(group.accountId)}
               busyId={busyId}
+              summaryBusyIds={summaryBusyIds}
+              summaryLocked={summaryIncluded === false}
               onReimport={(s) => void handleReimport(s)}
               onDelete={confirmDelete}
               onShare={(s) => void handleShare(s)}
+              onSummary={(s) => void handleSummary(s)}
               onView={(mode, statement) => setDetail({ mode, statement })}
             />
           ))
         )}
       </ScrollView>
 
-      {detail ? <StatementDetailModal detail={detail} onClose={() => setDetail(null)} /> : null}
+      {detail ? (
+        <StatementDetailModal
+          detail={detail}
+          onClose={() => { setDetail(null); setDownloadError(null); }}
+          summaryLocked={summaryIncluded === false}
+          summaryBusy={summaryBusyIds.has(detail.statement.id)}
+          originalBusy={busyId === detail.statement.id}
+          downloadError={downloadError?.statementId === detail.statement.id ? downloadError.message : null}
+          onSummary={() => void handleSummary(detail.statement)}
+          onOriginal={() => void handleShare(detail.statement)}
+        />
+      ) : null}
 
       {passwordPrompt ? (
         <ReimportPasswordModal
@@ -393,15 +478,18 @@ function RecentImportsCard({ jobs, onUploadAnother }: { jobs: ImportJobProgress[
 }
 
 function AccountGroupCard({
-  group, open, onToggle, busyId, onReimport, onDelete, onShare, onView,
+  group, open, onToggle, busyId, summaryBusyIds, summaryLocked, onReimport, onDelete, onShare, onSummary, onView,
 }: {
   group: AccountStatementGroup;
   open: boolean;
   onToggle: () => void;
   busyId: string | null;
+  summaryBusyIds: ReadonlySet<string>;
+  summaryLocked: boolean;
   onReimport: (s: StatementSummary) => void;
   onDelete: (s: StatementSummary) => void;
   onShare: (s: StatementSummary) => void;
+  onSummary: (s: StatementSummary) => void;
   onView: (mode: 'summary' | 'transactions', s: StatementSummary) => void;
 }) {
   const c = useTheme();
@@ -439,7 +527,7 @@ function AccountGroupCard({
             const busy = busyId === s.id;
             return (
               <View key={s.id} style={[styles.statementRow, { borderTopColor: c.border }]}>
-                <Text style={[styles.fileName, { color: c.ink }]} numberOfLines={2}>{s.fileName}</Text>
+                <StatementName statement={s} titleStyle={styles.fileName} />
                 <Text style={[styles.body, { color: c.mutedInk }]}>
                   {fmtDate(s.statementPeriodStart) ?? '—'} – {fmtDate(s.statementPeriodEnd) ?? '—'} ·{' '}
                   {s.transactionsImported} txns
@@ -461,6 +549,16 @@ function AccountGroupCard({
                     // StatementHistory.tsx had before its fix).
                     disabled={group.deleted || group.primarySource === 'ACCOUNT_AGGREGATOR'}
                   />
+                  <RowAction
+                    label="Summary PDF"
+                    accessibilityLabel={summaryLocked
+                      ? 'Fynora summary PDF: Plus and Premium. See plans'
+                      : 'Download Fynora summary PDF'}
+                    icon={summaryLocked ? 'lock-closed-outline' : 'document-text-outline'}
+                    onPress={() => onSummary(s)}
+                    busy={summaryBusyIds.has(s.id)}
+                    tag={summaryLocked ? 'Plus' : undefined}
+                  />
                   <RowAction label="Share file" icon="share-outline" onPress={() => onShare(s)} busy={busy} />
                   <RowAction label="Delete" icon="trash-outline" onPress={() => onDelete(s)} busy={busy} danger />
                 </View>
@@ -473,8 +571,10 @@ function AccountGroupCard({
 }
 
 function RowAction({
-  label, icon, onPress, busy, danger, disabled, accessibilityLabel,
+  label, icon, onPress, busy, danger, disabled, accessibilityLabel, tag,
 }: {
+  /** A small pill after the label, e.g. "Plus" on a feature the plan does not include. */
+  tag?: string;
   label: string;
   /** Defaults to `label`; set when several rows share one label and a screen reader needs to
    *  know which row it acts on. */
@@ -499,7 +599,17 @@ function RowAction({
     >
       <Ionicons name={icon} size={14} color={danger ? c.danger : c.muted} />
       <Text style={[styles.actionText, { color: danger ? c.dangerInk : c.muted }]}>{label}</Text>
+      {tag ? <PlusTag label={tag} /> : null}
     </Pressable>
+  );
+}
+
+function PlusTag({ label }: { label: string }) {
+  const c = useTheme();
+  return (
+    <View style={[styles.tag, { backgroundColor: c.planPlusBg, borderColor: c.planPlusBorder }]}>
+      <Text style={[styles.tagText, { color: c.planPlusText }]}>{label}</Text>
+    </View>
   );
 }
 
@@ -531,7 +641,7 @@ function ReimportPasswordModal({
           <Card style={styles.modalCard}>
             <SectionHeading title="Unlock this statement" />
             <Text style={[styles.body, { color: c.muted }]}>
-              <Text style={{ color: c.ink }}>{prompt.statement.fileName}</Text> is password protected.
+              <Text style={{ color: c.ink }}>{statementTitle(prompt.statement)}</Text> is password protected.
               Re-importing it needs its password.
             </Text>
 
@@ -582,7 +692,18 @@ function ReimportPasswordModal({
   );
 }
 
-function StatementDetailModal({ detail, onClose }: { detail: Detail; onClose: () => void }) {
+function StatementDetailModal({
+  detail, onClose, summaryLocked, summaryBusy, originalBusy, downloadError, onSummary, onOriginal,
+}: {
+  detail: Detail;
+  onClose: () => void;
+  summaryLocked: boolean;
+  summaryBusy: boolean;
+  originalBusy: boolean;
+  downloadError: string | null;
+  onSummary: () => void;
+  onOriginal: () => void;
+}) {
   const c = useTheme();
   const largeText = useLargeFontScale();
   const { statement, mode } = detail;
@@ -598,7 +719,7 @@ function StatementDetailModal({ detail, onClose }: { detail: Detail; onClose: ()
       <View style={styles.modalBackdrop}>
         <Card style={styles.detailCard}>
           <SectionHeading title={mode === 'summary' ? 'Import summary' : 'Imported transactions'} />
-          <Text style={[styles.body, { color: c.muted }]} numberOfLines={2}>{statement.fileName}</Text>
+          <StatementName statement={statement} titleStyle={styles.fileName} />
 
           {mode === 'summary' ? (
             <View style={styles.fieldGrid}>
@@ -618,6 +739,45 @@ function StatementDetailModal({ detail, onClose }: { detail: Detail; onClose: ()
               <DetailField label="Transactions imported" value={String(statement.transactionsImported)} />
               <DetailField label="Transactions skipped" value={String(statement.transactionsSkipped)} />
               <DetailField label="Possible duplicates found" value={String(statement.duplicateCount)} />
+              {/* The name the file was uploaded with, exactly as it came. */}
+              {statement.displayTitle ? <DetailField label="Uploaded as" value={statement.fileName} /> : null}
+            </View>
+          ) : null}
+
+          {mode === 'summary' ? (
+            <View style={styles.downloads}>
+              <View style={styles.download}>
+                <Pressable
+                  onPress={onSummary}
+                  disabled={summaryBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel={summaryLocked ? 'Download summary: Plus and Premium. See plans' : 'Download summary'}
+                  accessibilityState={{ disabled: summaryBusy, busy: summaryBusy }}
+                  style={[styles.downloadButton, { borderColor: c.border }, summaryBusy && styles.actionDisabled]}
+                >
+                  <Ionicons name={summaryLocked ? 'lock-closed-outline' : 'document-text-outline'} size={16} color={c.ink} />
+                  <Text style={[styles.downloadText, { color: c.ink }]}>{summaryBusy ? 'Making…' : 'Download summary'}</Text>
+                  {summaryLocked ? <PlusTag label="Plus" /> : null}
+                </Pressable>
+                <Text style={[styles.helpText, { color: c.mutedInk }]}>Made by Fynora from your transactions.</Text>
+              </View>
+              <View style={styles.download}>
+                <Pressable
+                  onPress={onOriginal}
+                  disabled={originalBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Download original"
+                  accessibilityState={{ disabled: originalBusy, busy: originalBusy }}
+                  style={[styles.downloadButton, { borderColor: c.border }, originalBusy && styles.actionDisabled]}
+                >
+                  <Ionicons name="download-outline" size={16} color={c.ink} />
+                  <Text style={[styles.downloadText, { color: c.ink }]}>Download original</Text>
+                </Pressable>
+                <Text style={[styles.helpText, { color: c.mutedInk }]}>The exact file you uploaded, unchanged.</Text>
+              </View>
+              {downloadError ? (
+                <Text style={[styles.helpText, { color: c.dangerInk }]} accessibilityRole="alert">{downloadError}</Text>
+              ) : null}
             </View>
           ) : isLoading ? (
             <SkeletonGroup style={styles.detailLoading}>
@@ -676,6 +836,15 @@ const styles = StyleSheet.create({
   },
   actionDisabled: { opacity: 0.4 },
   actionText: { fontSize: 12 },
+  tag: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 6, paddingVertical: 1 },
+  tagText: { fontSize: 10, fontWeight: '700' },
+  downloads: { gap: spacing.sm },
+  download: { gap: 4 },
+  downloadButton: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    borderWidth: 1, borderRadius: radius.md, minHeight: 44, paddingHorizontal: 12,
+  },
+  downloadText: { fontSize: 14, fontWeight: '600' },
   modalBackdrop: {
     flex: 1, backgroundColor: 'rgba(0,0,0,0.45)',
     alignItems: 'center', justifyContent: 'center', padding: spacing.md,

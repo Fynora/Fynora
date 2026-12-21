@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { StatementName } from '../../components/StatementName';
 import { StyleSheet, Text, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '../../components/Button';
@@ -74,7 +75,7 @@ export function SavedStatementPasswordsSection() {
       {items.map((i) => (
         <View key={i.statementImportId} style={[styles.row, { borderColor: c.border }]}>
           <View style={styles.rowText}>
-            <Text style={[styles.fileName, { color: c.ink }]}>{i.fileName}</Text>
+            <StatementName statement={i} titleStyle={styles.fileName} showSubtitle={false} />
             <Text style={[styles.meta, { color: c.mutedInk }]} numberOfLines={1}>{meta(i)}</Text>
           </View>
           <Button
