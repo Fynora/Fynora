@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Text, View, StyleSheet } from 'react-native';
+import { ScrollView, Text, View, StyleSheet } from 'react-native';
 import { onboardingApi } from '../api/endpoints';
 import { Button } from '../components/Button';
 import { useTheme } from '../theme';
@@ -60,7 +60,9 @@ export function OnboardingNavigator() {
   }
   if (step === 'tourIntro') {
     return (
-      <GlassScreen style={styles.container}>
+      // Scrolls, so large text can never push its buttons off the screen.
+      <GlassScreen style={styles.glassRoot}>
+        <ScrollView contentContainerStyle={styles.container}>
         <Text style={[styles.title, { color: c.ink }]}>Let's take a quick tour</Text>
         <Text style={[styles.subtitle, { color: c.muted }]}>
           This short tour shows you Fynora&apos;s main features.
@@ -68,6 +70,7 @@ export function OnboardingNavigator() {
         <Button label="Start tour" onPress={() => setStep('tour')} />
         <View style={{ height: 8 }} />
         <Button label="Skip" onPress={() => setStep('success')} variant="link" />
+        </ScrollView>
       </GlassScreen>
     );
   }
@@ -80,7 +83,8 @@ export function OnboardingNavigator() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  glassRoot: { flex: 1 },
+  container: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
   title: { fontSize: 22, fontWeight: '700', marginBottom: 8, textAlign: 'center' },
   subtitle: { fontSize: 14, textAlign: 'center', marginBottom: 24 },
 });

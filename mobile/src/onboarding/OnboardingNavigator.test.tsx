@@ -45,10 +45,21 @@ describe('OnboardingNavigator', () => {
     (useAuth as jest.Mock).mockReturnValue({ setOnboardingCompleted });
   });
 
-  function renderAtStep(step: 'welcome' | 'focus' | 'success') {
+  function renderAtStep(step: 'welcome' | 'focus' | 'tourIntro' | 'success') {
     (useOnboardingStep as jest.Mock).mockReturnValue({ step, setStep, landing: null, setLanding });
     render(<OnboardingNavigator />);
   }
+
+  describe('tourIntro step', () => {
+    it('scrolls, so its buttons can always be reached at large text sizes', () => {
+      renderAtStep('tourIntro');
+      for (const label of ['Start tour', 'Skip']) {
+        let n: ReturnType<typeof screen.getByText> | null = screen.getByText(label);
+        while (n && String(n.type) !== 'RCTScrollView') n = n.parent;
+        expect(n).not.toBeNull();
+      }
+    });
+  });
 
   describe('welcome step', () => {
     it('completes onboarding when Skip succeeds', async () => {

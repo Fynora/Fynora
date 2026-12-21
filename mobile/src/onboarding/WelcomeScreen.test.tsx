@@ -1,7 +1,20 @@
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import { WelcomeScreen } from './WelcomeScreen';
 
+// True when the element sits inside a scroll view: the host ScrollView in tests is RCTScrollView.
+function insideScrollView(el: ReturnType<typeof screen.getByText>): boolean {
+  for (let n: typeof el | null = el; n; n = n.parent) if (String(n.type) === 'RCTScrollView') return true;
+  return false;
+}
+
 describe('WelcomeScreen', () => {
+  // At the largest text sizes the words fill the screen, and "Start Setup" was unreachable.
+  it('scrolls, so its buttons can always be reached at large text sizes', () => {
+    render(<WelcomeScreen onStart={jest.fn()} onSkip={jest.fn()} />);
+    expect(insideScrollView(screen.getByText('Start Setup'))).toBe(true);
+    expect(insideScrollView(screen.getByText('Skip for Now'))).toBe(true);
+  });
+
   it('calls onStart when Start Setup is pressed', () => {
     const onStart = jest.fn();
     render(<WelcomeScreen onStart={onStart} onSkip={jest.fn()} />);
