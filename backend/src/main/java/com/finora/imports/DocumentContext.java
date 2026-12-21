@@ -238,6 +238,24 @@ public class DocumentContext {
         return explicitZeroActivityDeclared;
     }
 
+    // The bank the WHOLE document names, read once from every section's own text together. A
+    // statement is issued by one bank, but on a composite statement the lines that name it (the
+    // IFSC, the branch block) print above the FIRST table only: a Punjab National Bank layout
+    // prints them above a deposit summary, and its savings ledger -- the section with the
+    // transactions -- read no bank from its own text and was named "Bank Statement Import".
+    // Null until the PDF path records it; never set for a CSV.
+    private com.finora.util.BankRegistry.BankInfo documentBank;
+
+    public void recordDocumentBank(com.finora.util.BankRegistry.BankInfo bank) {
+        this.documentBank = bank;
+    }
+
+    /** The bank read from the whole document, for a section whose own text names none -- see
+     *  {@code PdfPreviewGenerator.sharedFacts}. Null when not recorded. */
+    public com.finora.util.BankRegistry.BankInfo documentBank() {
+        return documentBank;
+    }
+
     // Another claim the document makes about itself: its own headings say it is a payment app's
     // payment history (Paytm's "Passbook Payments History"), not a statement of any account. Audit
     // F-08; see PaymentAppHistoryDetector. Read by ExtractionCheck, which refuses such a document

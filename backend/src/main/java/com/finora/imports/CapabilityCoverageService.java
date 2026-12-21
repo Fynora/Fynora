@@ -97,6 +97,10 @@ public class CapabilityCoverageService {
             // withheld because several sections could be the card. See
             // PdfPreviewGenerator.attachCardGridFactsToTheSoleCandidate.
             "CARD_GRID_FACTS_ATTACHED_TO_SOLE_UNKNOWN_SECTION", "CARD_GRID_FACTS_WITHHELD_AMBIGUOUS",
+            // A section whose own text names no bank took the bank the whole document names (a
+            // composite statement prints its IFSC above the first table only). See
+            // DocumentContext.documentBank and PdfPreviewGenerator.sharedFacts.
+            "BANK_FROM_DOCUMENT",
             // The holder read from a "Hello, <name>" greeting line (a real AU card), and the holder
             // read at run level as the leftmost run of a page-top line that shares its physical
             // line with unrelated prose (a real ICICI card). See PdfMetadataExtractor.GREETING_NAME_LINE

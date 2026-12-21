@@ -177,4 +177,85 @@ class PrintedBalanceExtractorTest {
 
         assertThat(PrintedBalanceExtractor.extract(runs, null).opening()).isEqualByComparingTo("100.00");
     }
+
+    // fromLedgerRows: the balance lines printed inside one section's own table.
+
+    private static java.util.Map<String, String> cells(String... keyValues) {
+        java.util.Map<String, String> row = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < keyValues.length; i += 2) row.put(keyValues[i], keyValues[i + 1]);
+        return row;
+    }
+
+    @Test
+    void ledgerRows_openingLabelUnderDateAndClosingLabelUnderDeposit_areRead() {
+        // The two-account layout's shape: "Opening Balance" lands in the Date column, the closing
+        // line's label right-aligned under Deposit and dated like the last row.
+        PrintedBalanceExtractor.PrintedBalances printed = PrintedBalanceExtractor.fromLedgerRows(List.of(
+                cells("Date", "Opening Balance", "Balance", "10000.00CR."),
+                cells("Date", "01-Nov-2026", "Particulars", "SYNTHETIC SHOP", "Withdrawal", "500.00", "Balance", "9500.00CR."),
+                cells("Date", "01-Nov-2026", "Deposit", "Closing Balance", "Balance", "9500.00CR.")));
+
+        assertThat(printed.opening()).isEqualByComparingTo("10000.00");
+        assertThat(printed.closing()).isEqualByComparingTo("9500.00");
+    }
+
+    @Test
+    void ledgerRows_anOverdrawnBalanceReadsNegative() {
+        PrintedBalanceExtractor.PrintedBalances printed = PrintedBalanceExtractor.fromLedgerRows(List.of(
+                cells("Deposit", "Closing Balance", "Balance", "250.00DR.")));
+
+        assertThat(printed.closing()).isEqualByComparingTo("-250.00");
+    }
+
+    @Test
+    void ledgerRows_aCarriedForwardLineIsNotTheClosingBalance() {
+        // A page's carry-over restates a running balance part way through the statement.
+        PrintedBalanceExtractor.PrintedBalances printed = PrintedBalanceExtractor.fromLedgerRows(List.of(
+                cells("Particulars", "Balance Carried Forward", "Balance", "7000.00"),
+                cells("Particulars", "Balance Brought Forward", "Balance", "7000.00")));
+
+        assertThat(printed.isEmpty()).isTrue();
+    }
+
+    @Test
+    void ledgerRows_twoClosingLinesThatDisagree_readNeither_butTheOpeningStands() {
+        PrintedBalanceExtractor.PrintedBalances printed = PrintedBalanceExtractor.fromLedgerRows(List.of(
+                cells("Date", "Opening Balance", "Balance", "100.00"),
+                cells("Deposit", "Closing Balance", "Balance", "200.00"),
+                cells("Deposit", "Closing Balance", "Balance", "300.00")));
+
+        assertThat(printed.opening()).isEqualByComparingTo("100.00");
+        assertThat(printed.closing()).isNull();
+    }
+
+    @Test
+    void ledgerRows_theSameClosingLinePrintedTwice_isRead() {
+        PrintedBalanceExtractor.PrintedBalances printed = PrintedBalanceExtractor.fromLedgerRows(List.of(
+                cells("Deposit", "Closing Balance", "Balance", "200.00"),
+                cells("Deposit", "Closing Balance:", "Balance", "200.00")));
+
+        assertThat(printed.closing()).isEqualByComparingTo("200.00");
+    }
+
+    @Test
+    void ledgerRows_aBalanceColumnHeadedClosingBalance_isNotALabel() {
+        // A ledger whose running-balance column is headed "Closing Balance": every row has that key,
+        // none has the label as a value.
+        PrintedBalanceExtractor.PrintedBalances printed = PrintedBalanceExtractor.fromLedgerRows(List.of(
+                cells("Date", "01/11/2026", "Narration", "SYNTHETIC SHOP", "Withdrawal Amt.", "500.00", "Closing Balance", "9500.00")));
+
+        assertThat(printed.isEmpty()).isTrue();
+    }
+
+    @Test
+    void ledgerRows_aLabelWithNoReadableFigure_orALineThatIsBothLabels_isNotRead() {
+        PrintedBalanceExtractor.PrintedBalances printed = PrintedBalanceExtractor.fromLedgerRows(List.of(
+                cells("Deposit", "Closing Balance", "Balance", "see overleaf"),
+                cells("Date", "Opening Balance", "Deposit", "Closing Balance", "Balance", "500.00"),
+                cells("Deposit", "Closing Balance")));
+
+        assertThat(printed.isEmpty()).isTrue();
+        assertThat(PrintedBalanceExtractor.fromLedgerRows(List.of())).isEqualTo(PrintedBalanceExtractor.PrintedBalances.NONE);
+        assertThat(PrintedBalanceExtractor.fromLedgerRows(null)).isEqualTo(PrintedBalanceExtractor.PrintedBalances.NONE);
+    }
 }
