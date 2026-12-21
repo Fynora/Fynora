@@ -4724,6 +4724,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/statement-imports/{id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/statement-imports/{id}/file": {
         parameters: {
             query?: never;
@@ -9594,6 +9610,8 @@ export interface components {
             removed?: components["schemas"]["RefreshRemovedRow"][];
             skippedAsDuplicate?: components["schemas"]["RefreshRowView"][];
             facts?: components["schemas"]["RefreshFieldChange"][];
+            displayTitle?: string;
+            displaySubtitle?: string;
         };
         SupersedeRequest: {
             /** Format: uuid */
@@ -12855,6 +12873,8 @@ export interface components {
             /** Format: int32 */
             factsChanged?: number;
             passwordSaved?: boolean;
+            displayTitle?: string;
+            displaySubtitle?: string;
         };
         ApiResponseRefreshRunDetail: {
             success?: boolean;
@@ -12943,6 +12963,10 @@ export interface components {
             duplicateCount?: number;
             /** Format: int64 */
             storedSize?: number;
+            displayTitle?: string;
+            displaySubtitle?: string;
+            downloadFileName?: string;
+            summaryFileName?: string;
         };
         ApiResponseStatementImportSummary: {
             success?: boolean;
@@ -26931,6 +26955,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseListTransactionDto"];
+                };
+            };
+        };
+    };
+    downloadSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
                 };
             };
         };

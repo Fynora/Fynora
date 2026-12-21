@@ -28,6 +28,7 @@ class IncomeSingleEntryPointTest {
             "BankActivityCategory.java",                   // a category LABEL from words + direction, never a total
             "QuickSortService.java",                       // a question's wording (money in vs paid out), never a total
             "PeopleLedger.java",                           // matching a share credit to its bill by direction, never a total
+            "StatementSummaryPdfService.java",             // a statement's own credit column ("Money in"), never called income
             "Transaction.java");                           // the enum's own declaration
 
     @Test

@@ -225,6 +225,12 @@ public enum ErrorCode {
     CONVERT_BUSY("CONVERT_005", HttpStatus.SERVICE_UNAVAILABLE,
             "Lots of people are converting statements right now. Please try again in a minute.",
             RetryPolicy.FAIL_FAST, false, true),
+    // The Fynora statement summary PDF refuses a statement with more rows than it can lay out in
+    // reasonable time and size (StatementSummaryPdfService.MAX_ROWS). Nothing is built; the
+    // original file and the app's own transaction list are unaffected.
+    STATEMENT_SUMMARY_TOO_LARGE("STATEMENT_SUMMARY_001", HttpStatus.UNPROCESSABLE_ENTITY,
+            "This statement has too many transactions for a summary PDF. Download the original "
+                    + "instead, or see its transactions in the app."),
     CONVERT_TOO_LARGE("CONVERT_006", HttpStatus.PAYLOAD_TOO_LARGE,
             "The free converter takes PDF statements up to 5 MB."),
     CONVERT_TOO_MANY_PAGES("CONVERT_007", HttpStatus.UNPROCESSABLE_ENTITY,

@@ -44,13 +44,27 @@ public class StatementImportDto {
             // with no provider set, has this null rather than 0. Was written since V92 but never
             // read anywhere before this field -- exposing it is what lets a future "storage used"
             // feature (or a one-off SUM query) answer with real numbers instead of a guess.
-            Long storedSize
+            Long storedSize,
+            // The Fynora name (StatementName): two lines for the app and the two download file
+            // names. fileName above stays the name the person uploaded, for the detail page's
+            // "Uploaded as" line and for app versions that predate these fields. All four are null
+            // only where a caller has no account to name the statement by (data export).
+            String displayTitle,
+            String displaySubtitle,
+            String downloadFileName,
+            String summaryFileName
     ) {
         public static Summary from(StatementImport s, int duplicateCount) {
+            return from(s, duplicateCount, null);
+        }
+
+        public static Summary from(StatementImport s, int duplicateCount, com.finora.imports.naming.StatementName name) {
             return new Summary(s.getId(), s.getFileName(), s.getStatementPeriodStart(), s.getStatementPeriodEnd(),
                     s.getOpeningBalance(), s.getClosingBalance(), s.getTotalAmountDue(), s.getPaymentDueDate(),
                     s.getTransactionsImported(), s.getTransactionsSkipped(), s.getImportedAt(), duplicateCount,
-                    s.getStoredSize());
+                    s.getStoredSize(),
+                    name == null ? null : name.title(), name == null ? null : name.subtitle(),
+                    name == null ? null : name.originalFileName(), name == null ? null : name.summaryFileName());
         }
 
         /** Same mapping as {@link #from(StatementImport, int)}, from the {@code fileContent}-free
@@ -58,10 +72,17 @@ public class StatementImportDto {
          *  {@code StatementImportRepository.StatementMetadata}'s own doc comment for why
          *  {@code DataExportService} needs this overload rather than the entity one. */
         public static Summary from(StatementImportRepository.StatementMetadata s, int duplicateCount) {
+            return from(s, duplicateCount, null);
+        }
+
+        public static Summary from(StatementImportRepository.StatementMetadata s, int duplicateCount,
+                                   com.finora.imports.naming.StatementName name) {
             return new Summary(s.getId(), s.getFileName(), s.getStatementPeriodStart(), s.getStatementPeriodEnd(),
                     s.getOpeningBalance(), s.getClosingBalance(), s.getTotalAmountDue(), s.getPaymentDueDate(),
                     s.getTransactionsImported(), s.getTransactionsSkipped(), s.getImportedAt(), duplicateCount,
-                    s.getStoredSize());
+                    s.getStoredSize(),
+                    name == null ? null : name.title(), name == null ? null : name.subtitle(),
+                    name == null ? null : name.originalFileName(), name == null ? null : name.summaryFileName());
         }
     }
 

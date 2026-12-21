@@ -78,11 +78,15 @@ the main line.
 
 ### The "%20" names
 
-Some stored names still carry web-address encoding (`%20` for a space). Fix: when a name contains
-encoded sequences and decodes cleanly, decode it once, at upload. Names that are not encoded are left
-alone, so a real `%` in a name is not damaged. Existing stored names are decoded on read the same
-way. **Not established yet:** which upload route produces these names. That is traced first, while
-building, before the fix is written.
+Traced 2026-12-21: no Fynora upload route adds `%20`. The iPhone share sheet names a file by
+`url.lastPathComponent` (already decoded), Android's share and picker by the provider's `DISPLAY_NAME`,
+and the web by the browser's `File.name`; the server only strips paths and control characters
+(`StatementUpload.safeFileName`). Sid confirmed the Axis file in question was saved from the bank's
+statement email, so the file reached Fynora already named `Credit%20Card%20Statement.pdf`.
+
+Decision: no decoding anywhere. The Fynora name is now the main line, which fixes what the screenshot
+showed; "Uploaded as" on the detail page shows the name exactly as uploaded, because that is the true
+name of the file on the person's device.
 
 ## Part 2 — downloaded file names
 
@@ -111,7 +115,8 @@ password, and for CSV statements.
 
 Contents:
 
-1. **Header:** Fynora logo, "Statement summary", the statement's Fynora name, account, period.
+1. **Header:** Fynora logo, "Statement summary", plan badge, the statement's Fynora name, account,
+   period, date prepared.
 2. **Figures, in two labelled groups so nobody mistakes one for the other:**
    - "As shown on your statement": opening and closing balance (bank account) or total due and due
      date (credit card). A figure the statement did not have shows "Not on statement", never ₹0.
@@ -133,6 +138,36 @@ person's own category changes. Deleted transactions are left out.
 
 Built with PDFBox, like the existing invoice (`InvoiceService`), reusing its logo. A real font file is
 bundled so `₹` prints; the invoice uses `Rs.` because PDFBox's built-in Helvetica has no `₹`.
+Built with Inter (Regular and Bold, SIL Open Font License, licence file bundled beside it), the
+typeface the web and phone apps already use. Checked while building: Inter has glyphs for `₹`, `•`
+and `–`, and none for Devanagari, so Indian-script text goes through the D2 rule below.
+
+### Look (Sid asked for a more premium PDF, 2026-12-21)
+
+The page takes the apps' own light theme from `frontend/src/index.css`, so it reads as Fynora, not
+as a generic report:
+
+- **Colours:** Sid chose "Midnight" from four looks on 2026-12-21 (midnight, Fynora green, classic
+  white, warm paper): a near-black top band (`--color-primary-dark`) with white text, over a white
+  page using the apps' ink, muted, border and surface tones. Money in is the apps' green, money out
+  the apps' red; a ₹0.00 row has no sign and no colour. The bright premium green
+  (`--color-premium-fixed`, readable on black) appears only on the plan badge.
+- **Type:** Manrope ExtraBold (the web's display face, SIL Open Font License, licence bundled) for the
+  statement name and the large figures; Inter for everything else. Manrope's `•` sits wide apart, so
+  the masking dots in the name are drawn in Inter Bold. Checked: Manrope has `₹ • – · —`, no Devanagari.
+- **Page 1:** the dark band across the top with the logo (ringed in white so it shows on black) and
+  "Fynora", "STATEMENT SUMMARY" and the person's plan badge (PLUS or PREMIUM, from their plan; any
+  other plan code prints no badge rather than a wrong one), the statement's name large, its subtitle,
+  then account, statement period and date prepared. Below it the notice in a rounded panel, then the
+  two figure groups. The figures have no boxes (Sid turned down filled and outlined boxes): each
+  figure in its own column with a thin divider between columns, under its section caption ("AS SHOWN
+  ON YOUR STATEMENT" / "FROM YOUR TRANSACTIONS IN FYNORA"), which says whose figures they are.
+  Categories show a bar and their share of spending.
+- **Transactions:** rounded column heads, alternate rows lightly shaded, thin rules between rows.
+- **Pages 2 onwards:** a slim running header (logo, statement name and subtitle, "STATEMENT
+  SUMMARY") and the column heads again.
+- Section captions are spaced capitals. Every label is drawn before its value, so copied text and
+  screen readers read "Money in ₹1,000.00".
 
 ### Plus only (Sid, 2026-12-21)
 
@@ -150,6 +185,27 @@ On statement history (web and phone) and the statement detail page:
   existing upgrade screen (`PremiumFeatureGate` on web, its phone equivalent) instead of downloading.
 - **Download original** — for everyone, never hidden behind the Plus button. A short line under it:
   "The exact file you uploaded, unchanged."
+
+## Found in the bug-and-gap review of PR 1 (2026-12-21)
+
+- **A replaced statement.** "Import this one as a replacement?" (StatementImportService.supersede)
+  keeps the original in the statement history beside its replacement, with its rows marked
+  SUPERSEDED. Both would have carried the same name, and the original's summary would have said
+  "No spending on this statement". Now the original's subtitle ends "· Replaced", both its file names
+  end "_Replaced" (for example `Fynora_Axis_CC_1234_Nov2026_Replaced.pdf`), and its summary says it
+  was replaced and that its transactions no longer count in reports, under "Where the money went"
+  and in the notice.
+- **A refresh can correct a statement's period** (STATEMENT_PERIOD_START/END facts). The "Update all"
+  results now name and date each statement as it is after the refresh, matching the list the person
+  returns to.
+- **Rate limit.** The summary download is limited to 15 per 10 minutes per address, as statement
+  refresh is: each call reads up to 20,000 rows and builds a PDF of up to about 2 MB.
+- **Very large amounts.** Amounts can have 14 digits; the amount columns now widen to fit the widest
+  amount instead of running into the category text.
+- **Checked and not a problem:** the extension of "Download original" comes from the saved format,
+  and the saved format comes from the uploaded name ending in `.pdf`. A PDF without that ending
+  cannot be saved: both apps refuse such a file, the server rejects PDF bytes sent as CSV, and
+  shortening a long name keeps its extension.
 
 ## Rules added after the second review (2026-12-21)
 
@@ -172,7 +228,10 @@ were checked in the code where stated.
   attachments. Checked: today only the admin original view sets `no-store`; the customer download
   does not set it itself (whether Spring Security adds it by default is not established; checked while building).
 - **Who may download:** the existing ownership check (`getOwned`) runs first on both downloads, then
-  the Plus check on the summary, both before any PDF is built.
+  the Plus check on the summary, both before any PDF is built. Built: another person's statement is
+  refused with the same 403 "does not belong to you" every statement route gives (not a 404); a
+  statement id that does not exist is 404; a Free customer gets 403 `ENTITLEMENT_001`. The summary
+  route is `GET /api/v1/statement-imports/{id}/summary`.
 - **`%20` names:** fixed where they enter, on the upload route that produces them, once that route is
   traced. Stored names are not decoded by guessing, because `100%20Savings.pdf` can be a real name.
   Old rows are cleaned only if the trace shows which ones came from that route.
@@ -182,7 +241,11 @@ were checked in the code where stated.
   descriptions wrap; amounts never cut off; text is drawn as plain text.
 - **Size:** target under 5 seconds for 1,000 transactions on the production server (to be measured,
   not assumed); above 20,000 transactions the summary is refused with a clear message instead of a
-  cut-short file.
+  cut-short file (`STATEMENT_SUMMARY_001`, 422), checked by a row count before any row is read.
+  Measured on a development Mac, after a profile showed 99% of the time in PDFBox applying the font's
+  ligature rules (turned off; the text is Latin only): 1,000 rows in 55-140 ms (about 125 KB with the
+  redesign), 20,000 rows in 0.3-0.5 s (1.4-2.1 MB); before, 1.5 s and 27 s. Production is not measured yet; every build logs its row
+  count, size and time.
 - **Bank list changes** (a bank renamed in the list) change old statements' names too. Accepted: the
   name always reflects the current bank list.
 - **Old phone app versions** keep working: `fileName` stays in every response; the new fields are added.
@@ -217,6 +280,10 @@ were checked in the code where stated.
   description as the app shows it if the font draws all of it; else the statement's English narration;
   if that also cannot be drawn in full, print what can be drawn and add "(full text in the app)" on
   that row. Letters are never dropped without that mark.
+  Found while building: Fynora keeps no separate copy of the bank's narration -- a transaction has one
+  `description`, which the person can edit, plus Fynora's `merchant` name. So the order as built is:
+  the description; else the merchant name; else the drawable part with the mark. A description too
+  long for four lines is cut with "… (full text in the app)".
 
 
 ## Test cases (from the second review, condensed)

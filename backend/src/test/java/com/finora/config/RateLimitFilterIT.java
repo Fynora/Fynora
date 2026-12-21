@@ -397,6 +397,7 @@ class RateLimitFilterIT extends AbstractIntegrationTest {
                 "/api/v1/fyn/chat/screenshot",
                 "/api/v1/statement-imports/" + java.util.UUID.randomUUID() + "/refresh",
                 "/api/v1/statement-refresh/apply",
+                "/api/v1/statement-imports/" + java.util.UUID.randomUUID() + "/summary",
         };
 
         for (String path : mustBeLimited) {
@@ -631,6 +632,8 @@ class RateLimitFilterIT extends AbstractIntegrationTest {
                 Map.entry("app.rate-limit.convert-request.window-seconds", DEFAULT_CONVERT_REQUEST_WINDOW),
                 Map.entry("app.rate-limit.statement-refresh.max", DEFAULT_STATEMENT_REFRESH_MAX),
                 Map.entry("app.rate-limit.statement-refresh.window-seconds", DEFAULT_STATEMENT_REFRESH_WINDOW),
+                Map.entry("app.rate-limit.statement-summary.max", DEFAULT_STATEMENT_SUMMARY_MAX),
+                Map.entry("app.rate-limit.statement-summary.window-seconds", DEFAULT_STATEMENT_SUMMARY_WINDOW),
                 Map.entry("app.rate-limit.password-change.max", DEFAULT_PASSWORD_CHANGE_MAX),
                 Map.entry("app.rate-limit.password-change.window-seconds", DEFAULT_PASSWORD_CHANGE_WINDOW),
                 Map.entry("app.rate-limit.phone-change.max", DEFAULT_PHONE_CHANGE_MAX),
@@ -824,7 +827,7 @@ class RateLimitFilterIT extends AbstractIntegrationTest {
                 high, 60, high, 60, high, 60, high, 60, high, 60, high, 60, high, 60, high, 60, high, 60,
                 high, 60, high, 60, high, 60, high, 60, high, 60, high, 60, high, 60, high, 60, high, 60,
                 high, 60, high, 60, high, 60, high, 60, high, 60,
-                globalMax, 60, high, 60, high, 60);
+                globalMax, 60, high, 60, high, 60, high, 60);
     }
 
     @Test

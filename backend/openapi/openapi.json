@@ -12073,6 +12073,38 @@
                 }
             }
         },
+        "/api/v1/statement-imports/{id}/summary": {
+            "get": {
+                "tags": [
+                    "statement-summary-controller"
+                ],
+                "operationId": "downloadSummary",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "byte"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/statement-imports/{id}/file": {
             "get": {
                 "tags": [
@@ -23150,6 +23182,12 @@
                         "items": {
                             "$ref": "#/components/schemas/RefreshFieldChange"
                         }
+                    },
+                    "displayTitle": {
+                        "type": "string"
+                    },
+                    "displaySubtitle": {
+                        "type": "string"
                     }
                 }
             },
@@ -31986,6 +32024,12 @@
                     },
                     "passwordSaved": {
                         "type": "boolean"
+                    },
+                    "displayTitle": {
+                        "type": "string"
+                    },
+                    "displaySubtitle": {
+                        "type": "string"
                     }
                 }
             },
@@ -32201,6 +32245,18 @@
                     "storedSize": {
                         "type": "integer",
                         "format": "int64"
+                    },
+                    "displayTitle": {
+                        "type": "string"
+                    },
+                    "displaySubtitle": {
+                        "type": "string"
+                    },
+                    "downloadFileName": {
+                        "type": "string"
+                    },
+                    "summaryFileName": {
+                        "type": "string"
                     }
                 }
             },

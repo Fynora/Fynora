@@ -452,6 +452,32 @@ public final class BankRegistry {
         return tied ? null : leader;
     }
 
+    /** Statement names drop a trailing "Bank" only where the name stays clear on its own (decided
+     *  2026-12-21; see docs/superpowers/specs/2026-12-21-statement-names-and-summary-pdf-design.md).
+     *  An explicit list, not a text rule: "Indian Bank", "Yes Bank", "Federal Bank", "Union Bank" and
+     *  "Central Bank" would read as ordinary words without it. */
+    private static final Map<String, String> STATEMENT_LABELS = Map.of(
+            "AXIS", "Axis",
+            "HDFC", "HDFC",
+            "ICICI", "ICICI",
+            "CANARA", "Canara",
+            "UCO", "UCO",
+            "RBL", "RBL",
+            "DCB", "DCB",
+            "IDBI", "IDBI",
+            "BANDHAN", "Bandhan");
+
+    /** The bank's name as a statement name shows it: the explicit label above, else the bank's
+     *  short name. Null for the OTHER fallback (no bank known), so the name leaves the bank out
+     *  rather than saying "Other". {@code shortName} is passed in because an admin-added custom
+     *  bank is not in this registry; its own short name is used as it is. */
+    public static String statementLabel(String bankId, String shortName) {
+        if (bankId == null || UNKNOWN_ID.equals(bankId)) return null;
+        String label = STATEMENT_LABELS.get(bankId);
+        if (label != null) return label;
+        return shortName == null || shortName.isBlank() ? null : shortName.strip();
+    }
+
     /** Never null -- an unrecognized/blank id resolves to the OTHER entry rather than throwing,
      *  since bankId can be missing on accounts created before this field existed. */
     public static BankInfo get(String id) {

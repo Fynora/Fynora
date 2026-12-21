@@ -48,6 +48,11 @@ public interface AccountRepository extends JpaRepository<Account, UUID> {
     @Query(value = "SELECT * FROM accounts WHERE user_id = :userId", nativeQuery = true)
     List<Account> findByUserIdIncludingDeleted(@Param("userId") UUID userId);
 
+    // One account, soft-deleted or not, scoped to its owner -- native for the same reason as the
+    // finder above. Used to name a statement whose account was deleted inside the 7-day window.
+    @Query(value = "SELECT * FROM accounts WHERE id = :id AND user_id = :userId", nativeQuery = true)
+    java.util.Optional<Account> findByIdAndUserIdIncludingDeleted(@Param("id") UUID id, @Param("userId") UUID userId);
+
     // Track C/C8's net-worth snapshot sweep -- exactly the users who have something to snapshot.
     // A plain JPQL @Query, unlike findByUserIdIncludingDeleted above, so Account's own
     // @SQLRestriction(deleted_at IS NULL) still applies: a user whose only account was deleted

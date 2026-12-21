@@ -24,4 +24,14 @@ public final class Rupees {
         }
         return "₹" + grouped;
     }
+
+    /** As a statement prints it: Indian grouping with paise, and a leading minus for a negative
+     *  amount (an overdrawn balance), e.g. -₹1,20,000.50. */
+    public static String withPaise(BigDecimal value) {
+        BigDecimal scaled = value.setScale(2, RoundingMode.HALF_UP);
+        String plain = scaled.abs().toPlainString();
+        String whole = plain.substring(0, plain.length() - 3);
+        String grouped = format(new BigDecimal(whole)).substring(1);
+        return (scaled.signum() < 0 ? "-₹" : "₹") + grouped + plain.substring(plain.length() - 3);
+    }
 }

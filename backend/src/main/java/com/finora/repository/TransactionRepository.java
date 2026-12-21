@@ -963,6 +963,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
      *  given confirmed CSV import produced. See StatementImportService. */
     List<Transaction> findByStatementImportId(UUID statementImportId);
 
+    /** How many rows {@link #findByStatementImportId} would return, without loading them: the
+     *  statement summary PDF refuses an oversized statement before reading its rows. */
+    long countByStatementImportId(UUID statementImportId);
+
     /** Every transaction currently resolved to a given merchant -- used by MerchantService.merge()
      *  to repoint the absorbed merchant's transactions onto the surviving merchant (spec §5.4
      *  step 2), and available for a future merchant-detail "recent transactions" view. */
