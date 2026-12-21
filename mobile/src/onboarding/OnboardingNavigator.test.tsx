@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { OnboardingNavigator } from './OnboardingNavigator';
 import { onboardingApi } from '../api/endpoints';
 import { useAuth } from '../context/AuthContext';
@@ -75,6 +75,47 @@ describe('OnboardingNavigator', () => {
       expect(setOnboardingCompleted).not.toHaveBeenCalled();
       // Still there and pressable -- the whole point is that retrying works.
       expect(screen.getByText('Skip for Now')).toBeTruthy();
+    });
+  });
+
+  // A second tap while the save was out sent it again, and nothing showed it was under way.
+  describe('one save at a time', () => {
+    it('sends setup finishing once for a double tap on the last screen', async () => {
+      let release: () => void = () => {};
+      (onboardingApi.complete as jest.Mock).mockReturnValue(new Promise<void>((r) => { release = r; }));
+      renderAtStep('success');
+      await act(async () => {
+        fireEvent.press(screen.getByText('Add a statement'));
+        fireEvent.press(screen.getByText('Add a statement'));
+      });
+      expect(onboardingApi.complete).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: /Add a statement/ })).toBeBusy();
+      await act(async () => { release(); });
+      await waitFor(() => expect(setOnboardingCompleted).toHaveBeenCalledTimes(1));
+    });
+
+    it('holds Start Setup while Skip for Now is saving', async () => {
+      (onboardingApi.complete as jest.Mock).mockReturnValue(new Promise<void>(() => {}));
+      renderAtStep('welcome');
+      await act(async () => { fireEvent.press(screen.getByText('Skip for Now')); });
+      fireEvent.press(screen.getByText('Start Setup'));
+      fireEvent.press(screen.getByText('Skip for Now'));
+      expect(setStep).not.toHaveBeenCalled();
+      expect(onboardingApi.complete).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends the focus choice once for a double tap on Continue', async () => {
+      let release: () => void = () => {};
+      (onboardingApi.setFinancialFocus as jest.Mock).mockReturnValue(new Promise((r) => { release = () => r({}); }));
+      renderAtStep('focus');
+      await act(async () => {
+        fireEvent.press(screen.getByText('Continue'));
+        fireEvent.press(screen.getByText('Continue'));
+      });
+      expect(onboardingApi.setFinancialFocus).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: /Continue/ })).toBeBusy();
+      await act(async () => { release(); });
+      await waitFor(() => expect(setStep).toHaveBeenCalledTimes(1));
     });
   });
 

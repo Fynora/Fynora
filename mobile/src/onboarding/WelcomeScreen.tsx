@@ -7,9 +7,11 @@ interface Props {
   onStart: () => void;
   onSkip: () => void;
   error?: string | null;
+  /** Skipping is being saved: neither button can be pressed meanwhile. */
+  saving?: boolean;
 }
 
-export function WelcomeScreen({ onStart, onSkip, error }: Props) {
+export function WelcomeScreen({ onStart, onSkip, error, saving = false }: Props) {
   const c = useTheme();
   return (
     // Scrolls, like the other setup screens: at the largest text sizes the words alone are
@@ -22,9 +24,9 @@ export function WelcomeScreen({ onStart, onSkip, error }: Props) {
         goals, and understand where your money goes with powerful insights.
       </Text>
       {error ? <Text style={[styles.error, { color: c.dangerInk }]}>{error}</Text> : null}
-      <Button label="Start Setup" onPress={onStart} />
+      <Button label="Start Setup" onPress={onStart} disabled={saving} />
       <View style={{ height: spacing.sm }} />
-      <Button label="Skip for Now" onPress={onSkip} variant="link" />
+      <Button label="Skip for Now" onPress={onSkip} variant="link" loading={saving} />
       </ScrollView>
     </GlassScreen>
   );

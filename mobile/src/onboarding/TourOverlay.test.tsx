@@ -184,10 +184,63 @@ describe('TourOverlay', () => {
       const onAddStatement = jest.fn(() => Promise.resolve(false));
       renderTour({ onAddStatement, error: "We couldn't save that. Please try again." });
       fireEvent.press(screen.getByText('Next'));
+      await act(async () => { fireEvent.press(screen.getByText('Add a statement')); });
       expect(screen.getByRole('alert')).toHaveTextContent("We couldn't save that. Please try again.");
       await act(async () => { fireEvent.press(screen.getByText('Add a statement')); });
-      await act(async () => { fireEvent.press(screen.getByText('Add a statement')); });
       expect(onAddStatement).toHaveBeenCalledTimes(2);
+    });
+
+    // The error stayed on every later step, under words it had nothing to do with.
+    it('shows the error only on its own step, after a failed attempt, and drops it on moving on', async () => {
+      const onAddStatement = jest.fn(() => Promise.resolve(false));
+      renderTour({ onAddStatement, error: "We couldn't save that. Please try again." });
+      expect(screen.queryByRole('alert')).toBeNull();
+      fireEvent.press(screen.getByText('Next'));
+      expect(screen.queryByRole('alert')).toBeNull();
+      await act(async () => { fireEvent.press(screen.getByText('Add a statement')); });
+      expect(screen.getByRole('alert')).toBeTruthy();
+      fireEvent.press(screen.getByText('Next'));
+      expect(title(3)).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+      fireEvent.press(screen.getByLabelText('Back'));
+      expect(title(2)).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    // Skipping while the save was out showed the last setup screen, then jumped to Import from
+    // under it when the save landed.
+    it('holds Skip, Back and Android back while the save is out, and shows it is working', async () => {
+      let settle: (done: boolean) => void = () => {};
+      let handler: (() => boolean) | undefined;
+      const spy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_e, h) => {
+        handler = h as () => boolean;
+        return { remove: jest.fn() };
+      });
+      const onAddStatement = jest.fn(() => new Promise<boolean>((r) => { settle = r; }));
+      const { onSkip } = renderTour({ onAddStatement });
+      fireEvent.press(screen.getByText('Next'));
+      await act(async () => { fireEvent.press(screen.getByText('Add a statement')); });
+      expect(screen.getByTestId('tour-action')).toBeBusy();
+      fireEvent.press(screen.getByText('Skip tour'));
+      expect(handler?.()).toBe(true);
+      fireEvent.press(screen.getByLabelText('Back'));
+      expect(onSkip).not.toHaveBeenCalled();
+      expect(title(2)).toBeTruthy();
+      // It failed: everything works again.
+      await act(async () => { settle(false); });
+      expect(screen.getByTestId('tour-action')).not.toBeBusy();
+      fireEvent.press(screen.getByText('Skip tour'));
+      expect(onSkip).toHaveBeenCalledTimes(1);
+      spy.mockRestore();
+    });
+
+    it('gets out of the way again when the save throws instead of answering', async () => {
+      const onAddStatement = jest.fn(() => Promise.reject(new Error('boom')));
+      const { onSkip } = renderTour({ onAddStatement });
+      fireEvent.press(screen.getByText('Next'));
+      await act(async () => { fireEvent.press(screen.getByText('Add a statement')); });
+      fireEvent.press(screen.getByText('Skip tour'));
+      expect(onSkip).toHaveBeenCalledTimes(1);
     });
   });
 

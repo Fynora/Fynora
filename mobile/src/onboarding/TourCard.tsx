@@ -14,6 +14,8 @@ interface Props {
   /** 1 moving forward, -1 back: the side the new step's words come in from. */
   direction: 1 | -1;
   error?: string | null;
+  /** The step's action is being saved: its button shows it, and Back and Skip are held. */
+  saving?: boolean;
   /** Caps the card's height; past it the words scroll inside the card. */
   maxHeight: number;
   onNext: () => void;
@@ -36,7 +38,7 @@ export function stepAnnouncement(index: number, count: number, title: string): s
  * inside the card; the icon pops; the current dot stretches into a short bar. Reduce Motion keeps
  * only the fades.
  */
-export function TourCard({ step, index, count, direction, error, maxHeight, onNext, onBack, onSkip, onAction }: Props) {
+export function TourCard({ step, index, count, direction, error, saving = false, maxHeight, onNext, onBack, onSkip, onAction }: Props) {
   const c = useTheme();
   const reduced = useReducedMotion();
   const isLast = index === count - 1;
@@ -91,7 +93,14 @@ export function TourCard({ step, index, count, direction, error, maxHeight, onNe
         >
           <Ionicons name={step.icon as keyof typeof Ionicons.glyphMap} size={20} color={c.brass} />
         </Animated.View>
-        <Pressable onPress={onSkip} hitSlop={12} accessibilityRole="button" style={styles.skip}>
+        <Pressable
+          onPress={onSkip}
+          disabled={saving}
+          accessibilityState={{ disabled: saving }}
+          hitSlop={12}
+          accessibilityRole="button"
+          style={[styles.skip, saving && styles.held]}
+        >
           <Text style={[typography.labelM, { color: c.mutedInk }]}>Skip tour</Text>
         </Pressable>
       </View>
@@ -125,7 +134,7 @@ export function TourCard({ step, index, count, direction, error, maxHeight, onNe
 
       {step.action ? (
         <View style={styles.action}>
-          <Button label={step.action.label} onPress={onAction} testID="tour-action" />
+          <Button label={step.action.label} onPress={onAction} loading={saving} testID="tour-action" />
         </View>
       ) : null}
 
@@ -137,10 +146,12 @@ export function TourCard({ step, index, count, direction, error, maxHeight, onNe
           {index > 0 ? (
             <Pressable
               onPress={onBack}
+              disabled={saving}
+              accessibilityState={{ disabled: saving }}
               hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel="Back"
-              style={[styles.back, { borderColor: c.border }]}
+              style={[styles.back, { borderColor: c.border }, saving && styles.held]}
             >
               <Ionicons name="chevron-back" size={20} color={c.ink} />
             </Pressable>
@@ -150,6 +161,7 @@ export function TourCard({ step, index, count, direction, error, maxHeight, onNe
             onPress={onNext}
             // The step's own action is the main button where there is one.
             variant={step.action ? 'secondary' : 'primary'}
+            disabled={saving}
             testID="tour-next"
           />
         </View>
@@ -183,6 +195,7 @@ const styles = StyleSheet.create({
   },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   iconCircle: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  held: { opacity: 0.4 },
   skip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.xs },
   words: { flexGrow: 0 },
   title: { marginBottom: spacing.xs },

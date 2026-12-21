@@ -53,6 +53,19 @@ describe('Button variants', () => {
     expect(screen.getByTestId('b')).not.toHaveStyle({ paddingHorizontal: 16 });
   });
 
+  // While loading, the label is swapped for a spinner; screen readers still need the button's name.
+  it('keeps its name while loading, and link buttons report disabled and busy too', () => {
+    render(
+      <ThemeProvider>
+        <Button label="Add a statement" onPress={() => {}} loading testID="p" />
+        <Button label="Skip for Now" variant="link" onPress={() => {}} loading testID="l" />
+      </ThemeProvider>,
+    );
+    expect(screen.getByRole('button', { name: 'Add a statement' })).toBeBusy();
+    expect(screen.getByTestId('l')).toBeBusy();
+    expect(screen.getByTestId('l')).toBeDisabled();
+  });
+
   it('secondary reports disabled and busy the same way primary does', () => {
     render(<ThemeProvider><Button label="Continue" variant="secondary" onPress={() => {}} loading testID="b" /></ThemeProvider>);
     expect(screen.getByTestId('b')).toBeDisabled();

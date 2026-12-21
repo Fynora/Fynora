@@ -49,6 +49,13 @@ export function TourOverlay({ steps, navigateToTab, onFinish, onSkip, onAddState
   // the step it asked for has rendered is ignored. Leaving the tour is final.
   const busy = useRef(false);
   const left = useRef(false);
+  // "Add a statement" is out: Skip, Back and Android back wait for it, or the person would see the
+  // last setup screen and then be taken to Import from under it when the save lands.
+  const savingRef = useRef(false);
+  const [saving, setSaving] = useState(false);
+  // The step whose "Add a statement" just failed. The error belongs to that attempt, so it shows on
+  // that step only and goes once the person moves on.
+  const [failedAt, setFailedAt] = useState<number | null>(null);
   useEffect(() => { busy.current = false; }, [index]);
   const once = useCallback((run: () => void) => {
     if (busy.current || left.current) return;
@@ -56,7 +63,7 @@ export function TourOverlay({ steps, navigateToTab, onFinish, onSkip, onAddState
     run();
   }, []);
   const leave = useCallback((run: () => void) => {
-    if (left.current) return;
+    if (left.current || savingRef.current) return;
     left.current = true;
     run();
   }, []);
@@ -73,24 +80,37 @@ export function TourOverlay({ steps, navigateToTab, onFinish, onSkip, onAddState
     } else {
       hapticSelection();
       setDirection(1);
+      setFailedAt(null);
       setIndex((i) => Math.min(i + 1, steps.length - 1));
     }
   });
   const back = () => once(() => {
-    if (index === 0) { busy.current = false; return; }
+    if (index === 0 || savingRef.current) { busy.current = false; return; }
     hapticSelection();
     setDirection(-1);
+    setFailedAt(null);
     setIndex((i) => Math.max(0, i - 1));
   });
   const skip = () => leave(onSkip);
   // Leaves only if saving worked; otherwise the card stays, shows the error, and can be pressed
-  // again. Held busy while the request is out, so a second tap does not send a second one.
+  // again. Held busy while the request is out, so a second tap does not send a second one; the
+  // button shows it is working meanwhile.
   const action = () => once(() => {
     hapticSelection();
-    void onAddStatement().then((done) => {
-      if (done) left.current = true;
+    const at = index;
+    savingRef.current = true;
+    setSaving(true);
+    const settle = (done: boolean) => {
+      savingRef.current = false;
       busy.current = false;
-    });
+      if (done) {
+        left.current = true;
+        return;
+      }
+      setSaving(false);
+      setFailedAt(at);
+    };
+    onAddStatement().then(settle, () => settle(false));
   });
 
   // Android back skips the tour.
@@ -148,7 +168,8 @@ export function TourOverlay({ steps, navigateToTab, onFinish, onSkip, onAddState
           index={index}
           count={steps.length}
           direction={direction}
-          error={error}
+          error={failedAt === index ? error : null}
+          saving={saving}
           maxHeight={maxHeight}
           onNext={next}
           onBack={back}

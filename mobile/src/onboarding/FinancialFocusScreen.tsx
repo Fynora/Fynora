@@ -17,9 +17,11 @@ const OPTIONS: { key: string; label: string }[] = [
 interface Props {
   onContinue: (selected: string[]) => void;
   error?: string | null;
+  /** The choice is being saved: Continue shows it and cannot be pressed again. */
+  saving?: boolean;
 }
 
-export function FinancialFocusScreen({ onContinue, error }: Props) {
+export function FinancialFocusScreen({ onContinue, error, saving = false }: Props) {
   const c = useTheme();
   const [selected, setSelected] = useState<string[]>([]);
 
@@ -55,7 +57,7 @@ export function FinancialFocusScreen({ onContinue, error }: Props) {
       })}
       {error ? <Text style={[styles.error, { color: c.dangerInk }]}>{error}</Text> : null}
       <View style={{ height: 16 }} />
-      <Button label="Continue" onPress={() => onContinue(selected)} />
+      <Button label="Continue" onPress={() => onContinue(selected)} loading={saving} />
     </ScrollView>
     </GlassScreen>
   );

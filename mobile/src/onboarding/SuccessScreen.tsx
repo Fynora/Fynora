@@ -13,6 +13,8 @@ interface Props {
   /** With the screen to open next, or nothing for Home. */
   onDone: (landing?: SetupLanding) => void;
   error?: string | null;
+  /** Setup is being saved: the main button shows it, and no button can be pressed again. */
+  saving?: boolean;
 }
 
 /** From here (the accessibility text sizes, as ImportScreen and MenuGroup use) each number sits above
@@ -35,7 +37,7 @@ export const IMPORT_STEPS = [
  * There is no navigator here to route within, so the buttons that lead elsewhere say where, and
  * useSetupLanding goes there once the tabs exist.
  */
-export function SuccessScreen({ onDone, error }: Props) {
+export function SuccessScreen({ onDone, error, saving = false }: Props) {
   const c = useTheme();
   const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
@@ -96,17 +98,19 @@ export function SuccessScreen({ onDone, error }: Props) {
         ) : null}
 
         <View style={styles.actions}>
-          <Button label="Add a statement" onPress={() => onDone('import')} />
+          <Button label="Add a statement" onPress={() => onDone('import')} loading={saving} />
           {/* Each link gets its own 44 pt row: stacked closer, their touch areas overlapped. */}
           <View style={styles.linkRow}>
-            <Button label="Explore the app first" onPress={() => onDone()} variant="link" />
+            <Button label="Explore the app first" onPress={() => onDone()} variant="link" disabled={saving} />
           </View>
           <Pressable
             onPress={() => onDone('accounts')}
+            disabled={saving}
+            accessibilityState={{ disabled: saving }}
             accessibilityRole="button"
             style={styles.linkRow}
           >
-            <Text style={[typography.bodyS, styles.centred, { color: c.mutedInk }]}>Add an account instead</Text>
+            <Text style={[typography.bodyS, styles.centred, { color: c.mutedInk }, saving && styles.held]}>Add an account instead</Text>
           </Pressable>
         </View>
       </ScrollView>
@@ -136,6 +140,7 @@ const styles = StyleSheet.create({
   stepStacked: { flexDirection: 'column', gap: spacing.xs },
   stepText: { flexShrink: 1 },
   centred: { textAlign: 'center' },
+  held: { opacity: 0.4 },
   error: { textAlign: 'center' },
   actions: { alignSelf: 'stretch', gap: spacing.xs },
   linkRow: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },

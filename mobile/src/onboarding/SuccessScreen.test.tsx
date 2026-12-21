@@ -107,6 +107,18 @@ describe('SuccessScreen', () => {
     setFontScale(1);
   });
 
+  // Nothing showed the save was under way, so people tapped again.
+  it('shows it is saving, and takes no second press meanwhile', () => {
+    const onDone = jest.fn();
+    render(<SuccessScreen onDone={onDone} saving />);
+    const main = screen.getByRole('button', { name: /Add a statement/ });
+    expect(main).toBeBusy();
+    fireEvent.press(main);
+    fireEvent.press(screen.getByRole('button', { name: 'Explore the app first' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Add an account instead' }));
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
   it('shows the error message when passed one, as an alert', () => {
     render(<SuccessScreen onDone={jest.fn()} error="Something went wrong." />);
     expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong.');

@@ -50,7 +50,14 @@ export function Button({
 
   if (variant === 'link') {
     return (
-      <Pressable onPress={onPress} disabled={isDisabled} hitSlop={8} accessibilityRole="button" testID={testID}>
+      <Pressable
+        onPress={onPress}
+        disabled={isDisabled}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: isDisabled, busy: loading }}
+        testID={testID}
+      >
         <Text style={[styles.linkLabel, { color: c.primary }, isDisabled && styles.disabled]}>{label}</Text>
       </Pressable>
     );
@@ -65,6 +72,8 @@ export function Button({
       onPressOut={pressScale ? handlePressOut : undefined}
       disabled={isDisabled}
       accessibilityRole="button"
+      // The label is replaced by a spinner while loading; this keeps its name for screen readers.
+      accessibilityLabel={label}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       testID={testID}
       style={({ pressed }) => [

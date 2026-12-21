@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ScrollView, Text, View, StyleSheet } from 'react-native';
 import { onboardingApi } from '../api/endpoints';
 import { Button } from '../components/Button';
@@ -29,8 +29,11 @@ export function OnboardingNavigator() {
   // web's OnboardingFlow.tsx (see that file's own comment). Finishing lives in useFinishSetup,
   // shared with the tour's "Add a statement"; the screen a SuccessScreen button leads to is set only
   // after completion succeeds.
-  const { finish, error: finishError } = useFinishSetup();
+  const { finish, error: finishError, saving: finishing } = useFinishSetup();
   const [focusError, setFocusError] = useState<string | null>(null);
+  // One save of the focus choice at a time: a second tap on Continue while it is out sends nothing.
+  const [savingFocus, setSavingFocus] = useState(false);
+  const focusInFlight = useRef(false);
   const error = focusError ?? finishError;
 
   async function finishOnboarding(landing: SetupLanding | null = null) {
@@ -43,20 +46,26 @@ export function OnboardingNavigator() {
   }
 
   async function submitFocusAndContinue(selected: string[]) {
+    if (focusInFlight.current) return;
+    focusInFlight.current = true;
+    setSavingFocus(true);
     setFocusError(null);
     try {
       await onboardingApi.setFinancialFocus(selected);
       setStep('tourIntro');
     } catch {
       setFocusError(FINISH_SETUP_ERROR);
+    } finally {
+      focusInFlight.current = false;
+      setSavingFocus(false);
     }
   }
 
   if (step === 'welcome') {
-    return <WelcomeScreen onStart={() => setStep('focus')} onSkip={skipEverything} error={error} />;
+    return <WelcomeScreen onStart={() => setStep('focus')} onSkip={skipEverything} error={error} saving={finishing} />;
   }
   if (step === 'focus') {
-    return <FinancialFocusScreen onContinue={submitFocusAndContinue} error={error} />;
+    return <FinancialFocusScreen onContinue={submitFocusAndContinue} error={error} saving={savingFocus} />;
   }
   if (step === 'tourIntro') {
     return (
@@ -75,7 +84,7 @@ export function OnboardingNavigator() {
     );
   }
   if (step === 'success') {
-    return <SuccessScreen onDone={finishOnboarding} error={error} />;
+    return <SuccessScreen onDone={finishOnboarding} error={error} saving={finishing} />;
   }
   // 'tour': never actually rendered by this component (RootNavigator intercepts it), but a
   // non-null fallback here is cheap insurance against a render racing a step change.

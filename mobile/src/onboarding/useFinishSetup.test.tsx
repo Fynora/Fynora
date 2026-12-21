@@ -27,6 +27,25 @@ describe('useFinishSetup', () => {
     expect(result.current.error).toBeNull();
   });
 
+  // A second tap while the first request is out sent a second one.
+  it('sends one request while one is out, and says it is saving meanwhile', async () => {
+    let release: () => void = () => {};
+    jest.mocked(onboardingApi.complete).mockReturnValue(new Promise<void>((r) => { release = r; }) as never);
+    const { result } = renderHook(() => useFinishSetup());
+    let first: Promise<boolean> | undefined;
+    let second: boolean | undefined;
+    await act(async () => {
+      first = result.current.finish('import');
+      second = await result.current.finish('import');
+    });
+    expect(second).toBe(false);
+    expect(result.current.saving).toBe(true);
+    expect(onboardingApi.complete).toHaveBeenCalledTimes(1);
+    await act(async () => { release(); await first; });
+    expect(result.current.saving).toBe(false);
+    expect(result.current.error).toBeNull();
+  });
+
   it('says so, and changes nothing, when saving fails', async () => {
     jest.mocked(onboardingApi.complete).mockRejectedValue(new Error('offline'));
     const { result } = renderHook(() => useFinishSetup());
