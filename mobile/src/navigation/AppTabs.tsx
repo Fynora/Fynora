@@ -181,25 +181,12 @@ export function AppTabs() {
   const [sheetVisible, setSheetVisible] = useState(false);
   // A dot on Insights while its "To look at" list has anything in it.
   const insightsToLookAt = useInsightsLookAtCount();
-  // Tour target refs (tourSteps.ts) for the 3 tabs the tour spotlights directly -- 'More' has no
-  // entry here because its own tour steps (Accounts/Budgets/Goals) target rows inside
-  // MoreScreen, not the tab icon itself; see that screen's own registration.
-  const registerHome = useRegisterTourTarget('home');
-  const registerTransactions = useRegisterTourTarget('transactions');
-  // Not wired into registerByTab/tabBarIcon below -- Import's tabBarIcon is never actually
-  // rendered now that it has a custom tabBarButton (see ImportFabButton's own comment), so this
-  // is attached directly inside ImportFabButton instead.
+  // The "+" is the import step's tour target (tourSteps.ts). The four tabs register in
+  // FloatingTabBar, around the whole tab item. Import's tabBarIcon is never rendered now that it
+  // has a custom tabBarButton (see ImportFabButton's own comment), so this is attached directly
+  // inside ImportFabButton.
   const registerImport = useRegisterTourTarget('import');
-  // Was registered inside MoreScreen.tsx (spotlighting the "Insights" row in the More menu) until
-  // Insights was promoted from a MoreStack screen to its own top-level tab, swapping with Goals
-  // (which moved the other way) -- now it spotlights this tab's icon directly, same as
-  // Home/Transactions above.
-  const registerInsights = useRegisterTourTarget('insights');
-  const registerByTab: Partial<Record<keyof AppTabParamList, (node: ViewInstance | null) => void>> = {
-    Home: registerHome,
-    Transactions: registerTransactions,
-    Insights: registerInsights,
-  };
+
 
   return (
     // GlassScreen, not a plain View: the mesh backdrop sits behind every tab. The tab bar is the
@@ -216,9 +203,8 @@ export function AppTabs() {
           tabBarInactiveTintColor: c.muted,
           tabBarIcon: ({ focused, color, size }) => {
             const icons = TAB_ICON[route.name];
-            const register = registerByTab[route.name];
             return (
-              <View ref={register}>
+              <View>
                 <Ionicons name={(focused ? icons.active : icons.inactive) as any} size={size} color={color} />
                 {route.name === 'Insights' && insightsToLookAt > 0 ? (
                   <View testID="insights-tab-dot" style={[styles.dot, { backgroundColor: c.danger, borderColor: c.bg }]} />

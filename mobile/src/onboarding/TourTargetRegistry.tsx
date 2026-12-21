@@ -34,6 +34,15 @@ export function useRegisterTourTarget(key: string) {
   return useCallback((node: ViewInstance | null) => register(key, node), [register, key]);
 }
 
+/**
+ * The registering function itself, or null outside a provider. For a component that registers
+ * several targets from one render (FloatingTabBar, one per tab) and so cannot call
+ * useRegisterTourTarget once per target. Stable for the provider's lifetime.
+ */
+export function useTourRegister(): ((key: string, node: ViewInstance | null) => void) | null {
+  return useContext(RegisterContext);
+}
+
 export function useTourTarget(key: string): ViewInstance | null {
   const targets = useContext(TargetsContext);
   if (!targets) throw new Error('useTourTarget must be used within TourTargetProvider');

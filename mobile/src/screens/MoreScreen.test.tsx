@@ -17,13 +17,6 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
-// One spy per tour key, so a test can tell WHICH row a target landed on rather than only that
-// some row registered.
-const mockTourRegistrations: Record<string, jest.Mock> = {};
-jest.mock('../onboarding/TourTargetRegistry', () => ({
-  useRegisterTourTarget: (key: string) => (mockTourRegistrations[key] ??= jest.fn()),
-}));
-
 // `navigate` pushes within the More stack; the parent is the tab navigator a promoted row jumps to.
 const tabNavigate = jest.fn();
 const navigation = { navigate: jest.fn(), getParent: () => ({ navigate: tabNavigate }) };
@@ -183,18 +176,6 @@ describe('Profile', () => {
     renderScreen();
     expect(screen.getByRole('button', { name: 'Profile' })).toBeTruthy();
   });
-});
-
-test('the tour still finds the Accounts, Budgets and Goals rows', () => {
-  renderScreen();
-  for (const [key, label] of [['accounts', 'Accounts'], ['budgets', 'Budgets'], ['goals', 'Goals']] as const) {
-    const registered = mockTourRegistrations[key].mock.calls.map(([node]) => node).filter(Boolean);
-    expect(registered).toHaveLength(1);
-    // The registered node is the pressable row itself -- the tour measures it to draw the
-    // spotlight, so landing on a wrapper or on a neighbouring row would move the highlight.
-    expect(registered[0].props.accessibilityRole).toBe('button');
-    expect(registered[0].props.accessibilityLabel).toBe(label);
-  }
 });
 
 test('Sign out is still offered, outside the groups', () => {

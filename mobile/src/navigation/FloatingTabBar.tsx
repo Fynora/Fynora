@@ -1,5 +1,5 @@
-import { useContext, useEffect, useLayoutEffect } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useContext, useEffect, useLayoutEffect, useMemo } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewInstance } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { CommonActions } from '@react-navigation/native';
 import {
@@ -8,10 +8,17 @@ import {
   type BottomTabBarProps,
 } from '@react-navigation/bottom-tabs';
 import { GlassSurface } from '../components/GlassSurface';
+import { useTourRegister } from '../onboarding/TourTargetRegistry';
+import type { TourTargetKey } from '../onboarding/tourSteps';
 import { hapticSelection } from '../lib/haptics';
 import { useKeyboardVisible } from '../lib/useKeyboardVisible';
 import { shadows, typography, useTheme } from '../theme';
 import { PILL_HEIGHT, TAB_LABEL_MAX_SCALE, pillCoverHeight, pillFrame, pillHideDuration } from './tabBarLayout';
+
+/** The tour target each tab item is (tourSteps.ts). Import's "+" registers itself (AppTabs). */
+const TOUR_TARGET_BY_TAB: Partial<Record<string, TourTargetKey>> = {
+  Home: 'home', Transactions: 'transactions', Insights: 'insights', More: 'more',
+};
 
 /**
  * The bottom tab bar as a floating glass pill that lists scroll under. Passed to the navigator as
@@ -30,6 +37,18 @@ export function FloatingTabBar({ state, descriptors, navigation, insets }: Botto
   useLayoutEffect(() => {
     reportHeight?.(cover);
   }, [reportHeight, cover]);
+
+  // The whole tab item (icon and label) is what the tour rings. One ref callback per tab, made
+  // once: a new callback each render makes React detach and re-attach the ref on every commit,
+  // which re-registers, which re-renders (see TourTargetRegistry's own comment).
+  const register = useTourRegister();
+  const tourRefs = useMemo(() => {
+    const refs: Record<string, (node: ViewInstance | null) => void> = {};
+    for (const [tab, key] of Object.entries(TOUR_TARGET_BY_TAB)) {
+      if (key) refs[tab] = (node) => register?.(key, node);
+    }
+    return refs;
+  }, [register]);
 
   const hidden = useKeyboardVisible();
   const reducedMotion = useReducedMotion();
@@ -101,6 +120,7 @@ export function FloatingTabBar({ state, descriptors, navigation, insets }: Botto
           return (
             <Pressable
               key={route.key}
+              ref={tourRefs[route.name]}
               testID={`tab-${route.name}`}
               onPress={onPress}
               onLongPress={onLongPress}

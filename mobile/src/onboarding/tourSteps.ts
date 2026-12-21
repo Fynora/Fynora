@@ -1,30 +1,34 @@
+/** What each tour step highlights. Every one is on the bottom bar, which is always on screen. */
+export type TourTargetKey = 'home' | 'import' | 'transactions' | 'insights' | 'more';
+
 export interface TourStep {
-  key: string;
+  /** Also the tour target it highlights (TourTargetRegistry). */
+  key: TourTargetKey;
+  /** The tab shown while the step is open. */
   tab: 'Home' | 'Transactions' | 'Import' | 'Insights' | 'More';
+  /** Ionicons name. */
+  icon: string;
   title: string;
   body: string;
+  /** A button that leaves the tour to do the thing the step is about. */
+  action?: { label: string };
 }
 
-// Web's Sidebar shows every target as a persistent link, so its tour never navigates. Mobile's
-// bottom tab bar is narrower (Home/Transactions/Import/Insights/More only -- AppTabs.tsx);
-// Accounts/Budgets/Goals live as rows inside the More tab's own list screen (MoreScreen.tsx), not
-// as separate top-level tabs -- Insights used to as well, until it was promoted to its own tab,
-// swapping with Goals (which moved the other way). The More menu lists Insights again now, as the
-// shared taxonomy requires, but the tour still points at its tab. This tour therefore navigates
-// the tab bar as it advances -- see the design spec's §7 addendum.
+// Five steps, each pointing at the bottom bar (design: docs/superpowers/specs/
+// 2026-12-21-phone-tour-redesign-design.md). Adding a statement comes second because it is the
+// step new people skip. It stays on Home: "+" opens a menu, not the Import screen, so showing
+// Import there would show a screen the highlighted button does not lead to. Accounts, Budgets and
+// Goals are one step on the More tab, where they live.
 export const TOUR_STEPS: TourStep[] = [
-  { key: 'home', tab: 'Home', title: 'Your finances at a glance',
-    body: 'See your spending, budgets, goals and balances from the statements you add.' },
-  { key: 'accounts', tab: 'More', title: 'Accounts',
-    body: 'See the accounts you track in Fynora in one place.' },
-  { key: 'import', tab: 'Import', title: 'Import bank statements',
-    body: 'Upload your bank statements. Fynora reads and sorts your transactions for you to check.' },
-  { key: 'transactions', tab: 'Transactions', title: 'Explore your transactions',
-    body: 'Search, filter and categorize your transactions to see where your money goes.' },
-  { key: 'budgets', tab: 'More', title: 'Stay within budget',
-    body: 'Create monthly budgets and track your spending against them as you add statements.' },
-  { key: 'goals', tab: 'More', title: 'Track your savings goals',
-    body: 'Set savings goals for an emergency fund, a holiday or a new car, and track your progress.' },
-  { key: 'insights', tab: 'Insights', title: 'Spot spending patterns',
-    body: 'See the trends and habits in the statements you add.' },
+  { key: 'home', tab: 'Home', icon: 'home', title: 'Your money at a glance',
+    body: 'Spending, budgets and balances, all from the statements you add.' },
+  { key: 'import', tab: 'Home', icon: 'document-text', title: 'Add your first statement',
+    body: 'Tap + and choose a PDF or CSV statement from your bank. You check the transactions before anything is added.',
+    action: { label: 'Add a statement' } },
+  { key: 'transactions', tab: 'Transactions', icon: 'swap-horizontal', title: 'Every rupee, sorted',
+    body: "Search and filter your transactions, and fix a category if it's wrong." },
+  { key: 'insights', tab: 'Insights', icon: 'stats-chart', title: 'See where it goes',
+    body: 'Spot your patterns and habits, month by month.' },
+  { key: 'more', tab: 'More', icon: 'flag', title: 'Plan ahead',
+    body: 'Budgets, savings goals and all your accounts are under More.' },
 ];

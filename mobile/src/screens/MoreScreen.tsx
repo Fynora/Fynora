@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, type ScrollViewInstance, type ViewInstance } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, type ScrollViewInstance } from 'react-native';
 import { useScrollToTop } from '@react-navigation/native';
 import { AppAlert } from '../lib/appAlert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,7 +8,6 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { MenuGroup, MenuRow, type MenuIcon } from '../components/MenuGroup';
 import { useAuth } from '../context/AuthContext';
 import { spacing, useTheme } from '../theme';
-import { useRegisterTourTarget } from '../onboarding/TourTargetRegistry';
 import { trackNavigation } from '../lib/trackNavigation';
 import { NAV_TAXONOMY, type NavGroupId } from '../navigation/taxonomy';
 import type { AppTabParamList, MoreStackParamList } from '../navigation/types';
@@ -92,19 +91,6 @@ export function MoreScreen({ navigation }: Props) {
   useScrollToTop(scrollRef);
   const insets = useSafeAreaInsets();
   const { email, fullName, logout } = useAuth();
-  // Tour target refs (tourSteps.ts) for the 3 rows the mobile tour spotlights on this screen --
-  // hooks can't be called inside the map() below, so these are registered once here and looked up
-  // per row by taxonomy id. Insights used to be a 4th entry here, until it was promoted to its own
-  // top-level tab (see AppTabs.tsx's own registerInsights), swapping with Goals, which moved the
-  // other way and is now registered here instead.
-  const registerAccounts = useRegisterTourTarget('accounts');
-  const registerBudgets = useRegisterTourTarget('budgets');
-  const registerGoals = useRegisterTourTarget('goals');
-  const registerById: Partial<Record<string, (node: ViewInstance | null) => void>> = {
-    accounts: registerAccounts,
-    budgets: registerBudgets,
-    goals: registerGoals,
-  };
 
   // Profile used to be a card above the menu showing who is signed in. It is a row in Your Account
   // now, like its peers, and carries that same name and email under its label so the screen still
@@ -147,7 +133,6 @@ export function MoreScreen({ navigation }: Props) {
             return (
               <MenuRow
                 key={id}
-                ref={registerById[id]}
                 icon={destination.icon}
                 label={label}
                 description={who?.join('\n')}
