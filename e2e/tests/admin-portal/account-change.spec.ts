@@ -23,7 +23,8 @@ test.describe('one admin after another, with no page load', () => {
     await expect(page).toHaveURL(/\/login/);
     await page.getByLabel(/email|phone/i).first().fill(admin.email);
     await page.getByLabel(/password/i).first().fill(admin.password);
-    await page.getByRole('button', { name: /sign in|log in/i }).click();
+    // Anchored: the login page also has "Sign in with a passkey".
+    await page.getByRole('button', { name: /^(sign in|log in)$/i }).click();
     await expect(page).not.toHaveURL(/\/login/, { timeout: 20_000 });
   }
 
