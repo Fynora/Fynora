@@ -23,6 +23,31 @@ export interface UserCoreDto {
   createdAt: string;
 }
 
+/** A row of the Admins page (AdminTeamService on the backend). A retired account is kept, with
+ *  its name, so history still shows who acted; its email and phone are released. */
+export interface AdminMemberDto {
+  id: string;
+  fullName: string;
+  email: string;
+  roleNames: string[];
+  status: 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED' | 'PENDING_DELETION' | 'RETIRED';
+  phoneVerified: boolean;
+  hasPhone: boolean;
+  twoStepEnabled: boolean;
+  hasSignedIn: boolean;
+  createdAt: string;
+  retiredAt: string | null;
+  /** This row is the signed-in admin's own account. */
+  you: boolean;
+}
+
+export interface AddAdminRequest {
+  email: string;
+  fullName: string;
+  roleName: string;
+  password: string;
+}
+
 /** A row of the admin Users list (AdminUserListQuery on the backend). */
 export interface UserSummaryDto extends UserCoreDto {
   /** The plan the user gets now: FREE, PLUS or PREMIUM; null when they have none. */

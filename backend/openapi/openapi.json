@@ -10316,6 +10316,85 @@
                 }
             }
         },
+        "/api/v1/admin/admins": {
+            "get": {
+                "tags": [
+                    "admin-team-controller"
+                ],
+                "operationId": "list_14",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListAdminMemberDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "admin-team-controller"
+                ],
+                "operationId": "add_1",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AddAdminRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseAdminMemberDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/admins/{id}/retire": {
+            "post": {
+                "tags": [
+                    "admin-team-controller"
+                ],
+                "operationId": "retire",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseAdminMemberDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin-mfa/enroll": {
             "post": {
                 "tags": [
@@ -10461,7 +10540,7 @@
                 "tags": [
                     "account-controller"
                 ],
-                "operationId": "list_14",
+                "operationId": "list_15",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -11067,7 +11146,7 @@
                 "tags": [
                     "login-history-controller"
                 ],
-                "operationId": "list_15",
+                "operationId": "list_16",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -11087,7 +11166,7 @@
                 "tags": [
                     "device-controller"
                 ],
-                "operationId": "list_16",
+                "operationId": "list_17",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -11526,7 +11605,7 @@
                 "tags": [
                     "timeline-controller"
                 ],
-                "operationId": "list_17",
+                "operationId": "list_18",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -11778,7 +11857,7 @@
                 "tags": [
                     "statement-import-controller"
                 ],
-                "operationId": "list_18",
+                "operationId": "list_19",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -12111,7 +12190,7 @@
                 "tags": [
                     "recurring-controller"
                 ],
-                "operationId": "list_19",
+                "operationId": "list_20",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -13550,7 +13629,7 @@
                 "tags": [
                     "bank-controller"
                 ],
-                "operationId": "list_20",
+                "operationId": "list_21",
                 "parameters": [
                     {
                         "name": "q",
@@ -14020,7 +14099,7 @@
                 "tags": [
                     "admin-transaction-controller"
                 ],
-                "operationId": "list_21",
+                "operationId": "list_22",
                 "parameters": [
                     {
                         "name": "userId",
@@ -14091,7 +14170,7 @@
                 "tags": [
                     "admin-user-merchant-controller"
                 ],
-                "operationId": "list_22",
+                "operationId": "list_23",
                 "parameters": [
                     {
                         "name": "userId",
@@ -14618,7 +14697,7 @@
                 "tags": [
                     "admin-support-ticket-controller"
                 ],
-                "operationId": "list_23",
+                "operationId": "list_24",
                 "parameters": [
                     {
                         "name": "status",
@@ -14712,7 +14791,7 @@
                 "tags": [
                     "admin-subscription-controller"
                 ],
-                "operationId": "list_24",
+                "operationId": "list_25",
                 "parameters": [
                     {
                         "name": "page",
@@ -14774,7 +14853,7 @@
                 "tags": [
                     "admin-stuck-customer-controller"
                 ],
-                "operationId": "list_25",
+                "operationId": "list_26",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -15005,7 +15084,7 @@
                 "tags": [
                     "admin-referral-controller"
                 ],
-                "operationId": "list_26",
+                "operationId": "list_27",
                 "parameters": [
                     {
                         "name": "page",
@@ -15216,7 +15295,7 @@
                 "tags": [
                     "admin-notification-controller"
                 ],
-                "operationId": "list_27",
+                "operationId": "list_28",
                 "parameters": [
                     {
                         "name": "status",
@@ -15593,7 +15672,7 @@
                 "tags": [
                     "admin-learning-queue-controller"
                 ],
-                "operationId": "list_28",
+                "operationId": "list_29",
                 "parameters": [
                     {
                         "name": "status",
@@ -16313,7 +16392,7 @@
                 "tags": [
                     "admin-held-statement-controller"
                 ],
-                "operationId": "list_29",
+                "operationId": "list_30",
                 "parameters": [
                     {
                         "name": "page",
@@ -16498,7 +16577,7 @@
                 "tags": [
                     "admin-held-import-controller"
                 ],
-                "operationId": "list_30",
+                "operationId": "list_31",
                 "parameters": [
                     {
                         "name": "page",
@@ -16591,7 +16670,7 @@
                 "tags": [
                     "admin-feedback-controller"
                 ],
-                "operationId": "list_31",
+                "operationId": "list_32",
                 "parameters": [
                     {
                         "name": "type",
@@ -16933,7 +17012,7 @@
                 "tags": [
                     "admin-feature-flag-controller"
                 ],
-                "operationId": "list_32",
+                "operationId": "list_33",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -16973,7 +17052,7 @@
                 "tags": [
                     "admin-decision-queue-controller"
                 ],
-                "operationId": "list_33",
+                "operationId": "list_34",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -17167,7 +17246,7 @@
                 "tags": [
                     "admin-background-jobs-controller"
                 ],
-                "operationId": "list_34",
+                "operationId": "list_35",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -29681,6 +29760,112 @@
                     },
                     "data": {
                         "$ref": "#/components/schemas/ActivationReleaseMarkerSaved"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "AddAdminRequest": {
+                "type": "object",
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "maxLength": 255,
+                        "minLength": 0
+                    },
+                    "fullName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "^\\s*\\p{L}[\\p{L}\\s.'-]{0,98}\\p{L}\\s*$"
+                    },
+                    "roleName": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "password": {
+                        "type": "string",
+                        "maxLength": 72,
+                        "minLength": 8
+                    }
+                },
+                "required": [
+                    "email",
+                    "fullName",
+                    "password",
+                    "roleName"
+                ]
+            },
+            "AdminMemberDto": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "fullName": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string"
+                    },
+                    "roleNames": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "phoneVerified": {
+                        "type": "boolean"
+                    },
+                    "hasPhone": {
+                        "type": "boolean"
+                    },
+                    "twoStepEnabled": {
+                        "type": "boolean"
+                    },
+                    "hasSignedIn": {
+                        "type": "boolean"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "retiredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "you": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "ApiResponseAdminMemberDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/AdminMemberDto"
                     },
                     "timestamp": {
                         "type": "string",
@@ -45004,6 +45189,37 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/ActivationReleaseMarkerSaved"
+                        }
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "ApiResponseListAdminMemberDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AdminMemberDto"
                         }
                     },
                     "timestamp": {

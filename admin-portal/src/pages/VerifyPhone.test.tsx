@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import VerifyPhone from './VerifyPhone';
 import { useAdminAuth } from '../context/AdminAuthContext';
-import { phoneApi, userApi } from '../api/endpoints';
+import { phoneApi, phoneChangeApi, userApi } from '../api/endpoints';
 import { sendPhoneVerificationCode, confirmPhoneVerificationCode } from '../lib/phoneAuth';
 
 vi.mock('../context/AdminAuthContext', () => ({
@@ -14,6 +14,7 @@ vi.mock('../context/AdminAuthContext', () => ({
 vi.mock('../api/endpoints', () => ({
   phoneApi: { verify: vi.fn() },
   userApi: { get: vi.fn() },
+  phoneChangeApi: { start: vi.fn(), verifyOtp: vi.fn(), complete: vi.fn() },
 }));
 
 vi.mock('../lib/phoneAuth', () => ({
@@ -99,5 +100,68 @@ describe('VerifyPhone (admin portal)', () => {
 
     expect(await screen.findByText(/doesn't match/i)).toBeInTheDocument();
     expect(phoneApi.verify).not.toHaveBeenCalled();
+  });
+});
+
+// An admin added from the Admins page starts with no number: the page asks for one, then runs the
+// phone-change flow, which saves the number and marks it verified.
+describe('VerifyPhone (admin portal), account with no number yet', () => {
+  beforeEach(() => {
+    vi.mocked(userApi.get).mockReset().mockResolvedValue({ phoneNumber: null, signInMethod: 'PASSWORD' });
+    vi.mocked(sendPhoneVerificationCode).mockReset().mockResolvedValue(FAKE_CONFIRMATION);
+    vi.mocked(confirmPhoneVerificationCode).mockReset().mockResolvedValue('fake-firebase-id-token');
+    vi.mocked(phoneApi.verify).mockReset();
+    vi.mocked(phoneChangeApi.start).mockReset().mockResolvedValue({ sessionId: 'session-1', maskedPhone: '•••' });
+    vi.mocked(phoneChangeApi.verifyOtp).mockReset().mockResolvedValue({ message: 'ok' });
+    vi.mocked(phoneChangeApi.complete).mockReset().mockResolvedValue({ message: 'ok', phoneNumber: '+919876543705' }); // synthetic-ok
+  });
+
+  it('asks for a number instead of sending a code to nothing', async () => {
+    renderVerifyPhone();
+
+    expect(await screen.findByRole('heading', { name: 'Add your phone' })).toBeInTheDocument();
+    expect(sendPhoneVerificationCode).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Mobile number')).toBeInTheDocument();
+  });
+
+  it('opens a session for the typed number, sends the code there, and saves it through phone-change', async () => {
+    const user = userEvent.setup();
+    renderVerifyPhone();
+    await user.type(await screen.findByLabelText('Mobile number'), '9876543705'); // synthetic-ok
+    await user.click(screen.getByRole('button', { name: 'Send code' }));
+
+    await waitFor(() => expect(phoneChangeApi.start).toHaveBeenCalledWith('+919876543705')); // synthetic-ok
+    expect(sendPhoneVerificationCode).toHaveBeenCalledWith('+919876543705', expect.any(String)); // synthetic-ok
+
+    await user.type(await screen.findByPlaceholderText('123456'), '123456');
+    await user.click(screen.getByRole('button', { name: /^verify$/i }));
+
+    await waitFor(() => expect(phoneChangeApi.complete).toHaveBeenCalledWith('session-1'));
+    expect(phoneChangeApi.verifyOtp).toHaveBeenCalledWith('session-1', 'fake-firebase-id-token');
+    // The plain verify endpoint compares against the number on file, which this account lacks.
+    expect(phoneApi.verify).not.toHaveBeenCalled();
+  });
+
+  it('refuses a number that is not a 10-digit Indian mobile number, without calling the server', async () => {
+    const user = userEvent.setup();
+    renderVerifyPhone();
+    await user.type(await screen.findByLabelText('Mobile number'), '12345');
+
+    expect(screen.getByRole('button', { name: 'Send code' })).toBeDisabled();
+    expect(phoneChangeApi.start).not.toHaveBeenCalled();
+  });
+
+  it('shows the server refusal, for example a number another admin account still holds', async () => {
+    vi.mocked(phoneChangeApi.start).mockRejectedValue({
+      response: { data: { message: 'This phone number is already registered.' } },
+    });
+    const user = userEvent.setup();
+    renderVerifyPhone();
+    await user.type(await screen.findByLabelText('Mobile number'), '9876543705'); // synthetic-ok
+    await user.click(screen.getByRole('button', { name: 'Send code' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('already registered');
+    expect(sendPhoneVerificationCode).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Mobile number')).toBeInTheDocument();
   });
 });

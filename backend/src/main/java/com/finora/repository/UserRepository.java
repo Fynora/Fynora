@@ -202,6 +202,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     List<User> findActiveUsersWithRole(@Param("roleName") String roleName,
                                        @Param("activeStatus") String activeStatus);
 
+    /** Every account in one portal scope, oldest first -- the Admins page lists the ADMIN scope.
+     *  A handful of rows, so no paging. */
+    List<User> findByAccountScopeOrderByCreatedAtAsc(String accountScope);
+
     /**
      * Reads just the phone-verified flag for one user, for {@code PhoneVerificationFilter}.
      *

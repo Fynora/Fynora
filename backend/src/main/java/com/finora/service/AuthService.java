@@ -460,6 +460,45 @@ public class AuthService {
         return user;
     }
 
+    /**
+     * The Admins page's "Add admin" (AdminTeamService.add): an ADMIN-scope account with a
+     * starting password the adding admin chose, and no phone number. The new admin adds their own
+     * number at their first sign-in (the admin portal's VerifyPhone page, through
+     * PhoneChangeService, which already sets a first number for an account that has none).
+     *
+     * <p>No phone here on purpose. The number has to be one the new admin can receive codes on,
+     * and only they can prove that; and the number they want may still be held by another admin
+     * account until that one is retired (uq_users_phone_scope allows one admin account per number).
+     *
+     * <p>Otherwise the same row createUserRecord makes, including the default categories, the
+     * curated merchants and the Free subscription, as first-run setup's admin account has.
+     */
+    @Transactional
+    public User adminCreateAdminAccount(String rawEmail, String rawFullName, String password, UUID actingAdminId) {
+        String email = rawEmail.trim().toLowerCase();
+        String fullName = rawFullName.trim();
+        weakPasswordGuard.check(password, email, fullName, null);
+        if (userRepository.existsByEmailIgnoreCaseAndAccountScope(email, User.SCOPE_ADMIN)) {
+            throw new ApiException(ErrorCode.AUTH_EMAIL_ALREADY_REGISTERED);
+        }
+
+        User user = new User();
+        user.setEmail(email);
+        user.setAccountScope(User.SCOPE_ADMIN);
+        user.setPasswordHash(passwordEncoder.encode(password));
+        user.setFullName(fullName);
+        user.setPhoneNumber(null);
+        user = userRepository.save(user);
+        passwordHistoryService.record(user.getId(), user.getPasswordHash());
+
+        seedDefaultCategories(user.getId());
+        merchantSeedService.seedCuratedMerchants(user.getId());
+        subscriptionService.provisionFreeSubscription(user.getId());
+        auditService.record(user.getId(), "ADMIN_ACCOUNT_CREATED", "User", user.getId(),
+                Map.of("createdBy", actingAdminId.toString()));
+        return user;
+    }
+
     /** The uniqueness checks + row creation + default-category seeding every user-creation path
      *  needs, regardless of what happens after (register() continues into minting tokens;
      *  adminCreateUser() stops here). */
