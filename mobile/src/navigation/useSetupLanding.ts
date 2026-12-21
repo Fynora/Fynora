@@ -5,7 +5,7 @@ import { trackNavigation } from '../lib/trackNavigation';
 import type { RootParamList } from './types';
 
 /**
- * Opens the screen picked on the last setup screen ("Import statement", "Add account"). The tabs do
+ * Opens the screen picked on the last setup screen ("Add a statement", "Add an account instead"). The tabs do
  * not exist yet when that button is pressed, so OnboardingNavigator leaves the choice in
  * OnboardingStepContext and this opens it once they do. The tabs mount on Home, so Home is what Back
  * returns to from Import; Accounts opens over the More menu, as it does from everywhere else.

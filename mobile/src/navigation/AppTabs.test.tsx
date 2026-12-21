@@ -127,21 +127,17 @@ function TargetProbe({ tourKey }: { tourKey: string }) {
 }
 
 describe('AppTabs tour target registration', () => {
-  it('registers home/transactions/import/insights refs on a real TourTargetProvider, without throwing', () => {
+  // Every tour step points at the bottom bar: the whole tab item for the four tabs, the "+" for import.
+  it('registers all five tour targets on a real TourTargetProvider, without throwing', () => {
+    const keys = ['home', 'transactions', 'import', 'insights', 'more'];
     render(
       <TourTargetProvider>
         <AppTabs />
-        <TargetProbe tourKey="home" />
-        <TargetProbe tourKey="transactions" />
-        <TargetProbe tourKey="import" />
-        <TargetProbe tourKey="insights" />
+        {keys.map((key) => <TargetProbe key={key} tourKey={key} />)}
       </TourTargetProvider>
     );
 
-    expect(screen.getByTestId('probe-home')).toHaveTextContent('found');
-    expect(screen.getByTestId('probe-transactions')).toHaveTextContent('found');
-    expect(screen.getByTestId('probe-import')).toHaveTextContent('found');
-    expect(screen.getByTestId('probe-insights')).toHaveTextContent('found');
+    for (const key of keys) expect(screen.getByTestId(`probe-${key}`)).toHaveTextContent('found');
   });
 
   it('throws a clear error if rendered without a TourTargetProvider (this is why RootNavigator always wraps one)', () => {
