@@ -24,6 +24,11 @@ public interface PasskeyCeremonyRepository extends JpaRepository<PasskeyCeremony
 
     /** Ceremonies past their time, used or not. Run when a new one starts, so the table holds
      *  only the last few minutes' worth. */
+    /** Every request an account has open: when the account is deleted (AccountPurgeSweepService). */
+    @Modifying
+    @Query("DELETE FROM PasskeyCeremony c WHERE c.userId = :userId")
+    int deleteByUserId(@Param("userId") UUID userId);
+
     @Modifying
     @Query("DELETE FROM PasskeyCeremony c WHERE c.expiresAt < :cutoff")
     int deleteExpiredBefore(@Param("cutoff") Instant cutoff);

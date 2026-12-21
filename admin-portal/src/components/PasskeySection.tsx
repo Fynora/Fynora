@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fingerprint, Loader2, Plus, Trash2 } from 'lucide-react';
 import { adminMfaApi, passkeyApi, type PasskeyDto } from '../api/endpoints';
-import { AUTH_MFA_INVALID_CODE } from '../api/errorCodes';
+import { AUTH_MFA_CODE_NEEDED, AUTH_MFA_INVALID_CODE } from '../api/errorCodes';
 import { useNotify } from '../context/NotificationContext';
 import { addPasskey, PasskeyCancelled, passkeysSupported, suggestedPasskeyName } from '../lib/passkeys';
 import { withSep } from '../lib/withSep';
@@ -25,9 +25,13 @@ function AddPasskeyForm({ needsCode, onDone, onCancel }: {
   const [currentPassword, setCurrentPassword] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // The server asked for a code although the two-step status said none was needed (it had not
+  // loaded yet, or two-step was turned on in another tab): show the box from then on.
+  const [codeAsked, setCodeAsked] = useState(false);
+  const askForCode = needsCode || codeAsked;
 
   const add = useMutation({
-    mutationFn: () => addPasskey(currentPassword, needsCode ? code.trim() : null, name.trim()),
+    mutationFn: () => addPasskey(currentPassword, askForCode ? code.trim() : null, name.trim()),
     onSuccess: () => {
       notify.success('Passkey added. You can now sign in with it.');
       onDone();
@@ -37,13 +41,18 @@ function AddPasskeyForm({ needsCode, onDone, onCancel }: {
         setError('The passkey prompt was closed, so nothing was added.');
         return;
       }
+      if (err?.response?.data?.errorCode === AUTH_MFA_CODE_NEEDED) {
+        setCodeAsked(true);
+        setError('Enter the code from your authenticator app as well.');
+        return;
+      }
       setError(err?.response?.data?.errorCode === AUTH_MFA_INVALID_CODE
         ? "That code didn't work. Check your authenticator app and try again."
         : (err?.response?.data?.message ?? err?.message ?? "The passkey couldn't be added. Try again."));
     },
   });
 
-  const ready = name.trim().length > 0 && currentPassword.length > 0 && (!needsCode || code.trim().length > 0);
+  const ready = name.trim().length > 0 && currentPassword.length > 0 && (!askForCode || code.trim().length > 0);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -65,7 +74,7 @@ function AddPasskeyForm({ needsCode, onDone, onCancel }: {
         <PasswordInput id="passkey-password" value={currentPassword}
           onChange={(v) => { setCurrentPassword(v); setError(null); }} className={`${INPUT} pr-10`} />
       </div>
-      {needsCode && (
+      {askForCode && (
         <div>
           <label htmlFor="passkey-code" className="block text-sm font-medium text-ink mb-1.5">
             Authenticator code or recovery code

@@ -1190,6 +1190,8 @@ public class DataExportService {
                         "Short-lived codes and confirmation records used when you sign in, change your details or send a statement from a computer. They expire and are left out.", null),
                 new ManifestEntry("admin_totp_credentials, admin_mfa_recovery_codes, admin_mfa_challenges",
                         "Your two-step sign-in keys, recovery-code records and short-lived sign-in checks. Left out because a copy would weaken your account's security.", null),
+                new ManifestEntry("admin_passkeys, passkey_ceremonies",
+                        "Admin accounts only: the passkeys added to the account and short-lived passkey checks. Left out because a copy would weaken your account's security.", null),
                 new ManifestEntry("device_tokens", "Device identifiers used to deliver push notifications. Left out of this export.", null),
                 new ManifestEntry("known_sign_in_browsers", "Identifiers for browsers you've signed in from, used to avoid needless new-sign-in alerts. Left out for security reasons.", null),
                 new ManifestEntry("reimport_confirmation_claims", "An internal record that stops the same re-import running twice. Left out of this export.", null),

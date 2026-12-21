@@ -200,6 +200,8 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
     @Autowired private EmailVerificationTokenRepository emailVerificationTokenRepository;
     @Autowired private com.finora.repository.EmailLoginOtpRepository emailLoginOtpRepository;
     @Autowired private com.finora.repository.AdminTotpCredentialRepository totpCredentialRepository;
+    @Autowired private com.finora.repository.AdminPasskeyRepository adminPasskeyRepository;
+    @Autowired private com.finora.repository.PasskeyCeremonyRepository passkeyCeremonyRepository;
     @Autowired private com.finora.repository.AdminMfaRecoveryCodeRepository mfaRecoveryCodeRepository;
     @Autowired private com.finora.repository.AdminMfaChallengeRepository mfaChallengeRepository;
     @Autowired private RefreshTokenRepository refreshTokenRepository;
@@ -307,6 +309,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
                 passwordChangeSessionRepository, passwordResetTokenRepository, accountReactivationTokenRepository,
                 emailVerificationTokenRepository, emailLoginOtpRepository,
                 totpCredentialRepository, mfaRecoveryCodeRepository, mfaChallengeRepository,
+                adminPasskeyRepository, passkeyCeremonyRepository,
                 refreshTokenRepository, userSettingsRepository, accountRepository, statementImportRepository,
                 statementImportService, statementStorageSweepService, statementAnalysisSessionRepository, notificationRepository,
                 supportTicketRepository, feedbackEntryRepository,
@@ -543,6 +546,30 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
         sweepAndAssertOwnUserPurged();
         entityManager.clear();
         assertThat(countTwoStepRows()).isZero();
+    }
+
+    /** V383: an account's passkeys and open passkey requests go too -- same trap, the users row
+     *  stays, so the tables' cascade never fires. */
+    @Test
+    @Transactional
+    void purgeDeletesPasskeyRows() {
+        entityManager.flush();
+        jdbcTemplate.update("INSERT INTO admin_passkeys (user_id, credential_id, public_key_cose, signature_count, "
+                + "user_handle, name, backup_eligible, backed_up) VALUES (?, ?, ?, 0, ?, 'Sample laptop', false, false)",
+                userId, new byte[] {1, 2, 3}, new byte[] {4, 5, 6}, new byte[] {7, 8, 9});
+        jdbcTemplate.update("INSERT INTO passkey_ceremonies (kind, user_id, request_json, expires_at) "
+                + "VALUES ('REGISTER', ?, '{}', now() + interval '5 minutes')", userId);
+        assertThat(countPasskeyRows()).isEqualTo(2);
+
+        sweepAndAssertOwnUserPurged();
+        entityManager.clear();
+        assertThat(countPasskeyRows()).isZero();
+    }
+
+    private int countPasskeyRows() {
+        return jdbcTemplate.queryForObject("SELECT (SELECT count(*) FROM admin_passkeys WHERE user_id = ?)"
+                + " + (SELECT count(*) FROM passkey_ceremonies WHERE user_id = ?)",
+                Integer.class, userId, userId);
     }
 
     private int countTwoStepRows() {

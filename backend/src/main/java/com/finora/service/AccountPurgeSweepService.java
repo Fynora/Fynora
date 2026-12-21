@@ -275,6 +275,8 @@ public class AccountPurgeSweepService {
     private final AdminTotpCredentialRepository totpCredentialRepository;
     private final AdminMfaRecoveryCodeRepository mfaRecoveryCodeRepository;
     private final AdminMfaChallengeRepository mfaChallengeRepository;
+    private final com.finora.repository.AdminPasskeyRepository adminPasskeyRepository;
+    private final com.finora.repository.PasskeyCeremonyRepository passkeyCeremonyRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final UserSettingsRepository userSettingsRepository;
     private final AccountRepository accountRepository;
@@ -418,6 +420,8 @@ public class AccountPurgeSweepService {
                                      AdminTotpCredentialRepository totpCredentialRepository,
                                      AdminMfaRecoveryCodeRepository mfaRecoveryCodeRepository,
                                      AdminMfaChallengeRepository mfaChallengeRepository,
+                                     com.finora.repository.AdminPasskeyRepository adminPasskeyRepository,
+                                     com.finora.repository.PasskeyCeremonyRepository passkeyCeremonyRepository,
                                      RefreshTokenRepository refreshTokenRepository,
                                      UserSettingsRepository userSettingsRepository,
                                      AccountRepository accountRepository,
@@ -509,6 +513,8 @@ public class AccountPurgeSweepService {
         this.totpCredentialRepository = totpCredentialRepository;
         this.mfaRecoveryCodeRepository = mfaRecoveryCodeRepository;
         this.mfaChallengeRepository = mfaChallengeRepository;
+        this.adminPasskeyRepository = adminPasskeyRepository;
+        this.passkeyCeremonyRepository = passkeyCeremonyRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.userSettingsRepository = userSettingsRepository;
         this.accountRepository = accountRepository;
@@ -1060,6 +1066,11 @@ public class AccountPurgeSweepService {
             totpCredentialRepository.deleteByUserId(userId);
             mfaRecoveryCodeRepository.deleteByUserId(userId);
             mfaChallengeRepository.deleteByUserId(userId);
+            // V383: admin passkeys (public keys) and open passkey requests. Same reason as the
+            // two-step rows above, and the same anonymize-not-delete trap: the users row stays,
+            // so their ON DELETE CASCADE never fires.
+            adminPasskeyRepository.deleteAllForUser(userId);
+            passkeyCeremonyRepository.deleteByUserId(userId);
             refreshTokenRepository.deleteByUserId(userId);
             userSettingsRepository.deleteByUserId(userId);
             // V125 is a new user-linked table this sweep didn't know about yet, same as D-28's

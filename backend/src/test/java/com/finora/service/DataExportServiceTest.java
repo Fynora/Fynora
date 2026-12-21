@@ -2079,6 +2079,8 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
                 Map.entry("totpCredentialRepository.deleteByUserId", "admin_totp_credentials"),
                 Map.entry("mfaRecoveryCodeRepository.deleteByUserId", "admin_mfa_recovery_codes"),
                 Map.entry("mfaChallengeRepository.deleteByUserId", "admin_mfa_challenges"),
+                Map.entry("adminPasskeyRepository.deleteAllForUser", "admin_passkeys"),
+                Map.entry("passkeyCeremonyRepository.deleteByUserId", "passkey_ceremonies"),
                 Map.entry("refreshTokenRepository.deleteByUserId", "refresh_tokens"),
                 Map.entry("userSettingsRepository.deleteByUserId", "account_settings.json"),
                 Map.entry("notificationRepository.deleteByUserId", "notifications.json"),

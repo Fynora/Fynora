@@ -7,6 +7,8 @@
 export const AUTH_MFA_REQUIRED = 'AUTH_008';
 export const AUTH_MFA_INVALID_CODE = 'AUTH_009';
 export const AUTH_MFA_NOT_AVAILABLE = 'AUTH_010';
+// The change needs a code from the authenticator app as well as the password (two-step is on).
+export const AUTH_MFA_CODE_NEEDED = 'AUTH_021';
 // Unlike the AUTH_ codes above this is not an ErrorCode.java code(): AdminMfaEnrollmentFilter
 // writes it straight into the response, the way PhoneVerificationFilter writes
 // PHONE_VERIFICATION_REQUIRED, so the wire value is this literal string.

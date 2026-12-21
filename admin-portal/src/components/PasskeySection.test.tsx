@@ -106,6 +106,26 @@ describe('PasskeySection', () => {
     expect(notifySuccess).not.toHaveBeenCalled();
   });
 
+  it('shows the code box when the server asks for a code the status had not shown', async () => {
+    const user = userEvent.setup();
+    vi.mocked(adminMfaApi.status).mockResolvedValue({ enabled: false });
+    vi.mocked(addPasskey)
+      .mockRejectedValueOnce({ response: { data: { errorCode: 'AUTH_021', message: 'Code needed' } } })
+      .mockResolvedValueOnce(PHONE);
+    renderSection();
+
+    await user.click(await screen.findByRole('button', { name: /Add a passkey/ }));
+    await user.type(screen.getByLabelText('Current password'), 'pw-fixture');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('authenticator app');
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+    await user.type(screen.getByLabelText('Authenticator code or recovery code'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    await waitFor(() => expect(addPasskey).toHaveBeenLastCalledWith('pw-fixture', '123456', 'Chrome on Mac'));
+  });
+
   it("shows the server's reason when the password is wrong", async () => {
     const user = userEvent.setup();
     vi.mocked(adminMfaApi.status).mockResolvedValue({ enabled: false });
