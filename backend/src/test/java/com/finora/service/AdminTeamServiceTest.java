@@ -39,6 +39,7 @@ class AdminTeamServiceTest {
     private AuditService auditService;
     private UserAuthorityCache userAuthorityCache;
     private AdminTeamService service;
+    private final AdminPasskeyService adminPasskeyService = mock(AdminPasskeyService.class);
 
     @BeforeEach
     void setUp() {
@@ -54,7 +55,8 @@ class AdminTeamServiceTest {
         when(encoder.encode(anyString())).thenReturn("encoded-random");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         service = new AdminTeamService(userRepository, authService, roleService, mock(AdminMfaService.class),
-                refreshTokenService, resetTokenRepository, auditLogRepository, auditService, userAuthorityCache, encoder);
+                refreshTokenService, resetTokenRepository, auditLogRepository, auditService, userAuthorityCache, encoder,
+                adminPasskeyService);
     }
 
     private User admin(String email, boolean superAdmin) {
@@ -249,6 +251,18 @@ class AdminTeamServiceTest {
         order.verify(userRepository).lockSuperAdminChanges();
         order.verify(userRepository).findById(old.getId());
         order.verify(userRepository).findActiveUsersWithRole(User.SUPER_ADMIN_ROLE, User.STATUS_ACTIVE);
+    }
+
+    @Test
+    void retire_removesTheAccountsPasskeys() {
+        User old = admin("old@example.com", true);
+        User other = admin("other@example.com", true);
+        activeSuperAdmins(old, other);
+        signedIn(other, true);
+
+        service.retire(old.getId(), old.getId());
+
+        org.mockito.Mockito.verify(adminPasskeyService).removeAllFor(old.getId());
     }
 
     @Test

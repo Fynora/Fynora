@@ -715,6 +715,48 @@ public class AdminMfaService {
     }
 
     /**
+     * Admin passkeys (V383). Both sign-in steps, proved again before an admin account gets a new
+     * passkey. A passkey signs in on its own, with no password and no code, so adding one is worth
+     * as much as both: without this, a stolen admin session could add the thief's own passkey and
+     * keep coming back after the password is changed. The password is always asked for; the code
+     * too once two-step is on. A wrong code counts towards the account's sign-in pause, exactly
+     * as on {@link #disable}. Its own transaction, so a wrong code is counted even though this
+     * throws.
+     *
+     * @param action what is being changed, for the audit record only
+     * @param actingAdminId who made the request, written as "actorId"; today always the account
+     *        itself, because the route takes the id from the session
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, noRollbackFor = ApiException.class)
+    public void requireBothStepsForAdminChange(UUID userId, String currentPassword, String code, String action,
+                                               UUID actingAdminId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        if (!User.SCOPE_ADMIN.equalsIgnoreCase(user.getAccountScope())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Passkeys are for admin accounts only.");
+        }
+        if (isBlank(currentPassword)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Enter your current password.");
+        }
+        if (!googleReauthVerifier.verify(user, currentPassword, null, null)) {
+            auditService.recordEvenOnRollback(userId, "MFA_STEP_UP_FAILED", "User", userId,
+                    requestMetadata.addTo(new java.util.HashMap<>(Map.of("action", action, "reason", "password", "actorId", actingAdminId.toString()))));
+            // 400, not 401: see wrongCodeOnASignedInRoute.
+            throw new ApiException(HttpStatus.BAD_REQUEST, "That password isn't right.");
+        }
+        Optional<AdminTotpCredential> credential = credentialRepository.findByUserIdForUpdate(userId)
+                .filter(AdminTotpCredential::isEnabled);
+        if (credential.isPresent()) {
+            if (isBlank(code)) {
+                throw new ApiException(ErrorCode.AUTH_MFA_CODE_NEEDED);
+            }
+            requireSecondFactor(userId, credential.get(), code, actingAdminId, true);
+        }
+        auditService.record(userId, "MFA_STEP_UP_PASSED", "User", userId,
+                requestMetadata.addTo(new java.util.HashMap<>(Map.of("action", action, "actorId", actingAdminId.toString()))));
+    }
+
+    /**
      * FYN-17. Removes two-step sign-in from an account handed to the proven owner of its email
      * ({@code AuthService.handAccountToProvenOwner}). Whoever created the account may have turned
      * two-step on with their own authenticator; left in place, it would ask the real owner for a

@@ -29,7 +29,7 @@ function renderVerifyPhone() {
   vi.mocked(useAdminAuth).mockReturnValue({
     token: 'tok', email: 'admin@example.com', fullName: 'Admin', phoneVerified: false,
     permissions: [], roles: [], loading: false, mfaEnrollmentRequired: false,
-    login: vi.fn(), completeMfaChallenge: vi.fn(), completePhoneVerification: vi.fn(), completeMfaEnrollment: vi.fn(), logout: vi.fn(), hasPermission: vi.fn(),
+    login: vi.fn(), completeMfaChallenge: vi.fn(), loginWithPasskey: vi.fn(), completePhoneVerification: vi.fn(), completeMfaEnrollment: vi.fn(), logout: vi.fn(), hasPermission: vi.fn(),
   });
   return render(
     <MemoryRouter>
@@ -72,7 +72,7 @@ describe('VerifyPhone (admin portal)', () => {
     vi.mocked(useAdminAuth).mockReturnValue({
       token: 'tok', email: 'admin@example.com', fullName: 'Admin', phoneVerified: false,
       permissions: [], roles: [], loading: false, mfaEnrollmentRequired: false,
-      login: vi.fn(), completeMfaChallenge: vi.fn(), completePhoneVerification, completeMfaEnrollment: vi.fn(), logout: vi.fn(), hasPermission: vi.fn(),
+      login: vi.fn(), completeMfaChallenge: vi.fn(), loginWithPasskey: vi.fn(), completePhoneVerification, completeMfaEnrollment: vi.fn(), logout: vi.fn(), hasPermission: vi.fn(),
     });
     render(
       <MemoryRouter>

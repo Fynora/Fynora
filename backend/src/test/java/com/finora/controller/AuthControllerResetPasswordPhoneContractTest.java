@@ -49,7 +49,8 @@ class AuthControllerResetPasswordPhoneContractTest {
         authService = mock(AuthService.class);
         RefreshTokenCookie refreshTokenCookie = new RefreshTokenCookie(new JwtProperties(), "Lax");
         AuthController controller = new AuthController(authService, refreshTokenCookie, mock(JwtService.class),
-                mock(GoogleIdTokenVerifierService.class), mock(AppleIdTokenVerifierService.class));
+                mock(GoogleIdTokenVerifierService.class), mock(AppleIdTokenVerifierService.class),
+                mock(com.finora.service.AdminPasskeyService.class));
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler(mock(Environment.class), refreshTokenCookie))
                 .build();

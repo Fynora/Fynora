@@ -475,6 +475,16 @@ public class ResendEmailProvider implements EmailProvider {
                 subject = "Two-step sign-in was turned off for your Fynora account";
                 what = "Two-step sign-in was turned off for your Fynora account on %s (IST). Signing in no longer needs a code from your authenticator app, and every other device was signed out.";
             }
+            case PASSKEY_ADDED -> {
+                heading = "New passkey added";
+                subject = "A passkey was added to your Fynora account";
+                what = "A passkey was added to your Fynora account on %s (IST). It signs in on its own, without your password or a code from your authenticator app. If you didn't add it, remove it under Settings in the admin portal.";
+            }
+            case PASSKEY_REMOVED -> {
+                heading = "Passkey removed";
+                subject = "A passkey was removed from your Fynora account";
+                what = "A passkey was removed from your Fynora account on %s (IST). It can no longer be used to sign in.";
+            }
             default -> {
                 heading = "New recovery codes";
                 subject = "New two-step recovery codes for your Fynora account";

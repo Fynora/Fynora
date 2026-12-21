@@ -1,4 +1,10 @@
 import { api, rawApi, type ApiEnvelope } from './client';
+import type {
+  AuthenticationResponseJSON,
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+  RegistrationResponseJSON,
+} from '@simplewebauthn/browser';
 import { downloadBlob } from '../lib/download';
 import type { components } from './generated-types';
 import type {
@@ -165,6 +171,38 @@ export const adminMfaApi = {
   confirm: (code: string) => api.post<{ recoveryCodes: string[] }>('/admin-mfa/confirm', { code }).then((r) => r.data),
   disable: (currentPassword: string | null, googleIdToken: string | null, code: string) =>
     api.post<void>('/admin-mfa/disable', { currentPassword, googleIdToken, code }).then((r) => r.data),
+};
+
+// Admin passkeys (V383): sign in with a passkey instead of the password and authenticator code,
+// which stay as the way back in. Signing in needs no session (/auth/passkey/*); listing, adding
+// and removing are the signed-in admin's own (/admin-passkeys, AdminPasskeyController). `options`
+// is the WebAuthn JSON the browser helper in lib/passkeys.ts hands to navigator.credentials.
+export interface PasskeyCeremony<T> {
+  ceremonyId: string;
+  options: T;
+}
+
+export interface PasskeyDto {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  synced: boolean;
+}
+
+export const passkeyApi = {
+  signInStart: () =>
+    api.post<PasskeyCeremony<PublicKeyCredentialRequestOptionsJSON>>('/auth/passkey/start').then((r) => r.data),
+  signInFinish: (ceremonyId: string, credential: AuthenticationResponseJSON) =>
+    api.post<{ token: string; refreshToken: string; email: string; fullName: string; phoneVerified: boolean }>(
+      '/auth/passkey/finish', { ceremonyId, credential }).then((r) => r.data),
+  list: () => api.get<PasskeyDto[]>('/admin-passkeys').then((r) => r.data),
+  registerStart: (currentPassword: string, code: string | null) =>
+    api.post<PasskeyCeremony<PublicKeyCredentialCreationOptionsJSON>>(
+      '/admin-passkeys/register/start', { currentPassword, code }).then((r) => r.data),
+  registerFinish: (ceremonyId: string, credential: RegistrationResponseJSON, name: string) =>
+    api.post<PasskeyDto>('/admin-passkeys/register/finish', { ceremonyId, credential, name }).then((r) => r.data),
+  remove: (id: string) => api.delete<void>(`/admin-passkeys/${id}`).then((r) => r.data),
 };
 
 // Just one endpoint now -- there's no backend-triggered "send" step (Firebase's own client SDK

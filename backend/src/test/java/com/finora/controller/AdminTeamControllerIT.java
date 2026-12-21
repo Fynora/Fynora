@@ -35,6 +35,7 @@ class AdminTeamControllerIT extends AbstractIntegrationTest {
     private static final String NEW_ADMIN_PASSWORD = "Handover-check-7319-pass";
 
     @Autowired private TestRestTemplate restTemplate;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
     @Autowired private UserRepository userRepository;
     @Autowired private RoleRepository roleRepository;
     @Autowired private JwtService jwtService;
@@ -212,6 +213,11 @@ class AdminTeamControllerIT extends AbstractIntegrationTest {
                 bearer(newToken), "{\"newPhoneNumber\":\"" + oldPhone + "\"}");
         assertThat(taken.getStatusCode().is4xxClientError()).as(taken.getBody()).isTrue();
 
+        // The old admin has a passkey (inserted directly: a real one needs a browser).
+        jdbcTemplate.update("INSERT INTO admin_passkeys (user_id, credential_id, public_key_cose, signature_count, "
+                + "user_handle, name, backup_eligible, backed_up) VALUES (?, ?, ?, 0, ?, 'Sample laptop', false, false)",
+                old.getId(), new byte[] {11, 12, 13}, new byte[] {14, 15, 16}, new byte[] {17, 18, 19});
+
         // 4. The old admin retires itself.
         ResponseEntity<String> retired = call(HttpMethod.POST, "/api/v1/admin/admins/" + old.getId() + "/retire",
                 bearer(oldToken), null);
@@ -221,6 +227,8 @@ class AdminTeamControllerIT extends AbstractIntegrationTest {
         assertThat(oldAfter.isDeleted()).isTrue();
         assertThat(oldAfter.getPhoneNumber()).isNull();
         assertThat(oldAfter.getEmail()).doesNotContain("example.com");
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM admin_passkeys WHERE user_id = ?",
+                Integer.class, old.getId())).as("a retired account keeps no passkey").isZero();
 
         // Its session is over.
         assertThat(call(HttpMethod.GET, "/api/v1/admin/admins", bearer(oldToken), null).getStatusCode())

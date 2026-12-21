@@ -78,7 +78,7 @@ public interface EmailProvider {
      *  as {@link #sendAccountLockedEmail}. */
     EmailResult sendTwoStepSkippedEmail(String toEmail, Instant signedInAt, String device, String ip);
     /** FYN-17. The changes a customer makes to two-step sign-in, each emailed to them. */
-    enum TwoStepChange { TURNED_ON, TURNED_OFF, NEW_RECOVERY_CODES }
+    enum TwoStepChange { TURNED_ON, TURNED_OFF, NEW_RECOVERY_CODES, PASSKEY_ADDED, PASSKEY_REMOVED }
     /** FYN-17. Sent when two-step sign-in is turned on or off, or the recovery codes are replaced.
      *  Same null-safe {@code device}/{@code ip} as {@link #sendAccountLockedEmail}. */
     EmailResult sendTwoStepChangedEmail(String toEmail, TwoStepChange change, Instant at, String device, String ip);

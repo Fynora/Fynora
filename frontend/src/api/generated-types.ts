@@ -2452,6 +2452,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/passkey/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["passkeyStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/passkey/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["passkeyFinish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/otp/phone/login": {
         parameters: {
             query?: never;
@@ -3950,6 +3982,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["retire"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin-passkeys/register/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin-passkeys/register/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["finishRegistration"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7508,6 +7572,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin-passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_36"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin-mfa/status": {
         parameters: {
             query?: never;
@@ -7775,6 +7855,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["deleteReleaseMarker"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin-passkeys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10837,6 +10933,29 @@ export interface components {
         ReactivateRequest: {
             token: string;
         };
+        ApiResponseCeremonyResponse: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["CeremonyResponse"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        CeremonyResponse: {
+            /** Format: uuid */
+            ceremonyId?: string;
+            options?: components["schemas"]["JsonNode"];
+        };
+        JsonNode: unknown;
+        PasskeySignInRequest: {
+            /** Format: uuid */
+            ceremonyId: string;
+            credential: components["schemas"]["JsonNode"];
+        };
         PhoneOtpLoginRequest: {
             firebaseIdToken: string;
             scope?: string;
@@ -12017,6 +12136,38 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+        };
+        StartRegistrationRequest: {
+            currentPassword?: string;
+            code?: string;
+        };
+        FinishRegistrationRequest: {
+            /** Format: uuid */
+            ceremonyId: string;
+            credential: components["schemas"]["JsonNode"];
+            name: string;
+        };
+        ApiResponsePasskeyDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["PasskeyDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        PasskeyDto: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            lastUsedAt?: string;
+            synced?: boolean;
         };
         DisableRequest: {
             currentPassword?: string;
@@ -18076,6 +18227,18 @@ export interface components {
             classification?: string;
             approximate?: boolean;
         };
+        ApiResponseListPasskeyDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["PasskeyDto"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
         AdminMfaStatusResponse: {
             enabled?: boolean;
         };
@@ -22741,6 +22904,50 @@ export interface operations {
             };
         };
     };
+    passkeyStart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseCeremonyResponse"];
+                };
+            };
+        };
+    };
+    passkeyFinish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeySignInRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAuthResponse"];
+                };
+            };
+        };
+    };
     otpPhoneLogin: {
         parameters: {
             query?: never;
@@ -25524,6 +25731,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseAdminMemberDto"];
+                };
+            };
+        };
+    };
+    startRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartRegistrationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseCeremonyResponse"];
+                };
+            };
+        };
+    };
+    finishRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinishRegistrationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePasskeyDto"];
                 };
             };
         };
@@ -30559,6 +30814,26 @@ export interface operations {
             };
         };
     };
+    list_36: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListPasskeyDto"];
+                };
+            };
+        };
+    };
     status_5: {
         parameters: {
             query?: never;
@@ -30916,6 +31191,28 @@ export interface operations {
             header?: never;
             path: {
                 id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
             };
             cookie?: never;
         };

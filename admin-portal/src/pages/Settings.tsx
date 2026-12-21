@@ -4,6 +4,7 @@ import { Settings as SettingsIcon, Save, Flag } from 'lucide-react';
 import { AdminLayout } from '../components/AdminLayout';
 import { RequirePermission } from '../components/ProtectedRoute';
 import { MfaSection } from '../components/MfaSection';
+import { PasskeySection } from '../components/PasskeySection';
 import { EmailSection } from '../components/EmailSection';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { platformSettingsApi, adminFeatureFlagsApi } from '../api/endpoints';
@@ -268,6 +269,7 @@ export default function Settings() {
             admin regardless of which permissions they hold -- see MfaSection's own doc comment. */}
         <EmailSection />
         <MfaSection />
+        <PasskeySection />
       </div>
       <RequirePermission permission="SYSTEM_SETTINGS">
         <SettingsContent />

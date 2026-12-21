@@ -181,7 +181,8 @@ export async function signIn(page: Page, appOrigin: string, email: string, passw
     await page.goto(`${appOrigin}/login`);
     await page.getByLabel(/email|phone/i).first().fill(email);
     await page.getByLabel(/password/i).first().fill(password);
-    await page.getByRole('button', { name: /sign in|log in/i }).click();
+    // Anchored: the login page also has "Sign in with a passkey".
+    await page.getByRole('button', { name: /^(sign in|log in)$/i }).click();
     await expect(page, `sign-in for ${email} never left /login`).not.toHaveURL(/\/login/, { timeout: 20_000 });
     return;
   }

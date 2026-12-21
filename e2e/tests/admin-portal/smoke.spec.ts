@@ -32,12 +32,13 @@ test.describe('unauthenticated access', () => {
     // passing assertion into a strict-mode violation the moment that toggle shipped (#243); it
     // isn't a duplicate or missing field.
     await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    // exact: true -- "Sign in with a passkey" is a second button whose name contains this.
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   });
 
   test('signing in with empty credentials does not navigate away', async ({ page }) => {
     await page.goto('/login');
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
     // Required-field validation should hold the user on /login. This asserts the negative --
     // that a bad submit cannot slip past the form -- without depending on a backend to reject it.

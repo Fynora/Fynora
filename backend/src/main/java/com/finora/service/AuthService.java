@@ -171,6 +171,15 @@ public class AuthService {
         this.signInCodePause = signInCodePause;
     }
 
+    // Admin passkeys (V383). Setter-injected for the same reason as the ones above; only
+    // loginWithPasskey uses it.
+    private AdminPasskeyService adminPasskeyService;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setAdminPasskeyService(AdminPasskeyService adminPasskeyService) {
+        this.adminPasskeyService = adminPasskeyService;
+    }
+
     // The short transactions login() runs its steps in (see login()). Setter-injected for the same
     // reason as the two above. A test that builds this class by hand has no database, and its steps
     // run without one.
@@ -206,12 +215,13 @@ public class AuthService {
      * FYN-17. What a sign-in method hands {@link #completeSignIn} once its first factor is proved.
      *
      * @param method           for the audit trail and logs: password, email_otp, phone_otp,
-     *                         google, apple, reactivation, register
+     *                         google, apple, passkey, reactivation, register
      * @param auditAction      recorded when the session begins; null when the caller has already
      *                         recorded its own (a sign-up)
      * @param auditDetails     extra metadata for that audit row
      * @param newAccount       this call created the account: no sign-in alert, and the response says so
-     * @param secondStepProved only {@link #reactivate}, which says why
+     * @param secondStepProved only {@link #reactivate}, which says why, and
+     *                         {@link #loginWithPasskey}, where the passkey is both steps
      * @param accepted         runs once the first factor is accepted for good: right before a
      *                         two-step challenge is issued, or once the account has passed the
      *                         status gate. Never on a refusal, so a refused attempt can be retried.
@@ -2235,6 +2245,21 @@ public class AuthService {
             return new EmailOtpRequestResponse("We've sent a code to your email.", null);
         }
         return new EmailOtpRequestResponse("We've sent a code to your email.", code);
+    }
+
+    /**
+     * Admin passkeys (V383). Signing in to the admin portal with a passkey: the passkey proves
+     * both steps on its own (see {@link AdminPasskeyService}), so no authenticator code is asked
+     * for. Ends in {@link #completeSignIn} like every sign-in, so the account-status gate (a
+     * suspended or retired admin) and the session are the same as for a password.
+     */
+    // noRollbackFor: the ceremony is spent even when the answer is refused, so it cannot be tried
+    // again, and the gate's refusals write before they throw, as on login().
+    @Transactional(noRollbackFor = ApiException.class)
+    public AuthResponse loginWithPasskey(UUID ceremonyId, com.fasterxml.jackson.databind.JsonNode credential) {
+        User user = adminPasskeyService.verifySignIn(ceremonyId, credential);
+        return completeSignIn(user, new SignIn("passkey", "USER_LOGIN", Map.of("method", "passkey"),
+                false, true, null));
     }
 
     /** OTP login, email channel, step 2 of 2. Ends in {@link #completeSignIn}, as every sign-in

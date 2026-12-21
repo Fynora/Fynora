@@ -4,10 +4,15 @@ import type { ReactNode } from 'react';
 import { AdminAuthProvider, useAdminAuth, AdminAccessError } from './AdminAuthContext';
 import { authApi, meApi } from '../api/endpoints';
 import { getAdminToken, setAdminToken } from '../api/client';
+import { PasskeyCancelled, signInWithPasskey } from '../lib/passkeys';
 
 vi.mock('../api/endpoints', () => ({
   authApi: { login: vi.fn(), refresh: vi.fn(), verifyMfa: vi.fn() },
   meApi: { access: vi.fn() },
+}));
+vi.mock('../lib/passkeys', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/passkeys')>()),
+  signInWithPasskey: vi.fn(),
 }));
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -298,5 +303,63 @@ describe('AdminAuthContext when the account changes', () => {
 
   it('does not reload a tab nobody is signed in on', async () => {
     expect(await otherTabWrote('finora_admin_email', 'other@example.com', false)).not.toHaveBeenCalled();
+  });
+});
+
+describe('AdminAuthContext.loginWithPasskey', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    setAdminToken(null);
+    vi.mocked(signInWithPasskey).mockReset();
+    vi.mocked(meApi.access).mockReset();
+    vi.mocked(authApi.refresh).mockReset().mockRejectedValue(new Error('no session'));
+  });
+
+  it('applies the session exactly as a password sign-in does', async () => {
+    vi.mocked(signInWithPasskey).mockResolvedValue({
+      token: 'pk-tok', refreshToken: 'refresh', email: 'amy@example.com', fullName: 'Amy Admin', phoneVerified: true,
+    });
+    vi.mocked(meApi.access).mockResolvedValue({ roles: ['SUPER_ADMIN'], permissions: ['USER_VIEW'] });
+    const { result } = renderHook(() => useAdminAuth(), { wrapper });
+
+    const resolvedTo = await act(() => result.current.loginWithPasskey());
+
+    expect(resolvedTo).toBe(true);
+    expect(result.current.token).toBe('pk-tok');
+    expect(getAdminToken()).toBe('pk-tok');
+    expect(result.current.permissions).toEqual(['USER_VIEW']);
+  });
+
+  it('passes a closed passkey prompt on as PasskeyCancelled and stays signed out', async () => {
+    vi.mocked(signInWithPasskey).mockRejectedValue(new PasskeyCancelled());
+    const { result } = renderHook(() => useAdminAuth(), { wrapper });
+
+    await expect(act(() => result.current.loginWithPasskey())).rejects.toBeInstanceOf(PasskeyCancelled);
+    expect(result.current.token).toBeNull();
+  });
+
+  it("turns a refusal into an AdminAccessError carrying the server's message", async () => {
+    vi.mocked(signInWithPasskey).mockRejectedValue({ response: { data: { message: 'This account no longer exists.' } } });
+    const { result } = renderHook(() => useAdminAuth(), { wrapper });
+
+    const failure = act(() => result.current.loginWithPasskey());
+    await expect(failure).rejects.toBeInstanceOf(AdminAccessError);
+    await expect(failure).rejects.toThrow('This account no longer exists.');
+    expect(result.current.token).toBeNull();
+    await waitFor(() => expect(getAdminToken()).toBeNull());
+  });
+
+  it('says the server was not reached, not that the passkey failed, when there is no response', async () => {
+    vi.mocked(signInWithPasskey).mockRejectedValue(new Error('Network Error'));
+    const { result } = renderHook(() => useAdminAuth(), { wrapper });
+
+    await expect(act(() => result.current.loginWithPasskey())).rejects.toThrow("Couldn't reach Fynora");
+  });
+
+  it('blames our side, not the passkey, for a 5xx with no message (a proxy 502)', async () => {
+    vi.mocked(signInWithPasskey).mockRejectedValue({ response: { status: 502, data: '' } });
+    const { result } = renderHook(() => useAdminAuth(), { wrapper });
+
+    await expect(act(() => result.current.loginWithPasskey())).rejects.toThrow('Something went wrong on our side');
   });
 });

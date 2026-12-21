@@ -22,7 +22,8 @@ class AuthControllerOtpTest {
         // the USER portal -- the pre-F-14 behaviour these tests were written against.
         return new AuthController(authService, new RefreshTokenCookie(new JwtProperties(), "Lax"),
                 mock(com.finora.security.JwtService.class),
-                mock(GoogleIdTokenVerifierService.class), mock(AppleIdTokenVerifierService.class));
+                mock(GoogleIdTokenVerifierService.class), mock(AppleIdTokenVerifierService.class),
+                mock(com.finora.service.AdminPasskeyService.class));
     }
 
     private AuthResponse sampleAuthResponse() {

@@ -287,6 +287,17 @@ class ResendEmailProviderTest {
                 EmailProvider.TwoStepChange.NEW_RECOVERY_CODES, at, null, null);
         assertThat(codes.subject()).isEqualTo("New two-step recovery codes for your Fynora account");
         assertThat(codes.html()).contains("The old ones no longer work");
+
+        EmailMessage added = provider.buildTwoStepChangedMessage("user@example.test",
+                EmailProvider.TwoStepChange.PASSKEY_ADDED, at, "Chrome on macOS", null);
+        assertThat(added.subject()).isEqualTo("A passkey was added to your Fynora account");
+        assertThat(added.html()).contains("10 Dec 2026, 13:00 (IST)").contains("signs in on its own")
+                .contains("remove it under Settings").contains("Device: Chrome on macOS");
+
+        EmailMessage removed = provider.buildTwoStepChangedMessage("user@example.test",
+                EmailProvider.TwoStepChange.PASSKEY_REMOVED, at, null, null);
+        assertThat(removed.subject()).isEqualTo("A passkey was removed from your Fynora account");
+        assertThat(removed.html()).contains("can no longer be used to sign in");
     }
 
     @Test

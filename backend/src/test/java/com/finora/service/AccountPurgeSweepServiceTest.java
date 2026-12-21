@@ -210,6 +210,8 @@ class AccountPurgeSweepServiceTest {
                 mock(com.finora.repository.AdminTotpCredentialRepository.class),
                 mock(com.finora.repository.AdminMfaRecoveryCodeRepository.class),
                 mock(com.finora.repository.AdminMfaChallengeRepository.class),
+                mock(com.finora.repository.AdminPasskeyRepository.class),
+                mock(com.finora.repository.PasskeyCeremonyRepository.class),
                 mock(RefreshTokenRepository.class),
                 mock(UserSettingsRepository.class), accountRepository,
                 statementImportRepository, statementImportService, statementStorageSweepService,
