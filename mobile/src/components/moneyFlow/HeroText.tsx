@@ -2,7 +2,7 @@ import { Text, type TextProps } from 'react-native';
 import { FLOW_TONES } from '../../lib/heroTones';
 import { typography } from '../../theme';
 
-type Tone = 'text' | 'mid' | 'soft' | 'warn' | 'over' | 'onText';
+type Tone = 'text' | 'mid' | 'soft' | 'warn' | 'over' | 'in' | 'onText';
 
 /** How far the page's biggest words grow with the phone's text size: past it, "statements" is wider than a small phone and breaks in the middle. */
 export const BIG_TEXT_MAX_SCALE = 1.8;
