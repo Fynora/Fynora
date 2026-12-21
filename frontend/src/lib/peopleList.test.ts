@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { PeopleListItem } from '../api/endpoints';
 import {
-  filterPeople, initials, matchesFilter, openBalance, openBalanceText, openRupees, peopleCount, peopleDetail,
+  filterPeople, initials, matchesFilter, noMatchText, openBalance, openBalanceText, openRupees, peopleCount, peopleDetail,
   peopleFilters, peopleGroup, peopleTotals, splitPeople,
 } from './peopleList';
 
@@ -159,5 +159,22 @@ describe('splitPeople', () => {
     const list = [item({ personKey: 'x', owedToUser: 1 }), item({ personKey: 'y', owedToUser: 2 })];
     splitPeople(list);
     expect(list.map((p) => p.personKey)).toEqual(['x', 'y']);
+  });
+});
+
+describe('noMatchText', () => {
+  it('names who was searched for', () => {
+    expect(noMatchText('  ravi ', 'all')).toBe("No one called 'ravi'.");
+  });
+
+  it('names the filter too, so the person does not read as missing', () => {
+    expect(noMatchText('ravi', 'family')).toBe("No one called 'ravi' in Family.");
+    expect(noMatchText('ravi', 'owesYou')).toBe("No one called 'ravi' among people who owe you.");
+    expect(noMatchText('ravi', 'youOwe')).toBe("No one called 'ravi' among people you owe.");
+  });
+
+  it('says no one is here without a search', () => {
+    expect(noMatchText(' ', 'all')).toBe('No one here.');
+    expect(noMatchText('', 'service')).toBe('No one in Service.');
   });
 });

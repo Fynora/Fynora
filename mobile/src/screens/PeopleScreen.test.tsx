@@ -150,6 +150,13 @@ describe('PeopleScreen', () => {
     await waitFor(() => expect(rowNames()).toHaveLength(5));
     expect(screen.queryByTestId('people-filter-youOwe')).toBeNull();
     expect(screen.getByTestId('people-filter-all').props.accessibilityState).toEqual({ selected: true });
+
+    // Arjun lends again: All stays chosen rather than You owe coming back by itself.
+    all.mockResolvedValue(LIST);
+    await act(() => client.invalidateQueries({ queryKey: ['people', 'all'] }));
+    await screen.findByTestId('people-filter-youOwe');
+    expect(screen.getByTestId('people-filter-all').props.accessibilityState).toEqual({ selected: true });
+    expect(rowNames()).toHaveLength(5);
   });
 
   it('narrows by name as you type, with the filter, and says when no one matches', async () => {
@@ -159,7 +166,11 @@ describe('PeopleScreen', () => {
     expect(rowNames()).toEqual(['Sample Priya']);
     fireEvent.press(screen.getByRole('button', { name: 'Service' }));
     expect(screen.queryAllByTestId('people-row')).toHaveLength(0);
-    expect(screen.getByText("No one called 'pri'.")).toBeOnTheScreen();
+    // Priya exists, just not in Service: the message says so and offers everyone.
+    expect(screen.getByText("No one called 'pri' in Service.")).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Show everyone' }));
+    expect(screen.getByTestId('people-filter-all').props.accessibilityState).toEqual({ selected: true });
+    expect(rowNames()).toEqual(['Sample Priya']);
     fireEvent.changeText(screen.getByLabelText('Search by name'), 'zz');
     expect(screen.getByText("No one called 'zz'.")).toBeOnTheScreen();
   });

@@ -97,6 +97,24 @@ export function peopleFilters(people: PeopleListItem[]): PeopleFilter[] {
   return FILTER_ORDER.filter((f) => f === 'all' || people.some((p) => matchesFilter(p, f)));
 }
 
+const FILTER_SCOPE: Record<Exclude<PeopleFilter, 'all'>, string> = {
+  owesYou: 'among people who owe you',
+  youOwe: 'among people you owe',
+  family: 'in Family',
+  shared: 'in Shared money',
+  service: 'in Service',
+};
+
+/**
+ * What the list says when nothing is shown. With a filter on it names the filter, so a search for
+ * someone outside it doesn't read as if they don't exist.
+ */
+export function noMatchText(query: string, filter: PeopleFilter): string {
+  const q = query.trim();
+  const scope = filter === 'all' ? '' : ` ${FILTER_SCOPE[filter]}`;
+  return q ? `No one called '${q}'${scope}.` : `No one${scope || ' here'}.`;
+}
+
 export interface PeopleTotals {
   owedToYou: number;
   owedToYouPeople: number;

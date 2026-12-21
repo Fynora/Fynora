@@ -15,7 +15,7 @@ import { HeroPanel } from '../components/moneyFlow/MoneyFlowHero';
 import { SkeletonCard } from '../components/skeletons/Skeletons';
 import { fmtCurrency } from '../lib/format';
 import {
-  FILTER_LABELS, filterPeople, initials, matchesFilter, openBalance, openBalanceText, peopleCount, peopleDetail,
+  FILTER_LABELS, filterPeople, initials, matchesFilter, noMatchText, openBalance, openBalanceText, peopleCount, peopleDetail,
   peopleFilters, peopleGroup, peopleTotals, splitPeople, type PeopleFilter, type PeopleGroup, type PeopleTotals,
 } from '../lib/peopleList';
 import { relationshipLabel, shownRelationship } from '../lib/relationships';
@@ -58,8 +58,10 @@ export function PeopleScreen() {
 
   const everyone = useMemo(() => peopleQ.data ?? [], [peopleQ.data]);
   const filters = useMemo(() => peopleFilters(everyone), [everyone]);
-  // A filter no one is in any more (say, after settling up) falls back to All.
+  // A filter no one is in any more (say, after settling up) falls back to All, and stays there rather
+  // than coming back by itself when someone joins it again.
   const active = filters.includes(filter) ? filter : 'all';
+  if (peopleQ.data && filter !== active) setFilter('all');
   const sections = useMemo<Section[]>(() => {
     const { open, rest } = splitPeople(filterPeople(everyone, query).filter((p) => matchesFilter(p, active)));
     const out: Section[] = [];
@@ -186,9 +188,14 @@ export function PeopleScreen() {
           </ScrollView>
         ) : null}
         {sections.length === 0 ? (
-          <Text style={[typography.bodyM, styles.none, { color: c.mutedInk }]}>
-            {query.trim() ? `No one called '${query.trim()}'.` : 'No one here.'}
-          </Text>
+          <View style={styles.none}>
+            <Text style={[typography.bodyM, { color: c.mutedInk }]}>{noMatchText(query, active)}</Text>
+            {active !== 'all' ? (
+              <View style={styles.retry}>
+                <Button label="Show everyone" variant="secondary" onPress={() => setFilter('all')} />
+              </View>
+            ) : null}
+          </View>
         ) : null}
       </>
     );

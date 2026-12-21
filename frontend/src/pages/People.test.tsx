@@ -71,6 +71,21 @@ describe('People', () => {
     expect(within(band).getAllByText('1 person')).toHaveLength(2);
     expect(within(band).getByText('5')).toBeInTheDocument();
     expect(within(band).getByText('1 family · 1 service')).toBeInTheDocument();
+    // Figures this short sit side by side on a phone, at full size.
+    expect(band.querySelector('dl')).not.toHaveClass('people-stack');
+    expect(within(band).getByText('₹700')).toHaveClass('text-2xl');
+  });
+
+  it('stacks the band and steps the figures down a size once an amount reaches ₹10,00,000', async () => {
+    all.mockResolvedValue([
+      item({ personKey: 'vpa:big', label: 'Sample Big', owedToUser: 1_000_000 }),
+      item({ personKey: 'vpa:small', label: 'Sample Small', owedToUser: -999_999 }),
+    ]);
+    show();
+    const band = await screen.findByRole('region', { name: 'Totals' });
+    expect(band.querySelector('dl')).toHaveClass('people-stack', 'grid-cols-1');
+    expect(within(band).getByText('₹10,00,000')).toHaveClass('text-xl');
+    expect(within(band).getByText('₹9,99,999')).toHaveClass('text-2xl');
   });
 
   it('puts open balances first, largest first, then everyone else in the server order', async () => {
@@ -138,6 +153,13 @@ describe('People', () => {
     await waitFor(() => expect(rowLinks()).toHaveLength(5));
     expect(screen.queryByRole('button', { name: 'You owe' })).toBeNull();
     expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+
+    // Arjun lends again: All stays chosen rather than You owe coming back by itself.
+    all.mockResolvedValue(LIST);
+    await act(() => client.invalidateQueries({ queryKey: ['people', 'all'] }));
+    await screen.findByRole('button', { name: 'You owe' });
+    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+    expect(rowLinks()).toHaveLength(5);
   });
 
   it('shows no filters when everyone falls in no group and nothing is open', async () => {
@@ -157,10 +179,13 @@ describe('People', () => {
 
     await user.click(screen.getByRole('button', { name: 'Service' }));
     expect(rowLinks()).toHaveLength(0);
-    expect(screen.getByText("No one called 'pri'.")).toBeInTheDocument();
+    // Priya exists, just not in Service: the message says so and offers everyone.
+    expect(screen.getByText("No one called 'pri' in Service.")).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show everyone' }));
+    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+    expect(rowLinks()).toHaveLength(1);
 
     await user.clear(screen.getByRole('searchbox', { name: 'Search by name' }));
-    await user.click(screen.getByRole('button', { name: 'All' }));
     await user.type(screen.getByRole('searchbox', { name: 'Search by name' }), 'zz');
     expect(rowLinks()).toHaveLength(0);
     expect(screen.getByText("No one called 'zz'.")).toBeInTheDocument();

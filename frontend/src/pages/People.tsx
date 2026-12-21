@@ -6,7 +6,7 @@ import { peopleApi, type PeopleListItem } from '../api/endpoints';
 import { Button, FinoraCard, Skeleton } from '../design-system';
 import { rupees } from '../lib/people';
 import {
-  FILTER_LABELS, filterPeople, initials, matchesFilter, openBalance, peopleCount, peopleDetail, peopleFilters,
+  FILTER_LABELS, filterPeople, initials, matchesFilter, noMatchText, openBalance, peopleCount, peopleDetail, peopleFilters,
   peopleGroup, peopleTotals, splitPeople, type PeopleFilter, type PeopleGroup, type PeopleTotals,
 } from '../lib/peopleList';
 import { relationshipLabel, shownRelationship } from '../lib/relationships';
@@ -33,8 +33,10 @@ export default function People() {
 
   const everyone = useMemo(() => peopleQ.data ?? [], [peopleQ.data]);
   const filters = useMemo(() => peopleFilters(everyone), [everyone]);
-  // A filter no one is in any more (say, after settling up) falls back to All.
+  // A filter no one is in any more (say, after settling up) falls back to All, and stays there rather
+  // than coming back by itself when someone joins it again.
   const active = filters.includes(filter) ? filter : 'all';
+  if (peopleQ.data && filter !== active) setFilter('all');
   const { open, rest } = useMemo(
     () => splitPeople(filterPeople(everyone, query).filter((p) => matchesFilter(p, active))),
     [everyone, query, active],
@@ -98,7 +100,12 @@ export default function People() {
         </div>
 
         {open.length === 0 && rest.length === 0 ? (
-          <p className="text-sm text-muted">{query.trim() ? `No one called '${query.trim()}'.` : 'No one here.'}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm text-muted">{noMatchText(query, active)}</p>
+            {active !== 'all' && (
+              <Button size="sm" variant="secondary" onClick={() => setFilter('all')}>Show everyone</Button>
+            )}
+          </div>
         ) : (
           <>
             {open.length > 0 && (
@@ -141,12 +148,16 @@ export default function People() {
 /** The dark band at the top, on the money flow hero's colours (index.css `.flow-hero`). */
 function TotalsBand({ totals: t }: { totals: PeopleTotals }) {
   const groups = [t.family > 0 ? `${t.family} family` : null, t.service > 0 ? `${t.service} service` : null].filter(Boolean).join(' · ');
+  const owed = rupees(t.owedToYou);
+  const owe = rupees(t.youOwe);
+  // From ₹10,00,000 two figures no longer fit side by side on a phone: they stack instead.
+  const stack = Math.max(owed.length, owe.length) > LONG_FIGURE;
   return (
     <section aria-label="Totals" className="flow-hero people-hero">
       {/* Two figures side by side on a phone, the people count under them; three across from 640px. */}
-      <dl className="grid grid-cols-2 sm:grid-cols-3">
-        <Figure label="Owed to you" value={rupees(t.owedToYou)} tone={t.owedToYou > 0 ? 'in' : 'plain'} note={peopleCount(t.owedToYouPeople)} />
-        <Figure label="You owe" value={rupees(t.youOwe)} tone={t.youOwe > 0 ? 'out' : 'plain'} note={peopleCount(t.youOwePeople)} />
+      <dl className={`grid sm:grid-cols-3 ${stack ? 'people-stack grid-cols-1' : 'grid-cols-2'}`}>
+        <Figure label="Owed to you" value={owed} tone={t.owedToYou > 0 ? 'in' : 'plain'} note={peopleCount(t.owedToYouPeople)} />
+        <Figure label="You owe" value={owe} tone={t.youOwe > 0 ? 'out' : 'plain'} note={peopleCount(t.youOwePeople)} />
         <Figure label="People" value={String(t.everyone)} tone="plain" note={groups || null} />
       </dl>
     </section>
@@ -154,12 +165,16 @@ function TotalsBand({ totals: t }: { totals: PeopleTotals }) {
 }
 
 const FIGURE_TONE = { in: 'text-[#8ED3AE]', out: 'text-[#f87171]', plain: 'text-[#F4F1EC]' } as const;
+/** Characters a band figure holds at full size ("₹9,99,999" is 9); longer ones step down a size. */
+const LONG_FIGURE = 9;
 
 function Figure({ label, value, tone, note }: { label: string; value: string; tone: keyof typeof FIGURE_TONE; note: string | null }) {
   return (
     <div className="people-figure">
       <dt className="text-xs text-[#B5B2A9]">{label}</dt>
-      <dd className={`mt-1 font-display font-extrabold text-2xl tabular-nums ${FIGURE_TONE[tone]}`}>{value}</dd>
+      <dd className={`mt-1 font-display font-extrabold tabular-nums break-all ${value.length > LONG_FIGURE ? 'text-xl' : 'text-2xl'} ${FIGURE_TONE[tone]}`}>
+        {value}
+      </dd>
       {note && <dd className="text-xs text-[#B5B2A9] mt-0.5">{note}</dd>}
     </div>
   );
