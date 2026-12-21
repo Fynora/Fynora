@@ -80,7 +80,7 @@ export function TourCard({ step, index, count, direction, error, maxHeight, onNe
     // lift stay those of the app's cards.
     <View
       testID="tour-card"
-      style={[styles.card, { maxHeight, backgroundColor: c.card, borderColor: c.glassEdge }]}
+      style={[styles.card, { maxHeight, backgroundColor: c.card /* glass-exempt: floats over the live app; glass let the screen behind read through the tour's words */, borderColor: c.glassEdge }]}
       accessibilityViewIsModal
     >
       <View style={styles.header}>
