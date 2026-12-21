@@ -272,9 +272,10 @@ public class AdminPasskeyService {
         notifyOwner(user, EmailProvider.TwoStepChange.PASSKEY_REMOVED);
     }
 
-    /** Every passkey of an account, gone: when the account is retired. Joins the caller's
-     *  transaction. Returns how many there were. */
+    /** Every passkey of an account, gone, with any passkey set-up still in progress: when the
+     *  account is retired. Joins the caller's transaction. Returns how many passkeys there were. */
     public int removeAllFor(UUID userId) {
+        ceremonyRepository.deleteByUserId(userId);
         return passkeyRepository.deleteAllForUser(userId);
     }
 

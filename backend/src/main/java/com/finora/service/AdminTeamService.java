@@ -56,12 +56,14 @@ public class AdminTeamService {
     private final AuditService auditService;
     private final UserAuthorityCache userAuthorityCache;
     private final PasswordEncoder passwordEncoder;
+    private final AdminPasskeyService adminPasskeyService;
 
     public AdminTeamService(UserRepository userRepository, AuthService authService, RoleService roleService,
                                AdminMfaService adminMfaService, RefreshTokenService refreshTokenService,
                                PasswordResetTokenRepository resetTokenRepository,
                                AuditLogRepository auditLogRepository, AuditService auditService,
-                               UserAuthorityCache userAuthorityCache, PasswordEncoder passwordEncoder) {
+                               UserAuthorityCache userAuthorityCache, PasswordEncoder passwordEncoder,
+                               AdminPasskeyService adminPasskeyService) {
         this.userRepository = userRepository;
         this.authService = authService;
         this.roleService = roleService;
@@ -72,6 +74,7 @@ public class AdminTeamService {
         this.auditService = auditService;
         this.userAuthorityCache = userAuthorityCache;
         this.passwordEncoder = passwordEncoder;
+        this.adminPasskeyService = adminPasskeyService;
     }
 
     /** Every admin-portal account except first-run setup's system identity, active ones first. */
@@ -148,9 +151,13 @@ public class AdminTeamService {
         refreshTokenService.revokeAllForUser(targetId);
         resetTokenRepository.markAllUnusedAsUsed(targetId, now);
         userAuthorityCache.evict(targetId);
+        // A passkey is a way to sign in, and a retired account keeps none. Sign-in already refuses
+        // a DELETED account; this removes the credential itself rather than relying on that alone.
+        int passkeysRemoved = adminPasskeyService.removeAllFor(targetId);
 
         auditService.record(targetId, "ADMIN_ACCOUNT_RETIRED", "User", targetId,
-                Map.of("actorId", actingAdminId.toString(), "self", Boolean.toString(targetId.equals(actingAdminId))));
+                Map.of("actorId", actingAdminId.toString(), "self", Boolean.toString(targetId.equals(actingAdminId)),
+                        "passkeysRemoved", Integer.toString(passkeysRemoved)));
         return toDto(target, actingAdminId);
     }
 
