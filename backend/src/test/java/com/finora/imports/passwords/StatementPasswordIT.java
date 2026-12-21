@@ -221,6 +221,9 @@ class StatementPasswordIT extends AbstractIntegrationTest {
         assertThat(data.get("saveAvailable").asBoolean()).isTrue();
         assertThat(data.get("items")).hasSize(1);
         assertThat(data.get("items").get(0).get("statementImportId").asText()).isEqualTo(statementId.toString());
+        // Named as everywhere else in the app (an account with no bank or digits: its type alone).
+        assertThat(data.get("items").get(0).get("displayTitle").asText()).isEqualTo("Savings");
+        assertThat(data.get("items").get(0).get("displaySubtitle").isTextual()).isTrue();
         assertThat(list.getBody()).as("the password is never returned").doesNotContain(PASSWORD);
 
         ResponseEntity<String> removed = restTemplate.exchange("/api/v1/statement-passwords/" + statementId,

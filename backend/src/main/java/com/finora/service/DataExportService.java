@@ -533,7 +533,10 @@ public class DataExportService {
                 statementPasswordRepository.listForUser(userId).stream()
                         .map(r -> new com.finora.dto.SavedStatementPasswordDtos.SavedStatementPassword(
                                 r.getStatementImportId(), r.getFileName(), r.getAccountName(),
-                                r.getPeriodStart(), r.getPeriodEnd(), r.getConsentedAt()))
+                                r.getPeriodStart(), r.getPeriodEnd(), r.getConsentedAt(),
+                                // Fynora's display name is worked out on read for the app; the
+                                // export keeps what is stored, as its statements do.
+                                null, null))
                         .toList();
 
         // V249: the dates this account used the app. In the purge scope, so -- per the F-03 rule

@@ -4,6 +4,8 @@ import com.finora.dto.ApiResponse;
 import com.finora.dto.SavedStatementPasswordDtos.SavedStatementPassword;
 import com.finora.dto.SavedStatementPasswordDtos.SavedStatementPasswordList;
 import com.finora.dto.SavedStatementPasswordDtos.SavedStatementPasswordsRemoved;
+import com.finora.imports.naming.StatementName;
+import com.finora.imports.naming.StatementNames;
 import com.finora.imports.passwords.StatementPasswordService;
 import com.finora.security.CurrentUser;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -12,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -25,17 +28,28 @@ public class StatementPasswordController {
 
     private final StatementPasswordService statementPasswordService;
     private final CurrentUser currentUser;
+    private final StatementNames statementNames;
 
-    public StatementPasswordController(StatementPasswordService statementPasswordService, CurrentUser currentUser) {
+    public StatementPasswordController(StatementPasswordService statementPasswordService, CurrentUser currentUser,
+                                       StatementNames statementNames) {
         this.statementPasswordService = statementPasswordService;
         this.currentUser = currentUser;
+        this.statementNames = statementNames;
     }
 
     @GetMapping
     public ApiResponse<SavedStatementPasswordList> listSavedStatementPasswords() {
-        var items = statementPasswordService.list(currentUser.id()).stream()
-                .map(r -> new SavedStatementPassword(r.getStatementImportId(), r.getFileName(), r.getAccountName(),
-                        r.getPeriodStart(), r.getPeriodEnd(), r.getConsentedAt()))
+        UUID userId = currentUser.id();
+        var rows = statementPasswordService.list(userId);
+        // Named like everywhere else in the app; read only when there is something to name.
+        Map<UUID, StatementName> names = rows.isEmpty() ? Map.of() : statementNames.forUser(userId);
+        var items = rows.stream()
+                .map(r -> {
+                    StatementName name = names.get(r.getStatementImportId());
+                    return new SavedStatementPassword(r.getStatementImportId(), r.getFileName(), r.getAccountName(),
+                            r.getPeriodStart(), r.getPeriodEnd(), r.getConsentedAt(),
+                            name == null ? null : name.title(), name == null ? null : name.subtitle());
+                })
                 .toList();
         return ApiResponse.ok(new SavedStatementPasswordList(statementPasswordService.enabled(), items));
     }
