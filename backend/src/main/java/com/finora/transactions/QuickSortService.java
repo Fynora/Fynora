@@ -506,7 +506,9 @@ public class QuickSortService {
     public QuickSortDto.SkipResult whoSkip(UUID userId, QuickSortDto.WhoSkipRequest req) {
         if (skips == null) throw new IllegalStateException("Quick sort skips are not wired");
         java.time.Instant now = java.time.Instant.now();
-        String key = req.questionId().trim();
+        // As sent, never trimmed: a name key cut to its longest length can end in a space
+        // (CounterpartyIdentity.keyOf), and without it the skip would name no payee.
+        String key = req.questionId();
         int written = skips.recordSkip(userId, key, now, now.plus(FIRST_SNOOZE), now.plus(SECOND_SNOOZE));
         if (written > 0) metrics.whoSkipped();
         return new QuickSortDto.SkipResult(skips.findByUserIdAndQuestionKey(userId, key)

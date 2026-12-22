@@ -130,7 +130,7 @@ describe('WhoIsThisScreen', () => {
     await screen.findByText('SAMPLE PAYEE 1');
     fireEvent.press(screen.getByRole('button', { name: 'Shop' }));
 
-    expect(await screen.findByText("That's everyone for this month.")).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeOnTheScreen();
     await new Promise((r) => setTimeout(r, 20));
     expect(tx.quickSortWho).toHaveBeenCalledTimes(2);
   });
@@ -167,5 +167,62 @@ describe('WhoIsThisScreen', () => {
     renderScreen();
     expect(await screen.findByText(/3 payments since/)).toBeOnTheScreen();
     expect(screen.queryByText(/waiting/)).not.toBeOnTheScreen();
+  });
+
+  it('asks every payee when the server is from before saved skips and sends no ids', async () => {
+    const old = (n: number) => { const q = who(n); delete q.id; return q; };
+    tx.quickSortWho
+      .mockResolvedValue({ questions: [old(1), old(2), old(3)], total: 3 });
+    renderScreen();
+    await screen.findByText('SAMPLE PAYEE 1');
+    fireEvent.press(screen.getByRole('button', { name: 'Shop' }));
+    expect(await screen.findByText('SAMPLE PAYEE 2')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Not sure' }));
+    expect(await screen.findByText('SAMPLE PAYEE 3')).toBeOnTheScreen();
+    expect(tx.quickSortWhoSkip).not.toHaveBeenCalled();
+  });
+
+  it("never says that's everyone while payees not asked yet remain, and Try again saves the skips again", async () => {
+    tx.quickSortWhoSkip.mockRejectedValueOnce(new Error('offline'));
+    tx.quickSortWho
+      .mockResolvedValueOnce({ questions: [who(1)], total: 2, skipped: 0 })
+      .mockResolvedValueOnce({ questions: [who(1)], total: 2, skipped: 0 })
+      .mockResolvedValueOnce({ questions: [who(2)], total: 1, skipped: 1 });
+    renderScreen();
+    await screen.findByText('SAMPLE PAYEE 1');
+    fireEvent.press(screen.getByRole('button', { name: 'Not sure' }));
+
+    fireEvent.press(await screen.findByRole('button', { name: 'Try again' }));
+    expect(screen.queryByText("That's everyone for this month.")).not.toBeOnTheScreen();
+    expect(tx.quickSortWhoSkip).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText('SAMPLE PAYEE 2')).toBeOnTheScreen();
+    expect(screen.getByText('2 of 2')).toBeOnTheScreen();
+  });
+
+  it('a next page that fails to load can be tried again without starting over', async () => {
+    tx.quickSortWho
+      .mockResolvedValueOnce({ questions: [who(1)], total: 2, skipped: 0 })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ questions: [who(2)], total: 1, skipped: 0 });
+    renderScreen();
+    await screen.findByText('SAMPLE PAYEE 1');
+    fireEvent.press(screen.getByRole('button', { name: 'Person' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('SAMPLE PAYEE 2')).toBeOnTheScreen();
+    expect(screen.getByText('2 of 2')).toBeOnTheScreen();
+  });
+
+  it('one Try again is enough after both a skip and the next page failed', async () => {
+    tx.quickSortWhoSkip.mockRejectedValueOnce(new Error('offline'));
+    tx.quickSortWho
+      .mockResolvedValueOnce({ questions: [who(1)], total: 2, skipped: 0 })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ questions: [who(2)], total: 1, skipped: 1 });
+    renderScreen();
+    await screen.findByText('SAMPLE PAYEE 1');
+    fireEvent.press(screen.getByRole('button', { name: 'Not sure' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('SAMPLE PAYEE 2')).toBeOnTheScreen();
+    expect(tx.quickSortWhoSkip.mock.calls.map((c: unknown[]) => c[0])).toEqual([who(1).id, who(1).id]);
   });
 });

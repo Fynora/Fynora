@@ -118,7 +118,7 @@ describe('WhoIsThisModal', () => {
     await screen.findByText('SAMPLE PAYEE 1');
     await userEvent.click(screen.getByRole('button', { name: 'Shop' }));
 
-    expect(await screen.findByText("That's everyone for this month.")).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 20));
     expect(transactionsApi.quickSortWho).toHaveBeenCalledTimes(2);
   });
@@ -158,5 +158,63 @@ describe('WhoIsThisModal', () => {
     renderModal();
     expect(await screen.findByText(/3 payments since/)).toBeInTheDocument();
     expect(screen.queryByText(/waiting/)).not.toBeInTheDocument();
+  });
+
+  it('asks every payee when the server is from before saved skips and sends no ids', async () => {
+    // The web app can go live minutes before the server does.
+    const old = (n: number) => { const q = who(n); delete q.id; return q; };
+    vi.mocked(transactionsApi.quickSortWho)
+      .mockResolvedValue({ questions: [old(1), old(2), old(3)], total: 3 });
+    renderModal();
+    await screen.findByText('SAMPLE PAYEE 1');
+    await userEvent.click(screen.getByRole('button', { name: 'Shop' }));
+    expect(await screen.findByText('SAMPLE PAYEE 2')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Not sure' }));
+    expect(await screen.findByText('SAMPLE PAYEE 3')).toBeInTheDocument();
+    expect(transactionsApi.quickSortWhoSkip).not.toHaveBeenCalled();
+  });
+
+  it("never says that's everyone while payees not asked yet remain, and Try again saves the skips again", async () => {
+    vi.mocked(transactionsApi.quickSortWhoSkip).mockRejectedValueOnce(new Error('offline'));
+    vi.mocked(transactionsApi.quickSortWho)
+      .mockResolvedValueOnce({ questions: [who(1)], total: 2, skipped: 0 })
+      .mockResolvedValueOnce({ questions: [who(1)], total: 2, skipped: 0 })
+      .mockResolvedValueOnce({ questions: [who(2)], total: 1, skipped: 1 });
+    renderModal();
+    await screen.findByText('SAMPLE PAYEE 1');
+    await userEvent.click(screen.getByRole('button', { name: 'Not sure' }));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(screen.queryByText("That's everyone for this month.")).not.toBeInTheDocument();
+    expect(transactionsApi.quickSortWhoSkip).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText('SAMPLE PAYEE 2')).toBeInTheDocument();
+    expect(screen.getByText('2 of 2')).toBeInTheDocument();
+  });
+
+  it('a next page that fails to load can be tried again without starting over', async () => {
+    vi.mocked(transactionsApi.quickSortWho)
+      .mockResolvedValueOnce({ questions: [who(1)], total: 2, skipped: 0 })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ questions: [who(2)], total: 1, skipped: 0 });
+    renderModal();
+    await screen.findByText('SAMPLE PAYEE 1');
+    await userEvent.click(screen.getByRole('button', { name: 'Person' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('SAMPLE PAYEE 2')).toBeInTheDocument();
+    expect(screen.getByText('2 of 2')).toBeInTheDocument();
+  });
+
+  it('one Try again is enough after both a skip and the next page failed', async () => {
+    vi.mocked(transactionsApi.quickSortWhoSkip).mockRejectedValueOnce(new Error('offline'));
+    vi.mocked(transactionsApi.quickSortWho)
+      .mockResolvedValueOnce({ questions: [who(1)], total: 2, skipped: 0 })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ questions: [who(2)], total: 1, skipped: 1 });
+    renderModal();
+    await screen.findByText('SAMPLE PAYEE 1');
+    await userEvent.click(screen.getByRole('button', { name: 'Not sure' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('SAMPLE PAYEE 2')).toBeInTheDocument();
+    expect(vi.mocked(transactionsApi.quickSortWhoSkip).mock.calls.map((c) => c[0])).toEqual([who(1).id, who(1).id]);
   });
 });

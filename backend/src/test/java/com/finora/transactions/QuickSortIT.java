@@ -739,7 +739,7 @@ class QuickSortIT extends AbstractIntegrationTest {
         assertThat(java.time.Duration.between(at, java.time.Instant.parse(skipped.get("askAgainAt").asText())).toDays())
                 .isEqualTo(30);
         // A double tap, or another device: the same snooze, counted once.
-        data(whoSkip(" who:vpa:samplea ", user));
+        data(whoSkip("who:vpa:samplea", user));
         assertThat(skipCount("who:vpa:samplea")).isEqualTo(1);
         assertThat(count("finora.quick_sort.who_skipped") - skippedBefore).isEqualTo(1);
         // Nothing is said about who the payee is.
@@ -809,6 +809,7 @@ class QuickSortIT extends AbstractIntegrationTest {
     void aTellUsWhoSkipNamesAPayeeWithinLimits() {
         assertThat(whoSkip("  ", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(whoSkip("who:", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(whoSkip(" who:vpa:samplea", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(whoSkip("who: vpa:a", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(whoSkip("vpa:samplea", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         // A Quick sort question's id is not a "Tell us who" one, nor the other way round.
@@ -824,6 +825,20 @@ class QuickSortIT extends AbstractIntegrationTest {
         // A name key holds spaces.
         assertThat(whoSkip("who:name:sample shop", user).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(skipCount("who:name:sample shop")).isEqualTo(1);
+    }
+
+    @Test
+    void aPayeeWhoseLongNameWasCutAtASpaceStaysSkipped() throws Exception {
+        // keyOf cuts a name key to 120 characters, which can leave a space at its end.
+        String name = "sample ".repeat(16) + "ab shops";
+        String key = com.finora.util.CounterpartyIdentity.keyOf("POS/" + name);
+        assertThat(key).hasSize(120).endsWith(" ");
+        unknown(key, 300, LocalDate.of(2026, 9, 20));
+
+        data(whoSkip(whoIds(who("2026-09")).get(0), user));
+
+        assertThat(whoIds(who("2026-09"))).isEmpty();
+        assertThat(who("2026-09").get("skipped").asInt()).isEqualTo(1);
     }
 
     private ResponseEntity<String> whoSkip(String questionId, User who) {

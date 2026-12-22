@@ -21,6 +21,10 @@ function asPatternQuestion(w: WhoQuestion): QuickSortQuestion {
   };
 }
 
+/** The question's id. A server from before saved skips sends none (the web app can go live before the
+ *  server does): its first payment stands in, so each payee is still asked once. */
+const idOf = (w: WhoQuestion) => w.id ?? w.anchorTransactionId;
+
 /** Query keys that show who a payee is; refreshed when the window closes. */
 // Every money figure: saying a payee is a business also puts back what a person's service tag filed
 // there, which moves budgets and the dashboard as well as the lists.
@@ -63,7 +67,7 @@ function WhoIsThisWindow({ month, onClose }: { month: string; onClose: () => voi
     retry: false,
   });
   const batch = whoQ.data;
-  const current = batch?.questions.find((q) => !seen.has(q.id));
+  const current = batch?.questions.find((q) => !seen.has(idOf(q)));
 
   function close() {
     for (const key of AFFECTED_QUERIES) void queryClient.invalidateQueries({ queryKey: [key] });
@@ -73,16 +77,20 @@ function WhoIsThisWindow({ month, onClose }: { month: string; onClose: () => voi
   const panelRef = useDialogA11y({ onClose: close });
 
   // "3 of 12": the ones dealt with on this visit, and the list's count of the rest.
-  const doneHere = batch ? batch.questions.filter((q) => seen.has(q.id)).length : 0;
+  const doneHere = batch ? batch.questions.filter((q) => seen.has(idOf(q))).length : 0;
   const ofAll = seen.size - doneHere + (batch?.total ?? 0);
   // The list counts the skips the server has; one skipped here it does not have yet is still in it.
-  const skipped = (batch?.skipped ?? 0) + (batch ? batch.questions.filter((q) => skippedIds.has(q.id)).length : 0);
+  const skipped = (batch?.skipped ?? 0) + (batch ? batch.questions.filter((q) => skippedIds.has(idOf(q))).length : 0);
+
+  // Every payee sent is dealt with, yet the list has more: the server still lists ones dealt with here
+  // (their skip was not saved), so the rest did not fit the page. Not the end of the month's list.
+  const stuck = !!batch && !current && batch.total > batch.questions.length;
 
   function markDone(id: string) {
     const next = new Set(seen).add(id);
     setSeen(next);
     // The page was the first of several: fetch the next, which leaves out the ones answered or skipped.
-    if (batch && !batch.questions.some((q) => !next.has(q.id)) && batch.total > batch.questions.length) {
+    if (batch && !batch.questions.some((q) => !next.has(idOf(q))) && batch.total > batch.questions.length) {
       setRound((r) => r + 1);
     }
   }
@@ -101,10 +109,19 @@ function WhoIsThisWindow({ month, onClose }: { month: string; onClose: () => voi
         setSaving(false);
       }
     } else {
-      saveWhoSkip(current.id);
-      setSkippedIds((s) => new Set(s).add(current.id));
+      if (current.id) saveWhoSkip(current.id);
+      setSkippedIds((s) => new Set(s).add(idOf(current)));
     }
-    markDone(current.id);
+    markDone(idOf(current));
+  }
+
+  /** Fetches the list again, saving this visit's skips again first: the ones that failed are saved now,
+   *  and the server changes nothing for one it already has. */
+  function tryAgain() {
+    for (const id of skippedIds) {
+      if (id.startsWith('who:')) saveWhoSkip(id);
+    }
+    setRound((r) => r + 1);
   }
 
   async function askSkippedAgain() {
@@ -137,7 +154,17 @@ function WhoIsThisWindow({ month, onClose }: { month: string; onClose: () => voi
             </button>
           </div>
           {whoQ.isPending && <p className="text-sm text-muted">Loading…</p>}
-          {whoQ.isError && !batch && <p className="text-sm text-danger">We couldn't load the payees. Please try again.</p>}
+          {((whoQ.isError && !batch) || stuck) && (
+            <div className="space-y-3">
+              <p className="text-sm text-danger">
+                {seen.size > 0 ? "We couldn't load the next payees." : "We couldn't load the payees."}
+              </p>
+              <button type="button" onClick={tryAgain}
+                className="rounded-lg border border-border px-3 py-2 text-sm text-ink hover:bg-black/5">
+                Try again
+              </button>
+            </div>
+          )}
           {current ? (
             <div className="space-y-3">
               <p className="text-xs text-muted">{seen.size + 1} of {ofAll}</p>
@@ -149,7 +176,7 @@ function WhoIsThisWindow({ month, onClose }: { month: string; onClose: () => voi
               </div>
               <WhoStep value={undefined} onPick={(w) => void pick(w)} disabled={saving} />
             </div>
-          ) : batch && (
+          ) : batch && !stuck && (
             <div className="space-y-3">
               <p className="text-sm text-ink">That's everyone for this month.</p>
               {skipped > 0 && (

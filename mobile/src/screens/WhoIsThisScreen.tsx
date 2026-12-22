@@ -7,6 +7,7 @@ import { Button } from '../components/Button';
 import { Card, EmptyState } from '../components/Card';
 import { GlassScreen } from '../components/GlassScreen';
 import { QuickSortPattern } from '../components/QuickSortPattern';
+import { SkeletonCard, SkeletonGroup } from '../components/skeletons/Skeletons';
 import { WhoStep } from '../components/WhoStep';
 import { toUserMessage } from '../lib/apiError';
 import { fmtCurrency } from '../lib/format';
@@ -28,6 +29,10 @@ function asPatternQuestion(w: WhoQuestion): QuickSortQuestion {
     typicalLow: w.typicalLow, typicalHigh: w.typicalHigh, recent: w.recent,
   };
 }
+
+/** The question's id. A server from before saved skips sends none (the web app can go live before the
+ *  server does): its first payment stands in, so each payee is still asked once. */
+const idOf = (w: WhoQuestion) => w.id ?? w.anchorTransactionId;
 
 /**
  * "Tell us who" (who-is-this design, section 8.2) -- the web's WhoIsThisModal as a screen: the
@@ -69,19 +74,23 @@ export function WhoIsThisScreen({ route, navigation }: {
   const batch = whoQ.data;
   // An answer's invalidateFinancialData refetches the list, which then no longer has the answered
   // payee: the next one is found by what this visit has dealt with, never by a place in the list.
-  const current = batch?.questions.find((q) => !seen.has(q.id));
+  const current = batch?.questions.find((q) => !seen.has(idOf(q)));
 
   // "3 of 12": the ones dealt with on this visit, and the list's count of the rest.
-  const doneHere = batch ? batch.questions.filter((q) => seen.has(q.id)).length : 0;
+  const doneHere = batch ? batch.questions.filter((q) => seen.has(idOf(q))).length : 0;
   const ofAll = seen.size - doneHere + (batch?.total ?? 0);
   // The list counts the skips the server has; one skipped here it does not have yet is still in it.
-  const skipped = (batch?.skipped ?? 0) + (batch ? batch.questions.filter((q) => skippedIds.has(q.id)).length : 0);
+  const skipped = (batch?.skipped ?? 0) + (batch ? batch.questions.filter((q) => skippedIds.has(idOf(q))).length : 0);
+
+  // Every payee sent is dealt with, yet the list has more: the server still lists ones dealt with here
+  // (their skip was not saved), so the rest did not fit the page. Not the end of the month's list.
+  const stuck = !!batch && !current && batch.total > batch.questions.length;
 
   function markDone(id: string) {
     const next = new Set(seen).add(id);
     setSeen(next);
     // The page was the first of several: fetch the next, which leaves out the ones answered or skipped.
-    if (batch && !batch.questions.some((q) => !next.has(q.id)) && batch.total > batch.questions.length) {
+    if (batch && !batch.questions.some((q) => !next.has(idOf(q))) && batch.total > batch.questions.length) {
       setRound((r) => r + 1);
     }
   }
@@ -103,10 +112,19 @@ export function WhoIsThisScreen({ route, navigation }: {
         setSaving(false);
       }
     } else {
-      saveWhoSkip(current.id);
-      setSkippedIds((s) => new Set(s).add(current.id));
+      if (current.id) saveWhoSkip(current.id);
+      setSkippedIds((s) => new Set(s).add(idOf(current)));
     }
-    markDone(current.id);
+    markDone(idOf(current));
+  }
+
+  /** Fetches the list again, saving this visit's skips again first: the ones that failed are saved now,
+   *  and the server changes nothing for one it already has. */
+  function tryAgain() {
+    for (const id of skippedIds) {
+      if (id.startsWith('who:')) saveWhoSkip(id);
+    }
+    setRound((r) => r + 1);
   }
 
   async function askSkippedAgain() {
@@ -131,8 +149,12 @@ export function WhoIsThisScreen({ route, navigation }: {
       <ScrollView
         contentContainerStyle={padForTabBar([styles.content, { paddingTop: spacing.md, paddingBottom: spacing.lg }], tabBar)}
         scrollIndicatorInsets={{ bottom: tabBar }}>
-        {whoQ.isError && !batch
-          ? <EmptyState message={toUserMessage(whoQ.error, "We couldn't load the payees. Please try again.")} /> : null}
+        {whoQ.isPending ? <SkeletonGroup><SkeletonCard lines={4} /></SkeletonGroup> : null}
+        {(whoQ.isError && !batch) || stuck ? (
+          <EmptyState
+            message={toUserMessage(whoQ.error, seen.size > 0 ? "We couldn't load the next payees." : "We couldn't load the payees.")}
+            actionLabel="Try again" onAction={tryAgain} />
+        ) : null}
         {current ? (
           <Card>
             <Text style={[styles.small, { color: c.mutedInk }]}>{seen.size + 1} of {ofAll}</Text>
@@ -146,7 +168,7 @@ export function WhoIsThisScreen({ route, navigation }: {
               )}
             <WhoStep value={undefined} onPick={(w) => void pick(w)} disabled={saving} />
           </Card>
-        ) : batch ? (
+        ) : batch && !stuck ? (
           <View style={styles.done}>
             <Text style={[styles.body, { color: c.ink }]}>That's everyone for this month.</Text>
             {skipped > 0 ? (

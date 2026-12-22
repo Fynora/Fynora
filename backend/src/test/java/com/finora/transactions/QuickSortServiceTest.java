@@ -284,7 +284,7 @@ class QuickSortServiceTest {
         when(skips.recordSkip(eq(userId), eq("who:vpa:a"), any(), any(), any())).thenReturn(1, 0);
         when(skips.findByUserIdAndQuestionKey(userId, "who:vpa:a")).thenReturn(java.util.Optional.empty());
 
-        service.whoSkip(userId, new QuickSortDto.WhoSkipRequest(" who:vpa:a "));
+        service.whoSkip(userId, new QuickSortDto.WhoSkipRequest("who:vpa:a"));
         service.whoSkip(userId, new QuickSortDto.WhoSkipRequest("who:vpa:a"));
 
         org.mockito.ArgumentCaptor<java.time.Instant> now = org.mockito.ArgumentCaptor.forClass(java.time.Instant.class);

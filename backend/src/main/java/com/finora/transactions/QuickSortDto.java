@@ -190,7 +190,7 @@ public final class QuickSortDto {
     public record WhoSkipRequest(@jakarta.validation.constraints.NotBlank
                                  @jakarta.validation.constraints.Size(max = 300)
                                  // "who:" and a payee key, which may hold spaces ("name:" keys do).
-                                 @jakarta.validation.constraints.Pattern(regexp = "\\s*who:\\S.*")
+                                 @jakarta.validation.constraints.Pattern(regexp = "who:\\S.*")
                                  String questionId) {}
 
     /**
