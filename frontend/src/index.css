@@ -481,7 +481,8 @@ input, textarea, select {
   /* The redesigned home page (pages/HomeFilm.tsx, pages/landing/home/home.css): a dark page with a
      paper statement on it. Declared here so every marketing colour stays in one block; nothing on
      the other marketing pages reads them. Each text colour is measured against --m-graphite, and
-     the statement's ink against every bar part, in pages/landing/home/homeColours.test.ts. */
+     each category tag's text against the bar part that fills it, in
+     pages/landing/home/homeColours.test.ts. */
   --m-graphite: #111317;
   --m-paper:    #F4F1EC;
   --m-text:     var(--m-paper);
@@ -494,7 +495,7 @@ input, textarea, select {
   --m-part-2: #D3CEC4;
   --m-part-3: #B5B0A6;
   --m-part-4: #99958C;
-  --m-part-5: #848078;
+  --m-part-5: #7A766E;
 
   background: var(--m-surface);
   color: var(--m-ink-2);

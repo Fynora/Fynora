@@ -99,6 +99,17 @@ export const BAR_PARTS: readonly BarPart[] = [
   { name: 'Kept', amount: TOTALS.kept, rows: credits },
 ];
 
+/** The bar part each row belongs to, by row index. */
+export const PART_OF_ROW: readonly number[] = SAMPLE_ROWS.map((_, row) =>
+  BAR_PARTS.findIndex((part) => part.rows.includes(row)),
+);
+
+/**
+ * The text colour of a row's category tag, by bar part: the tag is filled with its part's colour,
+ * and only the darkest grey needs light text. homeColours.test.ts measures each pair.
+ */
+export const TAG_TEXT: readonly ('ink' | 'light')[] = ['ink', 'ink', 'ink', 'ink', 'light', 'ink'];
+
 /**
  * Where each payment lands in the bar, in landing order: categories by size, a category's payments
  * together. `x` and `w` are fractions of the money that came in. `last` marks the payment that

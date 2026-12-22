@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { TAG_TEXT } from './sampleMonth';
 
 /**
  * The new home page's colours, measured from index.css itself with the WCAG contrast formula (the
@@ -56,9 +57,15 @@ describe('home page colours', () => {
     expect(contrast(colour('--m-ink'), colour(name))).toBeGreaterThanOrEqual(AA_TEXT);
   });
 
-  // A payment keeps its ink text while its background turns into the colour of its bar part.
-  it.each(BAR)('statement ink reads on bar part %s', (name) => {
-    expect(contrast(colour('--m-ink'), colour(name))).toBeGreaterThanOrEqual(AA_TEXT);
+  // A row's category tag is filled with the colour of its bar part. The tag's text is ink, except
+  // on the darkest grey, where the design draws it in white (TAG_TEXT in sampleMonth.ts).
+  it.each(BAR)('a tag filled with bar part %s keeps its text readable', (name) => {
+    const text = TAG_TEXT[BAR.indexOf(name)] === 'light' ? '--m-surface' : '--m-ink';
+    expect(contrast(colour(text), colour(name))).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+
+  it('keeps the mock-up grey for bar part five', () => {
+    expect(colour('--m-part-5').toUpperCase()).toBe('#7A766E');
   });
 
   it('keeps every bar part visible against the page (3:1 for shapes)', () => {
