@@ -61,18 +61,51 @@ Check these before repeating them; they drift.
 | --- | --- |
 | Number of banks recognized | `BankRegistry` |
 | Statement layout capabilities | Capability Registry in `financial-document-intelligence-principles.md` |
-| Default categories | `AuthService.DEFAULT_CATEGORIES` |
+| Default categories | `DefaultCategories` (`backend/src/main/java/com/finora/util/DefaultCategories.java`) |
 | Password hashing | `SecurityConfig` (bcrypt, cost 12) |
 | Statement file integrity | `ContentAddress` / `StatementStorage` — digest re-derived on read |
 | Password-protected PDF support | `ImportController` (`password` request param) |
 | What is purchasable | `frontend/src/pages/landing/plans.ts` — the public page shows Free and Plus only; Premium still exists in `PLANS` for the in-app Billing page |
-| Native mobile app status | Built through Phase 5; released to no app store |
+| Native mobile app status | Live on Google Play and on the App Store (India storefront). The evidence and the dates it was checked are in the comment above `everywhere.nativeNote` in `landing-config.ts`. Re-check both stores before changing that wording |
 | Gmail sync | Dropped for v1 (owner, 2026-09-21). Not described on any public surface: the landing page, the plans and Help. `landing-claims.test.tsx`, `plans.test.ts` and `Help.test.tsx` enforce it. The privacy policy still describes it, because the in-app connection and the `V219` Plus entitlement still exist; remove that section only once the feature is switched off |
 | Bank feed / Account Aggregator | NOT available and not promisable: an FIU must itself be regulated by RBI/SEBI/IRDAI/PFRDA and Fynora is not (Sahamati FAQ; Setu docs). Do not say "coming". Settings still shows a Bank Sync tab. Never claim "no connection to your bank". `landing-claims.test.tsx` enforces it |
 | Investments | A small side feature. Not marketed anywhere on the public page |
 | Bank names | Allowed on the bank statement pages (`/banks/*`, `frontend/src/pages/bankPages.ts`) for statement formats and download steps, only for banks measured clean on the real corpus, each page with a not-affiliated line (owner decision, 2026-10-31, replacing the 2026-09-21 ban). Bank password rules are never published. The landing page itself still names no bank (`landing-claims.test.tsx`) |
 | Self-service account deletion | Exists — `POST /account/delete` in `UserController` |
 | Raw transaction export | Not built. Reports CSV and statement download exist |
+
+## The home page film: new wording, reviewed 2026-12-22
+
+The redesigned home page (`frontend/src/pages/landing/home/`) reuses the reviewed sentences in
+`landing-config.ts`, `plans.ts` and the FAQ whole. The strings below are the ones it adds, in
+`homeCopy.ts` and `sampleMonth.ts`. Each was taken through the four questions. Question 3 is "not
+a future capability" for every row, so the table leaves it out.
+
+The sample statement, its amounts, the month cards and the sample answers are invented for
+illustration. They are labelled "Sample statement" and "Sample answers" on the page, and no figure
+on the page is a measurement of the product.
+
+| String | 1. Implemented? | 2. Where | 4. Could it promise more than we deliver? |
+| --- | --- | --- | --- |
+| "Import a statement" (the one sign-up button label) | Yes | `ImportController`; the Free plan in `plans.ts` | No. The button opens sign-up, exactly as today's "Import your first statement" button does |
+| "Upload", "Check", "Sort", "See" (step names) | Yes | `ImportController`; `TrustPredicate` and the validators; Ledger and `TransactionExplanationService`; `Dashboard.tsx` and `dashboard/MoneyFlowHero.tsx` | No. Names of four things the product does, in order |
+| "Reading line by line" | Yes | `ImportController` stages the rows that were read, and the customer confirms them | No. It describes the sample being read, with no promise of speed or accuracy |
+| "One line doesn't add up. Held back." | Yes | `BalanceChainValidator`, `TrustPredicate`, `HeldStatementService` | A risk, handled. The film clears the hold in a second; a real hold is a check by hand that can take up to 48 hours, and it is the statement that waits, not one line. The reviewed card "It holds back what it can't verify", which says exactly that, is shown whole beside this line |
+| "Everything matches" | Yes | `BalanceChainValidator`, `StatementTotalsValidator`, the printed-against-read count check in `TrustPredicate` | A risk, handled. "Everything" is the sample's twelve rows and its closing balance, under the "Sample statement" label. The reviewed card beside it says the comparison happens when the statement prints counts or balances |
+| "This line was not read" | Yes | A confirmed dropped row is one of the hold conditions in `TrustPredicate` | No. A label on one sample row |
+| "Then it sorts the payments." | Yes | Ledger, `TransactionExplanationService` | Rewritten. The first draft said "Then it sorts every payment." That promised more than the product does: a payment Fynora is not sure about waits for the customer to sort (`learning.footnote` says so on the same page, and `StatementImportService` shows such a payment as "Uncategorized"). `homeCopy.test.ts` keeps "every payment" out |
+| "Rows checked", "Balance so far", "Payments sorted", "Categories found" (counter labels) | Yes | The running balance check is `BalanceChainValidator`. The numbers come from `sampleMonth.ts` | No. They count the sample statement |
+| "You kept ... of the ... that came in." | Yes | `dashboard/MoneyFlowHero.tsx`, `MoneyFlowBuilder` | No. The two amounts are the sample's, worked out in `sampleMonth.ts` |
+| "Press a part of the bar to see its payments." | Yes | The bar on the page is a row of buttons. The product's own bar is `dashboard/FlowBar.tsx`, also a row of buttons | No. An instruction for the page's own bar |
+| "The rest", "Kept", "Spent" (bar labels) | Yes | `dashboard/FlowBar.tsx`: largest category first, then the rest, then what was kept | No |
+| "Correct it once. It remembers." | Yes | Already reviewed: `learning.title` and `learning.titleLine2`, used as one heading | No change in meaning |
+| "Changed by you, once", "Filled in by Fynora" (month card labels) | Yes | `FinancialMemory.tsx` ("Rules learned", "Manual corrections") | No. The reviewed `learning.blurb`, with its exception "unless you change only that one transaction", is shown whole beside the cards |
+| "Sample statement", "Sample answers", "Sample answers." | Not a claim | n/a | No. These labels are what keeps the sample from reading as real data |
+| The four sample answers and the line under each (`SAMPLE_ANSWERS` in `sampleMonth.ts`) | Yes | The four questions are the reviewed `askFyn.examples`; spending by category is `FynGetSpendByCategoryTool` | A risk, handled. A visitor could take a figure for real output. Every figure is worked out from the sample statement on the same page, sits under "Sample answers", and the reviewed Ask Fyn sentences are shown whole beside them |
+| "Simple pricing. GST included." | Yes | Already the heading on today's page (`Pricing.tsx`); `priceIncludesGst` in `plans.ts` | No |
+| "Skip", "Skip this part", "Motion on", "Motion off", "Motion" | Yes, from the step that adds the two controls | `frontend/src/pages/landing/home/` | No. Each control does what its label says |
+| "Features", "Ask Fyn", "Trust", "Pricing", "FAQ", "Sign in", "Menu", "Main", "Skip to content", "Billing cycle", "Monthly", "Yearly" | Not a claim | n/a | No. Names of the page's own sections and controls |
+| "Jump to a step", "Ask about your money", "Example questions", "Some of the categories" (names read out by screen readers) | Yes | The category names shown are in `DefaultCategories`; `sampleMonth.test.ts` checks each one | No. "Some" is accurate: the strip shows twelve of the built-in names |
 
 ## What is automated
 
