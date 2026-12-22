@@ -1234,6 +1234,68 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+  # The new home page is being built behind a build-time switch (frontend/scripts/
+  # homeFilmSwitch.mjs; docs/superpowers/plans/2026-12-22-home-page-statement-film.md). This job
+  # builds the web app twice and checks each build (frontend/scripts/homeFilmBuild.test.ts):
+  #   - switch off, which is what production ships until the new page is released: no file and no
+  #     sentence of the new page is in the build;
+  #   - switch on, which is what the branch previews show: the new page is what the prerender wrote
+  #     for "/", as a plain page, and the browser's scripts carry it too.
+  # The "User frontend" job above cannot do this: it builds once, with the switch off, and the
+  # check is skipped in its test run because no build exists yet at that step.
+  #
+  # Same draft-PR skip, area filter and private-repository condition as that job. The e2e area is
+  # added because later steps of this work add browser tests of the new page under e2e/.
+  home-film:
+    name: Home page film
+    needs: changes
+    if: >-
+      always() && (
+        github.event_name != 'pull_request' || github.event.pull_request.draft == false
+      ) && (
+        github.event_name != 'pull_request' ||
+        needs.changes.result != 'success' ||
+        needs.changes.outputs.frontend == 'true' ||
+        needs.changes.outputs.e2e == 'true' ||
+        needs.changes.outputs.shared_config == 'true'
+      ) && (
+        !github.event.repository.private || github.event_name == 'workflow_dispatch' ||
+        github.event_name == 'schedule' ||
+        contains(github.event.pull_request.labels.*.name, 'full-ci')
+      )
+    runs-on: ubuntu-latest
+    # Two builds (about a minute each on a developer machine) and two checks of under a second.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # See the frontend job for why 22.
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build with the switch off
+        working-directory: frontend
+        run: npm run build
+
+      - name: Today's page is untouched
+        working-directory: frontend
+        run: HOME_FILM_BUILD_CHECK=off npm test -- scripts/homeFilmBuild.test.ts
+
+      - name: Build with the switch on
+        working-directory: frontend
+        run: FINORA_HOME_FILM=true npm run build
+
+      - name: The new plain page is prerendered
+        working-directory: frontend
+        run: HOME_FILM_BUILD_CHECK=on npm test -- scripts/homeFilmBuild.test.ts
+
   admin-portal:
     name: Admin portal
     needs: changes
