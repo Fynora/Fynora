@@ -95,6 +95,17 @@ describe.skipIf(mode !== 'on')('switch on', () => {
     expect(doc.querySelector('link[rel="preload"][as="font"]')).not.toBeNull();
   });
 
+  // The page's only pictures are at its foot: two QR codes and two store badges. Found in the
+  // first switched-on build: the prerender put a preload line for three of them at the very top
+  // of the page, so a browser fetched pictures the visitor is a long scroll from (and that a
+  // phone never draws) ahead of the stylesheet's fonts. A picture marked lazy gets no such line.
+  it('asks the browser to fetch no picture early', () => {
+    const doc = new DOMParser().parseFromString(fs.readFileSync(path.join(dist, 'index.html'), 'utf8'), 'text/html');
+    const early = [...doc.querySelectorAll('link[rel="preload"][as="image"]')].map((link) => link.getAttribute('href'));
+    expect(early).toEqual([]);
+    expect(doc.querySelectorAll('[data-home-film] img').length).toBeGreaterThanOrEqual(4);
+  });
+
   // The page is built twice, once for the browser and once for the prerender. Both must have
   // taken the switch, or the browser would replace the prerendered page with the other one.
   it('ships the new page in the browser’s scripts too', () => {

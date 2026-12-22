@@ -37,8 +37,10 @@ any task. This plan argues from it and does not repeat its reasons.
 - Pinned lengths in screens: film 4.35, months 2, ending 1.3. Skip appears on pinned parts longer
   than 1.5 screens (film and months, not the ending).
 - Layouts: wide is at least 1000px wide and at least 620px tall; compact is shorter than 620px
-  and either at least 569px wide or more than 1.3 times as wide as tall; one column is narrower
-  than 1000px and not compact. The other sections go one column below 620px wide, on anything
+  and at least 800px wide (changed from the mock-up's rule after testing the built page: see the
+  spec's "Screen sizes"); one column is narrower than 1000px and not compact. Wide and compact
+  apply only where the browser passes `@supports (height: 100svh) and (overflow-x: clip)`;
+  elsewhere every screen is one column. The other sections go one column below 620px wide, on anything
   narrower than 1000px that is at least 620px tall, and on any screen shorter than 304px.
 - No 3D statement in the one-column layout. Pointer effects only with a mouse.
 - Colours: graphite `#111317`, text `#F4F1EC`, second text `#B9B6AE`, mint `#8ED3AE`, green
@@ -935,7 +937,7 @@ browser, checked at seventy-five sizes.
 
 **Interfaces:**
 - Produces: `SIZES: readonly [number, number][]`, the seventy sizes in the spec plus
-  `568x500`, `569x500`, `520x400`, `521x400`, `640x303`.
+  `799x500`, `800x500`, `640x360`, `667x375`, `640x303`.
 - Produces in `geometry.ts`, all run inside the page:
   `offScreen(sel): string[]`, `overlaps(a, b): string[]`, `underHeader(sel): string[]`,
   `smallText(root, min): string[]`, `scrollsSideways(): boolean`. Each returns the offenders,
@@ -1010,11 +1012,12 @@ export interface DecideInput {
 export function decide(i: DecideInput): { film: boolean; reason: PlainReason | null; canRun: boolean };
 ```
 
-`layoutMode`: `compact = h < 620 && (w >= 569 || w > h * 1.3)`; `oneColumn = !compact && w <
+`layoutMode`: `compact = h < 620 && w >= 800`; `oneColumn = !compact && w <
 1000`; `wide = !compact && !oneColumn`; `sectionsOneColumn = w < 620 || (w < 1000 && h >= 620)
-|| h < 304`; `short = h < 620`. `QUERIES` says the same in media query syntax; "more than 1.3
-times as wide as tall" is `(min-aspect-ratio: 13001/10000)`, which agrees with the strict rule
-at every whole-pixel size below 569px wide. Write the width and height limits in range syntax
+|| h < 304`; `short = h < 620`. `QUERIES` says the same in media query syntax. `home.css` puts
+its wide and compact rules inside `@supports (height: 100svh) and (overflow-x: clip)`; the
+feature table of Task 16 must ask the same question, so the film never runs in a browser that
+is drawing the one-column page at a wide size. Write the width and height limits in range syntax
 (`(height < 620px)`) so sizes with a fraction agree with the function too; confirm range
 syntax against the browser floor when filling the feature table in Task 16, and use
 `(max-height: 619.98px)` forms if it is not supported there. `home.css` uses these strings
@@ -1044,9 +1047,9 @@ it('pins the film for its own length and offers Skip only on the long parts', ()
 
 // mode.test.ts
 it.each([
-  [1000, 620, 'wide'], [999, 800, 'oneColumn'], [1000, 619, 'compact'], [568, 500, 'oneColumn'],
-  [569, 500, 'compact'], [520, 400, 'oneColumn'], [521, 400, 'compact'], [390, 800, 'oneColumn'],
-  [844, 390, 'compact'], [1920, 600, 'compact'], [320, 300, 'oneColumn'], [400, 300, 'compact'],
+  [1000, 620, 'wide'], [999, 800, 'oneColumn'], [1000, 619, 'compact'], [799, 500, 'oneColumn'],
+  [800, 500, 'compact'], [640, 360, 'oneColumn'], [667, 375, 'oneColumn'], [390, 800, 'oneColumn'],
+  [844, 390, 'compact'], [1920, 600, 'compact'], [320, 300, 'oneColumn'], [400, 300, 'oneColumn'],
 ])('%ix%i is %s', (w, h, name) => {
   const m = layoutMode(w, h);
   expect(['wide', 'compact', 'oneColumn'].filter((k) => m[k as 'wide'])).toEqual([name]);

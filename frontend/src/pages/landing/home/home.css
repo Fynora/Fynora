@@ -292,8 +292,10 @@
      then the statement under them, flat.
    - wide: at least 1000px wide and 620px tall. The words fill the first screen and the statement
      lies tilted beside them.
-   - compact: shorter than 620px, and either at least 569px wide or more than 1.3 times as wide as
-     tall, such as a phone on its side. As wide, with everything sized to the height. */
+   - compact: shorter than 620px and at least 800px wide, such as a large phone on its side or a
+     short laptop window. As wide, with everything sized to the height.
+   Wide and compact are used only by a browser that can place and cut the statement; see the
+   question put to the browser where their rules start. */
 
 .home-film .hf-film {
   position: relative;
@@ -692,194 +694,212 @@
   }
 }
 
-/* Wide and compact share this: the words fill exactly the first screen, and the statement lies
-   tilted beside them, placed from the top of the stage. The viewing point is the middle of the
-   first screen, as it is in the film. */
-@media (min-width: 1000px) and (min-height: 620px),
-  (max-height: 619.98px) and (min-width: 569px),
-  (max-height: 619.98px) and (min-aspect-ratio: 13 / 10) {
-  .home-film .hf-stage {
-    perspective: 1700px;
-    perspective-origin: 50% 50svh;
-  }
-  .home-film .hf-hero {
-    height: 100svh;
-  }
-  .home-film .hf-sheet {
-    position: absolute;
-    margin: 0;
-  }
-}
+/* The statement beside the words. It is placed with the small-viewport unit, and what reaches
+   past the edge of the page is cut off with `overflow-x: clip`. A browser that knows neither would
+   drop those declarations one at a time and draw the statement over the next block, so the
+   browser is asked first: without both, it keeps the one-column page above at every size. */
+@supports (height: 100svh) and (overflow-x: clip) {
+  /* Wide and compact share this: the words fill the first screen, and the statement lies tilted
+     beside them, placed from the top of the stage. The viewing point is the middle of the first
+     screen, as it is in the film.
 
-@media (min-width: 1000px) and (min-height: 620px) {
-  .home-film .hf-hero {
-    padding-top: clamp(116px, 17vh, 170px);
-  }
-  .home-film .hf-hero h1 {
-    font-size: clamp(39px, 4.4vw, 72px);
-  }
-  .home-film .hf-lead {
-    margin: 24px 0 32px;
-    font-size: 19px;
-  }
-  .home-film .hf-ticks {
-    margin-top: 28px;
+     Compact is a screen shorter than 620px and at least 800px wide. Seen in a browser: on a
+     narrower short screen (640x360, 667x375 and 568x320, phones on their side) the white statement
+     lay over the hero's words and its second button. Such a screen keeps the one-column page, with
+     the statement under the words. From 800px the statement comes no nearer the words than 30px.
+
+     The first screen is a minimum height, not a fixed one: at 800x232 the words are 284px tall, and
+     a fixed height would let them run out of the hero. */
+  @media (min-width: 1000px) and (min-height: 620px),
+    (max-height: 619.98px) and (min-width: 800px) {
+    .home-film .hf-stage {
+      perspective: 1700px;
+      perspective-origin: 50% 50svh;
+    }
+    .home-film .hf-hero {
+      min-height: 100svh;
+    }
+    .home-film .hf-sheet {
+      position: absolute;
+      margin: 0;
+    }
   }
 
-  /* The statement is 92px of heading, twelve rows and 48px of foot; its middle sits 79% across
-     the stage and 70% down the screen. Its scale follows the page width, from 0.85 to 1.15 (the
-     tan of an atan2 is how CSS divides one length by another). */
-  .home-film .hf-sheet {
-    --hf-rh: clamp(24px, (100svh - 250px) / 13, 41px);
-    top: calc(70svh - 70px - 6 * var(--hf-rh, 41px));
-    left: calc(79% - min(300px, 25%));
-    width: min(600px, 50%);
-    font-size: 14px;
-    transform: scale(clamp(0.85, tan(atan2(100cqw, 1300px)), 1.15)) rotateX(50deg) rotateZ(-26deg);
-  }
-  .home-film .hf-sheet-head,
-  .home-film .hf-sheet-line,
-  .home-film .hf-sheet-foot,
-  .home-film .hf-miss {
-    padding: 0 26px;
-  }
-  .home-film .hf-sheet-head {
-    height: 58px;
-  }
-  .home-film .hf-sheet-head b {
-    font-size: 18px;
-  }
-  .home-film .hf-sheet-line {
-    height: 34px;
-  }
-  .home-film .hf-sheet-foot {
-    height: 48px;
-  }
-  .home-film .hf-row {
-    grid-template-columns: 50px minmax(0, 1fr) 94px 94px 20px;
-    gap: 10px;
-    padding: 0 26px;
-  }
-  .home-film .hf-row > [data-cell='tick'] svg {
-    width: 17px;
-    height: 17px;
-  }
-  .home-film .hf-row > [data-cell='tag'] {
-    right: 26px;
-    margin-top: -12px;
-    padding: 0 10px;
-    border-radius: 7px;
-    font-size: 12.5px;
-    line-height: 24px;
+  @media (min-width: 1000px) and (min-height: 620px) {
+    .home-film .hf-hero {
+      padding-top: clamp(116px, 17vh, 170px);
+    }
+    .home-film .hf-hero h1 {
+      /* By the height as well as the width: the statement moves up as the screen gets shorter,
+         and a headline sized by width alone ran under it on a wide, short window (30px under at
+         1920x700). */
+      font-size: clamp(39px, min(4.4vw, 9vh), 72px);
+    }
+    .home-film .hf-lead {
+      margin: 24px 0 32px;
+      font-size: 19px;
+    }
+    .home-film .hf-ticks {
+      margin-top: 28px;
+    }
+
+    /* The statement is 92px of heading, twelve rows and 48px of foot; its middle sits 79% across
+       the stage and 70% down the screen. Its scale follows the page width, from 0.85 to 1.15 (the
+       tan of an atan2 is how CSS divides one length by another). A browser that cannot do that sum
+       drops the declaration whole, which would leave the statement flat across the headline, so the
+       tilt is declared first at the smallest scale: never larger, so never over the words. */
+    .home-film .hf-sheet {
+      --hf-rh: clamp(24px, (100svh - 250px) / 13, 41px);
+      top: calc(70svh - 70px - 6 * var(--hf-rh, 41px));
+      left: calc(79% - min(300px, 25%));
+      width: min(600px, 50%);
+      font-size: 14px;
+      transform: scale(0.85) rotateX(50deg) rotateZ(-26deg);
+      transform: scale(clamp(0.85, tan(atan2(100cqw, 1300px)), 1.15)) rotateX(50deg) rotateZ(-26deg);
+    }
+    .home-film .hf-sheet-head,
+    .home-film .hf-sheet-line,
+    .home-film .hf-sheet-foot,
+    .home-film .hf-miss {
+      padding: 0 26px;
+    }
+    .home-film .hf-sheet-head {
+      height: 58px;
+    }
+    .home-film .hf-sheet-head b {
+      font-size: 18px;
+    }
+    .home-film .hf-sheet-line {
+      height: 34px;
+    }
+    .home-film .hf-sheet-foot {
+      height: 48px;
+    }
+    .home-film .hf-row {
+      grid-template-columns: 50px minmax(0, 1fr) 94px 94px 20px;
+      gap: 10px;
+      padding: 0 26px;
+    }
+    .home-film .hf-row > [data-cell='tick'] svg {
+      width: 17px;
+      height: 17px;
+    }
+    .home-film .hf-row > [data-cell='tag'] {
+      right: 26px;
+      margin-top: -12px;
+      padding: 0 10px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      line-height: 24px;
+    }
+
+    .home-film .hf-step h2 {
+      font-size: clamp(38px, 4.8vw, 72px);
+    }
+    .home-film .hf-states {
+      gap: 28px;
+      margin-top: 30px;
+    }
+    .home-film .hf-states h3 {
+      margin-bottom: 10px;
+      font-size: 27px;
+    }
+    .home-film .hf-states p {
+      max-width: 27em;
+      font-size: 17px;
+      line-height: 1.6;
+    }
+    .home-film .hf-see h2 {
+      font-size: clamp(38px, 6.6vw, 100px);
+    }
+    .home-film .hf-strip {
+      height: clamp(64px, 10vh, 120px);
+    }
+    .home-film .hf-legend {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      padding-top: 12px;
+    }
+    .home-film .hf-detail {
+      font-size: 17px;
+    }
+    .home-film .hf-detail ul {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 28px;
+      max-width: none;
+    }
+    .home-film .hf-detail li {
+      gap: 8px;
+    }
   }
 
-  .home-film .hf-step h2 {
-    font-size: clamp(38px, 4.8vw, 72px);
-  }
-  .home-film .hf-states {
-    gap: 28px;
-    margin-top: 30px;
-  }
-  .home-film .hf-states h3 {
-    margin-bottom: 10px;
-    font-size: 27px;
-  }
-  .home-film .hf-states p {
-    max-width: 27em;
-    font-size: 17px;
-    line-height: 1.6;
-  }
-  .home-film .hf-see h2 {
-    font-size: clamp(38px, 6.6vw, 100px);
-  }
-  .home-film .hf-strip {
-    height: clamp(64px, 10vh, 120px);
-  }
-  .home-film .hf-legend {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    padding-top: 12px;
-  }
-  .home-film .hf-detail {
-    font-size: 17px;
-  }
-  .home-film .hf-detail ul {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 28px;
-    max-width: none;
-  }
-  .home-film .hf-detail li {
-    gap: 8px;
-  }
-}
+  @media (max-height: 619.98px) and (min-width: 800px) {
+    .home-film .hf-hero {
+      padding-top: 88px;
+    }
+    .home-film .hf-hero h1 {
+      font-size: clamp(28px, min(4.6vw, 10vh), 56px);
+    }
+    .home-film .hf-lead {
+      max-width: 26em;
+      margin: 12px 0 16px;
+      font-size: 15px;
+      line-height: 1.45;
+    }
+    .home-film .hf-hero .hf-btn {
+      width: auto;
+      min-height: 44px;
+      padding: 0 20px;
+    }
+    /* No room for the two promises on a screen this short. Both are made again further down, in
+       the section on what Fynora never does and in the questions. */
+    .home-film .hf-ticks {
+      display: none;
+    }
 
-@media (max-height: 619.98px) and (min-width: 569px),
-  (max-height: 619.98px) and (min-aspect-ratio: 13 / 10) {
-  .home-film .hf-hero {
-    padding-top: 88px;
-  }
-  .home-film .hf-hero h1 {
-    font-size: clamp(28px, min(4.6vw, 10vh), 56px);
-  }
-  .home-film .hf-lead {
-    max-width: 26em;
-    margin: 12px 0 16px;
-    font-size: 15px;
-    line-height: 1.45;
-  }
-  .home-film .hf-hero .hf-btn {
-    width: auto;
-    min-height: 44px;
-    padding: 0 20px;
-  }
-  /* No room for the two promises on a screen this short. Both are made again further down, in
-     the section on what Fynora never does and in the questions. */
-  .home-film .hf-ticks {
-    display: none;
-  }
-
-  /* 52px of heading, twelve rows and 28px of foot; the middle sits 79% across the stage and two
-     thirds of the way down the room under the header. */
-  .home-film .hf-sheet {
-    --hf-rh: clamp(12px, (100svh - 168px) / 12, 28px);
-    top: calc(72px + (100svh - 72px) * 0.66 - 40px - 6 * var(--hf-rh, 28px));
-    left: calc(79% - clamp(163px, 26%, 230px));
-    width: clamp(326px, 52%, 460px);
-    font-size: 11.5px;
-    transform: scale(0.8) rotateX(50deg) rotateZ(-26deg);
-  }
-  .home-film .hf-sheet-head {
-    height: 30px;
-  }
-  .home-film .hf-sheet-head b {
-    font-size: 14px;
-  }
-  .home-film .hf-sheet-line {
-    height: 22px;
-  }
-  .home-film .hf-sheet-foot {
-    height: 28px;
-  }
-  .home-film .hf-row {
-    grid-template-columns: 44px minmax(0, 1fr) 68px 66px 13px;
-  }
-  .home-film .hf-row > [data-cell='tick'] svg {
-    width: 13px;
-    height: 13px;
-  }
-  .home-film .hf-row > [data-cell='tag'] {
-    margin-top: -8px;
-    padding: 0 6px;
-    border-radius: 5px;
-    font-size: 10px;
-    line-height: 16px;
-  }
-  .home-film .hf-step h2 {
-    font-size: clamp(26px, min(3.8vw, 9vh), 46px);
-  }
-  .home-film .hf-see h2 {
-    font-size: clamp(26px, min(4.4vw, 9.5vh), 56px);
-    max-width: 15em;
+    /* 52px of heading, twelve rows and 28px of foot; the middle sits 79% across the stage and two
+       thirds of the way down the room under the header. */
+    .home-film .hf-sheet {
+      --hf-rh: clamp(12px, (100svh - 168px) / 12, 28px);
+      top: calc(72px + (100svh - 72px) * 0.66 - 40px - 6 * var(--hf-rh, 28px));
+      left: calc(79% - clamp(163px, 26%, 230px));
+      width: clamp(326px, 52%, 460px);
+      font-size: 11.5px;
+      transform: scale(0.8) rotateX(50deg) rotateZ(-26deg);
+    }
+    .home-film .hf-sheet-head {
+      height: 30px;
+    }
+    .home-film .hf-sheet-head b {
+      font-size: 14px;
+    }
+    .home-film .hf-sheet-line {
+      height: 22px;
+    }
+    .home-film .hf-sheet-foot {
+      height: 28px;
+    }
+    .home-film .hf-row {
+      grid-template-columns: 44px minmax(0, 1fr) 68px 66px 13px;
+    }
+    .home-film .hf-row > [data-cell='tick'] svg {
+      width: 13px;
+      height: 13px;
+    }
+    .home-film .hf-row > [data-cell='tag'] {
+      margin-top: -8px;
+      padding: 0 6px;
+      border-radius: 5px;
+      font-size: 10px;
+      line-height: 16px;
+    }
+    .home-film .hf-step h2 {
+      font-size: clamp(26px, min(3.8vw, 9vh), 46px);
+    }
+    .home-film .hf-see h2 {
+      font-size: clamp(26px, min(4.4vw, 9.5vh), 56px);
+      max-width: 15em;
+    }
   }
 }
 

@@ -255,8 +255,11 @@ The mock-up sorts every screen into a layout. Keep its rules unless testing show
 
 - **Wide** (1000px and wider, 620px and taller): words on the left, statement on the right, tilted
   in 3D at the start.
-- **Compact** (shorter than 620px, and either at least 569px wide or more than 1.3 times as wide
-  as tall): the same side by side, smaller. This is a phone on its side or a short laptop window.
+- **Compact** (shorter than 620px and at least 800px wide): the same side by side, smaller. This
+  is a large phone on its side or a short laptop window. The mock-up's rule was "at least 569px
+  wide, or more than 1.3 times as wide as tall". Testing the built page showed a better number:
+  below 800px wide the statement lay over the hero's words and its second button (seen at
+  640x360, 667x375 and 568x320), so those screens are one column.
 - **One column** (narrower than 1000px and not compact): words on top, the statement flat under
   them. No 3D. This is a phone or a tablet held upright.
 - **Plain**: any screen where the stage cannot be fitted at readable sizes.
@@ -777,9 +780,9 @@ read back from this work's own record:
 1920x1080 2560x1440
 ```
 
-Five more are added here, to sit on edges of the layout rules that those runs missed: `568x500`
-and `569x500` (the compact layout's width), `520x400` and `521x400` (its width-to-height edge),
-and `640x303` (the one-column edge at 304 tall).
+Five more are added here, to sit on edges of the layout rules that those runs missed: `799x500`
+and `800x500` (the compact layout's width), `640x360` and `667x375` (phones on their side, which
+are one column), and `640x303` (the one-column edge at 304 tall).
 
 The sweep runs in the home page's own job (call 18) on every pull request that touches the home
 page.

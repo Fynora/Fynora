@@ -152,6 +152,47 @@ describe('FilmSection, plain', () => {
     expect(screen.getByRole('button', { name: /^Education/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('un-presses a part when it is pressed again, and brings the hint back', async () => {
+    await userEvent.click(screen.getByRole('button', { name: /^Rent/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Rent/ }));
+    expect(screen.getByRole('button', { name: /^Rent/ })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('Press a part of the bar to see its payments.')).toBeInTheDocument();
+    expect(q('[data-strip]')).not.toHaveAttribute('data-picked');
+  });
+
+  it('un-presses a part when its stretch of the strip is clicked again', async () => {
+    const stretch = q('[data-strip-part="1"]');
+    await userEvent.click(stretch);
+    await userEvent.click(stretch);
+    expect(screen.getByRole('button', { name: /^Education/ })).toHaveAttribute('aria-pressed', 'false');
+    expect(stretch).not.toHaveAttribute('data-on');
+  });
+
+  // A screen reader reads a row as cells under their column names, so the amount and the balance
+  // after it are not two bare numbers. The four names are the four columns the plain page draws.
+  // The fifth cell is the row's category: the stylesheet hides it (and so keeps it from screen
+  // readers) until the film sorts the row, and the name it carries then needs no heading.
+  it('reads the statement rows as a table with named columns', () => {
+    const table = screen.getByRole('table', { name: 'Sample statement' });
+    expect(within(table).getAllByRole('columnheader').map((c) => c.textContent)).toEqual([
+      'Date', 'Details', 'Amount', 'Balance',
+    ]);
+    const rows = within(table).getAllByRole('row');
+    expect(rows).toHaveLength(13);
+    expect(rows[0]).toHaveClass('hf-sr');
+    expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual([
+      '01 Aug', 'Salary credit', '+1,24,500', '1,66,680', 'Salary',
+    ]);
+    for (const row of rows.slice(1)) {
+      expect(within(row).getAllByRole('cell').map((c) => c.getAttribute('data-cell'))).toEqual([
+        'date', 'name', 'amount', 'balance', 'tag',
+      ]);
+    }
+    // The tick is a drawing and the warning belongs to the film: neither is a cell.
+    expect(q('[data-row="6"] [data-cell="tick"]')).not.toHaveAttribute('role');
+    expect(q('[data-row="6"] .hf-miss')).not.toHaveAttribute('role');
+  });
+
   it('links "See how it works" to the Check block, and carries the hooks the film needs', () => {
     expect(document.getElementById('how')?.getAttribute('data-scene')).toBe('check');
     expect(document.getElementById('film')?.tagName).toBe('SECTION');

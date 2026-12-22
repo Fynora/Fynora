@@ -106,6 +106,7 @@ on the page is a measurement of the product.
 | "Save N%" on the yearly price, "Incl. GST" | Yes | Both are on today's page (`Pricing.tsx`). The percentage is worked out by `yearlySavingsPct` in `plans.ts` from the two prices shown, and "Incl. GST" shows only where the plan sets `priceIncludesGst` | No |
 | "Skip", "Skip this part", "Motion on", "Motion off", "Motion" | Yes, from the step that adds the two controls | `frontend/src/pages/landing/home/` | No. Each control does what its label says |
 | "Features", "Ask Fyn", "Trust", "Pricing", "FAQ", "Sign in", "Menu", "Main", "Skip to content", "Billing cycle", "Monthly", "Yearly" | Not a claim | n/a | No. Names of the page's own sections and controls |
+| "Date", "Details", "Amount", "Balance" (the sample statement's column names, read out by screen readers and not drawn) | Not a claim | n/a | No. Names of the four columns the sample statement shows |
 | "Jump to a step", "Ask about your money", "Example questions", "Some of the categories", "Where the money went" (names read out by screen readers) | Yes | The category names shown are in `DefaultCategories`; `sampleMonth.test.ts` checks each one. "Where the money went" is the name the product's own bar carries (`dashboard/FlowBar.tsx`) | No. "Some" is accurate: the strip shows twelve of the built-in names |
 
 ## What is automated

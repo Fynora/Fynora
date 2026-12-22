@@ -23,7 +23,7 @@ export function AskFynSection() {
         <div className="hf-questions" role="group" aria-label={homeCopy.names.examples}>
           {askFyn.examples.map((question, i) => (
             <div key={question} className="hf-question" data-asked={asked === i ? '' : undefined}>
-              <button type="button" data-question={i} aria-pressed={asked === i} onClick={() => setAsked(i)}>
+              <button type="button" data-question={i} aria-pressed={asked === i} onClick={() => setAsked((now) => (now === i ? null : i))}>
                 {question}
               </button>
               <p data-answer={i}>

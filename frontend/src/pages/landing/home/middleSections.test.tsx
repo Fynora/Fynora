@@ -108,6 +108,16 @@ describe('AskFynSection', () => {
     expect(live).toHaveTextContent('₹1,900 left. Dining is at ₹4,100 of ₹6,000 for August.');
   });
 
+  it('un-presses a question when it is pressed again', async () => {
+    const { container } = render(<AskFynSection />);
+    const question = screen.getByRole('button', { name: askFyn.examples[1] });
+    await userEvent.click(question);
+    await userEvent.click(question);
+    expect(question).toHaveAttribute('aria-pressed', 'false');
+    expect(container.querySelector('[data-asked]')).toBeNull();
+    expect(container.querySelector('[aria-live="polite"]')).toBeEmptyDOMElement();
+  });
+
   it('does not name the company whose model answers', () => {
     const { container } = render(<AskFynSection />);
     expect(container.textContent).not.toMatch(/anthropic|claude/i);

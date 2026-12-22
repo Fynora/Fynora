@@ -206,4 +206,116 @@ describe('home page stylesheet', () => {
   it('has no @layer, which a file without Tailwind directives cannot use', () => {
     expect(homeCss).not.toMatch(/@layer\b/);
   });
+
+  const BESIDE_WIDE = '(min-width: 1000px) and (min-height: 620px)';
+  const BESIDE_SHORT = '(max-height: 619.98px) and (min-width: 800px)';
+
+  // Seen in a browser: with the tilted statement beside the words on a short screen narrower than
+  // this (640x360, 667x375 and 568x320, phones on their side, among the sizes tried), the white
+  // statement lay over the hero's words and its second button. Words in the page's light colour
+  // cannot be read on it. Below 800px such a screen gets the flat statement under the words
+  // instead. From 800px up, measured at ten widths and twelve heights from 200px to 619px, the
+  // statement came no nearer the words than 30px.
+  it('lays the statement beside the words on a short screen only when the screen is at least 800px wide', () => {
+    const beside = mediaBlocks().filter(
+      (b) => /\.hf-sheet \{[^}]*(position:\s*absolute|transform:)/.test(b.body) || /\.hf-ticks \{[^}]*display:\s*none/.test(b.body),
+    );
+    expect(beside.length).toBeGreaterThanOrEqual(3);
+    for (const block of beside) {
+      for (const condition of block.conditions) {
+        if (condition !== BESIDE_WIDE) expect(condition).toBe(BESIDE_SHORT);
+      }
+    }
+  });
+
+  // Measured at 800x232 (a phone on its side with the browser's bars showing): the hero's words
+  // are 284px tall. A fixed height of one screen would let them run out of the hero; a minimum
+  // height lets the hero grow instead (it ends at 284px there), so the next block starts under
+  // them.
+  it('lets the first screen grow when its words need more room than the screen has', () => {
+    const shared = mediaBlocks().find((b) => b.conditions.includes(BESIDE_WIDE) && b.conditions.includes(BESIDE_SHORT));
+    expect(shared?.body).toMatch(/\.hf-hero \{\s*min-height:\s*100svh;/);
+    // No rule sets a fixed height of one screen (the browser-support question is not a rule).
+    expect(homeCss).not.toMatch(/[^-(]height:\s*100svh/);
+  });
+
+  // Measured in a browser at twelve widths from 1000px to 3440px and ten heights from 620px to
+  // 1440px, each size left to settle first: sized by the width of the screen alone, the
+  // headline's second line ran under the statement at every measured width from 1680px up when
+  // the screen was 620px to 740px tall (30px under at 1920x700, a wide monitor with a short
+  // window), and at 1536px and 1600px wide when it was 620px tall. The statement moves up as the
+  // screen gets shorter, so the headline has to get smaller with it. With the height in the sum,
+  // the statement came no nearer than 40px at any of those sizes.
+  it('sizes the wide headline by the height of the screen as well as its width', () => {
+    const wide = mediaBlocks().find((b) => b.conditions.join() === BESIDE_WIDE && /\.hf-sheet \{[^}]*transform/.test(b.body));
+    const headline = /\.hf-hero h1 \{([^}]*)\}/.exec(wide?.body ?? '')?.[1] ?? '';
+    expect(headline).toMatch(/font-size:\s*clamp\(39px, min\(4\.4vw, 9vh\), 72px\);/);
+  });
+
+  // The statement's scale divides one length by another with tan(atan2()) and a container unit,
+  // which browsers learned later than 3D transforms. A browser without either drops the whole
+  // declaration, and the statement then lies flat across the headline. So the tilt is declared
+  // twice: first at the smallest scale the formula can give (the statement is never larger than
+  // that, so it cannot reach the words), then with the formula.
+  it('tilts the statement in a browser that cannot divide one length by another', () => {
+    const wide = mediaBlocks().find((b) => b.conditions.join() === BESIDE_WIDE && /\.hf-sheet \{[^}]*transform/.test(b.body));
+    const sheet = /\.hf-sheet \{([^}]*)\}/.exec(wide?.body ?? '')?.[1] ?? '';
+    const transforms = [...sheet.matchAll(/transform:\s*([^;]+);/g)].map((m) => m[1]);
+    expect(transforms).toHaveLength(2);
+    expect(transforms[0]).toBe('scale(0.85) rotateX(50deg) rotateZ(-26deg)');
+    expect(transforms[1]).toBe('scale(clamp(0.85, tan(atan2(100cqw, 1300px)), 1.15)) rotateX(50deg) rotateZ(-26deg)');
+  });
+
+  // The statement is placed beside the words with the small-viewport unit, and what reaches past
+  // the edge of the page is cut off with `overflow-x: clip`. A browser that knows neither would
+  // drop those declarations one by one and draw the statement over the next block. Asking the
+  // browser itself first means such a browser keeps the one-column page at every size.
+  it('lays the statement beside the words only in a browser that can place and cut it', () => {
+    const gate = '@supports (height: 100svh) and (overflow-x: clip) {';
+    const from = homeCss.indexOf(gate);
+    expect(from, 'the stylesheet asks the browser first').toBeGreaterThan(-1);
+    let depth = 1;
+    let to = from + gate.length;
+    while (depth > 0 && to < homeCss.length) {
+      if (homeCss[to] === '{') depth += 1;
+      else if (homeCss[to] === '}') depth -= 1;
+      to += 1;
+    }
+    const outside = homeCss.slice(0, from) + homeCss.slice(to);
+    expect(outside).not.toMatch(/\d+svh/);
+    expect(outside).not.toMatch(/\.hf-sheet \{[^}]*(position:\s*absolute|transform:)/);
+    expect(homeCss.slice(from, to)).toMatch(/\.hf-sheet \{[^}]*position:\s*absolute/);
+  });
+
+  it('switches off every transition for a visitor who asked for less motion', () => {
+    const reduced = mediaBlocks().find((b) => b.conditions.join() === '(prefers-reduced-motion: reduce)');
+    expect(reduced?.body).toMatch(/transition:\s*none;/);
+    const quiet = reduced!.body.slice(0, reduced!.body.indexOf('{')).split(',').map((s) => s.trim());
+    const moving = [...homeCss.replace(reduced!.body, '').matchAll(/(^|[{}])\s*([^{}@]+?)\s*\{([^{}]*)\}/g)]
+      .filter((m) => /\btransition:/.test(m[3]))
+      .flatMap((m) => m[2].split(',').map((s) => s.trim()));
+    expect(moving.length).toBeGreaterThan(5);
+    for (const selector of moving) expect(quiet, selector).toContain(selector);
+  });
 });
+
+/** Every @media block of home.css: its conditions, one per comma, and what is inside it. */
+function mediaBlocks(): { conditions: string[]; body: string }[] {
+  const blocks: { conditions: string[]; body: string }[] = [];
+  const opening = /@media([^{]+)\{/g;
+  for (let found = opening.exec(homeCss); found; found = opening.exec(homeCss)) {
+    let depth = 1;
+    let at = opening.lastIndex;
+    while (depth > 0 && at < homeCss.length) {
+      if (homeCss[at] === '{') depth += 1;
+      else if (homeCss[at] === '}') depth -= 1;
+      at += 1;
+    }
+    blocks.push({
+      conditions: found[1].split(',').map((s) => s.replace(/\s+/g, ' ').trim()),
+      body: homeCss.slice(opening.lastIndex, at - 1),
+    });
+    opening.lastIndex = at;
+  }
+  return blocks;
+}

@@ -129,5 +129,6 @@ describe('sample month', () => {
     expect(m.STATEMENT_LABELS.opening).toBe('Opening balance');
     expect(m.STATEMENT_LABELS.closing).toBe('Closing balance');
     expect(m.STATEMENT_LABELS.count(12)).toBe('12 transactions');
+    expect(m.STATEMENT_LABELS.columns).toEqual(['Date', 'Details', 'Amount', 'Balance']);
   });
 });

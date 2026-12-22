@@ -49,17 +49,26 @@ export function HomeFooter() {
 
             <p className="hf-footer-title">{footer.appLabel}</p>
             <p className="hf-footer-note">{everywhere.nativeNote}</p>
+            {/* Lazy: these are the page's only pictures and its last content. Without it the
+                prerender asks the browser to fetch them before anything else on the page. */}
             <div className="hf-stores">
               <div>
-                <img src={playQrPath('/')} alt={footer.playQrAlt} width={128} height={128} />
+                <img src={playQrPath('/')} alt={footer.playQrAlt} width={128} height={128} loading="lazy" />
                 <a href={playStoreLink('/', 'footer')} target="_blank" rel="noopener noreferrer">
-                  <img className="hf-play-badge" src={googlePlayBadge} alt={footer.playStoreCta} width={154} height={60} />
+                  <img
+                    className="hf-play-badge"
+                    src={googlePlayBadge}
+                    alt={footer.playStoreCta}
+                    width={154}
+                    height={60}
+                    loading="lazy"
+                  />
                 </a>
               </div>
               <div>
-                <img src={appStoreQr} alt={footer.appStoreQrAlt} width={128} height={128} />
+                <img src={appStoreQr} alt={footer.appStoreQrAlt} width={128} height={128} loading="lazy" />
                 <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer">
-                  <img src={appStoreBadge} alt={footer.appStoreCta} width={120} height={40} />
+                  <img src={appStoreBadge} alt={footer.appStoreCta} width={120} height={40} loading="lazy" />
                 </a>
               </div>
             </div>

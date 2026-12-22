@@ -45,6 +45,8 @@ export const STATEMENT_LABELS = {
   opening: 'Opening balance',
   closing: 'Closing balance',
   count: (n: number) => `${n} transactions`,
+  /** Column names, read out by screen readers and not drawn: the statement shows no header row. */
+  columns: ['Date', 'Details', 'Amount', 'Balance'],
 };
 
 /** "1,24,812": the rounded value with Indian digit grouping, as a statement prints it. */

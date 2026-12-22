@@ -207,6 +207,18 @@ describe('HomeFooter', () => {
     }
   });
 
+  // The footer is the last thing on a long page, and a phone does not draw its QR codes at all.
+  it('leaves its pictures to load when the visitor gets near them', () => {
+    const pictures = all(inRouter(<HomeFooter />).container, 'img');
+    expect(pictures.length).toBeGreaterThanOrEqual(4);
+    for (const picture of pictures) {
+      expect(picture, picture.getAttribute('alt')!).toHaveAttribute('loading', 'lazy');
+      // Width and height stay, so the page does not jump when a picture arrives.
+      expect(picture).toHaveAttribute('width');
+      expect(picture).toHaveAttribute('height');
+    }
+  });
+
   it('says everything the old footer says', () => {
     const { before, after } = renderBoth();
     const said = all(before, 'p').map((p) => p.textContent!);

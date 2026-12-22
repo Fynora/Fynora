@@ -47,10 +47,12 @@ const ALL_ROWS = homeCopy.counters.outOf(ROW_COUNT, ROW_COUNT);
  */
 export function FilmSection() {
   const [picked, setPicked] = useState<number | null>(null);
+  /** Pressing the picked part again un-presses it, as `aria-pressed` tells a screen reader it will. */
+  const pick = (part: number) => setPicked((now) => (now === part ? null : part));
 
   const pickFromStrip = (event: MouseEvent<HTMLDivElement>) => {
     const part = (event.target as Element).closest('[data-strip-part]');
-    if (part) setPicked(Number(part.getAttribute('data-strip-part')));
+    if (part) pick(Number(part.getAttribute('data-strip-part')));
   };
 
   const keptAmount = rupees(TOTALS.kept);
@@ -92,23 +94,41 @@ export function FilmSection() {
             <span>{STATEMENT_LABELS.opening}</span>
             <span>{grouped(OPENING_BALANCE)}</span>
           </div>
-          <ul className="hf-rows">
+          {/* A table to a screen reader, so each amount and balance is read under its column's
+              name. The statement draws no header row, so the names are for screen readers only. */}
+          <div className="hf-rows" role="table" aria-label={homeCopy.sample.statement}>
+            <div className="hf-sr" role="row">
+              {STATEMENT_LABELS.columns.map((name) => (
+                <span key={name} role="columnheader">
+                  {name}
+                </span>
+              ))}
+            </div>
             {SAMPLE_ROWS.map((row, i) => (
-              <li
+              <div
                 key={row.day}
                 className="hf-row"
+                role="row"
                 data-row={i}
                 data-credit={row.amount > 0 ? '' : undefined}
                 data-held={i === HELD_ROW ? '' : undefined}
               >
-                <span data-cell="date">{rowDate(row.day)}</span>
-                <span data-cell="name">{row.name}</span>
-                <span data-cell="amount">{signedGrouped(row.amount)}</span>
-                <span data-cell="balance">{grouped(TOTALS.balances[i])}</span>
+                <span role="cell" data-cell="date">
+                  {rowDate(row.day)}
+                </span>
+                <span role="cell" data-cell="name">
+                  {row.name}
+                </span>
+                <span role="cell" data-cell="amount">
+                  {signedGrouped(row.amount)}
+                </span>
+                <span role="cell" data-cell="balance">
+                  {grouped(TOTALS.balances[i])}
+                </span>
                 <span data-cell="tick" aria-hidden="true">
                   <Check size={17} />
                 </span>
-                <span data-cell="tag" data-part={PART_OF_ROW[i]} data-text={TAG_TEXT[PART_OF_ROW[i]]}>
+                <span role="cell" data-cell="tag" data-part={PART_OF_ROW[i]} data-text={TAG_TEXT[PART_OF_ROW[i]]}>
                   {row.category}
                 </span>
                 {i === HELD_ROW ? (
@@ -117,9 +137,9 @@ export function FilmSection() {
                     {homeCopy.check.notRead}
                   </span>
                 ) : null}
-              </li>
+              </div>
             ))}
-          </ul>
+          </div>
           <div className="hf-sheet-foot">
             <b>{STATEMENT_LABELS.count(SAMPLE_ROWS.length)}</b>
             <b>
@@ -196,7 +216,7 @@ export function FilmSection() {
                   type="button"
                   data-part={i}
                   aria-pressed={picked === i}
-                  onClick={() => setPicked(i)}
+                  onClick={() => pick(i)}
                 >
                   <i aria-hidden="true" />
                   <span>{part.name}</span> <b>{rupees(part.amount)}</b>
