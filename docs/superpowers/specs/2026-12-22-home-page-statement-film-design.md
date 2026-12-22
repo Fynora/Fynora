@@ -2,8 +2,8 @@
 
 Status: written 2026-12-22, waiting for Sid's approval. Nothing is built. The mock-up this
 describes is throwaway and stays out of the repository. Two fresh readers checked this doc as the
-people who would build and test it. Their points are worked in, and the two that only Sid can
-settle are items 4 and 5 below.
+people who would build and test it, and their points are worked in. Sid then answered the four
+open decisions the same day. His answers are in "What Sid decided".
 
 ## Why
 
@@ -29,53 +29,55 @@ Fifteen sections become eight.
 | 2026-12-22 | "Push it further", then "Keep this level" | Mock-up version 3 is the approved look and amount of movement. |
 | 2026-12-22 | "Keep, add Skip" (offered: keep the pinned film with a Skip control and an off switch, or change it) | The pinned film stays. It gets a Skip control. |
 | 2026-12-22 | Told that the build would follow approach 1 below unless he said otherwise. He did not object. | Approach 1. This is silence, not an explicit pick. |
+| 2026-12-22 | Asked whether phones should get the pinned film as in the mock-up: "Film on phones" | Phones get the film. He looks at it on his own phones on a preview before anything goes live. If it feels bad there, phones get the plain page. |
+| 2026-12-22 | Asked whether the Ask Fyn section should show sample answers as in the mock-up: "Show sample answers" | It does, under the label "Sample answers". |
+| 2026-12-22 | Asked how long a visitor's "motion off" choice should last: "This visit only" | Nothing is stored in the browser, and no legal page changes. |
+| 2026-12-22 | Asked where the Android "Get the app" strip should sit on the new page: "Top, as today" | Both strips keep today's place. The page still moves down once when the Android strip appears. |
+| 2026-12-22 | Told that the dark page was taken as settled from the mock-up. He did not object. | The whole page is dark. This is silence, not an explicit pick. |
 
 Standing decisions of his that this page keeps: no 3D statement on phones (2026-12-20), expenses
 red and income green, no "Free forever", no "Most Popular" on this page, the ₹799 plan is not
 marketed here, no bank names on this page, the current F logo stays.
 
-## Five things only Sid can settle
+## The five decisions that were Sid's
 
-Approving this doc says yes to all five as written. Each one says what happens if he says no, or
-names the other way he can pick.
+Four are settled by his answers on 2026-12-22. The fifth, the dark page (item 2), rests on the
+mock-up he approved; approving this doc confirms it.
 
-The first three are visible in the mock-up he approved, so this doc assumes yes. Each one
-overturns a rule that is written down in the code or in an earlier spec.
+The first three overturn a rule that is written down in the code or in an earlier spec.
 
-1. **Ask Fyn shows sample answers.** The rule today, written in `AskFyn.tsx`: the section shows
-   the four real questions and "no answers are mocked, so no invented figure appears here". The
-   file does not say who set that rule or when. The mock-up shows a phone with a sample answer to
-   each question, under the label "Sample answers". The answers are worked out from the sample
-   statement on the same page. If no: the phone shows the questions only. Either way the section
-   still does not name Anthropic (his decision, 2026-09-21); the FAQ does.
-2. **The whole page is dark.** The rule today (`index.css`): a light page with three dark sections.
-   The mock-up is graphite from the top to the last section, then turns to paper for the ending and
-   the footer.
-3. **Phones get the pinned film and the moving dots.** The rules today: no pinned scroll on phones
-   and no WebGL below 768px. The mock-up gives phones the film in one column with a flat statement
-   (no 3D) and a lighter dot layer. Not established: whether he has tried the mock-up on his own
-   phone. The film on phones is judged again before anything goes live: on a preview build he
-   scrolls the page on his own phones, and there his word is the pass mark (see "How it will be
-   checked"). If no, now or then: phones get the plain version described below. "Phones" here
-   means touch devices whose shorter screen side is under 600px; tablets and laptops keep the
-   film.
+1. **Ask Fyn shows sample answers. Decided: yes.** The rule until now, written in `AskFyn.tsx`:
+   the section shows the four real questions and "no answers are mocked, so no invented figure
+   appears here". The file does not say who set that rule or when. The new page shows a phone
+   with a sample answer to each question, under the label "Sample answers". The answers are
+   worked out from the sample statement on the same page. The section still does not name
+   Anthropic (his decision, 2026-09-21); the FAQ does.
+2. **The whole page is dark. Taken from the mock-up, not asked.** The rule today (`index.css`): a
+   light page with three dark sections. The mock-up is graphite from the top to the last section,
+   then turns to paper for the ending and the footer.
+3. **Phones get the pinned film and the moving dots. Decided: yes.** The rules until now: no
+   pinned scroll on phones and no WebGL below 768px. Phones get the film in one column with a
+   flat statement (no 3D) and a lighter dot layer. Not established: whether he has tried the
+   mock-up on his own phone. So the film on phones is judged again before anything goes live: on
+   a preview build he scrolls the page on his own phones, and there his word is the pass mark
+   (see "How it will be checked"). If it fails there, phones get the plain version described
+   below. "Phones" here means touch devices whose shorter screen side is under 600px; tablets
+   and laptops keep the film.
 
 The last two came out of the readers' check of this doc. Neither can be seen in the mock-up.
 
-4. **The motion switch's choice lasts for the visit.** It is kept in the page's memory and is gone
-   after a reload. Remembering it between visits would store one more small value in the browser.
-   The Cookie Policy lists every such value, and a test holds the policy to that list, so
-   remembering means changing a legal page. That is not done without his say. The other way:
-   remember it on the device, and the policy's list gains "whether you've switched off motion on
-   our home page".
-5. **The two strips keep today's place.** The Android "Get the app" strip (Android browsers
-   only) can appear only once the page's script has run, and the offer strip only once its
-   request has come back. Both sit at the very top of the page, in its flow, so the page moves
-   down by the strip's height when one appears, as it does today. The other way, for the Android
-   strip: fixed to the bottom of the screen, as it already is on the other public pages that show
-   it. Nothing would move, but the strip would then stay over the film until it is closed, and
-   the film would give up that height (those pages reserve 4.5rem for it, 72px at the usual text
-   size). The offer strip stays at the top either way.
+4. **The motion switch's choice lasts for the visit. Decided.** It is kept in the page's memory
+   and is gone after a reload. Not chosen: remembering it between visits. That would store one
+   more small value in the browser, and the Cookie Policy lists every such value (a test holds
+   the policy to that list), so it would mean changing a legal page.
+5. **The two strips keep today's place. Decided.** The Android "Get the app" strip (Android
+   browsers only) can appear only once the page's script has run, and the offer strip only once
+   its request has come back. Both sit at the very top of the page, in its flow, so the page
+   moves down by the strip's height when one appears, as it does today. Not chosen, for the
+   Android strip: fixed to the bottom of the screen, as it already is on the other public pages
+   that show it. Nothing would move, but the strip would stay over the film until it is closed,
+   and the film would give up that height (those pages reserve 4.5rem for it, 72px at the usual
+   text size).
 
 ## Goals
 
@@ -130,10 +132,10 @@ This doc replaces four specs for the home page: `2026-08-22-hero-cinematic-revea
 | Pinned scroll was removed on 2026-08-23 (PR #318) after feedback that pinning the page for about 2.5 screens felt bad. | Overturned. The new page pins for 4.35 screens (the film), 2 screens (the months) and 1.3 screens (the ending): 7.65 in all. Skip and the motion switch are the answer to the old complaint. | Sid: "Keep, add Skip" |
 | The import demo runs only when a button is clicked; nothing plays by itself (2026-09-22). | Overturned for this page. The film is driven by scrolling. Nothing plays on a timer except the background. | The approved mock-up; approving this doc confirms it |
 | The moving background belongs to the hero only. | Overturned. It sits behind the whole dark part of the page. | The approved mock-up; approving this doc confirms it |
-| Ask Fyn shows no made-up answers (a note in `AskFyn.tsx`, undated). | Overturned if Sid says yes. | Item 1 above |
+| Ask Fyn shows no made-up answers (a note in `AskFyn.tsx`, undated). | Overturned. | Sid, 2026-12-22: "Show sample answers" |
 | The Ask Fyn section does not say where a question is sent; the FAQ and the privacy policy do (2026-09-21). | Kept. | |
-| The page is light, with dark sections used sparingly. | Overturned if Sid says yes. | Item 2 above |
-| No pinned scroll and no WebGL on phones. | Overturned if Sid says yes. "No 3D statement on phones" is kept either way. | Item 3 above |
+| The page is light, with dark sections used sparingly. | Overturned. | The approved mock-up; approving this doc confirms it |
+| No pinned scroll and no WebGL on phones. | Overturned, with his own look at the film on his phones before anything goes live. "No 3D statement on phones" is kept. | Sid, 2026-12-22: "Film on phones" |
 | Text and numbers that mean something are real page text, never drawn in a canvas. | Kept. | |
 | WebGL is detected first, with a still fallback. Canvas code loads late and is not in the first download. | Kept. | |
 | Reduced motion shows the finished state, with no timers. | Kept, and made simpler: see "The two versions". | |
@@ -682,7 +684,7 @@ Calls 23 to 32 came out of the readers' check.
 | `frontend/src/pages/HomeCrawlerFallback.tsx` and its test | Deleted at the last step. Three comments elsewhere name files this work deletes, and are corrected: in `frontend/src/lib/normalizeLocation.ts`, in its test, and in `frontend/src/pages/auth-entry/StatementScene.tsx`. |
 | `frontend/package.json`, `frontend/src/test/setup.ts` | The three libraries, the type package and the test clean-up for them removed. |
 | `frontend/src/components/OpenInAppBanner.tsx` | Behaviour unchanged (Sid's item 5). Its comment and its test's wording are corrected at the last step: on `/` the strip stays at the top because a bar fixed to the bottom would sit over the film and its Skip control. The phone bar that the comment names today is gone by then. |
-| `frontend/src/pages/CookiePolicy.tsx` and its test | Unchanged, because the motion choice is not stored (Sid's item 4). If he picks remembering instead, both gain one line, with his approval of its wording, and the live site is read against it afterwards. |
+| `frontend/src/pages/CookiePolicy.tsx` and its test | Unchanged: the motion choice is not stored (Sid's item 4). |
 | Tests under `frontend/src/pages/` and `frontend/src/pages/landing/` | Rewritten for the new sections. The claims test stays and keeps every ban; its one rule that counts sign-up buttons by label learns the new label. |
 | The home page's browser check, and `.github/workflows/ci.yml` | New (call 18): the tests, their own settings file (they read the built output; the existing settings start the development server) and the job. Where the tests live is the plan's; `e2e/` already carries the browser-test tool, so nothing is added to the app's own packages. |
 | `e2e/tests/user-portal/journey.spec.ts` | Changed at the last step. Its home page check looks for a link named "get started", "register" or "sign up". The new page has none of those, so it looks for "Import a statement". This test runs nightly, not on pull requests. |
