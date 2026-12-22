@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import { Logo } from '../Nav';
@@ -17,24 +17,27 @@ const SECTIONS: readonly [label: string, href: string][] = [
  *
  * It works before any script runs. The bar has its dark backing by default, so it reads over every
  * section; below 1000px the links fold into a `details` element, which the browser opens by itself.
- * Script only adds three things: the backing clears while the page is at the very top (a sentinel
- * watched by an IntersectionObserver sets `data-at-top`; there is no scroll listener), and the
- * phone menu closes after one of its links is followed or on Escape.
+ * Script only adds three things: the backing clears while the page is at the very top (a mark at
+ * the top of the page, watched by an IntersectionObserver, sets `data-at-top`; there is no scroll
+ * listener), and the phone menu closes after one of its links is followed or on Escape.
+ *
+ * `top` is that mark. The page owns it and places it (pages/HomeFilm.tsx puts it inside `main`), so
+ * this component renders the `header` and nothing beside it. Without a mark the bar keeps its backing.
  *
  * `controls` is the slot for the motion switch. It shows in the wide bar and inside the phone menu.
  */
-export function HomeHeader({ controls }: { controls?: ReactNode }) {
+export function HomeHeader({ controls, top }: { controls?: ReactNode; top?: RefObject<Element | null> }) {
   const header = useRef<HTMLElement>(null);
-  const sentinel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined' || !sentinel.current) return;
+    const mark = top?.current;
+    if (typeof IntersectionObserver === 'undefined' || !mark) return;
     const observer = new IntersectionObserver(([entry]) => {
       header.current?.toggleAttribute('data-at-top', entry.isIntersecting);
     });
-    observer.observe(sentinel.current);
+    observer.observe(mark);
     return () => observer.disconnect();
-  }, []);
+  }, [top]);
 
   const closeAfterLink = (event: MouseEvent<HTMLDetailsElement>) => {
     if ((event.target as Element).closest('a')) event.currentTarget.open = false;
@@ -46,45 +49,42 @@ export function HomeHeader({ controls }: { controls?: ReactNode }) {
   };
 
   return (
-    <>
-      <div ref={sentinel} className="hf-top-sentinel" aria-hidden="true" />
-      <header ref={header} className="hf-header">
-        <div className="hf-header-bar">
-          <span className="hf-logo">
-            <Logo invert />
-          </span>
-          <nav className="hf-header-nav" aria-label={homeCopy.nav.main}>
+    <header ref={header} className="hf-header">
+      <div className="hf-header-bar">
+        <span className="hf-logo">
+          <Logo invert />
+        </span>
+        <nav className="hf-header-nav" aria-label={homeCopy.nav.main}>
+          {SECTIONS.map(([label, href]) => (
+            <a key={href} href={href}>
+              {label}
+            </a>
+          ))}
+        </nav>
+        {controls ? <div className="hf-header-controls">{controls}</div> : null}
+        <Link to="/auth" className="hf-header-signin">
+          {homeCopy.nav.signIn}
+        </Link>
+        <Link to="/auth" className="hf-btn hf-btn-small">
+          {homeCopy.cta}
+        </Link>
+        <details className="hf-menu" onClick={closeAfterLink} onKeyDown={closeOnEscape}>
+          <summary>
+            <Menu size={20} aria-hidden="true" />
+            <span className="hf-sr">{homeCopy.nav.menu}</span>
+          </summary>
+          {/* A landmark of its own: below 1000px the bar's nav is not shown, and this one is. */}
+          <nav className="hf-menu-panel" aria-label={homeCopy.nav.menu}>
             {SECTIONS.map(([label, href]) => (
               <a key={href} href={href}>
                 {label}
               </a>
             ))}
+            <Link to="/auth">{homeCopy.nav.signIn}</Link>
+            {controls ? <div className="hf-menu-controls">{controls}</div> : null}
           </nav>
-          {controls ? <div className="hf-header-controls">{controls}</div> : null}
-          <Link to="/auth" className="hf-header-signin">
-            {homeCopy.nav.signIn}
-          </Link>
-          <Link to="/auth" className="hf-btn hf-btn-small">
-            {homeCopy.cta}
-          </Link>
-          <details className="hf-menu" onClick={closeAfterLink} onKeyDown={closeOnEscape}>
-            <summary>
-              <Menu size={20} aria-hidden="true" />
-              <span className="hf-sr">{homeCopy.nav.menu}</span>
-            </summary>
-            {/* A landmark of its own: below 1000px the bar's nav is not shown, and this one is. */}
-            <nav className="hf-menu-panel" aria-label={homeCopy.nav.menu}>
-              {SECTIONS.map(([label, href]) => (
-                <a key={href} href={href}>
-                  {label}
-                </a>
-              ))}
-              <Link to="/auth">{homeCopy.nav.signIn}</Link>
-              {controls ? <div className="hf-menu-controls">{controls}</div> : null}
-            </nav>
-          </details>
-        </div>
-      </header>
-    </>
+        </details>
+      </div>
+    </header>
   );
 }

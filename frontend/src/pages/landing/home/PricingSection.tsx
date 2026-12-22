@@ -62,7 +62,7 @@ export function PricingSection() {
   }, [cycle]);
 
   return (
-    <section id="pricing" className="hf-section hf-pricing">
+    <section id="pricing" className="hf-section">
       <div className="hf-wrap">
         <h2>{homeCopy.pricingHeading}</h2>
         <div className="hf-cycle" role="group" aria-label={homeCopy.billing.name}>

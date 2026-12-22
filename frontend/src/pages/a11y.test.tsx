@@ -6,6 +6,7 @@ import { AuthProvider } from '../context/AuthContext';
 import { ThemeProvider } from '../context/ThemeContext';
 import { axeViolations, summarise } from '../test/a11y.measure';
 import Landing from './Landing';
+import HomeFilm from './HomeFilm';
 import AuthEntry from './AuthEntry';
 import { PasswordStep } from './auth-entry/PasswordStep';
 import { RegisterStep } from './auth-entry/RegisterStep';
@@ -56,6 +57,7 @@ function renderPage(ui: React.ReactElement) {
 // coverage than the old two-page setup gave.
 const PUBLIC_PAGES: ReadonlyArray<readonly [string, () => React.ReactElement]> = [
   ['Landing', () => <Landing />],
+  ['HomeFilm', () => <HomeFilm />],
   ['AuthEntry (identify step)', () => <AuthEntry />],
   ['PasswordStep', () => <PasswordStep identifier="jane@example.com" banner={null} onSuccess={() => {}} onNotYou={() => {}} />],
   ['RegisterStep', () => <RegisterStep prefill={{}} referralCode={undefined} onSuccess={() => {}} onAccountExists={() => {}} onBack={() => {}} />],

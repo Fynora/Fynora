@@ -162,6 +162,47 @@ describe('home page stylesheet', () => {
     }
   });
 
+  // Seen in a browser at 1024px: the tilted statement reaches past the right edge of the screen,
+  // and without this the whole page scrolls sideways. `clip` rather than `hidden`, so the film
+  // does not become a scroll container (which would stop anything inside it from sticking).
+  it('cuts the tilted statement off at the edge of the page, sideways only', () => {
+    const film = /\.home-film \.hf-film \{([^}]*)\}/.exec(homeCss)?.[1] ?? '';
+    expect(film).toMatch(/overflow-x:\s*clip;/);
+    expect(film).not.toMatch(/overflow(-y)?:\s*(hidden|clip|auto|scroll)/);
+  });
+
+  // Seen in a browser: the header's 12px top margin ran through the page root (nothing drawn sits
+  // above the header while no offer is live), so the root started 12px down and the pale body
+  // colour showed above it. A flow root keeps its children's margins inside itself.
+  it('keeps the header margin inside the page, so no strip of the body colour shows above it', () => {
+    const root = /\.marketing\.home-film \{([^}]*)\}/.exec(homeCss)?.[1] ?? '';
+    expect(root).toMatch(/display:\s*flow-root;/);
+  });
+
+  // Measured in a browser at 1280px: "Trust" and "FAQ" in the header were 36px and 29px wide,
+  // "FAQ" and "About" in the footer 27px and 39px, and the logo link 32px tall. A target is 44px
+  // both ways.
+  it('makes short links and the logo at least 44px in both directions', () => {
+    const rule = (selector: string) =>
+      new RegExp(`${selector.replace(/[.*+?^$()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(homeCss)?.[1] ?? '';
+    expect(rule('.home-film .hf-footer a')).toMatch(/min-width:\s*44px;/);
+    expect(rule('.home-film .hf-footer a')).toMatch(/min-height:\s*44px;/);
+    expect(rule('.home-film .hf-logo a')).toMatch(/min-height:\s*44px;/);
+    // Below 360px the word is clipped and the mark stands alone: 32px wide, measured at 320px.
+    expect(rule('.home-film .hf-logo a')).toMatch(/min-width:\s*44px;/);
+    // 29px, the narrowest header link, plus 8px each side is 45px.
+    const pad = /padding:\s*10px (\d+)px;/.exec(rule('.home-film .hf-header-nav a,\n.home-film .hf-header-signin'));
+    expect(Number(pad?.[1])).toBeGreaterThanOrEqual(8);
+  });
+
+  // Seen in a browser: with the same layer number as the header, the header (later in the page)
+  // was drawn over the focused link and its logo covered the first word.
+  it('draws the focused skip link above the header', () => {
+    const layer = (selector: string) =>
+      Number(new RegExp(`${selector.replace(/[.*+?^$()|[\]\\]/g, '\\$&')} \\{[^}]*z-index:\\s*(\\d+);`).exec(homeCss)?.[1]);
+    expect(layer('.home-film .hf-skip:focus-visible')).toBeGreaterThan(layer('.home-film .hf-header'));
+  });
+
   it('has no @layer, which a file without Tailwind directives cannot use', () => {
     expect(homeCss).not.toMatch(/@layer\b/);
   });

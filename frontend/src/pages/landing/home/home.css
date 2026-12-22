@@ -7,7 +7,7 @@
      to win over the layered .marketing rules.
 
    Layers, lowest first: the background canvas -1, the film 0, the dots canvas 5, the sections
-   after the film 6, the header 20. Inside the film, which is a layer of its own, the statement is
+   after the film 6, the header 20, the skip link while it has focus 30. Inside the film, which is a layer of its own, the statement is
    1 and the words are 2. Nothing else sets a z-index.
 
    Widths: the header and the sections change at 1000px. The film has three layouts of its own,
@@ -20,6 +20,7 @@
 
 .marketing.home-film {
   position: relative; /* the header's top sentinel is placed against the page */
+  display: flow-root; /* the header's top margin stays inside the page; none of the body shows above it */
   background: var(--m-graphite);
   color: var(--m-text-2);
   font-family: 'Inter', system-ui, sans-serif;
@@ -54,6 +55,40 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* The first thing a keyboard reaches: not drawn until it has focus, then it sits above the header. */
+.home-film .hf-skip {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.home-film .hf-skip:focus-visible {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 30;
+  width: auto;
+  height: auto;
+  min-height: 44px;
+  padding: 10px 18px;
+  clip-path: none;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 12px;
+  background: var(--m-paper);
+  color: var(--m-ink);
+  font-weight: 600;
+  text-decoration: none;
+  outline-color: var(--m-text);
+}
+
+/* The strips above the header. Empty while no offer is live, and then it takes no room. */
+.home-film .hf-strips:empty {
+  display: none;
 }
 
 /* The one button shape of the page: paper on graphite. */
@@ -132,6 +167,10 @@
   display: flex;
   flex: none;
 }
+.home-film .hf-logo a {
+  min-width: 44px;
+  min-height: 44px;
+}
 
 .home-film .hf-header-nav,
 .home-film .hf-header-controls,
@@ -140,7 +179,7 @@
 }
 .home-film .hf-header-nav a,
 .home-film .hf-header-signin {
-  padding: 10px 0;
+  padding: 10px 9px; /* the 9px each side makes the shortest link, "FAQ", 44px wide */
   color: var(--m-text-2);
   font-size: 15px;
   text-decoration: none;
@@ -216,14 +255,15 @@
 }
 
 @media (min-width: 1000px) {
+  /* The gaps are 18px less than they look: each link carries 9px of padding on either side. */
   .home-film .hf-header-bar {
-    gap: 28px;
+    gap: 19px;
     width: min(1240px, 100% - 40px);
     padding: 0 8px 0 16px;
   }
   .home-film .hf-header-nav {
     display: flex;
-    gap: 26px;
+    gap: 8px;
     margin-inline: auto;
   }
   .home-film .hf-header-controls {
@@ -260,6 +300,9 @@
   z-index: 0;
   /* So the statement can be sized from the width of the page without its scrollbar (100cqw). */
   container-type: inline-size;
+  /* The tilted statement reaches past the right edge of the screen. It is cut off there, so the
+     page never scrolls sideways; clip, not hidden, so the film is not a scroll container. */
+  overflow-x: clip;
 }
 
 .home-film .hf-stage {
@@ -1260,6 +1303,7 @@
 .home-film .hf-footer a {
   display: inline-flex;
   align-items: center;
+  min-width: 44px;
   min-height: 44px;
   color: var(--m-ink-2);
   text-decoration: none;

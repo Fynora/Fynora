@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -92,16 +93,42 @@ describe('HomeHeader', () => {
         disconnect() {}
       },
     );
-    show();
+    // The page owns the mark and puts it inside main, so nothing at its top level is outside a landmark.
+    function WithMark() {
+      const top = useRef<HTMLSpanElement>(null);
+      return (
+        <MemoryRouter>
+          <HomeHeader top={top} />
+          <span ref={top} data-testid="mark" />
+        </MemoryRouter>
+      );
+    }
+    render(<WithMark />);
     const header = screen.getByRole('banner');
     expect(header).not.toHaveAttribute('data-at-top');
-    expect(observed).toHaveLength(1);
-    expect(observed[0]).toHaveClass('hf-top-sentinel');
+    expect(observed).toEqual([screen.getByTestId('mark')]);
 
     report([{ isIntersecting: true }]);
     expect(header).toHaveAttribute('data-at-top');
     report([{ isIntersecting: false }]);
     expect(header).not.toHaveAttribute('data-at-top');
+  });
+
+  it('renders the header and nothing beside it, and keeps its backing when given no mark', () => {
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe(el: Element) {
+          observed.push(el);
+        }
+        disconnect() {}
+      },
+    );
+    const { container } = show();
+    expect([...container.children].map((el) => el.tagName)).toEqual(['HEADER']);
+    expect(observed).toEqual([]);
+    expect(screen.getByRole('banner')).not.toHaveAttribute('data-at-top');
   });
 
   it('still renders where IntersectionObserver does not exist', () => {

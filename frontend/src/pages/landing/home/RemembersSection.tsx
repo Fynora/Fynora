@@ -10,7 +10,7 @@ import { MONTH_CARDS, RECURRING_CATEGORY, RECURRING_PAYEE, signedRupees } from '
  */
 export function RemembersSection() {
   return (
-    <section id="features" className="hf-section hf-remembers">
+    <section id="features" className="hf-section">
       <div className="hf-wrap">
         <h2>{homeCopy.remembers.heading}</h2>
         <p className="hf-lead">{learning.blurb}</p>

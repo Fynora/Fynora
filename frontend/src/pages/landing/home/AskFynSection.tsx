@@ -16,7 +16,7 @@ export function AskFynSection() {
   const [asked, setAsked] = useState<number | null>(null);
 
   return (
-    <section id="ask-fyn" className="hf-section hf-ask">
+    <section id="ask-fyn" className="hf-section">
       <div className="hf-wrap">
         <h2>{askFyn.title}</h2>
         <p className="hf-lead">{askFyn.blurb}</p>
