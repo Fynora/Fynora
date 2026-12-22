@@ -24,10 +24,11 @@ const luminance = (c: Rgb) => {
   const [r, g, b] = c.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-const contrast = (a: string, b: string) => {
-  const [light, dark] = [luminance(rgb(a)), luminance(rgb(b))].sort((x, y) => y - x);
+const ratio = (a: Rgb, b: Rgb) => {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (light + 0.05) / (dark + 0.05);
 };
+const contrast = (a: string, b: string) => ratio(rgb(a), rgb(b));
 
 /** The declarations of the `.marketing` block. */
 function marketingBlock(): string {
@@ -99,6 +100,21 @@ describe('home page stylesheet', () => {
         for (const cls of selector.match(/\.[\w-]+/g) ?? []) {
           expect(cls, `${cls} in "${selector}"`).toMatch(/^\.(marketing|home-film|hf-[\w-]+)$/);
         }
+      }
+    }
+  });
+
+  // The header's backing lets a little of the page through, so it is laid over the lightest and
+  // the darkest thing that can pass behind it: the statement and the page itself.
+  it('keeps header text readable on the header backing, whatever is behind it', () => {
+    const found = /\.hf-header-bar\s*\{[^}]*?background:\s*rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)/.exec(homeCss);
+    expect(found, 'the header bar has an rgb() backing').not.toBeNull();
+    const [r, g, b, alpha] = found!.slice(1).map(Number);
+    for (const behind of ['--m-surface', '--m-graphite']) {
+      const under = rgb(colour(behind));
+      const backing = [r, g, b].map((c, i) => c * alpha + under[i] * (1 - alpha)) as Rgb;
+      for (const text of ['--m-text', '--m-text-2']) {
+        expect(ratio(rgb(colour(text)), backing), `${text} over ${behind}`).toBeGreaterThanOrEqual(AA_TEXT);
       }
     }
   });

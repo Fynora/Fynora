@@ -4,9 +4,18 @@
    - every rule is scoped under .home-film, and every class of its own starts with hf-;
    - colours are the --m-* variables of the .marketing block in index.css, never hex values;
    - no @layer: a file without Tailwind directives cannot use one, and plain rules here are meant
-     to win over the layered .marketing rules. */
+     to win over the layered .marketing rules.
+
+   Layers, lowest first: the background canvas -1, the film 0, the dots canvas 5, the sections
+   after the film 6, the header 20. Nothing else sets a z-index.
+
+   Widths: the header and the sections change at 1000px. The film has its own layout rules, shared
+   with the movement code, further down. */
+
+/* ---------- Page base ---------- */
 
 .marketing.home-film {
+  position: relative; /* the header's top sentinel is placed against the page */
   background: var(--m-graphite);
   color: var(--m-text-2);
   font-family: 'Inter', system-ui, sans-serif;
@@ -15,4 +24,213 @@
 .home-film :is(h1, h2, h3) {
   font-family: 'Manrope', 'Inter', system-ui, sans-serif;
   color: var(--m-text);
+}
+
+.home-film :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+/* Read by screen readers, not drawn. */
+.home-film .hf-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The one button shape of the page: paper on graphite. */
+.home-film .hf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 54px;
+  padding: 0 28px;
+  border-radius: 12px;
+  background: var(--m-paper);
+  color: var(--m-ink);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.2s, box-shadow 0.3s, transform 0.1s;
+}
+.home-film .hf-btn:hover {
+  background: var(--m-surface);
+  box-shadow: 0 14px 40px -12px rgb(142 211 174 / 0.5); /* --m-mint at half strength */
+}
+.home-film .hf-btn:active {
+  transform: scale(0.98);
+}
+.home-film .hf-btn:focus-visible {
+  outline-color: var(--m-text);
+}
+.home-film .hf-btn-small {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+
+/* ---------- Header ----------
+   A floating bar that sticks 12px from the top. Its margins add up to nothing, so the first section
+   starts at the top of the page and passes under it. The bar has its backing by default; HomeHeader
+   sets data-at-top while the page is at the very top, and only then is the bar clear. */
+
+.home-film .hf-top-sentinel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 8px;
+  pointer-events: none;
+}
+
+.home-film .hf-header {
+  position: sticky;
+  top: 12px;
+  z-index: 20;
+  height: 60px;
+  margin: 12px 0 -72px;
+}
+
+.home-film .hf-header-bar {
+  position: relative; /* the phone menu's panel hangs from the bar */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(1240px, 100% - 24px);
+  height: 60px;
+  margin-inline: auto;
+  padding: 0 6px 0 10px;
+  border-radius: 14px;
+  background: rgb(25 28 34 / 0.95);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.11), 0 20px 40px -20px rgb(5 6 8 / 0.9);
+  transition: background 0.4s, box-shadow 0.4s;
+}
+.home-film .hf-header[data-at-top] .hf-header-bar {
+  background: transparent;
+  box-shadow: none;
+}
+
+.home-film .hf-logo {
+  display: flex;
+  flex: none;
+}
+
+.home-film .hf-header-nav,
+.home-film .hf-header-controls,
+.home-film .hf-header-signin {
+  display: none;
+}
+.home-film .hf-header-nav a,
+.home-film .hf-header-signin {
+  padding: 10px 0;
+  color: var(--m-text-2);
+  font-size: 15px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.3s;
+}
+.home-film .hf-header-nav a:hover,
+.home-film .hf-header-signin:hover {
+  color: var(--m-text);
+}
+
+/* Below 1000px the button and the menu sit at the right end. */
+.home-film .hf-header-bar > .hf-btn {
+  margin-left: auto;
+}
+
+.home-film .hf-menu summary {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  color: var(--m-text);
+  cursor: pointer;
+  list-style: none;
+}
+.home-film .hf-menu summary::-webkit-details-marker {
+  display: none;
+}
+.home-film .hf-menu-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  display: grid;
+  max-height: calc(100vh - 96px);
+  max-height: calc(100dvh - 96px);
+  padding: 8px 16px;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: rgb(25 28 34 / 0.98);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.11), 0 20px 40px -20px rgb(5 6 8 / 0.9);
+}
+.home-film .hf-menu-panel a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--m-text);
+  font-size: 16px;
+  text-decoration: none;
+}
+.home-film .hf-menu-controls {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-top: 4px;
+}
+
+/* On the narrowest phones the F mark stands alone, so the bar stays on one line. The word is
+   clipped, not removed: it is still the link's name for a screen reader. */
+@media (max-width: 359.98px) {
+  .home-film .hf-logo a > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .home-film .hf-btn-small {
+    padding: 0 14px;
+  }
+}
+
+@media (min-width: 1000px) {
+  .home-film .hf-header-bar {
+    gap: 28px;
+    width: min(1240px, 100% - 40px);
+    padding: 0 8px 0 16px;
+  }
+  .home-film .hf-header-nav {
+    display: flex;
+    gap: 26px;
+    margin-inline: auto;
+  }
+  .home-film .hf-header-controls {
+    display: flex;
+    align-items: center;
+  }
+  .home-film .hf-header-signin {
+    display: block;
+  }
+  .home-film .hf-header-bar > .hf-btn {
+    margin-left: 0;
+  }
+  .home-film .hf-menu {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-film .hf-btn,
+  .home-film .hf-header-bar,
+  .home-film .hf-header-nav a,
+  .home-film .hf-header-signin {
+    transition: none;
+  }
 }
