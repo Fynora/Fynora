@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { CategoriesSection } from './CategoriesSection';
+import { RemembersSection } from './RemembersSection';
+import { AskFynSection } from './AskFynSection';
+import { NeverSection } from './NeverSection';
+import { askFyn, learning, trust } from '../landing-config';
+import { CATEGORY_ROWS, MONTH_CARDS, RECURRING_CATEGORY } from './sampleMonth';
+
+const all = (root: ParentNode, selector: string) => [...root.querySelectorAll<HTMLElement>(selector)];
+const section = (container: HTMLElement) => container.querySelector('section') as HTMLElement;
+
+describe('CategoriesSection', () => {
+  it('shows the two rows of category names as two lists', () => {
+    const { container } = render(<CategoriesSection />);
+    const lists = all(container, '[data-drift]');
+    expect(lists.map((l) => l.getAttribute('data-drift'))).toEqual(['0', '1']);
+    expect(lists.map((l) => l.tagName)).toEqual(['UL', 'UL']);
+    lists.forEach((list, row) => {
+      expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([...CATEGORY_ROWS[row]]);
+    });
+  });
+
+  it('has one h2, read by screen readers and not drawn', () => {
+    render(<CategoriesSection />);
+    const headings = screen.getAllByRole('heading', { level: 2 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveTextContent('Some of the categories');
+    expect(headings[0]).toHaveClass('hf-sr');
+  });
+});
+
+describe('RemembersSection', () => {
+  it('has the heading and the reviewed sentence whole', () => {
+    const { container } = render(<RemembersSection />);
+    expect(section(container)).toHaveAttribute('id', 'features');
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Correct it once. It remembers.');
+    expect(screen.getByText(learning.blurb)).toBeInTheDocument();
+  });
+
+  it('shows six month cards in their final state', () => {
+    const { container } = render(<RemembersSection />);
+    const track = container.querySelector('[data-months]') as HTMLElement;
+    const cards = all(track, '[data-month]');
+    expect(cards.map((c) => c.getAttribute('data-month'))).toEqual(['0', '1', '2', '3', '4', '5']);
+    cards.forEach((card, i) => {
+      const month = MONTH_CARDS[i];
+      expect(within(card).getByRole('heading', { level: 3 })).toHaveTextContent(month.month);
+      expect(card).toHaveTextContent(`Tea stall\u2212₹${month.teaStall}`);
+      expect(within(card).getByText(RECURRING_CATEGORY)).toBeInTheDocument();
+      for (const [name] of month.others) expect(within(card).getByText(name)).toBeInTheDocument();
+    });
+    expect(cards[4]).toHaveTextContent('Gift shop\u2212₹1,150');
+  });
+
+  it('says the category was changed once and filled in five times', () => {
+    render(<RemembersSection />);
+    expect(screen.getAllByText('Changed by you, once')).toHaveLength(1);
+    expect(screen.getAllByText('Filled in by Fynora')).toHaveLength(5);
+    const first = document.querySelector('[data-month="0"]') as HTMLElement;
+    expect(within(first).getByText('Changed by you, once')).toBeInTheDocument();
+  });
+});
+
+describe('AskFynSection', () => {
+  it('has the heading, the reviewed sentence and the small print', () => {
+    const { container } = render(<AskFynSection />);
+    expect(section(container)).toHaveAttribute('id', 'ask-fyn');
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(askFyn.title);
+    expect(screen.getByText(askFyn.blurb)).toBeInTheDocument();
+    expect(section(container)).toHaveTextContent(`Sample answers. ${askFyn.points[1]}`);
+  });
+
+  it('has one button per example question, none pressed at first', () => {
+    render(<AskFynSection />);
+    const group = screen.getByRole('group', { name: 'Example questions' });
+    const buttons = within(group).getAllByRole('button');
+    expect(buttons.map((b) => b.textContent)).toEqual([...askFyn.examples]);
+    expect(buttons.map((b) => b.getAttribute('data-question'))).toEqual(['0', '1', '2', '3']);
+    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(Array(4).fill('false'));
+  });
+
+  it('shows a sample answer under each question', () => {
+    const { container } = render(<AskFynSection />);
+    const answers = all(container, '[data-answer]');
+    expect(answers.map((a) => a.getAttribute('data-answer'))).toEqual(['0', '1', '2', '3']);
+    ['₹93,793', '₹73,199', '₹4,100', '₹1,900 left'].forEach((amount, i) => {
+      expect(answers[i]).toHaveTextContent(amount);
+    });
+    expect(answers[2]).toHaveTextContent('Two payments: Swiggy and a family dinner.');
+    expect(answers[3]).toHaveTextContent('Dining is at ₹4,100 of ₹6,000 for August.');
+  });
+
+  it('marks the pressed question and repeats its answer for screen readers', async () => {
+    const { container } = render(<AskFynSection />);
+    const live = container.querySelector('[aria-live="polite"]') as HTMLElement;
+    expect(live).toHaveClass('hf-sr');
+    expect(live).toBeEmptyDOMElement();
+    await userEvent.click(screen.getByRole('button', { name: askFyn.examples[2] }));
+    expect(screen.getByRole('button', { name: askFyn.examples[2] })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: askFyn.examples[0] })).toHaveAttribute('aria-pressed', 'false');
+    expect(live).toHaveTextContent('₹4,100. Two payments: Swiggy and a family dinner.');
+    await userEvent.click(screen.getByRole('button', { name: askFyn.examples[3] }));
+    expect(screen.getByRole('button', { name: askFyn.examples[2] })).toHaveAttribute('aria-pressed', 'false');
+    expect(live).toHaveTextContent('₹1,900 left. Dining is at ₹4,100 of ₹6,000 for August.');
+  });
+
+  it('does not name the company whose model answers', () => {
+    const { container } = render(<AskFynSection />);
+    expect(container.textContent).not.toMatch(/anthropic|claude/i);
+  });
+});
+
+describe('NeverSection', () => {
+  it('keeps both addresses: #trust, and #security as its first child', () => {
+    const { container } = render(<NeverSection />);
+    const trustSection = section(container);
+    expect(trustSection).toHaveAttribute('id', 'trust');
+    const first = trustSection.firstElementChild as HTMLElement;
+    expect(first.tagName).toBe('SPAN');
+    expect(first).toHaveAttribute('id', 'security');
+    expect(first).toBeEmptyDOMElement();
+  });
+
+  it('lists the five things Fynora never does, word for word', () => {
+    const { container } = render(<NeverSection />);
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(trust.title);
+    const lines = all(container, '[data-never]');
+    expect(lines.map((l) => l.getAttribute('data-never'))).toEqual(['0', '1', '2', '3', '4']);
+    expect(lines.map((l) => l.textContent)).toEqual([...trust.never]);
+  });
+
+  it('gives the reason in full', () => {
+    render(<NeverSection />);
+    expect(screen.getByText(trust.whyLead, { exact: false })).toBeInTheDocument();
+    expect(screen.getByText(trust.whyBody, { exact: false })).toBeInTheDocument();
+  });
+
+  it('keeps three of the promises, each one word for word', () => {
+    const { container } = render(<NeverSection />);
+    const kept = all(container, '.hf-keep li').map((li) => li.textContent);
+    expect(kept).toEqual([
+      'Your original file stays yours to download',
+      'Your transactions and statements are never shown to other users',
+      'Export your data or delete your account from Settings, any time',
+    ]);
+    for (const line of kept) expect(trust.always).toContain(line);
+  });
+});

@@ -63,6 +63,14 @@ describe('home page colours', () => {
     expect(contrast(colour(name), colour('--m-surface'))).toBeGreaterThanOrEqual(AA_TEXT);
   });
 
+  // The month cards: a category chip in mint with ink text, on a paper-coloured box whose small
+  // print is the second ink.
+  it('keeps the month cards readable', () => {
+    expect(contrast(colour('--m-ink'), colour('--m-mint'))).toBeGreaterThanOrEqual(AA_TEXT);
+    expect(contrast(colour('--m-ink-2'), colour('--m-paper'))).toBeGreaterThanOrEqual(AA_TEXT);
+    expect(contrast(colour('--m-red-ink'), colour('--m-paper'))).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+
   it('keeps the not-read line readable: white on the statement red', () => {
     expect(contrast(colour('--m-surface'), colour('--m-red-ink'))).toBeGreaterThanOrEqual(AA_TEXT);
   });

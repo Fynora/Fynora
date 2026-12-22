@@ -840,7 +840,264 @@
   }
 }
 
+/* ---------- The sections after the film ----------
+   One column by default. They go to several columns on a screen at least 1000px wide, or at least
+   620px wide and shorter than 620px (a phone on its side), and never on a screen shorter than
+   304px. The same query is written out at each place it is used. */
+
+.home-film :is(.hf-band, .hf-section) {
+  position: relative;
+  z-index: 6;
+}
+.home-film .hf-section {
+  padding-block: clamp(80px, 14vw, 200px);
+}
+.home-film .hf-wrap {
+  width: min(1240px, 100% - 40px);
+  margin-inline: auto;
+}
+.home-film .hf-section h2 {
+  font-size: clamp(30px, 8.4vw, 54px);
+  text-wrap: balance;
+}
+.home-film .hf-section .hf-lead {
+  max-width: 27em;
+  margin: 20px 0 0;
+}
+.home-film .hf-small {
+  max-width: 40em;
+  margin: 22px 0 0;
+  font-size: 15px;
+}
+
+/* Some of the categories: the names stand still here and wrap. Every second one is drawn as an
+   outline. */
+.home-film .hf-band {
+  padding: clamp(50px, 8vw, 120px) 0 clamp(20px, 3vw, 50px);
+}
+.home-film .hf-drift {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5em;
+  width: min(1240px, 100% - 40px);
+  margin: 0 auto;
+  padding: 0;
+  color: var(--m-text);
+  font: 800 clamp(28px, 6.2vw, 76px) / 1.15 'Manrope', 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.05em;
+  list-style: none;
+}
+.home-film .hf-drift li:nth-child(even) {
+  color: var(--m-graphite);
+  -webkit-text-stroke: 3px rgb(255 255 255 / 0.38);
+  paint-order: stroke fill;
+}
+
+/* Correct it once. It remembers: six month cards, white like the statement. */
+.home-film .hf-months {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: clamp(28px, 5vw, 56px);
+}
+.home-film .hf-month {
+  padding: 16px 12px;
+  border-radius: 14px;
+  background: var(--m-surface);
+  color: var(--m-ink);
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 40px 60px -40px rgb(5 6 8);
+}
+.home-film .hf-month h3 {
+  margin-bottom: 12px;
+  color: var(--m-ink);
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.home-film .hf-month-key {
+  margin-bottom: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--m-paper);
+  font-size: 14px;
+  font-weight: 600;
+}
+.home-film .hf-month-line,
+.home-film .hf-month li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
+  margin: 0;
+}
+/* Money out is red on these cards too. */
+.home-film .hf-month b {
+  color: var(--m-red-ink);
+  font-weight: inherit;
+}
+.home-film .hf-month-category {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  margin: 10px 0 0;
+  border-radius: 8px;
+  background: var(--m-mint);
+}
+.home-film .hf-month-note {
+  margin: 8px 0 0;
+  color: var(--m-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.home-film .hf-month ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-film .hf-month li {
+  padding: 8px 0;
+  border-top: 1px solid var(--m-line);
+  color: var(--m-ink-2);
+  font-size: 13px;
+}
+
+/* Ask Fyn: four questions, each with its sample answer under it. */
+.home-film .hf-questions {
+  display: grid;
+  gap: 0 44px;
+  margin-top: clamp(28px, 5vw, 56px);
+}
+.home-film .hf-question {
+  padding: 14px 0 18px 18px;
+  border-top: 1px solid rgb(255 255 255 / 0.15);
+  transition: box-shadow 0.4s;
+}
+.home-film .hf-question[data-asked] {
+  box-shadow: inset 3px 0 var(--m-mint);
+}
+.home-film .hf-question button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--m-text-2);
+  font: 800 clamp(21px, 5.6vw, 30px) / 1.15 'Manrope', 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.04em;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.3s;
+}
+.home-film .hf-question button:hover,
+.home-film .hf-question button[aria-pressed='true'] {
+  color: var(--m-text);
+}
+.home-film .hf-question p {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.home-film .hf-question p :is(b, span) {
+  display: block;
+}
+.home-film .hf-question p b {
+  color: var(--m-text);
+  font: 800 31px/1.2 'Manrope', 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* What Fynora never does: five lines struck through in red, the reason, three promises kept. The
+   strike is a background, so the words stay words; --hf-struck (0 to 1) is how much of it is
+   drawn, and it is whole unless the movement code says otherwise. */
+.home-film .hf-section.hf-never h2 {
+  margin-bottom: 26px;
+  color: var(--m-text-2);
+  font-size: clamp(24px, 2.6vw, 36px);
+}
+.home-film .hf-never-list,
+.home-film .hf-keep {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-film .hf-never-list li {
+  padding: 0.2em 0;
+  color: var(--m-text);
+  font: 800 clamp(28px, 5.2vw, 78px) / 1.12 'Manrope', 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.045em;
+}
+.home-film .hf-never-list span {
+  background: linear-gradient(var(--m-red), var(--m-red)) 0 56% / calc(var(--hf-struck, 1) * 100%) 0.07em
+    no-repeat;
+  -webkit-box-decoration-break: slice;
+  box-decoration-break: slice;
+}
+.home-film .hf-why {
+  max-width: 23em;
+  margin: clamp(56px, 10vw, 150px) 0 0;
+  color: var(--m-text);
+  font: 700 clamp(22px, 3.3vw, 46px) / 1.25 'Manrope', 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.035em;
+}
+.home-film .hf-keep {
+  display: grid;
+  gap: 20px 44px;
+  margin-top: 54px;
+  font-size: 16px;
+}
+.home-film .hf-keep li {
+  padding-top: 16px;
+  border-top: 1px solid rgb(255 255 255 / 0.15);
+}
+
+@media (min-width: 1000px) and (min-height: 304px),
+  (min-width: 620px) and (max-height: 619.98px) and (min-height: 304px) {
+  .home-film .hf-months {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 22px;
+  }
+  .home-film .hf-questions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .home-film .hf-keep {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1000px) {
+  .home-film .hf-section h2 {
+    font-size: clamp(38px, 4.8vw, 72px);
+  }
+  .home-film .hf-section .hf-lead {
+    font-size: 19px;
+  }
+  .home-film .hf-month {
+    padding: 22px 20px;
+  }
+  .home-film .hf-month h3 {
+    margin-bottom: 16px;
+    font-size: 21px;
+  }
+  .home-film .hf-month-key {
+    margin-bottom: 10px;
+    padding: 14px;
+    font-size: 15px;
+  }
+  .home-film .hf-month li {
+    padding: 9px 0;
+    font-size: 14px;
+  }
+  .home-film .hf-section.hf-never h2 {
+    font-size: clamp(24px, 2.6vw, 36px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .home-film .hf-question,
+  .home-film .hf-question button,
   .home-film .hf-strip i,
   .home-film .hf-btn,
   .home-film .hf-header-bar,

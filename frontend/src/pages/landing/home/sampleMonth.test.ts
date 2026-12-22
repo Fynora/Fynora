@@ -120,6 +120,11 @@ describe('sample month', () => {
     expect(m.DISTINCT_CATEGORIES).toBe(11);
   });
 
+  it('files the repeating payee under a category the strip also shows', () => {
+    expect(m.RECURRING_CATEGORY).toBe('Dining');
+    expect(m.CATEGORY_ROWS.flat()).toContain(m.RECURRING_CATEGORY);
+  });
+
   it('labels the statement', () => {
     expect(m.STATEMENT_LABELS.opening).toBe('Opening balance');
     expect(m.STATEMENT_LABELS.closing).toBe('Closing balance');

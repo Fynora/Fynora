@@ -1,0 +1,45 @@
+import { useState } from 'react';
+import { askFyn } from '../landing-config';
+import { homeCopy } from './homeCopy';
+import { SAMPLE_ANSWERS, rupees } from './sampleMonth';
+
+/** A sample answer's figure as it is shown: "₹1,900 left". */
+const figure = (i: number) => `${rupees(SAMPLE_ANSWERS[i].amount)}${SAMPLE_ANSWERS[i].suffix}`;
+
+/**
+ * Ask Fyn: the four example questions, each with a sample answer worked out from the sample month.
+ * There is one set of elements: the plain page shows them as a list of questions and answers, and
+ * the movement code later restyles the same elements as a chat (`data-question`, `data-answer`).
+ * Pressing a question marks it and repeats its answer for a screen reader.
+ */
+export function AskFynSection() {
+  const [asked, setAsked] = useState<number | null>(null);
+
+  return (
+    <section id="ask-fyn" className="hf-section hf-ask">
+      <div className="hf-wrap">
+        <h2>{askFyn.title}</h2>
+        <p className="hf-lead">{askFyn.blurb}</p>
+        <div className="hf-questions" role="group" aria-label={homeCopy.names.examples}>
+          {askFyn.examples.map((question, i) => (
+            <div key={question} className="hf-question" data-asked={asked === i ? '' : undefined}>
+              <button type="button" data-question={i} aria-pressed={asked === i} onClick={() => setAsked(i)}>
+                {question}
+              </button>
+              <p data-answer={i}>
+                <b>{figure(i)}</b>
+                <span>{SAMPLE_ANSWERS[i].line}</span>
+              </p>
+            </div>
+          ))}
+        </div>
+        <p className="hf-small">
+          {homeCopy.sample.answersNote} {askFyn.points[1]}
+        </p>
+        <p className="hf-sr" aria-live="polite">
+          {asked === null ? null : `${figure(asked)}. ${SAMPLE_ANSWERS[asked].line}`}
+        </p>
+      </div>
+    </section>
+  );
+}

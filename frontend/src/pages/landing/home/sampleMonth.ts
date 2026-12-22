@@ -189,6 +189,8 @@ export const SAMPLE_ANSWERS: readonly { amount: number; suffix: string; line: st
 
 /** The payee every month card repeats: corrected once in the first month, filled in after. */
 export const RECURRING_PAYEE = 'Tea stall';
+/** The category the customer gives that payee in the first month. */
+export const RECURRING_CATEGORY = 'Dining';
 
 export const MONTH_CARDS: readonly { month: string; teaStall: number; others: readonly [string, number][] }[] = [
   { month: 'August', teaStall: 640, others: [['Bus pass', 500], ['Cinema', 720]] },
