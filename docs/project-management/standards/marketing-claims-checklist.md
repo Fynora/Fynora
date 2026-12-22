@@ -94,7 +94,7 @@ on the page is a measurement of the product.
 | "Everything matches" | Yes | `BalanceChainValidator`, `StatementTotalsValidator`, the printed-against-read count check in `TrustPredicate` | A risk, handled. "Everything" is the sample's twelve rows and its closing balance, under the "Sample statement" label. The reviewed card beside it says the comparison happens when the statement prints counts or balances |
 | "This line was not read" | Yes | A confirmed dropped row is one of the hold conditions in `TrustPredicate` | No. A label on one sample row |
 | "Then it sorts the payments." | Yes | Ledger, `TransactionExplanationService` | Rewritten. The first draft said "Then it sorts every payment." That promised more than the product does: a payment Fynora is not sure about waits for the customer to sort (`learning.footnote` says so on the same page, and `StatementImportService` shows such a payment as "Uncategorized"). `homeCopy.test.ts` keeps "every payment" out |
-| "Rows checked", "Balance so far", "Payments sorted", "Categories found" (counter labels) | Yes | The running balance check is `BalanceChainValidator`. The numbers come from `sampleMonth.ts` | No. They count the sample statement |
+| "Rows checked", "Balance so far", "Payments sorted", "Categories found" (counter labels), and the count form "6 of 12" | Yes | The running balance check is `BalanceChainValidator`. The numbers come from `sampleMonth.ts` | No. They count the sample statement |
 | "You kept ... of the ... that came in." | Yes | `dashboard/MoneyFlowHero.tsx`, `MoneyFlowBuilder` | No. The two amounts are the sample's, worked out in `sampleMonth.ts` |
 | "Press a part of the bar to see its payments." | Yes | The bar on the page is a row of buttons. The product's own bar is `dashboard/FlowBar.tsx`, also a row of buttons | No. An instruction for the page's own bar |
 | "The rest", "Kept", "Spent" (bar labels) | Yes | `dashboard/FlowBar.tsx`: largest category first, then the rest, then what was kept | No |
@@ -105,7 +105,7 @@ on the page is a measurement of the product.
 | "Simple pricing. GST included." | Yes | Already the heading on today's page (`Pricing.tsx`); `priceIncludesGst` in `plans.ts` | No |
 | "Skip", "Skip this part", "Motion on", "Motion off", "Motion" | Yes, from the step that adds the two controls | `frontend/src/pages/landing/home/` | No. Each control does what its label says |
 | "Features", "Ask Fyn", "Trust", "Pricing", "FAQ", "Sign in", "Menu", "Main", "Skip to content", "Billing cycle", "Monthly", "Yearly" | Not a claim | n/a | No. Names of the page's own sections and controls |
-| "Jump to a step", "Ask about your money", "Example questions", "Some of the categories" (names read out by screen readers) | Yes | The category names shown are in `DefaultCategories`; `sampleMonth.test.ts` checks each one | No. "Some" is accurate: the strip shows twelve of the built-in names |
+| "Jump to a step", "Ask about your money", "Example questions", "Some of the categories", "Where the money went" (names read out by screen readers) | Yes | The category names shown are in `DefaultCategories`; `sampleMonth.test.ts` checks each one. "Where the money went" is the name the product's own bar carries (`dashboard/FlowBar.tsx`) | No. "Some" is accurate: the strip shows twelve of the built-in names |
 
 ## What is automated
 

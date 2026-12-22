@@ -491,6 +491,9 @@ input, textarea, select {
   --m-mint:     #8ED3AE;
   --m-green:    #3DA870;
   --m-red:      #F87171;
+  /* Money out and money in on the white statement, where the two above are too light to read. */
+  --m-red-ink:   #C81E1E;
+  --m-green-ink: #15803D;
   /* Bar parts one to six: --m-paper, these four, --m-green. */
   --m-part-2: #D3CEC4;
   --m-part-3: #B5B0A6;

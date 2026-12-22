@@ -47,9 +47,32 @@ export const STATEMENT_LABELS = {
   count: (n: number) => `${n} transactions`,
 };
 
-/** "₹1,24,812": the rounded value with Indian digit grouping. */
+/** "1,24,812": the rounded value with Indian digit grouping, as a statement prints it. */
+export function grouped(n: number): string {
+  return Math.round(n).toLocaleString('en-IN');
+}
+
+/** "₹1,24,812". */
 export function rupees(n: number): string {
-  return `₹${Math.round(n).toLocaleString('en-IN')}`;
+  return `₹${grouped(n)}`;
+}
+
+// A real minus sign, not a hyphen: it is as wide as the plus, so signed amounts line up.
+const sign = (n: number) => (n > 0 ? '+' : '\u2212');
+
+/** "+1,24,500" or "−28,000": money in and money out in a statement row. */
+export function signedGrouped(n: number): string {
+  return `${sign(n)}${grouped(Math.abs(n))}`;
+}
+
+/** "+₹312" or "−₹649". */
+export function signedRupees(n: number): string {
+  return `${sign(n)}${rupees(Math.abs(n))}`;
+}
+
+/** "01 Aug": a row's date as the statement prints it. */
+export function rowDate(day: number): string {
+  return `${String(day).padStart(2, '0')} ${MONTH.slice(0, 3)}`;
 }
 
 const sum = (xs: readonly number[]) => xs.reduce((s, x) => s + x, 0);
@@ -98,6 +121,9 @@ export const BAR_PARTS: readonly BarPart[] = [
   { name: 'The rest', amount: spentOn(restRows), rows: restRows },
   { name: 'Kept', amount: TOTALS.kept, rows: credits },
 ];
+
+/** How many different categories the twelve rows fall into, money in included. */
+export const DISTINCT_CATEGORIES = new Set(SAMPLE_ROWS.map((r) => r.category)).size;
 
 /** The bar part each row belongs to, by row index. */
 export const PART_OF_ROW: readonly number[] = SAMPLE_ROWS.map((_, row) =>

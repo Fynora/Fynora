@@ -1,0 +1,160 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { FilmSection } from './FilmSection';
+import { hero, importSection } from '../landing-config';
+
+const q = (selector: string) => document.querySelector(selector) as HTMLElement;
+
+describe('FilmSection, plain', () => {
+  beforeEach(() => {
+    render(
+      <MemoryRouter>
+        <FilmSection />
+      </MemoryRouter>,
+    );
+  });
+
+  it('tells the whole story as text, in order, with one h1', () => {
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(`${hero.headline} ${hero.headlineAccent}`);
+    const order = [...document.querySelectorAll('[data-scene]')].map((e) => e.getAttribute('data-scene'));
+    expect(order).toEqual(['hero', 'check', 'sort', 'see']);
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'You kept ₹51,613 of the ₹1,24,812 that came in.' }),
+    ).toBeInTheDocument();
+    for (const s of ['Reading line by line', "One line doesn't add up. Held back.", 'Everything matches'])
+      expect(screen.getByRole('heading', { level: 3, name: s })).toBeInTheDocument();
+  });
+
+  it('gives each step after the first an h2', () => {
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      importSection.titleLine2,
+      'Then it sorts the payments.',
+      'You kept ₹51,613 of the ₹1,24,812 that came in.',
+    ]);
+  });
+
+  it('uses the reviewed sentences whole beside the three Check states', () => {
+    const check = q('[data-scene="check"]');
+    for (const proof of importSection.proofs.slice(0, 3)) expect(within(check).getByText(proof.body)).toBeInTheDocument();
+    expect(within(check).queryByText(importSection.proofs[3].body)).toBeNull();
+  });
+
+  it('has one sign-up label, a link to the Check block and two assurances in the hero', () => {
+    const heroBlock = q('[data-scene="hero"]');
+    expect(within(heroBlock).getByRole('link', { name: 'Import a statement' })).toHaveAttribute('href', '/auth');
+    expect(within(heroBlock).getByRole('link', { name: hero.secondaryCta })).toHaveAttribute('href', '#how');
+    expect(within(heroBlock).getByText(hero.blurb)).toBeInTheDocument();
+    expect(within(heroBlock).getByText('Never asks for your bank password')).toBeInTheDocument();
+    expect(within(heroBlock).getByText('No transaction is added until you confirm')).toBeInTheDocument();
+    expect(within(heroBlock).getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('shows the statement once, labelled as a sample', () => {
+    expect(document.querySelectorAll('[data-sheet]')).toHaveLength(1);
+    const sheet = q('[data-sheet]');
+    expect(within(sheet).getByText('Sample statement')).toBeInTheDocument();
+    expect(within(sheet).getByText('1 to 31 August 2026')).toBeInTheDocument();
+    expect(sheet).toHaveTextContent('Opening balance');
+    expect(sheet).toHaveTextContent('42,180');
+    expect(sheet).toHaveTextContent('12 transactions');
+    expect(sheet).toHaveTextContent('Closing balance ₹93,793');
+  });
+
+  it('draws twelve rows whose balances run to the closing balance', () => {
+    expect(document.querySelectorAll('[data-row]')).toHaveLength(12);
+    expect(q('[data-row="0"] [data-cell="date"]')).toHaveTextContent('01 Aug');
+    expect(q('[data-row="0"] [data-cell="name"]')).toHaveTextContent('Salary credit');
+    expect(q('[data-row="0"] [data-cell="amount"]')).toHaveTextContent('+1,24,500');
+    expect(q('[data-row="1"] [data-cell="amount"]')).toHaveTextContent('\u221228,000');
+    expect(q('[data-row="5"] [data-cell="balance"]')).toHaveTextContent('1,15,090');
+    expect(q('[data-row="11"] [data-cell="balance"]')).toHaveTextContent('93,793');
+  });
+
+  it('gives every row all six cells the film moves', () => {
+    for (const row of document.querySelectorAll('[data-row]')) {
+      const cells = [...row.querySelectorAll('[data-cell]')].map((c) => c.getAttribute('data-cell'));
+      expect(cells).toEqual(['date', 'name', 'amount', 'balance', 'tick', 'tag']);
+    }
+    expect(q('[data-row="3"] [data-cell="tag"]')).toHaveTextContent('Dining');
+    expect(q('[data-row="3"] [data-cell="tag"]')).toHaveAttribute('data-part', '4');
+    expect(q('[data-row="0"]')).toHaveAttribute('data-credit');
+    expect(q('[data-row="1"]')).not.toHaveAttribute('data-credit');
+  });
+
+  it('marks the held row, and keeps its warning away from screen readers until the film shows it', () => {
+    const held = document.querySelectorAll('[data-held]');
+    expect(held).toHaveLength(1);
+    expect(held[0]).toHaveAttribute('data-row', '6');
+    const warning = within(held[0] as HTMLElement).getByText('This line was not read');
+    expect(warning).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('shows the final counter values, which the film counts up to', () => {
+    expect(q('[data-counter="rows"]')).toHaveTextContent('12 of 12');
+    expect(q('[data-counter="balance"]')).toHaveTextContent('₹93,793');
+    expect(q('[data-counter="sorted"]')).toHaveTextContent('12 of 12');
+    expect(q('[data-counter="categories"]')).toHaveTextContent('11');
+    expect(q('[data-counter="kept"]')).toHaveTextContent('₹51,613');
+    expect(q('[data-counter="kept"]').tagName).toBe('SPAN');
+    for (const label of ['Rows checked', 'Balance so far', 'Payments sorted', 'Categories found'])
+      expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it('draws the bar as six pressable parts that add up to the money that came in', () => {
+    const bar = q('[data-bar]');
+    const parts = [...bar.querySelectorAll('button[data-part]')];
+    expect(parts.map((b) => b.getAttribute('data-part'))).toEqual(['0', '1', '2', '3', '4', '5']);
+    expect(parts.map((b) => b.getAttribute('aria-pressed'))).toEqual(Array(6).fill('false'));
+    expect(screen.getByRole('button', { name: /^Rent\s*₹28,000$/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Kept\s*₹51,613$/ })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Where the money went' })).toBe(bar);
+  });
+
+  it("lists a bar part's payments when it is pressed", async () => {
+    expect(screen.getByText('Press a part of the bar to see its payments.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /The rest.*₹10,479/ }));
+    const detail = q('[data-detail]');
+    expect(detail).toHaveAttribute('aria-live', 'polite');
+    expect(
+      within(detail).getAllByText(/Swiggy|Amazon Pay|Electricity bill|Petrol pump|Netflix|Family dinner/),
+    ).toHaveLength(6);
+    expect(detail).toHaveTextContent('Netflix\u2212₹649');
+    expect(screen.queryByText('Press a part of the bar to see its payments.')).toBeNull();
+    expect(screen.getByRole('button', { name: /The rest/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /^Rent/ })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('lists the two credits and what was spent under Kept', async () => {
+    await userEvent.click(screen.getByRole('button', { name: /^Kept/ }));
+    const detail = q('[data-detail]');
+    expect(detail).toHaveTextContent('Salary credit+₹1,24,500');
+    expect(detail).toHaveTextContent('Interest credit+₹312');
+    expect(detail).toHaveTextContent('Spent\u2212₹73,199');
+    expect(detail.querySelectorAll('[data-credit]')).toHaveLength(2);
+  });
+
+  it('moves the pressed state when another part is pressed', async () => {
+    await userEvent.click(screen.getByRole('button', { name: /^Rent/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Travel/ }));
+    expect(screen.getByRole('button', { name: /^Rent/ })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /^Travel/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(q('[data-detail]')).toHaveTextContent('Flight tickets\u2212₹9,800');
+    expect(q('[data-detail]')).not.toHaveTextContent('House rent');
+  });
+
+  it('selects a part when its stretch of the strip is clicked', async () => {
+    const strip = [...q('[data-bar]').querySelectorAll('[data-strip-part]')];
+    expect(strip).toHaveLength(6);
+    await userEvent.click(strip[1]);
+    expect(screen.getByRole('button', { name: /^Education/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('links "See how it works" to the Check block, and carries the hooks the film needs', () => {
+    expect(document.getElementById('how')?.getAttribute('data-scene')).toBe('check');
+    expect(document.getElementById('film')?.tagName).toBe('SECTION');
+    expect(document.querySelectorAll('[data-stage]')).toHaveLength(1);
+  });
+});

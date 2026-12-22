@@ -17,6 +17,11 @@ describe('new wording for the home page', () => {
     expect(homeCopy.steps).toEqual(['Upload', 'Check', 'Sort', 'See']);
   });
 
+  it('writes a count out of a total, and names the bar', () => {
+    expect(homeCopy.counters.outOf('6', '12')).toBe('6 of 12');
+    expect(homeCopy.names.bar).toBe('Where the money went');
+  });
+
   it('builds the kept sentence from the two amounts', () => {
     expect(homeCopy.see.kept('₹51,613', '₹1,24,812')).toBe('You kept ₹51,613 of the ₹1,24,812 that came in.');
   });

@@ -33,6 +33,7 @@ export const homeCopy = {
     balance: 'Balance so far',
     sorted: 'Payments sorted',
     categories: 'Categories found',
+    outOf: (count: string, total: string) => `${count} of ${total}`,
   },
   see: {
     kept: (kept: string, moneyIn: string) => `You kept ${kept} of the ${moneyIn} that came in.`,
@@ -53,6 +54,7 @@ export const homeCopy = {
   /** Names read by screen readers for parts of the page that have no visible heading. */
   names: {
     rail: 'Jump to a step',
+    bar: 'Where the money went',
     ask: 'Ask about your money',
     examples: 'Example questions',
     categories: 'Some of the categories',

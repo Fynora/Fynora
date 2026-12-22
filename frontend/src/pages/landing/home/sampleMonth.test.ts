@@ -104,6 +104,22 @@ describe('sample month', () => {
     expect(m.rupees(649.6)).toBe('₹650');
   });
 
+  it('writes amounts the way a statement and a list do', () => {
+    expect(m.grouped(124500)).toBe('1,24,500');
+    expect(m.signedGrouped(124500)).toBe('+1,24,500');
+    expect(m.signedGrouped(-28000)).toBe('\u221228,000');
+    expect(m.signedRupees(312)).toBe('+₹312');
+    expect(m.signedRupees(-649)).toBe('\u2212₹649');
+    expect(m.rowDate(1)).toBe('01 Aug');
+    expect(m.rowDate(31)).toBe('31 Aug');
+  });
+
+  it('knows the bar part of every row and the text colour of each tag', () => {
+    expect(m.PART_OF_ROW).toEqual([5, 0, 4, 4, 1, 4, 3, 4, 4, 2, 4, 5]);
+    expect(m.TAG_TEXT).toHaveLength(m.BAR_PARTS.length);
+    expect(m.DISTINCT_CATEGORIES).toBe(11);
+  });
+
   it('labels the statement', () => {
     expect(m.STATEMENT_LABELS.opening).toBe('Opening balance');
     expect(m.STATEMENT_LABELS.closing).toBe('Closing balance');

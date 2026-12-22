@@ -13,7 +13,7 @@ const homeCss = readFileSync('src/pages/landing/home/home.css', 'utf8').replace(
 
 const NEW = [
   '--m-graphite', '--m-paper', '--m-text', '--m-text-2', '--m-text-3', '--m-mint', '--m-green',
-  '--m-red', '--m-part-2', '--m-part-3', '--m-part-4', '--m-part-5',
+  '--m-red', '--m-part-2', '--m-part-3', '--m-part-4', '--m-part-5', '--m-red-ink', '--m-green-ink',
 ];
 /** Bar parts one to six, in order. */
 const BAR = ['--m-paper', '--m-part-2', '--m-part-3', '--m-part-4', '--m-part-5', '--m-green'];
@@ -55,6 +55,16 @@ describe('home page colours', () => {
 
   it.each(['--m-surface', '--m-paper'])('statement ink reads on %s', (name) => {
     expect(contrast(colour('--m-ink'), colour(name))).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+
+  // On the white statement, money out is red and money in is green, in darker shades than the
+  // page's own red and green, which are made for the dark background.
+  it.each(['--m-red-ink', '--m-green-ink', '--m-ink-2'])('%s reads on the statement', (name) => {
+    expect(contrast(colour(name), colour('--m-surface'))).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+
+  it('keeps the not-read line readable: white on the statement red', () => {
+    expect(contrast(colour('--m-surface'), colour('--m-red-ink'))).toBeGreaterThanOrEqual(AA_TEXT);
   });
 
   // A row's category tag is filled with the colour of its bar part. The tag's text is ink, except
@@ -100,7 +110,7 @@ describe('home page stylesheet', () => {
     expect(selectors.length).toBeGreaterThan(0);
     for (const group of selectors) {
       // A comma inside :is(...) or :not(...) does not start a new selector.
-      const topLevel = group.replace(/\([^()]*\)/g, (inner) => inner.replaceAll(',', ' '));
+      const topLevel = group.replace(/\([^()]*\)/g, (inner) => inner.replace(/,/g, ' '));
       for (const selector of topLevel.split(',').map((s) => s.trim())) {
         if (/^(from|to|\d+%)$/.test(selector)) continue; // keyframe steps
         expect(selector, selector).toMatch(/^\.marketing\.home-film\b|^\.home-film\b/);
