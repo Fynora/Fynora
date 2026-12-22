@@ -17,7 +17,14 @@ export const homeCopy = {
     main: 'Main',
     skipToContent: 'Skip to content',
   },
-  billing: { name: 'Billing cycle', monthly: 'Monthly', yearly: 'Yearly' },
+  billing: {
+    name: 'Billing cycle',
+    monthly: 'Monthly',
+    yearly: 'Yearly',
+    /** The percentage comes from `yearlySavingsPct` in plans.ts, never typed in. */
+    save: (percent: number) => `Save ${percent}%`,
+    inclGst: 'Incl. GST',
+  },
   /** The four steps of the film, in order. */
   steps: ['Upload', 'Check', 'Sort', 'See'],
   check: {

@@ -484,6 +484,7 @@ input, textarea, select {
      each category tag's text against the bar part that fills it, in
      pages/landing/home/homeColours.test.ts. */
   --m-graphite: #111317;
+  --m-graphite-2: #1C1F26; /* a raised panel on the dark page: the Free plan's card */
   --m-paper:    #F4F1EC;
   --m-text:     var(--m-paper);
   --m-text-2:   #B9B6AE;

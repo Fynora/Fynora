@@ -14,6 +14,7 @@ const homeCss = readFileSync('src/pages/landing/home/home.css', 'utf8').replace(
 const NEW = [
   '--m-graphite', '--m-paper', '--m-text', '--m-text-2', '--m-text-3', '--m-mint', '--m-green',
   '--m-red', '--m-part-2', '--m-part-3', '--m-part-4', '--m-part-5', '--m-red-ink', '--m-green-ink',
+  '--m-graphite-2',
 ];
 /** Bar parts one to six, in order. */
 const BAR = ['--m-paper', '--m-part-2', '--m-part-3', '--m-part-4', '--m-part-5', '--m-green'];
@@ -61,6 +62,23 @@ describe('home page colours', () => {
   // page's own red and green, which are made for the dark background.
   it.each(['--m-red-ink', '--m-green-ink', '--m-ink-2'])('%s reads on the statement', (name) => {
     expect(contrast(colour(name), colour('--m-surface'))).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+
+  // The Free plan's card is a raised panel on the dark page; the Plus card, the ending and the
+  // footer are paper, with ink text and an ink button.
+  it('keeps the plan cards and the paper sections readable', () => {
+    for (const name of ['--m-text', '--m-text-2', '--m-mint']) {
+      expect(contrast(colour(name), colour('--m-graphite-2')), `${name} on the raised panel`).toBeGreaterThanOrEqual(AA_TEXT);
+    }
+    for (const name of ['--m-ink', '--m-ink-2']) {
+      expect(contrast(colour(name), colour('--m-paper')), `${name} on paper`).toBeGreaterThanOrEqual(AA_TEXT);
+    }
+    // The ticks beside each feature are drawings, not text: 3 to 1. The statement green is too
+    // light on paper for words (under 4.5), so no rule may use it for text there.
+    expect(contrast(colour('--m-green-ink'), colour('--m-paper'))).toBeGreaterThanOrEqual(3);
+    expect(contrast(colour('--m-mint'), colour('--m-graphite-2'))).toBeGreaterThanOrEqual(3);
+    expect(contrast(colour('--m-paper'), colour('--m-ink'))).toBeGreaterThanOrEqual(AA_TEXT);
+    expect(colour('--m-graphite-2')).not.toBe(colour('--m-graphite'));
   });
 
   // The month cards: a category chip in mint with ink text, on a paper-coloured box whose small

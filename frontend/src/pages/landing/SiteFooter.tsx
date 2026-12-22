@@ -10,7 +10,7 @@ import appStoreBadge from '../../assets/landing/app-store-badge.svg';
 
 // lucide-react dropped brand/logo icons (Instagram included) -- kept as an inline glyph rather
 // than pulling in a whole icon-brand package for a single footer link.
-function InstagramIcon({ size = 17 }: { size?: number }) {
+export function InstagramIcon({ size = 17 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
@@ -22,7 +22,7 @@ function InstagramIcon({ size = 17 }: { size?: number }) {
 
 
 
-const COLUMNS: { title: string; links: [string, string][] }[] = [
+export const COLUMNS: { title: string; links: [string, string][] }[] = [
   { title: 'Product', links: [['How it works', '#how'], ['What it does', '#features'], ['Ask Fyn', '#ask-fyn'], ['Security', '#security'], ['Pricing', '#pricing'], ['FAQ', '#faq'], ['Bank statements', '/banks']] },
   { title: 'Company', links: [['About', '/about'], ['Careers', '/careers'], ['Contact', '/contact'], ['Help Center', '/help']] },
   { title: 'Legal', links: [['Privacy Policy', '/privacy'], ['Terms of Service', '/terms'], ['Cookie Policy', '/cookie-policy'], ['Trust & Security', '/trust'], ['Your Data', '/your-data'], ['Refund Policy', '/refund-policy'], ['Shipping Policy', '/shipping-policy']] },
