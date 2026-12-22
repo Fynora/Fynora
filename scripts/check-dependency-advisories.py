@@ -217,6 +217,29 @@ ACCEPTED = [
     # `npm update semver --package-lock-only` moved every copy with no override. Frontend and
     # admin-portal carried the same old versions in dev tooling only and were updated the same way.
     # semver is build and install tooling here; no app source imports it.
+    #
+    # Surfaced 2026-12-21 (published 2026-11-06, reviewed by GitHub on 2026-12-21), fixed rather
+    # than accepted: GHSA-rwwr-mcmf-whxp (plist: a small crafted binary property list crashes the
+    # Node process that parses it) in mobile, which shipped plist 3.1.1 through simple-plist 1.3.1
+    # (used by xcode 4.0.0 and react-native-notify-kit) and as an optional dependency of
+    # react-native-notify-kit itself. Fixed only in 5.0.1. The newest react-native-notify-kit
+    # (10.11.0) still declares ^3.1.0 and the newest stable simple-plist (1.4.0) ^3.0.5, so an
+    # `"overrides": {"plist": "^5.0.1"}` entry in mobile/package.json removes the advisory.
+    # plist runs only while building: only simple-plist requires it, only the two copies of xcode's
+    # pbxProject.js require simple-plist, and the Android and iOS `expo export` source maps list no
+    # plist file. (plist 3.1.1 also has no binary parser at all, but the advisory's range says every
+    # version before 5.0.1, so npm audit reports it.)
+    # plist 5 is ESM only. That was checked rather than assumed: simple-plist require()s it, which
+    # Node 22 loads, and Expo SDK 58 already needs Node 22.13 or later. simple-plist gave the same
+    # result under 3.1.1 and 5.2.2 for 56 parse, read and write comparisons, and `expo prebuild`
+    # generated the same Android and iOS projects under both, apart from the random object ids
+    # Xcode projects get on every run. Jest on Node 22 cannot require() it ("Must use import to
+    # load ES Module"). No mobile test does today; one that starts requiring xcode or simple-plist
+    # needs plist transformed or mocked.
+    # npm does not warn when an override breaks a declared range, so re-check on every Expo SDK or
+    # react-native-notify-kit update: run `grep -rln "require(.plist.)" node_modules` in mobile/,
+    # and if anything but simple-plist appears, compare prebuild output again. Once simple-plist
+    # and react-native-notify-kit both declare plist ^5.0.1 or later, delete the override.
 
     # Backend. Of the 14 libraries with advisories on 2026-11-22, 13 were fixed by version
     # overrides in backend/pom.xml (see its audit D-02 notes). spring-webmvc, below, has no fix to

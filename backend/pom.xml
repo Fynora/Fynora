@@ -95,7 +95,20 @@
          ConnectionRequestTimeoutException instead. Two artifacts from the same upstream project
          have to move together; pinning one half of a matched pair is worse than pinning neither,
          because it looks deliberate while being just as broken. -->
-    <tomcat.version>10.1.60</tomcat.version>
+    <!-- Raised again on 2026-12-22, after GitHub reviewed one more advisory for each on 2026-12-21:
+
+           tomcat 10.1.60 -> 10.1.62: GHSA-hjgg-fgrg-v37h, RewriteValve keeps processing a request
+           after an [F], [G] or [R] rule matched. Nothing under backend/src/main configures a
+           RewriteValve, so it is not reachable today.
+
+           httpclient5 5.6.3 -> 5.6.4: GHSA-72q8-9rgw-5g6j, the async client ignores
+           HostnameVerificationPolicy#BUILTIN. The advisory says the classic client is not affected,
+           and GmailApiClient and AnthropicClient, the only code here that uses this library, both
+           build the classic one (HttpClientBuilder), so it is not reachable today either.
+
+         httpcore5.version stays at 5.4.3 because that is what httpclient5-parent-5.6.4.pom builds
+         against. 5.6.5 and later build against 5.4.4, so a move past 5.6.4 has to raise both. -->
+    <tomcat.version>10.1.62</tomcat.version>
     <!-- Raised again, to 2.21.8, by audit D-02 below. -->
     <jackson-bom.version>2.21.8</jackson-bom.version>
     <!-- 3.8.1 (Boot's choice) makes the image build's `mvn dependency:go-offline` resolve
@@ -104,7 +117,7 @@
          that range landed on an unpublished 2.18.12-SNAPSHOT and the build failed. 3.9.0
          resolves the same POM cleanly in the image's Maven 3.9. -->
     <maven-dependency-plugin.version>3.9.0</maven-dependency-plugin.version>
-    <httpclient5.version>5.6.3</httpclient5.version>
+    <httpclient5.version>5.6.4</httpclient5.version>
     <httpcore5.version>5.4.3</httpcore5.version>
 
     <!-- Security audit D-02, 2026-11-22. The first audit above checked the libraries this file names.
