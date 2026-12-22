@@ -174,19 +174,35 @@ public final class QuickSortDto {
     /**
      * "Tell us who": one page of payees nothing says who they are (who-is-this design, 8.2).
      *
-     * @param total how many such payees the month has in all, not just this page
+     * @param total   how many such payees the month has to ask about in all, not just this page; the
+     *                skipped ones are not counted
+     * @param skipped such payees left out because the customer skipped them (QuickSortService.whoSkip);
+     *                "Ask the skipped ones again" brings them back. Always 0 for an app build from
+     *                before saved skips, which is sent them as before
      */
-    public record WhoBatch(List<WhoQuestion> questions, int total) {}
+    public record WhoBatch(List<WhoQuestion> questions, int total, int skipped) {}
+
+    /**
+     * "Not sure" in "Tell us who".
+     *
+     * @param questionId the question's {@link WhoQuestion#id()}
+     */
+    public record WhoSkipRequest(@jakarta.validation.constraints.NotBlank
+                                 @jakarta.validation.constraints.Size(max = 300)
+                                 // "who:" and a payee key, which may hold spaces ("name:" keys do).
+                                 @jakarta.validation.constraints.Pattern(regexp = "who:\\S.*")
+                                 String questionId) {}
 
     /**
      * One payee to ask "Who is this?" about, with no category question after it. The answer is sent
      * to {@code PUT /transactions/{anchorTransactionId}/counterparty}.
      *
      * @param total money paid to the payee in the month
+     * @param id    the question's own id ("who:" and the payee's main key), sent back with a skip
      */
     public record WhoQuestion(UUID anchorTransactionId, String payee, int payments, BigDecimal total,
                               LocalDate latestDate, List<Sample> samples, Integer allPayments, LocalDate firstDate,
-                              BigDecimal typicalLow, BigDecimal typicalHigh, List<Sample> recent) {}
+                              BigDecimal typicalLow, BigDecimal typicalHigh, List<Sample> recent, String id) {}
 
     /** "Stop asking about these": the rest's ids from the batch. Capped so one request stays bounded. */
     public record KeepRestRequest(@jakarta.validation.constraints.NotNull

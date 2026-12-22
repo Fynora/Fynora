@@ -16,6 +16,16 @@ export function saveQuickSortSkip(questionId: string, source?: QuickSortSource):
 }
 
 /**
+ * "Not sure" in "Tell us who", saved in the background the same way: the next payee shows at once, and
+ * one that fails to save is only asked about again on a later visit. Waited for by
+ * {@link quickSortSkipsSaved} too, so the list is never fetched while one is still being saved.
+ */
+export function saveWhoSkip(questionId: string): void {
+  const saving = transactionsApi.quickSortWhoSkip(questionId).catch(() => undefined);
+  pending = Promise.all([pending, saving]);
+}
+
+/**
  * The longest a batch waits for skips still being saved. A request can stall (the web app's requests
  * have no time limit, the phone's wait 30 s): past this the batch loads anyway, and a skip saved later
  * only means that question is asked once more.

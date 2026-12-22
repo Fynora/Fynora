@@ -46,10 +46,30 @@ public class QuickSortController {
         return ApiResponse.ok(batch);
     }
 
-    /** "Tell us who" from the Reports card: payees nothing says who they are, for {@code month} (YYYY-MM). */
+    /**
+     * "Tell us who" from the Reports card: payees nothing says who they are, for {@code month} (YYYY-MM).
+     * Payees the customer skipped are left out (see {@link #whoSkip}). {@code skip} is sent only by an
+     * app build from before saved skips (always, 0 included), which gets the list exactly as before,
+     * saved skips not left out, as {@link #batch} does for Quick sort. A current build never sends it.
+     */
     @GetMapping("/who")
-    public ApiResponse<QuickSortDto.WhoBatch> who(@RequestParam String month, @RequestParam(defaultValue = "0") int skip) {
-        return ApiResponse.ok(quickSortService.whoBatch(currentUser.id(), java.time.YearMonth.parse(month), Math.max(skip, 0)));
+    public ApiResponse<QuickSortDto.WhoBatch> who(@RequestParam String month, @RequestParam(required = false) Integer skip) {
+        java.time.YearMonth ym = java.time.YearMonth.parse(month);
+        return ApiResponse.ok(skip == null
+                ? quickSortService.whoBatch(currentUser.id(), ym)
+                : quickSortService.whoBatch(currentUser.id(), ym, Math.max(skip, 0)));
+    }
+
+    /** "Not sure" in "Tell us who": the payee is not asked about there again for a while, on any device. */
+    @PostMapping("/who/skip")
+    public ApiResponse<QuickSortDto.SkipResult> whoSkip(@Valid @RequestBody QuickSortDto.WhoSkipRequest request) {
+        return ApiResponse.ok(quickSortService.whoSkip(currentUser.id(), request));
+    }
+
+    /** "Tell us who"'s "Ask the skipped ones again": every payee skipped there is asked about again. */
+    @PostMapping("/who/ask-skipped-again")
+    public ApiResponse<QuickSortDto.AskSkippedAgainResult> whoAskSkippedAgain() {
+        return ApiResponse.ok(quickSortService.whoAskSkippedAgain(currentUser.id()));
     }
 
     @PostMapping("/answer")

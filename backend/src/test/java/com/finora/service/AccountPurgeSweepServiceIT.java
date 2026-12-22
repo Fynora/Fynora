@@ -472,7 +472,9 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
         entityManager.flush(); // plain SQL below, which does not flush the new user by itself
         Instant now = Instant.now();
         quickSortSkipRepository.recordSkip(userId, "vpa:samplea|EXPENSE", now, now.plusSeconds(60), now.plusSeconds(120));
-        assertThat(quickSortSkipRepository.findByUserIdOrderBySkippedAtAsc(userId)).hasSize(1);
+        // A payee skipped in "Tell us who" shares the table and goes the same way.
+        quickSortSkipRepository.recordSkip(userId, "who:vpa:samplea", now, now.plusSeconds(60), now.plusSeconds(120));
+        assertThat(quickSortSkipRepository.findByUserIdOrderBySkippedAtAsc(userId)).hasSize(2);
 
         sweepAndAssertOwnUserPurged();
         assertThat(quickSortSkipRepository.findByUserIdOrderBySkippedAtAsc(userId)).isEmpty();

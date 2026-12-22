@@ -1,7 +1,7 @@
 import { transactionsApi } from '../api/endpoints';
 import { SKIP_SAVE_WAIT_MS, quickSortSkipsSaved, saveQuickSortSkip } from './quickSortSkips';
 
-jest.mock('../api/endpoints', () => ({ transactionsApi: { quickSortSkip: jest.fn() } }));
+jest.mock('../api/endpoints', () => ({ transactionsApi: { quickSortSkip: jest.fn(), quickSortWhoSkip: jest.fn() } }));
 
 const skipApi = transactionsApi.quickSortSkip as jest.Mock;
 
@@ -47,5 +47,25 @@ describe('quickSortSkips', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('waits for a "Tell us who" skip too, which goes to its own endpoint', async () => {
+    // A fresh copy of the module: the stalled skip of the test before never settles in this one.
+    let fresh!: typeof import('./quickSortSkips');
+    let api!: typeof transactionsApi;
+    jest.isolateModules(() => {
+      fresh = require('./quickSortSkips');
+      api = require('../api/endpoints').transactionsApi;
+    });
+    let saved!: (v: { askAgainAt: string | null }) => void;
+    (api.quickSortWhoSkip as jest.Mock).mockReturnValueOnce(new Promise((r) => { saved = r; }));
+
+    fresh.saveWhoSkip('who:vpa:a');
+
+    expect(api.quickSortWhoSkip).toHaveBeenCalledWith('who:vpa:a');
+    expect(api.quickSortSkip).not.toHaveBeenCalled();
+    expect(await settled(fresh.quickSortSkipsSaved())).toBe(false);
+    saved({ askAgainAt: null });
+    expect(await settled(fresh.quickSortSkipsSaved())).toBe(true);
   });
 });

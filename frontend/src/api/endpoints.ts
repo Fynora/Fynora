@@ -369,9 +369,17 @@ export const transactionsApi = {
     api.post<QuickSortTagResult>('/transactions/quick-sort/tag',
       { anchorTransactionId, relationship, ...(source ? { source } : {}), ...(who ? { who } : {}) })
       .then((r) => r.data),
-  // "Tell us who" from the Reports card: the month's payees nothing says who they are.
-  quickSortWho: (month: string, skip = 0) =>
-    api.get<WhoBatch>('/transactions/quick-sort/who', { params: { month, skip } }).then((r) => r.data),
+  // "Tell us who" from the Reports card: the month's payees nothing says who they are. The server
+  // leaves out the ones the user skipped (they are saved: quickSortWhoSkip). No skip parameter: only an
+  // app build from before saved skips sends one, and it is answered as before.
+  quickSortWho: (month: string) =>
+    api.get<WhoBatch>('/transactions/quick-sort/who', { params: { month } }).then((r) => r.data),
+  // "Not sure" in "Tell us who": saved, so the payee stays away after a refresh and on other devices.
+  quickSortWhoSkip: (questionId: string) =>
+    api.post<{ askAgainAt: string | null }>('/transactions/quick-sort/who/skip', { questionId }).then((r) => r.data),
+  // "Tell us who"'s "Ask the skipped ones again": only its own skips, not Quick sort's.
+  quickSortWhoAskSkippedAgain: () =>
+    api.post<{ cleared: number }>('/transactions/quick-sort/who/ask-skipped-again', {}).then((r) => r.data),
   // Sets who a payee is, or with null goes back to the automatic answer (CounterpartyAnswerService).
   setCounterparty: (id: string, type: CounterpartyAnswerType | null) =>
     api.put<CounterpartyAnswerResult>(`/transactions/${id}/counterparty`, { type }).then((r) => r.data),
