@@ -6,6 +6,7 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import { iosSmartAppBannerTag } from './src/lib/openInApp';
 import { playQrLinkForFile } from './src/lib/playStoreLink';
 import { qrSvg } from './scripts/playQr.mjs';
+import { homeFilmEnabled, homeFilmSwitch } from './scripts/homeFilmSwitch.mjs';
 
 /**
  * Apple's Smart App Banner ("Open" in the Fynora app when installed, "Get" when not) is a <meta>
@@ -58,6 +59,8 @@ const commitSha = process.env.CF_PAGES_COMMIT_SHA;
 
 export default defineConfig({
   plugins: [
+    // Chooses which home page module is bundled; see scripts/homeFilmSwitch.mjs.
+    homeFilmSwitch(homeFilmEnabled(process.env)),
     react(),
     iosSmartAppBanner(),
     playQrDevServer(),

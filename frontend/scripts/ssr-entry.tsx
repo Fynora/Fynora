@@ -21,7 +21,8 @@ import { STATEMENT_CODES, STATEMENT_CODE_ROUTE, statementCodePath } from '../src
 import CookiePolicy from '../src/pages/CookiePolicy';
 import TrustSecurity from '../src/pages/TrustSecurity';
 import DataPromise from '../src/pages/DataPromise';
-import { HomeCrawlerFallback } from '../src/pages/HomeCrawlerFallback';
+// Through homePrerender.ts so the build switch (scripts/homeFilmSwitch.mjs) can choose the page.
+import HomePrerender from '../src/pages/homePrerender';
 import NotFound from '../src/pages/NotFound';
 
 // Re-exported so scripts/prerender.mjs (plain Node, no TypeScript) can reach them through this
@@ -45,7 +46,7 @@ function page(path: string, Component: ComponentType): () => string {
 }
 
 export const routes: Record<string, () => string> = {
-  '/': page('/', HomeCrawlerFallback),
+  '/': page('/', HomePrerender),
   '/privacy': page('/privacy', Privacy),
   '/terms': page('/terms', Terms),
   '/about': page('/about', About),
