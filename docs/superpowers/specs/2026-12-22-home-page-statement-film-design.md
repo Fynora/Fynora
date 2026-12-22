@@ -1,6 +1,6 @@
 # Home page redesign: one statement travels down the page
 
-Status: written 2026-12-22, waiting for Sid's approval. Nothing is built. The mock-up this
+Status: written 2026-12-22, approved by Sid the same day. Nothing is built. The mock-up this
 describes is throwaway and stays out of the repository. Two fresh readers checked this doc as the
 people who would build and test it, and their points are worked in. Sid then answered the four
 open decisions the same day. His answers are in "What Sid decided".
