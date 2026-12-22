@@ -478,6 +478,24 @@ input, textarea, select {
   --m-shadow-lift: 0 1px 2px rgb(15 23 42 / .04), 0 18px 40px -18px rgb(15 23 42 / .18);
   --m-shadow-hero: 0 40px 80px -32px rgb(15 23 42 / .28);
 
+  /* The redesigned home page (pages/HomeFilm.tsx, pages/landing/home/home.css): a dark page with a
+     paper statement on it. Declared here so every marketing colour stays in one block; nothing on
+     the other marketing pages reads them. Each text colour is measured against --m-graphite, and
+     the statement's ink against every bar part, in pages/landing/home/homeColours.test.ts. */
+  --m-graphite: #111317;
+  --m-paper:    #F4F1EC;
+  --m-text:     var(--m-paper);
+  --m-text-2:   #B9B6AE;
+  --m-text-3:   #8A877F;
+  --m-mint:     #8ED3AE;
+  --m-green:    #3DA870;
+  --m-red:      #F87171;
+  /* Bar parts one to six: --m-paper, these four, --m-green. */
+  --m-part-2: #D3CEC4;
+  --m-part-3: #B5B0A6;
+  --m-part-4: #99958C;
+  --m-part-5: #848078;
+
   background: var(--m-surface);
   color: var(--m-ink-2);
 }

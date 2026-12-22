@@ -1,0 +1,109 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+/**
+ * The new home page's colours, measured from index.css itself with the WCAG contrast formula (the
+ * same arithmetic as src/lib/glassContrast.test.ts). A grey that fails here gets changed; the
+ * threshold does not.
+ */
+const css = readFileSync('src/index.css', 'utf8');
+/** home.css without its comments, so a comment may name what the rules must not use. */
+const homeCss = readFileSync('src/pages/landing/home/home.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+const NEW = [
+  '--m-graphite', '--m-paper', '--m-text', '--m-text-2', '--m-text-3', '--m-mint', '--m-green',
+  '--m-red', '--m-part-2', '--m-part-3', '--m-part-4', '--m-part-5',
+];
+/** Bar parts one to six, in order. */
+const BAR = ['--m-paper', '--m-part-2', '--m-part-3', '--m-part-4', '--m-part-5', '--m-green'];
+const AA_TEXT = 4.5;
+
+type Rgb = [number, number, number];
+const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
+const luminance = (c: Rgb) => {
+  const [r, g, b] = c.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: string, b: string) => {
+  const [light, dark] = [luminance(rgb(a)), luminance(rgb(b))].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+};
+
+/** The declarations of the `.marketing` block. */
+function marketingBlock(): string {
+  const at = css.indexOf('\n.marketing {');
+  expect(at, '.marketing is in index.css').toBeGreaterThan(-1);
+  return css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at));
+}
+/** A variable's six-digit hex value, following one `var(--other)`. */
+function colour(name: string): string {
+  const found = new RegExp(`${name}:\\s*([^;]+);`).exec(marketingBlock());
+  expect(found, `${name} is declared in .marketing`).not.toBeNull();
+  const value = found![1].trim();
+  const alias = /^var\((--[\w-]+)\)$/.exec(value);
+  if (alias) return colour(alias[1]);
+  expect(value, `${name} is a six-digit hex colour`).toMatch(/^#[0-9A-Fa-f]{6}$/);
+  return value;
+}
+
+describe('home page colours', () => {
+  it.each(['--m-text', '--m-text-2', '--m-text-3', '--m-mint', '--m-red'])('%s reads on the dark page', (name) => {
+    expect(contrast(colour(name), colour('--m-graphite'))).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+
+  it.each(['--m-surface', '--m-paper'])('statement ink reads on %s', (name) => {
+    expect(contrast(colour('--m-ink'), colour(name))).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+
+  // A payment keeps its ink text while its background turns into the colour of its bar part.
+  it.each(BAR)('statement ink reads on bar part %s', (name) => {
+    expect(contrast(colour('--m-ink'), colour(name))).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+
+  it('keeps every bar part visible against the page (3:1 for shapes)', () => {
+    for (const name of BAR) expect(contrast(colour(name), colour('--m-graphite')), name).toBeGreaterThanOrEqual(3);
+  });
+
+  it('declares each new variable once in index.css', () => {
+    for (const name of NEW) {
+      const declared = css.match(new RegExp(`^\\s*${name}:`, 'gm')) ?? [];
+      expect(declared, name).toHaveLength(1);
+    }
+  });
+
+  it('adds the new variables to the existing block without touching the old ones', () => {
+    expect(colour('--m-surface').toUpperCase()).toBe('#FFFFFF');
+    expect(colour('--m-ink')).toBe('#161513');
+    expect(colour('--m-graphite')).toBe('#111317');
+    expect(colour('--m-paper').toUpperCase()).toBe('#F4F1EC');
+  });
+});
+
+describe('home page stylesheet', () => {
+  it('uses the variables, never their hex values', () => {
+    const values = [...marketingBlock().matchAll(/#[0-9A-Fa-f]{6}\b/g)].map((m) => m[0].toLowerCase());
+    for (const used of homeCss.match(/#[0-9A-Fa-f]{3,8}\b/g) ?? []) {
+      expect(values, `${used} should be written as its variable`).not.toContain(used.toLowerCase());
+    }
+  });
+
+  it('scopes every rule under .home-film and prefixes its own classes with hf-', () => {
+    const selectors = [...homeCss.matchAll(/(^|[{}])\s*([^{}@]+?)\s*\{/g)].map((m) => m[2]);
+    expect(selectors.length).toBeGreaterThan(0);
+    for (const group of selectors) {
+      // A comma inside :is(...) or :not(...) does not start a new selector.
+      const topLevel = group.replace(/\([^()]*\)/g, (inner) => inner.replaceAll(',', ' '));
+      for (const selector of topLevel.split(',').map((s) => s.trim())) {
+        if (/^(from|to|\d+%)$/.test(selector)) continue; // keyframe steps
+        expect(selector, selector).toMatch(/^\.marketing\.home-film\b|^\.home-film\b/);
+        for (const cls of selector.match(/\.[\w-]+/g) ?? []) {
+          expect(cls, `${cls} in "${selector}"`).toMatch(/^\.(marketing|home-film|hf-[\w-]+)$/);
+        }
+      }
+    }
+  });
+
+  it('has no @layer, which a file without Tailwind directives cannot use', () => {
+    expect(homeCss).not.toMatch(/@layer\b/);
+  });
+});

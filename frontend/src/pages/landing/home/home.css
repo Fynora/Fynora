@@ -1,0 +1,18 @@
+/* The redesigned home page. Imported only by pages/HomeFilm.tsx, so no other page pays for it.
+
+   Rules of this file, checked by homeColours.test.ts:
+   - every rule is scoped under .home-film, and every class of its own starts with hf-;
+   - colours are the --m-* variables of the .marketing block in index.css, never hex values;
+   - no @layer: a file without Tailwind directives cannot use one, and plain rules here are meant
+     to win over the layered .marketing rules. */
+
+.marketing.home-film {
+  background: var(--m-graphite);
+  color: var(--m-text-2);
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+.home-film :is(h1, h2, h3) {
+  font-family: 'Manrope', 'Inter', system-ui, sans-serif;
+  color: var(--m-text);
+}
