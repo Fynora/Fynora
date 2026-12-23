@@ -410,4 +410,33 @@ describe('filmPose', () => {
     const shallow = { ...layout(), depth: 0.5 };
     expect(filmPose(0.475, shallow).paperZ).toBeCloseTo(filmPose(0.475, layout()).paperZ / 2, 9);
   });
+
+  // A phone lets the page be pulled past its top, and the film is still drawn while the visitor
+  // reads the rest of the page under it.
+  it('holds its first picture above the film and its last one below it', () => {
+    for (const make of [layout, phone, shortPhone]) {
+      for (const u of [-3, -0.4, -0.001]) expect(filmPose(u, make()), `at ${u}`).toEqual(filmPose(0, make()));
+      for (const u of [4.36, 5, 40]) {
+        const p = filmPose(u, make());
+        for (const [path, n] of numbers(p)) expect(Number.isFinite(n), `${path} at ${u}`).toBe(true);
+        expect(p.scenes, `at ${u}`).toEqual(filmPose(FILM.end, make()).scenes);
+        expect(p.rows, `at ${u}`).toEqual(filmPose(FILM.end, make()).rows);
+      }
+    }
+  });
+
+  it('has a step’s words whole at the place a visitor who was reading that step is put', () => {
+    for (const make of [layout, phone, shortPhone]) {
+      const at = (step: 1 | 2 | 3) => filmPose(FILM.readFrom[step], make()).scenes;
+      expect(at(1).check.opacity).toBe(1);
+      expect(at(2).sort.opacity).toBe(1);
+      expect(at(3).see.opacity).toBe(1);
+      // ...and nothing of the step before is still fading under them.
+      expect(at(2).check.opacity).toBe(0);
+      expect(at(3).sort.opacity).toBe(0);
+    }
+    expect(filmPose(FILM.readFrom[1], layout()).step).toBe(1);
+    expect(filmPose(FILM.readFrom[2], layout()).step).toBe(2);
+    expect(filmPose(FILM.readFrom[3], layout()).step).toBe(3);
+  });
 });

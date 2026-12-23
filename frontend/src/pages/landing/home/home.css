@@ -1274,15 +1274,23 @@
     width: calc(12px + 1px * var(--hf-rest, 0));
     height: calc(12px + 1px * var(--hf-rest, 0));
   }
-  /* One column. --hf-rest-type is --hf-rest for the type, and is nothing on the narrowest
-     phones, where the plain page has the small type already. */
+  /* One column. The type and the room it sits in do not change together: the type goes small
+     first (--hf-rest-type, over the first half of the way), then the columns narrow
+     (--hf-rest-room, over the second half). Changed together, a number was cut part-way wherever
+     letters are drawn a whole number of pixels wide (Chromium on Linux, on an ordinary screen):
+     there a number at 11.7px is as wide as at 12.5px, in a column already narrowed for 11.7px.
+     This way the text is never larger than the plain page's while the columns are the plain
+     page's, and is at its small size before they narrow, so it fits wherever both ends fit.
+     Both are nothing on the narrowest phones, where the plain page is small already. */
   .home-film[data-film] .hf-sheet[data-small='one'] {
-    --hf-rest-type: var(--hf-rest, 0);
+    --hf-rest-type: clamp(0, 2 * var(--hf-rest, 0) - 1, 1);
+    --hf-rest-room: min(1, 2 * var(--hf-rest, 0));
     font-size: calc(11px + 1.5px * var(--hf-rest-type, 0));
   }
   @media (max-width: 359.98px) {
     .home-film[data-film] .hf-sheet[data-small='one'] {
       --hf-rest-type: 0;
+      --hf-rest-room: 0;
     }
   }
   .home-film[data-film] .hf-sheet[data-small='one'] .hf-sheet-head b {
@@ -1293,14 +1301,14 @@
     height: calc(12px + 2px * var(--hf-rest-type, 0));
   }
   .home-film[data-film] .hf-sheet[data-small='one'] .hf-row > [data-cell='tag'] {
-    right: calc(10px + 2px * var(--hf-rest-type, 0));
+    right: calc(10px + 2px * var(--hf-rest-room, 0));
     margin-top: calc(-8px - 2px * var(--hf-rest-type, 0));
     padding: 0 calc(6px + 1px * var(--hf-rest-type, 0));
     font-size: calc(9.5px + 1px * var(--hf-rest-type, 0));
     line-height: calc(16px + 4px * var(--hf-rest-type, 0));
   }
   .home-film[data-film] .hf-sheet[data-small='one'] :is(.hf-sheet-head, .hf-sheet-line, .hf-sheet-foot, .hf-miss) {
-    padding: 0 calc(10px + 2px * var(--hf-rest-type, 0));
+    padding: 0 calc(10px + 2px * var(--hf-rest-room, 0));
   }
   .home-film[data-film] .hf-sheet[data-small='one'] .hf-sheet-head {
     height: calc(32px + 10px * var(--hf-rest, 0));
@@ -1313,10 +1321,10 @@
   }
   .home-film[data-film] .hf-sheet[data-small='one'] .hf-row {
     grid-template-columns:
-      calc(40px + 5px * var(--hf-rest-type, 0)) minmax(0, 1fr) calc(58px + 7px * var(--hf-rest-type, 0))
-      calc(50px + 7px * var(--hf-rest-type, 0)) calc(12px + 2px * var(--hf-rest-type, 0));
-    gap: calc(5px + 1px * var(--hf-rest-type, 0));
-    padding: 0 calc(10px + 2px * var(--hf-rest-type, 0));
+      calc(40px + 5px * var(--hf-rest-room, 0)) minmax(0, 1fr) calc(58px + 7px * var(--hf-rest-room, 0))
+      calc(50px + 7px * var(--hf-rest-room, 0)) calc(12px + 2px * var(--hf-rest-room, 0));
+    gap: calc(5px + 1px * var(--hf-rest-room, 0));
+    padding: 0 calc(10px + 2px * var(--hf-rest-room, 0));
   }
 
   /* Check and Sort. Of the three things the check can say, one shows at a time, so the three

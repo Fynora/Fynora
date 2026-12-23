@@ -480,3 +480,121 @@ test.describe('a phone turned on its side', () => {
     expect(faults).toEqual([]);
   });
 });
+
+/** How far into the film the page is scrolled, in screens. */
+const screensIn = async (page: Page): Promise<number> => {
+  const { top, screen } = await filmPlace(page);
+  return ((await page.evaluate(() => window.scrollY)) - top) / screen;
+};
+
+// On its side a small phone is too short for the film, so the page is the plain page there. The
+// browser keeps the height the page was scrolled to, not the place: without care the visitor
+// comes back a step earlier than they left.
+test.describe('a small phone turned on its side, where the film does not fit, and back', () => {
+  test.skip(WRITING, 'the baseline is being written');
+  test.use({ viewport: { width: 360, height: 740 }, contextOptions: { reducedMotion: 'no-preference' } });
+
+  for (const [u, step] of [
+    [1.5, 'check'],
+    [2.5, 'sort'],
+    [3.6, 'see'],
+  ] as const) {
+    test(`360x740 turned to 740x360 and back, ${u} screens into the film, comes back to the same moment`, async ({ page }) => {
+      await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      const upright = await filmPlace(page);
+      await rest(page, upright.top + Math.round(u * upright.screen));
+
+      await page.setViewportSize({ width: 740, height: 360 });
+      await expect(page.locator(ANY_FILM)).toHaveCount(0);
+      // The plain page shows the step the film was at: its words start under the header.
+      const under = () => page.evaluate((name) => document.querySelector(`[data-home-film] [data-scene="${name}"]`)!.getBoundingClientRect().top, step);
+      await expect.poll(under, { timeout: 5000 }).toBeGreaterThanOrEqual(70);
+      expect(await under()).toBeLessThanOrEqual(75);
+
+      await page.setViewportSize({ width: 360, height: 740 });
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      await expect.poll(async () => Math.abs((await screensIn(page)) - u), { timeout: 5000 }).toBeLessThanOrEqual(0.02);
+    });
+  }
+});
+
+// WebKit moves the page by itself when a window changes height, so the height the page is
+// scrolled to says nothing about whether the visitor has moved.
+test.describe('a window made too short for the film, and tall again', () => {
+  test.skip(WRITING, 'the baseline is being written');
+  test.use({ viewport: { width: 1440, height: 860 }, contextOptions: { reducedMotion: 'no-preference' } });
+
+  test('1440x860 made 300 tall and 860 tall again, 2.5 screens into the film, comes back to the same moment', async ({ page }) => {
+    await open(page);
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    const { top, screen } = await filmPlace(page);
+    await rest(page, top + Math.round(2.5 * screen));
+
+    await page.setViewportSize({ width: 1440, height: 300 });
+    await expect(page.locator(ANY_FILM)).toHaveCount(0);
+    await page.waitForTimeout(400);
+    await page.setViewportSize({ width: 1440, height: 860 });
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    await expect.poll(async () => Math.abs((await screensIn(page)) - 2.5), { timeout: 5000 }).toBeLessThanOrEqual(0.02);
+  });
+
+  test('a visitor who read on down the plain page comes back at the step they are reading, with its words whole', async ({ page }) => {
+    await open(page);
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    const { top, screen } = await filmPlace(page);
+    await rest(page, top + Math.round(1.5 * screen));
+
+    await page.setViewportSize({ width: 1440, height: 300 });
+    await expect(page.locator(ANY_FILM)).toHaveCount(0);
+    await page.waitForTimeout(300);
+    // On to the last step of the plain page: its words start under the header.
+    await page.evaluate(() => {
+      const see = document.querySelector('[data-home-film] [data-scene="see"]')!;
+      window.scrollTo({ top: see.getBoundingClientRect().top + window.scrollY - 72, behavior: 'instant' });
+    });
+    await page.waitForTimeout(400);
+    await page.setViewportSize({ width: 1440, height: 860 });
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    await page.waitForTimeout(600);
+    const words = await page.evaluate(() => [...document.querySelectorAll('[data-home-film] [data-scene]')].map((el) => ({ step: el.getAttribute('data-scene'), opacity: Number(getComputedStyle(el).opacity) })));
+    // Where exactly depends on where the browser left the page; what must hold is that words can be read.
+    expect(Math.max(...words.map((w) => w.opacity)), `the words of the steps: ${JSON.stringify(words)}`).toBeGreaterThanOrEqual(0.99);
+  });
+});
+
+// On paper the pinned stage is one frame and four screens of nothing.
+test.describe('printing with the film on', () => {
+  test.skip(WRITING, 'the baseline is being written');
+  test.use({ viewport: { width: 1440, height: 860 }, contextOptions: { reducedMotion: 'no-preference' } });
+
+  test('the page is the plain page while it prints, and the film at the same moment afterwards', async ({ page }) => {
+    await open(page);
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    const { top, screen } = await filmPlace(page);
+    await rest(page, top + Math.round(2.5 * screen));
+
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    await expect(page.locator(ANY_FILM)).toHaveCount(0);
+    const hidden = await page.evaluate(() => [...document.querySelectorAll('[data-home-film] [data-scene]')].filter((el) => getComputedStyle(el).opacity !== '1').map((el) => el.getAttribute('data-scene')));
+    expect(hidden, 'steps whose words would not print').toEqual([]);
+
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    await expect.poll(async () => Math.abs((await screensIn(page)) - 2.5), { timeout: 5000 }).toBeLessThanOrEqual(0.02);
+  });
+
+  test('a real print is of the plain page', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'only Chromium can print from a test');
+    await open(page);
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      (window as unknown as { printedAs: string[] }).printedAs = seen;
+      window.addEventListener('beforeprint', () => seen.push(document.querySelector('[data-home-film]')!.getAttribute('data-film') ?? 'plain'));
+    });
+    await page.pdf();
+    expect(await page.evaluate(() => (window as unknown as { printedAs: string[] }).printedAs)).toEqual(['plain']);
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+  });
+});

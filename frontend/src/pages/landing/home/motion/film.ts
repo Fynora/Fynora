@@ -14,7 +14,8 @@ import { createMarks } from './marks';
  * value React already drew: while the film runs, the number on the page is the film's.
  */
 export interface Film {
-  draw(pose: FilmPose, layout: FilmLayout): void;
+  /** Draws one frame. False when the page lacks a part the film moves, and nothing was drawn. */
+  draw(pose: FilmPose, layout: FilmLayout): boolean;
   clear(): void;
 }
 
@@ -134,7 +135,7 @@ export function createFilm(root: HTMLElement): Film {
     draw(pose, layout) {
       // React may have drawn the section again since the parts were found.
       if (!parts || !parts.stage.isConnected) parts = find(root);
-      if (!parts) return;
+      if (!parts) return false;
       const { stage, sheet, scenes, states, counters, rows, strip, legend, labels, detail } = parts;
 
       place(scenes[0], pose.scenes.hero);
@@ -228,6 +229,7 @@ export function createFilm(root: HTMLElement): Film {
       marks.style(strip, '--hf-glint', n(pose.glint.opacity));
       marks.style(strip, '--hf-glint-x', `${n(pose.glint.x)}%`);
       marks.attr(stage, 'data-bar-live', pose.barPressable ? '' : null);
+      return true;
     },
 
     clear() {

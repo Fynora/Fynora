@@ -80,6 +80,26 @@ for (const size of sizes) {
 
       for (const want of moments) {
         await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), film + want.y);
+        // The film glides to where the page was scrolled, and parts of the glide are still: on
+        // the way from 0.95 to 1.5 nothing on the statement moves until the held row lifts, just
+        // before the end. So "nothing moved" is not "arrived", and a reading taken on stillness
+        // alone was the picture of an earlier moment (seen: 131ms after scrolling, the held row
+        // not yet lifted). The glide closes all but 1/e of the gap every 85ms, in steps of 50ms
+        // at most: the longest jump here (516px) is within 0.3px after 633ms, or 13 frames when
+        // frames come slowly. Both are waited out first; stillness is asked for after.
+        await page.evaluate(
+          () =>
+            new Promise<void>((done) => {
+              const from = performance.now();
+              let frames = 0;
+              const frame = () => {
+                frames += 1;
+                if (frames >= 16 && performance.now() - from >= 750) done();
+                else requestAnimationFrame(frame);
+              };
+              requestAnimationFrame(frame);
+            }),
+        );
         const read = () =>
           page.evaluate(
             ({ sheet, row }) => {

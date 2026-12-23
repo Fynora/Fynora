@@ -15,6 +15,9 @@ import { FILM } from './timeline';
  * again, with nothing of the film left on it.
  *
  * It listens for no scrolling. The loop reads the scroll position once a frame.
+ *
+ * Nothing here lets an error out. A film that fails costs the visitor the film and nothing else:
+ * see `giveUp`.
  */
 
 export type Step = 0 | 1 | 2 | 3;
@@ -86,6 +89,19 @@ let left: { y: number; place: Place } | null = null;
 /** How close the browser's height must be to the one that was left, in px. */
 const SAME_HEIGHT = 2;
 
+/**
+ * Says an error out loud, so that whatever watches the page for errors hears of it. Never thrown
+ * at the page: a film that fails must cost the visitor nothing but the film.
+ */
+function tell(error: unknown): void {
+  try {
+    if (typeof globalThis.reportError === 'function') globalThis.reportError(error);
+    else console.error(error);
+  } catch {
+    // Nothing more can be done about an error that cannot even be reported.
+  }
+}
+
 export function startHomeMotion(root: HTMLElement, onState: (state: MotionState) => void, env: Partial<MotionEnv> = {}): HomeMotion {
   // Starting twice must not leave two films drawing on one page.
   running.get(root)?.stop();
@@ -116,6 +132,29 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
   let waiting = 0;
   let marked = false;
   let topWatch: IntersectionObserver | null = null;
+  /**
+   * Where the visitor was when the film was last taken from under them (a phone turned on its
+   * side, say), and how far the plain page was scrolled once they had been put at that place.
+   *
+   * When the screen changes again the browser keeps the height, not the place, and by the time
+   * anything here hears of the change the plain page is already laid out for the new screen: the
+   * step read off it is then some other step. Seen at 360x740 and 375x667 in Chromium: a visitor
+   * at the third step who turned the phone and turned it back came back at the second. So until
+   * the visitor scrolls the plain page, the place the film was at is the one that counts.
+   *
+   * Whether they have scrolled cannot be told from the height alone when the screen changes:
+   * WebKit moves the page by itself then (seen at 1440 wide, 300 tall made 860 tall: 923 became
+   * 1220 before anything here ran). So while a place is kept, the loop looks once a frame, and
+   * only a move on a screen of the size last looked at is taken for the visitor's.
+   */
+  let kept: { y: number; place: Place } | null = null;
+  /** Set once the film has failed on this page. It is not tried again here: the page stays plain. */
+  let failed = false;
+  /**
+   * The page is being printed. On paper the pinned stage is one frame followed by four screens of
+   * nothing, with the words of the other steps not printed at all: the plain page is what prints.
+   */
+  let printing = false;
   /** Where the pointer is (-1 to 1 each way), and where the statement has leaned to so far. */
   const pointer = { x: 0, y: 0 };
   const lean = { x: 0, y: 0 };
@@ -139,11 +178,20 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
   const draw = (): void => {
     if (!on || !layout) return;
     const pose = filmPose(u, layout, layout.oneColumn ? undefined : lean);
-    film.draw(pose, layout);
+    // A stage the film cannot draw on would sit pinned and still for five screens of scrolling.
+    if (!film.draw(pose, layout)) throw new Error('home film: a part of the stage is missing');
     if (state && pose.step !== state.step) report({ ...state, step: pose.step });
   };
 
   const loop = createLoop(clock, (frame: Frame) => {
+    if (!on && kept) {
+      // The film was taken away part-way. Has the visitor moved on since? (See `kept`.)
+      if (readSize() === size && Math.abs(clock.scrollY() - kept.y) > SAME_HEIGHT) {
+        kept = null;
+        loop.stop();
+      }
+      return;
+    }
     if (!on || !layout || !(screen > 0)) return;
     const next = (frame.y - filmTop) / screen;
     const ease = 1 - Math.exp(-frame.dt / LEAN_EASE);
@@ -155,7 +203,11 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     lean.y = leanY;
     u = next;
     drawnAt = next;
-    draw();
+    try {
+      draw();
+    } catch (error) {
+      giveUp(error);
+    }
   });
 
   /** Where the visitor is now, read before anything is changed. */
@@ -182,7 +234,7 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     if (on) {
       if (was.at === 'below') y = filmTop + (FILM.end + 1) * screen + was.past;
       else if (wasOn) y = filmTop + was.u * screen;
-      else y = filmTop + (was.step === 0 ? was.u : FILM.jumpTo[was.step]) * screen;
+      else y = filmTop + (was.step === 0 ? was.u : FILM.readFrom[was.step]) * screen;
     } else if (was.at === 'below') {
       y = filmTop + section.getBoundingClientRect().height + was.past;
     } else {
@@ -211,12 +263,53 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     topWatch.observe(sentinel);
   };
 
+  /**
+   * The film failed: something it needs is missing, or its own code threw. The visitor gets the
+   * plain page, at the place they were, and the film is not tried again on this page.
+   */
+  function giveUp(error: unknown): void {
+    const first = !failed;
+    failed = true;
+    if (first) {
+      tell(error);
+      try {
+        look('resize');
+        return;
+      } catch {
+        // Even the way back failed. What follows is the least that leaves a plain page.
+      }
+    }
+    on = false;
+    layout = null;
+    kept = null;
+    loop.stop();
+    try {
+      film.clear();
+      clearLayout(root);
+    } catch {
+      // Whatever could not be taken off is left: there is nothing else to try.
+    }
+    root.removeAttribute('data-film');
+    watchTop(false);
+    report({ film: false, canRun: false, reason: 'unsupported', step: 0 });
+  }
+
   function evaluate(asked: 'auto' | 'resize'): void {
     if (!alive) return;
+    try {
+      look(asked);
+    } catch (error) {
+      giveUp(error);
+    }
+  }
+
+  function look(asked: 'auto' | 'resize'): void {
     const wasOn = on;
-    const was = place();
-    const can = isSupported();
-    const calm = reducedMotion.matches;
+    // A visitor the film was taken from, who has not scrolled since, is still where the film was.
+    const still = !wasOn && kept !== null;
+    const was = kept && !wasOn ? kept.place : place();
+    const can = isSupported() && !failed;
+    const calm = reducedMotion.matches || printing;
 
     // Measuring wants a stage the film has not drawn on, and a browser that lacks what the film
     // needs is not measured at all.
@@ -245,10 +338,15 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     }
     size = readSize();
     readGeometry();
-    restore(was, wasOn);
+    restore(was, wasOn || still);
+    // Nothing is kept at the top of the page, where there is nothing to come back to, or for a
+    // film that will not come back.
+    kept = !on && !failed && (wasOn || still) && was.at !== 'above' ? { y: clock.scrollY(), place: was } : null;
 
     loop.stop();
     drawnAt = Number.NaN;
+    // While a place is kept the loop only watches for the visitor moving on.
+    if (kept) loop.start();
     if (on) {
       u = screen > 0 ? (clock.scrollY() - filmTop) / screen : 0;
       loop.start();
@@ -282,8 +380,21 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       evaluate('resize');
     });
   };
+  /**
+   * The device's wish for less movement changed, or a print began or ended. That brings back a
+   * film that was taken away part-way, where it was; it does not pull in a visitor who never had
+   * the film here: for them it is the page's own first look again, which waits for the top.
+   */
   const again = (): void => {
-    if (alive) evaluate('resize');
+    if (alive) evaluate(kept ? 'resize' : 'auto');
+  };
+  const toPaper = (): void => {
+    printing = true;
+    again();
+  };
+  const fromPaper = (): void => {
+    printing = false;
+    again();
   };
   const moved = (event: PointerEvent): void => {
     pointer.x = (event.clientX / window.innerWidth - 0.5) * 2;
@@ -293,6 +404,8 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
   const sizeWatch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(changed);
   sizeWatch?.observe(root);
   window.addEventListener('resize', changed);
+  window.addEventListener('beforeprint', toPaper);
+  window.addEventListener('afterprint', fromPaper);
   reducedMotion.addEventListener('change', again);
   // The statement leans towards a mouse, never towards a finger.
   const leans = typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
@@ -314,6 +427,8 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       watchTop(false);
       sizeWatch?.disconnect();
       window.removeEventListener('resize', changed);
+      window.removeEventListener('beforeprint', toPaper);
+      window.removeEventListener('afterprint', fromPaper);
       reducedMotion.removeEventListener('change', again);
       if (leans) window.removeEventListener('pointermove', moved);
       // No scrolling here: the page is being left, and where the next one opens is not the

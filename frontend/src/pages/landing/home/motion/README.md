@@ -42,12 +42,13 @@ screen height into it. The table is `FILM` in `timeline.ts`.
 | `barPressableFrom` | 4.05 | | The bar's parts can be pressed. |
 | `end` | 4.35 | | The film is over and the page scrolls on. |
 | `jumpTo` | | | Where a link to a step lands: 0, 1.03, 2.15, 3.03. |
+| `readFrom` | | | Where a visitor who was reading a step on the plain page is put when the film takes over: 0, 1.03, 2.42, 3.42. The first moment that step's words are whole. |
 
 Who reads it:
 
 - `filmPose.ts` reads every time. It is the only place a time becomes a position.
-- `index.ts` reads `end`, `jumpTo` and `railFrom`, to say which step the film is at and where a
-  link to a step goes.
+- `index.ts` reads `end`, `jumpTo`, `readFrom` and `railFrom`, to say which step the film is at,
+  where a link to a step goes, and where a visitor of the plain page is put.
 - `home.css` holds the film's length once more, because CSS cannot read a TypeScript file: the
   film's section is `535svh` tall, which is `(PINS.film + 1)` screens. `stage.test.ts` fails if
   the two disagree.
@@ -103,6 +104,40 @@ same height is a different place. `index.ts` notes the place as the film ends an
 plain page to it (`left`). `HomeFilm.tsx` ends the film in a layout effect's cleanup so that the
 note is taken before the app scrolls for the next page.
 
+The film can also be taken away while the visitor is in it: a small phone turned on its side is
+too short for it, the device starts asking for less movement, or the page is printed. The page
+is then the plain page at the step the film was at. When the film comes back, the browser has
+kept the height the page was scrolled to, not the place, and the plain page is already laid out
+for the new screen, so the step read off it would be another one. `index.ts` keeps the place the
+film was at (`kept`) and, while the visitor has not scrolled since, returns to that very moment.
+Once they have scrolled the plain page, they are put at the step they are reading, at its
+`readFrom` time.
+
+The end of a print, or a device that stops asking for less movement, brings back only a film
+that was taken away part-way (or one that was at the top of the page). A visitor who never had
+the film on this page is not pulled into it part-way down: for them it is the page's first look
+again, which waits for the top. A change of the screen's size is different on purpose: someone
+who turns their phone gets the film from wherever they are.
+
+Whether they have scrolled is not read off the height at the moment the screen changes: WebKit
+moves the page by itself when a window changes height. While a place is kept, the loop (still the
+only one, and still no scroll listener) looks once a frame, draws nothing, and takes a move for
+the visitor's only on a screen of the size last measured. It stops at the first such move.
+
+## Printing
+
+On paper the pinned stage is one frame followed by four screens of nothing, and the words of the
+other steps are not printed. `index.ts` listens for `beforeprint` and `afterprint`: the page is
+the plain page while it prints, and the film again afterwards.
+
+## When the film goes wrong
+
+A stage the film cannot draw on would sit pinned and still for five screens of scrolling, which
+is worse than no film. So nothing in `index.ts` lets an error out. If measuring or drawing
+throws, or `film.ts` cannot find a part it moves, the page becomes the plain page at the place
+the visitor was, the film is not tried again on that page, and the error is reported once with
+`reportError`, where the page's error monitoring hears it.
+
 ## Screen readers
 
 The words of all four steps stay in the page in story order at every moment: a step that is not
@@ -129,6 +164,13 @@ browser no layout. These cost more, and each is kept on purpose:
 
 `marks.ts` writes a value only when it differs from the last one written, so a thing that is
 still costs nothing.
+
+In one column `--hf-fit` is used in two halves by the stylesheet: the type goes small over the
+first half, the columns narrow over the second. They must not change together. Chromium on Linux,
+on an ordinary screen, draws every letter a whole number of pixels wide, so a number at 11.7px is
+as wide there as at 12.5px, and it was cut in a column already narrowed for 11.7px. No browser on
+a Mac shows this, so the browser checks also measure the dates and numbers that way themselves
+(`geometry.ts`, "where letters are whole pixels wide").
 
 None of this has been timed on a real phone yet. That check is in the design's "By hand" list
 and comes before the page is switched on for visitors.

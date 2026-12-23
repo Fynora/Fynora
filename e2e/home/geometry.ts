@@ -320,6 +320,35 @@ export function filmFaults(q: FilmQuestions): string[] {
   }
 
   // 3. The statement's own text: whole, inside its row, and no category on an amount.
+  //
+  // Chromium on Linux, on an ordinary screen, draws every letter a whole number of pixels wide. A
+  // number is then as wide at 11.7px as at 12.5px, and one that fits here can be cut there: CI's
+  // first run of these checks found exactly that, at eleven sizes, and no run on a Mac could. So
+  // the dates and numbers are also measured the way that browser draws them: each letter's width
+  // per em is read off a very large copy, then rounded at the size the text really has. (Not the
+  // names: letters in a word are moved closer in pairs, which this sum knows nothing about.)
+  const perEm = new Map<string, number>();
+  const ruler = document.createElement('span');
+  ruler.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;white-space:pre;font-size:1000px;letter-spacing:0';
+  document.body.appendChild(ruler);
+  const inWholePixels = (el: HTMLElement): number => {
+    const style = getComputedStyle(el);
+    const face = [style.fontFamily, style.fontWeight, style.fontStyle, style.fontVariantNumeric, style.fontFeatureSettings];
+    [ruler.style.fontFamily, ruler.style.fontWeight, ruler.style.fontStyle, ruler.style.fontVariantNumeric, ruler.style.fontFeatureSettings] = face;
+    const size = parseFloat(style.fontSize);
+    let sum = 0;
+    for (const letter of el.textContent ?? '') {
+      const key = `${face.join('|')}|${letter}`;
+      let em = perEm.get(key);
+      if (em === undefined) {
+        ruler.textContent = letter;
+        em = ruler.getBoundingClientRect().width / 1000;
+        perEm.set(key, em);
+      }
+      sum += Math.round(em * size);
+    }
+    return sum;
+  };
   const rows = Array.from(sheet.querySelectorAll('[data-row]'));
   rows.forEach((row, i) => {
     const face = row.querySelector('[data-face]')!.getBoundingClientRect();
@@ -328,6 +357,7 @@ export function filmFaults(q: FilmQuestions): string[] {
       const el = cell(name);
       if (!clear(el)) continue;
       if (el.scrollWidth > el.clientWidth + 0.5) out.push(`row ${i}: the ${name} is cut (${el.scrollWidth} in ${el.clientWidth})`);
+      else if (name !== 'name' && inWholePixels(el) > el.clientWidth + 0.5) out.push(`row ${i}: the ${name} is cut where letters are whole pixels wide (${inWholePixels(el)} in ${el.clientWidth})`);
       const r = el.getBoundingClientRect();
       if (r.top < face.top - 2 || r.bottom > face.bottom + 2 || r.left < face.left - 2 || r.right > face.right + 2) out.push(`row ${i}: the ${name} is outside its row`);
     }
@@ -335,6 +365,7 @@ export function filmFaults(q: FilmQuestions): string[] {
     const amount = cell('amount');
     if (clear(tag) && clear(amount) && touching(tag.getBoundingClientRect(), amount.getBoundingClientRect())) out.push(`row ${i}: the category is on the amount`);
   });
+  ruler.remove();
 
   // 4. Nothing too small to read. The stage may be drawn a little under full size.
   const tooSmall = new Set<string>();

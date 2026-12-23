@@ -135,7 +135,16 @@ describe('startHomeMotion', () => {
   let scrolls: number;
 
   const env = (): MotionEnv => ({ clock, measure, supported, reducedMotion: reduced as unknown as MediaQueryList, back: true });
-  const start = () => startHomeMotion(root, (s) => states.push(s), env());
+  /**
+   * Every film a test started. A test that fails before its own `stop()` would leave its film
+   * listening to the window, and it would answer the next test's events.
+   */
+  let started: ReturnType<typeof startHomeMotion>[] = [];
+  const start = () => {
+    const motion = startHomeMotion(root, (s) => states.push(s), env());
+    started.push(motion);
+    return motion;
+  };
   const last = () => states[states.length - 1];
   /** Lets the film catch up with the scroll position. */
   const settle = () => {
@@ -187,6 +196,8 @@ describe('startHomeMotion', () => {
   });
 
   afterEach(() => {
+    for (const motion of started) motion.stop();
+    started = [];
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -538,6 +549,231 @@ describe('startHomeMotion', () => {
       const motion = start();
       expect(clock.y).toBe(2000);
       expect(scrolls).toBe(0);
+      motion.stop();
+    });
+  });
+
+  describe('a film that is taken away and comes back (a phone turned on its side and back)', () => {
+    const box = (top: number, height: number) => () => ({ height, width: 0, top, left: 0, right: 0, bottom: top + height, x: 0, y: top, toJSON: () => ({}) });
+    /** Gives the screen a new height and lets the film look at it. */
+    const turn = (height: number, fits: boolean) => {
+      measure.mockReturnValue(fits ? { scale: 1, layout: LAYOUT } : { scale: 0, layout: null });
+      root.querySelector<HTMLElement>('[data-screen]')!.getBoundingClientRect = box(0, height);
+      window.dispatchEvent(new Event('resize'));
+      clock.fire(9000);
+    };
+
+    it('puts a visitor who has not scrolled since back at the very moment they were at', () => {
+      const motion = start();
+      clock.y = 2.5 * SCREEN;
+      settle();
+      turn(300, false);
+      expect(root).not.toHaveAttribute('data-film');
+      turn(SCREEN, true);
+      expect(root).toHaveAttribute('data-film', 'on');
+      expect(clock.y).toBeCloseTo(2.5 * SCREEN, 5);
+      expect(last()).toEqual({ film: true, canRun: true, reason: null, step: 2 });
+      motion.stop();
+    });
+
+    it('holds on to that moment through a second size the film does not fit', () => {
+      const motion = start();
+      clock.y = 3.6 * SCREEN;
+      settle();
+      turn(300, false);
+      turn(280, false);
+      turn(SCREEN, true);
+      expect(clock.y).toBeCloseTo(3.6 * SCREEN, 5);
+      motion.stop();
+    });
+
+    // WebKit does: a window 300px tall made 860px tall had been moved 297px by the time the page
+    // heard of its new size.
+    it('is not fooled by a browser that moves the page by itself as the screen changes size', () => {
+      const motion = start();
+      clock.y = 2.5 * SCREEN;
+      settle();
+      turn(300, false);
+      for (let t = 9100; t < 9400; t += 16) clock.fire(t);
+      clock.y += 297;
+      turn(SCREEN, true);
+      expect(root).toHaveAttribute('data-film', 'on');
+      expect(clock.y).toBeCloseTo(2.5 * SCREEN, 5);
+      motion.stop();
+    });
+
+    it('stops watching once the visitor has scrolled the plain page', () => {
+      const motion = start();
+      clock.y = 2.5 * SCREEN;
+      settle();
+      turn(300, false);
+      // While the place is kept, one frame at a time is asked for, and nothing is drawn.
+      clock.fire(9100);
+      expect(clock.pending()).toBe(1);
+      clock.y += 40;
+      clock.fire(9116);
+      expect(clock.pending()).toBe(0);
+      motion.stop();
+    });
+
+    it('keeps nothing, and watches nothing, when the film is taken away at the top of the page', () => {
+      const motion = start();
+      turn(300, false);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(clock.pending()).toBe(0);
+      motion.stop();
+    });
+
+    it('goes by the step they are reading, with its words whole, once they have scrolled the plain page', () => {
+      const motion = start();
+      clock.y = 1.2 * SCREEN;
+      settle();
+      turn(300, false);
+      // On the plain page they read on, down to the third step: its top is under the header, the
+      // fourth is still further down the screen.
+      const section = root.querySelector<HTMLElement>('.hf-film')!;
+      section.getBoundingClientRect = () => box(-clock.y, 6000)();
+      clock.y += 900;
+      clock.fire(9100);
+      root.querySelector<HTMLElement>('[data-scene="sort"]')!.getBoundingClientRect = box(40, 200);
+      root.querySelector<HTMLElement>('[data-scene="see"]')!.getBoundingClientRect = box(500, 200);
+      turn(SCREEN, true);
+      expect(root).toHaveAttribute('data-film', 'on');
+      expect(clock.y).toBeCloseTo(FILM.readFrom[2] * SCREEN, 5);
+      expect(last().step).toBe(2);
+      motion.stop();
+    });
+  });
+
+  // On paper the pinned stage is one frame and four screens of nothing, and the words of the
+  // other steps are not printed at all.
+  it('is the plain page while the page is printed, and the film at the same moment afterwards', () => {
+    const motion = start();
+    clock.y = 2.5 * SCREEN;
+    settle();
+    window.dispatchEvent(new Event('beforeprint'));
+    expect(root).not.toHaveAttribute('data-film');
+    expect(last().film).toBe(false);
+    window.dispatchEvent(new Event('afterprint'));
+    expect(root).toHaveAttribute('data-film', 'on');
+    expect(clock.y).toBeCloseTo(2.5 * SCREEN, 5);
+    expect(last()).toEqual({ film: true, canRun: true, reason: null, step: 2 });
+    motion.stop();
+    // Nothing is heard of a later print.
+    window.dispatchEvent(new Event('beforeprint'));
+    window.dispatchEvent(new Event('afterprint'));
+    expect(root).not.toHaveAttribute('data-film');
+  });
+
+  // The film takes over only at the top of the page, or where it was itself taken away.
+  describe('a visitor who arrived part-way down, and never had the film', () => {
+    it('is not pulled into it when a print ends', () => {
+      clock.y = 300;
+      const motion = start();
+      expect(last().reason).toBe('scrolled');
+      window.dispatchEvent(new Event('beforeprint'));
+      window.dispatchEvent(new Event('afterprint'));
+      expect(root).not.toHaveAttribute('data-film');
+      expect(last()).toEqual({ film: false, canRun: true, reason: 'scrolled', step: 0 });
+      expect(scrolls).toBe(0);
+      // ...and still gets it at the top.
+      clock.y = 0;
+      observers.topSeen();
+      expect(root).toHaveAttribute('data-film', 'on');
+      motion.stop();
+    });
+
+    it('is not pulled into it when their device stops asking for less movement', () => {
+      reduced.matches = true;
+      clock.y = 300;
+      const motion = start();
+      reduced.set(false);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(last()).toEqual({ film: false, canRun: true, reason: 'scrolled', step: 0 });
+      expect(scrolls).toBe(0);
+      clock.y = 0;
+      observers.topSeen();
+      expect(root).toHaveAttribute('data-film', 'on');
+      motion.stop();
+    });
+
+    it('does get the film back where it was, when it was the device’s setting that took it away', () => {
+      const motion = start();
+      clock.y = 2.5 * SCREEN;
+      settle();
+      reduced.set(true);
+      expect(root).not.toHaveAttribute('data-film');
+      reduced.set(false);
+      expect(root).toHaveAttribute('data-film', 'on');
+      expect(clock.y).toBeCloseTo(2.5 * SCREEN, 5);
+      motion.stop();
+    });
+  });
+
+  describe('a film that goes wrong', () => {
+    /** What the film said out loud for whatever watches the page for errors. */
+    let reported: ReturnType<typeof vi.fn<(error: unknown) => void>>;
+    beforeEach(() => {
+      reported = vi.fn<(error: unknown) => void>();
+      vi.stubGlobal('reportError', reported);
+    });
+
+    it('leaves the plain page, and throws nothing at the page, when measuring fails', () => {
+      measure.mockImplementation(() => {
+        throw new Error('measure');
+      });
+      let motion: ReturnType<typeof start> | null = null;
+      expect(() => {
+        motion = start();
+      }).not.toThrow();
+      expect(root).not.toHaveAttribute('data-film');
+      expect(last()).toEqual({ film: false, canRun: false, reason: 'unsupported', step: 0 });
+      expect(clock.pending()).toBe(0);
+      expect(reported).toHaveBeenCalledTimes(1);
+      (motion as ReturnType<typeof start> | null)?.stop();
+    });
+
+    it('goes back to the plain page, for good, when a frame cannot be drawn', () => {
+      const motion = start();
+      clock.y = 1.5 * SCREEN;
+      settle();
+      expect(root).toHaveAttribute('data-film', 'on');
+
+      // The page draws the stage again without one of the parts the film moves.
+      const stage = root.querySelector<HTMLElement>('[data-stage]')!;
+      const redrawn = stage.cloneNode(true) as HTMLElement;
+      redrawn.querySelector('[data-strip]')!.remove();
+      stage.replaceWith(redrawn);
+      clock.y = 1.6 * SCREEN;
+      expect(settle).not.toThrow();
+
+      expect(root).not.toHaveAttribute('data-film');
+      expect(last()).toEqual({ film: false, canRun: false, reason: 'unsupported', step: 0 });
+      expect(clock.pending()).toBe(0);
+
+      // It is not tried again on this page.
+      const before = measure.mock.calls.length;
+      root.querySelector<HTMLElement>('[data-screen]')!.getBoundingClientRect = () => ({ height: 500, width: 0, top: 0, left: 0, right: 0, bottom: 500, x: 0, y: 0, toJSON: () => ({}) });
+      window.dispatchEvent(new Event('resize'));
+      clock.fire(9000);
+      expect(measure.mock.calls.length).toBe(before);
+      expect(root).not.toHaveAttribute('data-film');
+      // Said once, not once a frame.
+      expect(reported).toHaveBeenCalledTimes(1);
+      motion.stop();
+    });
+
+    it('goes back to the plain page when drawing a frame throws', () => {
+      const motion = start();
+      const sheet = root.querySelector<HTMLElement>('[data-sheet]')!;
+      vi.spyOn(sheet.style, 'setProperty').mockImplementation(() => {
+        throw new Error('draw');
+      });
+      clock.y = 1.5 * SCREEN;
+      expect(settle).not.toThrow();
+      expect(root).not.toHaveAttribute('data-film');
+      expect(last().film).toBe(false);
+      expect(clock.pending()).toBe(0);
       motion.stop();
     });
   });

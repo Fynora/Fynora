@@ -18,6 +18,12 @@ export const FILM = {
   railTo: [1, 2.12, 3, 4.1],
   /** Where a press on a part of the rail takes the visitor: just inside that part. */
   jumpTo: [0, 1.03, 2.15, 3.03],
+  /**
+   * Where a visitor who was reading a step on the plain page is put when the film takes over:
+   * the first moment that step's words are whole, and the words of the step before are gone.
+   * (Just inside the step, the last step's words are still fading and its own have not come.)
+   */
+  readFrom: [0, 1.03, 2.42, 3.42],
 } as const;
 
 /** The steps of the check, as fractions of `FILM.check`. */
