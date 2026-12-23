@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
@@ -38,9 +38,9 @@ const SLOW = Easing.bezier(0.16, 1, 0.3, 1);
 
 function Opening({ confirmed, renewsOn, onClose }: PlusOpeningProps) {
   const insets = useSafeAreaInsets();
-  const { width, height, fontScale } = useWindowDimensions();
-  // Large text needs its own height more than the word needs the exact middle.
-  const row = fontScale > 1.3 ? styles.tallRow : styles.row;
+  const { width, height: windowHeight } = useWindowDimensions();
+  // The screen as laid out: on Android the window's own height can leave out the system bars.
+  const [height, setHeight] = useState(windowHeight);
   const navigation = useNavigation<BottomTabNavigationProp<AppTabParamList>>();
   const firstName = useAuth().fullName?.trim().split(/\s+/)[0];
 
@@ -59,9 +59,8 @@ function Opening({ confirmed, renewsOn, onClose }: PlusOpeningProps) {
     words.value = withDelay(1150, withTiming(1, { duration: 800, easing: SLOW }));
   }, [confirmed, flash, parted, words]);
 
-  const half = height / 2 + 1;
-  const upperStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -parted.value * (half + 1) }] }));
-  const lowerStyle = useAnimatedStyle(() => ({ transform: [{ translateY: parted.value * (half + 1) }] }));
+  const upperStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -parted.value * (height / 2 + 2) }] }));
+  const lowerStyle = useAnimatedStyle(() => ({ transform: [{ translateY: parted.value * (height / 2 + 2) }] }));
   const lineStyle = useAnimatedStyle(() => ({
     opacity: 1 - flash.value ** 3,
     transform: [{ scaleX: drawn.value * 0.35 + Math.min(1, flash.value * 2) * 1.2 }],
@@ -70,8 +69,12 @@ function Opening({ confirmed, renewsOn, onClose }: PlusOpeningProps) {
   const wordsStyle = useAnimatedStyle(() => ({ opacity: words.value, transform: [{ translateY: (1 - words.value) * 14 }] }));
 
   const size = Math.min(width * 0.39, height * 0.3);
+  const top = insets.top + 24;
+  const bottom = insets.bottom + 16;
+  // What is left above and below the word when it sits on the line. Larger text may take more.
+  const beside = height / 2 - size * 0.6;
   return (
-    <View testID="plus-opening" style={styles.fill}>
+    <View testID="plus-opening" style={styles.fill} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
       <StatusBar style={confirmed ? 'dark' : 'light'} />
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
         <Defs>
@@ -84,16 +87,16 @@ function Opening({ confirmed, renewsOn, onClose }: PlusOpeningProps) {
         <Rect width="100%" height="100%" fill="url(#plus-page)" />
       </Svg>
       {confirmed ? (
-        <ScrollView contentContainerStyle={[styles.page, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 16 }]}>
-          <Animated.View style={[row, styles.upper, wordsStyle]}>
+        <ScrollView contentContainerStyle={[styles.page, { paddingTop: top, paddingBottom: bottom }]}>
+          <Animated.View style={[styles.upper, { minHeight: beside - top }, wordsStyle]}>
             <Text style={styles.yours}>{firstName ? `It’s yours, ${firstName}.` : 'It’s yours.'}</Text>
           </Animated.View>
           {/* Sized to the screen already, so it does not grow again with the phone's text size. */}
           <Text accessibilityRole="header" allowFontScaling={false} numberOfLines={1}
-            style={[styles.word, { fontSize: size, lineHeight: size * 1.2, letterSpacing: size * -0.07 }]}>
+            style={[styles.word, { fontSize: size, lineHeight: size * 1.2, letterSpacing: size * -0.07, transform: [{ translateX: size * -0.04 }] }]}>
             Plus
           </Text>
-          <Animated.View style={[row, styles.lower, wordsStyle]}>
+          <Animated.View style={[styles.lower, { minHeight: beside - bottom }, wordsStyle]}>
             {renewsOn ? <Text style={styles.renews}>Renews on {fmtDate(renewsOn)}.</Text> : null}
             <Pressable accessibilityRole="button" style={[styles.button, styles.main]}
               onPress={() => { onClose(); navigation.navigate('Home'); }}>
@@ -106,9 +109,9 @@ function Opening({ confirmed, renewsOn, onClose }: PlusOpeningProps) {
         </ScrollView>
       ) : null}
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <Animated.View style={[styles.half, { top: 0, height: half }, upperStyle]} />
-        <Animated.View style={[styles.half, { top: half - 2, height: half + 1 }, lowerStyle]} />
-        <Animated.View style={[styles.line, { top: half - 14 }, lineStyle]}>
+        <Animated.View style={[styles.half, styles.upperHalf, upperStyle]} />
+        <Animated.View style={[styles.half, styles.lowerHalf, lowerStyle]} />
+        <Animated.View style={[styles.line, lineStyle]}>
           <Svg width="100%" height="26">
             <Defs>
               <RadialGradient id="plus-glow" cx="50%" cy="50%" rx="50%" ry="50%">
@@ -126,7 +129,7 @@ function Opening({ confirmed, renewsOn, onClose }: PlusOpeningProps) {
           </Svg>
         </Animated.View>
         {confirmed ? null : (
-          <Animated.View style={[styles.wait, { bottom: half + 24 }, waitStyle]}>
+          <Animated.View style={[styles.wait, waitStyle]}>
             <Text accessibilityLiveRegion="polite" style={styles.waitText}>Confirming your payment</Text>
           </Animated.View>
         )}
@@ -138,10 +141,7 @@ function Opening({ confirmed, renewsOn, onClose }: PlusOpeningProps) {
 // The same in both themes, so its colours are fixed here.
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: CREAM, overflow: 'hidden' },
-  // Equal parts above and below keep the word on the line the halves part along.
-  page: { flexGrow: 1, paddingHorizontal: 20 },
-  row: { flexGrow: 1, flexBasis: 0 },
-  tallRow: { flexGrow: 1 },
+  page: { paddingHorizontal: 20 },
   upper: { justifyContent: 'center' },
   lower: { justifyContent: 'flex-end' },
   yours: { fontFamily: fonts.displaySemibold, fontSize: 24, lineHeight: 30, letterSpacing: -0.6, color: INK, textAlign: 'center' },
@@ -152,7 +152,10 @@ const styles = StyleSheet.create({
   buttonText: { fontFamily: fonts.bodySemibold, fontSize: 15, color: INK },
   mainText: { color: CREAM },
   half: { position: 'absolute', left: 0, right: 0, backgroundColor: '#0B0C0F' },
-  line: { position: 'absolute', left: 0, right: 0, height: 26 },
-  wait: { position: 'absolute', left: 24, right: 24 },
+  // One point past the middle each, so no light shows between them.
+  upperHalf: { top: 0, bottom: '50%', marginBottom: -1 },
+  lowerHalf: { top: '50%', bottom: 0, marginTop: -1 },
+  line: { position: 'absolute', left: 0, right: 0, height: 26, top: '50%', marginTop: -13 },
+  wait: { position: 'absolute', left: 24, right: 24, bottom: '50%', marginBottom: 25 },
   waitText: { fontFamily: fonts.bodyMedium, fontSize: 15, lineHeight: 21, color: '#D5D2CB', textAlign: 'center' },
 });
