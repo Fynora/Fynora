@@ -105,6 +105,39 @@ same height is a different place. `index.ts` notes the place as the film ends an
 plain page to it (`left`). `HomeFilm.tsx` ends the film in a layout effect's cleanup so that the
 note is taken before the app scrolls for the next page.
 
+A reload is the same trap, and nothing in memory outlives it. Seen before it was handled, at
+1440x860 and 390x800: a visitor reading the months came back in the section about what Fynora
+never does. So the place is also noted in the page's own history entry (`reloadNote.ts`), which
+a reload keeps and which goes when the tab does. Nothing is written to the browser's storage and
+no cookie is set, so the Cookie Policy's list of stored values is unchanged.
+
+- **When it is written.** Once the page has stood at one height for 0.4s of frames, once for each
+  rest, and again as the page is hidden (`pagehide`, and the tab going out of sight, which is the
+  last a tab dropped by a phone's browser hears). Chromium keeps nothing that is written as the
+  page goes, so there the note from the last rest is the one that counts: a visitor who reloads
+  within 0.4s of scrolling comes back at the same height, as before. WebKit keeps both.
+- **When it is taken out.** When the film goes off (a plain page reloaded comes back where it
+  was by itself), when the page is hidden at its top, and by the start that reads it.
+- **Whose note it is.** The note says which page wrote it (the moment that page was opened). A
+  start uses only a note from another page, and only when the film's own memory for Back has
+  nothing.
+- **When it is used.** Not before the page has loaded. The browser puts the page at the height
+  it was left at as loading ends; seen in Chromium, a visitor scrolled to their place before
+  that was put back at the old height. From then, for 0.3s of frames, a page standing within
+  150px of the height it was left at (late fonts moved it 54px and 104px in WebKit on a slow
+  machine), or at its end when it is too short to be scrolled that far, is scrolled to the
+  place. After that the note is given up, and a visitor who has scrolled is left where they are.
+- **The swap comes first.** The page a reload shows first is the prerendered one, and the app
+  then puts its own in its place. Seen in WebKit at 1440x860 and 390x800: on that swap a reader
+  within the film section's height of the page's foot was moved up to exactly that far from the
+  foot (from 11149 to 8619), on the plain page with no film code involved. The film page is
+  taller than the plain one, so the browser puts a reader left far down it at the plain page's
+  foot. The swap then moved them, and the look after loading found the page at neither the
+  noted height nor its end. `useTopShiftGuard` now puts the reader back where they were as the
+  swap is made, before the frame is drawn.
+- The page that loads is the plain one, as after Back: the film does not start under a visitor
+  who is not at the top.
+
 The film can also be taken away while the visitor is in it: a small phone turned on its side is
 too short for it, the device starts asking for less movement, or the page is printed. The page
 is then the plain page at the step the film was at. When the film comes back, the browser has

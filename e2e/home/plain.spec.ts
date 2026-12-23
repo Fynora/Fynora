@@ -182,6 +182,27 @@ for (const [width, height] of [
       }
     });
 
+    // Seen in WebKit at 1440x860 and 390x800: as the app replaced the prerendered page, a reader
+    // within the film section's height of the page's foot was moved up to exactly that far from
+    // the foot (from 11149 to 8619 of a 12009px page whose film section is 2530px tall). The film
+    // section is the one whose size the stylesheet asks about (`container-type`). Chromium left
+    // the reader where they were.
+    test('a reload at the foot of the page leaves it at the foot', async ({ page, browserName }) => {
+      const fromFoot = () => page.evaluate(() => Math.round(document.documentElement.scrollHeight - window.innerHeight - window.scrollY));
+      await open(page);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await expect.poll(fromFoot).toBe(0);
+      await page.waitForTimeout(300);
+      await page.reload();
+      await page.waitForFunction((root) => {
+        const el = document.querySelector(root);
+        return !!el && Object.keys(el).some((key) => key.startsWith('__react'));
+      }, ROOT);
+      await page.waitForTimeout(500);
+      // Late fonts may move a page WebKit has already put back: see the check above.
+      expect(await fromFoot(), 'how far from its foot the page ended').toBeLessThanOrEqual(browserName === 'chromium' ? 0 : FONT_DRIFT);
+    });
+
     for (const id of ['pricing', 'faq', 'how']) {
       test(`/#${id} lands with its heading at the top, below the header`, async ({ page }) => {
         // Every place the page is at from the first move on, read whenever the page's elements

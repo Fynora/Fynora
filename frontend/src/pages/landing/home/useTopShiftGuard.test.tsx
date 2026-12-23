@@ -167,6 +167,58 @@ describe('useTopShiftGuard', () => {
       render(<Replacing />);
       expect(scrollBy).not.toHaveBeenCalled();
     });
+
+    // Seen in WebKit at 1440x860 and 390x800: a reader within the film section's height of the
+    // page's foot was, as the page was swapped, moved up to exactly that far from the foot.
+    describe('when the browser moves the reader as the page is swapped', () => {
+      /** The reader is at `before` while this page is rendered, and at `after` once it is in the document. */
+      const swapMoves = (before: number, after: number) => {
+        let reads = 0;
+        Object.defineProperty(window, 'scrollY', { configurable: true, get: () => (reads++ === 0 ? before : after) });
+      };
+      let scrollTo: MockInstance;
+      beforeEach(() => {
+        scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      });
+
+      it('puts them back where they were, after a reload as well as on a first visit', () => {
+        for (const type of ['reload', 'back_forward', 'navigate']) {
+          cameBy(type);
+          swapMoves(11149, 8619);
+          render(<Replacing />).unmount();
+        }
+        expect(scrollTo.mock.calls).toEqual([
+          [0, 11149],
+          [0, 11149],
+          [0, 11149],
+        ]);
+        expect(scrollBy).not.toHaveBeenCalled();
+      });
+
+      it('still allows for a strip the script drew above the page', () => {
+        cameBy('navigate');
+        swapMoves(11149, 8619);
+        offsetTop = 61;
+        render(<Replacing />);
+        expect(scrollTo.mock.calls).toEqual([[0, 11149]]);
+        expect(scrollBy.mock.calls).toEqual([[0, 61]]);
+      });
+
+      it('does not scroll a page the swap left where it was', () => {
+        cameBy('reload');
+        scrolledTo(600);
+        render(<Replacing />);
+        expect(scrollTo).not.toHaveBeenCalled();
+      });
+
+      it('does nothing when no page from the server is there', () => {
+        cameBy('reload');
+        sent.remove();
+        swapMoves(11149, 8619);
+        render(<Replacing />);
+        expect(scrollTo).not.toHaveBeenCalled();
+      });
+    });
   });
 
   // The stylesheet reads this mark: on a short screen the page's own offer strip steps aside

@@ -48,9 +48,10 @@ function putBack(): boolean {
  */
 export function useTopShiftGuard(ref: RefObject<HTMLElement | null>, standIn?: string): void {
   // Read once, in the first render, when the server's page is still what the document holds.
-  const [sentTop] = useState<number | null>(() => {
+  const [sent] = useState<{ top: number; y: number } | null>(() => {
     if (!standIn || typeof document === 'undefined') return null;
-    return document.querySelector<HTMLElement>(standIn)?.offsetTop ?? null;
+    const page = document.querySelector<HTMLElement>(standIn);
+    return page ? { top: page.offsetTop, y: window.scrollY } : null;
   });
   const settled = useRef(false);
 
@@ -61,10 +62,20 @@ export function useTopShiftGuard(ref: RefObject<HTMLElement | null>, standIn?: s
     root.toggleAttribute(ABOVE, root.offsetTop > 0);
     if (settled.current) return;
     settled.current = true;
-    if (sentTop === null || window.scrollY <= 0 || putBack()) return;
-    const moved = root.offsetTop - sentTop;
+    if (sent === null) return;
+    // Taking the server's page's place must not move the reader. Seen in WebKit at 1440x860 and
+    // 390x800, with the two pages equally tall: a reader within the first section's height of
+    // the page's foot was moved up to exactly that far from the foot (from 11149 to 8619 on a
+    // page whose first section is 2530 tall), so a reload near the foot never came back to its
+    // place. Chromium left them where they were. The first measurement after the swap already
+    // finds the reader moved and the page whole. That first section is the one whose size the
+    // stylesheet asks about (`container-type`), which would fit WebKit laying the page out once
+    // without it; that was not measured.
+    if (window.scrollY !== sent.y) window.scrollTo(0, sent.y);
+    if (sent.y <= 0 || putBack()) return;
+    const moved = root.offsetTop - sent.top;
     if (moved !== 0) window.scrollBy(0, moved);
-  }, [ref, sentTop]);
+  }, [ref, sent]);
 
   useEffect(() => {
     const root = ref.current;

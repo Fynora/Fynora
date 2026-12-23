@@ -422,6 +422,135 @@ for (const [width, height] of [
       expect(Math.abs((await headingTop(page)) - before), `the months heading, left ${before}px down the screen, is now ${await headingTop(page)}px down`).toBeLessThanOrEqual(3);
     });
 
+    // A reload is the same trap as Back: the browser puts the page at the height it was left at,
+    // and the page that loads is the plain one. Seen before this was handled, at both of these
+    // sizes: a visitor reading the months came back in the section about what Fynora never does.
+    //
+    // The film notes the place in the page's history entry once the page has rested there for
+    // 0.4s of frames (Chromium keeps nothing that is written as the page goes). So these checks
+    // rest for well over that before they reload: frames come slower when checks run side by side.
+    //
+    // What the page went through is recorded from before its first element, and said when a check
+    // fails: how far it was scrolled, how tall it was, whether the film was on, and whether the
+    // history entry held the film's note.
+    const recordPlaces = (page: Page) =>
+      page.addInitScript(() => {
+        const seen: string[] = [];
+        (window as unknown as { placesSeen: string[] }).placesSeen = seen;
+        const from = performance.now();
+        let last = '';
+        const look = () => {
+          const film = document.querySelector('[data-home-film]')?.getAttribute('data-film') ?? '-';
+          const note = window.history.state && typeof window.history.state === 'object' && 'homeFilmLeft' in window.history.state ? 'note' : 'no note';
+          const row = `y${Math.round(window.scrollY)} h${document.documentElement?.scrollHeight ?? 0} ${document.readyState} film ${film} ${note}`;
+          if (row !== last && seen.length < 60) seen.push(`${Math.round(performance.now() - from)}ms ${row}`);
+          last = row;
+        };
+        look();
+        setInterval(look, 10);
+      });
+    const places = (page: Page) => page.evaluate(() => (window as unknown as { placesSeen: string[] }).placesSeen.join(' | '));
+
+    test('a reload with the film on returns to the months, on the plain page, and so does a second reload', async ({ page }) => {
+      await recordPlaces(page);
+      await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      await page.evaluate((heading) => {
+        const h = document.querySelector(heading)!;
+        window.scrollTo({ top: h.getBoundingClientRect().top + window.scrollY - 200, behavior: 'instant' });
+      }, MONTHS);
+      await page.waitForTimeout(1500);
+      const before = await headingTop(page);
+      const left = await places(page);
+
+      await page.reload();
+      await page.waitForSelector(MONTHS);
+      await page.waitForTimeout(900);
+      await expect(page.locator(ANY_FILM)).toHaveCount(0);
+      expect(
+        Math.abs((await headingTop(page)) - before),
+        `the months heading, left ${before}px down the screen, is now ${await headingTop(page)}px down. Before the reload: ${left}. After it: ${await places(page)}`,
+      ).toBeLessThanOrEqual(3);
+
+      // The page they are on now is the plain one, and a plain page reloaded is left where it is.
+      await page.waitForTimeout(300);
+      await page.reload();
+      await page.waitForSelector(MONTHS);
+      await page.waitForTimeout(900);
+      await expect(page.locator(ANY_FILM)).toHaveCount(0);
+      expect(Math.abs((await headingTop(page)) - before), `after a second reload the months heading is ${await headingTop(page)}px down: ${await places(page)}`).toBeLessThanOrEqual(3);
+    });
+
+    // The film page is taller than the plain one by more than the plain page's last screens: from
+    // down there the browser cannot scroll the page that loads as far as the old one was left at.
+    // Seen in WebKit at 1440x860 before the page kept the reader's place through the swap of the
+    // server's page for the running one: the questions heading, left 200px down, came back 246px
+    // above the screen.
+    for (const [part, mark] of [
+      ['the questions', `${ROOT} #faq h2`],
+      ['the foot of the page', `${ROOT} footer > :last-child`],
+    ] as const) {
+      test(`a reload at ${part}, further down than the plain page is tall, returns there`, async ({ page }) => {
+        const last = part === 'the foot of the page';
+        // Where the mark is on the screen: a heading by its top from the top of the screen (its
+        // foot is no guide: measured at 1440x860, the questions heading is 19px taller with the
+        // film on), and the last thing on the page by its foot from the foot of the screen, which
+        // is 0 at the end of the page.
+        const where = () =>
+          page.evaluate(
+            ([m, foot]) => {
+              const box = document.querySelector(m)!.getBoundingClientRect();
+              return foot ? box.bottom - window.innerHeight : box.top;
+            },
+            [mark, last] as const,
+          );
+        await recordPlaces(page);
+        await open(page);
+        await expect(page.locator(FILM_ON)).toHaveCount(1);
+        await page.evaluate(
+          ([m, foot]) => {
+            const el = document.querySelector(m)!;
+            const top = foot ? document.documentElement.scrollHeight : el.getBoundingClientRect().top + window.scrollY - 200;
+            window.scrollTo({ top, behavior: 'instant' });
+          },
+          [mark, last] as const,
+        );
+        await page.waitForTimeout(1500);
+        const before = await where();
+        const left = await places(page);
+
+        await page.reload();
+        await page.waitForSelector(mark);
+        await page.waitForTimeout(900);
+        expect(
+          Math.abs((await where()) - before),
+          `${part}, left at ${before}px, is now at ${await where()}px. Before the reload: ${left}. After it: ${await places(page)}`,
+        ).toBeLessThanOrEqual(3);
+      });
+    }
+
+    test('a reload inside the film returns to the same step, on the plain page', async ({ page }) => {
+      await recordPlaces(page);
+      await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      const { top, screen } = await filmPlace(page);
+      // Well inside the third step, Sort.
+      await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), top + 2.6 * screen);
+      await page.waitForTimeout(1500);
+      const left = await places(page);
+
+      await page.reload();
+      await page.waitForSelector(`${ROOT} [data-scene="sort"]`);
+      await page.waitForTimeout(900);
+      await expect(page.locator(ANY_FILM)).toHaveCount(0);
+      // On the plain page a step starts under the header.
+      const gap = await page.evaluate(
+        (root) => document.querySelector(`${root} [data-scene="sort"]`)!.getBoundingClientRect().top - document.querySelector(`${root} header`)!.getBoundingClientRect().bottom,
+        ROOT,
+      );
+      expect(Math.abs(gap), `the Sort step starts ${gap}px from the header's foot. Before the reload: ${left}. After it: ${await places(page)}`).toBeLessThanOrEqual(8);
+    });
+
     test('/#pricing lands on pricing and stays plain', async ({ page }) => {
       const { problems } = await open(page, '/#pricing');
       await page.waitForTimeout(500);
