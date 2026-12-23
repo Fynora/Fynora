@@ -6,12 +6,12 @@ import { dark } from '../../theme/palette';
 
 /**
  * What is happening to a statement and which file it is, at the top of the Import screen while a file
- * waits or uploads. `replaced` is the waiting file this one took the place of, if any.
+ * waits or uploads. `note` says what this file took the place of, if anything.
  */
-export function StatementFileHeading({ title, fileName, replaced, titleRef }: {
+export function StatementFileHeading({ title, fileName, note, titleRef }: {
   title: string;
   fileName: string;
-  replaced?: string | null;
+  note?: string | null;
   titleRef?: Ref<TextInstance>;
 }) {
   const c = useTheme();
@@ -22,11 +22,7 @@ export function StatementFileHeading({ title, fileName, replaced, titleRef }: {
         <Ionicons name="document-text-outline" size={24} color={c.ink} />
         <Text style={[styles.name, { color: c.ink }]}>{fileName}</Text>
       </View>
-      {replaced ? (
-        <Text testID="replaced-file" style={[styles.note, { color: c.warningInk }]}>
-          {`This replaced ${replaced}, which wasn't imported.`}
-        </Text>
-      ) : null}
+      {note ? <Text testID="arrival-note" style={[styles.note, { color: c.warningInk }]}>{note}</Text> : null}
     </View>
   );
 }

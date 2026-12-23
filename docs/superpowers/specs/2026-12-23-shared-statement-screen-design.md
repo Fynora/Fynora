@@ -46,3 +46,11 @@ gets the same screen. A CSV still uploads without a tap, so it goes straight to 
 
 Server work, detecting a locked PDF on the phone, bank-specific password formats, a queue of several
 shared files, and the wording of the password hint and the "Keep this password" text.
+
+## Added after the second bug check
+
+- A file shared over a review, a re-import or a statement still being read says where that one went.
+- An unsupported file shared over a waiting file, a review or a statement being read changes nothing; an alert says why it was refused.
+- Each attempt gives its own answer: a lost connection no longer shows the last wrong-password message. The reason for a failure is shown at the top and announced.
+- An upload that finishes after a re-import was opened from Statement History no longer touches the re-import. If the server had already read it, it is in "Ready to review"; if not, the file is still waiting on Import. Before, its rows took the place of the re-import's and would have been imported as that re-import.
+- A file left waiting while a re-import is reviewed is still there, with its password, when that review ends.

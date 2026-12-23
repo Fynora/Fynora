@@ -517,6 +517,8 @@ export function ImportScreen() {
   // during render instead) -- a ref is also simply the more accurate tool here, the same way
   // attemptKey/ownershipAcknowledged just above are refs rather than state for the same reason.
   const consumedSharedFileNonceRef = useRef<number | null>(null);
+  // The followed job that failed or was cancelled, so nothing promises it will still be ready.
+  const endedJob = useRef<string | null>(null);
 
   // A chosen PDF, held between picking and uploading so the optional password can be typed first,
   // and so a wrong password retries against the SAME file instead of sending the user back to the
@@ -531,8 +533,8 @@ export function ImportScreen() {
   // The file being uploaded, named on screen until the review opens (pendingPdf is let go as soon as
   // the server has read it, and a CSV never waits at all).
   const [uploadingName, setUploadingName] = useState<string | null>(null);
-  // The waiting file a newly shared one took the place of, so the switch is never silent.
-  const [replacedName, setReplacedName] = useState<string | null>(null);
+  // What a newly shared file took the place of, so the switch is never silent.
+  const [arrivalNote, setArrivalNote] = useState<string | null>(null);
   const [pdfPassword, setPdfPassword] = useState('');
   // The show/hide toggle's own state -- the same control TextField renders for `secure`, inlined
   // here because this field keeps its own help line under the input where TextField reserves an
@@ -696,14 +698,15 @@ export function ImportScreen() {
         );
         return;
       }
-      const replaced = pendingPdf && pendingPdf.name !== sharedFileParam.file.name ? pendingPdf.name : null;
-      resetToUpload({ replaced });
+      resetToUpload({ note: whatAShareReplaces(sharedFileParam.file.name) });
       void applyPicked({ file: sharedFileParam.file, format: sharedFileParam.format });
     } else if (sharedFileErrorParam && sharedFileErrorParam.nonce !== consumedSharedFileNonceRef.current) {
       consumedSharedFileNonceRef.current = sharedFileErrorParam.nonce;
       // The share sheet refuses only a file of the wrong type, so a file was chosen (spec §3).
       trackFunnelOnce(funnelSent.current, 'FILE_CHOSEN');
-      if (busyWithStatement) {
+      // Nothing arrived to take their place, so a waiting file, a statement being read and a review
+      // all stay as they are.
+      if (busyWithStatement || pendingPdf || jobId || step === 'review') {
         AppAlert.alert("That file wasn't added", sharedFileErrorParam.message);
         return;
       }
@@ -715,9 +718,34 @@ export function ImportScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharedFileParam, sharedFileErrorParam]);
 
-  /** `replaced`: the waiting file that a newly shared one is taking the place of, if any.
-   *  `message`: what to tell the person on the cleared screen. */
-  function resetToUpload({ replaced = null, message = null }: { replaced?: string | null; message?: string | null } = {}) {
+  // A re-import opened from History while an upload was running, or a review was being opened: the
+  // answer must not put that statement's rows into the re-import, which would import them there.
+  useEffect(() => {
+    if (consumedReimportNonce === null) return;
+    resets.current += 1;
+    uploadAbort.current?.abort();
+  }, [consumedReimportNonce]);
+
+  /** What the person was in the middle of when a file was shared in, and where to find it now. */
+  function whatAShareReplaces(newName: string): string | null {
+    if (pendingPdf && pendingPdf.name !== newName) return `This replaced ${pendingPdf.name}, which wasn't imported.`;
+    if (step === 'review' && reimport) return 'The re-import you were checking was closed. Nothing was changed.';
+    if (step === 'review' && sessionId) {
+      return 'The statement you were checking is saved. Find it in "Ready to review".';
+    }
+    if (step === 'upload' && jobId && endedJob.current !== jobId) {
+      return 'Fynora is still working on the statement you sent before. Find it in "Ready to review" once it\'s ready.';
+    }
+    return null;
+  }
+
+  /** `arrival` is given when a shared file is taking over the screen. `note`: what it took the place
+   *  of. `message`: what to tell the person on the cleared screen. */
+  function resetToUpload(arrival?: { note?: string | null; message?: string | null }) {
+    // A file left waiting while a re-import was reviewed is still wanted when that review is over.
+    const stillWaiting = !arrival && reimport !== null && pendingPdf !== null;
+    // A review left behind is offered again in "Ready to review".
+    void unfinishedQ.refetch();
     // A file shared in while one of the upload step's sheets is open must not land underneath it.
     setDiscardTarget(null);
     if (sendFromComputerOpen) {
@@ -733,7 +761,7 @@ export function ImportScreen() {
     setStep('upload');
     // The next import's done step asks Quick sort again.
     setQuickSortCount(null);
-    setError(message);
+    setError(arrival?.message ?? null);
     setAskMoment(null);
     // A new import is a new attempt, never a retry of the last one.
     attemptKey.current = null;
@@ -777,13 +805,15 @@ export function ImportScreen() {
     // that fails or is cancelled returns the user to this screen with the old pair still set.
     setAccountChoice('new');
     setSelectedAccountId('');
-    setPendingPdf(null);
-    setPdfPassword('');
-    setPasswordRevealed(false);
-    setPasswordState(null);
-    // Per file, never carried to the next one: it is the person's yes to keeping THIS file's password.
-    setSavePassword(false);
-    setReplacedName(replaced);
+    if (!stillWaiting) {
+      setPendingPdf(null);
+      setPdfPassword('');
+      setPasswordRevealed(false);
+      setPasswordState(null);
+      // Per file, never carried to the next one: it is the person's yes to keeping THIS file's password.
+      setSavePassword(false);
+    }
+    setArrivalNote(arrival?.note ?? null);
     setUploadingName(null);
     resets.current += 1;
     setReimport(null);
@@ -827,6 +857,8 @@ export function ImportScreen() {
     }
     // A dismissed picker is not an error and must not show one.
     if (!picked) return;
+    // The note belongs to a shared file, not to this one.
+    setArrivalNote(null);
     await applyPicked(picked);
   }
 
@@ -840,6 +872,9 @@ export function ImportScreen() {
    * someone's transactions against the wrong balance.
    */
   function hydrateReviewFrom(staging: StagingResult) {
+    // These rows are a new import. Left set, a re-import opened meanwhile would take them as its own
+    // and import them into its account.
+    setReimport(null);
     setRows(staging.rows);
     setReview(beginReview(staging.rows));
     setChosenCategory(initialCategories(staging.rows));
@@ -989,6 +1024,7 @@ export function ImportScreen() {
    *  dropzone. A held job doesn't reset either, for the identical reason: it's still showing the
    *  "running additional checks" message. */
   function onJobGaveUp(job: ImportJobProgress) {
+    if (!isHeld(job)) endedJob.current = jobId;
     if (job.status !== 'FAILED' && !isHeld(job)) {
       setJobId(null);
       setUploadProgress(null);
@@ -1005,7 +1041,10 @@ export function ImportScreen() {
     setUploadingName(file.name);
     setError(null);
     setReviewOfferFor(null);
+    // This attempt gives its own answer; the last one's must not be read as this one's.
+    setPasswordState(null);
     setUploadProgress(0);
+    const at = resets.current;
 
     // The queue, when this deployment has one and the file does not need a password -- or when the
     // user chose to let Fynora keep the password (statement refresh, step 4), which lets the worker
@@ -1020,6 +1059,7 @@ export function ImportScreen() {
         uploadAbort.current = controller;
         const accepted = await importJobsApi.submit(file, setUploadProgress, controller.signal,
           keepPassword ? { password: password! } : undefined);
+        if (at !== resets.current) return;
         setSavePassword(false);
         setPendingPdf(null);
         setPdfPassword('');
@@ -1030,7 +1070,7 @@ export function ImportScreen() {
       } catch (e) {
         // Cancel checked first, same reasoning as the synchronous branch below: a cancelled
         // request has no response, so isCanceled must run before anything treats it as a failure.
-        if (!isCanceled(e)) {
+        if (!isCanceled(e) && at === resets.current) {
           reportTransportFailure(e, 'import:upload-async', startedAt);
           const code = apiErrorCode(e);
           if (keepPassword && code === PDF_PASSWORD_REQUIRED) {
@@ -1075,6 +1115,7 @@ export function ImportScreen() {
       const res = isPdf
         ? await importApi.stagePdf(file, setUploadProgress, password, controller.signal)
         : await importApi.stageCsv(file, setUploadProgress, controller.signal);
+      if (at !== resets.current) return;
 
       if (res.heldForReviewJobId) {
         // The accuracy check held this statement, as the queue would have: its rows wait for a
@@ -1124,7 +1165,7 @@ export function ImportScreen() {
       // A cancel is the user getting what they asked for, not a failure -- no error banner. Checked
       // before everything else because a cancelled request otherwise reads as a network error
       // (no response, see isCanceled's own comment) and would print "We couldn't read that statement."
-      if (isCanceled(e)) return;
+      if (isCanceled(e) || at !== resets.current) return;
       reportTransportFailure(e, 'import:upload-sync', startedAt);
       const code = apiErrorCode(e);
       if (code === PDF_PASSWORD_REQUIRED || code === PDF_PASSWORD_INVALID) {
@@ -1419,6 +1460,16 @@ export function ImportScreen() {
     }
   }, [passwordState, uploadProgress]);
 
+  // An upload that failed says why at the top, which can be scrolled out of sight.
+  useEffect(() => {
+    if (!pendingPdf || !error || uploadProgress !== null) return;
+    fileScroll.current?.scrollTo({ y: 0, animated: false });
+    AccessibilityInfo.announceForAccessibility(error);
+  }, [pendingPdf, error, uploadProgress]);
+  useEffect(() => {
+    if (reviewOffer) AccessibilityInfo.announceForAccessibility(UNREAD_LAYOUT_TITLE);
+  }, [reviewOffer]);
+
   /** The keyboard has made the view shorter: keep "Upload statement" in sight above it. */
   const revealUploadButton = useCallback(() => {
     const content = fileContent.current;
@@ -1499,7 +1550,7 @@ export function ImportScreen() {
                 <StatementFileHeading
                   title={panelState === 'completed' ? 'Statement uploaded' : 'Uploading your statement'}
                   fileName={uploadingName ?? ''}
-                  replaced={replacedName}
+                  note={arrivalNote}
                 />
                 <UploadProgressPanel state={panelState} progress={uploadProgress ?? 0} idle={null} />
                 {/* The only way out of this screen while an upload is in flight. It matters most
@@ -1518,7 +1569,7 @@ export function ImportScreen() {
                 <StatementFileHeading
                   title="Statement ready to upload"
                   fileName={pendingPdf.name}
-                  replaced={replacedName}
+                  note={arrivalNote}
                   titleRef={fileTitle}
                 />
                 <Text style={[styles.body, { color: c.ink }]}>Add its password if it has one, then upload.</Text>
@@ -1601,7 +1652,9 @@ export function ImportScreen() {
                   variant="link"
                   onPress={() => {
                     setPendingPdf(null);
-                    setReplacedName(null);
+                    setArrivalNote(null);
+                    // One sent before this file may have become ready while it waited.
+                    void unfinishedQ.refetch();
                     setPdfPassword('');
                     setPasswordRevealed(false);
                     setPasswordState(null);

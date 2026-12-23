@@ -1790,14 +1790,14 @@ describe('ImportScreen — while a statement is waiting', () => {
   it('names the file a second one replaced', async () => {
     const { rerender } = render(tree());
     await settle();
-    expect(screen.queryByTestId('replaced-file')).not.toBeOnTheScreen();
+    expect(screen.queryByTestId('arrival-note')).not.toBeOnTheScreen();
 
     mockRouteParams = pdf('second.pdf', 2);
     rerender(tree());
     await settle();
 
     expect(screen.getByText('second.pdf')).toBeOnTheScreen();
-    expect(screen.getByTestId('replaced-file')).toHaveTextContent("This replaced first.pdf, which wasn't imported.");
+    expect(screen.getByTestId('arrival-note')).toHaveTextContent("This replaced first.pdf, which wasn't imported.");
   });
 
   it('says nothing about replacing when the same file is shared again', async () => {
@@ -1808,7 +1808,7 @@ describe('ImportScreen — while a statement is waiting', () => {
     await settle();
 
     expect(screen.getByText('first.pdf')).toBeOnTheScreen();
-    expect(screen.queryByTestId('replaced-file')).not.toBeOnTheScreen();
+    expect(screen.queryByTestId('arrival-note')).not.toBeOnTheScreen();
   });
 
   it('switches "Keep this password" off, and clears the password, for the next file', async () => {
@@ -1883,6 +1883,163 @@ describe('ImportScreen — while a statement is waiting', () => {
     } finally {
       announce.mockRestore();
     }
+  });
+
+  it('blames the connection, not the password, when a retry fails to reach Fynora', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    const wrong = "That password didn't open this statement — check it and try again.";
+    api.import.stagePdf
+      .mockImplementationOnce(() => Promise.reject(
+        Object.assign(new Error('bad'), { isAxiosError: true, response: { status: 400, data: { errorCode: 'IMPORT_009' } } }),
+      ))
+      .mockImplementationOnce(() => Promise.reject(Object.assign(new Error('Network Error'), { isAxiosError: true, code: 'ERR_NETWORK' })));
+    try {
+      render(tree());
+      await settle();
+      fireEvent.press(screen.getByText('Upload statement'));
+      await settle();
+      announce.mockClear();
+      fireEvent.press(screen.getByText('Upload statement'));
+      await settle();
+
+      expect(screen.queryByText(wrong)).not.toBeOnTheScreen();
+      expect(announce).toHaveBeenCalledTimes(1);
+      expect(announce).not.toHaveBeenCalledWith(wrong);
+      expect(screen.getByText(announce.mock.calls[0][0])).toBeOnTheScreen();
+      expect(screen.getByText('first.pdf')).toBeOnTheScreen();
+    } finally {
+      announce.mockRestore();
+    }
+  });
+
+  it('says where the statement being checked went when a file is shared over it', async () => {
+    mockRouteParams = undefined;
+    api.import.getSession.mockReset().mockResolvedValue({
+      sessionId: 's1',
+      staging: { rows: [], unparseableRows: [], detectedAccount: null, totalRows: 0 },
+    } as never);
+    const { rerender } = render(tree());
+    fireEvent.press(await screen.findByText('Review'));
+    await settle();
+    expect(screen.getByText('Check your statement')).toBeOnTheScreen();
+    api.import.listSessions.mockClear();
+
+    mockRouteParams = pdf('second.pdf', 2);
+    rerender(tree());
+    await settle();
+
+    expect(screen.getByText('second.pdf')).toBeOnTheScreen();
+    expect(screen.getByTestId('arrival-note')).toHaveTextContent(
+      'The statement you were checking is saved. Find it in "Ready to review".',
+    );
+    expect(api.import.listSessions).toHaveBeenCalled();
+  });
+
+  it('keeps the waiting file when an unsupported file is shared', async () => {
+    const { rerender } = render(tree());
+    await settle();
+    expect(screen.getByText('first.pdf')).toBeOnTheScreen();
+
+    mockRouteParams = { sharedFileError: { message: 'Not a statement file.', nonce: 2 } };
+    rerender(tree());
+    await settle();
+
+    expect(screen.getByText('first.pdf')).toBeOnTheScreen();
+    expect(getCurrentAppAlert()?.message).toBe('Not a statement file.');
+    act(() => dismissCurrentAppAlert());
+  });
+
+  it('never puts a finished upload into a re-import opened meanwhile', async () => {
+    let finish: (value: unknown) => void = () => {};
+    api.import.stagePdf.mockImplementation(() => new Promise((resolve) => { finish = resolve; }) as never);
+    const staging = (amount: number) => ({
+      rows: [{ ...stagedRow('synthetic row'), amount, type: 'EXPENSE' }],
+      unparseableRows: [], detectedAccount: null, totalRows: 1,
+    });
+    const { rerender } = render(tree());
+    await settle();
+    fireEvent.press(screen.getByText('Upload statement'));
+    await settle();
+
+    mockRouteParams = {
+      reimport: {
+        statementImportId: 'imp-1', accountId: 'a1', accountName: 'Synthetic account', nonce: 9,
+        staging: staging(100),
+      },
+    };
+    rerender(tree());
+    await settle();
+    await act(async () => { finish({ sessionId: 's2', staging: staging(999) }); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 1500)); });
+
+    expect(screen.getByText('Import into: Synthetic account')).toBeOnTheScreen();
+    expect(screen.getByTestId('review-summary')).toHaveTextContent(/₹100/);
+    expect(screen.getByTestId('review-summary')).not.toHaveTextContent(/₹999/);
+  });
+
+  it('comes back to the waiting file after a re-import is cancelled', async () => {
+    const { rerender } = render(tree());
+    await settle();
+    fireEvent.changeText(screen.getByLabelText('PDF password (if it has one)'), 'synthetic-pass');
+    mockRouteParams = reimportParams('imp-1', 9);
+    rerender(tree());
+    await settle();
+    expect(screen.getByText('Check your statement')).toBeOnTheScreen();
+
+    fireEvent.press(screen.getByText('Cancel'));
+    await settle();
+    act(() => { getCurrentAppAlert()?.buttons.find((b) => b.style !== 'cancel')?.onPress?.(); dismissCurrentAppAlert(); });
+    await settle();
+
+    expect(screen.getByText('first.pdf')).toBeOnTheScreen();
+    expect(screen.getByLabelText('PDF password (if it has one)').props.value).toBe('synthetic-pass');
+  });
+
+  it('files a reopened review as itself, not as a re-import opened while it was loading', async () => {
+    mockRouteParams = undefined;
+    let answer: (value: unknown) => void = () => {};
+    api.import.getSession.mockReset().mockImplementation(() => new Promise((resolve) => { answer = resolve; }) as never);
+    const { rerender } = render(tree());
+    fireEvent.press(await screen.findByText('Review'));
+    await settle();
+
+    mockRouteParams = reimportParams('imp-1', 9);
+    rerender(tree());
+    await settle();
+    await act(async () => {
+      answer({ sessionId: 's1', staging: { rows: [stagedRow('synthetic row')], unparseableRows: [], detectedAccount: null, totalRows: 1 } });
+    });
+
+    expect(screen.queryByText('Import into: HDFC Savings')).not.toBeOnTheScreen();
+  });
+
+  it.each([
+    ['is still being read', 'PROCESSING', /still working on the statement you sent before/],
+    ['failed', 'FAILED', null],
+  ])('a file shared over a statement that %s says so only when it can still be ready', async (_name, status, note) => {
+    api.importJobs.availability.mockResolvedValue({ asyncImportAvailable: true });
+    api.importJobs.submit.mockReset().mockResolvedValue({ jobId: 'job-1' } as never);
+    api.importJobs.progress.mockReset().mockResolvedValue({ jobId: 'job-1', status, userStatus: status } as never);
+    api.importJobs.timeline.mockReset().mockResolvedValue({
+      jobId: 'job-1', status, userStatus: status, failureCode: status === 'FAILED' ? 'IMPORT_001' : null, stages: [],
+    } as never);
+    const { rerender } = render(tree());
+    await waitFor(() => expect(screen.getByTestId('pdf-password-panel')).toBeOnTheScreen());
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    fireEvent.press(screen.getByText('Upload statement'));
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(api.importJobs.submit).toHaveBeenCalledTimes(1);
+    if (status === 'FAILED') {
+      expect(await screen.findByText(/couldn't find a list of transactions/i, {}, { timeout: 5000 })).toBeOnTheScreen();
+    }
+
+    mockRouteParams = pdf('second.pdf', 2);
+    rerender(tree());
+    await settle();
+
+    expect(screen.getByText('second.pdf')).toBeOnTheScreen();
+    if (note) expect(screen.getByTestId('arrival-note')).toHaveTextContent(note);
+    else expect(screen.queryByTestId('arrival-note')).not.toBeOnTheScreen();
   });
 
   it('moves the screen reader to the title once per file, not on every change', async () => {
