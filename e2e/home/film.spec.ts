@@ -1,0 +1,482 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { QUERIES, layoutMode } from '../../frontend/src/pages/landing/home/motion/mode';
+import { FILM } from '../../frontend/src/pages/landing/home/motion/timeline';
+import { filmFaults, inPage, scrollsSideways } from './geometry';
+import { ROOT, open } from './open';
+import { SIZES, layoutOf } from './sizes';
+
+/**
+ * The film on the new home page, at every screen size in sizes.ts.
+ *
+ * baseline.json says, for each size, whether a visitor gets the film or the plain page. It is a
+ * record of a decision, not of whatever the page happens to do: a size that changes sides fails
+ * here until the file is changed on purpose. To write it afresh from the page as it is:
+ *
+ *     HOME_FILM_BASELINE=write npm run test:home -- film.spec.ts --project=chromium
+ *
+ * Where the film shows, it is looked at at the ten moments the mock-up was recorded at
+ * (fixtures/mockup-poses.json). mockup.spec.ts asks whether the film is where the mock-up drew
+ * it; this file asks whether what is drawn can be read and used.
+ */
+const BASELINE = path.join(__dirname, 'baseline.json');
+const WRITING = process.env.HOME_FILM_BASELINE === 'write';
+const baseline: Record<string, 'film' | 'plain'> = existsSync(BASELINE) ? (JSON.parse(readFileSync(BASELINE, 'utf8')) as Record<string, 'film' | 'plain'>) : {};
+
+const recorded = JSON.parse(readFileSync(path.join(__dirname, 'fixtures', 'mockup-poses.json'), 'utf8')) as { u: number }[];
+const MOMENTS = [...new Set(recorded.map((r) => r.u))].sort((a, b) => a - b);
+
+/** The design doc's limits ("The two versions", condition 3). */
+const SMALLEST_TEXT = 10.9;
+const SMALLEST_STATEMENT_TEXT = 9.5;
+
+const FILM_ON = `${ROOT}[data-film="on"]`;
+const ANY_FILM = `${ROOT}[data-film]`;
+
+/** Where the film starts on the page and how tall one screen of it is, in px. */
+const filmPlace = (page: Page) =>
+  page.evaluate(() => ({
+    top: Math.round(document.getElementById('film')!.getBoundingClientRect().top + window.scrollY),
+    screen: document.querySelector('[data-screen]')!.getBoundingClientRect().height,
+  }));
+
+/**
+ * Scrolls to a height and waits for the film to stop there. The pictures trail the scrolling and
+ * some of the words fade by themselves: three readings the same, two frames apart, is rest.
+ */
+async function rest(page: Page, y: number): Promise<void> {
+  await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), y);
+  const read = () =>
+    page.evaluate(
+      () =>
+        new Promise<string>((done) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              const seen: (number | string)[] = [window.scrollY];
+              for (const el of document.querySelectorAll('[data-stage], [data-stage] *')) {
+                const r = el.getBoundingClientRect();
+                seen.push(r.x, r.y, r.width, r.height, getComputedStyle(el).opacity);
+              }
+              done(seen.join(' '));
+            }),
+          ),
+        ),
+    );
+  let last = '';
+  let same = 0;
+  for (let tries = 0; tries < 400 && same < 3; tries += 1) {
+    const now = await read();
+    same = now === last ? same + 1 : 0;
+    last = now;
+  }
+  expect(same, `the film came to rest at ${y}`).toBe(3);
+}
+
+/** Everything on the first screen: where it is and how large its type is. Runs in the page. */
+function firstScreen(): Record<string, { box: number[]; type: string }> {
+  const root = document.querySelector('[data-home-film]')!;
+  const things: Record<string, { box: number[]; type: string }> = {};
+  const add = (name: string, el: Element) => {
+    const r = el.getBoundingClientRect();
+    things[name] = { box: [r.x, r.y, r.width, r.height], type: getComputedStyle(el).fontSize };
+  };
+  const each = (name: string, selector: string) => root.querySelectorAll(selector).forEach((el, i) => add(`${name} ${i}`, el));
+  each('headline', '.hf-hero h1');
+  each('paragraph', '.hf-hero .hf-lead');
+  each('button', '.hf-hero .hf-ctas a');
+  each('promise', '.hf-hero .hf-ticks li');
+  each('statement', '[data-sheet]');
+  each('statement head', '.hf-sheet-head > *');
+  each('opening balance', '.hf-sheet-line > *');
+  each('statement foot', '.hf-sheet-foot > *');
+  root.querySelectorAll('[data-row]').forEach((row, i) => {
+    for (const cell of ['date', 'name', 'amount', 'balance']) add(`row ${i} ${cell}`, row.querySelector(`[data-cell="${cell}"]`)!);
+  });
+  return things;
+}
+
+/** What differs between two readings of the first screen by more than a pixel, or in type size. */
+function moved(was: ReturnType<typeof firstScreen>, now: ReturnType<typeof firstScreen>): string[] {
+  const out: string[] = [];
+  for (const [name, before] of Object.entries(was)) {
+    const after = now[name];
+    const by = Math.max(...before.box.map((n, i) => Math.abs(n - after.box[i])));
+    if (by > 1) out.push(`${name} moved ${by.toFixed(2)}px`);
+    if (before.type !== after.type) out.push(`${name} went from ${before.type} to ${after.type}`);
+  }
+  return out;
+}
+
+test.describe('the baseline', () => {
+  test.skip(!WRITING, 'only when asked to write baseline.json');
+
+  test('write baseline.json from the page as it is', async ({ browser, browserName }) => {
+    test.skip(browserName !== 'chromium', 'written from one engine');
+    test.setTimeout(600_000);
+    const found: Record<string, 'film' | 'plain'> = {};
+    for (const [width, height] of SIZES) {
+      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'no-preference' });
+      const page = await context.newPage();
+      await open(page);
+      found[`${width}x${height}`] = (await page.locator(FILM_ON).count()) === 1 ? 'film' : 'plain';
+      await context.close();
+    }
+    writeFileSync(BASELINE, `${JSON.stringify(found, null, 2)}\n`);
+  });
+});
+
+test.describe('at every size', () => {
+  test.skip(WRITING, 'the baseline is being written');
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } });
+
+  test('the baseline names every size, and only those', () => {
+    expect(Object.keys(baseline).sort()).toEqual(SIZES.map(([width, height]) => `${width}x${height}`).sort());
+  });
+
+  for (const [width, height] of SIZES) {
+    const size = `${width}x${height}`;
+
+    test.describe(size, () => {
+      test.use({ viewport: { width, height } });
+
+      test('the film can be read and used at every moment, or the page is plain', async ({ page }) => {
+        const { problems } = await open(page);
+        const film = (await page.locator(FILM_ON).count()) === 1;
+        expect(film ? 'film' : 'plain', 'what this size gets, against baseline.json').toBe(baseline[size]);
+
+        if (!film) {
+          await expect(page.locator(ANY_FILM)).toHaveCount(0);
+          // The film was measured for, and nothing of that is left on the page: it carries the
+          // same inline styles as for a visitor who asks for less movement, for whom the film
+          // never looks at the page at all. (The page writes a few of its own: the header's
+          // wordmark, the widths of the bar's parts.)
+          const styled = () =>
+            page.evaluate(() =>
+              Array.from(document.querySelectorAll('[data-home-film] [style]')).map((el) => `${el.tagName} ${el.className}: ${el.getAttribute('style')}`),
+            );
+          const measuredFor = await styled();
+          await page.emulateMedia({ reducedMotion: 'reduce' });
+          await page.reload();
+          await page.waitForFunction((root) => {
+            const el = document.querySelector(root);
+            return !!el && Object.keys(el).some((key) => key.startsWith('__react'));
+          }, ROOT);
+          await page.waitForLoadState('networkidle');
+          expect(measuredFor, 'styles the film left on the page').toEqual(await styled());
+          await page.emulateMedia({ reducedMotion: 'no-preference' });
+          expect.soft(await inPage(page, scrollsSideways), 'the page scrolls sideways').toBe(false);
+          expect.soft(problems, 'errors while the page loaded').toEqual([]);
+          return;
+        }
+
+        // Switching on moves nothing. The visitor asks for less movement and takes it back: the
+        // page turns plain and then film again, in place, and all three first screens are one.
+        const arrived = await page.evaluate(firstScreen);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await expect(page.locator(ANY_FILM)).toHaveCount(0);
+        const plain = await page.evaluate(firstScreen);
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await expect(page.locator(FILM_ON)).toHaveCount(1);
+        await rest(page, 0);
+        const again = await page.evaluate(firstScreen);
+        expect.soft(moved(plain, arrived), 'the film’s first screen against the plain page’s').toEqual([]);
+        expect.soft(moved(plain, again), 'the first screen as the film switches on').toEqual([]);
+        expect.soft(await page.evaluate(() => Math.round(window.scrollY)), 'the page moved as the film switched on').toBe(0);
+
+        const { top, screen } = await filmPlace(page);
+        for (const u of MOMENTS) {
+          await rest(page, top + Math.round(u * screen));
+          const faults = await inPage(page, filmFaults, {
+            layout: layoutOf(width, height),
+            minText: SMALLEST_TEXT,
+            minStatementText: SMALLEST_STATEMENT_TEXT,
+            atEnd: u === FILM.end,
+          });
+          expect.soft(faults, `${size} at ${u}`).toEqual([]);
+          expect.soft(await inPage(page, scrollsSideways), `${size} at ${u}: the page scrolls sideways`).toBe(false);
+        }
+        expect.soft(problems, 'errors while the page loaded').toEqual([]);
+      });
+    });
+  }
+
+  test('the browser’s answers to the layout questions match the layout rule at every size', async ({ page }) => {
+    await open(page);
+    for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      const asked = await page.evaluate(
+        (queries) => Object.fromEntries(Object.entries(queries).map(([name, query]) => [name, window.matchMedia(query).matches])),
+        QUERIES,
+      );
+      expect.soft(asked, `${width}x${height}`).toEqual(layoutMode(width, height));
+    }
+  });
+});
+
+for (const [width, height] of [
+  [1440, 860],
+  [390, 800],
+] as const) {
+  test.describe(`${width}x${height}, once`, () => {
+    test.skip(WRITING, 'the baseline is being written');
+    test.use({ viewport: { width, height }, contextOptions: { reducedMotion: 'no-preference' } });
+
+    const MONTHS = `${ROOT} #features h2`;
+    const headingTop = (page: Page) => page.evaluate((heading) => document.querySelector(heading)!.getBoundingClientRect().top, MONTHS);
+
+    // The film trails the scrolling, so it asks the browser how far the page is scrolled on every
+    // frame. Counting those questions is how a test sees whether the film's loop is running.
+    const countScrollReads = (page: Page) =>
+      page.addInitScript(() => {
+        const counted = window as unknown as { scrollReads: number };
+        counted.scrollReads = 0;
+        const own = Object.getOwnPropertyDescriptor(window, 'scrollY') ?? Object.getOwnPropertyDescriptor(Window.prototype, 'scrollY');
+        const get = own?.get;
+        if (!get) return;
+        Object.defineProperty(window, 'scrollY', {
+          configurable: true,
+          get() {
+            counted.scrollReads += 1;
+            return get.call(window) as number;
+          },
+        });
+      });
+    const scrollReadsIn = async (page: Page, ms: number) => {
+      await page.evaluate(() => {
+        (window as unknown as { scrollReads: number }).scrollReads = 0;
+      });
+      await page.waitForTimeout(ms);
+      return page.evaluate(() => (window as unknown as { scrollReads: number }).scrollReads);
+    };
+
+    test('the headline is whole and still as the film switches on', async ({ page }) => {
+      // Every frame from the first: where the headline is, how clear it is, and what is moving it.
+      await page.addInitScript(() => {
+        const seen: { film: boolean; box: string; opacity: string; transform: string; moving: number }[] = [];
+        (window as unknown as { headlineSeen: typeof seen }).headlineSeen = seen;
+        const frame = () => {
+          const h1 = document.querySelector('[data-home-film] .hf-hero h1');
+          if (h1 && seen.length < 600) {
+            const r = h1.getBoundingClientRect();
+            const style = getComputedStyle(h1);
+            seen.push({
+              film: !!h1.closest('[data-film]'),
+              box: [r.x, r.y, r.width, r.height].map((n) => n.toFixed(1)).join(' '),
+              opacity: style.opacity,
+              transform: style.transform,
+              moving: h1.getAnimations({ subtree: true }).length,
+            });
+          }
+          requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      });
+      await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      await page.waitForTimeout(300);
+      const seen = await page.evaluate(() => (window as unknown as { headlineSeen: { film: boolean; box: string; opacity: string; transform: string; moving: number }[] }).headlineSeen);
+
+      const on = seen.findIndex((frame) => frame.film);
+      expect(on, 'a frame with the film on was seen, after one without').toBeGreaterThan(0);
+      const before = seen[on - 1];
+      expect(seen.slice(on).map((frame) => frame.box), 'the headline’s box, every frame from switch-on').toEqual(seen.slice(on).map(() => before.box));
+      expect(seen.slice(on - 1).filter((frame) => frame.opacity !== '1' || frame.moving > 0 || !['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(frame.transform)), 'frames on which the headline was faint, shifted or animated').toEqual([]);
+    });
+
+    test('scrolling before the page’s script arrives keeps the visitor’s place, and the page stays plain', async ({ page }) => {
+      let release!: () => void;
+      const held = new Promise<void>((done) => {
+        release = done;
+      });
+      await page.route(/\/assets\/index-[^/]+\.js$/, async (route) => {
+        await held;
+        await route.fallback();
+      });
+      // Resolves once the script has run; until then the page is the prerendered one.
+      const opening = open(page);
+      await page.waitForSelector(`${ROOT} h1`);
+      await page.evaluate(() => window.scrollTo({ top: 1200, behavior: 'instant' }));
+      await page.waitForTimeout(200);
+
+      // The first words fully below the header, and where they are.
+      const atTop = (index: number | null) =>
+        page.evaluate((wanted) => {
+          const header = document.querySelector('[data-home-film] header')!.getBoundingClientRect().bottom;
+          const all = Array.from(document.querySelectorAll('[data-home-film] main :is(h2, h3, p, li)'));
+          const found =
+            wanted ??
+            all.findIndex((el) => {
+              const r = el.getBoundingClientRect();
+              return r.height > 0 && r.top >= header;
+            });
+          const el = all[found];
+          return { index: found, words: (el.textContent ?? '').trim().slice(0, 40), top: el.getBoundingClientRect().top, y: Math.round(window.scrollY) };
+        }, index);
+      const before = await atTop(null);
+      expect(before.y).toBe(1200);
+
+      release();
+      const { problems } = await opening;
+      await page.waitForTimeout(500);
+      const after = await atTop(before.index);
+      expect(after.words).toBe(before.words);
+      expect(Math.abs(after.top - before.top), `"${before.words}" moved from ${before.top} to ${after.top}`).toBeLessThanOrEqual(2);
+      await expect(page.locator(ANY_FILM)).toHaveCount(0);
+      expect(problems).toEqual([]);
+    });
+
+    // Review Focus 1 of the plan. The browser puts the page back at the height it was left at,
+    // and the plain page they come back to is shorter than the film they left.
+    test('Sign in and Back returns to the months, on the plain page, and leaves nothing of the film on the sign-in page', async ({ page }) => {
+      await countScrollReads(page);
+      await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      expect(await scrollReadsIn(page, 300), 'the film’s loop is seen running on the home page').toBeGreaterThan(5);
+
+      await page.evaluate((heading) => {
+        const h = document.querySelector(heading)!;
+        window.scrollTo({ top: h.getBoundingClientRect().top + window.scrollY - 200, behavior: 'instant' });
+      }, MONTHS);
+      await page.waitForTimeout(300);
+      const before = await headingTop(page);
+
+      await page.locator(`${ROOT} header a[href^="/auth"]:visible`).first().click();
+      await page.waitForURL('**/auth**');
+      await expect(page.locator(ROOT)).toHaveCount(0);
+      await expect(page.locator('[data-film], .home-film')).toHaveCount(0);
+      expect(await scrollReadsIn(page, 400), 'frames of the film’s loop on the sign-in page').toBe(0);
+
+      await page.goBack();
+      await page.waitForSelector(MONTHS);
+      await page.waitForTimeout(700);
+      await expect(page.locator(ANY_FILM)).toHaveCount(0);
+      expect(Math.abs((await headingTop(page)) - before), `the months heading, left ${before}px down the screen, is now ${await headingTop(page)}px down`).toBeLessThanOrEqual(3);
+    });
+
+    test('/#pricing lands on pricing and stays plain', async ({ page }) => {
+      const { problems } = await open(page, '/#pricing');
+      await page.waitForTimeout(500);
+      await expect(page.locator(ANY_FILM)).toHaveCount(0);
+      const gap = await page.evaluate(() => document.getElementById('pricing')!.getBoundingClientRect().top - document.querySelector('[data-home-film] header')!.getBoundingClientRect().bottom);
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThanOrEqual(20);
+      expect(problems).toEqual([]);
+    });
+
+    test('Page Down, Space and the arrow keys scroll through the film', async ({ page }) => {
+      await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      const { top, screen } = await filmPlace(page);
+      const y = () => page.evaluate(() => Math.round(window.scrollY));
+
+      // A key is held for as long as a finger holds it. Measured in WebKit: a press of no length
+      // at all scrolls nothing on any page that has an animation loop running, a bare test page
+      // included, and one of 20ms scrolls as it does on a page without the film.
+      const held = { delay: 60 };
+      for (const key of ['PageDown', 'Space', 'ArrowDown']) {
+        const from = await y();
+        await page.keyboard.press(key, held);
+        await expect.poll(y, `${key} scrolls down`).toBeGreaterThan(from);
+        await page.waitForTimeout(250);
+      }
+      for (const key of ['ArrowUp', 'PageUp', 'Shift+Space']) {
+        const from = await y();
+        await page.keyboard.press(key, held);
+        await expect.poll(y, `${key} scrolls up`).toBeLessThan(from);
+        await page.waitForTimeout(250);
+      }
+      // Page Down alone carries a visitor through the whole film and out of it.
+      for (let presses = 0; presses < 14; presses += 1) {
+        await page.keyboard.press('PageDown');
+        await page.waitForTimeout(200);
+      }
+      expect(await y()).toBeGreaterThan(top + (FILM.end + 1) * screen);
+    });
+
+    test('the film’s code is not asked for until the page has been drawn', async ({ page }) => {
+      const scripts: { url: string; film: Promise<boolean> }[] = [];
+      page.on('response', (response) => {
+        if (response.request().resourceType() !== 'script') return;
+        // The name the film marks its first frame with is in the film's code and nowhere else.
+        scripts.push({ url: response.url(), film: response.text().then((text) => text.includes('home-film-ready'), () => false) });
+      });
+      await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+
+      const films: string[] = [];
+      for (const script of scripts) if (await script.film) films.push(script.url);
+      expect(films, 'files holding the film’s code').toHaveLength(1);
+      const timing = await page.evaluate((url) => {
+        const asked = performance.getEntriesByName(url)[0];
+        const drawn = performance.getEntriesByName('first-contentful-paint')[0];
+        return { asked: asked ? asked.startTime : -1, drawn: drawn ? drawn.startTime : -1 };
+      }, films[0]);
+      expect(timing.drawn, 'when the page was first drawn, in ms').toBeGreaterThan(0);
+      expect(timing.asked, 'when the film’s code was asked for, in ms').toBeGreaterThan(timing.drawn);
+    });
+
+    // Review Focus 2 of the plan. After a deploy, a page opened before it still names the old file.
+    test('when the film’s code is gone from the server the page stays plain, quietly', async ({ page }) => {
+      await page.route(/\/assets\/[^/]+\.js$/, async (route) => {
+        const response = await route.fetch();
+        const text = await response.text();
+        if (text.includes('home-film-ready')) await route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' });
+        else await route.fulfill({ response, body: text });
+      });
+      const { problems } = await open(page);
+      await page.waitForTimeout(500);
+      await expect(page.locator(ANY_FILM)).toHaveCount(0);
+      expect(await page.locator(`${ROOT} h1`).count()).toBe(1);
+      // The browser itself notes the missing file in the console. Nothing else may be said.
+      expect(problems.filter((problem) => !/^console: Failed to load resource/.test(problem))).toEqual([]);
+    });
+  });
+}
+
+test.describe('1440x860, once', () => {
+  test.skip(WRITING, 'the baseline is being written');
+  test.use({ viewport: { width: 1440, height: 860 }, contextOptions: { reducedMotion: 'no-preference' } });
+
+  test('"Pricing" in the header, pressed with the film on, lands on pricing', async ({ page }) => {
+    await open(page);
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    await page.locator(`${ROOT} header a[href="#pricing"]:visible`).first().click();
+    const gap = () => page.evaluate(() => document.getElementById('pricing')!.getBoundingClientRect().top - document.querySelector('[data-home-film] header')!.getBoundingClientRect().bottom);
+    await expect.poll(gap, { timeout: 8000 }).toBeLessThanOrEqual(20);
+    await page.waitForTimeout(500);
+    expect(await gap()).toBeGreaterThanOrEqual(0);
+    expect(await gap()).toBeLessThanOrEqual(20);
+  });
+
+  test('"See how it works", pressed with the film on, goes to the check step of the film', async ({ page }) => {
+    await open(page);
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    const { top, screen } = await filmPlace(page);
+    await page.locator(`${ROOT} .hf-hero a[href="#how"]`).click();
+    const y = () => page.evaluate(() => window.scrollY);
+    await expect.poll(async () => Math.abs((await y()) - (top + FILM.jumpTo[1] * screen)), { timeout: 8000 }).toBeLessThanOrEqual(2);
+    expect(page.url()).toMatch(/#how$/);
+  });
+});
+
+test.describe('a phone turned on its side', () => {
+  test.skip(WRITING, 'the baseline is being written');
+  test.use({ viewport: { width: 390, height: 800 }, contextOptions: { reducedMotion: 'no-preference' } });
+
+  test('390x800 turned to 800x390 in the middle of the film stays at the same step', async ({ page }) => {
+    await open(page);
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    const upright = await filmPlace(page);
+    await rest(page, upright.top + Math.round(2.5 * upright.screen));
+
+    await page.setViewportSize({ width: 800, height: 390 });
+    await page.waitForTimeout(600);
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    const turned = await filmPlace(page);
+    const u = ((await page.evaluate(() => window.scrollY)) - turned.top) / turned.screen;
+    expect(Math.abs(u - 2.5), `the film is at ${u.toFixed(3)} screens, and was at 2.5`).toBeLessThanOrEqual(0.02);
+    const faults = await inPage(page, filmFaults, { layout: layoutOf(800, 390), minText: SMALLEST_TEXT, minStatementText: SMALLEST_STATEMENT_TEXT, atEnd: false });
+    expect(faults).toEqual([]);
+  });
+});

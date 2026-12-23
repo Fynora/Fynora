@@ -212,3 +212,168 @@ export function lineCount(selector: string): number {
   }
   return middles.length;
 }
+
+export interface FilmQuestions {
+  layout: 'wide' | 'compact' | 'oneColumn';
+  /** The smallest text allowed on the screen, in px, outside the statement and on it. */
+  minText: number;
+  minStatementText: number;
+  /** True at the film's last moment, when the bar must be whole and pressable. */
+  atEnd: boolean;
+}
+
+/**
+ * Everything wrong with the film as it is drawn now, with the page scrolled somewhere inside it.
+ *
+ * The film fades one set of words out as the next comes in, so "drawn" here means clearly drawn:
+ * at least half opaque, all the way up. Words fainter than that are on their way in or out.
+ */
+export function filmFaults(q: FilmQuestions): string[] {
+  const out: string[] = [];
+  const root = document.querySelector('[data-home-film]')!;
+  const stage = root.querySelector<HTMLElement>('[data-stage]')!;
+  const sheet = root.querySelector<HTMLElement>('[data-sheet]')!;
+  const bar = root.querySelector('header')!.getBoundingClientRect();
+  const width = document.documentElement.clientWidth;
+  const height = window.innerHeight;
+  const scale = Number(stage.style.getPropertyValue('--hf-k')) || 1;
+
+  const strength = (el: Element): number => {
+    let all = 1;
+    for (let node: Element | null = el; node; node = node.parentElement) all *= Number(getComputedStyle(node).opacity);
+    return all;
+  };
+  const clear = (el: Element): boolean => {
+    const r = el.getBoundingClientRect();
+    if (r.width <= 1 || r.height <= 1) return false;
+    if (typeof el.checkVisibility === 'function' && !el.checkVisibility()) return false;
+    if (getComputedStyle(el).visibility !== 'visible') return false;
+    return strength(el) >= 0.5;
+  };
+  const touching = (p: DOMRect, r: DOMRect): boolean =>
+    Math.min(p.right, r.right) - Math.max(p.left, r.left) > 1 && Math.min(p.bottom, r.bottom) - Math.max(p.top, r.top) > 1;
+
+  // 1. The words: on the screen, clear of the header, and not on each other.
+  const words = Array.from(stage.querySelectorAll('h1, h2, h3, p, li, a, button, dt, dd')).filter(
+    (el) => !sheet.contains(el) && !el.closest('.hf-sr, [data-detail-probe]') && clear(el),
+  );
+  // Between the headline leaving and the check's words arriving the statement has the screen to
+  // itself, as in the mock-up. A screen with no words and next to no statement is an empty one.
+  if (words.length === 0) {
+    const s = sheet.getBoundingClientRect();
+    const seen = Math.max(0, Math.min(s.bottom, height) - Math.max(s.top, bar.bottom));
+    if (seen < height / 4) out.push(`the stage is empty: no words, and ${Math.round(seen)}px of the statement on a screen ${height}px tall`);
+  }
+  for (const el of words) {
+    // On a small screen the two short promises under the buttons may be under the foot.
+    const mayBeCut = q.layout !== 'wide' && !!el.closest('.hf-ticks');
+    for (const r of boxes(el)) {
+      if (r.left < -0.5 || r.right > width + 0.5) out.push(`off the side: ${label(el)}`);
+      else if (r.bottom > height + 0.5 && !mayBeCut) out.push(`under the foot of the screen: ${label(el)}`);
+      else if (r.top < bar.bottom - 0.5 && r.bottom > bar.top + 0.5 && r.right > bar.left && r.left < bar.right) out.push(`under the header: ${label(el)}`);
+      else continue;
+      break;
+    }
+  }
+  const drawn = new Map(words.map((el) => [el, boxes(el)] as const));
+  for (const one of words) {
+    for (const two of words) {
+      if (one === two || one.contains(two) || two.contains(one)) continue;
+      if (!(one.compareDocumentPosition(two) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+      if (drawn.get(one)!.some((p) => drawn.get(two)!.some((r) => touching(p, r)))) out.push(`words on words: ${label(one)} ON ${label(two)}`);
+    }
+  }
+
+  // 2. The words and the statement: neither on the other. Asked of the browser's hit-testing, so
+  // a tilted statement is judged by where it really is. A row counts by its paper (its face) and
+  // by its own clear text; the sheet of paper behind the rows counts while it is still there.
+  const paper = Number(getComputedStyle(sheet).getPropertyValue('--hf-paper') || '1');
+  const isStatement = (at: Element): boolean => {
+    if (at.matches('[data-face]')) return true;
+    if (at.closest('[data-cell]')) return clear(at);
+    return paper >= 0.5 && (at === sheet || !!at.closest('.hf-sheet-head, .hf-sheet-line, .hf-sheet-foot'));
+  };
+  for (const el of words) {
+    let areas: DOMRect[] = [];
+    if (el.matches('a, button')) areas = [el.getBoundingClientRect()];
+    else {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!(node.textContent ?? '').trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        areas.push(...Array.from(range.getClientRects()));
+      }
+    }
+    let hit = false;
+    for (const area of areas) {
+      for (const fx of [0.02, 0.5, 0.98]) {
+        for (const fy of [0.1, 0.5, 0.9]) {
+          const x = area.left + area.width * fx;
+          const y = area.top + area.height * fy;
+          if (x < 0 || y < 0 || x >= width || y >= height) continue;
+          if (document.elementsFromPoint(x, y).some((at) => !el.contains(at) && sheet.contains(at) && isStatement(at))) hit = true;
+        }
+      }
+    }
+    if (hit) out.push(`the statement and words share the screen: ${label(el)}`);
+  }
+
+  // 3. The statement's own text: whole, inside its row, and no category on an amount.
+  const rows = Array.from(sheet.querySelectorAll('[data-row]'));
+  rows.forEach((row, i) => {
+    const face = row.querySelector('[data-face]')!.getBoundingClientRect();
+    const cell = (name: string) => row.querySelector<HTMLElement>(`[data-cell="${name}"]`)!;
+    for (const name of ['date', 'name', 'amount', 'balance']) {
+      const el = cell(name);
+      if (!clear(el)) continue;
+      if (el.scrollWidth > el.clientWidth + 0.5) out.push(`row ${i}: the ${name} is cut (${el.scrollWidth} in ${el.clientWidth})`);
+      const r = el.getBoundingClientRect();
+      if (r.top < face.top - 2 || r.bottom > face.bottom + 2 || r.left < face.left - 2 || r.right > face.right + 2) out.push(`row ${i}: the ${name} is outside its row`);
+    }
+    const tag = cell('tag');
+    const amount = cell('amount');
+    if (clear(tag) && clear(amount) && touching(tag.getBoundingClientRect(), amount.getBoundingClientRect())) out.push(`row ${i}: the category is on the amount`);
+  });
+
+  // 4. Nothing too small to read. The stage may be drawn a little under full size.
+  const tooSmall = new Set<string>();
+  const walker = document.createTreeWalker(stage, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement;
+    if (!el || !(node.textContent ?? '').trim() || el.closest('.hf-sr, [data-detail-probe]') || !clear(el)) continue;
+    const size = parseFloat(getComputedStyle(el).fontSize) * scale;
+    if (size < (sheet.contains(el) ? q.minStatementText : q.minText) - 0.01) tooSmall.add(`too small at ${size.toFixed(2)}px: ${label(el)}`);
+  }
+  out.push(...tooSmall);
+
+  // 5. Links and buttons: within reach exactly while their words are on the screen.
+  for (const el of stage.querySelectorAll('.hf-scene a[href], .hf-scene button')) {
+    if (el.closest('[data-detail-probe]')) continue;
+    const away = el.getAttribute('tabindex') === '-1';
+    const faint = strength(el) < 0.01;
+    if (faint && !away) out.push(`can be tabbed to while it is not on the screen: ${label(el)}`);
+    if (clear(el) && away) out.push(`cannot be tabbed to while it is on the screen: ${label(el)}`);
+    if (clear(el) && getComputedStyle(el).pointerEvents === 'none') out.push(`cannot be pressed while it is on the screen: ${label(el)}`);
+  }
+
+  // 6. At the end: the bar is whole, from edge to edge of its strip, and its names can be pressed.
+  if (q.atEnd) {
+    const strip = root.querySelector('[data-strip]')!.getBoundingClientRect();
+    const faces = rows.map((row) => row.querySelector('[data-face]')!.getBoundingClientRect());
+    const left = Math.min(...faces.map((r) => r.left));
+    const right = Math.max(...faces.map((r) => r.right));
+    if (Math.abs(left - strip.left) > 1.5 || Math.abs(right - strip.right) > 1.5) out.push(`the bar runs ${left.toFixed(1)} to ${right.toFixed(1)}, its strip ${strip.left.toFixed(1)} to ${strip.right.toFixed(1)}`);
+    faces.forEach((r, i) => {
+      if (r.top < strip.top - 1.5 || r.bottom > strip.bottom + 1.5) out.push(`row ${i} is not in the bar (${r.top.toFixed(1)} to ${r.bottom.toFixed(1)}, bar ${strip.top.toFixed(1)} to ${strip.bottom.toFixed(1)})`);
+    });
+    if (!stage.hasAttribute('data-bar-live')) out.push('the bar cannot be pressed yet');
+    const names = Array.from(root.querySelectorAll('[data-scene="see"] .hf-legend button'));
+    if (names.length !== 6 || names.some((el) => strength(el) < 0.99)) out.push('the names under the bar are not all there');
+    for (const el of names) {
+      const r = el.getBoundingClientRect();
+      if (r.width < 43.5 && r.height < 43.5) out.push(`too small to press: ${label(el)}`);
+    }
+  }
+  return out;
+}

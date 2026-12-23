@@ -49,7 +49,8 @@ function allowed(size: string, moment: number, what: 'statement' | 'rows'): numb
 }
 
 const SHEET = `${ROOT} [data-sheet]`;
-const ROW = `${ROOT} [data-row]`;
+// A row's paper is its face: the box that is drawn, and that grows into its part of the bar.
+const ROW = `${ROOT} [data-row] > [data-face]`;
 
 test('the recording is whole: seven sizes, ten moments each, twelve rows', () => {
   expect(recorded).toHaveLength(70);

@@ -65,6 +65,23 @@ screen size in `home/sizes.ts`, in Chromium and WebKit, and checks its layout: n
 side, no text on text, the headline and the first button on the first screen, text and touch
 sizes, the same words with JavaScript off.
 
+Three files, one for each question:
+
+- `plain.spec.ts`: the page as a plain page, which is what a visitor who asks for less movement
+  gets, at every size.
+- `film.spec.ts`: the film. `home/baseline.json` says for each size whether a visitor gets the
+  film or the plain page, and a size that changes sides fails until the file is changed on
+  purpose (`HOME_FILM_BASELINE=write npm run test:home -- film.spec.ts --project=chromium`
+  writes it afresh from the page as it is). Where the film shows, it is checked at ten moments:
+  nothing off screen or under the header, no words on the statement or on other words, no
+  statement text cut, nothing too small, the bar whole at the end. It also checks that switching
+  the film on moves nothing on the first screen, and a handful of things once each: Back from
+  the sign-in page, a link to a section, the keyboard, a phone turned on its side, the film's
+  code arriving late or not at all.
+- `mockup.spec.ts`: the film against the approved mock-up, to the pixel, in Chromium. The
+  mock-up's positions are in `home/fixtures/mockup-poses.json`; every difference that is there
+  for a reason is a row of `home/fixtures/mockup-differences.md`.
+
 It needs no backend, no database and no stack script. It serves the web app's finished build
 the way Cloudflare Pages does (headers and content security policy included), answers the page's
 two API calls itself, and fails if the page asks any other host for anything.
