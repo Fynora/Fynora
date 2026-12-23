@@ -88,6 +88,35 @@ class Accepted:
 # Every entry needs a reason that could turn out to be WRONG, and a named trigger for re-checking.
 # "Low risk" is not a reason; "requires a feature this app does not use" is.
 ACCEPTED = [
+    # Six domutils advisories published on 2026-12-22, one reason. Accepted by Sid on 2026-12-23. They
+    # were hidden on main at first: the mobile job failed at "Expo SDK package versions", before this
+    # check could run.
+    *(
+        Accepted(
+            ghsa,
+            {"mobile"},
+            f"domutils: {summary}",
+            "Needs domutils to run on a deeply nested or very large document. It arrives only as "
+            "react-native-svg -> css-select -> domutils 3.2.2, and only react-native-svg's separate "
+            "\"react-native-svg/css\" entry point loads css-select. Checked 2026-12-23: nothing "
+            "under mobile/ imports that entry point, and the source maps of the Android and iOS "
+            "bundles (npx expo export) list 112 and 111 react-native-svg files and no domutils or "
+            "css-select file, so this code is not in the app. The fix exists only in domutils "
+            "4.1.0, a major version above what css-select 5 accepts, and the newest "
+            "react-native-svg (15.16.2) still asks for css-select 5.",
+            "When react-native-svg moves to a css-select that uses domutils 4.1.0 or later, delete "
+            "these entries. Re-check at once if the app starts importing react-native-svg/css "
+            "(SvgCss, SvgCssUri, WithLocalSvg) or another package brings in domutils.",
+        )
+        for ghsa, summary in (
+            ("GHSA-42h4-gpjh-8xhf", "excessive CPU use in removeSubsets()"),
+            ("GHSA-5pwf-qwq7-cwxj", "call stack overflow in findOne(), existsOne() and getElementById()"),
+            ("GHSA-67qx-9g9r-35qr", "nested feed items multiply media objects in getFeed()"),
+            ("GHSA-f3vc-4w2g-4762", "call stack overflow during text extraction"),
+            ("GHSA-pvqx-4ghw-x6gp", "quadratic time comparing positions of deeply nested nodes"),
+            ("GHSA-qx47-vpjg-465w", "quadratic time in find() and findAll()"),
+        )
+    ),
     # GHSA-qwww-vcr4-c8h2 (react-router: RSC Mode CSRF bypass) was here for frontend and
     # admin-portal, and was removed on 2026-08-08 because npm audit stopped reporting it for either.
     #
