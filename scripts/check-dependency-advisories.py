@@ -296,6 +296,45 @@ ACCEPTED = [
         "release manages a fixed spring-web, delete this entry. Re-check at once if backend code "
         "starts rendering server-side views or HTML pages that show validation errors.",
     ),
+    # The next two turned main's CI red on 2026-12-23 with no code change. Sid asked for the exposure
+    # to be checked first and the advisories recorded only if neither applied.
+    Accepted(
+        "GHSA-qrf8-rpgm-gx6r",
+        {"backend"},
+        "spring-boot: EndpointRequest/PathRequest matchers mishandle trailing-slash paths "
+        "(authorization bypass)",
+        "Only affects security rules built from Spring Boot's own EndpointRequest and PathRequest "
+        "matchers. Checked 2026-12-23: nothing under backend/src mentions either, or "
+        "StaticResourceRequest. SecurityConfig, PhoneVerificationFilter and "
+        "AdminMfaEnrollmentFilter match literal paths through Spring Security's own matchers, and "
+        "SecurityConfig ends in anyRequest().authenticated(), so a path no rule matches needs a "
+        "sign-in. The one servlet auto-configuration class in Boot 3.5.16 that calls "
+        "EndpointRequest, ManagementWebSecurityAutoConfiguration, applies only when the "
+        "application defines no SecurityFilterChain bean, and SecurityConfig defines one. The "
+        "backend is not a WebFlux app, and H2 (PathRequest.toH2Console) is not a runtime "
+        "dependency. 3.5.16 is the newest Boot 3.5.x on Maven Central (checked 2026-12-23) and is "
+        "the last affected 3.5 release, with no 3.5 fix listed; the first fixed releases are "
+        "4.0.10 and 4.1.3, i.e. Spring Boot 4.",
+        "When the backend moves to Spring Boot 4 (4.0.10, 4.1.3 or later), or a fixed Boot 3.5 "
+        "release appears, delete this entry. Re-check at once if backend code starts using "
+        "EndpointRequest or PathRequest, or SecurityConfig stops defining a SecurityFilterChain.",
+    ),
+    Accepted(
+        "GHSA-53cv-4frm-9p27",
+        {"backend"},
+        "spring-web: Jetty reactive adapter drops the SameSite response-cookie attribute",
+        "Needs a WebFlux application running on the Jetty 12 Core reactive adapter. The backend is "
+        "a Spring MVC app on embedded Tomcat: on 2026-12-23 its resolved runtime dependency tree "
+        "held spring-webmvc and tomcat-embed-core, and no Jetty or spring-webflux artifact, direct "
+        "or indirect. It does set SameSite on cookies (RefreshTokenCookie, KnownSignInBrowsers), "
+        "so this would matter if the server changed. spring-web 6.2.19 is what Spring Boot 3.5.16 "
+        "manages, is the newest 6.2.x on Maven Central (checked 2026-12-23) and is the last "
+        "affected 6.2 release, with no 6.2 fix listed; the first fixed release is 7.0.9, i.e. "
+        "Spring Boot 4.",
+        "When the backend moves to Spring Boot 4 (Spring Framework 7.0.9 or later), or a Boot 3.5 "
+        "release manages a fixed spring-web, delete this entry. Re-check at once if the backend "
+        "adds WebFlux or Jetty.",
+    ),
     # GHSA-fc5q-39xc-vjpf (picomatch: ReDoS through single-branch repeated extglobs) was accepted here
     # for mobile on 2026-11-18 and removed on 2026-11-20: GitHub WITHDREW the advisory at 15:38 UTC
     # on 2026-11-18 (its title now begins "Withdrawn Advisory"), `npm audit` stopped reporting it,
