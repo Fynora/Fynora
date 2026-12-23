@@ -160,6 +160,40 @@ describe('HomeFilm', () => {
     changes.disconnect();
   });
 
+  // The app shell's "Get the app" strip stands above this page, outside it. The browser's own
+  // place-keeping does not reach a visitor whose place it lost with the strip, so the page
+  // watches how far down it starts and scrolls by whatever that changes by (useTopShiftGuard).
+  it('scrolls by as much as a strip above the page opens, for a visitor who has scrolled', () => {
+    const watchers: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          watchers.push(callback);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const scrolled = Object.getOwnPropertyDescriptor(window, 'scrollY');
+    try {
+      show();
+      const root = document.querySelector<HTMLElement>('[data-home-film]')!;
+      let top = 0;
+      Object.defineProperty(root, 'offsetTop', { get: () => top, configurable: true });
+      Object.defineProperty(window, 'scrollY', { value: 600, configurable: true });
+      top = 53;
+      for (const fire of watchers) fire();
+      expect(scrollBy.mock.calls).toEqual([[0, 53]]);
+    } finally {
+      if (scrolled) Object.defineProperty(window, 'scrollY', scrolled);
+      else Reflect.deleteProperty(window, 'scrollY');
+      vi.unstubAllGlobals();
+    }
+  });
+
   describe('with a fragment in the address', () => {
     // jsdom has no layout and does not implement scrollIntoView, so each case installs its own.
     const proto = Element.prototype as { scrollIntoView?: Element['scrollIntoView'] };

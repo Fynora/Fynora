@@ -1,4 +1,14 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+
+/** Whether the browser put the visitor back at a place they had before: a reload, Back or Forward. */
+function putBack(): boolean {
+  try {
+    const entry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    return entry?.type === 'reload' || entry?.type === 'back_forward';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Keeps what the visitor is reading in place when something above the page changes height after
@@ -14,9 +24,35 @@ import { useEffect, type RefObject } from 'react';
  * holds the root, up to `body`. The holders are what catch a strip that is added or removed
  * (their own height changes); the siblings catch one that only grows or shrinks.
  *
+ * `standIn` is for a page that takes the place of one the server sent: a selector that finds the
+ * server's page root while it is still in the document. A visitor on a slow connection reads and
+ * scrolls that page before the script has run. The script then draws the page again, and the
+ * strip with it, in one go: nothing changes height afterwards for the watching above to see.
+ * Measured in Chromium and WebKit on a 390px phone before this: what the visitor was reading
+ * jumped down by the strip's 61px. So where the server's page started is noted while this one is
+ * first rendered, and once this one is in the document the scroll position is moved by the
+ * difference, before the frame is drawn. Not after a reload, Back or Forward: there the browser
+ * has put the visitor back at a height they had with the strip already showing.
+ *
  * It listens to no scroll event and creates no element.
  */
-export function useTopShiftGuard(ref: RefObject<HTMLElement | null>): void {
+export function useTopShiftGuard(ref: RefObject<HTMLElement | null>, standIn?: string): void {
+  // Read once, in the first render, when the server's page is still what the document holds.
+  const [sentTop] = useState<number | null>(() => {
+    if (!standIn || typeof document === 'undefined') return null;
+    return document.querySelector<HTMLElement>(standIn)?.offsetTop ?? null;
+  });
+  const settled = useRef(false);
+
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root || settled.current) return;
+    settled.current = true;
+    if (sentTop === null || window.scrollY <= 0 || putBack()) return;
+    const moved = root.offsetTop - sentTop;
+    if (moved !== 0) window.scrollBy(0, moved);
+  }, [ref, sentTop]);
+
   useEffect(() => {
     const root = ref.current;
     if (!root || typeof ResizeObserver === 'undefined') return;

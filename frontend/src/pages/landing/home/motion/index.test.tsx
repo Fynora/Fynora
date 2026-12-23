@@ -578,6 +578,30 @@ describe('startHomeMotion', () => {
     motion.stop();
   });
 
+  it('draws the same moment on every frame while a strip opens above the film and the browser keeps the visitor’s place', () => {
+    const motion = start();
+    // Between Upload and Check, where the statement is on the move with every pixel scrolled.
+    clock.y = 0.75 * SCREEN;
+    settle();
+    const sheet = root.querySelector<HTMLElement>('[data-sheet]')!;
+    const before = sheet.style.transform;
+    expect(before).not.toBe('');
+
+    // A strip 40px tall opens above the film. The film's section is 40px further down the page,
+    // and the browser has scrolled the page by the same 40px, so nothing on the screen has moved.
+    const section = root.querySelector<HTMLElement>('.hf-film')!;
+    section.getBoundingClientRect = () => ({ height: 0, width: 0, top: 40 - clock.y, left: 0, right: 0, bottom: 40 - clock.y, x: 0, y: 40 - clock.y, toJSON: () => ({}) });
+    clock.y += 40;
+    const seen = new Set<string>();
+    for (let t = 5000; t < 6000; t += 16) {
+      clock.fire(t);
+      seen.add(sheet.style.transform);
+    }
+    expect([...seen]).toEqual([before]);
+    expect(scrolls, 'times the film scrolled the page').toBe(0);
+    motion.stop();
+  });
+
   it('measures once for a burst of size changes, and not at all when the size is the same', () => {
     const motion = start();
     window.dispatchEvent(new Event('resize'));

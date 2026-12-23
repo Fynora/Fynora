@@ -102,6 +102,73 @@ describe('useTopShiftGuard', () => {
     expect(scrollBy).not.toHaveBeenCalled();
   });
 
+  describe('taking the place of a page the server sent, which the visitor has already scrolled', () => {
+    /** How the visitor came to the document, as the browser reports it. */
+    const cameBy = (type: string) => vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type } as unknown as PerformanceEntry]);
+
+    function Replacing() {
+      const root = useRef<HTMLDivElement>(null);
+      useTopShiftGuard(root, '[data-sent]');
+      return <div ref={root} data-testid="root" />;
+    }
+    let sent: HTMLElement;
+
+    beforeEach(() => {
+      // The page the server sent started at the very top; the one drawn in its place starts
+      // wherever the test says, under a strip the script has put above it.
+      sent = document.body.appendChild(document.createElement('div'));
+      sent.setAttribute('data-sent', '');
+      vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.dataset.testid === 'root' ? offsetTop : 0;
+      });
+    });
+    afterEach(() => sent.remove());
+
+    it('scrolls by the height of a strip the script drew above it, once', () => {
+      cameBy('navigate');
+      scrolledTo(600);
+      offsetTop = 61;
+      render(<Replacing />);
+      expect(scrollBy.mock.calls).toEqual([[0, 61]]);
+      // The strip is counted from here on, not corrected for a second time.
+      resized();
+      expect(scrollBy).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a visitor at the very top where they are', () => {
+      cameBy('navigate');
+      offsetTop = 61;
+      render(<Replacing />);
+      expect(scrollBy).not.toHaveBeenCalled();
+    });
+
+    it('leaves alone a visitor the browser put back after a reload or Back: their place was kept with the strip showing', () => {
+      scrolledTo(600);
+      offsetTop = 61;
+      for (const type of ['reload', 'back_forward']) {
+        cameBy(type);
+        render(<Replacing />).unmount();
+      }
+      expect(scrollBy).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when the page it draws starts where the server’s did', () => {
+      cameBy('navigate');
+      scrolledTo(600);
+      render(<Replacing />);
+      expect(scrollBy).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when no page from the server is there', () => {
+      cameBy('navigate');
+      sent.remove();
+      scrolledTo(600);
+      offsetTop = 61;
+      render(<Replacing />);
+      expect(scrollBy).not.toHaveBeenCalled();
+    });
+  });
+
   it('stops watching when the page goes away', () => {
     const view = show();
     view.unmount();

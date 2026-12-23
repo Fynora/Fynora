@@ -254,6 +254,11 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     } catch (error) {
       giveUp(error);
     }
+  }, () => {
+    // Where the film starts on the page, read afresh on every frame it is on: a strip that opens
+    // or closes above it moves it, and the frame that follows must already know (see loop.ts).
+    if (on && section) filmTop = section.getBoundingClientRect().top + clock.scrollY();
+    return filmTop;
   });
 
   /**

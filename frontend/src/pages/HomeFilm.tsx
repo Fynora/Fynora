@@ -16,6 +16,7 @@ import { setFilmStep } from './landing/home/filmStep';
 import { homeCopy } from './landing/home/homeCopy';
 import type { HomeMotion, MotionState } from './landing/home/motion';
 import { setMotionOff } from './landing/home/motionChoice';
+import { useTopShiftGuard } from './landing/home/useTopShiftGuard';
 import { useCanonical } from '../hooks/useCanonical';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { usePageDescription } from '../hooks/usePageDescription';
@@ -55,6 +56,13 @@ export default function HomeFilm() {
   // measured in Chromium, switching anchoring off there too left a reload 28px out, because the
   // browser could no longer keep the reader's place while the fonts arrived.
   const inBrowser = useSyncExternalStore(neverChanges, () => true, () => false);
+
+  // A strip above this page that opens or closes after the visitor has scrolled (the app shell's
+  // "Get the app" strip) keeps its place at the top, and what they are reading keeps its place
+  // on the screen. The offer strip is inside this page, and there the browser keeps the place.
+  // The same for a visitor who scrolled the server's page before this one took its place with
+  // the strip above it: the server's page is found by the mark both carry.
+  useTopShiftGuard(root, '[data-home-film]');
 
   useCanonical('/');
   useDocumentTitle(HOME_TITLE);

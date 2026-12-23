@@ -333,6 +333,37 @@ same place has a different left on each. Before this the film switching on count
 it under 0.01 at ten sizes. In one column the statement lies flat and only slides, and nothing
 was counted there.
 
+## A strip that arrives late
+
+Two strips can stand above the page: the offer strip, inside the page, which waits for the
+server's answer, and the app shell's "Get the app" strip, above the page, for an Android phone
+browser. Either may open after the visitor has scrolled. It takes its place at the top and what
+the visitor is reading stays where it is on the screen.
+
+- The offer strip: the browser keeps the place (scroll anchoring) and moves the page by the
+  strip's height. The film must not take that for scrolling, so the loop trails the scroll
+  position measured from where the film starts (`loop.ts`, `origin`), which `index.ts` reads
+  afresh on every frame the film is on. Before this the statement slid 18px and back.
+- A strip above the page: `useTopShiftGuard` (used by `HomeFilm.tsx`) scrolls by as much as the
+  page's start moved. It also covers the visitor who scrolled the server's page before the script
+  ran: the script draws the page again with the strip above it in one go, and the guard scrolls
+  by the difference before the frame is drawn. Not after a reload, Back or Forward.
+
+`e2e/home/strips.spec.ts` holds both to under a pixel, frame by frame, in two engines. Both
+engines keep the place by themselves; a browser that does not is not covered by a test.
+
+With both strips showing at once, on a screen shorter than about 440px (a phone on its side) the
+first button is below the first screen, by up to 51px. Each strip alone leaves it on the first
+screen: the app strip at every size tested, the offer strip at every size under 620px wide.
+
+## A translated page
+
+A browser's translation puts each piece of text inside an element of its own. The film holds on
+to no text node: it finds the elements it writes numbers into by their `data-counter` and
+`data-price` marks and writes to their `textContent`. `e2e/home/a11y.spec.ts` wraps every piece
+of text under `main` that way, then scrolls the film, presses a bar part, changes the billing
+cycle and presses a question, on the film and on the plain page.
+
 ## Printing
 
 On paper the pinned stage is one frame followed by four screens of nothing, and the words of the

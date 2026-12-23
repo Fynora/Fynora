@@ -10,12 +10,15 @@ export interface Opened {
 
 /**
  * Opens a page of the built site as a visitor who is not signed in, with no offer live unless
- * the test hands some in (`offers`, shaped like the server's own answer).
+ * the test hands some in (`offers`, shaped like the server's own answer). Handed in as a promise,
+ * the offers are a slow answer: the page is opened without them, and they arrive when the test
+ * settles the promise.
  *
  * The page makes two API calls. Both are answered here, so no server is needed and nothing leaves
  * this machine: any request to another host is refused and reported.
  */
-export async function open(page: Page, path = '/', script = true, offers: unknown[] = []): Promise<Opened> {
+export async function open(page: Page, path = '/', script = true, offers: unknown[] | Promise<unknown[]> = []): Promise<Opened> {
+  const slow = !Array.isArray(offers);
   const problems: string[] = [];
   const here = new URL(test.info().project.use.baseURL!).origin;
   const answered = (url: string) => url.includes('/api/v1/');
@@ -40,7 +43,11 @@ export async function open(page: Page, path = '/', script = true, offers: unknow
   await page.route('**/api/v1/auth/refresh', (route) =>
     route.fulfill({ status: 401, json: { success: false, message: 'Please sign in again.', errorCode: 'AUTH_TOKEN_EXPIRED' } }),
   );
-  await page.route('**/api/v1/billing/offers', (route) => route.fulfill({ json: { success: true, data: offers } }));
+  await page.route('**/api/v1/billing/offers', async (route) => {
+    const data = await offers;
+    // The test may be over before a slow answer is let through.
+    await route.fulfill({ json: { success: true, data } }).catch(() => {});
+  });
 
   // Not stopped by the page's content security policy, and reports what the policy stops.
   await page.addInitScript(() => {
@@ -57,7 +64,8 @@ export async function open(page: Page, path = '/', script = true, offers: unknow
       const el = document.querySelector(root);
       return !!el && Object.keys(el).some((key) => key.startsWith('__react'));
     }, ROOT);
-    await page.waitForLoadState('networkidle');
+    // With an answer still held back the network is never quiet.
+    if (!slow) await page.waitForLoadState('networkidle');
     await page.evaluate(() =>
       document.fonts.ready.then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null))))),
     );
