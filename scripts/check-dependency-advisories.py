@@ -85,6 +85,22 @@ class Accepted:
         self.revisit = revisit
 
 
+# One reason for the six domutils advisories below (accepted by Sid on 2026-12-23): they share the
+# library, the way it gets into the tree, and the answer.
+_DOMUTILS_WHY = (
+    "domutils is in the lockfile only as react-native-svg -> css-select 5.2.2 -> domutils 3.2.2, and "
+    "css-select is used by react-native-svg's CSS styling entry (react-native-svg/css), which this "
+    "app does not import. Measured 2026-12-23: the source maps of the Android (2,708 files) and iOS "
+    "(2,704 files) bundles hold react-native-svg but nothing from css-select or domutils. The fix is "
+    "domutils 4.1.0, a major version css-select 5.2.2 does not accept; forcing it has not been tried."
+)
+_DOMUTILS_REVISIT = (
+    "When react-native-svg or css-select takes domutils 4.1.0 or later, upgrade and delete the six "
+    "domutils entries. Re-check at once if the app imports react-native-svg/css (SvgCss, SvgCssUri "
+    "and the like) or anything else that brings css-select or domutils into a bundle."
+)
+
+
 # Every entry needs a reason that could turn out to be WRONG, and a named trigger for re-checking.
 # "Low risk" is not a reason; "requires a feature this app does not use" is.
 ACCEPTED = [
@@ -326,6 +342,24 @@ ACCEPTED = [
         "When the backend moves to Spring Boot 4 (Spring Framework 7.0.9 or later), delete this "
         "entry. Re-check at once if the backend adds WebFlux or changes its web server to Jetty.",
     ),
+    Accepted("GHSA-42h4-gpjh-8xhf", {"mobile"},
+             "domutils: excessive CPU in removeSubsets() on deep or wide documents",
+             _DOMUTILS_WHY, _DOMUTILS_REVISIT),
+    Accepted("GHSA-5pwf-qwq7-cwxj", {"mobile"},
+             "domutils: stack overflow in findOne(), existsOne() and getElementById()",
+             _DOMUTILS_WHY, _DOMUTILS_REVISIT),
+    Accepted("GHSA-67qx-9g9r-35qr", {"mobile"},
+             "domutils: nested feed items multiply media objects in getFeed()",
+             _DOMUTILS_WHY, _DOMUTILS_REVISIT),
+    Accepted("GHSA-f3vc-4w2g-4762", {"mobile"},
+             "domutils: stack overflow during text extraction",
+             _DOMUTILS_WHY, _DOMUTILS_REVISIT),
+    Accepted("GHSA-pvqx-4ghw-x6gp", {"mobile"},
+             "domutils: quadratic time comparing positions of deeply nested nodes",
+             _DOMUTILS_WHY, _DOMUTILS_REVISIT),
+    Accepted("GHSA-qx47-vpjg-465w", {"mobile"},
+             "domutils: quadratic time in find() and findAll() on deeply nested documents",
+             _DOMUTILS_WHY, _DOMUTILS_REVISIT),
     # GHSA-fc5q-39xc-vjpf (picomatch: ReDoS through single-branch repeated extglobs) was accepted here
     # for mobile on 2026-11-18 and removed on 2026-11-20: GitHub WITHDREW the advisory at 15:38 UTC
     # on 2026-11-18 (its title now begins "Withdrawn Advisory"), `npm audit` stopped reporting it,
