@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { QUERIES } from './motion/mode';
 import { TAG_TEXT } from './sampleMonth';
 
 /**
@@ -207,8 +208,9 @@ describe('home page stylesheet', () => {
     expect(homeCss).not.toMatch(/@layer\b/);
   });
 
-  const BESIDE_WIDE = '(min-width: 1000px) and (min-height: 620px)';
-  const BESIDE_SHORT = '(max-height: 619.98px) and (min-width: 800px)';
+  // The layout rule's own words (motion/mode.ts), which the movement asks the browser with too.
+  const BESIDE_WIDE: string = QUERIES.wide;
+  const BESIDE_SHORT: string = QUERIES.compact;
 
   // Seen in a browser: with the tilted statement beside the words on a short screen narrower than
   // this (640x360, 667x375 and 568x320, phones on their side, among the sizes tried), the white

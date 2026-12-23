@@ -11,6 +11,7 @@ import {
   smallText,
   underHeader,
 } from './geometry';
+import { QUERIES, layoutMode } from '../../frontend/src/pages/landing/home/motion/mode';
 import { SIZES, layoutOf } from './sizes';
 
 /**
@@ -128,6 +129,22 @@ for (const [width, height] of SIZES) {
       if (layoutOf(width, height) === 'wide') {
         expect.soft(await inPage(page, lineCount, HEADLINE), 'lines the headline takes').toBeLessThanOrEqual(2);
       }
+
+      // The layout rule three ways: as a sum (layoutMode), as the questions the movement asks the
+      // browser (QUERIES), and as what the stylesheet drew. All three must agree at this size.
+      const mode = layoutMode(width, height);
+      const drawn = await page.evaluate(
+        ({ queries, statement }) => ({
+          asked: Object.fromEntries(Object.entries(queries).map(([name, query]) => [name, window.matchMedia(query).matches])),
+          statementBeside: getComputedStyle(document.querySelector(statement)!).position === 'absolute',
+          planColumns: getComputedStyle(document.querySelector('.hf-plans')!).gridTemplateColumns.split(' ').length,
+        }),
+        { queries: QUERIES, statement: STATEMENT },
+      );
+      expect.soft(drawn.asked, 'what the browser answers to the layout questions').toEqual(mode);
+      expect.soft(drawn.statementBeside, 'the statement lies beside the words').toBe(mode.wide || mode.compact);
+      expect.soft(drawn.planColumns, 'columns the plans are drawn in').toBe(mode.sectionsOneColumn ? 1 : 2);
+
       expect.soft(problems, 'errors while the page loaded').toEqual([]);
     });
 

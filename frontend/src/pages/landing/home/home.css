@@ -794,9 +794,13 @@
      the statement under the words. From 800px the statement comes no nearer the words than 30px.
 
      The first screen is a minimum height, not a fixed one: at 800x232 the words are 284px tall, and
-     a fixed height would let them run out of the hero. */
-  @media (min-width: 1000px) and (min-height: 620px),
-    (max-height: 619.98px) and (min-width: 800px) {
+     a fixed height would let them run out of the hero.
+
+     The two conditions are the `wide` and `compact` of motion/mode.ts, word for word (a test
+     holds them to it): the movement asks the browser the same two questions, so it cannot take
+     the page for a layout other than the one drawn here. */
+  @media (width >= 1000px) and (height >= 620px),
+    (height < 620px) and (width >= 800px) {
     .home-film .hf-stage {
       perspective: 1700px;
       perspective-origin: 50% 50svh;
@@ -810,7 +814,7 @@
     }
   }
 
-  @media (min-width: 1000px) and (min-height: 620px) {
+  @media (width >= 1000px) and (height >= 620px) {
     .home-film .hf-hero {
       padding-top: clamp(116px, 17vh, 170px);
     }
@@ -918,7 +922,7 @@
     }
   }
 
-  @media (max-height: 619.98px) and (min-width: 800px) {
+  @media (height < 620px) and (width >= 800px) {
     .home-film .hf-hero {
       padding-top: 88px;
     }
@@ -991,7 +995,7 @@
      button no longer fit on the first screen once the "Get the app" strip is showing. As on a
      short one-column screen, the buttons come straight after the headline and the headline is
      sized by the height that is left for its two lines. */
-  @media (max-height: 359.98px) and (min-width: 800px) {
+  @media (height < 360px) and (width >= 800px) {
     .home-film .hf-hero {
       display: flex;
       flex-direction: column;

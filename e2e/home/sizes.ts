@@ -8,6 +8,8 @@
  * side that is one column (640x360), and the one-column edge of the other sections at 304 tall.
  * The third block was added with the fixes the first run led to.
  */
+import { layoutMode } from '../../frontend/src/pages/landing/home/motion/mode';
+
 const FROM_THE_MOCK_UP = `
   280x653 300x500 320x300 320x480 320x568 320x640 320x720 360x300 360x560 360x640
   360x740 375x553 375x667 375x812 390x664 390x800 393x852 400x300 412x915 430x932
@@ -39,8 +41,8 @@ export const SIZES: readonly (readonly [number, number])[] = `${FROM_THE_MOCK_UP
     return [width, height] as const;
   });
 
-/** The layout a size gets, by the rule in the design doc ("Screen sizes"). */
+/** The layout a size gets, by the page's own rule (the design doc's "Screen sizes"). */
 export function layoutOf(width: number, height: number): 'wide' | 'compact' | 'oneColumn' {
-  if (height < 620 && width >= 800) return 'compact';
-  return width < 1000 ? 'oneColumn' : 'wide';
+  const mode = layoutMode(width, height);
+  return mode.compact ? 'compact' : mode.wide ? 'wide' : 'oneColumn';
 }

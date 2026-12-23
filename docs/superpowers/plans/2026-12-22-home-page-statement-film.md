@@ -1028,9 +1028,27 @@ feature table of Task 16 must ask the same question, so the film never runs in a
 is drawing the one-column page at a wide size. Write the width and height limits in range syntax
 (`(height < 620px)`) so sizes with a fraction agree with the function too; confirm range
 syntax against the browser floor when filling the feature table in Task 16, and use
-`(max-height: 619.98px)` forms if it is not supported there. `home.css` uses these strings
-verbatim, and the movement code reads the layout with `matchMedia` on the same strings, never
-from width and height, so the two cannot disagree.
+`(max-height: 619.98px)` forms if it is not supported there. `home.css` uses the `wide` and
+`compact` strings verbatim (`short` is part of `compact`), and the movement code reads the
+layout with `matchMedia` on the same strings, never from width and height, so the two cannot
+disagree.
+
+As built (23 December): the stylesheet is written smallest screen first, so it has no rule
+"for one column" and names neither `oneColumn` nor `sectionsOneColumn`; the other sections'
+columns stay under the opposite condition, in the older syntax, as merged. The unit test
+therefore holds the stylesheet to `wide`, `compact` and `short` only, and reads every query
+against `layoutMode` with a small reader of its own, at sizes with a fraction too. The browser
+check of Task 11 carries the rest at every size in `SIZES`, in both engines: the browser's
+answer to all five queries equals `layoutMode`, the statement is beside the words exactly when
+the layout is wide or compact, and the plans are in two columns exactly when
+`sectionsOneColumn` is false. Seen in the build: the minifier rewrites the older syntax into
+range syntax as well (`(max-width: 799.98px)` comes out as `(width<=799.98px)`), so the built
+stylesheet is range syntax throughout, whatever the source says.
+
+`decide` takes a second argument, `phonesPlain = PHONES_PLAIN`, so the phone rule can be tested
+while the switch is off. `canRun` is worked out from the conditions, not from the first reason:
+with movement switched off in a browser that cannot run the film, the reason is `motion-off`
+and `canRun` is false.
 
 `decide`: plain with the first reason that applies, in the order of the type above; `scrolled`
 applies only when `trigger` is `auto` and `scrollY >= 1`; `phone` only when `PHONES_PLAIN` and
@@ -1066,7 +1084,7 @@ it.each([[619, 500, true], [620, 400, false], [999, 620, true], [999, 619, false
   'other sections one column at %ix%i: %s', (w, h, expected) => { expect(layoutMode(w, h).sectionsOneColumn).toBe(expected); });
 it('uses the same media queries the stylesheet uses', () => {
   const css = fs.readFileSync('src/pages/landing/home/home.css', 'utf8');
-  for (const q of Object.values(QUERIES)) expect(css).toContain(q);
+  for (const q of [QUERIES.wide, QUERIES.compact, QUERIES.short]) expect(css).toContain(q);
 });
 
 // decide.test.ts
