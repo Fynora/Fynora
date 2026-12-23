@@ -1200,7 +1200,16 @@ The body is the mock-up's `film(u)` (its `<script>` block, the function of that 
 changes: it returns numbers instead of writing styles; the load entrance (`intro`) and the
 reduced-motion branches (`calm`) are gone, because the plain hero is the first frame and
 reduced motion is plain; and time-driven drift is left out of the pure function. In the
-one-column layout every rotation is 0.
+one-column layout every rotation of the statement is 0.
+
+As built (23 December), the pose carries five numbers more than the list above, each one a
+thing the mock-up's `film(u)` wrote to the page from a value the list did not expose: `paperZ`
+(how far the paper is pushed back while the rows are thrown open), `alarm` (0..1..0 over the
+hold), `lift` (how far the four lifted rows stand off the statement), `glint` (the shine across
+the finished bar), and on each row `hop` (0..1..0 while it changes place, for its shadow). A
+row's `x` does not include its `shake`; the drawing code adds the two. And one sentence above
+was too wide: in one column the statement never tilts, but a row still turns over on its way
+into the bar, as it does in the mock-up on a phone (`rotX` up to 70 degrees for a moment).
 
 - [ ] **Step 1: Write the failing test** (a `layout()` helper builds a wide layout: stage
       `1440x860`, `W 1240`, `L 100`, `sheetW 600`, `rowH 41`, `headH 92`, `sheetH 632`,
