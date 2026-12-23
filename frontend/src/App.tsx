@@ -18,7 +18,8 @@ import { GMAIL_SYNC_UI_ENABLED } from './lib/features';
 import { useDocumentTitle } from './hooks/useDocumentTitle';
 // Landing stays eagerly imported: it is the first paint for an unauthenticated visitor, so making
 // it lazy would ADD a round trip to the most common entry point rather than removing one.
-import Landing from './pages/Landing';
+// Imported through homePage.ts so the build switch can choose which home page is bundled.
+import Landing from './pages/homePage';
 
 // Everything else is route-split. Measured from the pre-split bundle's sourcemap, the two heaviest
 // dependencies were chart.js (20.9% of source bytes) and firebase (~25%, counting @firebase/*) --

@@ -11,7 +11,7 @@ given PR touched -- exactly the "a check went quietly vacant" failure shape this
 shipped real incidents from -- so both stayed unconditional until ci.yml's repo-hygiene job
 existed to hold those checks unconditionally instead. With that job in place, this script gates
 every build/test job in the file except secret-scan: admin-portal, mobile, duplication-scan
-(jscpd), reconciliation-benchmark, smoke, openapi-contract-check, backend, and frontend.
+(jscpd), reconciliation-benchmark, smoke, openapi-contract-check, backend, frontend, and home-film.
 secret-scan stays unconditional on purpose -- it needs to see every push/PR's diff regardless of
 which paths changed (see that job's own comment), not a subset any area-based filter could
 narrow. repo-hygiene itself is also unconditional, by construction: it's the thing every other

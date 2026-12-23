@@ -1,0 +1,1526 @@
+/* The redesigned home page. Imported only by pages/HomeFilm.tsx, so no other page pays for it.
+
+   Rules of this file, checked by homeColours.test.ts:
+   - every rule is scoped under .home-film, and every class of its own starts with hf-;
+   - colours are the --m-* variables of the .marketing block in index.css, never hex values;
+   - no @layer: a file without Tailwind directives cannot use one, and plain rules here are meant
+     to win over the layered .marketing rules.
+
+   Layers, lowest first: the background canvas -1, the film 0, the dots canvas 5, the sections
+   after the film 6, the header 20, the skip link while it has focus 30. Inside the film, which is a layer of its own, the statement is
+   1 and the words are 2. Nothing else sets a z-index.
+
+   Widths: the header and the sections change at 1000px. The film has three layouts of its own,
+   described where its rules start.
+
+   A custom property that belongs to this file starts with --hf- and is always read with a
+   fallback, because only index.css declares variables that may be read without one. */
+
+/* ---------- Page base ---------- */
+
+.marketing.home-film {
+  position: relative; /* the header's top sentinel is placed against the page */
+  display: flow-root; /* the header's top margin stays inside the page; none of the body shows above it */
+  background: var(--m-graphite);
+  color: var(--m-text-2);
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.home-film :is(h1, h2, h3) {
+  margin: 0;
+  font-family: 'Manrope', 'Inter', system-ui, sans-serif;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  color: var(--m-text);
+}
+
+/* A link to a part of the page stops below the floating header, not under it. */
+.home-film [id] {
+  scroll-margin-top: 90px;
+}
+
+.home-film :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+/* Read by screen readers, not drawn. */
+.home-film .hf-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The first thing a keyboard reaches: not drawn until it has focus, then it sits above the header. */
+.home-film .hf-skip {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.home-film .hf-skip:focus-visible {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 30;
+  width: auto;
+  height: auto;
+  min-height: 44px;
+  padding: 10px 18px;
+  clip-path: none;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 12px;
+  background: var(--m-paper);
+  color: var(--m-ink);
+  font-weight: 600;
+  text-decoration: none;
+  outline-color: var(--m-text);
+}
+
+/* The strips above the header. Empty while no offer is live, and then it takes no room. */
+.home-film .hf-strips:empty {
+  display: none;
+}
+
+/* The one button shape of the page: paper on graphite. */
+.home-film .hf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 54px;
+  padding: 0 28px;
+  border-radius: 12px;
+  background: var(--m-paper);
+  color: var(--m-ink);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.2s, box-shadow 0.3s, transform 0.1s;
+}
+.home-film .hf-btn:hover {
+  background: var(--m-surface);
+  box-shadow: 0 14px 40px -12px rgb(142 211 174 / 0.5); /* --m-mint at half strength */
+}
+.home-film .hf-btn:active {
+  transform: scale(0.98);
+}
+.home-film .hf-btn:focus-visible {
+  outline-color: var(--m-text);
+}
+.home-film .hf-btn-small {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+
+/* ---------- Header ----------
+   A floating bar that sticks 12px from the top. Its margins add up to nothing, so the first section
+   starts at the top of the page and passes under it. The bar has its backing by default; HomeHeader
+   sets data-at-top while the page is at the very top, and only then is the bar clear. */
+
+.home-film .hf-top-sentinel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 8px;
+  pointer-events: none;
+}
+
+.home-film .hf-header {
+  position: sticky;
+  top: 12px;
+  z-index: 20;
+  height: 60px;
+  margin: 12px 0 -72px;
+}
+
+.home-film .hf-header-bar {
+  position: relative; /* the phone menu's panel hangs from the bar */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(1240px, 100% - 24px);
+  height: 60px;
+  margin-inline: auto;
+  padding: 0 6px 0 10px;
+  border-radius: 14px;
+  background: rgb(25 28 34 / 0.95);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.11), 0 20px 40px -20px rgb(5 6 8 / 0.9);
+  transition: background 0.4s, box-shadow 0.4s;
+}
+.home-film .hf-header[data-at-top] .hf-header-bar {
+  background: transparent;
+  box-shadow: none;
+}
+
+.home-film .hf-logo {
+  display: flex;
+  flex: none;
+}
+.home-film .hf-logo a {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.home-film .hf-header-nav,
+.home-film .hf-header-controls,
+.home-film .hf-header-signin {
+  display: none;
+}
+.home-film .hf-header-nav a,
+.home-film .hf-header-signin {
+  padding: 10px 9px; /* the 9px each side makes the shortest link, "FAQ", 44px wide */
+  color: var(--m-text-2);
+  font-size: 15px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.3s;
+}
+.home-film .hf-header-nav a:hover,
+.home-film .hf-header-signin:hover {
+  color: var(--m-text);
+}
+
+/* Below 1000px the button and the menu sit at the right end. */
+.home-film .hf-header-bar > .hf-btn {
+  margin-left: auto;
+}
+
+.home-film .hf-menu summary {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  color: var(--m-text);
+  cursor: pointer;
+  list-style: none;
+}
+.home-film .hf-menu summary::-webkit-details-marker {
+  display: none;
+}
+.home-film .hf-menu-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  display: grid;
+  max-height: calc(100vh - 96px);
+  max-height: calc(100dvh - 96px);
+  padding: 8px 16px;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: rgb(25 28 34 / 0.98);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.11), 0 20px 40px -20px rgb(5 6 8 / 0.9);
+}
+.home-film .hf-menu-panel a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--m-text);
+  font-size: 16px;
+  text-decoration: none;
+}
+.home-film .hf-menu-controls {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-top: 4px;
+}
+
+/* On the narrowest phones the F mark stands alone, so the bar stays on one line. The word is
+   clipped, not removed: it is still the link's name for a screen reader. */
+@media (max-width: 359.98px) {
+  .home-film .hf-logo a > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .home-film .hf-btn-small {
+    padding: 0 14px;
+  }
+}
+
+@media (min-width: 1000px) {
+  /* The gaps are 18px less than they look: each link carries 9px of padding on either side. */
+  .home-film .hf-header-bar {
+    gap: 19px;
+    width: min(1240px, 100% - 40px);
+    padding: 0 8px 0 16px;
+  }
+  .home-film .hf-header-nav {
+    display: flex;
+    gap: 8px;
+    margin-inline: auto;
+  }
+  .home-film .hf-header-controls {
+    display: flex;
+    align-items: center;
+  }
+  .home-film .hf-header-signin {
+    display: block;
+  }
+  .home-film .hf-header-bar > .hf-btn {
+    margin-left: 0;
+  }
+  .home-film .hf-menu {
+    display: none;
+  }
+}
+
+/* ---------- The statement's story: upload, check, sort, see ----------
+   These are the rules of the plain page. Its first screen is also the film's first frame: the same
+   words at the same sizes, and the statement in its starting pose. The numbers are the approved
+   mock-up's. The movement code takes over from here; until it does, a row's tick, its category
+   tag and the not-read line stay hidden, because nothing has been checked or sorted yet.
+
+   Three layouts, chosen by media queries only:
+   - one column (the rules outside any query): narrower than 1000px, and not compact. The words,
+     then the statement under them, flat.
+   - wide: at least 1000px wide and 620px tall. The words fill the first screen and the statement
+     lies tilted beside them.
+   - compact: shorter than 620px and at least 800px wide, such as a large phone on its side or a
+     short laptop window. As wide, with everything sized to the height.
+   Wide and compact are used only by a browser that can place and cut the statement; see the
+   question put to the browser where their rules start. */
+
+.home-film .hf-film {
+  position: relative;
+  z-index: 0;
+  /* So the statement can be sized from the width of the page without its scrollbar (100cqw). */
+  container-type: inline-size;
+  /* The tilted statement reaches past the right edge of the screen. It is cut off there, so the
+     page never scrolls sideways; clip, not hidden, so the film is not a scroll container. */
+  overflow-x: clip;
+}
+
+.home-film .hf-stage {
+  position: relative;
+  width: min(1240px, 100% - 40px);
+  margin-inline: auto;
+  padding-bottom: clamp(30px, 5vw, 60px);
+}
+
+.home-film .hf-scene {
+  position: relative;
+  z-index: 2;
+}
+
+/* The first screen */
+
+.home-film .hf-hero {
+  padding-top: calc(72px + clamp(20px, 13vh - 72px, 58px));
+}
+.home-film .hf-hero h1 {
+  font-size: clamp(37px, 10.8vw, 72px);
+}
+.home-film .hf-hero h1 span {
+  display: block;
+}
+.home-film .hf-lead {
+  max-width: 24em;
+  margin: 16px 0 22px;
+}
+.home-film .hf-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.home-film .hf-btn-quiet,
+.home-film .hf-btn-quiet:hover {
+  background: rgb(255 255 255 / 0.06);
+  color: var(--m-text);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.28);
+}
+.home-film .hf-btn-quiet:hover {
+  box-shadow: inset 0 0 0 1px var(--m-surface);
+}
+.home-film .hf-ticks {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+  margin: 20px 0 0;
+  padding: 0;
+  font-size: 15px;
+  list-style: none;
+}
+.home-film .hf-ticks li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.home-film .hf-ticks svg {
+  flex: none;
+  color: var(--m-mint);
+}
+
+/* The statement */
+
+.home-film .hf-sheet {
+  --hf-rh: 34px; /* the height of one row */
+  position: relative;
+  z-index: 1;
+  width: min(100%, 560px);
+  margin: 26px auto 0;
+  border-radius: 8px;
+  background: var(--m-surface);
+  color: var(--m-ink);
+  font-size: 12.5px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 60px 120px -40px rgb(5 6 8);
+}
+.home-film .hf-sheet-head,
+.home-film .hf-sheet-line,
+.home-film .hf-sheet-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+.home-film .hf-sheet-head {
+  height: 42px;
+}
+.home-film .hf-sheet-head b {
+  font: 700 15px 'Manrope', 'Inter', system-ui, sans-serif;
+}
+.home-film .hf-sheet-head span,
+.home-film .hf-sheet-line {
+  color: var(--m-ink-2);
+}
+.home-film .hf-sheet-line {
+  height: 28px;
+}
+.home-film .hf-sheet-foot {
+  height: 36px;
+  box-shadow: inset 0 1px var(--m-line);
+}
+.home-film .hf-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-film .hf-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 45px minmax(0, 1fr) 65px 57px 14px;
+  align-items: center;
+  gap: 6px;
+  height: var(--hf-rh, 34px);
+  padding: 0 12px;
+  box-shadow: inset 0 1px var(--m-line);
+}
+.home-film .hf-row > [data-cell] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-film .hf-row > :is([data-cell='date'], [data-cell='balance']) {
+  color: var(--m-ink-2);
+}
+.home-film .hf-row > :is([data-cell='amount'], [data-cell='balance']) {
+  text-align: right;
+}
+/* Money out is red and money in is green, here as everywhere in the product. */
+.home-film .hf-row > [data-cell='amount'] {
+  color: var(--m-red-ink);
+  font-weight: 600;
+}
+.home-film .hf-row[data-credit] > [data-cell='amount'] {
+  color: var(--m-green-ink);
+}
+.home-film .hf-row > [data-cell='tick'] {
+  display: flex;
+  color: var(--m-green-ink);
+  visibility: hidden;
+}
+.home-film .hf-row > [data-cell='tick'] svg {
+  width: 14px;
+  height: 14px;
+}
+/* A row's category, filled with the colour of the bar part the row ends up in. */
+.home-film .hf-row > [data-cell='tag'] {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  margin-top: -10px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--hf-part, transparent);
+  box-shadow: inset 0 0 0 1px rgb(22 21 19 / 0.15); /* --m-ink, faint */
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 20px;
+  visibility: hidden;
+}
+.home-film .hf-row > [data-cell='tag'][data-text='light'] {
+  color: var(--m-surface);
+}
+.home-film .hf-miss {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: 5px;
+  background: var(--m-red-ink);
+  color: var(--m-surface);
+  font-weight: 600;
+  visibility: hidden;
+}
+
+/* The six bar parts, in order. A tag, a stretch of the strip and a swatch all read this. */
+.home-film :is([data-part='0'], [data-strip-part='0']) {
+  --hf-part: var(--m-paper);
+}
+.home-film :is([data-part='1'], [data-strip-part='1']) {
+  --hf-part: var(--m-part-2);
+}
+.home-film :is([data-part='2'], [data-strip-part='2']) {
+  --hf-part: var(--m-part-3);
+}
+.home-film :is([data-part='3'], [data-strip-part='3']) {
+  --hf-part: var(--m-part-4);
+}
+.home-film :is([data-part='4'], [data-strip-part='4']) {
+  --hf-part: var(--m-part-5);
+}
+.home-film :is([data-part='5'], [data-strip-part='5']) {
+  --hf-part: var(--m-green);
+}
+
+/* Check, Sort and See: a heading and its text in one readable column */
+
+.home-film .hf-step {
+  margin-top: clamp(72px, 12vw, 150px);
+}
+.home-film .hf-step h2 {
+  max-width: 16em;
+  font-size: clamp(30px, 8.4vw, 54px);
+  text-wrap: balance;
+}
+.home-film .hf-states {
+  display: grid;
+  gap: 20px;
+  max-width: 36em;
+  margin-top: 22px;
+}
+.home-film .hf-states h3 {
+  margin-bottom: 4px;
+  font-size: 19px;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+.home-film .hf-states p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.home-film .hf-meter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 44px;
+  margin: 28px 0 0;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.home-film .hf-meter dd {
+  margin: 0;
+  color: var(--m-text);
+  font: 700 30px/1.25 'Manrope', 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.03em;
+}
+
+/* See: the sentence, the bar across the page, its parts by name, and a part's payments */
+
+.home-film .hf-see h2 {
+  max-width: 12em;
+  font-size: clamp(34px, 9.6vw, 72px);
+  line-height: 1;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+.home-film .hf-bar {
+  margin-top: 28px;
+}
+.home-film .hf-strip {
+  display: flex;
+  gap: 2px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 5px;
+}
+/* Each stretch grows by its amount (set on the element), so the strip adds up to the money in. */
+.home-film .hf-strip i {
+  flex: 1 0 0;
+  background: var(--hf-part, transparent);
+  cursor: pointer;
+  transition: opacity 0.3s;
+}
+.home-film .hf-strip[data-picked] i {
+  opacity: 0.4;
+}
+.home-film .hf-strip[data-picked] i[data-on] {
+  opacity: 1;
+}
+.home-film .hf-legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+  padding-top: 10px;
+}
+.home-film .hf-legend button {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  align-items: center;
+  align-content: center;
+  gap: 0 10px;
+  min-height: 44px;
+  padding: 5px 0;
+  border: 0;
+  background: none;
+  color: var(--m-text-2);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+.home-film .hf-legend button i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--hf-part, transparent);
+}
+.home-film .hf-legend button b {
+  grid-column: 2;
+  color: var(--m-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.home-film .hf-legend button[aria-pressed='true'] {
+  color: var(--m-text);
+}
+.home-film .hf-legend button[aria-pressed='true'] span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.home-film .hf-detail {
+  margin-top: 10px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.home-film .hf-detail p {
+  margin: 0;
+}
+.home-film .hf-detail ul {
+  max-width: 28em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-film .hf-detail li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.home-film .hf-detail b {
+  color: var(--m-red);
+  font-weight: 600;
+}
+.home-film .hf-detail li[data-credit] b {
+  color: var(--m-mint);
+}
+
+/* The narrowest phones: smaller type in the statement, so no name, date or amount is cut. */
+@media (max-width: 359.98px) {
+  .home-film .hf-sheet {
+    font-size: 11px;
+  }
+  .home-film .hf-sheet-head b {
+    font-size: 13.5px;
+  }
+  .home-film .hf-sheet-head,
+  .home-film .hf-sheet-line,
+  .home-film .hf-sheet-foot,
+  .home-film .hf-miss {
+    padding: 0 10px;
+  }
+  .home-film .hf-row {
+    grid-template-columns: 40px minmax(0, 1fr) 58px 50px 12px;
+    gap: 5px;
+    padding: 0 10px;
+  }
+  .home-film .hf-row > [data-cell='tick'] svg {
+    width: 12px;
+    height: 12px;
+  }
+  .home-film .hf-row > [data-cell='tag'] {
+    right: 10px;
+    margin-top: -8px;
+    padding: 0 6px;
+    font-size: 9.5px;
+    line-height: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .home-film .hf-ctas .hf-btn {
+    width: 100%;
+  }
+}
+
+@media (min-width: 600px) {
+  .home-film .hf-hero h1 {
+    font-size: min(7vw, 72px);
+  }
+  .home-film .hf-legend {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* The statement beside the words. It is placed with the small-viewport unit, and what reaches
+   past the edge of the page is cut off with `overflow-x: clip`. A browser that knows neither would
+   drop those declarations one at a time and draw the statement over the next block, so the
+   browser is asked first: without both, it keeps the one-column page above at every size. */
+@supports (height: 100svh) and (overflow-x: clip) {
+  /* Wide and compact share this: the words fill the first screen, and the statement lies tilted
+     beside them, placed from the top of the stage. The viewing point is the middle of the first
+     screen, as it is in the film.
+
+     Compact is a screen shorter than 620px and at least 800px wide. Seen in a browser: on a
+     narrower short screen (640x360, 667x375 and 568x320, phones on their side) the white statement
+     lay over the hero's words and its second button. Such a screen keeps the one-column page, with
+     the statement under the words. From 800px the statement comes no nearer the words than 30px.
+
+     The first screen is a minimum height, not a fixed one: at 800x232 the words are 284px tall, and
+     a fixed height would let them run out of the hero. */
+  @media (min-width: 1000px) and (min-height: 620px),
+    (max-height: 619.98px) and (min-width: 800px) {
+    .home-film .hf-stage {
+      perspective: 1700px;
+      perspective-origin: 50% 50svh;
+    }
+    .home-film .hf-hero {
+      min-height: 100svh;
+    }
+    .home-film .hf-sheet {
+      position: absolute;
+      margin: 0;
+    }
+  }
+
+  @media (min-width: 1000px) and (min-height: 620px) {
+    .home-film .hf-hero {
+      padding-top: clamp(116px, 17vh, 170px);
+    }
+    .home-film .hf-hero h1 {
+      /* By the height as well as the width: the statement moves up as the screen gets shorter,
+         and a headline sized by width alone ran under it on a wide, short window (30px under at
+         1920x700). */
+      font-size: clamp(39px, min(4.4vw, 9vh), 72px);
+    }
+    .home-film .hf-lead {
+      margin: 24px 0 32px;
+      font-size: 19px;
+    }
+    .home-film .hf-ticks {
+      margin-top: 28px;
+    }
+
+    /* The statement is 92px of heading, twelve rows and 48px of foot; its middle sits 79% across
+       the stage and 70% down the screen. Its scale follows the page width, from 0.85 to 1.15 (the
+       tan of an atan2 is how CSS divides one length by another). A browser that cannot do that sum
+       drops the declaration whole, which would leave the statement flat across the headline, so the
+       tilt is declared first at the smallest scale: never larger, so never over the words. */
+    .home-film .hf-sheet {
+      --hf-rh: clamp(24px, (100svh - 250px) / 13, 41px);
+      top: calc(70svh - 70px - 6 * var(--hf-rh, 41px));
+      left: calc(79% - min(300px, 25%));
+      width: min(600px, 50%);
+      font-size: 14px;
+      transform: scale(0.85) rotateX(50deg) rotateZ(-26deg);
+      transform: scale(clamp(0.85, tan(atan2(100cqw, 1300px)), 1.15)) rotateX(50deg) rotateZ(-26deg);
+    }
+    .home-film .hf-sheet-head,
+    .home-film .hf-sheet-line,
+    .home-film .hf-sheet-foot,
+    .home-film .hf-miss {
+      padding: 0 26px;
+    }
+    .home-film .hf-sheet-head {
+      height: 58px;
+    }
+    .home-film .hf-sheet-head b {
+      font-size: 18px;
+    }
+    .home-film .hf-sheet-line {
+      height: 34px;
+    }
+    .home-film .hf-sheet-foot {
+      height: 48px;
+    }
+    .home-film .hf-row {
+      grid-template-columns: 50px minmax(0, 1fr) 94px 94px 20px;
+      gap: 10px;
+      padding: 0 26px;
+    }
+    .home-film .hf-row > [data-cell='tick'] svg {
+      width: 17px;
+      height: 17px;
+    }
+    .home-film .hf-row > [data-cell='tag'] {
+      right: 26px;
+      margin-top: -12px;
+      padding: 0 10px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      line-height: 24px;
+    }
+
+    .home-film .hf-step h2 {
+      font-size: clamp(38px, 4.8vw, 72px);
+    }
+    .home-film .hf-states {
+      gap: 28px;
+      margin-top: 30px;
+    }
+    .home-film .hf-states h3 {
+      margin-bottom: 10px;
+      font-size: 27px;
+    }
+    .home-film .hf-states p {
+      max-width: 27em;
+      font-size: 17px;
+      line-height: 1.6;
+    }
+    .home-film .hf-see h2 {
+      font-size: clamp(38px, 6.6vw, 100px);
+    }
+    .home-film .hf-strip {
+      height: clamp(64px, 10vh, 120px);
+    }
+    .home-film .hf-legend {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      padding-top: 12px;
+    }
+    .home-film .hf-detail {
+      font-size: 17px;
+    }
+    .home-film .hf-detail ul {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 28px;
+      max-width: none;
+    }
+    .home-film .hf-detail li {
+      gap: 8px;
+    }
+  }
+
+  @media (max-height: 619.98px) and (min-width: 800px) {
+    .home-film .hf-hero {
+      padding-top: 88px;
+    }
+    .home-film .hf-hero h1 {
+      font-size: clamp(28px, min(4.6vw, 10vh), 56px);
+    }
+    .home-film .hf-lead {
+      max-width: 26em;
+      margin: 12px 0 16px;
+      font-size: 15px;
+      line-height: 1.45;
+    }
+    .home-film .hf-hero .hf-btn {
+      width: auto;
+      min-height: 44px;
+      padding: 0 20px;
+    }
+    /* No room for the two promises on a screen this short. Both are made again further down, in
+       the section on what Fynora never does and in the questions. */
+    .home-film .hf-ticks {
+      display: none;
+    }
+
+    /* 52px of heading, twelve rows and 28px of foot; the middle sits 79% across the stage and two
+       thirds of the way down the room under the header. */
+    .home-film .hf-sheet {
+      --hf-rh: clamp(12px, (100svh - 168px) / 12, 28px);
+      top: calc(72px + (100svh - 72px) * 0.66 - 40px - 6 * var(--hf-rh, 28px));
+      left: calc(79% - clamp(163px, 26%, 230px));
+      width: clamp(326px, 52%, 460px);
+      font-size: 11.5px;
+      transform: scale(0.8) rotateX(50deg) rotateZ(-26deg);
+    }
+    .home-film .hf-sheet-head {
+      height: 30px;
+    }
+    .home-film .hf-sheet-head b {
+      font-size: 14px;
+    }
+    .home-film .hf-sheet-line {
+      height: 22px;
+    }
+    .home-film .hf-sheet-foot {
+      height: 28px;
+    }
+    .home-film .hf-row {
+      grid-template-columns: 44px minmax(0, 1fr) 68px 66px 13px;
+    }
+    .home-film .hf-row > [data-cell='tick'] svg {
+      width: 13px;
+      height: 13px;
+    }
+    .home-film .hf-row > [data-cell='tag'] {
+      margin-top: -8px;
+      padding: 0 6px;
+      border-radius: 5px;
+      font-size: 10px;
+      line-height: 16px;
+    }
+    .home-film .hf-step h2 {
+      font-size: clamp(26px, min(3.8vw, 9vh), 46px);
+    }
+    .home-film .hf-see h2 {
+      font-size: clamp(26px, min(4.4vw, 9.5vh), 56px);
+      max-width: 15em;
+    }
+  }
+}
+
+/* ---------- The sections after the film ----------
+   One column by default. They go to several columns on a screen at least 1000px wide, or at least
+   620px wide and shorter than 620px (a phone on its side), and never on a screen shorter than
+   304px. The same query is written out at each place it is used. */
+
+.home-film :is(.hf-band, .hf-section, .hf-final, .hf-footer) {
+  position: relative;
+  z-index: 6;
+}
+.home-film .hf-section {
+  padding-block: clamp(80px, 14vw, 200px);
+}
+.home-film .hf-wrap {
+  width: min(1240px, 100% - 40px);
+  margin-inline: auto;
+}
+.home-film .hf-section h2 {
+  font-size: clamp(30px, 8.4vw, 54px);
+  text-wrap: balance;
+}
+.home-film .hf-section .hf-lead {
+  max-width: 27em;
+  margin: 20px 0 0;
+}
+.home-film .hf-small {
+  max-width: 40em;
+  margin: 22px 0 0;
+  font-size: 15px;
+}
+
+/* Some of the categories: the names stand still here and wrap. Every second one is drawn as an
+   outline. */
+.home-film .hf-band {
+  padding: clamp(50px, 8vw, 120px) 0 clamp(20px, 3vw, 50px);
+}
+.home-film .hf-drift {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5em;
+  width: min(1240px, 100% - 40px);
+  margin: 0 auto;
+  padding: 0;
+  color: var(--m-text);
+  font: 800 clamp(28px, 6.2vw, 76px) / 1.15 'Manrope', 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.05em;
+  list-style: none;
+}
+.home-film .hf-drift li:nth-child(even) {
+  color: var(--m-graphite);
+  -webkit-text-stroke: 3px rgb(255 255 255 / 0.38);
+  paint-order: stroke fill;
+}
+
+/* Correct it once. It remembers: six month cards, white like the statement. */
+.home-film .hf-months {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: clamp(28px, 5vw, 56px);
+}
+.home-film .hf-month {
+  padding: 16px 12px;
+  border-radius: 14px;
+  background: var(--m-surface);
+  color: var(--m-ink);
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 40px 60px -40px rgb(5 6 8);
+}
+.home-film .hf-month h3 {
+  margin-bottom: 12px;
+  color: var(--m-ink);
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.home-film .hf-month-key {
+  margin-bottom: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--m-paper);
+  font-size: 14px;
+  font-weight: 600;
+}
+.home-film .hf-month-line,
+.home-film .hf-month li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
+  margin: 0;
+}
+/* Money out is red on these cards too. */
+.home-film .hf-month b {
+  color: var(--m-red-ink);
+  font-weight: inherit;
+}
+.home-film .hf-month-category {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  margin: 10px 0 0;
+  border-radius: 8px;
+  background: var(--m-mint);
+}
+.home-film .hf-month-note {
+  margin: 8px 0 0;
+  color: var(--m-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.home-film .hf-month ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-film .hf-month li {
+  padding: 8px 0;
+  border-top: 1px solid var(--m-line);
+  color: var(--m-ink-2);
+  font-size: 13px;
+}
+
+/* Ask Fyn: four questions, each with its sample answer under it. */
+.home-film .hf-questions {
+  display: grid;
+  gap: 0 44px;
+  margin-top: clamp(28px, 5vw, 56px);
+}
+.home-film .hf-question {
+  padding: 14px 0 18px 18px;
+  border-top: 1px solid rgb(255 255 255 / 0.15);
+  transition: box-shadow 0.4s;
+}
+.home-film .hf-question[data-asked] {
+  box-shadow: inset 3px 0 var(--m-mint);
+}
+.home-film .hf-question button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--m-text-2);
+  font: 800 clamp(21px, 5.6vw, 30px) / 1.15 'Manrope', 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.04em;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.3s;
+}
+.home-film .hf-question button:hover,
+.home-film .hf-question button[aria-pressed='true'] {
+  color: var(--m-text);
+}
+.home-film .hf-question p {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.home-film .hf-question p :is(b, span) {
+  display: block;
+}
+.home-film .hf-question p b {
+  color: var(--m-text);
+  font: 800 31px/1.2 'Manrope', 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* What Fynora never does: five lines struck through in red, the reason, three promises kept. The
+   strike is a background, so the words stay words; --hf-struck (0 to 1) is how much of it is
+   drawn, and it is whole unless the movement code says otherwise. */
+.home-film .hf-section.hf-never h2 {
+  margin-bottom: 26px;
+  color: var(--m-text-2);
+  font-size: clamp(24px, 2.6vw, 36px);
+}
+.home-film .hf-never-list,
+.home-film .hf-keep {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-film .hf-never-list li {
+  padding: 0.2em 0;
+  color: var(--m-text);
+  font: 800 clamp(28px, 5.2vw, 78px) / 1.12 'Manrope', 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.045em;
+}
+.home-film .hf-never-list span {
+  background: linear-gradient(var(--m-red), var(--m-red)) 0 56% / calc(var(--hf-struck, 1) * 100%) 0.07em
+    no-repeat;
+  -webkit-box-decoration-break: slice;
+  box-decoration-break: slice;
+}
+.home-film .hf-why {
+  max-width: 23em;
+  margin: clamp(56px, 10vw, 150px) 0 0;
+  color: var(--m-text);
+  font: 700 clamp(22px, 3.3vw, 46px) / 1.25 'Manrope', 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.035em;
+}
+.home-film .hf-keep {
+  display: grid;
+  gap: 20px 44px;
+  margin-top: 54px;
+  font-size: 16px;
+}
+.home-film .hf-keep li {
+  padding-top: 16px;
+  border-top: 1px solid rgb(255 255 255 / 0.15);
+}
+
+/* A small filled note: a live offer's name, the saving on the yearly price. */
+.home-film .hf-pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: var(--m-mint);
+  color: var(--m-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+/* The button on paper: ink, with paper words. The Plus card and the ending are paper. */
+.home-film :is(.hf-btn-ink, .hf-plan[data-plan='plus'] .hf-btn) {
+  background: var(--m-ink);
+  color: var(--m-paper);
+}
+.home-film :is(.hf-btn-ink, .hf-plan[data-plan='plus'] .hf-btn):hover {
+  background: var(--m-graphite);
+}
+.home-film :is(.hf-btn-ink, .hf-plan[data-plan='plus'] .hf-btn):focus-visible {
+  outline-color: var(--m-ink);
+}
+
+/* Pricing: Free is a raised dark panel, Plus is paper. */
+.home-film .hf-cycle {
+  display: inline-flex;
+  margin: 28px 0 32px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.08);
+}
+.home-film .hf-cycle button {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--m-text-2);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+.home-film .hf-cycle button[aria-pressed='true'] {
+  background: var(--m-paper);
+  color: var(--m-ink);
+}
+.home-film .hf-cycle button:focus-visible {
+  outline-color: var(--m-text);
+}
+.home-film .hf-plans {
+  display: grid;
+  gap: 16px;
+}
+.home-film .hf-plan {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: clamp(24px, 3vw, 44px);
+  border-radius: 22px;
+  background: var(--m-graphite-2);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.13);
+}
+.home-film .hf-plan[data-plan='plus'] {
+  background: var(--m-paper);
+  color: var(--m-ink-2);
+  box-shadow: none;
+}
+.home-film .hf-plan h3 {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+.home-film .hf-plan .hf-pill {
+  margin: 14px 0 0;
+}
+.home-film .hf-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  margin: 14px 0 2px;
+  color: var(--m-text);
+  font: 800 clamp(54px, 6.4vw, 92px) / 1.1 'Manrope', 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+}
+.home-film .hf-plan[data-plan='plus'] :is(h3, .hf-price) {
+  color: var(--m-ink);
+}
+.home-film .hf-price :is(small, s) {
+  color: var(--m-text-2);
+  font: 500 16px/1.2 'Inter', system-ui, sans-serif;
+  letter-spacing: 0;
+}
+.home-film .hf-price s {
+  font-size: 22px;
+  font-weight: 600;
+}
+.home-film .hf-plan[data-plan='plus'] .hf-price :is(small, s) {
+  color: var(--m-ink-2);
+}
+.home-film .hf-price-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0 0 2px;
+  font-size: 15px;
+}
+.home-film .hf-plan ul {
+  display: grid;
+  gap: 9px;
+  margin: 24px 0 32px;
+  padding: 0;
+  font-size: 16px;
+  list-style: none;
+}
+.home-film .hf-plan li {
+  display: flex;
+  gap: 10px;
+}
+.home-film .hf-plan li svg {
+  flex: none;
+  margin-top: 5px;
+  color: var(--m-mint);
+}
+.home-film .hf-plan[data-plan='plus'] li svg {
+  color: var(--m-green-ink);
+}
+.home-film .hf-plan .hf-btn {
+  margin-top: auto;
+}
+
+/* Questions: one rule above each, the answer under it. */
+.home-film .hf-faq-list {
+  margin-top: clamp(28px, 5vw, 56px);
+}
+.home-film .hf-faq details {
+  border-top: 1px solid rgb(255 255 255 / 0.15);
+}
+.home-film .hf-faq summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 20px 0;
+  color: var(--m-text);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  list-style: none;
+  cursor: pointer;
+}
+.home-film .hf-faq summary::-webkit-details-marker {
+  display: none;
+}
+.home-film .hf-faq summary::after {
+  content: '+';
+  flex: none;
+  align-self: center;
+  width: 28px;
+  height: 28px;
+  font: 400 28px/1 'Inter', system-ui, sans-serif;
+  text-align: center;
+  transition: rotate 0.4s;
+}
+.home-film .hf-faq details[open] summary::after {
+  rotate: 45deg;
+}
+.home-film .hf-faq details p {
+  max-width: 42em;
+  margin: 0;
+  padding: 0 40px 26px 0;
+}
+
+/* The ending and the footer are paper: the page ends light. */
+.home-film :is(.hf-final, .hf-footer) {
+  background: var(--m-paper);
+  color: var(--m-ink-2);
+}
+.home-film .hf-flood {
+  padding: clamp(80px, 14vw, 200px) 0 clamp(56px, 8vw, 110px);
+  text-align: center;
+}
+.home-film .hf-flood h2 {
+  color: var(--m-ink);
+  font-size: clamp(34px, 6.8vw, 104px);
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+}
+.home-film .hf-flood p {
+  margin: 26px 0 34px;
+  font-size: 19px;
+}
+
+.home-film .hf-footer {
+  padding-bottom: 40px;
+  font-size: 14px;
+}
+.home-film .hf-footer .hf-wrap {
+  padding-top: 48px;
+  border-top: 1px solid rgb(22 21 19 / 0.14);
+}
+.home-film .hf-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--m-ink-2);
+  text-decoration: none;
+  transition: color 0.2s;
+}
+.home-film .hf-footer a:hover {
+  color: var(--m-ink);
+  text-decoration: underline;
+}
+.home-film .hf-footer-top {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 36px 24px;
+}
+.home-film .hf-footer-brand {
+  grid-column: 1 / -1;
+}
+.home-film .hf-footer-mission {
+  max-width: 20rem;
+  margin: 12px 0 0;
+}
+.home-film .hf-footer-principles {
+  margin: 20px 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.home-film .hf-footer-principles p {
+  margin: 0;
+}
+.home-film .hf-footer-social {
+  gap: 8px;
+}
+.home-film .hf-footer-title {
+  margin: 0 0 8px;
+  color: var(--m-ink);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.home-film .hf-footer-brand .hf-footer-title {
+  margin-top: 24px;
+}
+.home-film .hf-footer-note {
+  max-width: 22rem;
+  margin: 0 0 14px;
+}
+/* Each store is one unit: its code with its own badge under it. */
+.home-film .hf-stores {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 20px 12px;
+}
+.home-film .hf-stores > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.home-film .hf-stores img {
+  display: block;
+  max-width: none;
+  height: auto;
+}
+/* A phone cannot scan its own screen. */
+.home-film .hf-stores > div > img {
+  display: none;
+  border-radius: 8px;
+}
+/* Google's file carries clear space on every side; the layout trims it, the picture is not cropped. */
+.home-film .hf-stores .hf-play-badge {
+  margin: -9.8px;
+}
+.home-film .hf-footer-small {
+  max-width: 260px;
+  margin: 16px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.home-film .hf-footer-column ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-film .hf-footer-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px 16px;
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid rgb(22 21 19 / 0.14);
+  font-size: 12px;
+  text-align: center;
+}
+.home-film .hf-footer-bottom p {
+  margin: 0;
+}
+
+@media (max-width: 480px) {
+  .home-film :is(.hf-plan, .hf-flood) .hf-btn {
+    align-self: stretch;
+    width: 100%;
+  }
+}
+
+@media (min-width: 600px) {
+  .home-film .hf-footer-top {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .home-film .hf-footer-bottom {
+    flex-direction: row;
+    justify-content: space-between;
+    text-align: left;
+  }
+}
+
+@media (min-width: 768px) {
+  .home-film .hf-stores > div > img {
+    display: block;
+  }
+}
+
+@media (min-width: 1000px) and (min-height: 304px),
+  (min-width: 620px) and (max-height: 619.98px) and (min-height: 304px) {
+  .home-film .hf-plans {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    gap: 20px;
+  }
+  .home-film .hf-faq .hf-wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+    gap: 60px;
+    align-items: start;
+  }
+  .home-film .hf-faq-list {
+    margin-top: 0;
+  }
+  .home-film .hf-months {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 22px;
+  }
+  .home-film .hf-questions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .home-film .hf-keep {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1000px) {
+  .home-film .hf-footer-top {
+    grid-template-columns: 1.4fr 1fr 1fr 1fr;
+    gap: 40px;
+  }
+  .home-film .hf-footer-brand {
+    grid-column: auto;
+  }
+  .home-film .hf-section h2 {
+    font-size: clamp(38px, 4.8vw, 72px);
+  }
+  .home-film .hf-section .hf-lead {
+    font-size: 19px;
+  }
+  .home-film .hf-month {
+    padding: 22px 20px;
+  }
+  .home-film .hf-month h3 {
+    margin-bottom: 16px;
+    font-size: 21px;
+  }
+  .home-film .hf-month-key {
+    margin-bottom: 10px;
+    padding: 14px;
+    font-size: 15px;
+  }
+  .home-film .hf-month li {
+    padding: 9px 0;
+    font-size: 14px;
+  }
+  .home-film .hf-section.hf-never h2 {
+    font-size: clamp(24px, 2.6vw, 36px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-film .hf-cycle button,
+  .home-film .hf-faq summary::after,
+  .home-film .hf-footer a,
+  .home-film .hf-question,
+  .home-film .hf-question button,
+  .home-film .hf-strip i,
+  .home-film .hf-btn,
+  .home-film .hf-header-bar,
+  .home-film .hf-header-nav a,
+  .home-film .hf-header-signin {
+    transition: none;
+  }
+}

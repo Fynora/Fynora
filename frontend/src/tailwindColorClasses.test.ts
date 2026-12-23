@@ -324,6 +324,25 @@ async function loadConfig() {
   return (await import(/* @vite-ignore */ configUrl)).default;
 }
 
+/** A page's own stylesheet: plain CSS beside its components, imported by that page only. */
+function pageStylesheets(dir: string = SRC): string[] {
+  return readdirSync(dir).flatMap((entry) => {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) return pageStylesheets(full);
+    return entry.endsWith('.css') && full !== join(SRC, 'index.css') ? [full] : [];
+  });
+}
+
+function addClassNames(root: postcss.Root, names: Set<string>): void {
+  root.walkRules((rule) => {
+    for (const match of rule.selector.matchAll(/\.((?:\\[0-9a-f]{1,6} ?|\\.|[\w-])+)/gi)) {
+      // CSS escapes: `\:` for most characters, but `\2c ` (hex, optional space) for a comma.
+      names.add(match[1].replace(/\\([0-9a-f]{1,6}) ?|\\(.)/gi, (_, hex, char) =>
+        hex ? String.fromCodePoint(parseInt(hex, 16)) : char));
+    }
+  });
+}
+
 async function generatedClassNames(candidates: string[]): Promise<Set<string>> {
   const config = await loadConfig();
   const indexCss = join(SRC, 'index.css');
@@ -332,13 +351,10 @@ async function generatedClassNames(candidates: string[]): Promise<Set<string>> {
   ]).process(readFileSync(indexCss, 'utf8'), { from: indexCss });
 
   const names = new Set<string>();
-  result.root.walkRules((rule) => {
-    for (const match of rule.selector.matchAll(/\.((?:\\[0-9a-f]{1,6} ?|\\.|[\w-])+)/gi)) {
-      // CSS escapes: `\:` for most characters, but `\2c ` (hex, optional space) for a comma.
-      names.add(match[1].replace(/\\([0-9a-f]{1,6}) ?|\\(.)/gi, (_, hex, char) =>
-        hex ? String.fromCodePoint(parseInt(hex, 16)) : char));
-    }
-  });
+  addClassNames(result.root, names);
+  // A class is also real when a page's own stylesheet has a rule for it. Those files are plain CSS
+  // (no Tailwind directives), so their selectors are read as written.
+  for (const file of pageStylesheets()) addClassNames(postcss.parse(readFileSync(file, 'utf8'), { from: file }), names);
   return names;
 }
 
@@ -548,6 +564,14 @@ describe('Tailwind colour classes', () => {
     expect(generated.has('bg-accent')).toBe(false);
     expect(generated.has('h-[18px]')).toBe(true);
     expect(generated.has('w-4.5')).toBe(false);
+  });
+
+  it('counts a class that a page stylesheet of its own defines, and still flags one it does not', async () => {
+    expect(pageStylesheets().map((file) => file.slice(SRC.length + 1))).toContain('pages/landing/home/home.css');
+    const generated = await generatedClassNames(['bg-primary', 'hf-btn', 'hf-gone', 'home-film']);
+    expect(generated.has('hf-btn')).toBe(true);
+    expect(generated.has('home-film')).toBe(true);
+    expect(generated.has('hf-gone')).toBe(false);
   });
 
   it('keeps unmodified colours exactly as before and mixes modified ones with transparent', async () => {
