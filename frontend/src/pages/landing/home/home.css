@@ -104,10 +104,16 @@
    page, while an offer is live. On a short screen, or a very narrow one, the two of them and the
    header leave no room for the headline and the first button, and at the smallest sizes no type
    size makes them fit. There the page's own strip steps aside for as long as the other one stands
-   above the page (useTopShiftGuard keeps the mark). The offer's price is still in the pricing
-   section. The limits come from the browser checks: the button was below the first screen at
-   568x500 and at 280x653, and on it from 560px tall and 320px wide at every width tried. */
-@media (height < 560px), (width < 320px) {
+   above the page (useTopShiftGuard keeps the mark). The offer is then shown only by the plan card,
+   and only on the billing cycle it is for: a visitor who never presses that cycle does not see
+   it. Closing the app strip brings this one back.
+
+   The limits were measured, with both strips showing, on a grid of sizes from 280 to 1180px wide
+   and 250 to 700px tall. The button was below the first screen up to 500px tall somewhere at
+   every width, and up to 653px tall under 320px wide. And in one pocket of its own: from 620px
+   tall the headline is set larger, and between about 545 and 600px wide the strips then do not
+   fit until about 645px tall. */
+@media (height < 560px), (width < 320px), (540px <= width < 600px) and (620px <= height < 660px) {
   .home-film[data-strip-above] .hf-strips {
     display: none;
   }
@@ -2718,6 +2724,11 @@
 }
 .home-film[data-film] h2[data-rise='wait'] .hf-w > span {
   transform: translateY(125%);
+  /* The delay written on a waiting word is for its rise and nothing else. With no property named
+     a delay holds back every change of style, a new type size after a resize among them: the
+     words then stood at the old size while the film measured the ending, which it found too tall
+     to pin. */
+  transition-property: transform;
 }
 .home-film[data-film] h2[data-rise='go'] .hf-w > span {
   transition: transform 1s cubic-bezier(0.16, 1, 0.3, 1);

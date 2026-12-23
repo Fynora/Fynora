@@ -443,6 +443,47 @@ test.describe('with the film on, at 1440x860, with a mouse', () => {
   });
 });
 
+test.describe('with the film on, a window made narrow before the ending has been reached', () => {
+  test.use({ viewport: { width: 1440, height: 860 }, contextOptions: { reducedMotion: 'no-preference' } });
+
+  // A heading still to come is held with a delay written on each of its words. That delay must
+  // hold back nothing but the word's rise: held back, a word kept the wide window's type size for
+  // a moment after the resize, the ending was measured too tall to pin, and it stayed plain.
+  for (const [width, height] of [
+    [390, 800],
+    [844, 390],
+  ]) {
+    test(`at ${width}x${height} the ending is still pinned, and its held words are the new size at once`, async ({ page }) => {
+      await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      const ending = `${ROOT} #final`;
+      await expect(page.locator(`${ending}[data-pinned] h2[data-rise="wait"]`)).toHaveCount(1);
+
+      await page.setViewportSize({ width, height });
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      const sizes = await page.evaluate(
+        (sel) =>
+          new Promise<{ heading: string; words: string[] }>((done) => {
+            requestAnimationFrame(() => {
+              const heading = document.querySelector(`${sel} h2`)!;
+              done({
+                heading: getComputedStyle(heading).fontSize,
+                words: [...heading.querySelectorAll('.hf-w > span')].map((word) => getComputedStyle(word).fontSize),
+              });
+            });
+          }),
+        ending,
+      );
+      expect([...new Set(sizes.words)], 'the type size of every held word, one frame after the resize').toEqual([sizes.heading]);
+
+      // Long enough for the film to have measured again, and for the longest word delay to pass.
+      await page.waitForTimeout(900);
+      await expect(page.locator(`${ending}[data-pinned]`), 'the ending, still pinned').toHaveCount(1);
+      expect(await page.evaluate(scrollsSideways)).toBe(false);
+    });
+  }
+});
+
 test.describe('on the plain page, at 1440x860', () => {
   test.use({ viewport: { width: 1440, height: 860 }, contextOptions: { reducedMotion: 'reduce' } });
 

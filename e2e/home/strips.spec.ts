@@ -232,7 +232,7 @@ test.describe('on an Android phone browser, at 390x800', () => {
 
 // The first screen with the offer strip above it, at every phone size. The same is asked with
 // the app strip in plain.spec.ts, at every size.
-for (const [width, height] of SIZES.filter(([w]) => w < 620)) {
+for (const [width, height] of SIZES) {
   test.describe(`${width}x${height}, with an offer live`, () => {
     test.use({ viewport: { width, height }, contextOptions: { reducedMotion: 'reduce' } });
 
@@ -281,7 +281,23 @@ const AT_THE_LIMIT: [number, number][] = [
   [844, 560],
   [319, 700],
   [320, 700],
+  // A pocket of its own: from 620px tall the headline is set larger, and between 540px and 600px
+  // wide the two strips then do not fit until the screen is about 650px tall.
+  [540, 620],
+  [560, 620],
+  [568, 620],
+  [590, 630],
+  [590, 640],
+  [599, 620],
+  [600, 620],
+  [580, 659],
+  [580, 660],
+  [539, 620],
 ];
+
+/** Where the stylesheet hides the page's own strip while another stands above the page. */
+const tightFor = (width: number, height: number): boolean =>
+  height < 560 || width < 320 || (width >= 540 && width < 600 && height >= 620 && height < 660);
 
 for (const [width, height] of [...SIZES, ...AT_THE_LIMIT]) {
   test.describe(`${width}x${height}, on an Android phone browser with an offer live`, () => {
@@ -290,7 +306,7 @@ for (const [width, height] of [...SIZES, ...AT_THE_LIMIT]) {
     test('the headline and the first button are on the first screen', async ({ page }) => {
       const { problems } = await open(page, '/', true, [OFFER]);
       await expect(page.getByRole('region', { name: 'Get the Fynora app' })).toBeVisible();
-      const tight = height < 560 || width < 320;
+      const tight = tightFor(width, height);
       if (tight) expect.soft(await stripHeight(page), 'the height of the offer strip, which steps aside here').toBe(0);
       else expect.soft(await stripHeight(page), 'the height of the offer strip').toBeGreaterThan(20);
       expect.soft(await inPage(page, outsideScreen, `${HEADLINE}, ${FIRST_BUTTON}`), 'not on the first screen').toEqual([]);

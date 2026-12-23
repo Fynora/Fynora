@@ -355,12 +355,19 @@ engines keep the place by themselves; a browser that does not is not covered by 
 Both strips at once (an Android phone browser while an offer is live) do not fit above the
 headline and the first button on a short screen or a very narrow one: the button was up to 51px
 below the first screen, and at the smallest sizes no type size makes it fit. So the guard marks
-the page root with `data-strip-above` while anything stands above the page, and under 560px tall
-or 320px wide `home.css` hides the page's own offer strip while that mark is on. The offer's price
-is still in the pricing section, and the strip comes back if the visitor closes the app strip.
-The limits were measured, not reasoned: the button missed at 568x500 and at 280x653, and
-`strips.spec.ts` holds the headline and the button on the first screen at every test size and
-right at both limits, in two engines.
+the page root with `data-strip-above` while anything stands above the page, and `home.css` hides
+the page's own offer strip while that mark is on: under 560px tall, under 320px wide, and in one
+pocket (540 to 600px wide, 620 to 660px tall, where the headline's larger setting starts). The
+strip comes back if the visitor closes the app strip.
+
+What this costs: on those screens the offer is shown only by its plan card, and only on the
+billing cycle the offer is for. The cycle buttons start on Monthly, so a yearly offer is not seen
+by a visitor who never presses Yearly.
+
+The limits were measured, not reasoned, on a grid of sizes from 280 to 1180px wide and 250 to
+700px tall with both strips showing. `strips.spec.ts` holds the headline and the button on the
+first screen at every test size, right at the limits and around the pocket, in two engines. The
+offer strip alone fits at every size of that grid from 300px tall up.
 
 ## A translated page
 
