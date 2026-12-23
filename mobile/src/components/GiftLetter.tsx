@@ -98,7 +98,7 @@ function Letter({ gift, addressee, onClose, onSeen }: {
   const insets = useSafeAreaInsets();
   const { width: screen, fontScale } = useWindowDimensions();
   const navigation = useNavigation<BottomTabNavigationProp<AppTabParamList>>();
-  const width = Math.min(340, screen * 0.8);
+  const width = Math.min(340, screen - 40);
   const out = LETTER * Math.min(Math.max(fontScale, 1), MAX_TEXT);
 
   // Under the phone's Reduce Motion each of these is instant (Reanimated's own default).

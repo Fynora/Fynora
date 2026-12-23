@@ -2356,6 +2356,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing/gift/{giftId}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["giftSeen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/billing/checkout": {
         parameters: {
             query?: never;
@@ -10927,6 +10943,10 @@ export interface components {
             color?: string;
             aiCreationReason?: string;
         };
+        GiftSeenRequest: {
+            /** @enum {string} */
+            surface: "WEB" | "PHONE";
+        };
         CheckoutRequest: {
             planCode: string;
             billingCycle: string;
@@ -14709,6 +14729,7 @@ export interface components {
             autoRenewResumable?: boolean;
             storePlatform?: string;
             freeGrant?: components["schemas"]["FreePlanGrantDto"];
+            giftLetter?: components["schemas"]["PlusGiftLetterDto"];
         };
         PaymentMethodDto: {
             cardLast4?: string;
@@ -14729,6 +14750,16 @@ export interface components {
             toPlanName?: string;
             /** Format: date-time */
             effectiveAt?: string;
+        };
+        PlusGiftLetterDto: {
+            /** Format: uuid */
+            giftId?: string;
+            /** Format: int32 */
+            months?: number;
+            /** Format: date-time */
+            endsAt?: string;
+            seenOnWeb?: boolean;
+            seenOnPhone?: boolean;
         };
         ApiResponseListBillingOfferDto: {
             success?: boolean;
@@ -22888,6 +22919,32 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    giftSeen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                giftId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiftSeenRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
