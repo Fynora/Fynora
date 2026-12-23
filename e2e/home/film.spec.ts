@@ -3,7 +3,7 @@ import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { QUERIES, layoutMode } from '../../frontend/src/pages/landing/home/motion/mode';
 import { FILM } from '../../frontend/src/pages/landing/home/motion/timeline';
-import { filmFaults, inPage, scrollsSideways } from './geometry';
+import { filmFaults, inPage, scrollsSideways, sectionFaults } from './geometry';
 import { ROOT, open } from './open';
 import { SIZES, layoutOf } from './sizes';
 
@@ -200,6 +200,24 @@ test.describe('at every size', () => {
           });
           expect.soft(faults, `${size} at ${u}`).toEqual([]);
           expect.soft(await inPage(page, scrollsSideways), `${size} at ${u}: the page scrolls sideways`).toBe(false);
+        }
+
+        // The sections after the film move too. Each is brought onto the screen in one jump, as
+        // a link or a search of the page brings it, and must be there to be read.
+        for (const [id, part] of [
+          ['categories', '#categories'],
+          ['trust', '#trust [data-never="4"]'],
+          ['pricing', '#pricing .hf-plans'],
+        ] as const) {
+          await page.evaluate((selector) => {
+            const el = document.querySelector(selector)!;
+            window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - window.innerHeight * 0.2, behavior: 'instant' });
+          }, part);
+          // A few frames: the movement reads the page once a frame, and is told of a heading
+          // coming onto the screen a frame or two after it has.
+          await page.waitForTimeout(250);
+          expect.soft(await inPage(page, sectionFaults, id), `${size}, at ${id}`).toEqual([]);
+          expect.soft(await inPage(page, scrollsSideways), `${size}, at ${id}: the page scrolls sideways`).toBe(false);
         }
         expect.soft(problems, 'errors while the page loaded').toEqual([]);
       });

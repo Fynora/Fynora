@@ -21,6 +21,7 @@ The design is `docs/superpowers/specs/2026-12-22-home-page-statement-film-design
 | `marks.ts` | Remembers every style, attribute and text the film writes, so they can all be taken off. |
 | `film.ts` | Draws one pose onto the page, through `marks`. |
 | `loop.ts` | The one animation loop. Reads the scroll position once a frame and hands on a value that trails it. |
+| `sections.ts` | What moves in the sections after the film: the category names, the headings, the "never" lines, the plan cards and the price. Run by the same loop. |
 | `index.ts` | `startHomeMotion`: measures, decides, starts and stops the loop, and keeps the visitor's place when the page changes between plain and film. |
 
 Nothing here listens for scroll events. The loop asks the browser how far the page is scrolled
@@ -198,6 +199,61 @@ focus. Upload is the top of the film, where the foot row is hidden, so there the
 the headline (which can be focused by script and is not in the tab order): the next Tab is the
 first button under the headline.
 
+## The sections after the film
+
+While the film is on, six things after it move too (`sections.ts`). Each has a plain state, which
+is what React drew and what the stylesheet shows without the film; `stop` puts every one back.
+`index.ts` starts them when the film switches on, calls `frame` from the film's loop on every
+frame (some of them run by the clock, with the page standing still), and stops them when the page
+goes plain. An error in them ends the film the same way an error in the film does.
+
+| What | With the film | Plain |
+| --- | --- | --- |
+| The two rows of category names | Each row is one line and runs sideways: 0.45px for every px scrolled and 24px a second, the second row the other way at 0.8 of that (`driftOffset`). | Still, wrapped, in two rows. |
+| Section headings | A heading still below the screen waits with its words out of sight, and they rise one after another, 55ms apart, the first time it is seen (`data-rise`). Once. | Simply there. |
+| The five "never" lines | Each slides in from the left and is struck through as it climbs the screen (`neverReveal`). | In place and struck. |
+| The reason under the "never" lines | Faint, and still readable, until it is on the screen; then lit word by word in reading order as it climbs (`reasonReveal`, `--hf-said`). | Simply there. |
+| The plan cards | Come up into place as they reach the screen, one after the other (`planEnter`, `--hf-in`), and lean a little towards a mouse where they stand side by side. | In place. |
+| The price | Counts from one cycle's figure to the other's over 700ms (`countTo`). | Changes at once. |
+
+How each is done, where that is not obvious:
+
+- **A row has no end** because React draws its names twice (`data-copy`, hidden from screen
+  readers and not shown on the plain page). Half the row's width is one whole set, and the row is
+  never drawn further along than that. A set narrower than the screen (a very wide monitor) would
+  show its row's end as it ran, so there neither row runs.
+- **A heading is watched, not measured**: an `IntersectionObserver` lets it go when its box has
+  come 20px onto the screen. The rule is about where the box is, not how much of it shows, so
+  there is no size of heading that can stay held, and out of sight, for good. One that is already on the screen or passed when the film switches on
+  is left as it is, so nothing the visitor is looking at is taken away and brought back. Each word
+  is in a box of its own (`../SplitHeading.tsx`) on the plain page too, so the heading breaks into
+  the same lines either way; the heading's name for a screen reader is its whole sentence.
+- **Where a line or a card is on the screen** is read from the page once a frame. Nothing here
+  listens for scrolling. One above the other, each card comes in as it reaches the screen itself.
+  A card leans towards a mouse only: a finger on a laptop's touch screen does nothing.
+- **The price is React's.** When the cycle changes, React writes the new price. A
+  `MutationObserver` hears of it before the browser paints, puts back the number that was showing,
+  and the loop counts from it to React's, ending on React's own text. A press part-way turns the
+  count round from the number showing. A price that is not a sign and a whole number is left
+  alone. Where a live offer is shown (`data-price="offer"`) nothing counts, and neither does the
+  change between an offer and a plain price: React swaps the whole block. While a number is
+  part-way it is hidden from screen readers. The element is found afresh at each write and the
+  text is set on it; no text node is kept. If a translator or an extension wraps the number in an
+  element of its own part-way, that is not taken for the page changing its price: the count goes
+  on to the price React last wrote.
+
+The rows of names are one height on the plain page, where they wrap, and another with the film.
+A place below the film is therefore not kept as a distance from the film's end. `index.ts` notes
+which part the visitor is reading (`Reading`) and puts it back where it was when the page changes
+between plain and film, or when they come back with Back:
+
+- The part gone by is the first whose top is on the screen. Its top is put back to the pixel, so
+  what the visitor is looking at does not move; the rows of names above it take up the difference.
+- If no part starts on the screen, one part fills it. Should that part have changed height, the
+  visitor is put as far through it as they were.
+- On a page drawn afresh (Back) the part is another element. It is found by its id, or, having
+  none (the footer), by where it stands among the parts after the film.
+
 ## Nothing may move as the film switches on
 
 A browser keeps a count of what moved on the page by itself (layout shift, the page's CLS
@@ -249,6 +305,8 @@ browser no layout. These cost more, and each is kept on purpose:
 | `height`, `--hf-rh`, `--hf-fit` of the statement | 1 element, one column and compact only | `flatten`, 0 to 0.95 | The statement starts at the plain page's size and is fitted to the screen as it comes to lie flat. Beside the words on a wide screen these never change. |
 | `--hf-paper`, `--hf-paper-z`, `--hf-beam`, `--hf-beam-y`, `--hf-glint`, `--hf-glint-x` | the statement and the bar | their scenes | They drive pseudo-elements (the sheet of paper, the reading beam, the glint), which script cannot style directly. |
 | The text of five counters | 5 elements | while each counts | The number shown is the film's. |
+| The text of a plan's price | 1 element | for 700ms after the billing cycle is changed | The price counts to its new figure. |
+| `--hf-in`, `--hf-rx`, `--hf-ry` of a plan card, `--hf-struck` of a "never" line, `--hf-said` of a word of the reason | 2 cards, 5 lines, 35 words | while they cross the screen, or the mouse is over a card | The stylesheet turns each into a transform, an opacity or the width of the strike. A value that has not changed is not written again. |
 
 `marks.ts` writes a value only when it differs from the last one written, so a thing that is
 still costs nothing.

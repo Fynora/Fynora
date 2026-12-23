@@ -475,3 +475,85 @@ export function filmFaults(q: FilmQuestions): string[] {
   }
   return out;
 }
+
+/**
+ * The sections after the film, with the film on and one of them brought onto the screen: what
+ * their own movement must never leave a visitor looking at. Runs in the page.
+ *
+ * - categories: each row of names is one line, covers the screen from edge to edge, and is moving.
+ * - any section: a heading that is on the screen is not held down out of sight.
+ * - trust: a line that has crossed the screen is in place and struck; no word of the reason is
+ *   too faint to read, and all are lit once the paragraph is high on the screen.
+ * - pricing: a card that is well onto the screen is there to be read.
+ */
+export function sectionFaults(id: 'categories' | 'trust' | 'pricing'): string[] {
+  const out: string[] = [];
+  const section = document.getElementById(id);
+  if (!section) return [`there is no #${id}`];
+  const vw = document.documentElement.clientWidth;
+  const vh = window.innerHeight;
+
+  if (id === 'categories') {
+    const rows = [...section.querySelectorAll<HTMLElement>('[data-drift]')];
+    if (rows.length !== 2) out.push(`${rows.length} rows of names, not 2`);
+    rows.forEach((row, i) => {
+      const names = [...row.children] as HTMLElement[];
+      if (names.some((name) => name.getClientRects().length === 0)) out.push(`row ${i}: a name is not drawn`);
+      const lines = new Set(names.filter((name) => name.getClientRects().length > 0).map((name) => Math.round(name.getBoundingClientRect().top)));
+      if (lines.size !== 1) out.push(`row ${i} of names is on ${lines.size} lines`);
+      const box = row.getBoundingClientRect();
+      if (box.left > 0.5 || box.right < vw - 0.5) out.push(`row ${i} leaves the screen bare: it runs from ${box.left.toFixed(0)} to ${box.right.toFixed(0)} of ${vw}`);
+      if (!row.style.transform) out.push(`row ${i} of names is not moving`);
+    });
+    if (rows.length === 2 && rows[0].getBoundingClientRect().bottom > rows[1].getBoundingClientRect().top + 1) out.push('the two rows of names overlap');
+  }
+
+  for (const heading of document.querySelectorAll<HTMLElement>('[data-home-film] h2[data-split]')) {
+    const box = heading.getBoundingClientRect();
+    const seen = Math.min(box.bottom, vh) - Math.max(box.top, 0);
+    if (box.height > 0 && seen >= box.height * 0.5 && heading.getAttribute('data-rise') === 'wait') {
+      out.push(`"${heading.getAttribute('aria-label')}" is on the screen and held down`);
+    }
+  }
+
+  if (id === 'trust') {
+    for (const line of section.querySelectorAll<HTMLElement>('[data-never]')) {
+      const box = line.getBoundingClientRect();
+      if (box.top > vh * 0.44 || box.bottom < 0) continue;
+      const name = (line.textContent ?? '').trim().slice(0, 24);
+      if (Math.abs(new DOMMatrixReadOnly(getComputedStyle(line).transform).e) > 0.5) out.push(`"${name}" has crossed the screen and is not in place`);
+      const struck = getComputedStyle(line.querySelector('span')!).getPropertyValue('--hf-struck').trim();
+      if (struck !== '' && Number(struck) < 0.999) out.push(`"${name}" has crossed the screen and is struck only ${struck}`);
+      if (box.left < -0.5 || box.right > vw + 0.5) out.push(`"${name}" reaches off the screen`);
+    }
+    // The reason: no word is ever too faint to read, and once the paragraph is a quarter of the
+    // way down the screen or higher, every word is lit.
+    const reason = section.querySelector<HTMLElement>('.hf-why');
+    if (reason) {
+      const high = reason.getBoundingClientRect().top <= vh * 0.25;
+      const strengths = [...reason.querySelectorAll(':scope > span')].map((word) => Number(getComputedStyle(word).opacity));
+      if (strengths.length === 0) out.push('the reason is not drawn word by word');
+      if (strengths.some((s) => s < 0.25)) out.push(`a word of the reason is too faint to read (${Math.min(...strengths)})`);
+      if (high && strengths.some((s) => s < 0.999)) out.push(`the reason is high on the screen and not all lit (${Math.min(...strengths)})`);
+    }
+  }
+
+  if (id === 'pricing') {
+    const plans = section.querySelector('.hf-plans');
+    const cards = [...section.querySelectorAll<HTMLElement>('.hf-plan')];
+    if (!plans || cards.length === 0) return [...out, 'there are no plan cards'];
+    const top = plans.getBoundingClientRect().top;
+    if (top > vh * 0.4) out.push(`the cards start ${top.toFixed(0)}px down a screen ${vh}px tall: they were not brought far enough to judge`);
+    else {
+      // One above the other, a card comes in as it reaches the screen itself, so one lower down
+      // may still be on its way. A card whose top is in the upper two fifths of the screen is in.
+      for (const card of cards) {
+        const box = card.getBoundingClientRect();
+        if (box.top > vh * 0.4 || box.bottom < 0) continue;
+        const opacity = Number(getComputedStyle(card).opacity);
+        if (opacity < 0.999) out.push(`the ${card.getAttribute('data-plan')} card is on the screen at ${opacity} of its strength`);
+      }
+    }
+  }
+  return out;
+}

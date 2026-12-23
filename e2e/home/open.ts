@@ -9,12 +9,13 @@ export interface Opened {
 }
 
 /**
- * Opens a page of the built site as a visitor who is not signed in, with no offer live.
+ * Opens a page of the built site as a visitor who is not signed in, with no offer live unless
+ * the test hands some in (`offers`, shaped like the server's own answer).
  *
  * The page makes two API calls. Both are answered here, so no server is needed and nothing leaves
  * this machine: any request to another host is refused and reported.
  */
-export async function open(page: Page, path = '/', script = true): Promise<Opened> {
+export async function open(page: Page, path = '/', script = true, offers: unknown[] = []): Promise<Opened> {
   const problems: string[] = [];
   const here = new URL(test.info().project.use.baseURL!).origin;
   const answered = (url: string) => url.includes('/api/v1/');
@@ -39,7 +40,7 @@ export async function open(page: Page, path = '/', script = true): Promise<Opene
   await page.route('**/api/v1/auth/refresh', (route) =>
     route.fulfill({ status: 401, json: { success: false, message: 'Please sign in again.', errorCode: 'AUTH_TOKEN_EXPIRED' } }),
   );
-  await page.route('**/api/v1/billing/offers', (route) => route.fulfill({ json: { success: true, data: [] } }));
+  await page.route('**/api/v1/billing/offers', (route) => route.fulfill({ json: { success: true, data: offers } }));
 
   // Not stopped by the page's content security policy, and reports what the policy stops.
   await page.addInitScript(() => {

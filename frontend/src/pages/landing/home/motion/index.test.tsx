@@ -213,6 +213,190 @@ describe('startHomeMotion', () => {
     motion.stop();
   });
 
+  describe('the sections after the film', () => {
+    /** A "never" line as React would draw it, a fifth of the way up the screen. */
+    const neverLine = (): HTMLElement => {
+      root.querySelector('main')!.insertAdjacentHTML('beforeend', '<section id="trust"><ul><li data-never="0"><span>A line</span></li></ul></section>');
+      const line = root.querySelector<HTMLElement>('[data-never]')!;
+      line.getBoundingClientRect = () => ({ height: 80, width: 600, top: 160, left: 0, right: 600, bottom: 240, x: 0, y: 160, toJSON: () => ({}) });
+      return line;
+    };
+
+    it('move with the film: on every frame while it is on, and as React drew them once it is off', () => {
+      const line = neverLine();
+      const motion = start();
+      expect(line).not.toHaveAttribute('style');
+      clock.fire(16);
+      expect(line.style.transform).toBe('translateX(0vw)');
+      expect(line.querySelector('span')!.style.getPropertyValue('--hf-struck')).toBe('1');
+      // A frame on which the film itself has nothing to draw still moves them: some run on time.
+      line.getBoundingClientRect = () => ({ height: 80, width: 600, top: 840, left: 0, right: 600, bottom: 920, x: 0, y: 840, toJSON: () => ({}) });
+      clock.fire(32);
+      expect(line.style.transform).toBe('translateX(-12vw)');
+
+      reduced.set(true);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(line).not.toHaveAttribute('style');
+      expect(line.querySelector('span')).not.toHaveAttribute('style');
+      clock.fire(48);
+      expect(line).not.toHaveAttribute('style');
+
+      reduced.set(false);
+      clock.fire(64);
+      expect(line.style.transform).toBe('translateX(-12vw)');
+      motion.stop();
+      expect(line).not.toHaveAttribute('style');
+    });
+
+    it('stand still on a plain page', () => {
+      reduced.matches = true;
+      const line = neverLine();
+      const motion = start();
+      clock.fire(16);
+      clock.fire(32);
+      expect(line).not.toHaveAttribute('style');
+      motion.stop();
+    });
+
+    it('are plain again, with the film, when their movement fails', () => {
+      const line = neverLine();
+      const motion = start();
+      clock.fire(16);
+      expect(line.style.transform).toBe('translateX(0vw)');
+      const told = vi.fn();
+      vi.stubGlobal('reportError', told);
+      line.getBoundingClientRect = () => {
+        throw new Error('no place');
+      };
+      expect(() => clock.fire(32)).not.toThrow();
+      expect(told).toHaveBeenCalledTimes(1);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(line).not.toHaveAttribute('style');
+      motion.stop();
+    });
+
+    // The sections are not the same height in the two versions (the rows of names are one line
+    // each in the film and wrap on the plain page), so a height counted from the film's end is
+    // a different place once the version changes. The section being read is held instead.
+    it('keep a visitor who is reading one of them at that section when the version changes', () => {
+      root.querySelector('main')!.insertAdjacentHTML('beforeend', '<section id="categories"></section><section id="pricing"></section>');
+      const band = root.querySelector<HTMLElement>('#categories')!;
+      const pricing = root.querySelector<HTMLElement>('#pricing')!;
+      // With the film the band is 300px tall and starts 4800px down; plain, 500px tall from 2000px.
+      const bandTop = () => (root.hasAttribute('data-film') ? 4800 : 2000);
+      const bandHeight = () => (root.hasAttribute('data-film') ? 300 : 500);
+      const box = (top: number, height: number) => ({ height, width: 600, top, left: 0, right: 600, bottom: top + height, x: 0, y: top, toJSON: () => ({}) });
+      band.getBoundingClientRect = () => box(bandTop() - clock.y, bandHeight());
+      pricing.getBoundingClientRect = () => box(bandTop() + bandHeight() - clock.y, 900);
+
+      const motion = start();
+      // 250px into pricing: its top is 250px above the top of the screen.
+      clock.y = 4800 + 300 + 250;
+      settle();
+      scrolls = 0;
+
+      reduced.set(true);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(pricing.getBoundingClientRect().top).toBe(-250);
+      expect(clock.y).toBe(2000 + 500 + 250);
+      expect(scrolls).toBe(1);
+
+      reduced.set(false);
+      expect(root).toHaveAttribute('data-film', 'on');
+      expect(pricing.getBoundingClientRect().top).toBe(-250);
+      expect(clock.y).toBe(4800 + 300 + 250);
+      motion.stop();
+    });
+  });
+
+  // The part at the top of the screen can be the very one that changes height. A visitor at its
+  // last pixel is reading what comes after it, and that is what must stay where it was. Seen in
+  // Chromium at 1440x860: a heading left 200px down the screen came back 271px down.
+  it('keeps what follows a part that changes height in place, for a visitor at the end of that part', () => {
+    root.querySelector('main')!.insertAdjacentHTML('beforeend', '<section id="categories"></section><section id="pricing"></section>');
+    const band = root.querySelector<HTMLElement>('#categories')!;
+    const pricing = root.querySelector<HTMLElement>('#pricing')!;
+    const bandTop = () => (root.hasAttribute('data-film') ? 4800 : 2000);
+    const bandHeight = () => (root.hasAttribute('data-film') ? 300 : 500);
+    const box = (top: number, height: number) => ({ height, width: 600, top, left: 0, right: 600, bottom: top + height, x: 0, y: top, toJSON: () => ({}) });
+    band.getBoundingClientRect = () => box(bandTop() - clock.y, bandHeight());
+    pricing.getBoundingClientRect = () => box(bandTop() + bandHeight() - clock.y, 900);
+
+    const motion = start();
+    // The last pixel of the band is at the top of the screen: pricing starts 1px down it.
+    clock.y = 4800 + 300 - 1;
+    settle();
+    expect(pricing.getBoundingClientRect().top).toBe(1);
+
+    reduced.set(true);
+    expect(root).not.toHaveAttribute('data-film');
+    expect(Math.abs(pricing.getBoundingClientRect().top - 1)).toBeLessThan(2);
+
+    reduced.set(false);
+    expect(root).toHaveAttribute('data-film', 'on');
+    expect(Math.abs(pricing.getBoundingClientRect().top - 1)).toBeLessThan(2);
+
+    // Half-way through the band, with the next part's top on the screen: that part is what is
+    // kept, to the pixel, and the band above it takes up the difference. Seen at 390x800 in both
+    // engines: a heading left 200px down the screen came back 253px down.
+    clock.y = 4800 + 150;
+    settle();
+    expect(pricing.getBoundingClientRect().top).toBe(150);
+    reduced.set(true);
+    expect(root).not.toHaveAttribute('data-film');
+    expect(Math.abs(pricing.getBoundingClientRect().top - 150)).toBeLessThan(1);
+    motion.stop();
+  });
+
+  it('keeps a visitor as far through a part that fills the whole screen and changes height', () => {
+    root.querySelector('main')!.insertAdjacentHTML('beforeend', '<section id="categories"></section><section id="pricing"></section>');
+    const band = root.querySelector<HTMLElement>('#categories')!;
+    const pricing = root.querySelector<HTMLElement>('#pricing')!;
+    const film = () => root.hasAttribute('data-film');
+    const box = (top: number, height: number) => ({ height, width: 600, top, left: 0, right: 600, bottom: top + height, x: 0, y: top, toJSON: () => ({}) });
+    band.getBoundingClientRect = () => box((film() ? 4800 : 2000) - clock.y, film() ? 4000 : 6000);
+    pricing.getBoundingClientRect = () => box((film() ? 8800 : 8000) - clock.y, 900);
+
+    const motion = start();
+    clock.y = 4800 + 1000;
+    settle();
+    reduced.set(true);
+    expect(root).not.toHaveAttribute('data-film');
+    // A quarter of the way through it before, a quarter of the way through it now.
+    expect(Math.abs(band.getBoundingClientRect().top + 1500)).toBeLessThan(2);
+    motion.stop();
+  });
+
+  // The footer has no id. A visitor who leaves from there and comes Back gets a page drawn afresh,
+  // on which the part they were reading is another element: it is found by where it stands.
+  it('finds a part with no id again on a page drawn afresh, by its place among the parts', () => {
+    const main = root.querySelector('main')!;
+    const film = () => root.hasAttribute('data-film');
+    const box = (top: number, height: number) => ({ height, width: 600, top, left: 0, right: 600, bottom: top + height, x: 0, y: top, toJSON: () => ({}) });
+    const draw = () => {
+      const band = document.createElement('section');
+      const foot = document.createElement('footer');
+      band.getBoundingClientRect = () => box((film() ? 4800 : 2000) - clock.y, film() ? 300 : 500);
+      foot.getBoundingClientRect = () => box((film() ? 5100 : 2500) - clock.y, 900);
+      main.append(band, foot);
+      return { band, foot };
+    };
+    const before = draw();
+    const first = start();
+    clock.y = 5100 - 100;
+    settle();
+    expect(before.foot.getBoundingClientRect().top).toBe(100);
+    first.stop();
+
+    before.band.remove();
+    before.foot.remove();
+    const after = draw();
+    const motion = start();
+    expect(root).not.toHaveAttribute('data-film');
+    expect(after.foot.getBoundingClientRect().top).toBe(100);
+    motion.stop();
+  });
+
   it('stays plain for a visitor who asked for less movement', () => {
     reduced.matches = true;
     const motion = start();

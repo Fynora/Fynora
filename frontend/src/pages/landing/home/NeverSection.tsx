@@ -1,4 +1,6 @@
+import { Fragment } from 'react';
 import { trust } from '../landing-config';
+import { SplitHeading } from './SplitHeading';
 
 /**
  * Three of the six reviewed promises, chosen by meaning: the original file stays yours, nobody
@@ -9,16 +11,24 @@ import { trust } from '../landing-config';
 const KEPT = [trust.always[2], trust.always[5], trust.always[4]];
 
 /**
+ * The reason, word by word. Each word is drawn in a box of its own with a real space between, so
+ * the paragraph reads, wraps and is read out as one piece of ordinary text.
+ */
+const REASON = `${trust.whyLead} ${trust.whyBody}`.split(' ');
+
+/**
  * What Fynora never does, and why. The section answers to two addresses: `#trust`, and `#security`,
- * which older links and the footer still use. The movement code later strikes the five lines
- * through one by one (`data-never`); in the plain page they are already struck.
+ * which older links and the footer still use. With the film on, the movement code slides the five
+ * lines in and strikes them through one by one as they cross the screen (`data-never`), and lights
+ * the reason under them word by word; in the plain page the lines are already struck and the
+ * reason is simply there.
  */
 export function NeverSection() {
   return (
     <section id="trust" className="hf-section hf-never">
       <span id="security" />
       <div className="hf-wrap">
-        <h2>{trust.title}</h2>
+        <SplitHeading>{trust.title}</SplitHeading>
         <ul className="hf-never-list">
           {trust.never.map((line, i) => (
             <li key={line} data-never={i}>
@@ -27,7 +37,13 @@ export function NeverSection() {
           ))}
         </ul>
         <p className="hf-why">
-          {trust.whyLead} {trust.whyBody}
+          {REASON.map((word, i) => (
+            // The words of the reason never change places: where one stands is what it is.
+            <Fragment key={i}>
+              {i > 0 && ' '}
+              <span>{word}</span>
+            </Fragment>
+          ))}
         </p>
         <ul className="hf-keep">
           {KEPT.map((line) => (

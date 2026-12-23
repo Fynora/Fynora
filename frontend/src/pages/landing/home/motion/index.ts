@@ -3,6 +3,7 @@ import { createFilm } from './film';
 import { filmPose, type FilmLayout } from './filmPose';
 import { createLoop, type Clock, type Frame } from './loop';
 import { clearLayout, measureFilm, readMode, settleLayout, supported } from './measure';
+import { createSections, type Sections } from './sections';
 import { FILM } from './timeline';
 import { motionOff, onMotionChoice } from '../motionChoice';
 
@@ -77,8 +78,29 @@ const browserClock = (): Clock => ({
   scrollY: () => window.scrollY,
 });
 
-/** Where the visitor is, in a way that means the same on the plain page and in the film. */
-type Place = { at: 'above' } | { at: 'film'; u: number; step: Step } | { at: 'below'; past: number };
+/**
+ * The part of the page a visitor below the film is reading: how far down the screen its top is
+ * (above the screen is less than nothing) and how tall it is, in px. The id finds it again on a
+ * page drawn afresh, where the element is another one.
+ */
+interface Reading {
+  el: Element;
+  id: string;
+  /** Its place among the parts that follow the film, and what kind of element it is. */
+  n: number;
+  tag: string;
+  top: number;
+  height: number;
+}
+
+/**
+ * Where the visitor is, in a way that means the same on the plain page and in the film.
+ *
+ * Below the film that is the part being read (`by`). A distance from the film's end (`past`) is
+ * only the fallback: the rows of category names are one line each with the film and wrap without
+ * it, so the same distance is a different place in the two.
+ */
+type Place = { at: 'above' } | { at: 'film'; u: number; step: Step } | { at: 'below'; past: number; by: Reading | null };
 
 /**
  * Where the visitor was when the home page was last left with the film showing: how far the page
@@ -124,6 +146,8 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
   const scenes = ['hero', 'check', 'sort', 'see'].map((name) => root.querySelector<HTMLElement>(`[data-scene="${name}"]`));
 
   const film = createFilm(root);
+  /** What moves in the sections after the film. There only while the film is on. */
+  let sections: Sections | null = null;
   let alive = true;
   let on = false;
   let layout: FilmLayout | null = null;
@@ -200,6 +224,14 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       return;
     }
     if (!on || !layout || !(screen > 0)) return;
+    // The sections after the film move on every frame: some of them by the clock, with the page
+    // standing still.
+    try {
+      sections?.frame(frame);
+    } catch (error) {
+      giveUp(error);
+      return;
+    }
     const next = (frame.y - filmTop) / screen;
     const ease = 1 - Math.exp(-frame.dt / LEAN_EASE);
     const leanX = Math.abs(pointer.x - lean.x) < 0.001 ? pointer.x : lean.x + (pointer.x - lean.x) * ease;
@@ -217,16 +249,58 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     }
   });
 
+  /**
+   * The part of the page after the film that the visitor is reading: the first whose top is on
+   * the screen; if none starts on the screen, the one the top of the screen is inside; or the last
+   * of them for a visitor who is past them all.
+   */
+  const following = (): Element[] => {
+    const all: Element[] = [];
+    // Everything that follows the film on the page: after it in its parent, and after each parent.
+    for (let el: Element | null = section; el && el !== root; el = el.parentElement) {
+      for (let next = el.nextElementSibling; next; next = next.nextElementSibling) all.push(next);
+    }
+    return all;
+  };
+  const reading = (): Reading | null => {
+    const tall = window.innerHeight;
+    let covering: Reading | null = null;
+    let last: Reading | null = null;
+    const all = following();
+    for (let n = 0; n < all.length; n += 1) {
+      const box = all[n].getBoundingClientRect();
+      if (!(box.height > 0)) continue;
+      last = { el: all[n], id: all[n].id, n, tag: all[n].tagName, top: box.top, height: box.height };
+      if (!(box.bottom > 0)) continue;
+      // A part whose top is on the screen is kept to the pixel, so it is the one to go by. The
+      // part the top of the screen is inside is used only when no part starts on the screen.
+      if (box.top >= 0) return box.top < tall || !covering ? last : covering;
+      covering ??= last;
+    }
+    return covering ?? last;
+  };
+  /**
+   * Where that part is now: the same element, or on a page drawn afresh the one with its id, or
+   * (the footer has no id) the one standing where it stood among the parts.
+   */
+  const found = (by: Reading): Element | null => {
+    if (by.el.isConnected && root.contains(by.el)) return by.el;
+    const named = by.id ? root.ownerDocument.getElementById(by.id) : null;
+    if (named && root.contains(named)) return named;
+    const placed = following()[by.n];
+    return placed && placed.tagName === by.tag && placed.id === by.id ? placed : null;
+  };
+
   /** Where the visitor is now, read before anything is changed. */
   const place = (): Place => {
     const y = clock.scrollY();
     if (!section || y <= filmTop) return { at: 'above' };
     if (on) {
-      if (u > FILM.end) return { at: 'below', past: y - (filmTop + (FILM.end + 1) * screen) };
+      if (u > FILM.end) return { at: 'below', past: y - (filmTop + (FILM.end + 1) * screen), by: reading() };
       return { at: 'film', u, step: stepAt(u) };
     }
     const bottom = filmTop + section.getBoundingClientRect().height;
-    if (y >= bottom - HEADER) return { at: 'below', past: y - bottom };
+    if (y >= bottom - HEADER) return { at: 'below', past: y - bottom, by: reading() };
     let step: Step = 0;
     scenes.forEach((scene, i) => {
       if (scene && scene.getBoundingClientRect().top <= HEADER + 1) step = i as Step;
@@ -238,7 +312,16 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
   const restore = (was: Place, wasOn: boolean): void => {
     if (!section || was.at === 'above' || (!wasOn && !on)) return;
     let y: number;
-    if (on) {
+    const part = was.at === 'below' && was.by ? found(was.by) : null;
+    if (was.at === 'below' && was.by && part) {
+      // The part they were reading, as far down the screen as it was. If the top of the screen
+      // was inside it and it has changed height (the rows of names), the screen is put as far
+      // through it as it was: a visitor at its last line is reading what follows it.
+      const box = part.getBoundingClientRect();
+      const through = -was.by.top;
+      const resized = through > 0 && was.by.height > 0 && Math.abs(box.height - was.by.height) >= 0.5;
+      y = clock.scrollY() + box.top + (resized ? (through / was.by.height) * box.height : through);
+    } else if (on) {
       if (was.at === 'below') y = filmTop + (FILM.end + 1) * screen + was.past;
       else if (wasOn) y = filmTop + was.u * screen;
       else y = filmTop + (was.step === 0 ? was.u : FILM.readFrom[was.step]) * screen;
@@ -291,10 +374,16 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     kept = null;
     loop.stop();
     try {
+      sections?.stop();
+    } catch {
+      // Whatever could not be taken off is left: there is nothing else to try.
+    }
+    sections = null;
+    try {
       film.clear();
       clearLayout(root);
     } catch {
-      // Whatever could not be taken off is left: there is nothing else to try.
+      // The same.
     }
     root.removeAttribute('data-film');
     watchTop(false);
@@ -322,7 +411,8 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     // needs is not measured at all. A visitor who switched movement off is still measured for:
     // whether the film would fit is what says whether they are shown the switch to bring it back.
     film.clear();
-    const measured = can && !calm ? measure(root, readMode()) : { scale: 0, layout: null };
+    const mode = can && !calm ? readMode() : null;
+    const measured = mode ? measure(root, mode) : { scale: 0, layout: null };
     const decision: Decision = decide({
       reducedMotion: calm,
       motionOff: motionOff(),
@@ -335,18 +425,29 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       smallTouchScreen: false,
     });
 
-    on = decision.film && measured.layout !== null;
+    on = decision.film && measured.layout !== null && mode !== null;
     layout = on ? measured.layout : null;
     if (on) {
       root.setAttribute('data-film', 'on');
       settleLayout(root);
     } else {
+      // The sections after the film stand still on the plain page, and are the plain page's own
+      // height before the visitor is put back at their place on it.
+      const moving = sections;
+      sections = null;
+      moving?.stop();
       clearLayout(root);
       root.removeAttribute('data-film');
     }
     size = readSize();
     readGeometry();
     restore(was, wasOn || still);
+    // Started once the visitor is at their place: which headings are still to come is judged
+    // from where they are on the screen.
+    if (on && mode) {
+      if (sections) sections.resize(mode);
+      else sections = createSections(root, mode, { leans });
+    }
     // Nothing is kept at the top of the page, where there is nothing to come back to, or for a
     // film that will not come back.
     kept = !on && !failed && (wasOn || still) && was.at !== 'above' ? { y: clock.scrollY(), place: was } : null;
@@ -458,10 +559,12 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       const y = clock.scrollY();
       if (on && screen > 0 && y > filmTop) {
         const at = (y - filmTop) / screen;
-        left = { y, place: at > FILM.end ? { at: 'below', past: y - (filmTop + (FILM.end + 1) * screen) } : { at: 'film', u: at, step: stepAt(at) } };
+        left = { y, place: at > FILM.end ? { at: 'below', past: y - (filmTop + (FILM.end + 1) * screen), by: reading() } : { at: 'film', u: at, step: stepAt(at) } };
       }
       on = false;
       layout = null;
+      sections?.stop();
+      sections = null;
       film.clear();
       clearLayout(root);
       root.removeAttribute('data-film');

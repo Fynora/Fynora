@@ -22,6 +22,22 @@ describe('CategoriesSection', () => {
     });
   });
 
+  // The film runs each row sideways without an end. The second set of names is what comes into
+  // view as the first leaves; React draws it, and it is nothing to a screen reader.
+  it('draws each row’s names a second time, hidden from screen readers and marked as the copy', () => {
+    const { container } = render(<CategoriesSection />);
+    all(container, '[data-drift]').forEach((list, row) => {
+      const items = all(list, 'li');
+      expect(items.map((li) => li.textContent)).toEqual([...CATEGORY_ROWS[row], ...CATEGORY_ROWS[row]]);
+      const copies = all(list, 'li[data-copy]');
+      expect(copies).toEqual(items.slice(CATEGORY_ROWS[row].length));
+      copies.forEach((li) => expect(li).toHaveAttribute('aria-hidden', 'true'));
+      items.slice(0, CATEGORY_ROWS[row].length).forEach((li) => expect(li).not.toHaveAttribute('aria-hidden'));
+      // Every second name is drawn as an outline: the copy must carry the pattern on unbroken.
+      expect(CATEGORY_ROWS[row].length % 2).toBe(0);
+    });
+  });
+
   it('has one h2, read by screen readers and not drawn', () => {
     render(<CategoriesSection />);
     const headings = screen.getAllByRole('heading', { level: 2 });
@@ -144,10 +160,17 @@ describe('NeverSection', () => {
     expect(lines.map((l) => l.textContent)).toEqual([...trust.never]);
   });
 
-  it('gives the reason in full', () => {
-    render(<NeverSection />);
-    expect(screen.getByText(trust.whyLead, { exact: false })).toBeInTheDocument();
-    expect(screen.getByText(trust.whyBody, { exact: false })).toBeInTheDocument();
+  it('gives the reason in full, as one paragraph of ordinary text with each word in a box of its own', () => {
+    const { container } = render(<NeverSection />);
+    const reason = container.querySelector('.hf-why')!;
+    const sentence = `${trust.whyLead} ${trust.whyBody}`;
+    expect(reason.tagName).toBe('P');
+    expect(reason.textContent).toBe(sentence);
+    // The boxes are what the film lights one by one. Nothing is hidden from a screen reader, and
+    // the spaces between words are real ones, so the paragraph reads and wraps as it always did.
+    expect(all(reason, ':scope > span').map((word) => word.textContent)).toEqual(sentence.split(' '));
+    expect(reason.querySelectorAll('[aria-hidden], [aria-label], [style]')).toHaveLength(0);
+    expect(reason).not.toHaveAttribute('aria-label');
   });
 
   it('keeps three of the promises, each one word for word', () => {

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { askFyn } from '../landing-config';
 import { homeCopy } from './homeCopy';
 import { SAMPLE_ANSWERS, rupees } from './sampleMonth';
+import { SplitHeading } from './SplitHeading';
 
 /** A sample answer's figure as it is shown: "₹1,900 left". */
 const figure = (i: number) => `${rupees(SAMPLE_ANSWERS[i].amount)}${SAMPLE_ANSWERS[i].suffix}`;
@@ -18,7 +19,7 @@ export function AskFynSection() {
   return (
     <section id="ask-fyn" className="hf-section">
       <div className="hf-wrap">
-        <h2>{askFyn.title}</h2>
+        <SplitHeading>{askFyn.title}</SplitHeading>
         <p className="hf-lead">{askFyn.blurb}</p>
         <div className="hf-questions" role="group" aria-label={homeCopy.names.examples}>
           {askFyn.examples.map((question, i) => (

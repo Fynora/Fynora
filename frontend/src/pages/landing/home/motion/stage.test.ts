@@ -9,7 +9,7 @@ import { PINS } from './timeline';
  */
 const read = (file: string): string => readFileSync(`src/pages/landing/home/${file}`, 'utf8');
 const css = read('home.css').replace(/\/\*[\s\S]*?\*\//g, '');
-const writers = ['motion/measure.ts', 'motion/film.ts', 'motion/index.ts'].map(read).join('\n');
+const writers = ['motion/measure.ts', 'motion/film.ts', 'motion/index.ts', 'motion/sections.ts'].map(read).join('\n');
 
 describe('the film stage in the stylesheet', () => {
   it('makes the film as long as the timeline says: its length in screens, and one more to leave by', () => {
@@ -28,14 +28,12 @@ describe('the film stage in the stylesheet', () => {
     const read = [...new Set([...css.matchAll(/var\((--hf-[a-z-]+)/g)].map((m) => m[1]))];
     const declared = new Set([...css.matchAll(/(--hf-[a-z-]+)\s*:/g)].map((m) => m[1]));
     const unset = read.filter((name) => !declared.has(name) && !writers.includes(`'${name}'`)).sort();
-    // The strike through the old price is drawn in full until the pricing section's own movement
-    // arrives to draw it; nothing sets it yet.
-    expect(unset).toEqual(['--hf-struck']);
+    expect(unset).toEqual([]);
   });
 
   it('has a rule for every mark the movement code puts on the page', () => {
     const marks = [...new Set([...writers.matchAll(/'(data-(?!screen|stage|sheet|row|cell|scene|counter|strip|detail|face|part)[a-z-]+)'/g)].map((m) => m[1]))].sort();
-    expect(marks).toEqual(['data-alarm', 'data-away', 'data-bar-live', 'data-film', 'data-small', 'data-tier']);
+    expect(marks).toEqual(['data-alarm', 'data-away', 'data-bar-live', 'data-film', 'data-rise', 'data-small', 'data-tier']);
     for (const mark of marks) expect(css, mark).toContain(`[${mark}`);
   });
 

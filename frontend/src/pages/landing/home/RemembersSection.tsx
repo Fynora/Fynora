@@ -1,6 +1,7 @@
 import { learning } from '../landing-config';
 import { homeCopy } from './homeCopy';
 import { MONTH_CARDS, RECURRING_CATEGORY, RECURRING_PAYEE, signedRupees } from './sampleMonth';
+import { SplitHeading } from './SplitHeading';
 
 /**
  * "Correct it once. It remembers." Six months of one payee: the customer sets its category in the
@@ -12,7 +13,7 @@ export function RemembersSection() {
   return (
     <section id="features" className="hf-section">
       <div className="hf-wrap">
-        <h2>{homeCopy.remembers.heading}</h2>
+        <SplitHeading>{homeCopy.remembers.heading}</SplitHeading>
         <p className="hf-lead">{learning.blurb}</p>
         <div className="hf-months" data-months="">
           {MONTH_CARDS.map((card, i) => (
