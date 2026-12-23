@@ -352,9 +352,15 @@ the visitor is reading stays where it is on the screen.
 `e2e/home/strips.spec.ts` holds both to under a pixel, frame by frame, in two engines. Both
 engines keep the place by themselves; a browser that does not is not covered by a test.
 
-With both strips showing at once, on a screen shorter than about 440px (a phone on its side) the
-first button is below the first screen, by up to 51px. Each strip alone leaves it on the first
-screen: the app strip at every size tested, the offer strip at every size under 620px wide.
+Both strips at once (an Android phone browser while an offer is live) do not fit above the
+headline and the first button on a short screen or a very narrow one: the button was up to 51px
+below the first screen, and at the smallest sizes no type size makes it fit. So the guard marks
+the page root with `data-strip-above` while anything stands above the page, and under 560px tall
+or 320px wide `home.css` hides the page's own offer strip while that mark is on. The offer's price
+is still in the pricing section, and the strip comes back if the visitor closes the app strip.
+The limits were measured, not reasoned: the button missed at 568x500 and at 280x653, and
+`strips.spec.ts` holds the headline and the button on the first screen at every test size and
+right at both limits, in two engines.
 
 ## A translated page
 

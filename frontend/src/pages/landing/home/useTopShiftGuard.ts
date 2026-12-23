@@ -1,5 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
+/**
+ * The mark the page root carries while something stands above it. React never writes this
+ * attribute, so it is the guard's to put on and take off. home.css reads it: on a short or very
+ * narrow screen the page's own offer strip steps aside while another strip is above the page.
+ */
+const ABOVE = 'data-strip-above';
+
 /** Whether the browser put the visitor back at a place they had before: a reload, Back or Forward. */
 function putBack(): boolean {
   try {
@@ -34,6 +41,9 @@ function putBack(): boolean {
  * difference, before the frame is drawn. Not after a reload, Back or Forward: there the browser
  * has put the visitor back at a height they had with the strip already showing.
  *
+ * While anything stands above the page, the root carries the mark `data-strip-above`, put on
+ * before the first frame and kept up to date from the same watching.
+ *
  * It listens to no scroll event and creates no element.
  */
 export function useTopShiftGuard(ref: RefObject<HTMLElement | null>, standIn?: string): void {
@@ -46,7 +56,10 @@ export function useTopShiftGuard(ref: RefObject<HTMLElement | null>, standIn?: s
 
   useLayoutEffect(() => {
     const root = ref.current;
-    if (!root || settled.current) return;
+    if (!root) return;
+    // Before the first frame: the stylesheet lays the page out differently under a strip.
+    root.toggleAttribute(ABOVE, root.offsetTop > 0);
+    if (settled.current) return;
     settled.current = true;
     if (sentTop === null || window.scrollY <= 0 || putBack()) return;
     const moved = root.offsetTop - sentTop;
@@ -62,6 +75,7 @@ export function useTopShiftGuard(ref: RefObject<HTMLElement | null>, standIn?: s
       const now = root.offsetTop;
       const moved = now - last;
       last = now;
+      root.toggleAttribute(ABOVE, now > 0);
       if (moved !== 0 && window.scrollY > 0) window.scrollBy(0, moved);
     });
 

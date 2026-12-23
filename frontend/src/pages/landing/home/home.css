@@ -100,6 +100,19 @@
   display: none;
 }
 
+/* Two strips at once: an Android phone browser, where the app shell puts "Get the app" above the
+   page, while an offer is live. On a short screen, or a very narrow one, the two of them and the
+   header leave no room for the headline and the first button, and at the smallest sizes no type
+   size makes them fit. There the page's own strip steps aside for as long as the other one stands
+   above the page (useTopShiftGuard keeps the mark). The offer's price is still in the pricing
+   section. The limits come from the browser checks: the button was below the first screen at
+   568x500 and at 280x653, and on it from 560px tall and 320px wide at every width tried. */
+@media (height < 560px), (width < 320px) {
+  .home-film[data-strip-above] .hf-strips {
+    display: none;
+  }
+}
+
 /* The one button shape of the page: paper on graphite. */
 .home-film .hf-btn {
   display: inline-flex;

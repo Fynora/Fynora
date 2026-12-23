@@ -246,3 +246,57 @@ for (const [width, height] of SIZES.filter(([w]) => w < 620)) {
     });
   });
 }
+
+// Both strips at once: an Android phone browser while an offer is live. On a short screen, or a
+// very narrow one, the two together and the header leave no room for the headline and the first
+// button, so there the offer strip steps aside while the app strip stands above the page. The
+// offer's price is still in the pricing section.
+test.describe('568x320, on an Android phone browser with an offer live', () => {
+  test.use({ viewport: { width: 568, height: 320 }, userAgent: ANDROID_PHONE, contextOptions: { reducedMotion: 'reduce' } });
+
+  test('closing the app strip brings the offer strip back, with the first button still on the first screen', async ({ page }) => {
+    const { problems } = await open(page, '/', true, [OFFER]);
+    const app = page.getByRole('region', { name: 'Get the Fynora app' });
+    await expect(app).toBeVisible();
+    expect(await stripHeight(page), 'the height of the offer strip under the app strip').toBe(0);
+    await app.getByRole('button', { name: 'Close' }).click();
+    await expect(app).toHaveCount(0);
+    await expect.poll(() => stripHeight(page), 'the height of the offer strip once it stands alone').toBeGreaterThan(20);
+    expect.soft(await inPage(page, outsideScreen, `${HEADLINE}, ${FIRST_BUTTON}`), 'not on the first screen').toEqual([]);
+    expect.soft(await inPage(page, underHeader, HERO_WORDS), 'under the header at the top of the page').toEqual([]);
+    expect.soft(problems, 'errors while the page loaded').toEqual([]);
+  });
+});
+
+// Right at the two limits the stylesheet uses, where both strips still show at their tightest.
+const AT_THE_LIMIT: [number, number][] = [
+  [568, 500],
+  [320, 559],
+  [320, 560],
+  [412, 560],
+  [480, 560],
+  [568, 560],
+  [600, 560],
+  [619, 560],
+  [844, 560],
+  [319, 700],
+  [320, 700],
+];
+
+for (const [width, height] of [...SIZES, ...AT_THE_LIMIT]) {
+  test.describe(`${width}x${height}, on an Android phone browser with an offer live`, () => {
+    test.use({ viewport: { width, height }, userAgent: ANDROID_PHONE, contextOptions: { reducedMotion: 'reduce' } });
+
+    test('the headline and the first button are on the first screen', async ({ page }) => {
+      const { problems } = await open(page, '/', true, [OFFER]);
+      await expect(page.getByRole('region', { name: 'Get the Fynora app' })).toBeVisible();
+      const tight = height < 560 || width < 320;
+      if (tight) expect.soft(await stripHeight(page), 'the height of the offer strip, which steps aside here').toBe(0);
+      else expect.soft(await stripHeight(page), 'the height of the offer strip').toBeGreaterThan(20);
+      expect.soft(await inPage(page, outsideScreen, `${HEADLINE}, ${FIRST_BUTTON}`), 'not on the first screen').toEqual([]);
+      expect.soft(await inPage(page, underHeader, HERO_WORDS), 'under the header at the top of the page').toEqual([]);
+      expect.soft(await inPage(page, scrollsSideways), 'the page scrolls sideways').toBe(false);
+      expect.soft(problems, 'errors while the page loaded').toEqual([]);
+    });
+  });
+}

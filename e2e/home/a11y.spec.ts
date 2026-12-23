@@ -18,14 +18,46 @@ const MOMENTS = [0, 1.5, 2.5, 4.2];
 /** The step the film is at, a number of screens in: 0 Upload, 1 Check, 2 Sort, 3 See. */
 const stepAt = (u: number): number => FILM.railFrom.reduce<number>((step, from, i) => (u >= from - 0.01 ? i : step), 0);
 
-/** Scrolls a number of screens into the film and lets it come to rest. */
+/**
+ * Scrolls a number of screens into the film and waits for it to come to rest there.
+ *
+ * The pictures trail the scrolling, and a frame closes a set share of the gap however long it
+ * took, so how long the film needs is a number of frames, not an amount of time. A fixed wait of
+ * 1.1s was enough on a desk machine and not on the CI machine's WebKit, where the "kept" number
+ * had not started counting when it was read. Three readings the same, two frames apart, is rest:
+ * the same rule film.spec.ts uses.
+ */
 async function filmAt(page: Page, u: number): Promise<void> {
   await page.evaluate((screens) => {
     const top = document.getElementById('film')!.getBoundingClientRect().top + window.scrollY;
     const screen = document.querySelector('[data-screen]')!.getBoundingClientRect().height;
     window.scrollTo({ top: top + screens * screen, behavior: 'instant' });
   }, u);
-  await page.waitForTimeout(1100);
+  const read = () =>
+    page.evaluate(
+      () =>
+        new Promise<string>((done) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              const seen: (number | string)[] = [window.scrollY];
+              for (const el of document.querySelectorAll('[data-stage], [data-stage] *')) {
+                const r = el.getBoundingClientRect();
+                seen.push(r.x, r.y, r.width, r.height, getComputedStyle(el).opacity);
+              }
+              for (const el of document.querySelectorAll('[data-counter]')) seen.push(el.textContent ?? '');
+              done(seen.join(' '));
+            }),
+          ),
+        ),
+    );
+  let last = '';
+  let same = 0;
+  for (let tries = 0; tries < 400 && same < 3; tries += 1) {
+    const now = await read();
+    same = now === last ? same + 1 : 0;
+    last = now;
+  }
+  expect(same, `the film came to rest ${u} screens in`).toBe(3);
 }
 
 const squeeze = (text: string) => text.replace(/\s+/g, '');

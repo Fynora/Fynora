@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { render } from '@testing-library/react';
 import { useTopShiftGuard } from './useTopShiftGuard';
@@ -167,6 +167,40 @@ describe('useTopShiftGuard', () => {
       render(<Replacing />);
       expect(scrollBy).not.toHaveBeenCalled();
     });
+  });
+
+  // The stylesheet reads this mark: on a short screen the page's own offer strip steps aside
+  // while another strip stands above the page (home.css).
+  it('marks the page while something stands above it, and takes the mark off when it is gone', () => {
+    const view = show();
+    const root = view.getByTestId('root');
+    expect(root).not.toHaveAttribute('data-strip-above');
+    offsetTop = 44;
+    resized();
+    expect(root).toHaveAttribute('data-strip-above', '');
+    offsetTop = 0;
+    resized();
+    expect(root).not.toHaveAttribute('data-strip-above');
+  });
+
+  it('marks a page that is drawn under a strip from the start, before its first frame', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.testid === 'root' ? 61 : 0;
+    });
+    let marked: boolean | null = null;
+    function Looks() {
+      useLayoutEffect(() => {
+        marked = document.querySelector('[data-testid="root"]')!.hasAttribute('data-strip-above');
+      }, []);
+      return null;
+    }
+    render(
+      <>
+        <Page />
+        <Looks />
+      </>,
+    );
+    expect(marked, 'marked by the time layout effects have run').toBe(true);
   });
 
   it('stops watching when the page goes away', () => {
