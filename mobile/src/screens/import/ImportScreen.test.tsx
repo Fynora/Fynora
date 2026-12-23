@@ -1,9 +1,9 @@
-import { AppAlert } from '../../lib/appAlert';
+import { AppAlert, dismissCurrentAppAlert, getCurrentAppAlert } from '../../lib/appAlert';
 import { IMPORT_FAILURE_MESSAGES, PDF_PASSWORD_HINT } from '../../api/importFailureMessages';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
-import { AppState, Dimensions, Platform, StyleSheet } from 'react-native';
+import { AccessibilityInfo, AppState, Dimensions, Platform, StyleSheet } from 'react-native';
 import { HELD_PASSWORD_BACKGROUND_MS, ImportScreen, STORE_REVIEW_DELAY_AFTER_IMPORT_MS } from './ImportScreen';
 import { TabBarSpaceContext } from '../../navigation/useTabBarSpace';
 import { accountsApi, activationApi, categoriesApi, importApi, importJobsApi, sendCodesApi, statementImportsApi } from '../../api/endpoints';
@@ -227,6 +227,9 @@ async function pressImport() {
   fireEvent.press(await screen.findByText(/^Import \d+ transaction/));
   await settle();
 }
+
+/** The waiting PDF's password box. HeldPasswordPanel's own box has a different label. */
+const PASSWORD_LABEL = 'PDF password (if it has one)';
 
 describe('ImportScreen — re-import confirm attempt key', () => {
   beforeEach(() => {
@@ -1691,7 +1694,7 @@ describe('ImportScreen — synchronous upload failure wording', () => {
   });
 });
 
-describe('ImportScreen — resetToUpload cancels an in-flight upload', () => {
+describe('ImportScreen — a file shared while another is uploading', () => {
   beforeEach(() => {
     mockRouteParams = undefined;
     mockNavigate.mockClear();
@@ -1700,17 +1703,13 @@ describe('ImportScreen — resetToUpload cancels an in-flight upload', () => {
     api.import.listSessions.mockReset().mockResolvedValue([]);
   });
 
-  it('aborts a still-in-flight stageCsv call when a second shared file arrives before the first resolves', async () => {
-    // stageCsv is called twice in this test (once per shared file) -- capture only the FIRST
-    // call's signal, since that's the one expected to end up aborted. A single shared variable
-    // reassigned by the mock on every call would be overwritten by the second (never-aborted)
-    // call's signal by the time the assertion runs.
+  it('lets the upload finish and asks for the second file again', async () => {
     let firstSignal: AbortSignal | undefined;
     let callCount = 0;
     api.import.stageCsv.mockReset().mockImplementation((_file, _onProgress, signal) => {
       callCount += 1;
       if (callCount === 1) firstSignal = signal;
-      return new Promise(() => {}); // never resolves -- only the abort signal is asserted
+      return new Promise(() => {}); // never resolves: the upload stays in flight
     });
     mockRouteParams = {
       sharedFile: { file: { uri: 'file:///cache/first.csv', name: 'first.csv', type: 'text/csv' }, format: 'CSV', nonce: 1 },
@@ -1725,8 +1724,183 @@ describe('ImportScreen — resetToUpload cancels an in-flight upload', () => {
     rerender(tree());
     await settle();
 
-    expect(firstSignal?.aborted).toBe(true);
-    expect(callCount).toBe(2);
+    expect(firstSignal?.aborted).toBe(false);
+    expect(callCount).toBe(1);
+    expect(screen.getByText('first.csv')).toBeOnTheScreen();
+    expect(getCurrentAppAlert()?.message).toContain('share second.csv again');
+    act(() => dismissCurrentAppAlert());
+  });
+
+  it('says why an unsupported second file was refused, without stopping the upload', async () => {
+    let signal: AbortSignal | undefined;
+    api.import.stageCsv.mockReset().mockImplementation((_file, _onProgress, s) => {
+      signal = s;
+      return new Promise(() => {});
+    });
+    mockRouteParams = {
+      sharedFile: { file: { uri: 'file:///cache/first.csv', name: 'first.csv', type: 'text/csv' }, format: 'CSV', nonce: 1 },
+    };
+    const { rerender } = render(tree());
+    await settle();
+
+    mockRouteParams = { sharedFileError: { message: 'Not a statement file.', nonce: 2 } };
+    rerender(tree());
+    await settle();
+
+    expect(signal?.aborted).toBe(false);
+    expect(getCurrentAppAlert()?.message).toBe('Not a statement file.');
+    act(() => dismissCurrentAppAlert());
+  });
+});
+
+describe('ImportScreen — while a statement is waiting', () => {
+  const pdf = (name: string, nonce: number) => ({
+    sharedFile: { file: { uri: `file:///cache/${name}`, name, type: 'application/pdf' }, format: 'PDF', nonce },
+  });
+
+  beforeEach(() => {
+    mockRouteParams = pdf('first.pdf', 1);
+    api.importJobs.availability.mockReset().mockResolvedValue({ asyncImportAvailable: false });
+    api.accounts.list.mockReset().mockResolvedValue([]);
+    api.categories.list.mockReset().mockResolvedValue([]);
+    api.import.listSessions.mockReset().mockResolvedValue([
+      { id: 's1', fileName: 'older.pdf', status: 'STAGED', rowCount: 3, createdAt: '2026-12-01T00:00:00Z', expiresAt: '2099-01-01T00:00:00Z' } as never,
+    ]);
+    api.import.stagePdf.mockReset().mockImplementation(() => new Promise(() => {}));
+  });
+
+  it('shows only the waiting file, and the rest again once it is removed', async () => {
+    render(tree());
+    await settle();
+
+    expect(screen.getByRole('header', { name: 'Statement ready to upload' })).toBeOnTheScreen();
+    expect(screen.getByText('first.pdf')).toBeOnTheScreen();
+    expect(screen.getByText('Add its password if it has one, then upload.')).toBeOnTheScreen();
+    expect(screen.queryByTestId('first-ask')).not.toBeOnTheScreen();
+    expect(screen.queryByTestId('free-limit-tip')).not.toBeOnTheScreen();
+    expect(screen.queryByTestId('ready-to-review')).not.toBeOnTheScreen();
+
+    fireEvent.press(screen.getByText('Remove file'));
+
+    expect(await screen.findByText('Choose a file')).toBeOnTheScreen();
+    expect(screen.getByTestId('ready-to-review')).toBeOnTheScreen();
+    expect(screen.queryByText('Statement ready to upload')).not.toBeOnTheScreen();
+  });
+
+  it('names the file a second one replaced', async () => {
+    const { rerender } = render(tree());
+    await settle();
+    expect(screen.queryByTestId('replaced-file')).not.toBeOnTheScreen();
+
+    mockRouteParams = pdf('second.pdf', 2);
+    rerender(tree());
+    await settle();
+
+    expect(screen.getByText('second.pdf')).toBeOnTheScreen();
+    expect(screen.getByTestId('replaced-file')).toHaveTextContent("This replaced first.pdf, which wasn't imported.");
+  });
+
+  it('says nothing about replacing when the same file is shared again', async () => {
+    const { rerender } = render(tree());
+    await settle();
+    mockRouteParams = pdf('first.pdf', 2);
+    rerender(tree());
+    await settle();
+
+    expect(screen.getByText('first.pdf')).toBeOnTheScreen();
+    expect(screen.queryByTestId('replaced-file')).not.toBeOnTheScreen();
+  });
+
+  it('switches "Keep this password" off, and clears the password, for the next file', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const offered = { asyncImportAvailable: true, savePasswordAvailable: true };
+    api.importJobs.availability.mockResolvedValue(offered);
+    queryClient.setQueryData(['import-jobs-availability'], offered);
+    const ui = () => <QueryClientProvider client={queryClient}><ImportScreen /></QueryClientProvider>;
+    const { rerender } = render(ui());
+    await settle();
+    fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
+    fireEvent(screen.getByTestId('pdf-save-password'), 'valueChange', true);
+    expect(screen.getByTestId('pdf-save-password').props.value).toBe(true);
+
+    mockRouteParams = pdf('second.pdf', 2);
+    rerender(ui());
+    await settle();
+
+    expect(screen.getByTestId('pdf-save-password').props.value).toBe(false);
+    expect(screen.getByLabelText(PASSWORD_LABEL).props.value).toBe('');
+  });
+
+  it('does not upload from the keyboard, and uploads once however fast the button is tapped', async () => {
+    render(tree());
+    await settle();
+    fireEvent(screen.getByLabelText(PASSWORD_LABEL), 'submitEditing');
+    await settle();
+    expect(api.import.stagePdf).not.toHaveBeenCalled();
+
+    const button = screen.getByRole('button', { name: 'Upload statement' });
+    act(() => {
+      fireEvent.press(button);
+      fireEvent.press(button);
+    });
+    await settle();
+
+    expect(api.import.stagePdf).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('header', { name: 'Uploading your statement' })).toBeOnTheScreen();
+    expect(screen.getByText('first.pdf')).toBeOnTheScreen();
+  });
+
+  it('brings the same file back after a cancelled upload', async () => {
+    api.import.stagePdf.mockImplementation((_f, _p, _pw, signal) => new Promise((_resolve, reject) => {
+      signal?.addEventListener?.('abort', () => reject(Object.assign(new Error('canceled'), { code: 'ERR_CANCELED', __CANCEL__: true })));
+    }));
+    render(tree());
+    await settle();
+    fireEvent.press(screen.getByText('Upload statement'));
+    await settle();
+    fireEvent.press(screen.getByText('Cancel upload'));
+    await settle();
+
+    expect(screen.getByText('Statement ready to upload')).toBeOnTheScreen();
+    expect(screen.getByText('first.pdf')).toBeOnTheScreen();
+  });
+
+  it('announces a wrong password every time', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    const wrong = "That password didn't open this statement — check it and try again.";
+    api.import.stagePdf.mockImplementation(() => Promise.reject(
+      Object.assign(new Error('bad'), { isAxiosError: true, response: { status: 400, data: { errorCode: 'IMPORT_009' } } }),
+    ));
+    try {
+      render(tree());
+      await settle();
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        fireEvent.press(screen.getByText('Upload statement'));
+        await settle();
+        expect(screen.getByText(wrong)).toBeOnTheScreen();
+        expect(announce.mock.calls.filter(([said]) => said === wrong)).toHaveLength(attempt);
+      }
+    } finally {
+      announce.mockRestore();
+    }
+  });
+
+  it('moves the screen reader to the title once per file, not on every change', async () => {
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {});
+    try {
+      const { rerender } = render(tree());
+      await settle();
+      expect(focus).toHaveBeenCalledTimes(1);
+      fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'abc');
+      expect(focus).toHaveBeenCalledTimes(1);
+
+      mockRouteParams = pdf('second.pdf', 2);
+      rerender(tree());
+      await settle();
+      expect(focus).toHaveBeenCalledTimes(2);
+    } finally {
+      focus.mockRestore();
+    }
   });
 });
 
@@ -1766,15 +1940,15 @@ describe('ImportScreen — arriving via Android share sheet', () => {
     render(tree());
     await screen.findByTestId('pdf-password-panel');
 
-    const field = screen.getByLabelText('Statement password');
+    const field = screen.getByLabelText(PASSWORD_LABEL);
     fireEvent.changeText(field, 'AAAA1234');
     expect(field.props.secureTextEntry).toBe(true);
 
     fireEvent.press(screen.getByLabelText('Show password'));
-    expect(screen.getByLabelText('Statement password').props.secureTextEntry).toBe(false);
+    expect(screen.getByLabelText(PASSWORD_LABEL).props.secureTextEntry).toBe(false);
 
     fireEvent.press(screen.getByLabelText('Hide password'));
-    expect(screen.getByLabelText('Statement password').props.secureTextEntry).toBe(true);
+    expect(screen.getByLabelText(PASSWORD_LABEL).props.secureTextEntry).toBe(true);
   });
 
   it('uploads a shared CSV immediately, the same as a manually picked one', async () => {
@@ -2498,7 +2672,7 @@ describe('ImportScreen — async import job (Phase 4)', () => {
 
       const keep = screen.getByTestId('pdf-save-password');
       expect(keep.props.value).toBe(false);
-      fireEvent.changeText(screen.getByLabelText('Statement password'), 'SYNTH1234');
+      fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
       fireEvent(keep, 'valueChange', true);
       fireEvent.press(screen.getByText('Upload statement'));
       await settle();
@@ -2513,7 +2687,7 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       fireEvent.press(await screen.findByText('Choose a file'));
       await settle();
 
-      fireEvent.changeText(screen.getByLabelText('Statement password'), 'SYNTH1234');
+      fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
       fireEvent.press(screen.getByText('Upload statement'));
       await settle();
 
@@ -2544,7 +2718,7 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       fireEvent.press(await screen.findByText('Choose a file'));
       await settle();
 
-      fireEvent.changeText(screen.getByLabelText('Statement password'), 'SYNTH1234');
+      fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
       fireEvent.press(screen.getByText('Upload statement'));
       await settle();
 
@@ -2572,7 +2746,7 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       async function uploadWithPassword(password: string) {
         fireEvent.press(await screen.findByText('Choose a file'));
         await settle();
-        fireEvent.changeText(screen.getByLabelText('Statement password'), password);
+        fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), password);
         fireEvent.press(screen.getByText('Upload statement'));
         await settle();
       }
@@ -2761,7 +2935,7 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       fireEvent.press(await screen.findByText('Choose a file'));
       await settle();
 
-      fireEvent.changeText(screen.getByLabelText('Statement password'), 'SYNTH1234');
+      fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
       fireEvent(screen.getByTestId('pdf-save-password'), 'valueChange', true);
       fireEvent.press(screen.getByText('Upload statement'));
       await settle();
@@ -2777,7 +2951,7 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       fireEvent.press(await screen.findByText('Choose a file'));
       await settle();
 
-      fireEvent.changeText(screen.getByLabelText('Statement password'), 'SYNTH1234');
+      fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
       fireEvent(screen.getByTestId('pdf-save-password'), 'valueChange', true);
       fireEvent.press(screen.getByText('Upload statement'));
       await settle();
@@ -2791,7 +2965,7 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       fireEvent.press(await screen.findByText('Choose a file'));
       await settle();
 
-      fireEvent.changeText(screen.getByLabelText('Statement password'), 'SYNTH1234');
+      fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
       fireEvent(screen.getByTestId('pdf-save-password'), 'valueChange', true);
       fireEvent.press(screen.getByText('Upload statement'));
       await settle();
@@ -2816,7 +2990,7 @@ describe('ImportScreen — async import job (Phase 4)', () => {
     async function uploadWithPasswordNotKept() {
       fireEvent.press(await screen.findByText('Choose a file'));
       await settle();
-      fireEvent.changeText(screen.getByLabelText('Statement password'), 'SYNTH1234');
+      fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
       fireEvent.press(screen.getByText('Upload statement'));
       await settle();
     }
