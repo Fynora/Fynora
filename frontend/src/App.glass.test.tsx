@@ -6,6 +6,7 @@ import { AppShell } from './App';
 vi.mock('./components/Sidebar', () => ({ Sidebar: () => <nav /> }));
 vi.mock('./components/TopBar', () => ({ TopBar: ({ glass }: { glass?: boolean }) => <div data-testid="bar" data-glass={String(!!glass)} /> }));
 vi.mock('./components/OfferPopup', () => ({ OfferPopup: () => null, OfferPopupBoundary: () => null }));
+vi.mock('./components/GiftLetter', () => ({ GiftLetter: () => null }));
 
 const open = (path: string) => render(<MemoryRouter initialEntries={[path]}><AppShell><p>page</p></AppShell></MemoryRouter>).container;
 

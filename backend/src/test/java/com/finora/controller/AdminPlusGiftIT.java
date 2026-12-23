@@ -356,4 +356,82 @@ class AdminPlusGiftIT extends AbstractIntegrationTest {
         assertThat(sendEmail(admin, target).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(grantRepository.findById(gift.getId()).orElseThrow().getGiftEmailSentAt()).isNotNull();
     }
+
+    private ResponseEntity<String> seen(User user, Object giftId, String body) {
+        return restTemplate.exchange("/api/v1/billing/gift/" + giftId + "/seen", HttpMethod.POST,
+                new HttpEntity<>(body, bearerFor(user)), String.class);
+    }
+
+    private JsonNode letter(User user) throws Exception {
+        return get(user, "/api/v1/billing/subscription").get("giftLetter");
+    }
+
+    @Test
+    void giftLetter_isSeenOncePerApp_andANewGiftHasItsOwn() throws Exception {
+        User admin = createUser("ADMIN");
+        User target = customer();
+        assertThat(letter(target).isNull()).isTrue();
+
+        assertThat(grant(admin, target, 3).getStatusCode()).isEqualTo(HttpStatus.OK);
+        ReferralGrant gift = grantRepository.findByUserIdAndStatus(target.getId(), ReferralGrant.STATUS_ACTIVE).orElseThrow();
+        JsonNode fresh = letter(target);
+        assertThat(fresh.get("giftId").asText()).isEqualTo(gift.getId().toString());
+        assertThat(fresh.get("months").asInt()).isEqualTo(3);
+        assertThat(fresh.get("seenOnWeb").asBoolean()).isFalse();
+        assertThat(fresh.get("seenOnPhone").asBoolean()).isFalse();
+
+        // Seen on the web: the phone still has its turn.
+        assertThat(seen(target, gift.getId(), "{\"surface\":\"WEB\"}").getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(letter(target).get("seenOnWeb").asBoolean()).isTrue();
+        assertThat(letter(target).get("seenOnPhone").asBoolean()).isFalse();
+
+        // A second tab reporting it again is fine and keeps the first time.
+        Instant first = grantRepository.findById(gift.getId()).orElseThrow().getGiftSeenWebAt();
+        assertThat(seen(target, gift.getId(), "{\"surface\":\"WEB\"}").getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(grantRepository.findById(gift.getId()).orElseThrow().getGiftSeenWebAt()).isEqualTo(first);
+
+        assertThat(seen(target, gift.getId(), "{\"surface\":\"PHONE\"}").getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(letter(target).get("seenOnPhone").asBoolean()).isTrue();
+
+        // It ends, and a later gift opens its own letter.
+        jdbc.update("update referral_grants set expires_at = now() - interval '1 minute' where id = ?", gift.getId());
+        assertThat(letter(target).isNull()).isTrue();
+        assertThat(grant(admin, target, 12).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(letter(target).get("months").asInt()).isEqualTo(12);
+        assertThat(letter(target).get("seenOnWeb").asBoolean()).isFalse();
+        assertThat(letter(target).get("seenOnPhone").asBoolean()).isFalse();
+    }
+
+    @Test
+    void giftLetter_someoneElsesGiftOrABadRequest_changesNothing() {
+        User admin = createUser("ADMIN");
+        User target = customer();
+        User stranger = customer();
+        assertThat(grant(admin, target, 3).getStatusCode()).isEqualTo(HttpStatus.OK);
+        ReferralGrant gift = grantRepository.findByUserIdAndStatus(target.getId(), ReferralGrant.STATUS_ACTIVE).orElseThrow();
+
+        assertThat(seen(stranger, gift.getId(), "{\"surface\":\"WEB\"}").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(seen(target, UUID.randomUUID(), "{\"surface\":\"WEB\"}").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(seen(target, gift.getId(), "{}").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(seen(target, gift.getId(), "{\"surface\":\"TV\"}").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(grantRepository.findById(gift.getId()).orElseThrow().getGiftSeenWebAt()).isNull();
+    }
+
+    @Test
+    void giftLetter_isNotOfferedForAReferralReward_orAGiftOfAnOddLength() throws Exception {
+        User admin = createUser("ADMIN");
+        User target = customer();
+        assertThat(grant(admin, target, 3).getStatusCode()).isEqualTo(HttpStatus.OK);
+        ReferralGrant gift = grantRepository.findByUserIdAndStatus(target.getId(), ReferralGrant.STATUS_ACTIVE).orElseThrow();
+
+        // Its end moved by hand: still free Plus, but no letter, and the page still loads.
+        jdbc.update("update referral_grants set expires_at = expires_at + interval '3 days' where id = ?", gift.getId());
+        JsonNode billing = get(target, "/api/v1/billing/subscription");
+        assertThat(billing.get("freeGrant").get("source").asText()).isEqualTo("ADMIN_GIFT");
+        assertThat(billing.get("giftLetter").isNull()).isTrue();
+
+        jdbc.update("update referral_grants set expires_at = expires_at - interval '3 days', source = 'REFERRAL' where id = ?", gift.getId());
+        assertThat(letter(target).isNull()).isTrue();
+        assertThat(seen(target, gift.getId(), "{\"surface\":\"WEB\"}").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
 }

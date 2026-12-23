@@ -6199,6 +6199,47 @@
                 }
             }
         },
+        "/api/v1/billing/gift/{giftId}/seen": {
+            "post": {
+                "tags": [
+                    "billing-controller"
+                ],
+                "operationId": "giftSeen",
+                "parameters": [
+                    {
+                        "name": "giftId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GiftSeenRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/billing/checkout": {
             "post": {
                 "tags": [
@@ -26768,6 +26809,21 @@
                     }
                 }
             },
+            "GiftSeenRequest": {
+                "type": "object",
+                "properties": {
+                    "surface": {
+                        "type": "string",
+                        "enum": [
+                            "WEB",
+                            "PHONE"
+                        ]
+                    }
+                },
+                "required": [
+                    "surface"
+                ]
+            },
             "CheckoutRequest": {
                 "type": "object",
                 "properties": {
@@ -36745,6 +36801,9 @@
                     },
                     "freeGrant": {
                         "$ref": "#/components/schemas/FreePlanGrantDto"
+                    },
+                    "giftLetter": {
+                        "$ref": "#/components/schemas/PlusGiftLetterDto"
                     }
                 }
             },
@@ -36800,6 +36859,29 @@
                     "effectiveAt": {
                         "type": "string",
                         "format": "date-time"
+                    }
+                }
+            },
+            "PlusGiftLetterDto": {
+                "type": "object",
+                "properties": {
+                    "giftId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "months": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "endsAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "seenOnWeb": {
+                        "type": "boolean"
+                    },
+                    "seenOnPhone": {
+                        "type": "boolean"
                     }
                 }
             },
