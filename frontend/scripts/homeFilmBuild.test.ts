@@ -95,6 +95,18 @@ describe.skipIf(mode !== 'on')('switch on', () => {
     expect(doc.querySelector('link[rel="preload"][as="font"]')).not.toBeNull();
   });
 
+  // Only the running page carries `data-swap`, which switches the browser's scroll anchoring off
+  // (HomeFilm.tsx says why). On the prerendered page it would cost a reader their place while the
+  // fonts arrive: measured in Chromium, a reload then ended 28px out.
+  it('leaves scroll anchoring on in the prerendered page', () => {
+    const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
+    expect(html).not.toContain('data-swap');
+    // The running page's mark and the stylesheet's rule for it are in the build all the same.
+    const shipped = files();
+    expect(shipped.some(([name, body]) => name.endsWith('.js') && body.includes('data-swap'))).toBe(true);
+    expect(shipped.some(([name, body]) => name.endsWith('.css') && body.includes('[data-swap]'))).toBe(true);
+  });
+
   // The page's only pictures are at its foot: two QR codes and two store badges. Found in the
   // first switched-on build: the prerender put a preload line for three of them at the very top
   // of the page, so a browser fetched pictures the visitor is a long scroll from (and that a

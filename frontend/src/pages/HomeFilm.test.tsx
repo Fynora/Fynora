@@ -1,7 +1,8 @@
+import { useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MemoryRouter, StaticRouter } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, StaticRouter, useNavigate } from 'react-router-dom';
 import { billingApi } from '../api/endpoints';
 import { HOME_TITLE } from '../lib/siteUrl';
 import HomeFilm from './HomeFilm';
@@ -113,6 +114,46 @@ describe('HomeFilm', () => {
     expect(doc.querySelectorAll('[data-plan]')).toHaveLength(2);
   });
 
+  // The prerendered page is replaced by the running one when the app starts. Seen in WebKit: its
+  // scroll anchoring held on to an element of the page being removed and moved the reader 2530px
+  // down (browser checks, e2e/home/plain.spec.ts). So the running page arrives marked
+  // `data-swap`, for which the stylesheet switches anchoring off, and drops the mark once it is
+  // in place. The prerendered page never has the mark: measured in Chromium, switching anchoring
+  // off there as well left a reload 28px out, because the browser could no longer hold the
+  // reader's place while the fonts arrived.
+  it('arrives marked as taking the prerendered page\'s place, and drops the mark once in place', () => {
+    const html = renderToStaticMarkup(
+      <StaticRouter location="/">
+        <HomeFilm />
+      </StaticRouter>,
+    );
+    expect(html).not.toContain('data-swap');
+
+    const container = document.body.appendChild(document.createElement('div'));
+    const changes = new MutationObserver(() => {});
+    changes.observe(container, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['data-swap'] });
+    const page = (
+      <MemoryRouter>
+        <HomeFilm />
+      </MemoryRouter>
+    );
+    const { rerender } = render(page, { container });
+    const root = container.querySelector('[data-home-film]');
+    // One change to the mark, and it is its removal: so the page was put in the document with it.
+    const records = changes.takeRecords();
+    expect(records).toHaveLength(1);
+    expect(records[0].target).toBe(root);
+    expect(records[0].oldValue).toBe('');
+    expect(root).not.toHaveAttribute('data-swap');
+
+    // A later render does not bring it back.
+    rerender(page);
+    expect(container.querySelector('[data-home-film]')).toBe(root);
+    expect(root).not.toHaveAttribute('data-swap');
+    expect(changes.takeRecords()).toHaveLength(0);
+    changes.disconnect();
+  });
+
   describe('with a fragment in the address', () => {
     // jsdom has no layout and does not implement scrollIntoView, so each case installs its own.
     const proto = Element.prototype as { scrollIntoView?: Element['scrollIntoView'] };
@@ -150,6 +191,179 @@ describe('HomeFilm', () => {
     it('does nothing for the retired before-and-after address', () => {
       expect(renderAt('#difference')).toEqual([]);
       expect(document.getElementById('difference')).toBeNull();
+    });
+  });
+
+  describe('the film', () => {
+    // The page asks for the film's code a frame after it is drawn. Each case says what arrives.
+    const twoFrames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+    const settled = async () => {
+      await twoFrames();
+      await new Promise((done) => setTimeout(done, 60));
+    };
+
+    afterEach(() => {
+      vi.doUnmock('./landing/home/motion');
+      vi.resetModules();
+      // jsdom follows a link to a fragment, as a browser does. No case may leave one behind.
+      window.history.replaceState(null, '', window.location.pathname);
+    });
+
+    /** A Back button, as the browser's own. */
+    function Goes() {
+      const navigate = useNavigate();
+      return (
+        <button type="button" onClick={() => void navigate(-1)}>
+          Back
+        </button>
+      );
+    }
+
+    function arrivesWith(yFor: (id: string) => number | null) {
+      const stop = vi.fn();
+      const start = vi.fn((_root: HTMLElement, _onState: (state: unknown) => void, _env?: { back: boolean }) => ({ stop, yFor }));
+      vi.doMock('./landing/home/motion', () => ({ startHomeMotion: start }));
+      return { start, stop };
+    }
+
+    it('is not asked for until the page has been drawn, then is started on the page root', async () => {
+      const { start } = arrivesWith(() => null);
+      show();
+      expect(start).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+      expect(start.mock.calls[0][0]).toBe(document.querySelector('[data-home-film]'));
+      expect(start.mock.calls[0][1]).toBeTypeOf('function');
+    });
+
+    // The film puts a visitor who comes Back where they left (see motion/index.ts). It has to be
+    // told how they came: a link can land at the same height by chance.
+    it('is told whether the visitor came with Back or by a link', async () => {
+      const { start } = arrivesWith(() => null);
+      const page = render(
+        <MemoryRouter initialEntries={['/elsewhere']}>
+          <Routes>
+            <Route path="/" element={<HomeFilm />} />
+            <Route path="/elsewhere" element={<Link to="/">Home</Link>} />
+            <Route path="/next" element={<p>Next</p>} />
+          </Routes>
+          <Link to="/next">Onward</Link>
+          <Goes />
+        </MemoryRouter>,
+      );
+      // By a link.
+      fireEvent.click(page.getByText('Home'));
+      await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+      expect(start.mock.calls[0][2]).toEqual({ back: false });
+      // Away, and Back.
+      fireEvent.click(page.getByText('Onward'));
+      fireEvent.click(page.getByText('Back'));
+      await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+      expect(start.mock.calls[1][2]).toEqual({ back: true });
+    });
+
+    it('is ended when the page goes', async () => {
+      const { start, stop } = arrivesWith(() => null);
+      const page = show();
+      await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+      expect(stop).not.toHaveBeenCalled();
+      page.unmount();
+      expect(stop).toHaveBeenCalledTimes(1);
+    });
+
+    // The film notes where the visitor was as it ends, for when they come back. The app scrolls
+    // the next page to its top in a layout effect (ScrollToTop), so the film must end before that.
+    it('is ended before the next page is scrolled to its top', async () => {
+      const order: string[] = [];
+      const stop = vi.fn(() => {
+        order.push('film ended');
+      });
+      const start = vi.fn((_root: HTMLElement, _onState: (state: unknown) => void) => ({ stop, yFor: () => null }));
+      vi.doMock('./landing/home/motion', () => ({ startHomeMotion: start }));
+      function Scrolls({ to }: { to: string }) {
+        useLayoutEffect(() => {
+          order.push(`scrolled for ${to}`);
+        }, [to]);
+        return null;
+      }
+      const app = (to: string) => (
+        <MemoryRouter>
+          <Scrolls to={to} />
+          {to === 'home' ? <HomeFilm /> : <p>Sign in</p>}
+        </MemoryRouter>
+      );
+
+      const page = render(app('home'));
+      await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+      page.rerender(app('sign-in'));
+      expect(order).toEqual(['scrolled for home', 'film ended', 'scrolled for sign-in']);
+      expect(stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('is never started for a page that went before the code arrived', async () => {
+      const { start } = arrivesWith(() => null);
+      show().unmount();
+      await settled();
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    it('takes a link to a step of the film to where the film says that step is', async () => {
+      const { start } = arrivesWith((id) => (id === 'how' ? 824 : null));
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      show();
+      await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+
+      const toStep = new MouseEvent('click', { bubbles: true, cancelable: true });
+      document.querySelector('a[href="#how"]')!.dispatchEvent(toStep);
+      expect(toStep.defaultPrevented).toBe(true);
+      expect(scrollTo.mock.calls).toEqual([[{ top: 824 }]]);
+      expect(window.location.hash).toBe('#how');
+    });
+
+    it('leaves every other link to the browser', async () => {
+      const { start } = arrivesWith((id) => (id === 'how' ? 824 : null));
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      show();
+      await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+
+      // A section the film does not hold, a click meant for a new tab, and a link out of the page.
+      const elsewhere = new MouseEvent('click', { bubbles: true, cancelable: true });
+      document.querySelector('a[href="#pricing"]')!.dispatchEvent(elsewhere);
+      const newTab = new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true });
+      document.querySelector('a[href="#how"]')!.dispatchEvent(newTab);
+      const middle = new MouseEvent('click', { bubbles: true, cancelable: true, button: 1 });
+      document.querySelector('a[href="#how"]')!.dispatchEvent(middle);
+      expect([elsewhere.defaultPrevented, newTab.defaultPrevented, middle.defaultPrevented]).toEqual([false, false, false]);
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    it('leaves links to the browser before the code arrives', () => {
+      arrivesWith(() => 824);
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      show();
+      const early = new MouseEvent('click', { bubbles: true, cancelable: true });
+      document.querySelector('a[href="#how"]')!.dispatchEvent(early);
+      expect(early.defaultPrevented).toBe(false);
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['cannot be loaded', () => { throw new Error('gone'); }],
+      ['fails as it starts', () => ({ startHomeMotion: () => { throw new Error('broken'); } })],
+    ])('stays the plain page, quietly, when the code %s', async (_what, factory) => {
+      vi.doMock('./landing/home/motion', factory);
+      const unhandled = vi.fn();
+      process.on('unhandledRejection', unhandled);
+      try {
+        show();
+        await settled();
+        expect(unhandled).not.toHaveBeenCalled();
+      } finally {
+        process.off('unhandledRejection', unhandled);
+      }
+      const root = document.querySelector('[data-home-film]')!;
+      expect(root.hasAttribute('data-film')).toBe(false);
+      expect(document.querySelectorAll('h1')).toHaveLength(1);
+      expect(document.querySelectorAll('main > section')).toHaveLength(8);
     });
   });
 

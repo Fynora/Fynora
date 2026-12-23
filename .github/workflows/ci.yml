@@ -1244,8 +1244,15 @@ jobs:
   # The "User frontend" job above cannot do this: it builds once, with the switch off, and the
   # check is skipped in its test run because no build exists yet at that step.
   #
+  # Then the switched-on build is opened in two browser engines at every size in
+  # e2e/home/sizes.ts (e2e/home/plain.spec.ts): nothing off the side, no text on text, the
+  # headline and the first button on the first screen, text and touch sizes, the same words with
+  # JavaScript off. The build is served by `wrangler pages dev`, so frontend/public/_headers and
+  # its content security policy apply as they do in production. No backend runs: the page's two
+  # API calls are answered inside the test, and a request to any other host fails the run.
+  #
   # Same draft-PR skip, area filter and private-repository condition as that job. The e2e area is
-  # added because later steps of this work add browser tests of the new page under e2e/.
+  # included because those browser checks live under e2e/.
   home-film:
     name: Home page film
     needs: changes
@@ -1264,8 +1271,10 @@ jobs:
         contains(github.event.pull_request.labels.*.name, 'full-ci')
       )
     runs-on: ubuntu-latest
-    # Two builds (about a minute each on a developer machine) and two checks of under a second.
-    timeout-minutes: 20
+    # Two builds (about a minute each on a developer machine), two checks of under a second, the
+    # browser downloads, and the browser checks (about a minute and a half on a developer machine
+    # with eight workers; a hosted runner has fewer cores).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1295,6 +1304,34 @@ jobs:
       - name: The new plain page is prerendered
         working-directory: frontend
         run: HOME_FILM_BUILD_CHECK=on npm test -- scripts/homeFilmBuild.test.ts
+
+      - name: Install the browser test tools
+        run: npm ci --prefix e2e
+
+      # Chromium without --with-deps and WebKit with it, for the reasons measured in the smoke
+      # job's "Install Chromium" step: the hosted image already has what Chromium needs, and
+      # WebKit needs extra system packages.
+      - name: Install Chromium and WebKit
+        working-directory: e2e
+        run: |
+          npx playwright install chromium
+          npx playwright install --with-deps webkit
+
+      # Tests the build left by "Build with the switch on" above (frontend/dist), which the suite
+      # serves itself (e2e/playwright.home.config.ts).
+      - name: The new page at every size, in two engines
+        working-directory: e2e
+        run: npm run test:home
+
+      - name: Upload the browser checks' traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: home-film-browser-checks
+          path: e2e/test-results/home/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
 
   admin-portal:
     name: Admin portal

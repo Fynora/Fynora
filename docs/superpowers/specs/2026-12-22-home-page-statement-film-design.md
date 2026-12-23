@@ -780,9 +780,36 @@ read back from this work's own record:
 1920x1080 2560x1440
 ```
 
-Five more are added here, to sit on edges of the layout rules that those runs missed: `799x500`
-and `800x500` (the compact layout's width), `640x360` and `667x375` (phones on their side, which
-are one column), and `640x303` (the one-column edge at 304 tall).
+Edges of the layout rules that those runs missed are checked too: `799x500` against `800x500`
+(the compact layout's width), `640x360` beside `667x375` (phones on their side, which are one
+column), and `640x303` (the one-column edge at 304 tall). Two of those five were already among
+the 70, so this adds three sizes.
+
+The first run on the real page (23 December) found three faults, all fixed in the page:
+
+- At 280px wide the header's mark, button and menu were 11px wider than the bar, so the menu
+  button ran off the side and the page scrolled sideways. Under 300px wide the bar's gaps and the
+  button are now smaller.
+- On a screen shorter than 620px in one column, the first "Import a statement" button was below
+  the first screen at 17 of the sizes, and with the Android "Get the app" strip showing the
+  headline was cut off at 7. On such a screen the buttons now come straight after the headline,
+  with the paragraph after them, and the headline is sized by the height that is left. The
+  compact layout does the same under 360px tall. Every word stays on the page. This is a
+  difference from the mock-up, which kept the paragraph above the buttons at every size.
+- In WebKit, the engine of every iPhone browser, the page moved 2530px down (at 1440x860) at the
+  moment the app replaced the prerendered page: the browser's scroll anchoring held on to an
+  element of the page being removed. A reload from 5000px ended at 7530px every time, and a link
+  to a section such as `/#how` ended far past it in about one load in six. The running page now
+  arrives with anchoring switched off and switches it back on once it is in place. Anchoring
+  stays on for the prerendered page: switching it off there cost Chromium 28px on a reload,
+  because the browser could no longer keep the reader's place while the fonts arrived. Two
+  checks were added for this: a reload leaves the page where it was, and a page opened at a
+  section never jumps away from it on the way. Only Playwright's WebKit was run, not Safari
+  itself.
+
+Eleven sizes were added on either side of the edges of those two rules: `280x400` `299x600`
+`300x600` `599x400` `600x400` `799x619` `799x620` `800x359` `800x360` `1000x359` `1920x300`.
+That makes 84 sizes. The list the checks run is `e2e/home/sizes.ts`.
 
 The sweep runs in the home page's own job (call 18) on every pull request that touches the home
 page.

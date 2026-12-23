@@ -926,7 +926,8 @@ Expected: one test passes in each run. If the second run finds the old page in
 # Pull request 2: browser checks and the film
 
 Branch `feature/home-film-core`. Ends with the film running from the plain page on a real
-browser, checked at seventy-five sizes.
+browser, checked at every size in `e2e/home/sizes.ts` (84 after Task 11; the design doc's "The
+size sweep" says how the list got there).
 
 ### Task 11: Browser checks for the plain page
 
@@ -937,13 +938,16 @@ browser, checked at seventy-five sizes.
 
 **Interfaces:**
 - Produces: `SIZES: readonly [number, number][]`, the seventy sizes in the spec plus
-  `799x500`, `800x500`, `640x360`, `667x375`, `640x303`.
+  `799x500`, `640x360`, `640x303` (`800x500` and `667x375` are already among the seventy) and
+  the eleven sizes added on the edges of the rules that Step 2's fixes brought in.
+- Produces: `layoutOf(width, height): 'wide' | 'compact' | 'oneColumn'`, the spec's rule, for
+  checks that apply to one layout.
 - Produces in `geometry.ts`, all run inside the page:
   `offScreen(sel): string[]`, `overlaps(a, b): string[]`, `underHeader(sel): string[]`,
   `smallText(root, min): string[]`, `scrollsSideways(): boolean`. Each returns the offenders,
   so a failure names the element.
-- Produces: `e2e/home/baseline.json`, one line per size: `film` or `plain`, written by the
-  first run and compared by later ones.
+- `e2e/home/baseline.json`, one line per size (`film` or `plain`), is written in Task 16 with
+  `film.spec.ts`: until the film exists every size is plain, so there is nothing to record here.
 
 Settings file: `testDir: './home'`, no `globalSetup`, two projects (`chromium`, `webkit`), one
 `webServer` with `command: 'npx wrangler pages dev dist --port 4173'`, `cwd: '../frontend'`,
@@ -959,16 +963,20 @@ Settings file: `testDir: './home'`, no `globalSetup`, two projects (`chromium`, 
       headline takes at most two lines. Once,
       at `1440x860` and `390x800`: with JavaScript disabled the same text is present and the
       phone menu opens; `/#pricing`, `/#faq` and `/#how` each land with the named element at
-      the top of the screen below the header, on first load.
+      the top of the screen below the header, on first load, and the page is never anywhere
+      else on the way there (its place is read on every frame and every change of its
+      elements); a reload from 5000px down ends at 5000px. The last two were added after the
+      first run: the design doc's "The size sweep" says what they caught.
 - [ ] **Step 2: Run it** (`npm run build` with the switch on in `frontend/`, then
       `npx playwright test -c playwright.home.config.ts` in `e2e/`). Fix the page until it
-      passes at all seventy-five sizes in both engines.
+      passes at every size in both engines.
 - [ ] **Step 3: Extend the CI job** with `npm ci` in `e2e/`,
-      `npx playwright install --with-deps chromium webkit` and the run above, after the
+      `npx playwright install chromium`, `npx playwright install --with-deps webkit` (the smoke
+      job's comment says why Chromium needs no `--with-deps`) and the run above, after the
       switch-on build. If WebKit cannot run on the pull request runner, say so in the pull
       request with the log line, keep Chromium in this job and add the WebKit project to
       `.github/workflows/e2e-nightly.yml` instead.
-- [ ] **Step 4: Commit** (`test(frontend): browser checks for the new home page at 75 sizes`)
+- [ ] **Step 4: Commit** (`test(frontend): browser checks for the new home page at 84 sizes`)
 
 ### Task 12: Timeline, layout rule, plain-or-film decision
 
@@ -1020,9 +1028,27 @@ feature table of Task 16 must ask the same question, so the film never runs in a
 is drawing the one-column page at a wide size. Write the width and height limits in range syntax
 (`(height < 620px)`) so sizes with a fraction agree with the function too; confirm range
 syntax against the browser floor when filling the feature table in Task 16, and use
-`(max-height: 619.98px)` forms if it is not supported there. `home.css` uses these strings
-verbatim, and the movement code reads the layout with `matchMedia` on the same strings, never
-from width and height, so the two cannot disagree.
+`(max-height: 619.98px)` forms if it is not supported there. `home.css` uses the `wide` and
+`compact` strings verbatim (`short` is part of `compact`), and the movement code reads the
+layout with `matchMedia` on the same strings, never from width and height, so the two cannot
+disagree.
+
+As built (23 December): the stylesheet is written smallest screen first, so it has no rule
+"for one column" and names neither `oneColumn` nor `sectionsOneColumn`; the other sections'
+columns stay under the opposite condition, in the older syntax, as merged. The unit test
+therefore holds the stylesheet to `wide`, `compact` and `short` only, and reads every query
+against `layoutMode` with a small reader of its own, at sizes with a fraction too. The browser
+check of Task 11 carries the rest at every size in `SIZES`, in both engines: the browser's
+answer to all five queries equals `layoutMode`, the statement is beside the words exactly when
+the layout is wide or compact, and the plans are in two columns exactly when
+`sectionsOneColumn` is false. Seen in the build: the minifier rewrites the older syntax into
+range syntax as well (`(max-width: 799.98px)` comes out as `(width<=799.98px)`), so the built
+stylesheet is range syntax throughout, whatever the source says.
+
+`decide` takes a second argument, `phonesPlain = PHONES_PLAIN`, so the phone rule can be tested
+while the switch is off. `canRun` is worked out from the conditions, not from the first reason:
+with movement switched off in a browser that cannot run the film, the reason is `motion-off`
+and `canRun` is false.
 
 `decide`: plain with the first reason that applies, in the order of the type above; `scrolled`
 applies only when `trigger` is `auto` and `scrollY >= 1`; `phone` only when `PHONES_PLAIN` and
@@ -1058,7 +1084,7 @@ it.each([[619, 500, true], [620, 400, false], [999, 620, true], [999, 619, false
   'other sections one column at %ix%i: %s', (w, h, expected) => { expect(layoutMode(w, h).sectionsOneColumn).toBe(expected); });
 it('uses the same media queries the stylesheet uses', () => {
   const css = fs.readFileSync('src/pages/landing/home/home.css', 'utf8');
-  for (const q of Object.values(QUERIES)) expect(css).toContain(q);
+  for (const q of [QUERIES.wide, QUERIES.compact, QUERIES.short]) expect(css).toContain(q);
 });
 
 // decide.test.ts
@@ -1174,7 +1200,16 @@ The body is the mock-up's `film(u)` (its `<script>` block, the function of that 
 changes: it returns numbers instead of writing styles; the load entrance (`intro`) and the
 reduced-motion branches (`calm`) are gone, because the plain hero is the first frame and
 reduced motion is plain; and time-driven drift is left out of the pure function. In the
-one-column layout every rotation is 0.
+one-column layout every rotation of the statement is 0.
+
+As built (23 December), the pose carries five numbers more than the list above, each one a
+thing the mock-up's `film(u)` wrote to the page from a value the list did not expose: `paperZ`
+(how far the paper is pushed back while the rows are thrown open), `alarm` (0..1..0 over the
+hold), `lift` (how far the four lifted rows stand off the statement), `glint` (the shine across
+the finished bar), and on each row `hop` (0..1..0 while it changes place, for its shadow). A
+row's `x` does not include its `shake`; the drawing code adds the two. And one sentence above
+was too wide: in one column the statement never tilts, but a row still turns over on its way
+into the bar, as it does in the mock-up on a phone (`rotX` up to 70 degrees for a moment).
 
 - [ ] **Step 1: Write the failing test** (a `layout()` helper builds a wide layout: stage
       `1440x860`, `W 1240`, `L 100`, `sheetW 600`, `rowH 41`, `headH 92`, `sheetH 632`,
@@ -1273,6 +1308,16 @@ it('is the same outside its range as at its ends', () => {
       reads its tolerances from that file. An unexplained difference is a bug to fix, not a
       line to add.
 - [ ] **Step 3: Leave it failing.** It passes at the end of Task 16.
+
+As built (23 December): each fixture entry also carries `y`, the whole pixel the mock-up was
+scrolled to for that moment (never past the film's end, where the stage lets go), and `screen`,
+the screen height it was measured with; the spec scrolls the real page to the film's top plus
+`y`, so both are at exactly the same moment. A row's box in the fixture is the box of its
+coloured face. The mock-up ran the film at all seven sizes. The recorder switches off the slow
+drift of the lifted rows, which never comes to rest. And one check was added that needs no
+browser: `filmPose.mockup.test.ts` derives the layout from the recording and compares
+`filmPose` with it, through the stage's perspective, at the three wide sizes and the four
+moments where the statement is flat and no row is in the air. Every row is within 0.05px.
 - [ ] **Step 4: Commit the fixture and the spec** (`test(frontend): mock-up positions as a fixture`)
 
 ### Task 16: Measuring, the loop, and switching the film on
@@ -1409,7 +1454,7 @@ and no motion switch is in the document.
   - `/#pricing` with the film allowed lands on pricing and stays plain; pressing "Pricing" in
     the header with the film on lands on pricing;
   - Page Down, Space and the arrow keys scroll through the pinned film;
-  - `matchMedia` on each `QUERIES` string agrees with `layoutMode` at all seventy-five sizes;
+  - `matchMedia` on each `QUERIES` string agrees with `layoutMode` at every size in `SIZES`;
   - the movement file is not among the requests made before first paint;
   - after navigating to `/auth` and back inside the app no canvas, loop or `data-film` is left
     on the sign-in page.

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { FilmSection } from './FilmSection';
 import { hero, importSection } from '../landing-config';
+import { BAR_PARTS, PART_OF_ROW, SAMPLE_ROWS } from './sampleMonth';
 
 const q = (selector: string) => document.querySelector(selector) as HTMLElement;
 
@@ -166,6 +167,86 @@ describe('FilmSection, plain', () => {
     await userEvent.click(stretch);
     expect(screen.getByRole('button', { name: /^Education/ })).toHaveAttribute('aria-pressed', 'false');
     expect(stretch).not.toHaveAttribute('data-on');
+  });
+
+  // The film reads the height of the screen from this marker (the stylesheet makes it one small
+  // viewport tall), never from the window, whose height changes as a phone's bars come and go.
+  it('has one empty, unseen marker for the height of the screen, outside the stage', () => {
+    const markers = document.querySelectorAll('[data-screen]');
+    expect(markers).toHaveLength(1);
+    const marker = markers[0];
+    expect(marker).toHaveAttribute('aria-hidden', 'true');
+    expect(marker).toBeEmptyDOMElement();
+    expect(marker.parentElement).toBe(document.getElementById('film'));
+    expect(marker.closest('[data-stage]')).toBeNull();
+  });
+
+  // A row's face is what the film colours and stretches into a part of the bar, while the row's
+  // words stay the size they were. It is empty, unseen on the plain page, and no cell of the table.
+  it('gives every row an empty face, first, for the film to colour and size', () => {
+    const rows = [...document.querySelectorAll('[data-row]')];
+    for (const row of rows) {
+      const face = row.firstElementChild!;
+      expect(face).toHaveAttribute('data-face');
+      expect(face).toHaveAttribute('aria-hidden', 'true');
+      expect(face).toBeEmptyDOMElement();
+      expect(face).not.toHaveAttribute('role');
+      expect(face).not.toHaveAttribute('data-cell');
+    }
+    expect(document.querySelectorAll('[data-face]')).toHaveLength(rows.length);
+  });
+
+  // Four rows stand a little off the paper on the first screen. The plain page draws them so
+  // itself, because it is the film's first frame.
+  it('marks the rows that stand off the paper, and only those', () => {
+    const lifted = [...document.querySelectorAll('[data-row][data-lifted]')].map((row) => Number(row.getAttribute('data-row')));
+    expect(lifted).toEqual(SAMPLE_ROWS.flatMap((row, i) => (row.lifted ? [i] : [])));
+    expect(lifted).toHaveLength(4);
+  });
+
+  // In the film the rows fly into the bar and are the bar. The film says so with `data-bar-live`
+  // on the stage; until then a row is a line of a statement and pressing it does nothing.
+  it('picks a part when one of its rows is pressed, but only once the film has made the rows the bar', async () => {
+    const row = q('[data-row="0"]');
+    const part = BAR_PARTS[PART_OF_ROW[0]].name;
+    await userEvent.click(row);
+    expect(screen.queryByRole('button', { pressed: true })).toBeNull();
+
+    q('[data-stage]').setAttribute('data-bar-live', '');
+    await userEvent.click(row.querySelector('[data-cell="name"]')!);
+    expect(screen.getByRole('button', { pressed: true })).toHaveTextContent(part);
+    await userEvent.click(row);
+    expect(screen.queryByRole('button', { pressed: true })).toBeNull();
+  });
+
+  it('marks the rows outside the pressed part, for the film to dim', async () => {
+    expect(document.querySelectorAll('[data-row][data-dim]')).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: /^Rent/ }));
+    const rent = BAR_PARTS.findIndex((p) => p.name === 'Rent');
+    const dimmed = [...document.querySelectorAll('[data-row][data-dim]')].map((r) => Number(r.getAttribute('data-row')));
+    expect(dimmed).toEqual(PART_OF_ROW.map((p, i) => (p === rent ? -1 : i)).filter((i) => i >= 0));
+    expect(dimmed).toHaveLength(PART_OF_ROW.length - BAR_PARTS[rent].rows.length);
+    await userEvent.click(screen.getByRole('button', { name: /^Rent/ }));
+    expect(document.querySelectorAll('[data-row][data-dim]')).toHaveLength(0);
+  });
+
+  // The film keeps room under the bar for whichever list is pressed. It cannot draw a list to
+  // measure it (it creates no element), so the longest one is on the page, never seen or heard.
+  it('carries an unseen copy of the longest payment list, outside the announced list', () => {
+    const probe = q('[data-detail-probe]');
+    const lines = BAR_PARTS.map((p) => p.rows.length + (p.name === 'Kept' ? 1 : 0));
+    expect(probe.querySelectorAll('li')).toHaveLength(Math.max(...lines));
+    expect(probe).toHaveAttribute('aria-hidden', 'true');
+    expect(probe.closest('[aria-live]')).toBeNull();
+    expect(probe.querySelector('a, button, [tabindex]')).toBeNull();
+    expect(probe).not.toHaveAttribute('data-detail');
+    // The same list the pressed part shows, word for word.
+    const longest = lines.indexOf(Math.max(...lines));
+    const before = probe.textContent;
+    q(`[data-part="${longest}"][aria-pressed]`).click();
+    return screen.findByRole('button', { pressed: true }).then(() => {
+      expect(q('[data-detail]').textContent).toBe(before);
+    });
   });
 
   // A screen reader reads a row as cells under their column names, so the amount and the balance
