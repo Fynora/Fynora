@@ -34,6 +34,7 @@ jest.mock('expo-status-bar', () => {
   const { View } = jest.requireActual('react-native');
   return { StatusBar: ({ style }: { style: string }) => <View testID={`clock-${style}`} /> };
 });
+jest.mock('../components/GiftLetter', () => ({ GiftLetter: () => null }));
 jest.mock('../components/OfferPopup', () => {
   const { Text } = jest.requireActual('react-native');
   return { OfferPopup: ({ suppressed }: { suppressed: boolean }) => <Text>{suppressed ? 'offer held back' : 'offer allowed'}</Text> };

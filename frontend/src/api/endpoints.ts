@@ -2873,6 +2873,18 @@ export interface MySubscription {
   // when it ranks above the subscription's own plan; null otherwise. planCode/planName above stay
   // the subscription's own -- what checkout and cancel act on.
   freeGrant?: FreePlanGrant | null;
+  // The running gift, when an admin gave it, for the letter that opens once per app (GiftLetter.tsx).
+  // Optional: older backends do not send it.
+  giftLetter?: PlusGiftLetter | null;
+}
+
+// Mirrors backend BillingDtos.PlusGiftLetterDto.
+export interface PlusGiftLetter {
+  giftId: string;
+  months: number;
+  endsAt: string;
+  seenOnWeb: boolean;
+  seenOnPhone: boolean;
 }
 
 // Mirrors backend BillingDtos.FreePlanGrantDto.
@@ -2908,6 +2920,9 @@ export interface BillingOffer {
 export const billingApi = {
   history: () => api.get<BillingHistoryEntry[]>('/billing/history').then((r) => r.data),
   mySubscription: () => api.get<MySubscription>('/billing/subscription').then((r) => r.data),
+  // The gift letter has opened here, so it does not open here again. Safe to repeat.
+  giftSeen: (giftId: string) =>
+    api.post<void>(`/billing/gift/${encodeURIComponent(giftId)}/seen`, { surface: 'WEB' }).then(() => undefined),
   // Public (no sign-in needed): the landing pricing card reads it too.
   offers: () => api.get<BillingOffer[]>('/billing/offers').then((r) => r.data),
   checkout: (planCode: string, billingCycle: string) =>

@@ -51,6 +51,18 @@ public interface ReferralGrantRepository extends JpaRepository<ReferralGrant, UU
     @Query("update ReferralGrant g set g.giftEmailSentAt = null where g.id = :id and g.giftEmailSentAt = :at")
     int releaseGiftEmailClaim(@Param("id") UUID id, @Param("at") Instant at);
 
+    /** PlusGiftService.markSeen, on the web: keeps the first time, and only for the user's own gift. */
+    @Modifying
+    @Query("update ReferralGrant g set g.giftSeenWebAt = :at where g.id = :id and g.userId = :userId "
+            + "and g.source = 'ADMIN_GIFT' and g.giftSeenWebAt is null")
+    int markGiftSeenOnWeb(@Param("id") UUID id, @Param("userId") UUID userId, @Param("at") Instant at);
+
+    /** PlusGiftService.markSeen, in the phone app. */
+    @Modifying
+    @Query("update ReferralGrant g set g.giftSeenPhoneAt = :at where g.id = :id and g.userId = :userId "
+            + "and g.source = 'ADMIN_GIFT' and g.giftSeenPhoneAt is null")
+    int markGiftSeenOnPhone(@Param("id") UUID id, @Param("userId") UUID userId, @Param("at") Instant at);
+
     /** AccountPurgeSweepService. */
     void deleteByUserId(UUID userId);
 }

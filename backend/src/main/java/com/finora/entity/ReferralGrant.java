@@ -80,6 +80,14 @@ public class ReferralGrant {
     @Column(name = "gift_email_sent_at")
     private Instant giftEmailSentAt;
 
+    /** When the customer first saw this gift's letter, per app (V386). Written only by
+     *  ReferralGrantRepository's markGiftSeen queries. */
+    @Column(name = "gift_seen_web_at")
+    private Instant giftSeenWebAt;
+
+    @Column(name = "gift_seen_phone_at")
+    private Instant giftSeenPhoneAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -105,6 +113,8 @@ public class ReferralGrant {
     public UUID getGrantedBy() { return grantedBy; }
     public void setGrantedBy(UUID grantedBy) { this.grantedBy = grantedBy; }
     public Instant getGiftEmailSentAt() { return giftEmailSentAt; }
+    public Instant getGiftSeenWebAt() { return giftSeenWebAt; }
+    public Instant getGiftSeenPhoneAt() { return giftSeenPhoneAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }

@@ -12,6 +12,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { OfferPopup, OfferPopupBoundary } from './components/OfferPopup';
+import { GiftLetter } from './components/GiftLetter';
 import { OpenInAppBanner } from './components/OpenInAppBanner';
 import { RedirectKeepingQuery } from './components/RedirectKeepingQuery';
 import { GMAIL_SYNC_UI_ENABLED } from './lib/features';
@@ -117,6 +118,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Its own boundary: an offer announcement must never take the page down with it. */}
         <OfferPopupBoundary>
           <OfferPopup />
+        </OfferPopupBoundary>
+        <OfferPopupBoundary>
+          <GiftLetter />
         </OfferPopupBoundary>
       </main>
     </div>

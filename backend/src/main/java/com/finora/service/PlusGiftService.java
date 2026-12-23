@@ -1,5 +1,7 @@
 package com.finora.service;
 
+import com.finora.dto.BillingDtos.GiftSurface;
+import com.finora.dto.BillingDtos.PlusGiftLetterDto;
 import com.finora.dto.PlusGiftDtos.PlusGiftStateDto;
 import com.finora.entity.Plan;
 import com.finora.entity.ReferralGrant;
@@ -31,8 +33,10 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 /**
  * Admin "Gift Plus": a free stretch of Plus an admin gives one customer, ending on its own.
@@ -211,12 +215,39 @@ public class PlusGiftService {
     /** The gift's length in months, as given: endOf's inverse. Not ChronoUnit.MONTHS.between, which
      *  reads a 31 Jan to 28 Feb gift (endOf's clamp to the month's last day) as 0 months. */
     static int monthsOf(ReferralGrant gift) {
-        for (int months = MIN_MONTHS; months <= MAX_MONTHS; months++) {
-            if (endOf(gift.getActivatedAt(), months).equals(gift.getExpiresAt())) {
-                return months;
-            }
+        return wholeMonths(gift).orElseThrow(() ->
+                new IllegalStateException("Gift " + gift.getId() + " does not run a whole number of months."));
+    }
+
+    private static OptionalInt wholeMonths(ReferralGrant gift) {
+        return IntStream.rangeClosed(MIN_MONTHS, MAX_MONTHS)
+                .filter(months -> endOf(gift.getActivatedAt(), months).equals(gift.getExpiresAt()))
+                .findFirst();
+    }
+
+    /** What the web and phone apps need to open the gift's letter, or null when there is no gift to
+     *  show. A gift of an odd length (its end changed by hand in the database) gets no letter rather
+     *  than failing the subscription page that carries this. */
+    static PlusGiftLetterDto letterOf(ReferralGrant grant) {
+        if (grant == null || !grant.isAdminGift()) return null;
+        OptionalInt months = wholeMonths(grant);
+        if (months.isEmpty()) return null;
+        return new PlusGiftLetterDto(grant.getId(), months.getAsInt(), grant.getExpiresAt(),
+                grant.getGiftSeenWebAt() != null, grant.getGiftSeenPhoneAt() != null);
+    }
+
+    /** The letter opened in this app. Safe to repeat: the first time is kept. */
+    @Transactional
+    public void markSeen(UUID userId, UUID giftId, GiftSurface surface) {
+        Instant now = Instant.now(clock);
+        int changed = switch (surface) {
+            case WEB -> grantRepository.markGiftSeenOnWeb(giftId, userId, now);
+            case PHONE -> grantRepository.markGiftSeenOnPhone(giftId, userId, now);
+        };
+        if (changed == 0 && grantRepository.findById(giftId)
+                .filter(g -> g.isAdminGift() && userId.equals(g.getUserId())).isEmpty()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Gift not found.");
         }
-        throw new IllegalStateException("Gift " + gift.getId() + " does not run a whole number of months.");
     }
 
     private PlusGiftStateDto stateOf(User user, Instant now) {

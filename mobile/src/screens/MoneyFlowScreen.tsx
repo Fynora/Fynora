@@ -23,6 +23,7 @@ import { TextLink } from '../components/moneyFlow/Section';
 import { SixMonths } from '../components/moneyFlow/SixMonths';
 import { TodayPart } from '../components/moneyFlow/TodayPart';
 import { useDashboardLinks } from '../components/moneyFlow/useDashboardLinks';
+import { GiftLetter } from '../components/GiftLetter';
 import { OfferPopup } from '../components/OfferPopup';
 import { OptionPickerModal } from '../components/OptionPickerModal';
 import { SkeletonCard, SkeletonGroup } from '../components/skeletons/Skeletons';
@@ -269,6 +270,7 @@ export function MoneyFlowScreen() {
       ) : null}
       {/* Announced once to a Free customer, and never on top of a sheet. */}
       <OfferPopup suppressed={addingTransaction || choosingMonth || sheetBelow} />
+      <GiftLetter suppressed={addingTransaction || choosingMonth || sheetBelow} />
     </>
   );
 }

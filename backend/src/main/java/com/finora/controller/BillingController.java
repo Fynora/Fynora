@@ -8,6 +8,7 @@ import com.finora.security.CurrentUser;
 import com.finora.service.BillingCheckoutService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,12 +26,15 @@ public class BillingController {
     private final BillingCheckoutService billingCheckoutService;
     private final CurrentUser currentUser;
     private final com.finora.service.BillingOfferService billingOfferService;
+    private final com.finora.service.PlusGiftService plusGiftService;
 
     public BillingController(BillingCheckoutService billingCheckoutService, CurrentUser currentUser,
-                             com.finora.service.BillingOfferService billingOfferService) {
+                             com.finora.service.BillingOfferService billingOfferService,
+                             com.finora.service.PlusGiftService plusGiftService) {
         this.billingCheckoutService = billingCheckoutService;
         this.currentUser = currentUser;
         this.billingOfferService = billingOfferService;
+        this.plusGiftService = plusGiftService;
     }
 
     @PostMapping("/checkout")
@@ -85,6 +89,14 @@ public class BillingController {
     @GetMapping("/subscription")
     public ApiResponse<MySubscriptionDto> mySubscription() {
         return ApiResponse.ok(billingCheckoutService.mySubscription(currentUser.id()));
+    }
+
+    /** The gift letter has opened in the caller's web or phone app, so it does not open there again. */
+    @PostMapping("/gift/{giftId}/seen")
+    public ApiResponse<Void> giftSeen(@PathVariable java.util.UUID giftId,
+                                      @Valid @RequestBody com.finora.dto.BillingDtos.GiftSeenRequest request) {
+        plusGiftService.markSeen(currentUser.id(), giftId, request.surface());
+        return ApiResponse.ok(null);
     }
 
     @PostMapping("/pending-order/cancel")
