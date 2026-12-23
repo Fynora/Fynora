@@ -2,6 +2,7 @@ import { useState, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { hero, importSection, trustStrip } from '../landing-config';
+import { SkipButton } from './controls';
 import { homeCopy } from './homeCopy';
 import {
   BAR_PARTS,
@@ -72,11 +73,17 @@ const ALL_ROWS = homeCopy.counters.outOf(ROW_COUNT, ROW_COUNT);
  *   data-dim     a row outside the pressed part   data-face  a row's face, which becomes its bar part
  *   data-screen  an unseen marker one screen tall   data-lifted  a row that stands off the paper
  *   data-detail-probe   an unseen copy of the longest list, for its height
+ *   data-foot    the row at the foot of the stage
  *
  * And one mark the film sets and this component reads: `data-bar-live` on the stage, from the
  * moment the rows have become the bar and can be pressed.
+ *
+ * `film` says the film is on. Only then is there anything to skip, so only then is Skip drawn, in
+ * the foot row. The row itself is always on the page (empty, and not drawn, on the plain page) so
+ * the film finds it when it starts. Skip is the last control of the section: after a press, the
+ * next Tab is already in the section it went to.
  */
-export function FilmSection() {
+export function FilmSection({ film = false }: { film?: boolean }) {
   const [picked, setPicked] = useState<number | null>(null);
   /** Pressing the picked part again un-presses it, as `aria-pressed` tells a screen reader it will. */
   const pick = (part: number) => setPicked((now) => (now === part ? null : part));
@@ -277,6 +284,10 @@ export function FilmSection() {
           <div className="hf-detail hf-detail-probe" data-detail-probe="" aria-hidden="true">
             <PartPayments part={LONGEST_LIST} />
           </div>
+        </div>
+
+        <div className="hf-foot" data-foot="">
+          {film ? <SkipButton to="categories" /> : null}
         </div>
       </div>
       {/* One small viewport tall, by the stylesheet. The film reads the height of the screen here. */}

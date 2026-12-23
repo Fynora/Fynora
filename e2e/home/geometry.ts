@@ -220,6 +220,8 @@ export interface FilmQuestions {
   minStatementText: number;
   /** True at the film's last moment, when the bar must be whole and pressable. */
   atEnd: boolean;
+  /** How far into the film the page is scrolled, in screens. Skip's place depends on it. */
+  u: number;
 }
 
 /**
@@ -404,6 +406,31 @@ export function filmFaults(q: FilmQuestions): string[] {
     for (const el of names) {
       const r = el.getBoundingClientRect();
       if (r.width < 43.5 && r.height < 43.5) out.push(`too small to press: ${label(el)}`);
+    }
+  }
+
+  // 7. Skip. On a wide screen it comes with the foot row once the headline has left (from 0.2 of
+  // a screen, whole by 0.5). On a smaller one the first screen's words and the statement use the
+  // foot of the screen, and it comes once the statement lies flat (from 0.95, whole by 1). Before
+  // that it is out of reach altogether; once whole it is on the screen, large enough to press, and
+  // reachable. That it lies on no word and not on the statement or the bar is asked above, with
+  // every other button. (The page comes to rest within a pixel of the moment asked for, so the
+  // very moment it starts to come in is neither before nor after.)
+  const skips = Array.from(stage.querySelectorAll<HTMLElement>('[data-foot] button'));
+  if (skips.length !== 1) out.push(`${skips.length} Skip buttons on the stage`);
+  for (const skip of skips) {
+    const [from, whole] = q.layout === 'wide' ? [0.2, 0.5] : [0.95, 1];
+    const reachable = getComputedStyle(skip).visibility === 'visible' && getComputedStyle(skip).pointerEvents !== 'none';
+    if (q.u < from - 0.005) {
+      if (reachable) out.push('Skip is within reach before its place is clear');
+    } else if (q.u >= whole) {
+      const r = skip.getBoundingClientRect();
+      if (!clear(skip) || strength(skip) < 0.99) out.push('Skip is not drawn');
+      if (!reachable) out.push('Skip cannot be reached');
+      if (r.width < 43.5 || r.height < 43.5) out.push(`Skip is too small to press: ${r.width.toFixed(1)} by ${r.height.toFixed(1)}`);
+      if (r.left < -0.5 || r.right > width + 0.5 || r.bottom > height + 0.5 || r.top < bar.bottom) out.push(`Skip is not on the screen: ${[r.left, r.top, r.right, r.bottom].map((n) => n.toFixed(1)).join(' ')}`);
+      // A press on its middle reaches it: nothing is drawn over it.
+      if (document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('button') !== skip) out.push(`Skip is under ${label(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) ?? stage)}`);
     }
   }
   return out;

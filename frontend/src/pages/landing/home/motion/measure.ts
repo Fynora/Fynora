@@ -23,6 +23,15 @@ import { QUERIES, type LayoutMode } from './mode';
 /** What the header takes at the top of the screen, in px: 12 above it and its own 60. */
 const HEADER = 72;
 const ROWS = 12;
+/**
+ * The room Skip takes at the foot of the screen, in px of the screen: its 44px touch area and 2px
+ * between it and what stands above. In one column it is kept under the statement and under the
+ * list of the last picture, which would otherwise run to the foot. On a short wide screen it is
+ * kept under the words and under that list: the statement there fills the screen's height, as in
+ * the mock-up, and is left alone. A wide screen keeps a taller row under the words already, for
+ * the rail, and Skip stands in that.
+ */
+const SKIP_ROOM = 46;
 /** How much nearer a row at the height of a regrouping hop looks, from the stage's 1700px viewing distance. */
 const HOP_ZOOM = 1700 / (1700 - 188);
 
@@ -107,6 +116,36 @@ function find(root: HTMLElement): Parts | null {
   return parts as Parts;
 }
 
+type Anchor = NonNullable<FilmLayout['anchor']>;
+
+/**
+ * Where the browser's layout has an element on the page, in px: its place before any transform,
+ * which is not where a tilted or moved element is drawn.
+ */
+function laidOutAt(el: HTMLElement): { x: number; y: number } {
+  let x = 0;
+  let y = 0;
+  for (let node: HTMLElement | null = el; node; node = node.offsetParent instanceof HTMLElement ? node.offsetParent : null) {
+    x += node.offsetLeft;
+    y += node.offsetTop;
+  }
+  return { x, y };
+}
+
+/**
+ * A place on the page as a place on the film's stage, which is drawn at `k` of full size from its
+ * top left corner. Called with the film's rules on. The stage's top is taken from the section it
+ * is the first thing in, not from the stage: the stage stays at the top of the screen while its
+ * section passes, and the browser then gives its top as wherever it has got to.
+ */
+function onStage(stage: HTMLElement, at: Anchor, k: number): Anchor {
+  const section = stage.parentElement;
+  const px = (value: string): number => parseFloat(value) || 0;
+  const left = laidOutAt(stage).x;
+  const top = section ? laidOutAt(section).y + section.clientTop + px(getComputedStyle(section).paddingTop) + px(getComputedStyle(stage).marginTop) : 0;
+  return { x: (at.x - left) / k, y: (at.y - top) / k, rowsY: at.rowsY / k, rows: at.rows.map((y) => y / k) };
+}
+
 /** Takes off everything measuring put on the page, and the film's rules with it. */
 export function clearLayout(root: HTMLElement): void {
   layouts.get(root)?.clear();
@@ -117,7 +156,7 @@ export function clearLayout(root: HTMLElement): void {
  * Lays the stage out at `k` of full size. Leaves it laid out that way.
  * `layout` is given even when the film does not fit, so the search can go on to another size.
  */
-function layOut(root: HTMLElement, parts: Parts, mode: LayoutMode, k: number, marks: Marks, plain: FilmLayout['rest']): { fits: boolean; layout: FilmLayout } {
+function layOut(root: HTMLElement, parts: Parts, mode: LayoutMode, k: number, marks: Marks, plain: FilmLayout['rest'], anchor: Anchor | null): { fits: boolean; layout: FilmLayout } {
   const { stage, sheet, check, sort, see, states } = parts;
   const one = mode.oneColumn;
   const compact = mode.compact;
@@ -142,6 +181,10 @@ function layOut(root: HTMLElement, parts: Parts, mode: LayoutMode, k: number, ma
 
   const W = Math.min(1240, fw - 40);
   const L = (fw - W) / 2;
+  // What is kept clear at the foot of the stage for Skip, which is drawn at the same size on the
+  // screen whatever `k` is. (Not used on a wide screen, whose foot row is taller than this and
+  // written out where it is.)
+  const under = SKIP_ROOM / k;
   const tiers = new Set<string>();
   const tier = (name: string, on: boolean): void => {
     if (on) tiers.add(name);
@@ -180,7 +223,7 @@ function layOut(root: HTMLElement, parts: Parts, mode: LayoutMode, k: number, ma
       sizeStates();
       // The foot of the words: of the tallest thing the check can say, and of the sort's heading.
       const words = Math.max(bottom(states), bottom(parts.sortHeading));
-      const room = fh - 26 - words;
+      const room = fh - 14 - under - words;
       rowH = (room - 106) / ROWS;
       small = narrow || rowH < 20;
       if (small) rowH = (room - 84) / ROWS;
@@ -198,7 +241,8 @@ function layOut(root: HTMLElement, parts: Parts, mode: LayoutMode, k: number, ma
     headH = compact ? 52 : 92;
     footH = compact ? 28 : 48;
     rowH = compact ? (fh - hb - 16 - headH - footH) / ROWS : (fh - 250) / 13;
-    const most = compact ? fh - hb - 16 : fh - 160;
+    // On a short wide screen Skip stands under the words, so they end above its room.
+    const most = compact ? fh - hb - 8 - under : fh - 160;
     let wordsFit = false;
     for (const level of [0, 1, 2]) {
       tier('tm', level > 0);
@@ -210,8 +254,13 @@ function layOut(root: HTMLElement, parts: Parts, mode: LayoutMode, k: number, ma
     fits = wordsFit && (!compact || rowH >= 12);
     small = compact && rowH < 14;
     rowH = compact ? clamp(rowH, 12, 28) : clamp(rowH, 24, 41);
-    // The words, in the middle of the room they have.
-    for (const scene of [check, sort]) marks.style(scene, 'top', px((compact ? hb + (fh - hb - tall(scene)) / 2 : (fh - tall(scene)) / 2)));
+    // The words, in the middle of the room they have. On a short wide screen that is the middle
+    // of the screen under the header, as the mock-up has it, moved up only as far as it takes to
+    // end above Skip's room.
+    for (const scene of [check, sort]) {
+      const t = tall(scene);
+      marks.style(scene, 'top', px(compact ? Math.min(hb + (fh - hb - t) / 2, fh - under - t) : (fh - t) / 2));
+    }
   }
 
   // The statement's height and the height of its rows are the drawing code's to write: in one
@@ -228,7 +277,9 @@ function layOut(root: HTMLElement, parts: Parts, mode: LayoutMode, k: number, ma
     : compact
       ? { x: L + W * 0.79, y: hb + (fh - hb) * 0.66, s: 0.8 }
       : { x: L + W * 0.79, y: fh * 0.7, s: clamp(fw / 1300, 0.85, 1.15) };
-  const flat = one ? { x: fw / 2, y: fh - 12 - sheetH / 2 } : { x: L + W - sheetW / 2, y: compact ? (hb + fh) / 2 : fh / 2 + 34 };
+  // Flat, in one column the statement ends just above Skip's room. Beside the words Skip is under
+  // the words, not under the statement, which lies where the mock-up has it.
+  const flat = one ? { x: fw / 2, y: fh - under - sheetH / 2 } : { x: L + W - sheetW / 2, y: compact ? (hb + fh) / 2 : fh / 2 + 34 };
   // The film holds the screen still, so words of the first screen that are under its foot could
   // never be scrolled to. On a wide screen all of them must be on it. On a smaller one the two
   // short promises at the end may be under the foot (the trust section and the questions make
@@ -254,7 +305,7 @@ function layOut(root: HTMLElement, parts: Parts, mode: LayoutMode, k: number, ma
     barY = 0;
     for (const tight of [false, true]) {
       tier('t2', tight);
-      const rest = tall(probe) + tall(legend) + 22;
+      const rest = tall(probe) + tall(legend) + 10 + under;
       barY = Math.max(bottom(sentence) + 14, Math.min(fh * 0.41, fh - rest - most));
       room = fh - rest - barY;
       if (room >= 40) break;
@@ -267,7 +318,7 @@ function layOut(root: HTMLElement, parts: Parts, mode: LayoutMode, k: number, ma
     const labelH = Math.max(0, ...labels.map(tall));
     marks.style(see, '--hf-lh', px(labelH));
     const listH = tall(probe);
-    const end = fh - (compact ? 8 : 72);
+    const end = fh - (compact ? under : 72);
     const room = end - listH - labelH - (compact ? 4 : 8) - barY;
     const cap = compact ? clamp(fh * 0.22, 44, 96) : clamp(fh * 0.2, 110, 190);
     const least = compact ? 44 : 90;
@@ -308,6 +359,7 @@ function layOut(root: HTMLElement, parts: Parts, mode: LayoutMode, k: number, ma
       rowH,
       headH,
       rest: one ? { sheetH: plain.sheetH / k, rowH: plain.rowH / k, headH: plain.headH / k } : { sheetH, rowH, headH },
+      ...(anchor ? { anchor: onStage(stage, anchor, k) } : {}),
       hero,
       check: flat,
       barY,
@@ -358,6 +410,24 @@ export function measureFilm(root: HTMLElement, mode: LayoutMode): { scale: numbe
   const sheetBox = parts.sheet.getBoundingClientRect();
   const firstRow = parts.rows[0].getBoundingClientRect();
   const plain = { sheetH: sheetBox.height, rowH: firstRow.height, headH: firstRow.top - sheetBox.top };
+  // Beside the words: where the plain page's layout has the statement (on the page), the box of
+  // its rows (on the statement) and each row (in that box), before any transform. The film leaves
+  // them there (see `anchor` in filmPose.ts). The statement's place is kept as a place on the
+  // page, not on the stage: the film's stage is not where the plain one is (it is the whole
+  // width of the screen, the plain one the width of the words), so `layOut` works out where on
+  // its own stage that place is.
+  const rowsBox = parts.rows[0].parentElement;
+  const sheetAt = laidOutAt(parts.sheet);
+  const rowsAt = rowsBox ? laidOutAt(rowsBox) : null;
+  const anchor: Anchor | null =
+    mode.oneColumn || !rowsAt
+      ? null
+      : {
+          x: sheetAt.x,
+          y: sheetAt.y,
+          rowsY: rowsAt.y - sheetAt.y,
+          rows: parts.rows.map((row) => laidOutAt(row).y - rowsAt.y),
+        };
 
   const marks = createMarks();
   layouts.set(root, marks);
@@ -369,7 +439,7 @@ export function measureFilm(root: HTMLElement, mode: LayoutMode): { scale: numbe
   const width = root.getBoundingClientRect().width;
   let last: { k: number; layout: FilmLayout } | null = null;
   const scale = findScale(startScale(mode, width), (k): Probe => {
-    const { fits, layout } = layOut(root, parts, mode, k, marks, plain);
+    const { fits, layout } = layOut(root, parts, mode, k, marks, plain, anchor);
     last = { k, layout };
     return { fits, readable: fits && readable(parts, k) };
   });
@@ -380,7 +450,7 @@ export function measureFilm(root: HTMLElement, mode: LayoutMode): { scale: numbe
   }
   // The search may have ended on another size than the one it chose.
   const found = last as { k: number; layout: FilmLayout } | null;
-  const layout = found && found.k === scale ? found.layout : layOut(root, parts, mode, scale, marks, plain).layout;
+  const layout = found && found.k === scale ? found.layout : layOut(root, parts, mode, scale, marks, plain, anchor).layout;
   return { scale, layout };
 }
 

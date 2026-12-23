@@ -37,6 +37,8 @@ interface Parts {
   stage: HTMLElement;
   sheet: HTMLElement;
   scenes: { el: HTMLElement; controls: HTMLElement[] }[];
+  /** The row at the foot of the stage, where Skip is. A page without one is still a whole film. */
+  foot: HTMLElement | null;
   states: HTMLElement[];
   counters: Record<'rows' | 'balance' | 'sorted' | 'categories' | 'kept', HTMLElement>;
   /** Each counter's number as the page drew it: the number it counts up to. */
@@ -104,6 +106,7 @@ function find(root: HTMLElement): Parts | null {
     stage,
     sheet,
     scenes,
+    foot: one('[data-foot]'),
     states: all('[data-scene="check"] .hf-states > div'),
     counters,
     whole,
@@ -143,9 +146,36 @@ export function createFilm(root: HTMLElement): Film {
       place(scenes[2], pose.scenes.sort);
       const seeAway = place(scenes[3], pose.scenes.see);
 
+      // The foot row. What stands in it is the page's to put there and take away (Skip is there
+      // only while the film is on), so it is not listed control by control as a scene's are: the
+      // row is marked, and the stylesheet takes a marked row out of reach of pointer and keyboard.
+      if (parts.foot) {
+        const foot = pose.scenes.foot;
+        marks.style(parts.foot, 'opacity', n(foot.opacity));
+        marks.style(parts.foot, 'transform', `translate3d(0, ${n(foot.y)}px, 0)`);
+        marks.attr(parts.foot, 'data-away', foot.opacity < 0.01 ? '' : null);
+      }
+
+      // Where the plain page's layout has the statement, its rows' box and each row (beside the
+      // words only). They are left exactly there, and what is written below is only the way from
+      // there to where the film wants them. A browser's count of what moved on the page by
+      // itself goes by a thing's place in the layout, and takes a move in that place for a move on
+      // the screen even when a tilt put on in the same frame leaves the thing where it was.
+      // Measured in Chromium before this: the film switching on counted as 0.36 at 1440x860,
+      // against 0.1 for a page to be called good, with nothing on the screen having moved.
+      const anchor = layout.anchor;
+      const rowsBox = rows[0].row.parentElement;
+      if (anchor) {
+        marks.style(sheet, 'left', `${n(anchor.x)}px`);
+        marks.style(sheet, 'top', `${n(anchor.y)}px`);
+        marks.style(sheet, '--hf-rt', `${n(anchor.rowsY)}px`);
+        if (rowsBox) marks.style(rowsBox, 'top', `${n(anchor.rowsY)}px`);
+      }
+      const rowsFrom = anchor && rowsBox ? anchor.rowsY : 0;
+
       // The statement. In one column it only slides; beside the words it tilts and turns.
       const s = pose.sheet;
-      const move = `translate3d(${n(s.x)}px, ${n(s.y)}px, 0)`;
+      const move = `translate3d(${n(s.x - (anchor ? anchor.x : 0))}px, ${n(s.y - (anchor ? anchor.y : 0))}px, 0)`;
       marks.style(sheet, 'transform', layout.oneColumn ? move : `${move} scale(${fine(s.scale)}) rotateX(${fine(s.rotX)}deg) rotateY(${fine(s.rotY)}deg) rotateZ(${fine(s.rotZ)}deg)`);
       // Its size. Beside the words these never change; in one column they go from the plain
       // page's to the ones that fit this screen while the statement comes up to lie flat.
@@ -158,11 +188,15 @@ export function createFilm(root: HTMLElement): Film {
       marks.style(sheet, '--hf-beam-y', `${n(pose.beam.y)}px`);
       marks.attr(stage, 'data-alarm', pose.held ? '' : null);
 
-      // The check: one of its three messages, and the two counters.
+      // The check: one of its three messages, and the two counters. A message that is not shown
+      // waits a little lower, and slides there as it fades. On a short wide screen Skip stands
+      // right under the words, so it goes only as far as stays clear of Skip (measure.ts keeps
+      // 46px clear under the words, and Skip's outline starts 37px above the foot of the screen).
+      const waits = layout.compact ? 'translateY(8px)' : 'translateY(14px)';
       states.forEach((state, i) => {
         const on = i === pose.checkState;
         marks.style(state, 'opacity', on ? '1' : '0');
-        marks.style(state, 'transform', on ? 'translateY(0)' : 'translateY(14px)');
+        marks.style(state, 'transform', on ? 'translateY(0)' : waits);
       });
       // A number part-way through its count is a picture, not a fact: a screen reader is not
       // given it until it is whole. The heading the last one sits in would be read with a hole
@@ -180,7 +214,9 @@ export function createFilm(root: HTMLElement): Film {
 
       pose.rows.forEach((r, i) => {
         const p = rows[i];
-        marks.style(p.row, 'transform', `translate3d(${n(r.x + r.shake)}px, ${n(r.y)}px, ${n(r.z)}px) rotateX(${fine(r.rotX)}deg)`);
+        const from = anchor && rowsBox ? (anchor.rows[i] ?? 0) : 0;
+        if (anchor && rowsBox) marks.style(p.row, 'top', `${n(from)}px`);
+        marks.style(p.row, 'transform', `translate3d(${n(r.x + r.shake)}px, ${n(r.y - rowsFrom - from)}px, ${n(r.z)}px) rotateX(${fine(r.rotX)}deg)`);
 
         // The face is the row's paper. It grows into its part of the bar and takes that part's
         // colour; while a row is off the statement it throws a shadow.

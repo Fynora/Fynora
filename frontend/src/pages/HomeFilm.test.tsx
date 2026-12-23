@@ -1,11 +1,13 @@
 import { useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Link, MemoryRouter, Route, Routes, StaticRouter, useNavigate } from 'react-router-dom';
 import { billingApi } from '../api/endpoints';
 import { HOME_TITLE } from '../lib/siteUrl';
 import HomeFilm from './HomeFilm';
+import type { MotionState } from './landing/home/motion';
+import { motionOff, setMotionOff } from './landing/home/motionChoice';
 import { resetBillingOffersCache } from './landing/offers';
 import { INTENDED_BILLING_CYCLE_KEY } from './landing/plans';
 
@@ -29,7 +31,8 @@ describe('HomeFilm', () => {
   it('has one h1, eight sections in order, and every in-page link resolves', () => {
     show();
     const ids = [...document.querySelectorAll('main > section')].map((s) => s.id);
-    expect(ids).toEqual(['film', '', 'features', 'ask-fyn', 'trust', 'pricing', 'faq', 'final']);
+    // `categories` is no link's target: it is where the film's Skip goes.
+    expect(ids).toEqual(['film', 'categories', 'features', 'ask-fyn', 'trust', 'pricing', 'faq', 'final']);
     expect(document.querySelectorAll('h1')).toHaveLength(1);
     for (const s of document.querySelectorAll('main > section')) expect(s.querySelectorAll('h2').length).toBeGreaterThan(0);
     const links = [...document.querySelectorAll('a[href^="#"]')];
@@ -106,6 +109,8 @@ describe('HomeFilm', () => {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     expect(doc.querySelectorAll('h1')).toHaveLength(1);
     expect(doc.querySelector('canvas')).toBeNull();
+    // The controls of the film are not part of the plain page.
+    expect(doc.querySelector('[role="switch"], [data-foot] button')).toBeNull();
     expect(
       doc.querySelector('[hidden], [style*="display:none"], [style*="opacity:0"], [style*="visibility:hidden"]'),
     ).toBeNull();
@@ -344,6 +349,74 @@ describe('HomeFilm', () => {
       document.querySelector('a[href="#how"]')!.dispatchEvent(early);
       expect(early.defaultPrevented).toBe(false);
       expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    describe('the motion switch and Skip', () => {
+      type Tell = (state: MotionState) => void;
+      const switches = () => [...document.querySelectorAll<HTMLElement>('[role="switch"]')];
+      const skip = () => document.querySelector<HTMLElement>('[data-foot] button');
+
+      afterEach(() => setMotionOff(false));
+
+      async function shown(): Promise<Tell> {
+        const { start } = arrivesWith(() => null);
+        show();
+        await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+        return start.mock.calls[0][1] as Tell;
+      }
+
+      it('are not on the page until the film has said it can run', async () => {
+        const tell = await shown();
+        const slots = () => ({
+          bar: document.querySelector('.hf-header-bar > .hf-header-controls')?.childElementCount,
+          menu: document.querySelector('.hf-menu-controls'),
+        });
+        expect(switches()).toHaveLength(0);
+        expect(skip()).toBeNull();
+        // The bar keeps the switch's place from the start, empty, so that its links do not move
+        // when the switch arrives a moment after the page is drawn. The menu has no empty row.
+        expect(slots()).toEqual({ bar: 0, menu: null });
+
+        act(() => tell({ film: false, canRun: false, reason: 'no-fit', step: 0 }));
+        expect(switches()).toHaveLength(0);
+        expect(skip()).toBeNull();
+        expect(slots()).toEqual({ bar: 0, menu: null });
+      });
+
+      it('come with the film: the switch in the bar and in the menu, Skip at the foot of the film', async () => {
+        const tell = await shown();
+        act(() => tell({ film: true, canRun: true, reason: null, step: 0 }));
+        expect(switches().map((s) => s.textContent)).toEqual(['Motion on', 'Motion on']);
+        expect(switches()[0].closest('.hf-header-controls')).not.toBeNull();
+        expect(switches()[1].closest('.hf-menu-controls')).not.toBeNull();
+        expect(skip()).toHaveAccessibleName('Skip this part');
+        // Skip is the last control of the film, and goes to the section after it.
+        const controls = [...document.querySelectorAll('#film :is(a[href], button)')];
+        expect(controls[controls.length - 1]).toBe(skip());
+        expect(document.getElementById('film')!.nextElementSibling).toHaveAttribute('id', 'categories');
+      });
+
+      it('leave Skip out, and keep the switch, while the film is off but could run', async () => {
+        const tell = await shown();
+        act(() => tell({ film: true, canRun: true, reason: null, step: 0 }));
+        act(() => tell({ film: false, canRun: true, reason: 'motion-off', step: 0 }));
+        expect(switches().map((s) => s.textContent)).toEqual(['Motion off', 'Motion off']);
+        expect(skip()).toBeNull();
+        // A visitor who arrived part-way down has switched nothing off.
+        act(() => tell({ film: false, canRun: true, reason: 'scrolled', step: 0 }));
+        expect(switches().map((s) => s.textContent)).toEqual(['Motion on', 'Motion on']);
+        expect(skip()).toBeNull();
+      });
+
+      it('keep a press of the switch as the visitor’s choice', async () => {
+        const tell = await shown();
+        act(() => tell({ film: true, canRun: true, reason: null, step: 0 }));
+        fireEvent.click(switches()[0]);
+        expect(motionOff()).toBe(true);
+        act(() => tell({ film: false, canRun: true, reason: 'motion-off', step: 0 }));
+        fireEvent.click(switches()[0]);
+        expect(motionOff()).toBe(false);
+      });
     });
 
     it.each([

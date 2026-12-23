@@ -192,6 +192,7 @@ test.describe('at every size', () => {
             minText: SMALLEST_TEXT,
             minStatementText: SMALLEST_STATEMENT_TEXT,
             atEnd: u === FILM.end,
+            u,
           });
           expect.soft(faults, `${size} at ${u}`).toEqual([]);
           expect.soft(await inPage(page, scrollsSideways), `${size} at ${u}: the page scrolls sideways`).toBe(false);
@@ -476,7 +477,7 @@ test.describe('a phone turned on its side', () => {
     const turned = await filmPlace(page);
     const u = ((await page.evaluate(() => window.scrollY)) - turned.top) / turned.screen;
     expect(Math.abs(u - 2.5), `the film is at ${u.toFixed(3)} screens, and was at 2.5`).toBeLessThanOrEqual(0.02);
-    const faults = await inPage(page, filmFaults, { layout: layoutOf(800, 390), minText: SMALLEST_TEXT, minStatementText: SMALLEST_STATEMENT_TEXT, atEnd: false });
+    const faults = await inPage(page, filmFaults, { layout: layoutOf(800, 390), minText: SMALLEST_TEXT, minStatementText: SMALLEST_STATEMENT_TEXT, atEnd: false, u: 2.5 });
     expect(faults).toEqual([]);
   });
 });
@@ -596,5 +597,288 @@ test.describe('printing with the film on', () => {
     await page.pdf();
     expect(await page.evaluate(() => (window as unknown as { printedAs: string[] }).printedAs)).toEqual(['plain']);
     await expect(page.locator(FILM_ON)).toHaveCount(1);
+  });
+});
+
+// The browser keeps its own count of things that moved on the screen by themselves ("layout
+// shift": what a page's CLS figure is made of). It does not go by what the visitor sees: a thing
+// whose place in the layout changes is counted even when a transform put on it in the same frame
+// leaves it exactly where it was, unless that transform is a plain move in two dimensions. The
+// film takes over a statement that is tilted, so on a screen with the statement beside the words
+// it must leave the statement's and the lifted rows' places in the layout alone and add only its
+// movement, from where the plain page's layout has them. Measured before it did: 0.376 at
+// 1440x860, where 0.1 is the most a page may have and still be called good.
+test.describe('what the browser counts as having moved', () => {
+  test.skip(WRITING, 'the baseline is being written');
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } });
+
+  test('nothing, as the page loads and the film switches on', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'only Chromium reports layout shifts');
+    type Seen = { value: number; what: string[] };
+    await page.addInitScript(() => {
+      const seen: { value: number; what: string[] }[] = [];
+      (window as unknown as { shifts: typeof seen }).shifts = seen;
+      type Shift = PerformanceEntry & { value: number; hadRecentInput: boolean; sources?: { node?: Node | null }[] };
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries() as Shift[]) {
+          if (entry.hadRecentInput) continue;
+          const what = (entry.sources ?? []).map((source) => {
+            const el = source.node instanceof Element ? source.node : source.node?.parentElement;
+            return el ? `${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''}` : '?';
+          });
+          seen.push({ value: Math.round(entry.value * 10000) / 10000, what });
+        }
+      }).observe({ type: 'layout-shift', buffered: true });
+    });
+    // Beside the words, on a short wide screen, and in one column.
+    const sizes = [
+      [1440, 860],
+      [1000, 620],
+      [1920, 1080],
+      [2560, 1440],
+      [1280, 720],
+      [844, 390],
+      [932, 430],
+      [800, 360],
+      [390, 800],
+      [768, 1024],
+    ] as const;
+    let opened = false;
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      if (opened) await page.reload();
+      else await open(page);
+      opened = true;
+      await expect(page.locator(FILM_ON), `${width}x${height}: the film is on`).toHaveCount(1);
+      await page.waitForTimeout(500);
+      const shifts = await page.evaluate(() => (window as unknown as { shifts: Seen[] }).shifts);
+      const total = shifts.reduce((sum, shift) => sum + shift.value, 0);
+      // A late font can nudge a word or two by a pixel; that comes to less than a thousandth.
+      expect(total, `${width}x${height}: layout shifts ${JSON.stringify(shifts)}`).toBeLessThan(0.01);
+    }
+  });
+});
+
+/**
+ * The motion switch a visitor can reach: in the bar on a wide screen, in the menu on a narrower
+ * one, which is opened first. The other copy is not drawn and has no role to find.
+ */
+async function motionSwitch(page: Page) {
+  const menu = page.locator(`${ROOT} header .hf-menu`);
+  if (await menu.locator('summary').isVisible()) {
+    const isOpen = await menu.evaluate((el) => (el as HTMLDetailsElement).open);
+    if (!isOpen) await menu.locator('summary').click();
+  }
+  return page.getByRole('switch', { name: 'Motion' });
+}
+
+const SKIP = `${ROOT} [data-foot] button`;
+
+// The three layouts of the film: beside the words, one column, and a short wide screen.
+for (const [width, height] of [
+  [1440, 860],
+  [390, 800],
+  [844, 390],
+] as const) {
+  test.describe(`the motion switch and Skip at ${width}x${height}`, () => {
+    test.skip(WRITING, 'the baseline is being written');
+    test.use({ viewport: { width, height }, contextOptions: { reducedMotion: 'no-preference' } });
+
+    const stepTop = (page: Page, step: string) => page.evaluate((name) => document.querySelector(`[data-home-film] [data-scene="${name}"]`)!.getBoundingClientRect().top, step);
+    /** Everything the browser keeps for this site between visits. */
+    const kept = (page: Page) => page.evaluate(() => JSON.stringify([Object.keys(localStorage).sort(), Object.keys(sessionStorage).sort(), document.cookie]));
+
+    test('switched off in the middle of the film, the page is plain at the same step; switched on, it is the film at the same moment', async ({ page }) => {
+      const { problems } = await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      const { top, screen } = await filmPlace(page);
+      await rest(page, top + Math.round(2.5 * screen));
+      const before = await kept(page);
+
+      const toggle = await motionSwitch(page);
+      await expect(toggle).toHaveText('Motion on');
+      await expect(toggle).toHaveAttribute('aria-checked', 'true');
+      await expect(page.locator(SKIP)).toHaveCount(1);
+
+      await toggle.click();
+      await expect(page.locator(ANY_FILM)).toHaveCount(0);
+      await expect(toggle).toHaveText('Motion off');
+      await expect(toggle).toHaveAttribute('aria-checked', 'false');
+      // The plain page shows the step the film was at: its words start under the header.
+      await expect.poll(() => stepTop(page, 'sort'), { timeout: 5000 }).toBeGreaterThanOrEqual(70);
+      expect(await stepTop(page, 'sort')).toBeLessThanOrEqual(75);
+      // Nothing is pinned now, so there is nothing to skip.
+      await expect(page.locator(SKIP)).toHaveCount(0);
+
+      await toggle.click();
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      await expect(toggle).toHaveText('Motion on');
+      await expect.poll(async () => Math.abs((await screensIn(page)) - 2.5), { timeout: 5000 }).toBeLessThanOrEqual(0.02);
+      await expect(page.locator(SKIP)).toHaveCount(1);
+
+      // "This visit only": the choice is in the page's memory and nowhere else.
+      expect(await kept(page), 'what the browser keeps for the site, after two presses of the switch').toBe(before);
+      expect(problems).toEqual([]);
+    });
+
+    test('a film switched off stays off through Sign in and Back, and is back after a reload', async ({ page }) => {
+      await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      await (await motionSwitch(page)).click();
+      await expect(page.locator(ANY_FILM)).toHaveCount(0);
+
+      await page.locator(`${ROOT} header a[href^="/auth"]:visible`).first().click();
+      await page.waitForURL('**/auth**');
+      await expect(page.locator(ROOT)).toHaveCount(0);
+      await page.goBack();
+      await page.waitForSelector(`${ROOT} h1`);
+      // Long enough for the film to have started, had it been going to.
+      await page.waitForTimeout(900);
+      await expect(page.locator(ANY_FILM)).toHaveCount(0);
+      const toggle = await motionSwitch(page);
+      await expect(toggle).toHaveText('Motion off');
+
+      // Switched on again, the film is there at once.
+      await toggle.click();
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      await toggle.click();
+      await expect(page.locator(ANY_FILM)).toHaveCount(0);
+
+      // A reload is a new visit.
+      await page.reload();
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      await expect(await motionSwitch(page)).toHaveText('Motion on');
+    });
+
+    // Review Focus 4 of the plan.
+    test('a device that starts asking for less movement at the Sort step gets the plain page within a frame, with Sort on the screen and no switch', async ({ page }) => {
+      await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      const { top, screen } = await filmPlace(page);
+      await rest(page, top + Math.round(2.5 * screen));
+      await expect(await motionSwitch(page)).toHaveCount(1);
+
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const next = await page.evaluate(
+        () =>
+          new Promise<{ film: boolean; top: number; bottom: number; screen: number }>((done) =>
+            requestAnimationFrame(() => {
+              const root = document.querySelector('[data-home-film]')!;
+              const sort = root.querySelector('[data-scene="sort"]')!.getBoundingClientRect();
+              done({ film: root.hasAttribute('data-film'), top: sort.top, bottom: sort.bottom, screen: window.innerHeight });
+            }),
+          ),
+      );
+      expect(next.film, 'the film is still on a frame later').toBe(false);
+      expect(next.top, 'the top of the Sort step, in px down the screen').toBeLessThan(next.screen);
+      expect(next.bottom, 'the foot of the Sort step, in px down the screen').toBeGreaterThan(72);
+      // Neither copy of the switch is left, nor Skip.
+      await expect(page.locator(`${ROOT} [role="switch"]`)).toHaveCount(0);
+      await expect(page.locator(SKIP)).toHaveCount(0);
+
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      await expect(page.locator(`${ROOT} [role="switch"]`)).toHaveCount(2);
+      await expect.poll(async () => Math.abs((await screensIn(page)) - 2.5), { timeout: 5000 }).toBeLessThanOrEqual(0.02);
+    });
+
+    test('Skip, pressed in the film, lands with the categories at the top of the screen', async ({ page }) => {
+      await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      const { top, screen } = await filmPlace(page);
+      await rest(page, top + Math.round(1.5 * screen));
+
+      const skip = page.getByRole('button', { name: 'Skip this part' });
+      await expect(skip).toHaveText('Skip');
+      await skip.click();
+      const categories = () => page.evaluate(() => document.getElementById('categories')!.getBoundingClientRect().top);
+      await expect.poll(async () => Math.abs(await categories()), { timeout: 8000 }).toBeLessThanOrEqual(1);
+      await page.waitForTimeout(400);
+      expect(Math.abs(await categories()), 'the categories, in px from the top of the screen, once the page is still').toBeLessThanOrEqual(1);
+      // Nothing of the film is left on the screen, and the first category name is clear of the header.
+      const seen = await page.evaluate(() => ({
+        film: document.getElementById('film')!.getBoundingClientRect().bottom,
+        header: document.querySelector('[data-home-film] header')!.getBoundingClientRect().bottom,
+        name: document.querySelector('#categories li')!.getBoundingClientRect().top,
+      }));
+      expect(seen.film, 'the foot of the film, in px down the screen').toBeLessThanOrEqual(1);
+      expect(seen.name, 'the first category name, against the foot of the header').toBeGreaterThanOrEqual(seen.header);
+    });
+
+    test('the keyboard works both: Space on the switch, Enter on Skip', async ({ page }) => {
+      await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      const { top, screen } = await filmPlace(page);
+      await rest(page, top + Math.round(1.5 * screen));
+
+      const toggle = await motionSwitch(page);
+      await toggle.focus();
+      await page.keyboard.press('Space');
+      await expect(page.locator(ANY_FILM)).toHaveCount(0);
+      await expect(toggle).toBeFocused();
+      await page.keyboard.press('Space');
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+
+      const skip = page.getByRole('button', { name: 'Skip this part' });
+      await skip.focus();
+      await page.keyboard.press('Enter');
+      await expect.poll(async () => Math.abs(await page.evaluate(() => document.getElementById('categories')!.getBoundingClientRect().top)), { timeout: 8000 }).toBeLessThanOrEqual(1);
+    });
+  });
+}
+
+// The bar is at its fullest on the narrowest screen that has one: every link, the switch, Sign in
+// and the button, on one line.
+test.describe('the header with the switch in it, at 1000x700', () => {
+  test.skip(WRITING, 'the baseline is being written');
+  test.use({ viewport: { width: 1000, height: 700 }, contextOptions: { reducedMotion: 'no-preference' } });
+
+  test('holds everything on one line, whichever way the switch reads', async ({ page }) => {
+    await open(page);
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    const toggle = await motionSwitch(page);
+    const bar = () =>
+      page.evaluate(() => {
+        const el = document.querySelector<HTMLElement>('[data-home-film] .hf-header-bar')!;
+        const things = [...el.querySelectorAll<HTMLElement>('a, button')].filter((thing) => thing.getClientRects().length > 0);
+        const boxes = things.map((thing) => thing.getBoundingClientRect());
+        const frame = el.getBoundingClientRect();
+        const faults: string[] = [];
+        if (el.scrollWidth > el.clientWidth) faults.push(`the bar is ${el.scrollWidth}px of things in ${el.clientWidth}px`);
+        boxes.forEach((box, i) => {
+          const name = (things[i].textContent ?? '').trim() || things[i].getAttribute('aria-label') || things[i].tagName;
+          if (box.left < frame.left - 0.5 || box.right > frame.right + 0.5) faults.push(`outside the bar: ${name}`);
+          if (box.height > 60) faults.push(`on more than one line: ${name}`);
+          for (let j = i + 1; j < boxes.length; j += 1) {
+            if (things[i].contains(things[j]) || things[j].contains(things[i])) continue;
+            const other = boxes[j];
+            if (Math.min(box.right, other.right) - Math.max(box.left, other.left) > 0.5 && Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > 0.5) faults.push(`${name} is on ${(things[j].textContent ?? '').trim()}`);
+          }
+        });
+        return faults;
+      });
+    // Where the bar's links and buttons stand. The switch arrives a moment after the page is
+    // drawn, and is taken away where the film cannot run: nothing beside it may move for that.
+    const places = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('[data-home-film] .hf-header-bar :is(.hf-header-nav a, .hf-header-signin, .hf-btn)')]
+          .filter((el) => el.getClientRects().length > 0)
+          .map((el) => Math.round(el.getBoundingClientRect().left * 10) / 10),
+      );
+    await expect(toggle).toHaveText('Motion on');
+    expect(await bar(), 'with the switch reading "Motion on"').toEqual([]);
+    const withOn = await places();
+    expect(withOn.length, 'links and buttons in the bar').toBe(7);
+    await toggle.click();
+    await expect(toggle).toHaveText('Motion off');
+    expect(await bar(), 'with the switch reading "Motion off"').toEqual([]);
+    expect(await places(), 'where the bar’s links stand with the switch reading "Motion off"').toEqual(withOn);
+    const size = await toggle.boundingBox();
+    expect(size!.height, 'the switch’s touch area, in px').toBeGreaterThanOrEqual(44);
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(page.locator(`${ROOT} [role="switch"]`)).toHaveCount(0);
+    expect(await places(), 'where the bar’s links stand without the switch').toEqual(withOn);
+    expect(await bar(), 'without the switch').toEqual([]);
   });
 });

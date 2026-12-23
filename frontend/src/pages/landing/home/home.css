@@ -8,7 +8,7 @@
 
    Layers, lowest first: the background canvas -1, the film 0, the dots canvas 5, the sections
    after the film 6, the header 20, the skip link while it has focus 30. Inside the film, which is a layer of its own, the statement is
-   1 and the words are 2. Nothing else sets a z-index.
+   1 and the words and the foot row are 2. Nothing else sets a z-index.
 
    Widths: the header and the sections change at 1000px. The film has three layouts of its own,
    described where its rules start.
@@ -247,6 +247,59 @@
   padding-top: 4px;
 }
 
+/* The motion switch: the words say what is true now, and the small track shows it. It sits in
+   the bar on a wide screen and in the menu on a narrow one; one of the two is never drawn. */
+.home-film .hf-motion {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 9px;
+  border: 0;
+  background: none;
+  color: var(--m-text-2);
+  font: inherit;
+  font-size: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.3s;
+}
+.home-film .hf-motion:hover {
+  color: var(--m-text);
+}
+.home-film .hf-motion i {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.16);
+  transition: background 0.2s;
+}
+.home-film .hf-motion i::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--m-text-2);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s;
+}
+.home-film .hf-motion[aria-checked='true'] i {
+  background: rgb(142 211 174 / 0.3); /* --m-mint, thinned */
+}
+.home-film .hf-motion[aria-checked='true'] i::after {
+  background: var(--m-mint);
+  transform: translateX(12px);
+}
+.home-film .hf-menu-controls .hf-motion {
+  padding: 0;
+  color: var(--m-text);
+  font-size: 16px;
+}
+
 /* On the narrowest phones the F mark stands alone, so the bar stays on one line. The word is
    clipped, not removed: it is still the link's name for a screen reader. */
 @media (max-width: 359.98px) {
@@ -288,9 +341,16 @@
     gap: 8px;
     margin-inline: auto;
   }
+  /* The switch's place is kept whether or not the switch is there, at the width of its longer
+     reading ("Motion off"), so the links beside it stand still when it arrives and when it is
+     pressed. */
   .home-film .hf-header-controls {
     display: flex;
     align-items: center;
+    min-width: 132px;
+  }
+  .home-film .hf-header-controls .hf-motion {
+    min-width: 100%;
   }
   .home-film .hf-header-signin {
     display: block;
@@ -680,6 +740,51 @@
 /* The unseen copy of the longest list. Only the film lays it out, to read its height. */
 .home-film .hf-detail-probe {
   display: none;
+}
+
+/* The row at the foot of the film's stage. Only the film draws it: on the plain page nothing is
+   pinned, so there is nothing to skip and the row is empty. */
+.home-film .hf-foot {
+  display: none;
+}
+/* Skip: one short word in an outline. The button itself is the touch area, 44px each way on the
+   screen whatever size the stage is drawn at (--hf-k), and the outline is drawn smaller inside it.
+   The focus ring is drawn inside the button, because the button reaches the stage's foot and the
+   stage cuts off what is outside it. */
+.home-film .hf-skip-part {
+  display: grid;
+  place-items: center;
+  min-width: calc(44px / var(--hf-k, 1));
+  min-height: calc(44px / var(--hf-k, 1));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--m-text-2);
+  font: inherit;
+  font-size: calc(14px / var(--hf-k, 1));
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+.home-film .hf-skip-part span {
+  display: grid;
+  place-items: center;
+  height: calc(30px / var(--hf-k, 1));
+  padding: 0 calc(12px / var(--hf-k, 1));
+  border-radius: calc(10px / var(--hf-k, 1));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2);
+  transition: color 0.2s, box-shadow 0.2s, transform 0.1s;
+}
+.home-film .hf-skip-part:hover span {
+  color: var(--m-text);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.45);
+}
+.home-film .hf-skip-part:active span {
+  transform: scale(0.97);
+}
+.home-film .hf-skip-part:focus-visible {
+  outline-offset: -2px;
+  color: var(--m-text);
 }
 
 /* The narrowest phones: smaller type in the statement, so no name, date or amount is cut. */
@@ -1169,7 +1274,10 @@
   }
   /* Laid over the whole statement: the rows and the reading light are placed from the top of
      the statement, which is where the movement code measures them from. (Keeping the rows'
-     depth makes this box the one they are placed in, so it cannot stay under the heading.) */
+     depth makes this box the one they are placed in, so it cannot stay under the heading.)
+     Beside the words the movement code starts this box where the plain page has it, under the
+     heading (--hf-rt), and takes that much off what it writes for each row: a browser counts a
+     box whose place in the layout changes as having moved (film.ts). */
   .home-film[data-film] .hf-rows {
     position: absolute;
     top: 0;
@@ -1223,7 +1331,7 @@
   .home-film[data-film] .hf-rows::before {
     content: '';
     position: absolute;
-    top: 0;
+    top: calc(-1 * var(--hf-rt, 0px)); /* from the top of the statement, wherever the box starts */
     right: calc(-1 * var(--hf-bo, 30px));
     left: calc(-1 * var(--hf-bo, 30px));
     height: 90px;
@@ -1454,6 +1562,23 @@
     filter: brightness(0.5);
   }
 
+  /* The foot row. In one column it holds Skip alone, in the foot's right corner, in room the
+     movement code keeps clear under the statement and under the list of the last picture
+     (measure.ts, SKIP_ROOM). The movement code brings the row in and takes it away; while it is
+     away it is out of reach of pointer and keyboard, and of a screen reader, which has the
+     page's own links to move by. */
+  .home-film[data-film] .hf-foot {
+    position: absolute;
+    z-index: 2;
+    right: calc((100% - min(1240px, 100% - 40px)) / 2);
+    bottom: 0;
+    display: flex;
+    align-items: center;
+  }
+  .home-film[data-film] .hf-foot[data-away] {
+    visibility: hidden;
+  }
+
   /* The film beside the words: wide and compact */
   @media (width >= 1000px) and (height >= 620px),
     (height < 620px) and (width >= 800px) {
@@ -1518,11 +1643,29 @@
       top: 15%;
       font-size: clamp(38px, 6.6vw, 100px);
     }
+    /* On a wide screen the foot row is the rail's, where the mock-up has it: under the words,
+       from their left edge, 22px up. Skip ends that row. It does not go to the far right: there
+       the statement comes to within 35px of the foot on a screen 620px tall, and Skip's 44px
+       would lie over it. Under the words there is always room (measure.ts keeps the words 80px
+       clear of the foot, and the last picture's list 72px). */
+    .home-film[data-film] .hf-foot {
+      right: auto;
+      bottom: 22px;
+      left: calc((100% - min(1240px, 100% - 40px)) / 2);
+      gap: 18px;
+    }
   }
 
   @media (height < 620px) and (width >= 800px) {
     .home-film[data-film] .hf-hero {
       padding-top: calc(var(--hf-hb, 72px) + 16px);
+    }
+    /* On a short wide screen the statement fills the screen's height beside the words, so Skip
+       stands under the words, at their left edge, as on a wide screen. The movement code keeps
+       the words and the last picture's list above it (measure.ts, SKIP_ROOM). */
+    .home-film[data-film] .hf-foot {
+      right: auto;
+      left: calc((100% - min(1240px, 100% - 40px)) / 2);
     }
     .home-film[data-film] .hf-step h2 {
       font-size: clamp(24px, min(3.6vw, 8vh), 44px);
@@ -1602,8 +1745,10 @@
 
 /* Some of the categories: the names stand still here and wrap. Every second one is drawn as an
    outline. */
+/* Skip lands a visitor with this band at the very top of the screen, under the header (60px
+   tall, 12px down). The space above the names is never less than clears it. */
 .home-film .hf-band {
-  padding: clamp(50px, 8vw, 120px) 0 clamp(20px, 3vw, 50px);
+  padding: clamp(88px, 8vw, 120px) 0 clamp(20px, 3vw, 50px);
 }
 .home-film .hf-drift {
   display: flex;
@@ -2191,7 +2336,11 @@
   .home-film .hf-btn,
   .home-film .hf-header-bar,
   .home-film .hf-header-nav a,
-  .home-film .hf-header-signin {
+  .home-film .hf-header-signin,
+  .home-film .hf-motion,
+  .home-film .hf-motion i,
+  .home-film .hf-motion i::after,
+  .home-film .hf-skip-part span {
     transition: none;
   }
 }

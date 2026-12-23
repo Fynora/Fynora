@@ -4,6 +4,7 @@ import { filmPose, type FilmLayout } from './filmPose';
 import { createLoop, type Clock, type Frame } from './loop';
 import { clearLayout, measureFilm, readMode, settleLayout, supported } from './measure';
 import { FILM } from './timeline';
+import { motionOff, onMotionChoice } from '../motionChoice';
 
 /**
  * Switches the home page's film on and off, and runs it.
@@ -294,7 +295,7 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     report({ film: false, canRun: false, reason: 'unsupported', step: 0 });
   }
 
-  function evaluate(asked: 'auto' | 'resize'): void {
+  function evaluate(asked: 'auto' | 'visitor' | 'resize'): void {
     if (!alive) return;
     try {
       look(asked);
@@ -303,7 +304,7 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     }
   }
 
-  function look(asked: 'auto' | 'resize'): void {
+  function look(asked: 'auto' | 'visitor' | 'resize'): void {
     const wasOn = on;
     // A visitor the film was taken from, who has not scrolled since, is still where the film was.
     const still = !wasOn && kept !== null;
@@ -312,12 +313,13 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     const calm = reducedMotion.matches || printing;
 
     // Measuring wants a stage the film has not drawn on, and a browser that lacks what the film
-    // needs is not measured at all.
+    // needs is not measured at all. A visitor who switched movement off is still measured for:
+    // whether the film would fit is what says whether they are shown the switch to bring it back.
     film.clear();
     const measured = can && !calm ? measure(root, readMode()) : { scale: 0, layout: null };
     const decision: Decision = decide({
       reducedMotion: calm,
-      motionOff: false,
+      motionOff: motionOff(),
       // Where nothing was measured, the size is not what keeps the page plain.
       scale: can && !calm ? measured.scale : 1,
       scrollY: clock.scrollY(),
@@ -388,6 +390,14 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
   const again = (): void => {
     if (alive) evaluate(kept ? 'resize' : 'auto');
   };
+  /**
+   * The visitor pressed the motion switch. Off is the plain page, at once, at the step they were
+   * at; on is the film, at once, from wherever they are: the press changes the whole screen
+   * anyway, so the film does not wait for the top of the page as its own first look does.
+   */
+  const chosen = (): void => {
+    if (alive) evaluate('visitor');
+  };
   const toPaper = (): void => {
     printing = true;
     again();
@@ -407,6 +417,7 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
   window.addEventListener('beforeprint', toPaper);
   window.addEventListener('afterprint', fromPaper);
   reducedMotion.addEventListener('change', again);
+  const unchoose = onMotionChoice(chosen);
   // The statement leans towards a mouse, never towards a finger.
   const leans = typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   if (leans) window.addEventListener('pointermove', moved, { passive: true });
@@ -430,6 +441,7 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       window.removeEventListener('beforeprint', toPaper);
       window.removeEventListener('afterprint', fromPaper);
       reducedMotion.removeEventListener('change', again);
+      unchoose();
       if (leans) window.removeEventListener('pointermove', moved);
       // No scrolling here: the page is being left, and where the next one opens is not the
       // film's to say. Where the visitor was is noted, for when they come back (see `left`):

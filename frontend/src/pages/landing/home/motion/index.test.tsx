@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { FilmSection } from '../FilmSection';
+import { setMotionOff } from '../motionChoice';
 import type { FilmLayout } from './filmPose';
 import type { Clock } from './loop';
 import { startHomeMotion, type MotionEnv, type MotionState } from './index';
@@ -198,6 +199,7 @@ describe('startHomeMotion', () => {
   afterEach(() => {
     for (const motion of started) motion.stop();
     started = [];
+    setMotionOff(false);
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -707,6 +709,114 @@ describe('startHomeMotion', () => {
       expect(root).toHaveAttribute('data-film', 'on');
       expect(clock.y).toBeCloseTo(2.5 * SCREEN, 5);
       motion.stop();
+    });
+  });
+
+  describe('the foot row, where Skip is', () => {
+    const foot = () => root.querySelector<HTMLElement>('[data-foot]')!;
+
+    it('is out of reach on the first screen and comes once the headline has left', () => {
+      const motion = start();
+      settle();
+      expect(foot()).toHaveAttribute('data-away');
+      expect(foot().style.opacity).toBe('0');
+      clock.y = 0.6 * SCREEN;
+      settle();
+      expect(foot()).not.toHaveAttribute('data-away');
+      expect(foot().style.opacity).toBe('1');
+      motion.stop();
+    });
+
+    it('waits for the statement to lie flat where the statement takes the foot of the screen', () => {
+      measure.mockReturnValue({ scale: 1, layout: { ...LAYOUT, oneColumn: true } });
+      const motion = start();
+      clock.y = 0.6 * SCREEN;
+      settle();
+      expect(foot()).toHaveAttribute('data-away');
+      clock.y = 1.5 * SCREEN;
+      settle();
+      expect(foot()).not.toHaveAttribute('data-away');
+      motion.stop();
+    });
+
+    it('is left as the page drew it once the film is gone', () => {
+      const motion = start();
+      clock.y = 1.5 * SCREEN;
+      settle();
+      motion.stop();
+      expect(foot()).not.toHaveAttribute('data-away');
+      expect(foot().getAttribute('style') ?? '').toBe('');
+    });
+  });
+
+  describe('the visitor’s motion switch', () => {
+    it('applies a choice made on an earlier visit to this page before the film can start', () => {
+      setMotionOff(true);
+      const motion = start();
+      expect(root).not.toHaveAttribute('data-film');
+      // Plain from the first word: the film was never on, not even for a frame.
+      expect(states).toEqual([{ film: false, canRun: true, reason: 'motion-off', step: 0 }]);
+      expect(clock.pending()).toBe(0);
+      motion.stop();
+    });
+
+    it('gives the plain page at once when switched off, and the film at the same moment when switched on', () => {
+      const motion = start();
+      clock.y = 2.5 * SCREEN;
+      settle();
+      setMotionOff(true);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(last()).toEqual({ film: false, canRun: true, reason: 'motion-off', step: 0 });
+      setMotionOff(false);
+      expect(root).toHaveAttribute('data-film', 'on');
+      expect(clock.y).toBeCloseTo(2.5 * SCREEN, 5);
+      expect(last()).toEqual({ film: true, canRun: true, reason: null, step: 2 });
+      motion.stop();
+    });
+
+    it('stays off through a change of the screen’s size', () => {
+      const motion = start();
+      setMotionOff(true);
+      window.dispatchEvent(new Event('resize'));
+      root.querySelector<HTMLElement>('[data-screen]')!.getBoundingClientRect = () => ({ height: 700, width: 0, top: 0, left: 0, right: 0, bottom: 700, x: 0, y: 0, toJSON: () => ({}) });
+      clock.fire(9000);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(last().reason).toBe('motion-off');
+      motion.stop();
+    });
+
+    // The page's own first look waits for the top. A press of the switch changes the whole screen
+    // anyway, so the film may start from wherever the visitor is.
+    it('gives the film to a visitor part-way down who switches motion off and on again', () => {
+      clock.y = 300;
+      const motion = start();
+      expect(last().reason).toBe('scrolled');
+      setMotionOff(true);
+      expect(last().reason).toBe('motion-off');
+      setMotionOff(false);
+      expect(root).toHaveAttribute('data-film', 'on');
+      expect(last().film).toBe(true);
+      motion.stop();
+    });
+
+    it('does not bring the film to a device that asks for less movement', () => {
+      reduced.matches = true;
+      const motion = start();
+      setMotionOff(true);
+      setMotionOff(false);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(last()).toEqual({ film: false, canRun: false, reason: 'reduced-motion', step: 0 });
+      motion.stop();
+    });
+
+    it('hears nothing of the switch after stop', () => {
+      const motion = start();
+      motion.stop();
+      const before = states.length;
+      setMotionOff(true);
+      setMotionOff(false);
+      expect(states).toHaveLength(before);
+      expect(root).not.toHaveAttribute('data-film');
     });
   });
 

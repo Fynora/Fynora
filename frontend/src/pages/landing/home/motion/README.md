@@ -124,6 +124,61 @@ moves the page by itself when a window changes height. While a place is kept, th
 only one, and still no scroll listener) looks once a frame, draws nothing, and takes a move for
 the visitor's only on a screen of the size last measured. It stops at the first such move.
 
+## The motion switch and Skip
+
+The visitor can switch the film off and on ("Motion on" / "Motion off", in the header). The
+choice is `../motionChoice.ts`: one value in the page's memory, with listeners. Nothing is written
+to browser storage or a cookie, so the choice lasts for the visit and a reload starts afresh.
+`index.ts` hears a change and looks again at once, as a size change does: off gives the plain page
+at the step the film was at, on gives the film at the same moment. While the film is off the page
+is still measured, because the switch is shown only where the film could run
+(`MotionState.canRun`): never on a screen too small for it, in a browser that lacks something it
+needs, or on a device that asks for less movement.
+
+Skip ("Skip this part") is the last control of the film. It stands in the foot row of the stage
+(`[data-foot]`), which is on the page at all times so that the film has something to place, and
+holds the button only while the film is on. Pressing it scrolls to the top of the next section.
+
+- Beside the words (wide), the foot row is under the words, 22px from the foot of the screen, and
+  comes in with the step names once the headline has left (0.2 to 0.5 of a screen). Skip is not
+  at the far right there: on most laptop screens the statement reaches to within 40px of the
+  foot, and a 44px button would lie over it.
+- In one column the statement travels through the foot's right corner during the first screen, so
+  the row comes in only once the statement lies flat (0.95 to 1), at the right. `measure.ts`
+  keeps 46px at the foot of the screen free for it (`SKIP_ROOM`): the statement, the bar and the
+  words are laid out above that line.
+- On a short wide screen the statement is as tall as the screen allows and is left alone: its
+  size there is also its size on the plain page, so making room under it would make it jump as
+  the film switches on. Skip stands at the left, under the words, and the 46px are kept under the
+  words and under the last picture's list instead. A message of the check that is not shown waits
+  8px lower there, not 14px, so that it never slides over Skip. The row comes in at 0.95 to 1 as
+  in one column.
+
+Away from the wide layout the row only becomes clear: it does not rise into place, which would
+start it under the edge of the screen. Skip is drawn at its real size whatever the stage's
+scale. While the row is away it is hidden outright (`data-away`), so the button cannot be tabbed
+to or pressed where the statement is.
+
+Skip lands with the next section's top at the top of the screen, so that section's top padding is
+at least 88px: its first line must clear the header, which is 72px deep.
+
+The header keeps the switch's place in the bar from the first frame, empty until the page knows
+whether the film can run. The links beside it would otherwise move 72px as the switch arrived.
+
+## Nothing may move as the film switches on
+
+A browser keeps a count of what moved on the page by itself (layout shift, the page's CLS
+figure). It goes by a thing's place in the layout, not by what is seen: a statement whose place
+changes is counted even when a tilt put on it in the same frame leaves it exactly where it was.
+So beside the words `measure.ts` reads where the plain page's layout has the statement, the box
+of its rows and each row (`FilmLayout.anchor`), and `film.ts` leaves them there and writes only
+the way from there to where the film wants them. The place is kept as a place on the page: the
+film's stage is the whole width of the screen and the plain one the width of the words, so the
+same place has a different left on each. Before this the film switching on counted as 0.36 at
+1440x860 (0.1 is the most a page may have and be called good); `e2e/home/film.spec.ts` now holds
+it under 0.01 at ten sizes. In one column the statement lies flat and only slides, and nothing
+was counted there.
+
 ## Printing
 
 On paper the pinned stage is one frame followed by four screens of nothing, and the words of the

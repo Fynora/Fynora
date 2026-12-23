@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { NavigationType, useNavigationType } from 'react-router-dom';
 import { OfferBanner } from './landing/OfferBanner';
 import { AskFynSection } from './landing/home/AskFynSection';
@@ -11,8 +11,10 @@ import { HomeHeader } from './landing/home/HomeHeader';
 import { NeverSection } from './landing/home/NeverSection';
 import { PricingSection } from './landing/home/PricingSection';
 import { RemembersSection } from './landing/home/RemembersSection';
+import { MotionSwitch } from './landing/home/controls';
 import { homeCopy } from './landing/home/homeCopy';
-import type { HomeMotion } from './landing/home/motion';
+import type { HomeMotion, MotionState } from './landing/home/motion';
+import { setMotionOff } from './landing/home/motionChoice';
 import { useCanonical } from '../hooks/useCanonical';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { usePageDescription } from '../hooks/usePageDescription';
@@ -22,6 +24,9 @@ import './landing/home/home.css';
 
 /** For `useSyncExternalStore`: whether this is a browser never changes, so nothing to listen to. */
 const neverChanges = () => () => {};
+
+/** What the page knows before the film has looked at the screen: plain, and no film to offer. */
+const NO_FILM: MotionState = { film: false, canRun: false, reason: null, step: 0 };
 
 /**
  * The new home page. Bundled only when the build switch is on (scripts/homeFilmSwitch.mjs).
@@ -91,6 +96,12 @@ export default function HomeFilm() {
   // the visitor was, for when they come back with Back, and the app scrolls the next page to its
   // top in a layout effect of its own (ScrollToTop). Seen in Chromium: ended from this effect's
   // cleanup, the film read a page already scrolled to 0.
+  //
+  // What the film says about itself is kept here for the two controls that depend on it: the
+  // motion switch, which is offered only where the film can run, and Skip, which is drawn only
+  // while the film is on. The step the film is at changes as the visitor scrolls and neither
+  // control reads it, so a change of step alone does not draw the page again.
+  const [motion, setMotion] = useState<MotionState>(NO_FILM);
   const running = useRef<HomeMotion | undefined>(undefined);
   // How the visitor came to this page, noted once: only after Back or Forward does the browser
   // put them at the height they left at, and the film is told so.
@@ -107,10 +118,14 @@ export default function HomeFilm() {
     if (!page) return;
     let gone = false;
 
+    const told = (next: MotionState) => {
+      if (gone) return;
+      setMotion((was) => (was.film === next.film && was.canRun === next.canRun && was.reason === next.reason ? was : next));
+    };
     const frame = requestAnimationFrame(() => {
       import('./landing/home/motion')
-        .then((motion) => {
-          if (!gone) running.current = motion.startHomeMotion(page, () => {}, { back: back.current });
+        .then((film) => {
+          if (!gone) running.current = film.startHomeMotion(page, told, { back: back.current });
         })
         .catch(() => {});
     });
@@ -155,12 +170,15 @@ export default function HomeFilm() {
       <aside className="hf-strips">
         <OfferBanner />
       </aside>
-      <HomeHeader top={top} />
+      {/* The switch is offered only where the film can run. Where it cannot, the header is given
+          nothing: its bar keeps the switch's place empty (so the links never move), and its menu
+          gets no row for it. */}
+      <HomeHeader top={top} controls={motion.canRun ? <MotionSwitch state={motion} onChange={setMotionOff} /> : undefined} />
       <main id="main-content">
         {/* Inside main so that nothing at the top level is outside a landmark. It is placed
             against the page root, not main, so it still marks the very top of the page. */}
         <span ref={top} className="hf-top-sentinel" aria-hidden="true" />
-        <FilmSection />
+        <FilmSection film={motion.film} />
         <CategoriesSection />
         <RemembersSection />
         <AskFynSection />
