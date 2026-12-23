@@ -57,6 +57,32 @@ Playwright starts both Vite dev servers itself and points them at the test backe
 `FINORA_API_PROXY_TARGET`. `globalSetup` fails the run with a readable message if the stack is not
 there, rather than letting the specs discover it as a wall of "element not found".
 
+## The home page's own checks
+
+`npm run test:home` is a third, separate run with its own settings file
+(`playwright.home.config.ts`) and its own folder (`home/`). It opens the new home page at every
+screen size in `home/sizes.ts`, in Chromium and WebKit, and checks its layout: nothing off the
+side, no text on text, the headline and the first button on the first screen, text and touch
+sizes, the same words with JavaScript off.
+
+It needs no backend, no database and no stack script. It serves the web app's finished build
+the way Cloudflare Pages does (headers and content security policy included), answers the page's
+two API calls itself, and fails if the page asks any other host for anything.
+
+```bash
+# in frontend/: the build it tests, with the new page switched on
+FINORA_HOME_FILM=true npm run build
+# in e2e/
+npx playwright install chromium webkit   # once
+npm run test:home
+```
+
+While fixing a layout, `HOME_FILM_URL=http://localhost:5173 npm run test:home` checks a dev
+server instead (start it with `FINORA_HOME_FILM=true npm run dev`). The checks that need the
+build (the page with JavaScript off) fail there, and a dev server sends no content security
+policy, so the run against the build is the one that counts. In CI it runs in the "Home page
+film" job.
+
 ## What these are for
 
 Not page-render checks. Every spec asserts a **business outcome**: the question is not "did the

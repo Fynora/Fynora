@@ -13,6 +13,7 @@
     "test:all": "playwright test",
     "test:browsers": "node scripts/with-browsers.mjs --project=user-portal-firefox --project=user-portal-edge --project=admin-portal-firefox",
     "test:headed": "playwright test --headed",
+    "test:home": "playwright test -c playwright.home.config.ts",
     "test:responsive": "node scripts/with-browsers.mjs --project=user-portal-tablet --project=user-portal-mobile",
     "test:smoke": "playwright test --project=workflow --grep @smoke",
     "test:user": "playwright test --project=user-portal",

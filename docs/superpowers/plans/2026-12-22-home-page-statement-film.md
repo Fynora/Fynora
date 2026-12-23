@@ -926,7 +926,8 @@ Expected: one test passes in each run. If the second run finds the old page in
 # Pull request 2: browser checks and the film
 
 Branch `feature/home-film-core`. Ends with the film running from the plain page on a real
-browser, checked at seventy-five sizes.
+browser, checked at every size in `e2e/home/sizes.ts` (84 after Task 11; the design doc's "The
+size sweep" says how the list got there).
 
 ### Task 11: Browser checks for the plain page
 
@@ -937,13 +938,16 @@ browser, checked at seventy-five sizes.
 
 **Interfaces:**
 - Produces: `SIZES: readonly [number, number][]`, the seventy sizes in the spec plus
-  `799x500`, `800x500`, `640x360`, `667x375`, `640x303`.
+  `799x500`, `640x360`, `640x303` (`800x500` and `667x375` are already among the seventy) and
+  the eleven sizes added on the edges of the rules that Step 2's fixes brought in.
+- Produces: `layoutOf(width, height): 'wide' | 'compact' | 'oneColumn'`, the spec's rule, for
+  checks that apply to one layout.
 - Produces in `geometry.ts`, all run inside the page:
   `offScreen(sel): string[]`, `overlaps(a, b): string[]`, `underHeader(sel): string[]`,
   `smallText(root, min): string[]`, `scrollsSideways(): boolean`. Each returns the offenders,
   so a failure names the element.
-- Produces: `e2e/home/baseline.json`, one line per size: `film` or `plain`, written by the
-  first run and compared by later ones.
+- `e2e/home/baseline.json`, one line per size (`film` or `plain`), is written in Task 16 with
+  `film.spec.ts`: until the film exists every size is plain, so there is nothing to record here.
 
 Settings file: `testDir: './home'`, no `globalSetup`, two projects (`chromium`, `webkit`), one
 `webServer` with `command: 'npx wrangler pages dev dist --port 4173'`, `cwd: '../frontend'`,
@@ -959,16 +963,20 @@ Settings file: `testDir: './home'`, no `globalSetup`, two projects (`chromium`, 
       headline takes at most two lines. Once,
       at `1440x860` and `390x800`: with JavaScript disabled the same text is present and the
       phone menu opens; `/#pricing`, `/#faq` and `/#how` each land with the named element at
-      the top of the screen below the header, on first load.
+      the top of the screen below the header, on first load, and the page is never anywhere
+      else on the way there (its place is read on every frame and every change of its
+      elements); a reload from 5000px down ends at 5000px. The last two were added after the
+      first run: the design doc's "The size sweep" says what they caught.
 - [ ] **Step 2: Run it** (`npm run build` with the switch on in `frontend/`, then
       `npx playwright test -c playwright.home.config.ts` in `e2e/`). Fix the page until it
-      passes at all seventy-five sizes in both engines.
+      passes at every size in both engines.
 - [ ] **Step 3: Extend the CI job** with `npm ci` in `e2e/`,
-      `npx playwright install --with-deps chromium webkit` and the run above, after the
+      `npx playwright install chromium`, `npx playwright install --with-deps webkit` (the smoke
+      job's comment says why Chromium needs no `--with-deps`) and the run above, after the
       switch-on build. If WebKit cannot run on the pull request runner, say so in the pull
       request with the log line, keep Chromium in this job and add the WebKit project to
       `.github/workflows/e2e-nightly.yml` instead.
-- [ ] **Step 4: Commit** (`test(frontend): browser checks for the new home page at 75 sizes`)
+- [ ] **Step 4: Commit** (`test(frontend): browser checks for the new home page at 84 sizes`)
 
 ### Task 12: Timeline, layout rule, plain-or-film decision
 
@@ -1409,7 +1417,7 @@ and no motion switch is in the document.
   - `/#pricing` with the film allowed lands on pricing and stays plain; pressing "Pricing" in
     the header with the film on lands on pricing;
   - Page Down, Space and the arrow keys scroll through the pinned film;
-  - `matchMedia` on each `QUERIES` string agrees with `layoutMode` at all seventy-five sizes;
+  - `matchMedia` on each `QUERIES` string agrees with `layoutMode` at every size in `SIZES`;
   - the movement file is not among the requests made before first paint;
   - after navigating to `/auth` and back inside the app no canvas, loop or `data-film` is left
     on the sign-in page.
