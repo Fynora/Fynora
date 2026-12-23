@@ -296,6 +296,36 @@ ACCEPTED = [
         "release manages a fixed spring-web, delete this entry. Re-check at once if backend code "
         "starts rendering server-side views or HTML pages that show validation errors.",
     ),
+    # The next two were accepted by Sid on 2026-12-23: GitHub updated both records late on
+    # 2026-12-22 and main's CI turned red with no code change.
+    Accepted(
+        "GHSA-qrf8-rpgm-gx6r",
+        {"backend"},
+        "spring-boot: EndpointRequest and PathRequest matchers may miss a trailing slash",
+        "Needs a security rule built with EndpointRequest or PathRequest. Nothing under backend/src "
+        "uses either (checked 2026-12-23): SecurityConfig's rules are plain path strings, it permits "
+        "by name and ends in anyRequest().authenticated(), so a path no rule matches is refused, not "
+        "opened. It is the only SecurityFilterChain, and there is no H2 console, whose own rules "
+        "use PathRequest. TrailingSlashAuthorizationIT asks every mapped route over the real filter "
+        "chain and fails if a trailing slash gets an anonymous caller past a route that refuses one; "
+        "the public /api/v1/auth/** tree is left out, being open with or without it. There is no "
+        "open-source fix on Spring Boot 3.5: the first fixed releases are 4.0.10 and 4.1.3.",
+        "When the backend moves to Spring Boot 4.0.10 or later, or a Boot 3.5 release fixes it, "
+        "delete this entry. Re-check at once if backend code adds EndpointRequest, PathRequest, a "
+        "second SecurityFilterChain or the H2 console, or if TrailingSlashAuthorizationIT is changed "
+        "to leave more routes out.",
+    ),
+    Accepted(
+        "GHSA-53cv-4frm-9p27",
+        {"backend"},
+        "spring-web: Jetty reactive adapter drops the SameSite response-cookie attribute",
+        "Needs a WebFlux application on Jetty 12's reactive adapter. This backend is a servlet "
+        "application on Tomcat: none of its 282 runtime libraries is Jetty or spring-webflux "
+        "(mvn dependency:list, 2026-12-23). No open-source fix exists on the 6.2 line Spring Boot "
+        "3.5.16 manages; the first fixed release is 7.0.9, i.e. Spring Boot 4.",
+        "When the backend moves to Spring Boot 4 (Spring Framework 7.0.9 or later), delete this "
+        "entry. Re-check at once if the backend adds WebFlux or changes its web server to Jetty.",
+    ),
     # GHSA-fc5q-39xc-vjpf (picomatch: ReDoS through single-branch repeated extglobs) was accepted here
     # for mobile on 2026-11-18 and removed on 2026-11-20: GitHub WITHDREW the advisory at 15:38 UTC
     # on 2026-11-18 (its title now begins "Withdrawn Advisory"), `npm audit` stopped reporting it,
