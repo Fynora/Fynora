@@ -1308,6 +1308,16 @@ it('is the same outside its range as at its ends', () => {
       reads its tolerances from that file. An unexplained difference is a bug to fix, not a
       line to add.
 - [ ] **Step 3: Leave it failing.** It passes at the end of Task 16.
+
+As built (23 December): each fixture entry also carries `y`, the whole pixel the mock-up was
+scrolled to for that moment (never past the film's end, where the stage lets go), and `screen`,
+the screen height it was measured with; the spec scrolls the real page to the film's top plus
+`y`, so both are at exactly the same moment. A row's box in the fixture is the box of its
+coloured face. The mock-up ran the film at all seven sizes. The recorder switches off the slow
+drift of the lifted rows, which never comes to rest. And one check was added that needs no
+browser: `filmPose.mockup.test.ts` derives the layout from the recording and compares
+`filmPose` with it, through the stage's perspective, at the three wide sizes and the four
+moments where the statement is flat and no row is in the air. Every row is within 0.05px.
 - [ ] **Step 4: Commit the fixture and the spec** (`test(frontend): mock-up positions as a fixture`)
 
 ### Task 16: Measuring, the loop, and switching the film on

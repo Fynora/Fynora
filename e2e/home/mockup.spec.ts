@@ -1,0 +1,129 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+import { ROOT, open } from './open';
+
+/**
+ * The film on the real page against the approved mock-up.
+ *
+ * fixtures/mockup-poses.json holds where the mock-up drew the statement and each of its twelve
+ * rows, at seven screen sizes and ten moments of the film (recorded in Chromium from the mock-up
+ * itself, with the slow drift of its lifted rows switched off). Here the real page is put at the
+ * same moments and must draw the same boxes, to the pixel.
+ *
+ * Where the real page differs for a reason, the reason and the allowance are a row of the table
+ * in fixtures/mockup-differences.md, which this file reads. A difference with no row there is a
+ * fault in the page.
+ */
+interface Recorded {
+  size: [number, number];
+  /** The moment, in screens scrolled into the film; `y` is the whole pixel that was scrolled to. */
+  u: number;
+  y: number;
+  screen: number;
+  sheet: number[];
+  rows: number[][];
+}
+
+interface Allowance {
+  size: string;
+  moment: string;
+  what: 'statement' | 'rows' | 'all';
+  px: number;
+}
+
+const fixtures = path.join(__dirname, 'fixtures');
+const recorded = JSON.parse(readFileSync(path.join(fixtures, 'mockup-poses.json'), 'utf8')) as Recorded[];
+
+/** Table rows of the form `| 390x800 | 0.5 | rows | 2.5 | why |`; `all` stands for every moment. */
+const allowances: Allowance[] = readFileSync(path.join(fixtures, 'mockup-differences.md'), 'utf8')
+  .split('\n')
+  .map((line) => /^\| (\d+x\d+) \| ([\d.]+|all) \| (statement|rows|all) \| ([\d.]+) \| .+ \|$/.exec(line.trim()))
+  .filter((found): found is RegExpExecArray => found !== null)
+  .map(([, size, moment, what, px]) => ({ size, moment, what: what as Allowance['what'], px: Number(px) }));
+
+const EXACT = 1;
+function allowed(size: string, moment: number, what: 'statement' | 'rows'): number {
+  const rows = allowances.filter((a) => a.size === size && (a.moment === 'all' || Number(a.moment) === moment) && (a.what === 'all' || a.what === what));
+  return Math.max(EXACT, ...rows.map((a) => a.px));
+}
+
+const SHEET = `${ROOT} [data-sheet]`;
+const ROW = `${ROOT} [data-row]`;
+
+test('the recording is whole: seven sizes, ten moments each, twelve rows', () => {
+  expect(recorded).toHaveLength(70);
+  expect(new Set(recorded.map((r) => r.size.join('x'))).size).toBe(7);
+  for (const r of recorded) expect(r.rows).toHaveLength(12);
+});
+
+const sizes = [...new Set(recorded.map((r) => r.size.join('x')))];
+
+for (const size of sizes) {
+  const moments = recorded.filter((r) => r.size.join('x') === size);
+  const [width, height] = moments[0].size;
+
+  test.describe(size, () => {
+    // The mock-up was recorded in Chromium; a pixel-for-pixel comparison belongs to the same engine.
+    test.skip(({ browserName }) => browserName !== 'chromium', 'recorded in Chromium');
+    test.use({ viewport: { width, height }, contextOptions: { reducedMotion: 'no-preference' } });
+
+    test('the film draws the statement and its rows where the mock-up did', async ({ page }) => {
+      await open(page);
+      await expect(page.locator(`${ROOT}[data-film="on"]`), 'the film is on').toHaveCount(1);
+
+      const film = await page.evaluate(() => {
+        const section = document.getElementById('film')!;
+        return Math.round(section.getBoundingClientRect().top + window.scrollY);
+      });
+
+      for (const want of moments) {
+        await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), film + want.y);
+        const read = () =>
+          page.evaluate(
+            ({ sheet, row }) => {
+              const box = (el: Element) => {
+                const r = el.getBoundingClientRect();
+                return [r.x, r.y, r.width, r.height];
+              };
+              return new Promise<{ sheet: number[]; rows: number[][]; at: number }>((done) =>
+                requestAnimationFrame(() =>
+                  requestAnimationFrame(() =>
+                    done({
+                      sheet: box(document.querySelector(sheet)!),
+                      rows: [...document.querySelectorAll(row)].map(box),
+                      at: window.scrollY,
+                    }),
+                  ),
+                ),
+              );
+            },
+            { sheet: SHEET, row: ROW },
+          );
+
+        // The pictures trail the scroll and then stop: three readings the same, two frames apart.
+        let got = await read();
+        let last = '';
+        let same = 0;
+        for (let tries = 0; tries < 400 && same < 3; tries += 1) {
+          got = await read();
+          const now = JSON.stringify(got);
+          same = now === last && got.at === film + want.y ? same + 1 : 0;
+          last = now;
+        }
+        expect(same, `${size} at ${want.u}: the film came to rest`).toBe(3);
+        expect(got.rows, `${size} at ${want.u}: rows on the page`).toHaveLength(12);
+
+        const off = (mine: number[], theirs: number[]) => Math.max(...mine.map((n, i) => Math.abs(n - theirs[i])));
+        expect
+          .soft(off(got.sheet, want.sheet), `${size} at ${want.u}: the statement, px away from the mock-up (${got.sheet.map((n) => n.toFixed(1))} against ${want.sheet})`)
+          .toBeLessThanOrEqual(allowed(size, want.u, 'statement'));
+        const rowsOff = got.rows.map((r, i) => off(r, want.rows[i]));
+        const worst = rowsOff.indexOf(Math.max(...rowsOff));
+        expect
+          .soft(rowsOff[worst], `${size} at ${want.u}: row ${worst}, px away from the mock-up (${got.rows[worst].map((n) => n.toFixed(1))} against ${want.rows[worst]})`)
+          .toBeLessThanOrEqual(allowed(size, want.u, 'rows'));
+      }
+    });
+  });
+}

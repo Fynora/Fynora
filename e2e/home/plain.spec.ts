@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
   covered,
   inPage,
@@ -12,6 +12,7 @@ import {
   underHeader,
 } from './geometry';
 import { QUERIES, layoutMode } from '../../frontend/src/pages/landing/home/motion/mode';
+import { ROOT, open } from './open';
 import { SIZES, layoutOf } from './sizes';
 
 /**
@@ -22,7 +23,6 @@ import { SIZES, layoutOf } from './sizes';
  */
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
-const ROOT = '[data-home-film]';
 /** Everything a visitor reads or presses. */
 const TEXT = ['h1', 'h2', 'h3', 'p', 'li', 'a', 'button', 'summary'].map((tag) => `${ROOT} ${tag}`).join(', ');
 const CONTROLS = ['a', 'button', 'summary'].map((tag) => `${ROOT} ${tag}`).join(', ');
@@ -40,75 +40,6 @@ const SMALLEST_TOUCH_TARGET = 44;
 
 const ANDROID_PHONE =
   'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
-
-interface Opened {
-  /** Console errors, script errors, blocked scripts and requests to other hosts, as they happen. */
-  problems: string[];
-}
-
-/**
- * Opens a page of the built site as a visitor who is not signed in, with no offer live.
- *
- * The page makes two API calls. Both are answered here, so no server is needed and nothing leaves
- * this machine: any request to another host is refused and reported.
- */
-async function open(page: Page, path = '/', script = true): Promise<Opened> {
-  const problems: string[] = [];
-  const here = new URL(test.info().project.use.baseURL!).origin;
-  const answered = (url: string) => url.includes('/api/v1/');
-
-  page.on('console', (message) => {
-    if (message.type() === 'error' && !answered(message.location().url)) problems.push(`console: ${message.text()}`);
-  });
-  page.on('pageerror', (error) => problems.push(`script error: ${error.message}`));
-
-  await page.route(
-    (url) => url.origin !== here && url.protocol.startsWith('http'),
-    (route) => {
-      problems.push(`asked another host: ${route.request().url()}`);
-      return route.abort();
-    },
-  );
-  await page.route('**/api/v1/**', (route) => {
-    problems.push(`unexpected API call: ${route.request().url()}`);
-    return route.fulfill({ status: 404, json: { success: false, message: 'Not answered by this test.' } });
-  });
-  // What a visitor with no session gets: the silent sign-in check is refused.
-  await page.route('**/api/v1/auth/refresh', (route) =>
-    route.fulfill({ status: 401, json: { success: false, message: 'Please sign in again.', errorCode: 'AUTH_TOKEN_EXPIRED' } }),
-  );
-  await page.route('**/api/v1/billing/offers', (route) => route.fulfill({ json: { success: true, data: [] } }));
-
-  // Not stopped by the page's content security policy, and reports what the policy stops.
-  await page.addInitScript(() => {
-    document.addEventListener('securitypolicyviolation', (event) => {
-      const list = ((window as unknown as { blockedByPolicy?: string[] }).blockedByPolicy ??= []);
-      list.push(`${event.violatedDirective} ${event.blockedURI}`);
-    });
-  });
-
-  await page.goto(path);
-  if (script) {
-    // React has taken over the prerendered page once its elements carry React's own keys.
-    await page.waitForFunction((root) => {
-      const el = document.querySelector(root);
-      return !!el && Object.keys(el).some((key) => key.startsWith('__react'));
-    }, ROOT);
-    await page.waitForLoadState('networkidle');
-    await page.evaluate(() =>
-      document.fonts.ready.then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null))))),
-    );
-  } else {
-    // With scripts off the page cannot be asked when its fonts are in: a promise made inside it
-    // never settles. The load event has waited for the stylesheet; the fonts get a fixed moment.
-    await page.waitForTimeout(500);
-  }
-  if (script) {
-    const blocked = await page.evaluate(() => (window as unknown as { blockedByPolicy?: string[] }).blockedByPolicy ?? []);
-    problems.push(...blocked.map((entry) => `blocked by the content security policy: ${entry}`));
-  }
-  return { problems };
-}
 
 for (const [width, height] of SIZES) {
   test.describe(`${width}x${height}`, () => {
