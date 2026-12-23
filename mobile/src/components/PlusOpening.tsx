@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppModal } from './AppModal';
 import { useAuth } from '../context/AuthContext';
 import { fmtDate } from '../lib/format';
+import { trackNavigation } from '../lib/trackNavigation';
 import { fonts } from '../theme/fonts';
 import type { AppTabParamList } from '../navigation/types';
 
@@ -100,7 +101,7 @@ function Opening({ confirmed, renewsOn, onClose }: PlusOpeningProps) {
           <Animated.View style={[styles.lower, { minHeight: beside - bottom }, wordsStyle]}>
             {renewsOn ? <Text style={styles.renews}>Renews on {fmtDate(renewsOn)}.</Text> : null}
             <Pressable accessibilityRole="button" style={[styles.button, styles.main]}
-              onPress={() => { onClose(); navigation.navigate('Home'); }}>
+              onPress={() => { trackNavigation('home', 'contextual'); onClose(); navigation.navigate('Home'); }}>
               <Text style={[styles.buttonText, styles.mainText]}>Go to Home</Text>
             </Pressable>
             <Pressable accessibilityRole="button" style={styles.button} onPress={onClose}>

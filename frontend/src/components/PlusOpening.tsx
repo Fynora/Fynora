@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDialogA11y } from '../design-system';
+import { trackNavigation } from '../lib/trackNavigation';
 import { formatDate } from '../utils/date';
 
 /** Focus goes to the word once it shows, not to a button, which would open with a ring round it. */
@@ -43,7 +44,7 @@ export function PlusOpening({ confirmed, fullName, renewsOn, onClose }: {
           <div className="plus-opening-end">
             {renewsOn && <p>Renews on {formatDate(renewsOn)}.</p>}
             <div className="plus-opening-actions">
-              <button type="button" onClick={() => { onClose(); void navigate('/app'); }}>Go to dashboard</button>
+              <button type="button" onClick={() => { trackNavigation('home', 'contextual'); onClose(); void navigate('/app'); }}>Go to dashboard</button>
               <button type="button" onClick={onClose}>See your plan</button>
             </div>
           </div>
