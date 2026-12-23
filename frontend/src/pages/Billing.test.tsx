@@ -506,6 +506,27 @@ describe('Billing', () => {
       expect(screen.getByText(/You don’t need to pay again/)).toBeInTheDocument();
     });
 
+    it('after a slow confirmation offers neither to pay again nor to cancel, and catches up by itself', async () => {
+      vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
+      await pay();
+      await screen.findByRole('dialog', { name: 'Confirming your payment' });
+      // What the server really says until the webhook lands: the order is still pending.
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
+        pendingOrder: { planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' },
+      }));
+      await vi.advanceTimersByTimeAsync(33_000);
+      expect(await screen.findByText(/You don’t need to pay again/)).toBeInTheDocument();
+      expect(screen.queryByText(/didn't finish payment/)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Upgrade to Plus' })).toBeDisabled();
+
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plus());
+      vi.mocked(entitlementsApi.mine).mockClear();
+      await vi.advanceTimersByTimeAsync(16_000);
+      await waitFor(() => expect(screen.getByTestId('current-plan-name')).toHaveTextContent('Plus'));
+      expect(screen.queryByText(/You don’t need to pay again/)).not.toBeInTheDocument();
+      await waitFor(() => expect(entitlementsApi.mine).toHaveBeenCalled());
+    });
+
     it('closed while waiting, it does not come back', async () => {
       vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
       const user = await pay();

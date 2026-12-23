@@ -881,6 +881,8 @@ input, textarea, select {
 /*  colours are fixed here.                                            */
 /* ------------------------------------------------------------------ */
 .plus-opening {
+  /* The page it sits in spaces its children apart, which would push it down off the top edge. */
+  margin: 0 !important;
   --part: 1.25s cubic-bezier(0.76, 0, 0.2, 1) 0.26s;
   position: fixed; inset: 0; z-index: 50; overflow: hidden; color: #15171C;
   background: radial-gradient(90% 60% at 50% 50%, #FFFEFB, #F4F1EC 60%, #E9E3D7);

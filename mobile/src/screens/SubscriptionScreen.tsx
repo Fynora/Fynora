@@ -27,7 +27,7 @@ export function SubscriptionScreen() {
         : <PaywallScreen onPlusPaid={() => setOpening(true)} onPlusNotConfirmed={() => setOpening(false)} />}
       {opening && (
         <PlusOpening
-          confirmed={subscription?.planCode === 'PLUS'}
+          confirmed={subscription?.planCode === 'PLUS' && subscription.hasBillingSubscription}
           renewsOn={subscription?.autoRenew ? subscription.renewalDate : null}
           onClose={() => setOpening(false)}
         />

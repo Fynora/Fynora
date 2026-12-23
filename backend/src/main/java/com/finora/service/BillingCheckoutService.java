@@ -135,6 +135,7 @@ public class BillingCheckoutService {
         BillingOffer offer = billingOfferService.liveOffer(plan.getId(), billingCycle, now).orElse(null);
         String offerCode = offer != null ? offer.getCode() : null;
 
+        refuseIfPendingOrderIsPaid(userId);
         CheckoutResponseDto resumable = resumableOrderOrGuard(userId, plan.getId(), billingCycle, offerCode);
         if (resumable != null) {
             return resumable;
@@ -386,6 +387,7 @@ public class BillingCheckoutService {
      *  payment ({@code RazorpayWebhookDispatcher.handleActivated}, extended in Task 2 of this plan
      *  to also stop the old mandate at that point, not before). */
     private CheckoutResponseDto upgradeToNewSubscription(UUID userId, Plan newPlan, BillingPrice newPrice, String billingCycle) {
+        refuseIfPendingOrderIsPaid(userId);
         CheckoutResponseDto resumable = resumableOrderOrGuard(userId, newPlan.getId(), billingCycle, null);
         if (resumable != null) {
             return resumable;
@@ -513,17 +515,53 @@ public class BillingCheckoutService {
      *  user who abandons checkout (or wants a DIFFERENT plan than the one they have a stale
      *  pending order for) has no way to ever check out again, since
      *  {@code resumableOrderOrGuard} above refuses every subsequent attempt for a different plan
-     *  forever otherwise. Deliberately does not call the Razorpay API: a "created" Razorpay
+     *  forever otherwise. Nothing is cancelled on Razorpay's side: a "created" Razorpay
      *  subscription that was never authorized never charges anything (Razorpay's own model), so
-     *  nothing on Razorpay's side needs stopping -- only Fynora's own "this user has a checkout
-     *  in flight" bookkeeping needs clearing. */
-    @Transactional
+     *  only Fynora's own "this user has a checkout in flight" bookkeeping needs clearing.
+     *
+     *  <p>Razorpay is asked first whether the order was paid, and a paid one is refused: PENDING
+     *  also covers "paid, activation webhook not here yet", and that webhook is ignored for an
+     *  ABANDONED order, so cancelling it would leave the customer charged without their plan. */
     public void cancelPendingOrder(UUID userId) {
         SubscriptionOrder order = subscriptionOrderRepository
                 .findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, SubscriptionOrder.STATUS_PENDING)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "There's no unfinished payment to cancel."));
-        order.setStatus(SubscriptionOrder.STATUS_ABANDONED);
-        subscriptionOrderRepository.save(order);
+        refuseIfPaid(order);
+        // Read again: the webhook may have completed it during the call above.
+        transactionTemplate.executeWithoutResult(status -> subscriptionOrderRepository
+                .findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, SubscriptionOrder.STATUS_PENDING)
+                .filter(o -> java.util.Objects.equals(o.getRazorpaySubscriptionId(), order.getRazorpaySubscriptionId()))
+                .ifPresent(o -> {
+                    o.setStatus(SubscriptionOrder.STATUS_ABANDONED);
+                    subscriptionOrderRepository.save(o);
+                }));
+    }
+
+    /** Before a new checkout, which could otherwise abandon a paid order as stale or take a second
+     *  payment. Calls Razorpay, so never inside a transaction. */
+    private void refuseIfPendingOrderIsPaid(UUID userId) {
+        subscriptionOrderRepository
+                .findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, SubscriptionOrder.STATUS_PENDING)
+                .ifPresent(this::refuseIfPaid);
+    }
+
+    /** Razorpay's states for a subscription no customer has paid for (or whose link is dead). Any
+     *  other state means it was authorised. */
+    private static final java.util.Set<String> UNPAID_STATES = java.util.Set.of("created", "expired", "cancelled");
+
+    private void refuseIfPaid(SubscriptionOrder order) {
+        RazorpaySubscriptionDto current;
+        try {
+            current = gateway.fetchSubscription(order.getRazorpaySubscriptionId());
+        } catch (RuntimeException e) {
+            log.warn("Could not check pending order {} with Razorpay, so it was left as it is.", order.getId(), e);
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "We couldn't check your earlier payment. Please try again in a minute.");
+        }
+        if (current != null && !UNPAID_STATES.contains(current.status())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Your payment went through and we're turning on your plan. You don't need to pay again.");
+        }
     }
 
     /** What the web/mobile Billing Portal reads (design spec §8, Plan 3). Deliberately NOT

@@ -69,7 +69,7 @@ function useActivationPoll(expectedPlanCode: string | null, onSettled: (active: 
       // Not left to the answer below: a request that hangs must not hold the page past the deadline.
       if (Date.now() > deadline) { settle(null); return; }
       billingApi.mySubscription().then(
-        (current) => { if (current.planCode === expectedPlanCode) settle(current); },
+        (current) => { if (current.planCode === expectedPlanCode && current.hasBillingSubscription) settle(current); },
         () => undefined,
       );
     }, 2000);
@@ -281,7 +281,13 @@ export default function Billing() {
   const { data: subscription, isLoading: subLoading } = useQuery({
     queryKey: ['my-subscription'],
     queryFn: () => billingApi.mySubscription(),
+    // Paid, but not confirmed in time: keep looking, more slowly, so the page catches up by itself.
+    refetchInterval: (query) => (slowActivation && query.state.data?.planCode === 'FREE' ? 15_000 : false),
   });
+  const planCode = subscription?.planCode;
+  useEffect(() => {
+    if (slowActivation && planCode && planCode !== 'FREE') void queryClient.invalidateQueries({ queryKey: ['entitlements'] });
+  }, [slowActivation, planCode, queryClient]);
 
   // Bug found in review: the landing-page carry-through above (and the pre-existing hardcoded
   // MONTHLY default before it) both ignore whatever the visitor's REAL subscription already is.
@@ -592,6 +598,8 @@ export default function Billing() {
 
   const payments = entries ?? [];
   const isFree = subscription.planCode === 'FREE';
+  // Paid, but not confirmed in time. Nothing here may offer to pay again or to cancel.
+  const stillTurningOn = slowActivation && isFree;
   // While Premium is hidden, a Premium holder's plan NAME reads as Plus (planDisplay.ts) in the
   // three spots that only display it. Every entitlement, price and billing decision below reads
   // subscription.planCode directly -- bug found in review: an earlier version of this also swapped
@@ -642,7 +650,7 @@ export default function Billing() {
           onClose={() => setOpening(null)}
         />
       )}
-      {slowActivation && isFree && (
+      {stillTurningOn && (
         <div role="status" className="text-sm text-ink bg-bg border border-border rounded-lg px-4 py-2.5">
           We’re still turning on your plan. You don’t need to pay again. Check back here in a few minutes.
         </div>
@@ -762,21 +770,22 @@ export default function Billing() {
         </KpiEntrance>
       </div>
 
-      {subscription.pendingOrder && (
+      {/* Not after this page saw the payment go through: "didn't finish payment" would be wrong. */}
+      {subscription.pendingOrder && !activatingPlanCode && !stillTurningOn && (
         <FinoraCard padding="lg">
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div>
               <p className="text-sm font-semibold text-ink">
                 You started upgrading to {visiblePlanName(subscription.pendingOrder.planCode, subscription.pendingOrder.planName)} but didn't finish payment.
               </p>
-              <p className="text-xs text-muted mt-0.5">{cycleLabel(subscription.pendingOrder.billingCycle)} billing</p>
+              <p className="text-xs text-muted mt-0.5">{cycleLabel(subscription.pendingOrder.billingCycle)} billing. Already paid? This goes away once your payment is confirmed.</p>
             </div>
             <div className="flex gap-2">
-              <Button size="sm" hoverScale onClick={resumePendingOrder} disabled={isSubmitting || !!activatingPlanCode}>
+              <Button size="sm" hoverScale onClick={resumePendingOrder} disabled={isSubmitting}>
                 Continue payment
               </Button>
               <Button
-                variant="secondary" size="sm" disabled={isSubmitting || !!activatingPlanCode}
+                variant="secondary" size="sm" disabled={isSubmitting}
                 onClick={() => setConfirmingCancelPendingOrder(true)}
               >
                 Cancel
@@ -808,7 +817,7 @@ export default function Billing() {
                 // contrast here in light app-theme (button blends into the card at 1.76:1).
                 className="!bg-premium-fixed !text-on-premium-fixed hover:!bg-premium-fixed/90"
                 onClick={() => void subscribeToPlan('PLUS', targetCycle)}
-                disabled={isSubmitting || !!activatingPlanCode}
+                disabled={isSubmitting || !!activatingPlanCode || stillTurningOn}
               >
                 Upgrade to Plus
               </Button>
@@ -822,7 +831,7 @@ export default function Billing() {
                   // `premium` token (which is a dark green in light mode: 1.76:1 on this card).
                   className="!border-premium-fixed/40 !text-premium-fixed hover:!bg-premium-fixed/10"
                   onClick={() => void subscribeToPlan('PREMIUM', targetCycle)}
-                  disabled={isSubmitting || !!activatingPlanCode}
+                  disabled={isSubmitting || !!activatingPlanCode || stillTurningOn}
                 >
                   Upgrade to Premium
                 </Button>
@@ -1051,7 +1060,7 @@ export default function Billing() {
                 <Button
                   variant={isCurrent ? 'secondary' : 'primary'}
                   hoverScale={!isCurrent}
-                  disabled={isCurrent || isSubmitting || !!activatingPlanCode || isRevenueCat || subscription.status === 'PAUSED' || isPastDue || downgradeBlockedByPendingCancel}
+                  disabled={isCurrent || isSubmitting || !!activatingPlanCode || stillTurningOn || isRevenueCat || subscription.status === 'PAUSED' || isPastDue || downgradeBlockedByPendingCancel}
                   onClick={() => {
                     if (code === 'FREE' && subscription.hasBillingSubscription) { setConfirmingCancel(true); return; }
                     void subscribeToPlan(code, targetCycle);
@@ -1243,7 +1252,7 @@ export default function Billing() {
             && (subscription.status === 'ACTIVE' || subscription.status === 'PAST_DUE') && (
             <Button
               variant="secondary" size="sm" className="mt-4"
-              disabled={isSubmitting || !!activatingPlanCode}
+              disabled={isSubmitting || !!activatingPlanCode || stillTurningOn}
               onClick={updatePaymentMethod}
             >
               <CreditCard size={14} /> Update Payment Method

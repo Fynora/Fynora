@@ -18,6 +18,8 @@ const PLANS = [
   { code: 'PREMIUM' as const, name: 'Premium', price: '₹799/mo' },
 ];
 
+const CHECK_LIMIT_MS = 8000;
+
 // Design spec §6.1 step 5: activation is only ever trusted from the backend's verified RevenueCat
 // webhook, never purchasePlan()'s own promise resolving -- there is a real race between the
 // store's purchase sheet closing and the webhook actually landing. Mirrors web's own
@@ -39,8 +41,16 @@ async function pollForActivation(
   while (Date.now() < deadline && !isCancelled()) {
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
     if (isCancelled()) return null;
-    const current = await billingApi.mySubscription().catch(() => null);
-    if (current?.planCode === expectedPlanCode) return current;
+    // Not left to the request's own 30-second limit: one that hangs must neither use up the whole wait
+    // nor hold the screen past the deadline. An app that comes back after the deadline still gets one.
+    const limit = Math.max(Math.min(CHECK_LIMIT_MS, deadline - Date.now()), intervalMs);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const current = await Promise.race([
+      billingApi.mySubscription().catch(() => null),
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), limit); }),
+    ]);
+    clearTimeout(timer);
+    if (current?.planCode === expectedPlanCode && current.hasBillingSubscription) return current;
   }
   return null;
 }
@@ -175,9 +185,9 @@ export function PaywallScreen({ onPlusPaid, onPlusNotConfirmed }: {
             <Text style={[styles.planPrice, { color: c.muted }]}>{plan.price}</Text>
           )}
           <Pressable accessibilityRole="button"
-            disabled={purchasing !== null || activatingPlanCode !== null}
+            disabled={purchasing !== null || activatingPlanCode !== null || slowActivation}
             onPress={() => handlePurchase(plan.code)}
-            style={[styles.button, { backgroundColor: c.primary, opacity: purchasing || activatingPlanCode ? 0.6 : 1 }]}
+            style={[styles.button, { backgroundColor: c.primary, opacity: purchasing || activatingPlanCode || slowActivation ? 0.6 : 1 }]}
           >
             {purchasing === plan.code ? (
               <ActivityIndicator color={c.onPrimary} />

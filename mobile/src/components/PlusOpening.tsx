@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -54,6 +54,7 @@ function Opening({ confirmed, renewsOn, onClose }: PlusOpeningProps) {
   }, [drawn]);
   useEffect(() => {
     if (!confirmed) return;
+    AccessibilityInfo.announceForAccessibility('Plus is on');
     flash.value = withTiming(1, { duration: 700 });
     parted.value = withDelay(260, withTiming(1, { duration: 1250, easing: Easing.bezier(0.76, 0, 0.2, 1) }));
     words.value = withDelay(1150, withTiming(1, { duration: 800, easing: SLOW }));

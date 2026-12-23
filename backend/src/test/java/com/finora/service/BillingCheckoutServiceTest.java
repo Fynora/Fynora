@@ -202,7 +202,7 @@ class BillingCheckoutServiceTest {
         stale.setStatus(com.finora.entity.SubscriptionOrder.STATUS_PENDING);
         when(subscriptionOrderRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(
                 userId, com.finora.entity.SubscriptionOrder.STATUS_PENDING))
-                .thenReturn(Optional.of(stale), Optional.empty());
+                .thenReturn(Optional.of(stale), Optional.of(stale), Optional.empty());
         when(gateway.createSubscriptionWithFirstPeriod(any(), any(), anyMap(), any()))
                 .thenReturn(new RazorpaySubscriptionDto("sub_offer_2", "created"));
 
@@ -223,7 +223,7 @@ class BillingCheckoutServiceTest {
         stale.setStatus(com.finora.entity.SubscriptionOrder.STATUS_PENDING);
         when(subscriptionOrderRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(
                 userId, com.finora.entity.SubscriptionOrder.STATUS_PENDING))
-                .thenReturn(Optional.of(stale), Optional.empty());
+                .thenReturn(Optional.of(stale), Optional.of(stale), Optional.empty());
         when(gateway.createSubscription(any(), any(), anyMap()))
                 .thenReturn(new RazorpaySubscriptionDto("sub_full_price_new", "created"));
 
@@ -347,6 +347,54 @@ class BillingCheckoutServiceTest {
         assertThat(order.getStatus()).isEqualTo(com.finora.entity.SubscriptionOrder.STATUS_ABANDONED);
         verify(subscriptionOrderRepository).save(order);
         verify(gateway, never()).cancelSubscription(any(), anyBoolean());
+    }
+
+    private com.finora.entity.SubscriptionOrder pendingOrderThatRazorpayCalls(String razorpayStatus) {
+        com.finora.entity.SubscriptionOrder order = new com.finora.entity.SubscriptionOrder();
+        order.setPlanId(planId);
+        order.setBillingCycle("MONTHLY");
+        order.setRazorpaySubscriptionId("sub_pending");
+        order.setStatus(com.finora.entity.SubscriptionOrder.STATUS_PENDING);
+        when(subscriptionOrderRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(
+                userId, com.finora.entity.SubscriptionOrder.STATUS_PENDING)).thenReturn(Optional.of(order));
+        when(gateway.fetchSubscription("sub_pending")).thenReturn(new RazorpaySubscriptionDto("sub_pending", razorpayStatus));
+        return order;
+    }
+
+    /** Paid, activation webhook still on its way: abandoning the order would make that webhook a no-op
+     *  and leave the customer charged without a plan. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"authenticated", "active", "pending", "halted"})
+    void aPaidPendingOrderCanBeNeitherCancelledNorPaidAgain(String razorpayStatus) {
+        monthlyPrice();
+        // An offer now live would otherwise make this order stale, and checkout would abandon it.
+        liveOffer("DIWALI2026", "399.50", java.time.Instant.now().plus(java.time.Duration.ofDays(3)));
+        com.finora.entity.SubscriptionOrder order = pendingOrderThatRazorpayCalls(razorpayStatus);
+
+        assertThatThrownBy(() -> service.cancelPendingOrder(userId))
+                .isInstanceOf(ApiException.class).hasMessageContaining("Your payment went through");
+        assertThatThrownBy(() -> service.checkout(userId, "PREMIUM", "MONTHLY"))
+                .isInstanceOf(ApiException.class).hasMessageContaining("You don't need to pay again");
+
+        assertThat(order.getStatus()).isEqualTo(com.finora.entity.SubscriptionOrder.STATUS_PENDING);
+        verify(gateway, never()).createSubscriptionWithFirstPeriod(any(), any(), anyMap(), any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"created", "expired", "cancelled"})
+    void anUnpaidPendingOrderCanBeCancelled(String razorpayStatus) {
+        com.finora.entity.SubscriptionOrder order = pendingOrderThatRazorpayCalls(razorpayStatus);
+        service.cancelPendingOrder(userId);
+        assertThat(order.getStatus()).isEqualTo(com.finora.entity.SubscriptionOrder.STATUS_ABANDONED);
+    }
+
+    @Test
+    void aPendingOrderIsLeftAloneWhenRazorpayCannotBeAsked() {
+        com.finora.entity.SubscriptionOrder order = pendingOrderThatRazorpayCalls("created");
+        when(gateway.fetchSubscription("sub_pending")).thenThrow(new IllegalStateException("down"));
+        assertThatThrownBy(() -> service.cancelPendingOrder(userId))
+                .isInstanceOf(ApiException.class).hasMessageContaining("try again");
+        assertThat(order.getStatus()).isEqualTo(com.finora.entity.SubscriptionOrder.STATUS_PENDING);
     }
 
     @Test
@@ -806,7 +854,7 @@ class BillingCheckoutServiceTest {
         ReflectionTestUtils.setField(old, "createdAt", java.time.Instant.now().minus(java.time.Duration.ofHours(2)));
         when(subscriptionOrderRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(
                 userId, com.finora.entity.SubscriptionOrder.STATUS_PENDING))
-                .thenReturn(Optional.of(old), Optional.empty());
+                .thenReturn(Optional.of(old), Optional.of(old), Optional.empty());
         when(gateway.createSubscriptionWithFirstPeriod(any(), any(), anyMap(), any()))
                 .thenReturn(new RazorpaySubscriptionDto("sub_offer_fresh", "created"));
 
@@ -837,7 +885,7 @@ class BillingCheckoutServiceTest {
         staleYearly.setBillingCycle("YEARLY");
         when(subscriptionOrderRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(
                 userId, com.finora.entity.SubscriptionOrder.STATUS_PENDING))
-                .thenReturn(Optional.of(staleYearly), Optional.empty());
+                .thenReturn(Optional.of(staleYearly), Optional.of(staleYearly), Optional.empty());
         when(gateway.createSubscription(any(), any(), anyMap()))
                 .thenReturn(new RazorpaySubscriptionDto("sub_monthly_new", "created"));
 

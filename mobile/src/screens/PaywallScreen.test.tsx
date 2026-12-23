@@ -252,7 +252,7 @@ describe('PaywallScreen', () => {
   }, 25000);
 
   describe('after the store takes the payment for Plus', () => {
-    // Only the poll's own clock is moved: Date for its 30 s limit, its 2 s wait cut to nothing.
+    // Only the poll's own clock is moved: Date for its 30 s limit, its 2 to 8 s waits cut to nothing.
     const realSetTimeout = global.setTimeout;
     let clock: jest.SpyInstance;
     let timers: jest.SpyInstance;
@@ -260,7 +260,7 @@ describe('PaywallScreen', () => {
       let now = Date.now();
       clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
       timers = jest.spyOn(global, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
-        if (ms === 2000) { now += 2000; return realSetTimeout(fn, 0); }
+        if (ms && ms >= 2000 && ms <= 8000) return realSetTimeout(() => { now += ms; fn(); }, 0);
         return realSetTimeout(fn, ms);
       }) as typeof setTimeout);
       mockedPurchasePlan.mockReset().mockResolvedValue(undefined);
@@ -292,12 +292,34 @@ describe('PaywallScreen', () => {
       expect(screen.queryByText('Network Error')).toBeNull();
     });
 
-    it('tells the customer not to pay again when it takes too long', async () => {
+    it.each([
+      ['still off', () => mockedBillingApi.mySubscription.mockResolvedValue({ planCode: 'FREE', hasBillingSubscription: false } as any)],
+      ['never answers', () => mockedBillingApi.mySubscription.mockReturnValue(new Promise(() => {}))],
+    ])('tells the customer not to pay again, and offers no second payment, when it takes too long: %s', async (_name, arrange) => {
       const onPaid = jest.fn(); const onNot = jest.fn();
       renderWith(onPaid, onNot);
-      fireEvent.press((await screen.findAllByText('Subscribe'))[0]);
+      const [subscribe] = await screen.findAllByText('Subscribe');
+      arrange();
+      fireEvent.press(subscribe);
       expect(await screen.findByText(/You don’t need to pay again/)).toBeTruthy();
       expect(onNot).toHaveBeenCalledTimes(1);
+      mockedPurchasePlan.mockClear();
+      mockedBillingApi.mySubscription.mockResolvedValue({ planCode: 'FREE', hasBillingSubscription: false } as any);
+      await waitFor(() => expect(screen.getAllByText('Subscribe').length).toBeGreaterThan(0));
+      fireEvent.press(screen.getAllByText('Subscribe')[0]);
+      expect(mockedPurchasePlan).not.toHaveBeenCalled();
+    });
+
+    it('one check that never answers does not stop the next from seeing Plus', async () => {
+      const onNot = jest.fn();
+      const queryClient = renderWith(jest.fn(), onNot);
+      const [subscribe] = await screen.findAllByText('Subscribe');
+      mockedBillingApi.mySubscription
+        .mockReturnValueOnce(new Promise(() => {}))
+        .mockResolvedValue({ planCode: 'PLUS', hasBillingSubscription: true } as any);
+      fireEvent.press(subscribe);
+      await waitFor(() => expect(queryClient.getQueryData<any>(['my-subscription'])?.planCode).toBe('PLUS'));
+      expect(onNot).not.toHaveBeenCalled();
     });
 
     it('a cancelled purchase plays nothing', async () => {
