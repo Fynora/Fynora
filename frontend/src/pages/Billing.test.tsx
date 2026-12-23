@@ -451,6 +451,83 @@ describe('Billing', () => {
     await waitFor(() => expect(billingApi.checkout).toHaveBeenCalledTimes(1));
   });
 
+  describe('the moment after paying for Plus', () => {
+    beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+    afterEach(() => { vi.useRealTimers(); });
+    const plus = () => subscription({
+      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true, renewalDate: '2027-01-23T06:00:00Z',
+    });
+
+    async function pay() {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.checkout).mockResolvedValue({ razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: 'Upgrade to Plus' }));
+      return user;
+    }
+
+    it('waits, then opens once the server says Plus is on', async () => {
+      vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
+      await pay();
+      expect(await screen.findByRole('dialog', { name: 'Confirming your payment' })).toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(4100);
+      expect(screen.getByRole('dialog', { name: 'Confirming your payment' })).toBeInTheDocument();
+
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plus());
+      await vi.advanceTimersByTimeAsync(2100);
+      const dialog = await screen.findByRole('dialog', { name: 'Plus is on' });
+      expect(dialog).toHaveTextContent('It’s yours, Ada.');
+      expect(dialog).toHaveTextContent('Renews on 23 Jan 2027.');
+    });
+
+    it('survives a dropped connection while waiting', async () => {
+      vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
+      await pay();
+      await screen.findByRole('dialog', { name: 'Confirming your payment' });
+      vi.mocked(billingApi.mySubscription).mockRejectedValue(new Error('offline'));
+      await vi.advanceTimersByTimeAsync(4100);
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plus());
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(await screen.findByRole('dialog', { name: 'Plus is on' })).toBeInTheDocument();
+    });
+
+    it.each([
+      ['still off', () => vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription())],
+      ['never answers', () => vi.mocked(billingApi.mySubscription).mockReturnValue(new Promise(() => {}))],
+      ['offline', () => vi.mocked(billingApi.mySubscription).mockRejectedValue(new Error('offline'))],
+    ])('gives the page back after 30 seconds and says not to pay again: %s', async (_name, arrange) => {
+      vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
+      await pay();
+      await screen.findByRole('dialog', { name: 'Confirming your payment' });
+      arrange();
+      await vi.advanceTimersByTimeAsync(33_000);
+      await waitFor(() => expect(screen.queryByTestId('plus-opening')).not.toBeInTheDocument());
+      expect(screen.getByText(/You don’t need to pay again/)).toBeInTheDocument();
+    });
+
+    it('closed while waiting, it does not come back', async () => {
+      vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
+      const user = await pay();
+      await screen.findByRole('dialog', { name: 'Confirming your payment' });
+      await user.keyboard('{Escape}');
+      expect(screen.getByText(/Activating your Plus plan/)).toBeInTheDocument();
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plus());
+      await vi.advanceTimersByTimeAsync(4100);
+      await waitFor(() => expect(screen.getByTestId('current-plan-name')).toHaveTextContent('Plus'));
+      expect(screen.queryByTestId('plus-opening')).not.toBeInTheDocument();
+      expect(screen.queryByText(/You don’t need to pay again/)).not.toBeInTheDocument();
+    });
+
+    it('does not play when the payment window is closed without paying', async () => {
+      vi.mocked(openRazorpayCheckout).mockResolvedValue(null);
+      await pay();
+      await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(screen.queryByTestId('plus-opening')).not.toBeInTheDocument();
+    });
+  });
+
   it('lets a subscriber switch billing cycle on their current plan via the plan grid', async () => {
     // Plan cards gate "Current Plan" on plan code alone would make a monthly→yearly switch on the
     // SAME plan unreachable -- the button must stay live whenever the Monthly/Yearly toggle above

@@ -250,4 +250,63 @@ describe('PaywallScreen', () => {
     // not.toBeOnTheScreen()'s message formats only the one host element (measured ~1ms).
     await waitFor(() => expect(screen.queryByText(/Activating/i)).not.toBeOnTheScreen(), { timeout: 20000 });
   }, 25000);
+
+  describe('after the store takes the payment for Plus', () => {
+    // Only the poll's own clock is moved: Date for its 30 s limit, its 2 s wait cut to nothing.
+    const realSetTimeout = global.setTimeout;
+    let clock: jest.SpyInstance;
+    let timers: jest.SpyInstance;
+    beforeEach(() => {
+      let now = Date.now();
+      clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
+      timers = jest.spyOn(global, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
+        if (ms === 2000) { now += 2000; return realSetTimeout(fn, 0); }
+        return realSetTimeout(fn, ms);
+      }) as typeof setTimeout);
+      mockedPurchasePlan.mockReset().mockResolvedValue(undefined);
+    });
+    afterEach(() => { clock.mockRestore(); timers.mockRestore(); });
+
+    function renderWith(onPlusPaid: () => void, onPlusNotConfirmed: () => void) {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <PaywallScreen onPlusPaid={onPlusPaid} onPlusNotConfirmed={onPlusNotConfirmed} />
+        </QueryClientProvider>,
+      );
+      return queryClient;
+    }
+
+    it('says so, and a dropped connection while checking is not a failed purchase', async () => {
+      const onPaid = jest.fn(); const onNot = jest.fn();
+      const queryClient = renderWith(onPaid, onNot);
+      const [subscribe] = await screen.findAllByText('Subscribe');
+      mockedBillingApi.mySubscription
+        .mockRejectedValueOnce(new Error('Network Error'))
+        .mockResolvedValue({ planCode: 'PLUS', hasBillingSubscription: true } as any);
+      fireEvent.press(subscribe);
+
+      await waitFor(() => expect(queryClient.getQueryData<any>(['my-subscription'])?.planCode).toBe('PLUS'));
+      expect(onPaid).toHaveBeenCalledTimes(1);
+      expect(onNot).not.toHaveBeenCalled();
+      expect(screen.queryByText('Network Error')).toBeNull();
+    });
+
+    it('tells the customer not to pay again when it takes too long', async () => {
+      const onPaid = jest.fn(); const onNot = jest.fn();
+      renderWith(onPaid, onNot);
+      fireEvent.press((await screen.findAllByText('Subscribe'))[0]);
+      expect(await screen.findByText(/You don’t need to pay again/)).toBeTruthy();
+      expect(onNot).toHaveBeenCalledTimes(1);
+    });
+
+    it('a cancelled purchase plays nothing', async () => {
+      const onPaid = jest.fn();
+      mockedPurchasePlan.mockRejectedValue(new Error('Purchase was cancelled.'));
+      renderWith(onPaid, jest.fn());
+      fireEvent.press((await screen.findAllByText('Subscribe'))[0]);
+      expect(await screen.findByText('Purchase was cancelled.')).toBeTruthy();
+      expect(onPaid).not.toHaveBeenCalled();
+    });
+  });
 });

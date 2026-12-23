@@ -9,6 +9,7 @@ import {
 import {
   billingApi, entitlementsApi, referralsApi, accountsApi, goalsApi, budgetsApi, analyticsApi, userApi, usageApi,
 } from '../api/endpoints';
+import type { MySubscription } from '../api/endpoints';
 import { openRazorpayCheckout } from '../lib/razorpayCheckout';
 import { downloadBlob } from '../lib/download';
 import { formatDate } from '../utils/date';
@@ -18,6 +19,7 @@ import { offerDisplay, offerFor, useBillingOffers } from './landing/offers';
 import { PREMIUM_PLAN_VISIBLE } from '../lib/premiumVisibility';
 import { isPlanVisible, paidMembershipName, visiblePlanName } from '../lib/planDisplay';
 import { trackNavigation } from '../lib/trackNavigation';
+import { PlusOpening } from '../components/PlusOpening';
 
 function fmt(amount: number, currency: string) {
   const symbol = currency === 'INR' ? '₹' : currency + ' ';
@@ -46,24 +48,32 @@ function cycleLabel(code: string): string {
 
 /** Polls `mySubscription` after a successful checkout until the plan actually flips, or 30
  *  seconds pass -- activation only ever comes from the backend's verified webhook, never from
- *  Checkout's own success callback. */
-function useActivationPoll(expectedPlanCode: string | null, onSettled: () => void) {
+ *  Checkout's own success callback. Settles once, with the active subscription or, when time ran
+ *  out, null. A check that fails (a dropped connection) is a check that saw nothing: the next one
+ *  tries again, and the deadline still ends it. */
+function useActivationPoll(expectedPlanCode: string | null, onSettled: (active: MySubscription | null) => void) {
   const onSettledRef = useRef(onSettled);
   onSettledRef.current = onSettled;
 
   useEffect(() => {
     if (!expectedPlanCode) return;
     const deadline = Date.now() + 30_000;
+    let settled = false;
+    function settle(active: MySubscription | null) {
+      if (settled) return;
+      settled = true;
+      clearInterval(interval);
+      onSettledRef.current(active);
+    }
     const interval = setInterval(() => {
-      void (async () => {
-        const current = await billingApi.mySubscription();
-        if (current.planCode === expectedPlanCode || Date.now() > deadline) {
-          clearInterval(interval);
-          onSettledRef.current();
-        }
-      })();
+      // Not left to the answer below: a request that hangs must not hold the page past the deadline.
+      if (Date.now() > deadline) { settle(null); return; }
+      billingApi.mySubscription().then(
+        (current) => { if (current.planCode === expectedPlanCode) settle(current); },
+        () => undefined,
+      );
     }, 2000);
-    return () => clearInterval(interval);
+    return () => { settled = true; clearInterval(interval); };
   }, [expectedPlanCode]);
 }
 
@@ -256,6 +266,10 @@ export default function Billing() {
   }, []);
 
   const [activatingPlanCode, setActivatingPlanCode] = useState<string | null>(null);
+  // The full-screen moment after paying for Plus: 'waiting' until the server says Plus is on. Closed
+  // while waiting, it stays closed.
+  const [opening, setOpening] = useState<'waiting' | MySubscription | null>(null);
+  const [slowActivation, setSlowActivation] = useState(false);
   // Which payment rows' View/Download are in flight -- a Set, not a single id, so fetching one
   // row's invoice doesn't block a click on a different row (bug found on review: an earlier
   // single-id version disabled only the busy row's own buttons but still no-op'd a click on any
@@ -340,8 +354,17 @@ export default function Billing() {
       }
     : undefined;
 
-  useActivationPoll(activatingPlanCode, () => {
+  /** The payment window reported success. Nothing is on yet: that is the poll's to find out. */
+  function paid(planCode: string) {
+    setSlowActivation(false);
+    setActivatingPlanCode(planCode);
+    if (planCode === 'PLUS') setOpening('waiting');
+  }
+
+  useActivationPoll(activatingPlanCode, (active) => {
     setActivatingPlanCode(null);
+    setOpening((now) => (now === 'waiting' ? active : now));
+    setSlowActivation(!active);
     void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
     void queryClient.invalidateQueries({ queryKey: ['entitlements'] });
   });
@@ -419,7 +442,7 @@ export default function Billing() {
         description: `${subscription.pendingOrder.planCode} — ${subscription.pendingOrder.billingCycle}`,
         prefill: checkoutPrefill,
       });
-      if (result) setActivatingPlanCode(subscription.pendingOrder.planCode);
+      if (result) paid(subscription.pendingOrder.planCode);
     } catch (e: any) {
       setError(e.response?.data?.message ?? 'We couldn\'t continue this payment. Please try again.');
     } finally {
@@ -482,7 +505,7 @@ export default function Billing() {
           description: `${planCode} — ${cycle}`,
           prefill: checkoutPrefill,
         });
-        if (result) setActivatingPlanCode(planCode);
+        if (result) paid(planCode);
         return;
       }
       const isUpgrade = TIER_RANK[planCode] > TIER_RANK[subscription.planCode];
@@ -495,7 +518,7 @@ export default function Billing() {
           description: `${planCode} — ${cycle}`,
           prefill: checkoutPrefill,
         });
-        if (result) setActivatingPlanCode(planCode);
+        if (result) paid(planCode);
       } else {
         void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
       }
@@ -610,6 +633,19 @@ export default function Billing() {
 
       {error && (
         <div className="text-sm text-danger bg-danger-bg rounded-lg px-4 py-2.5">{error}</div>
+      )}
+      {opening && (
+        <PlusOpening
+          confirmed={opening !== 'waiting'}
+          fullName={userSettings?.fullName ?? null}
+          renewsOn={opening !== 'waiting' && opening.autoRenew ? opening.renewalDate : null}
+          onClose={() => setOpening(null)}
+        />
+      )}
+      {slowActivation && isFree && (
+        <div role="status" className="text-sm text-ink bg-bg border border-border rounded-lg px-4 py-2.5">
+          We’re still turning on your plan. You don’t need to pay again. Check back here in a few minutes.
+        </div>
       )}
       {activatingPlanCode && (
         <div className="text-sm text-ink bg-bg border border-border rounded-lg px-4 py-2.5">
