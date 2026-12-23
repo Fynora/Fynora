@@ -1000,7 +1000,7 @@ body:has(.auth-page) { background-color: var(--color-surface); }
   animation: gift-fade 0.4s ease backwards;
 }
 .gift-letter:focus, .gift-title:focus { outline: 0; }
-.gift-letter :focus-visible { outline: 2px solid #F4F1EC; outline-offset: 3px; }
+.gift-letter button:focus-visible { outline: 2px solid #F4F1EC; outline-offset: 3px; }
 .gift-stage {
   min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.75rem; padding: 1.75rem 1.5rem;
 }
