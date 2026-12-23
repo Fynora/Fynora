@@ -1,4 +1,5 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { NavigationType, useNavigationType } from 'react-router-dom';
 import { OfferBanner } from './landing/OfferBanner';
 import { AskFynSection } from './landing/home/AskFynSection';
 import { CategoriesSection } from './landing/home/CategoriesSection';
@@ -11,6 +12,7 @@ import { NeverSection } from './landing/home/NeverSection';
 import { PricingSection } from './landing/home/PricingSection';
 import { RemembersSection } from './landing/home/RemembersSection';
 import { homeCopy } from './landing/home/homeCopy';
+import type { HomeMotion } from './landing/home/motion';
 import { useCanonical } from '../hooks/useCanonical';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { usePageDescription } from '../hooks/usePageDescription';
@@ -26,7 +28,8 @@ const neverChanges = () => () => {};
  * `data-home-film` marks its root for the build checks.
  *
  * This is the plain page: ordinary markup and CSS, every word on it visible, nothing that needs
- * script to be read. The film is added on top of this markup later, and creates none of its own.
+ * script to be read. The film (landing/home/motion) is laid over this markup after the page is
+ * drawn, where the screen and the visitor allow it, and creates no markup of its own.
  *
  * Everything at the top level sits in a landmark: the skip link, an `aside` for the offer strip,
  * the header, `main` and the footer. There is no fixed bar at the bottom of a phone screen and no
@@ -71,6 +74,76 @@ export default function HomeFilm() {
       return;
     }
     document.getElementById(id)?.scrollIntoView();
+  }, []);
+
+  // The film. Its code is asked for a frame after the page is drawn, so the page never waits for
+  // it, and whatever goes wrong with it (the file not arriving, an error as it starts) leaves the
+  // plain page, which is complete without it. This effect comes after the one above on purpose:
+  // a visitor sent to a section further down is already there when the film looks, and the film
+  // does not start under a visitor who is not at the top.
+  //
+  // While the film shows, its four steps are not one under another on the page: they share one
+  // screen and scrolling moves between them. So a link to one of them cannot be left to the
+  // browser, which would scroll to where the element happens to be drawn. The film says where
+  // that step is; every other link, and every link while the page is plain, stays the browser's.
+  //
+  // The film is ended in a layout effect's cleanup, not this effect's. As it ends it notes where
+  // the visitor was, for when they come back with Back, and the app scrolls the next page to its
+  // top in a layout effect of its own (ScrollToTop). Seen in Chromium: ended from this effect's
+  // cleanup, the film read a page already scrolled to 0.
+  const running = useRef<HomeMotion | undefined>(undefined);
+  // How the visitor came to this page, noted once: only after Back or Forward does the browser
+  // put them at the height they left at, and the film is told so.
+  const back = useRef(useNavigationType() === NavigationType.Pop);
+  useLayoutEffect(
+    () => () => {
+      running.current?.stop();
+      running.current = undefined;
+    },
+    [],
+  );
+  useEffect(() => {
+    const page = root.current;
+    if (!page) return;
+    let gone = false;
+
+    const frame = requestAnimationFrame(() => {
+      import('./landing/home/motion')
+        .then((motion) => {
+          if (!gone) running.current = motion.startHomeMotion(page, () => {}, { back: back.current });
+        })
+        .catch(() => {});
+    });
+
+    const follow = (event: MouseEvent) => {
+      const film = running.current;
+      if (!film || event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="#"]') : null;
+      const href = link?.getAttribute('href');
+      if (!link || !href || link.target === '_blank') return;
+      let id: string;
+      try {
+        id = decodeURIComponent(href.slice(1));
+      } catch {
+        return;
+      }
+      const y = film.yFor(id);
+      if (y === null) return;
+      event.preventDefault();
+      // What the browser would have done with the address, so Back and a copied link still work.
+      if (window.location.hash !== href) window.history.pushState(window.history.state, '', href);
+      window.scrollTo({ top: y });
+    };
+    page.addEventListener('click', follow);
+
+    return () => {
+      gone = true;
+      cancelAnimationFrame(frame);
+      page.removeEventListener('click', follow);
+      running.current?.stop();
+      running.current = undefined;
+    };
   }, []);
 
   return (

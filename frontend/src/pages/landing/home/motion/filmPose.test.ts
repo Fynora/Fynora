@@ -9,6 +9,7 @@ function layout(): FilmLayout {
     oneColumn: false, compact: false,
     stageW: 1440, stageH: 860, W: 1240, L: 100,
     sheetW: 600, sheetH: 632, rowH: 41, headH: 92,
+    rest: { sheetH: 632, rowH: 41, headH: 92 },
     hero: { x: 1010, y: 470, s: 1.05 }, check: { x: 1040, y: 430 },
     barY: 430, barH: 172, hop: 140, nameShift: 60, depth: 1,
   };
@@ -20,8 +21,20 @@ function phone(): FilmLayout {
     oneColumn: true, compact: false,
     stageW: 390, stageH: 800, W: 350, L: 20,
     sheetW: 350, sheetH: 478, rowH: 34, headH: 70,
+    rest: { sheetH: 478, rowH: 34, headH: 70 },
     hero: { x: 195, y: 520, s: 1 }, check: { x: 195, y: 440 },
     barY: 300, barH: 120, hop: 60, nameShift: 40, depth: 1,
+  };
+}
+
+/** A short phone, 360x640: the statement has to be shorter than the plain page's to fit. */
+function shortPhone(): FilmLayout {
+  return {
+    ...phone(),
+    stageW: 360, stageH: 640, W: 320, sheetW: 320,
+    sheetH: 336, rowH: 21, headH: 54,
+    rest: { sheetH: 514, rowH: 34, headH: 70 },
+    hero: { x: 180, y: 791, s: 1 }, check: { x: 180, y: 460 },
   };
 }
 
@@ -264,8 +277,9 @@ describe('filmPose', () => {
       else expect(r.z).toBe(1);
     });
     expect(filmPose(0.95, layout()).lift).toBe(0);
-    // On a phone the lift is a few pixels, not a throw.
-    filmPose(0, phone()).rows.forEach((r, i) => expect(r.z).toBe(SAMPLE_ROWS[i].lifted ? 7 : 1));
+    // In one column the statement lies flat, as the plain page has it, and no row is lifted.
+    filmPose(0, phone()).rows.forEach((r) => expect(r.z).toBe(1));
+    expect(filmPose(0, phone()).lift).toBe(0);
   });
 
   it('throws the rows open in depth on the way to flat, and not at all in one column', () => {
@@ -278,6 +292,118 @@ describe('filmPose', () => {
     expect(one.rows[1].x).toBeGreaterThan(0);
     expect(one.rows[2].x).toBeLessThan(0);
     wide.rows.forEach((r) => expect(r.x).toBe(0));
+  });
+
+  it('starts a phone’s statement exactly as the plain page has it', () => {
+    const l = shortPhone();
+    const p = filmPose(0, l);
+    expect(p.fit).toBe(0);
+    expect([p.sheetH, p.rowH]).toEqual([l.rest.sheetH, l.rest.rowH]);
+    p.rows.forEach((r, i) => {
+      expect(r.y).toBeCloseTo(l.rest.headH + i * l.rest.rowH, 9);
+      expect(r.h).toBe(l.rest.rowH);
+    });
+    // Its top edge is where the first screen put it, whatever its height is on the way.
+    expect(p.sheet.y).toBeCloseTo(l.hero.y - l.sheetH / 2, 9);
+  });
+
+  it('fits a phone’s statement to the screen by the time it lies flat, and keeps it so', () => {
+    const l = shortPhone();
+    for (const u of [0.95, 1.5, 2.5, 2.92]) {
+      const p = filmPose(u, l);
+      expect(p.fit).toBe(1);
+      expect([p.sheetH, p.rowH]).toEqual([l.sheetH, l.rowH]);
+    }
+    filmPose(0.95, l).rows.forEach((r, i) => {
+      expect(r.y).toBeCloseTo(l.headH + i * l.rowH, 9);
+      expect(r.h).toBe(l.rowH);
+    });
+    // The light reads down the fitted rows.
+    expect(filmPose(1 + 1.05 * 0.999, l).beam.y).toBeCloseTo(l.headH + 12 * l.rowH - 90, 0);
+  });
+
+  // On a short phone the first screen is all words and the statement starts under its foot.
+  // Measured before this rule, at 320x480: the headline had gone and 28px of statement showed.
+  describe('a statement that starts under the foot of the first screen', () => {
+    /** The sizes measured on the page at 320x480 and 360x560. */
+    const tiny = (): FilmLayout => ({
+      ...shortPhone(),
+      stageW: 320, stageH: 480, W: 280, sheetW: 280,
+      sheetH: 242, rowH: 14, headH: 46,
+      hero: { x: 160, y: 714, s: 1 }, check: { x: 160, y: 347 },
+    });
+    const small = (): FilmLayout => ({
+      ...shortPhone(),
+      stageH: 560, sheetH: 259, rowH: 15, headH: 50,
+      hero: { x: 180, y: 716.5, s: 1 }, check: { x: 180, y: 418.5 },
+    });
+    const onScreen = (l: FilmLayout, u: number) => l.stageH - filmPose(u, l).sheet.y;
+
+    it('has taken a quarter of the screen by the time the headline has gone', () => {
+      for (const l of [tiny(), small(), shortPhone()]) {
+        expect(onScreen(l, FILM.headlineLeaves[1])).toBeGreaterThanOrEqual(l.stageH / 4 - 1e-6);
+      }
+    });
+
+    it('still starts where the plain page has it and ends in its place', () => {
+      for (const l of [tiny(), small()]) {
+        expect(filmPose(0, l).sheet.y).toBeCloseTo(l.hero.y - l.sheetH / 2, 9);
+        for (const u of [0.95, 1.5, 3]) expect(filmPose(u, l).sheet.y).toBeCloseTo(l.check.y - l.sheetH / 2, 9);
+      }
+    });
+
+    it('comes up steadily, never back down, and without a jump', () => {
+      for (const l of [tiny(), small()]) {
+        let prev = filmPose(0, l).sheet.y;
+        for (let u = 0.005; u <= 1; u += 0.005) {
+          const y = filmPose(u, l).sheet.y;
+          expect(y).toBeLessThanOrEqual(prev + 1e-9);
+          expect(prev - y).toBeLessThan(l.stageH * 0.02);
+          prev = y;
+        }
+      }
+    });
+
+    it('is not hurried where it already shows on the first screen', () => {
+      const l = phone();
+      const own = (u: number) => {
+        const a = Math.min(1, u / FILM.flatten[1]);
+        return l.hero.y + (l.check.y - l.hero.y) * (a * a * (3 - 2 * a)) - l.sheetH / 2;
+      };
+      for (const u of [0.2, 0.42, 0.5, 0.8]) expect(filmPose(u, l).sheet.y).toBeCloseTo(own(u), 9);
+    });
+  });
+
+  it('shrinks a phone’s statement steadily on the way, never back and forth', () => {
+    const l = shortPhone();
+    let prev = filmPose(0, l);
+    for (let u = 0.01; u <= 0.96; u += 0.01) {
+      const p = filmPose(u, l);
+      expect(p.fit).toBeGreaterThanOrEqual(prev.fit);
+      expect(p.rowH).toBeLessThanOrEqual(prev.rowH);
+      expect(p.sheetH).toBeLessThanOrEqual(prev.sheetH);
+      expect(prev.rowH - p.rowH).toBeLessThan(0.5);
+      prev = p;
+    }
+  });
+
+  it('never refits a statement that sits beside the words on a wide screen', () => {
+    const l = { ...layout(), rest: { sheetH: 700, rowH: 50, headH: 100 } };
+    for (const u of [0, 0.4, 0.95, 3]) {
+      const p = filmPose(u, l);
+      expect(p.fit).toBe(1);
+      expect([p.sheetH, p.rowH]).toEqual([l.sheetH, l.rowH]);
+    }
+    filmPose(0, l).rows.forEach((r, i) => expect(r.y).toBeCloseTo(l.headH + i * l.rowH, 9));
+  });
+
+  // A short wide screen: the statement keeps its size (the plain page's is the fitted one), but
+  // its type may have to shrink, and that too starts from the plain page's.
+  it('starts a short wide screen from the plain page as well, with nothing to resize', () => {
+    const l = { ...layout(), compact: true, sheetH: 248, rowH: 14, headH: 52, rest: { sheetH: 248, rowH: 14, headH: 52 } };
+    expect(filmPose(0, l).fit).toBe(0);
+    expect(filmPose(0.95, l).fit).toBe(1);
+    for (const u of [0, 0.4, 0.95]) expect([filmPose(u, l).sheetH, filmPose(u, l).rowH]).toEqual([248, 14]);
   });
 
   it('scales depth with the layout’s depth', () => {

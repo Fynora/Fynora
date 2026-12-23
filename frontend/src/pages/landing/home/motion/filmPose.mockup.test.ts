@@ -59,15 +59,18 @@ describe('filmPose against the mock-up’s recorded boxes', () => {
     // first row (money in) 0.4px.
     const [sheetX, sheetY, sheetW, sheetH] = read.sheet;
     const first = BAR_LANDING[0].row;
+    // From the distance between the first row and the last, not from one row's height. Seen
+    // at 1280x720: taken from one row's recorded height, the eleventh row came out 0.15px
+    // from where the mock-up drew it; taken from the distance, every row is within 0.05px.
+    const rowH = (back(read.rows[11][1], eye.y, 1) - back(read.rows[0][1], eye.y, 1)) / 11;
+    const headH = back(read.rows[0][1], eye.y, 1) - sheetY;
     const layout: FilmLayout = {
       oneColumn: false, compact: false,
       stageW: width, stageH: read.screen,
       sheetW, sheetH,
-      // From the distance between the first row and the last, not from one row's height. Seen
-      // at 1280x720: taken from one row's recorded height, the eleventh row came out 0.15px
-      // from where the mock-up drew it; taken from the distance, every row is within 0.05px.
-      rowH: (back(read.rows[11][1], eye.y, 1) - back(read.rows[0][1], eye.y, 1)) / 11,
-      headH: back(read.rows[0][1], eye.y, 1) - sheetY,
+      rowH,
+      headH,
+      rest: { sheetH, rowH, headH },
       L: back(landed.rows[first][0], eye.x, 2),
       W: back(landed.rows[0][0] + landed.rows[0][2], eye.x, 0.4) - back(landed.rows[first][0], eye.x, 2),
       barY: back(landed.rows[first][1], eye.y, 2),

@@ -27,6 +27,12 @@ export interface FilmLayout {
   rowH: number;
   /** Height of the statement's head, above its first row. */
   headH: number;
+  /**
+   * The statement as the plain page draws it. In one column the film starts from these and
+   * arrives at the three above as the statement comes to lie flat, so that switching the film on
+   * changes nothing on the first screen. Beside the words the two are the same.
+   */
+  rest: { sheetH: number; rowH: number; headH: number };
   /** The middle of the statement on the first screen, and its scale there. */
   hero: { x: number; y: number; s: number };
   /** The middle of the statement once it lies flat. */
@@ -76,6 +82,15 @@ export interface RowPose {
 export interface FilmPose {
   /** `x`, `y`: the statement's top-left corner on the stage. Rotations in degrees. */
   sheet: { x: number; y: number; scale: number; rotX: number; rotY: number; rotZ: number };
+  /**
+   * How far the statement has come from the plain page's size to the size that fits this screen:
+   * 0 on the first screen, 1 once it lies flat. Always 1 on a wide screen, where the plain page's
+   * statement is the fitted one.
+   * `sheetH` and `rowH` are its height and the height of one row at this moment.
+   */
+  fit: number;
+  sheetH: number;
+  rowH: number;
   /** Opacity of the paper behind the rows, and how far it is pushed back. */
   paper: number;
   paperZ: number;
@@ -91,7 +106,7 @@ export interface FilmPose {
   categories: number;
   /** The rupees the closing sentence says were kept: counts down as payments land. */
   keptShown: number;
-  /** 1..0: how far the four lifted rows stand off the statement. */
+  /** 1..0: how far the four lifted rows stand off the statement. Always 0 in one column. */
   lift: number;
   rows: RowPose[];
   labels: number;
@@ -118,6 +133,11 @@ const BEAM_ABOVE = 90;
 
 const mix = (a: number, b: number, p: number): number => a + (b - a) * p;
 /** `-0` is a different number from `0` to a test, and means nothing here. */
+/** In one column: the share of the screen's height the statement has taken, at least, once the headline has gone. */
+const SEEN_ONCE_HEADLINE_GONE = 0.25;
+/** `smooth` the other way round: how far along it is when it has reached `r`. */
+const unsmooth = (r: number): number => 0.5 - Math.sin(Math.asin(1 - 2 * r) / 3);
+
 const box = (opacity: number, x: number, y: number, z: number): Box => ({ opacity: opacity + 0, x: x + 0, y: y + 0, z: z + 0 });
 
 const ROWS = SAMPLE_ROWS.length;
@@ -133,18 +153,26 @@ const REGROUPED_PLACE: readonly number[] = LANDING_OF_ROW.map((landing, row) => 
 
 export function filmPose(uRaw: number, layout: FilmLayout, pointer?: { x: number; y: number }): FilmPose {
   const u = uRaw > 0 ? Math.min(uRaw, FILM.end) : 0;
-  const { oneColumn: one, W, L, sheetW, sheetH, rowH, headH, hero, check, barY, barH, depth } = layout;
+  const { oneColumn: one, W, L, sheetW, sheetH, hero, check, barY, barH, depth } = layout;
   const tx = one ? 0 : (pointer?.x ?? 0);
   const ty = one ? 0 : (pointer?.y ?? 0);
 
   const a = seg(u, FILM.flatten[0], FILM.flatten[1]);
   const p = smooth(a);
+  // Where the statement has to be fitted to the screen (one column, and a short wide screen) it
+  // starts as the plain page has it and is fitted by the time it lies flat. From here on `rowH`
+  // and `headH` are its sizes at this moment. (On a short wide screen only its type is fitted:
+  // the two sets of sizes are the same.)
+  const fit = one || layout.compact ? p : 1;
+  const rowH = fit === 1 ? layout.rowH : mix(layout.rest.rowH, layout.rowH, fit);
+  const headH = fit === 1 ? layout.headH : mix(layout.rest.headH, layout.headH, fit);
   const s = seg(u, FILM.check[0], FILM.check[1]);
   const g = seg(u, FILM.sort[0], FILM.sort[1]);
   const m = seg(u, FILM.see[0], FILM.see[1]);
   // Rises and falls once while the statement goes from tilted to flat.
   const burst = Math.sin(Math.PI * a);
-  const lift = 1 - smooth(a * 2.2);
+  // Four rows stand off the tilted paper. A statement that lies flat, in one column, has none.
+  const lift = one ? 0 : 1 - smooth(a * 2.2);
 
   // The words of each part.
   const h0 = seg(u, FILM.headlineLeaves[0], FILM.headlineLeaves[1]);
@@ -156,8 +184,23 @@ export function filmPose(uRaw: number, layout: FilmLayout, pointer?: { x: number
   const ro = seg(u, WORDS.rail[0], WORDS.rail[1]);
 
   // The statement: tilted, thrown open, then flat. One column never tilts or scales it.
+  //
+  // On a short phone the first screen is all words and the statement starts under its foot. Left
+  // to the pace above, the headline would be gone with next to nothing in its place. There the
+  // statement comes up sooner, just enough to have taken its share of the screen by then; one
+  // that already shows on the first screen keeps its own pace.
+  let rise = p;
+  if (one) {
+    const from = hero.y - sheetH / 2;
+    const to = check.y - sheetH / 2;
+    const gone = FILM.headlineLeaves[1];
+    const need = from > to ? Math.min(0.9, (from - (1 - SEEN_ONCE_HEADLINE_GONE) * layout.stageH) / (from - to)) : 0;
+    if (need > smooth(seg(gone, FILM.flatten[0], FILM.flatten[1]))) {
+      rise = smooth(seg(u, FILM.flatten[0], FILM.flatten[0] + (gone - FILM.flatten[0]) / unsmooth(need)));
+    }
+  }
   const X = mix(hero.x, check.x, p) - sheetW / 2;
-  const Y = mix(hero.y, check.y, p) - sheetH / 2;
+  const Y = mix(hero.y, check.y, rise) - sheetH / 2;
   const sheet = one
     ? { x: X, y: Y, scale: 1, rotX: 0, rotY: 0, rotZ: 0 }
     : {
@@ -207,7 +250,7 @@ export function filmPose(uRaw: number, layout: FilmLayout, pointer?: { x: number
     let y = headH + mix(i, place, smooth(moving)) * rowH;
     let z =
       1 +
-      (row.lifted ? lift * (one ? 6 : (34 + i * 3) * depth) : 0) +
+      (row.lifted ? lift * (34 + i * 3) * depth : 0) +
       (one ? 0 : burst * (i - 5.5) * 88 * depth) +
       hop * (one ? 20 : 22 + Math.abs(far) * 15);
     let rotX = 0;
@@ -280,6 +323,9 @@ export function filmPose(uRaw: number, layout: FilmLayout, pointer?: { x: number
 
   return {
     sheet,
+    fit,
+    sheetH: fit === 1 ? sheetH : mix(layout.rest.sheetH, sheetH, fit),
+    rowH,
     paper: 1 - seg(m, 0, 0.14),
     paperZ: one ? 0 : -burst * 500 * depth + 0,
     scenes: {

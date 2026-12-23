@@ -329,6 +329,11 @@
   overflow-x: clip;
 }
 
+/* The marker the film reads the height of the screen from. Sized where the film's rules start. */
+.home-film .hf-screen {
+  display: none;
+}
+
 .home-film .hf-stage {
   position: relative;
   width: min(1240px, 100% - 40px);
@@ -446,6 +451,10 @@
   height: var(--hf-rh, 34px);
   padding: 0 12px;
   box-shadow: inset 0 1px var(--m-line);
+}
+/* A row's face: only the film draws it. */
+.home-film .hf-face {
+  display: none;
 }
 .home-film .hf-row > [data-cell] {
   overflow: hidden;
@@ -668,6 +677,10 @@
 .home-film .hf-detail li[data-credit] b {
   color: var(--m-mint);
 }
+/* The unseen copy of the longest list. Only the film lays it out, to read its height. */
+.home-film .hf-detail-probe {
+  display: none;
+}
 
 /* The narrowest phones: smaller type in the statement, so no name, date or amount is cut. */
 @media (max-width: 359.98px) {
@@ -811,6 +824,33 @@
     .home-film .hf-sheet {
       position: absolute;
       margin: 0;
+      transform-style: preserve-3d;
+    }
+    /* Four rows stand off the tilted paper, each on its own piece of it and with its own shadow:
+       further on a tall statement than on a short one (the row height over 38, between 0.45 and
+       1, as measure.ts has it). This is the film's first frame, to the pixel: filmPose.ts lifts
+       row i by 34 + 3i, and stage.test.ts holds the two together. A statement that lies flat, in
+       one column, has no lifted rows: there a shadow would only look like a smudge. */
+    .home-film .hf-rows {
+      transform-style: preserve-3d;
+    }
+    .home-film .hf-row[data-lifted] {
+      border-radius: 5px;
+      background: var(--m-surface);
+      box-shadow: -18px 26px 30px -12px rgb(20 18 14 / 0.4);
+      transform: translateZ(clamp(0.45px * var(--hf-lift, 0), var(--hf-rh, 41px) * var(--hf-lift, 0) / 38, 1px * var(--hf-lift, 0)));
+    }
+    .home-film .hf-row[data-row='3'] {
+      --hf-lift: 43;
+    }
+    .home-film .hf-row[data-row='5'] {
+      --hf-lift: 49;
+    }
+    .home-film .hf-row[data-row='8'] {
+      --hf-lift: 58;
+    }
+    .home-film .hf-row[data-row='9'] {
+      --hf-lift: 61;
     }
   }
 
@@ -1010,6 +1050,514 @@
     .home-film .hf-lead {
       order: 2;
       margin: 12px 0 0;
+    }
+  }
+
+  /* ---------- The film ----------
+     The rules from here on apply only while the movement code (motion/) has switched the film on,
+     which it says with data-film on the page. Until then, and whenever the film is off, the page
+     is the plain page above.
+
+     The film section becomes 5.35 screens tall and its stage stays pinned to the top of the
+     screen for 4.35 of them (PINS.film in motion/timeline.ts; a test holds the two together).
+     Everything is placed on the stage by hand: the stylesheet gives each thing its size and its
+     resting place, the movement code measures what the words need and sets the lengths that
+     depend on them (the names starting --hf- below, and a few tops), and then moves things with
+     transforms and opacity only. Two things change in other ways while they move, and are listed
+     in motion/README.md: a row's face is resized as it becomes a part of the bar, and takes that
+     part's colour.
+
+     The whole stage is drawn at --hf-k of full size: 1, or a little less on a screen the film
+     does not quite fit. --hf-hb is the header's 72px in the stage's own measure. */
+
+  /* One small viewport tall. The movement code reads the height of the screen here. (A minimum
+     height, because nothing with words in it may be given a fixed height of one screen, and the
+     check for that reads every rule.) */
+  .home-film .hf-screen {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    min-height: 100svh;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .home-film[data-film] .hf-film {
+    height: 535svh;
+    /* The stage does the cutting now. A pinned stage is kept clear of any parent that cuts. */
+    overflow-x: visible;
+  }
+  .home-film[data-film] .hf-stage {
+    position: sticky;
+    top: 0;
+    width: calc(100% / var(--hf-k, 1));
+    height: calc(100svh / var(--hf-k, 1));
+    /* A stage drawn smaller still takes its full height in the page; the difference is given back. */
+    margin: 0 0 calc(100svh - 100svh / var(--hf-k, 1));
+    padding: 0;
+    /* clip, not hidden: a stage that could scroll would be scrolled by the browser when a button
+       inside it takes the keyboard's focus. */
+    overflow: clip;
+    transform: scale(var(--hf-k, 1));
+    transform-origin: 0 0;
+    perspective: 1700px;
+    perspective-origin: 50% 50%;
+  }
+
+  /* The four sets of words share the stage, one over the other. The movement code shows one at a
+     time; the others are see-through, not removed, so a screen reader still reads all four. A
+     scene never takes a press meant for the statement under it. */
+  .home-film[data-film] .hf-scene {
+    position: absolute;
+    top: 0;
+    left: calc((100% - min(1240px, 100% - 40px)) / 2);
+    width: min(1240px, 100% - 40px);
+    margin: 0;
+    pointer-events: none;
+  }
+  .home-film[data-film] .hf-scene :is(a, button) {
+    pointer-events: auto;
+  }
+  .home-film[data-film] :is(.hf-scene, .hf-legend)[data-away] :is(a, button) {
+    pointer-events: none;
+  }
+  .home-film[data-film] .hf-hero {
+    min-height: 0;
+    padding-top: calc(var(--hf-hb, 72px) + clamp(20px, 13vh - 72px, 58px));
+  }
+  @media (max-height: 619.98px) and (max-width: 799.98px) {
+    .home-film[data-film] .hf-hero {
+      padding-top: calc(var(--hf-hb, 72px) + 16px);
+    }
+  }
+
+  /* The statement: the paper, then the rows on it. Each row is placed by the movement code, so
+     that it can lift off the paper, change places with another, and fly into the bar. */
+  .home-film[data-film] .hf-sheet {
+    position: absolute;
+    top: 0;
+    left: 0;
+    margin: 0;
+    background: none;
+    box-shadow: none;
+    transform: none;
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+  .home-film[data-film] .hf-sheet::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 8px;
+    background: var(--m-surface);
+    box-shadow: 0 60px 120px -40px rgb(5 6 8);
+    opacity: var(--hf-paper, 1);
+    transform: translateZ(var(--hf-paper-z, 0px));
+  }
+  .home-film[data-film] :is(.hf-sheet-head, .hf-sheet-line, .hf-sheet-foot) {
+    position: relative;
+    opacity: var(--hf-paper, 1);
+    transform: translateZ(var(--hf-paper-z, 0px));
+  }
+  .home-film[data-film] .hf-sheet-foot {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+  }
+  /* Laid over the whole statement: the rows and the reading light are placed from the top of
+     the statement, which is where the movement code measures them from. (Keeping the rows'
+     depth makes this box the one they are placed in, so it cannot stay under the heading.) */
+  .home-film[data-film] .hf-rows {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    transform-style: preserve-3d;
+  }
+  .home-film[data-film] .hf-row {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    /* A row's paper and its shadow are its face's now. */
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+  .home-film[data-film] .hf-face {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 5px;
+    background: var(--m-surface);
+    box-shadow: inset 0 1px var(--m-line);
+  }
+  /* Over the face. The category and the not-read line are placed already, and come later. */
+  .home-film[data-film] .hf-row > :is([data-cell='date'], [data-cell='name'], [data-cell='amount'], [data-cell='balance'], [data-cell='tick']) {
+    position: relative;
+  }
+  .home-film[data-film] .hf-row > :is([data-cell='tick'], [data-cell='tag']),
+  .home-film[data-film] .hf-miss {
+    opacity: 0;
+    visibility: visible;
+  }
+  .home-film[data-film] .hf-row > [data-cell='tick'] {
+    transition:
+      opacity 0.2s,
+      transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .home-film[data-film] .hf-row > [data-cell='tag'] {
+    transform-origin: 100% 50%;
+  }
+
+  /* The light that reads down the statement, and turns red at the line it cannot read. */
+  .home-film[data-film] .hf-rows::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: calc(-1 * var(--hf-bo, 30px));
+    left: calc(-1 * var(--hf-bo, 30px));
+    height: 90px;
+    border-bottom: 2px solid var(--m-mint);
+    background: linear-gradient(transparent, color-mix(in srgb, var(--m-mint) 35%, transparent));
+    opacity: var(--hf-beam, 0);
+    transform: translate3d(0, var(--hf-beam-y, 0px), 14px);
+    pointer-events: none;
+  }
+  .home-film[data-film] .hf-stage[data-alarm] .hf-rows::before {
+    filter: hue-rotate(210deg) saturate(3);
+  }
+  .home-film[data-film] .hf-stage[data-alarm] [data-counter='balance'] {
+    color: var(--m-red);
+  }
+
+  /* A statement with little room: smaller type. In one column its columns narrow as well. */
+  .home-film[data-film] .hf-sheet[data-small] {
+    font-size: 11px;
+  }
+  .home-film[data-film] .hf-sheet[data-small] .hf-sheet-head b {
+    font-size: 13.5px;
+  }
+  .home-film[data-film] .hf-sheet[data-small] .hf-row > [data-cell='tick'] svg {
+    width: 12px;
+    height: 12px;
+  }
+  .home-film[data-film] .hf-sheet[data-small] .hf-row > [data-cell='tag'] {
+    margin-top: -8px;
+    padding: 0 6px;
+    font-size: 9.5px;
+    line-height: 16px;
+  }
+  /* The film's first frame is the plain page's statement, so the smaller type cannot simply be
+     switched on: the statement would change under the visitor's eyes. Each length goes from the
+     plain page's (--hf-fit 0, the first screen) to the small one (--hf-fit 1, reached as the
+     statement comes to lie flat). --hf-rest is how much of the plain size is left. */
+  .home-film[data-film] .hf-sheet[data-small] {
+    --hf-rest: calc(1 - var(--hf-fit, 1));
+  }
+  .home-film[data-film] .hf-sheet[data-small='compact'] {
+    font-size: calc(11px + 0.5px * var(--hf-rest, 0));
+  }
+  .home-film[data-film] .hf-sheet[data-small='compact'] .hf-sheet-head b {
+    font-size: calc(13.5px + 0.5px * var(--hf-rest, 0));
+  }
+  .home-film[data-film] .hf-sheet[data-small='compact'] .hf-row > [data-cell='tick'] svg {
+    width: calc(12px + 1px * var(--hf-rest, 0));
+    height: calc(12px + 1px * var(--hf-rest, 0));
+  }
+  /* One column. --hf-rest-type is --hf-rest for the type, and is nothing on the narrowest
+     phones, where the plain page has the small type already. */
+  .home-film[data-film] .hf-sheet[data-small='one'] {
+    --hf-rest-type: var(--hf-rest, 0);
+    font-size: calc(11px + 1.5px * var(--hf-rest-type, 0));
+  }
+  @media (max-width: 359.98px) {
+    .home-film[data-film] .hf-sheet[data-small='one'] {
+      --hf-rest-type: 0;
+    }
+  }
+  .home-film[data-film] .hf-sheet[data-small='one'] .hf-sheet-head b {
+    font-size: calc(13.5px + 1.5px * var(--hf-rest-type, 0));
+  }
+  .home-film[data-film] .hf-sheet[data-small='one'] .hf-row > [data-cell='tick'] svg {
+    width: calc(12px + 2px * var(--hf-rest-type, 0));
+    height: calc(12px + 2px * var(--hf-rest-type, 0));
+  }
+  .home-film[data-film] .hf-sheet[data-small='one'] .hf-row > [data-cell='tag'] {
+    right: calc(10px + 2px * var(--hf-rest-type, 0));
+    margin-top: calc(-8px - 2px * var(--hf-rest-type, 0));
+    padding: 0 calc(6px + 1px * var(--hf-rest-type, 0));
+    font-size: calc(9.5px + 1px * var(--hf-rest-type, 0));
+    line-height: calc(16px + 4px * var(--hf-rest-type, 0));
+  }
+  .home-film[data-film] .hf-sheet[data-small='one'] :is(.hf-sheet-head, .hf-sheet-line, .hf-sheet-foot, .hf-miss) {
+    padding: 0 calc(10px + 2px * var(--hf-rest-type, 0));
+  }
+  .home-film[data-film] .hf-sheet[data-small='one'] .hf-sheet-head {
+    height: calc(32px + 10px * var(--hf-rest, 0));
+  }
+  .home-film[data-film] .hf-sheet[data-small='one'] .hf-sheet-line {
+    height: calc(22px + 6px * var(--hf-rest, 0));
+  }
+  .home-film[data-film] .hf-sheet[data-small='one'] .hf-sheet-foot {
+    height: calc(30px + 6px * var(--hf-rest, 0));
+  }
+  .home-film[data-film] .hf-sheet[data-small='one'] .hf-row {
+    grid-template-columns:
+      calc(40px + 5px * var(--hf-rest-type, 0)) minmax(0, 1fr) calc(58px + 7px * var(--hf-rest-type, 0))
+      calc(50px + 7px * var(--hf-rest-type, 0)) calc(12px + 2px * var(--hf-rest-type, 0));
+    gap: calc(5px + 1px * var(--hf-rest-type, 0));
+    padding: 0 calc(10px + 2px * var(--hf-rest-type, 0));
+  }
+
+  /* Check and Sort. Of the three things the check can say, one shows at a time, so the three
+     share one box, as tall as the tallest (the movement code sets its height). */
+  .home-film[data-film] .hf-states {
+    display: block;
+    position: relative;
+    margin-top: 14px;
+  }
+  .home-film[data-film] .hf-states > div {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    opacity: 0;
+    transition:
+      opacity 0.35s,
+      transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .home-film[data-film] .hf-states p {
+    line-height: 1.45;
+  }
+  .home-film[data-film] .hf-meter {
+    display: none;
+  }
+  /* Too little room for the small print: it is tucked out of sight, where a screen reader still
+     finds it. */
+  .home-film[data-film] .hf-stage[data-tier~='t1'] .hf-states p {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* See: the sentence, then the bar. The bar itself is made of the statement's rows, which fly
+     into place over this strip; the strip only keeps their room, and carries the shine. */
+  .home-film[data-film] .hf-see {
+    height: 100%;
+  }
+  .home-film[data-film] .hf-see h2 {
+    position: absolute;
+    top: max(13%, var(--hf-hb, 72px) + 10px);
+    right: 0;
+    left: 0;
+    font-size: clamp(38px, 11vw, 84px);
+  }
+  .home-film[data-film] .hf-stage[data-tier~='t2'] .hf-see h2 {
+    font-size: clamp(28px, 8.6vw, 60px);
+  }
+  .home-film[data-film] .hf-bar {
+    position: absolute;
+    top: var(--hf-by, 50%);
+    right: 0;
+    left: 0;
+    margin: 0;
+  }
+  .home-film[data-film] .hf-strip {
+    position: relative;
+    height: var(--hf-bh, 64px);
+    visibility: hidden;
+  }
+  .home-film[data-film] .hf-strip::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 30%;
+    background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.5) 50%, transparent);
+    opacity: var(--hf-glint, 0);
+    transform: translateX(var(--hf-glint-x, -110%));
+    visibility: visible;
+    pointer-events: none;
+  }
+  .home-film[data-film] .hf-legend {
+    gap: 2px 16px;
+    padding-top: 16px;
+    opacity: 0;
+  }
+  .home-film[data-film] .hf-stage[data-tier~='t2'] .hf-legend {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px 10px;
+    padding-top: 10px;
+  }
+  .home-film[data-film] .hf-stage[data-tier~='t2'] .hf-legend button {
+    grid-template-columns: 10px minmax(0, 1fr);
+    gap: 0 6px;
+    padding: 2px 0;
+    font-size: 13.5px;
+    line-height: 1.3;
+  }
+  .home-film[data-film] .hf-stage[data-tier~='t2'] .hf-legend button i {
+    width: 10px;
+    height: 10px;
+  }
+  .home-film[data-film] .hf-detail {
+    position: absolute;
+    top: var(--hf-dy, 80%);
+    right: 0;
+    left: 0;
+    margin: 0;
+    opacity: 0;
+  }
+  .home-film[data-film] .hf-stage[data-tier~='t2'] .hf-detail {
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  .home-film[data-film] .hf-stage[data-tier~='t2'] .hf-detail ul {
+    max-width: none;
+    columns: 2;
+    column-gap: 18px;
+  }
+  .home-film[data-film] .hf-stage[data-tier~='t2'] .hf-detail li {
+    break-inside: avoid;
+  }
+  /* The longest list, laid out but never seen, so room can be kept for it. */
+  .home-film[data-film] .hf-detail-probe {
+    display: block;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  /* Once the bar is whole, a press on one of its parts picks it, and the others dim. */
+  .home-film[data-film] .hf-stage[data-bar-live] .hf-row {
+    cursor: pointer;
+  }
+  .home-film[data-film] .hf-stage[data-bar-live] .hf-row[data-dim] .hf-face {
+    filter: brightness(0.5);
+  }
+
+  /* The film beside the words: wide and compact */
+  @media (width >= 1000px) and (height >= 620px),
+    (height < 620px) and (width >= 800px) {
+    .home-film[data-film] .hf-step {
+      width: var(--hf-cw, calc(min(1240px, 100% - 40px) * 0.42));
+    }
+    .home-film[data-film] .hf-see {
+      width: min(1240px, 100% - 40px);
+    }
+    .home-film[data-film] .hf-meter {
+      display: flex;
+    }
+    .home-film[data-film] .hf-stage[data-tier~='tm'] .hf-meter {
+      display: none;
+    }
+    /* Each name sits under its own part of the bar; the movement code sets how far along. */
+    .home-film[data-film] .hf-legend {
+      display: block;
+      position: relative;
+      height: var(--hf-lh, 60px);
+      padding: 0;
+    }
+    .home-film[data-film] .hf-legend button {
+      display: block;
+      position: absolute;
+      top: 0;
+      padding: 12px 0 6px;
+      white-space: nowrap;
+    }
+    .home-film[data-film] .hf-legend button:last-child {
+      right: 0;
+      text-align: right;
+    }
+    .home-film[data-film] .hf-legend button i {
+      display: none;
+    }
+    .home-film[data-film] .hf-legend button b {
+      display: block;
+    }
+    .home-film[data-film] .hf-legend button[aria-pressed='true'] {
+      box-shadow: inset 0 2px var(--m-text);
+    }
+    .home-film[data-film] .hf-legend button[aria-pressed='true'] span {
+      text-decoration: none;
+    }
+  }
+
+  @media (width >= 1000px) and (height >= 620px) {
+    .home-film[data-film] .hf-hero {
+      padding-top: clamp(116px, 17vh, 170px);
+    }
+    .home-film[data-film] .hf-step h2 {
+      font-size: clamp(38px, min(4.8vw, 8vh), 72px);
+    }
+    .home-film[data-film] .hf-states {
+      margin-top: 30px;
+    }
+    .home-film[data-film] .hf-states p {
+      line-height: 1.6;
+    }
+    .home-film[data-film] .hf-see h2 {
+      top: 15%;
+      font-size: clamp(38px, 6.6vw, 100px);
+    }
+  }
+
+  @media (height < 620px) and (width >= 800px) {
+    .home-film[data-film] .hf-hero {
+      padding-top: calc(var(--hf-hb, 72px) + 16px);
+    }
+    .home-film[data-film] .hf-step h2 {
+      font-size: clamp(24px, min(3.6vw, 8vh), 44px);
+    }
+    .home-film[data-film] .hf-states {
+      margin-top: 12px;
+    }
+    .home-film[data-film] .hf-states h3 {
+      margin-bottom: 4px;
+      font-size: 17px;
+    }
+    .home-film[data-film] .hf-states p {
+      font-size: 13.5px;
+      line-height: 1.4;
+    }
+    .home-film[data-film] .hf-meter {
+      gap: 28px;
+      margin-top: 10px;
+      font-size: 12px;
+    }
+    .home-film[data-film] .hf-meter dd {
+      font-size: 20px;
+    }
+    .home-film[data-film] .hf-see h2 {
+      top: calc(var(--hf-hb, 72px) + 8px);
+      font-size: clamp(26px, min(4.4vw, 9.5vh), 56px);
+    }
+    .home-film[data-film] .hf-legend button {
+      padding: 8px 0 4px;
+      font-size: 13px;
+    }
+    .home-film[data-film] .hf-detail {
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .home-film[data-film] .hf-detail ul {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 20px;
+      max-width: none;
+    }
+    .home-film[data-film] .hf-detail li {
+      gap: 8px;
     }
   }
 }
@@ -1621,7 +2169,11 @@
   }
 }
 
+/* The film never shows to a visitor who asked for less motion, so its two rules below are for
+   the moment between the setting changing and the film going. */
 @media (prefers-reduced-motion: reduce) {
+  .home-film[data-film] .hf-row > [data-cell='tick'],
+  .home-film[data-film] .hf-states > div,
   .home-film .hf-cycle button,
   .home-film .hf-faq summary::after,
   .home-film .hf-footer a,

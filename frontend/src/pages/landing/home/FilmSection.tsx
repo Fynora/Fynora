@@ -30,6 +30,31 @@ const CHECK_STATES = [homeCopy.check.reading, homeCopy.check.held, homeCopy.chec
   body: importSection.proofs[i].body,
 }));
 
+/** How many lines a bar part's list of payments takes: its rows, and under Kept what was spent. */
+const listLines = (part: number) => BAR_PARTS[part].rows.length + (BAR_PARTS[part].name === homeCopy.see.keptLabel ? 1 : 0);
+/** The bar part with the longest list. */
+const LONGEST_LIST = BAR_PARTS.reduce((longest, _, part) => (listLines(part) > listLines(longest) ? part : longest), 0);
+
+/** A bar part's payments, and under Kept what was spent. */
+function PartPayments({ part }: { part: number }) {
+  return (
+    <ul>
+      {BAR_PARTS[part].rows.map((row) => (
+        <li key={row} data-credit={SAMPLE_ROWS[row].amount > 0 ? '' : undefined}>
+          {SAMPLE_ROWS[row].name}
+          <b>{signedRupees(SAMPLE_ROWS[row].amount)}</b>
+        </li>
+      ))}
+      {BAR_PARTS[part].name === homeCopy.see.keptLabel ? (
+        <li>
+          {homeCopy.see.spent}
+          <b>{signedRupees(-TOTALS.spent)}</b>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
 const ROW_COUNT = String(SAMPLE_ROWS.length);
 const ALL_ROWS = homeCopy.counters.outOf(ROW_COUNT, ROW_COUNT);
 
@@ -44,6 +69,12 @@ const ALL_ROWS = homeCopy.counters.outOf(ROW_COUNT, ROW_COUNT);
  *   data-held    the row the Check step holds  data-counter a number the film counts up to
  *   data-bar     the money bar                 data-strip   its coloured strip
  *   data-part    a bar part, by index          data-detail  the list of a part's payments
+ *   data-dim     a row outside the pressed part   data-face  a row's face, which becomes its bar part
+ *   data-screen  an unseen marker one screen tall   data-lifted  a row that stands off the paper
+ *   data-detail-probe   an unseen copy of the longest list, for its height
+ *
+ * And one mark the film sets and this component reads: `data-bar-live` on the stage, from the
+ * moment the rows have become the bar and can be pressed.
  */
 export function FilmSection() {
   const [picked, setPicked] = useState<number | null>(null);
@@ -53,6 +84,15 @@ export function FilmSection() {
   const pickFromStrip = (event: MouseEvent<HTMLDivElement>) => {
     const part = (event.target as Element).closest('[data-strip-part]');
     if (part) pick(Number(part.getAttribute('data-strip-part')));
+  };
+
+  // In the film the rows fly into the bar and are the bar, so a row is pressed as its part is.
+  // The film marks the stage `data-bar-live` from that moment; before it, and on the plain page,
+  // a row is a line of a statement and pressing it does nothing.
+  const pickFromRows = (event: MouseEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.closest('[data-bar-live]')) return;
+    const row = (event.target as Element).closest('[data-row]');
+    if (row) pick(PART_OF_ROW[Number(row.getAttribute('data-row'))]);
   };
 
   const keptAmount = rupees(TOTALS.kept);
@@ -96,7 +136,7 @@ export function FilmSection() {
           </div>
           {/* A table to a screen reader, so each amount and balance is read under its column's
               name. The statement draws no header row, so the names are for screen readers only. */}
-          <div className="hf-rows" role="table" aria-label={homeCopy.sample.statement}>
+          <div className="hf-rows" role="table" aria-label={homeCopy.sample.statement} onClick={pickFromRows}>
             <div className="hf-sr" role="row">
               {STATEMENT_LABELS.columns.map((name) => (
                 <span key={name} role="columnheader">
@@ -112,7 +152,12 @@ export function FilmSection() {
                 data-row={i}
                 data-credit={row.amount > 0 ? '' : undefined}
                 data-held={i === HELD_ROW ? '' : undefined}
+                data-lifted={row.lifted ? '' : undefined}
+                data-dim={picked !== null && PART_OF_ROW[i] !== picked ? '' : undefined}
               >
+                {/* What the film colours and stretches into a part of the bar. Not drawn on the
+                    plain page, where the statement's own white is behind the row. */}
+                <span className="hf-face" data-face="" aria-hidden="true" />
                 <span role="cell" data-cell="date">
                   {rowDate(row.day)}
                 </span>
@@ -225,27 +270,17 @@ export function FilmSection() {
             </div>
           </div>
           <div className="hf-detail" data-detail="" aria-live="polite">
-            {picked === null ? (
-              <p>{homeCopy.see.hint}</p>
-            ) : (
-              <ul>
-                {BAR_PARTS[picked].rows.map((row) => (
-                  <li key={row} data-credit={SAMPLE_ROWS[row].amount > 0 ? '' : undefined}>
-                    {SAMPLE_ROWS[row].name}
-                    <b>{signedRupees(SAMPLE_ROWS[row].amount)}</b>
-                  </li>
-                ))}
-                {BAR_PARTS[picked].name === homeCopy.see.keptLabel ? (
-                  <li>
-                    {homeCopy.see.spent}
-                    <b>{signedRupees(-TOTALS.spent)}</b>
-                  </li>
-                ) : null}
-              </ul>
-            )}
+            {picked === null ? <p>{homeCopy.see.hint}</p> : <PartPayments part={picked} />}
+          </div>
+          {/* The film keeps room under the bar for whichever list is pressed. It cannot draw a
+              list to measure it, so the longest one is here: never seen, never read out. */}
+          <div className="hf-detail hf-detail-probe" data-detail-probe="" aria-hidden="true">
+            <PartPayments part={LONGEST_LIST} />
           </div>
         </div>
       </div>
+      {/* One small viewport tall, by the stylesheet. The film reads the height of the screen here. */}
+      <span className="hf-screen" data-screen="" aria-hidden="true" />
     </section>
   );
 }
