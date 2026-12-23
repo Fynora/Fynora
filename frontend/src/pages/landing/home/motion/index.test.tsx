@@ -309,6 +309,86 @@ describe('startHomeMotion', () => {
     });
   });
 
+  // The months take three screens once the sections after the film are started, which is after
+  // the visitor has been put back at their place. They are put back again, or everything below
+  // the months would be two screens further down than they left it.
+  it('keeps a visitor below the months at their place when the months take their pinned height', () => {
+    root.querySelector('main')!.insertAdjacentHTML(
+      'beforeend',
+      '<section id="features"><div class="hf-pin"><div class="hf-wrap"></div><div data-months=""><article data-month="0"></article></div></div></section><section id="pricing"></section>',
+    );
+    const months = root.querySelector<HTMLElement>('#features')!;
+    const pricing = root.querySelector<HTMLElement>('#pricing')!;
+    const sized = (el: Element, sizes: Record<string, number>) => {
+      for (const [name, value] of Object.entries(sizes)) Object.defineProperty(el, name, { configurable: true, value });
+    };
+    sized(months.querySelector('.hf-pin')!, { clientHeight: SCREEN, clientWidth: 1440 });
+    sized(months.querySelector('.hf-wrap')!, { offsetHeight: 100 });
+    sized(months.querySelector('[data-months]')!, { offsetHeight: 300, scrollWidth: 3000 });
+    const monthsTop = () => (root.hasAttribute('data-film') ? 4800 : 2000);
+    const monthsHeight = () => (months.hasAttribute('data-pinned') ? SCREEN * 3 : 900);
+    const box = (top: number, height: number) => ({ height, width: 600, top, left: 0, right: 600, bottom: top + height, x: 0, y: top, toJSON: () => ({}) });
+    months.getBoundingClientRect = () => box(monthsTop() - clock.y, monthsHeight());
+    pricing.getBoundingClientRect = () => box(monthsTop() + monthsHeight() - clock.y, 900);
+
+    const motion = start();
+    expect(months).toHaveAttribute('data-pinned');
+    // 250px into pricing.
+    clock.y = 4800 + SCREEN * 3 + 250;
+    settle();
+    expect(pricing.getBoundingClientRect().top).toBe(-250);
+
+    reduced.set(true);
+    expect(root).not.toHaveAttribute('data-film');
+    expect(months).not.toHaveAttribute('data-pinned');
+    expect(pricing.getBoundingClientRect().top).toBe(-250);
+
+    reduced.set(false);
+    expect(root).toHaveAttribute('data-film', 'on');
+    expect(months).toHaveAttribute('data-pinned');
+    expect(pricing.getBoundingClientRect().top).toBe(-250);
+    motion.stop();
+  });
+
+  // A pinned part stands its heading in the middle of the screen; the same part on the plain page
+  // has it under the part's top. Seen in Chromium: a months heading left 200px down the screen
+  // came back 218px down at 1440x860 and 102px down at 390x800.
+  it('keeps the heading a visitor is reading where it was, when its part is laid out another way', () => {
+    root.querySelector('main')!.insertAdjacentHTML(
+      'beforeend',
+      '<section id="features"><div class="hf-pin"><div class="hf-wrap"><h2>Months</h2></div><div data-months=""><article data-month="0"></article></div></div></section><section id="pricing"></section>',
+    );
+    const months = root.querySelector<HTMLElement>('#features')!;
+    const heading = months.querySelector<HTMLElement>('h2')!;
+    const sized = (el: Element, sizes: Record<string, number>) => {
+      for (const [name, value] of Object.entries(sizes)) Object.defineProperty(el, name, { configurable: true, value });
+    };
+    sized(months.querySelector('.hf-pin')!, { clientHeight: SCREEN, clientWidth: 1440 });
+    sized(months.querySelector('.hf-wrap')!, { offsetHeight: 100 });
+    sized(months.querySelector('[data-months]')!, { offsetHeight: 300, scrollWidth: 3000 });
+    const pinned = () => months.hasAttribute('data-pinned');
+    const monthsTop = () => (root.hasAttribute('data-film') ? 4800 : 2000);
+    const box = (top: number, height: number) => ({ height, width: 600, top, left: 0, right: 600, bottom: top + height, x: 0, y: top, toJSON: () => ({}) });
+    months.getBoundingClientRect = () => box(monthsTop() - clock.y, pinned() ? SCREEN * 3 : 900);
+    // 182px under the part's top while pinned (and not yet stuck), 100px on the plain page.
+    heading.getBoundingClientRect = () => box(monthsTop() - clock.y + (pinned() ? 182 : 100), 60);
+
+    const motion = start();
+    expect(months).toHaveAttribute('data-pinned');
+    clock.y = 4800 - 18;
+    settle();
+    expect(heading.getBoundingClientRect().top).toBe(200);
+
+    reduced.set(true);
+    expect(months).not.toHaveAttribute('data-pinned');
+    expect(heading.getBoundingClientRect().top).toBe(200);
+
+    reduced.set(false);
+    expect(months).toHaveAttribute('data-pinned');
+    expect(heading.getBoundingClientRect().top).toBe(200);
+    motion.stop();
+  });
+
   // The part at the top of the screen can be the very one that changes height. A visitor at its
   // last pixel is reading what comes after it, and that is what must stay where it was. Seen in
   // Chromium at 1440x860: a heading left 200px down the screen came back 271px down.

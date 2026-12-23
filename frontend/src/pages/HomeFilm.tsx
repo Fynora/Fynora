@@ -201,7 +201,7 @@ export default function HomeFilm() {
         <span ref={top} className="hf-top-sentinel" aria-hidden="true" />
         <FilmSection film={motion.film} />
         <CategoriesSection />
-        <RemembersSection />
+        <RemembersSection film={motion.film} />
         <AskFynSection />
         <NeverSection />
         <PricingSection />

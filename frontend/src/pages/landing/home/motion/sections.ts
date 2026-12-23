@@ -91,6 +91,46 @@ export function planEnter(top: number, screenH: number, index: number): number {
   return easeOut(part(up, tidy(0.04 + later), tidy(0.5 + later)));
 }
 
+/** The months lie flat as a grid rather than be drawn smaller than this share of full size. */
+const MONTHS_SMALLEST = 0.84;
+/** The ending stays a plain section rather than have its words drawn smaller than this. */
+const ENDING_SMALLEST = 0.7;
+/** How far the paper's circle reaches when whole, as a share of the screen's corner-to-corner. */
+const FLOOD_REACH = 0.62;
+/** What the Ask Fyn phone leaves of the screen's height: the header and its air, and air below. */
+const PHONE_CLEAR = 112;
+/** How far down the screen a question has to come to be asked, as a share of its height. */
+const ASK_LINE = 0.5;
+
+/**
+ * The pinned months, `p` (0 to 1) of the way through their pin: how far the row of cards has slid
+ * (`x`, in px, from 0 to minus `pan`), and how far each card's category is filled in (`flip`, 0 to
+ * 1). The cards stand still while the first category is filled in and while the last is; card `j`
+ * is half-way filled at `p = 0.1 + j * 0.15`.
+ */
+export function monthsPose(p: number, pan: number, cards: number): { x: number; flip: number[] } {
+  const at = Number.isFinite(p) ? clamp(p) : 1;
+  const far = Number.isFinite(pan) && pan > 0 ? pan : 0;
+  const count = Number.isFinite(cards) && cards > 0 ? Math.floor(cards) : 0;
+  const x = -far * part(at, 0.14, 0.86);
+  return {
+    x: x === 0 ? 0 : tidy(x),
+    flip: Array.from({ length: count }, (_, j) => part(at, tidy(0.04 + j * 0.15), tidy(0.16 + j * 0.15))),
+  };
+}
+
+/**
+ * The pinned ending, `p` (0 to 1) of the way through its pin: how far the paper's circle has
+ * opened (`circle`, 0 to 1, over the middle three fifths of the pin) and the size its words are
+ * drawn at (`scale`, from 0.7 to 1 with the circle).
+ */
+export function endingPose(p: number): { circle: number; scale: number } {
+  const circle = Number.isFinite(p) ? smooth(part(clamp(p), 0.2, 0.8)) : 1;
+  return { circle, scale: tidy(0.7 + 0.3 * circle) };
+}
+
+const px = (value: string): number => Number.parseFloat(value) || 0;
+
 /** The whole number shown `t` of the way (0 to 1) through a count from `from` to `to`. */
 export function countTo(from: number, to: number, t: number): number {
   if (Number.isNaN(t)) return to;
@@ -155,7 +195,195 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
   /** In one column, how far below the first card each card starts, in px. */
   let drops: number[] = [];
 
+  // ---- The months. Pinned where the heading and the cards fit on one screen, the cards in a row
+  // that slides as the pin goes by. Where they do not fit, the part is left as the plain page has
+  // it: a grid, every category filled in.
+  const remembers = root.querySelector<HTMLElement>('#features');
+  const pin = remembers?.querySelector<HTMLElement>('.hf-pin') ?? null;
+  const monthsHead = pin?.querySelector<HTMLElement>(':scope > .hf-wrap') ?? null;
+  const track = pin?.querySelector<HTMLElement>('[data-months]') ?? null;
+  const months = track ? [...track.querySelectorAll<HTMLElement>('[data-month]')] : [];
+  /** How far the row of cards slides, in px. Null while the months lie flat. */
+  let pan: number | null = null;
+
+  const fitMonths = (): void => {
+    pan = null;
+    if (!remembers || !pin || !monthsHead || !track || months.length === 0) return;
+    // Measured as pinned: the stylesheet lays the part out for the pin, and the sizes are read.
+    marks.attr(remembers, 'data-pinned', '');
+    marks.attr(remembers, 'data-fit', null);
+    const room = (): number => {
+      const css = view.getComputedStyle(pin);
+      return (pin.clientHeight - px(css.paddingTop) - px(css.paddingBottom) - monthsHead.offsetHeight - px(css.rowGap)) / track.offsetHeight;
+    };
+    // Too tall for the screen: each card gives up a line, then the sentence under the heading
+    // steps aside, and only then are the cards drawn smaller.
+    let k = room();
+    for (const tier of ['1', '2']) {
+      if (k >= 1) break;
+      marks.attr(remembers, 'data-fit', tier);
+      k = room();
+    }
+    if (!Number.isFinite(k) || k < MONTHS_SMALLEST) {
+      marks.forget(remembers);
+      marks.forget(track);
+      for (const card of months) marks.forget(card);
+      return;
+    }
+    k = Math.min(1, k);
+    marks.style(track, '--hf-months-k', String(rounded(k, 4)));
+    marks.style(track, '--hf-months-h', `${rounded(track.offsetHeight, 1)}px`);
+    pan = Math.max(0, track.scrollWidth * k - pin.clientWidth);
+  };
+
+  const moveMonths = (tall: number): void => {
+    if (pan === null || !remembers || !track) return;
+    const box = remembers.getBoundingClientRect();
+    if (!(box.top < tall && box.bottom > 0)) return;
+    const travel = box.height - tall;
+    const pose = monthsPose(travel > 0 ? -box.top / travel : 1, pan, months.length);
+    marks.style(track, '--hf-months-x', `${rounded(pose.x, 1)}px`);
+    marks.style(track, '--hf-months-in', String(rounded(easeOut(part(tidy(1 - box.top / tall), 0.15, 0.95)), 3)));
+    months.forEach((card, j) => {
+      marks.style(card, '--hf-flip', String(rounded(pose.flip[j], 3)));
+      marks.attr(card, 'data-off', pose.flip[j] < 0.5 ? '' : null);
+    });
+  };
+
+  // ---- The ending. Pinned where its words fit on one screen: the paper opens from a circle over
+  // the dark page. Where they do not fit, it is the plain page's paper-coloured section.
+  const final = root.querySelector<HTMLElement>('#final');
+  const flood = final?.querySelector<HTMLElement>('[data-flood]') ?? null;
+  const lastWords = flood?.querySelector<HTMLElement>(':scope > .hf-wrap') ?? null;
+  const lastHeading = flood?.querySelector<HTMLElement>('h2[data-split="late"]') ?? null;
+  /** How far the circle reaches when whole, in px. Null while the ending is not pinned. */
+  let reach: number | null = null;
+  /** The last heading is held down, under the paper. */
+  let lastHeld = false;
+  const letLastGo = (): void => {
+    if (!lastHeld || !lastHeading) return;
+    lastHeld = false;
+    marks.attr(lastHeading, 'data-rise', 'go');
+  };
+
+  /** The ending has been measured once: its heading is held, or it never will be. */
+  let endingSeen = false;
+
+  const fitEnding = (): void => {
+    reach = null;
+    if (!final || !flood || !lastWords) return;
+    const first = !endingSeen;
+    endingSeen = true;
+    marks.attr(final, 'data-pinned', '');
+    // The heading is held before the words are measured: WebKit lays a held heading out taller
+    // than one that is not, and what is measured has to be what will be shown. Held only if it is
+    // still below the screen, and only this once.
+    const words = lastHeading ? [...lastHeading.querySelectorAll<HTMLElement>('.hf-w > span')] : [];
+    if (first && lastHeading && lastHeading.getBoundingClientRect().top >= view.innerHeight) {
+      words.forEach((word, n) => marks.style(word, 'transition-delay', `${n * WORD_GAP_MS}ms`));
+      marks.attr(lastHeading, 'data-rise', 'wait');
+      lastHeld = true;
+    }
+    const css = view.getComputedStyle(flood);
+    const k = (flood.clientHeight - px(css.paddingTop) - px(css.paddingBottom)) / lastWords.offsetHeight;
+    if (!Number.isFinite(k) || k < ENDING_SMALLEST) {
+      marks.forget(final);
+      marks.forget(flood);
+      marks.forget(lastWords);
+      if (first && lastHeld && lastHeading) {
+        // Never pinned: the heading is the plain page's, as if it had not been touched.
+        lastHeld = false;
+        marks.forget(lastHeading);
+        for (const word of words) marks.forget(word);
+      }
+      // A heading held under paper that is no longer there would never be seen.
+      else letLastGo();
+      return;
+    }
+    marks.style(lastWords, '--hf-end-fit', String(rounded(Math.min(1, k), 4)));
+    reach = Math.hypot(flood.clientWidth, flood.clientHeight) * FLOOD_REACH;
+  };
+
+  const moveEnding = (tall: number): void => {
+    if (reach === null || !final || !flood || !lastWords) return;
+    const box = final.getBoundingClientRect();
+    if (!(box.top < tall * 1.2 && box.bottom > 0)) return;
+    const travel = box.height - tall;
+    const pose = endingPose(travel > 0 ? -box.top / travel : 1);
+    marks.style(flood, '--hf-flood-clip', pose.circle >= 1 ? 'none' : `circle(${rounded(pose.circle * reach, 1)}px at 50% 46%)`);
+    marks.style(lastWords, '--hf-end-k', String(rounded(pose.scale, 4)));
+    if (pose.circle > 0.2) letLastGo();
+  };
+
+  // ---- The Ask Fyn phone. Where the questions stand beside it and it fits on the screen, the
+  // stylesheet shows the same questions and answers as a chat in a phone, one answer at a time:
+  // that of the question marked data-turn. Scrolling asks them in turn until the visitor presses
+  // one; from then on only presses change it. Elsewhere the list is left as the plain page has it.
+  const asking = root.querySelector<HTMLElement>('#ask-fyn .hf-questions');
+  const handset = asking?.querySelector<HTMLElement>('.hf-phone') ?? null;
+  const questions = asking ? [...asking.querySelectorAll<HTMLElement>('.hf-question')] : [];
+  const askers = questions.map((question) => question.querySelector<HTMLElement>('button'));
+  const replies = questions.map((question) => question.querySelector<HTMLElement>('[data-answer]'));
+  /** The question React has marked as pressed, or -1. */
+  const askedNow = (): number => questions.findIndex((question) => question.hasAttribute('data-asked'));
+  /** The questions are shown beside a phone. */
+  let phone = false;
+  /** The question whose answer the phone shows. */
+  let shown = Math.max(0, askedNow());
+  /** The visitor has pressed a question: scrolling asks nothing from now on. */
+  let pressed = askedNow() >= 0;
+  const show = (i: number): void => {
+    shown = i;
+    questions.forEach((question, n) => marks.attr(question, 'data-turn', n === i ? '' : null));
+  };
+
+  const fitPhone = (): void => {
+    phone = false;
+    if (!asking || !handset || questions.length === 0) return;
+    if (!oneColumn) {
+      // Measured as a phone: the stylesheet lays it out, and the sizes are read.
+      marks.attr(asking, 'data-phone', '');
+      const room = view.innerHeight - PHONE_CLEAR;
+      phone = handset.offsetHeight > 0 && handset.offsetHeight <= room && replies.every((reply) => reply !== null && reply.scrollHeight <= reply.clientHeight);
+    }
+    if (!phone) {
+      marks.forget(asking);
+      for (const question of questions) marks.forget(question);
+      return;
+    }
+    show(shown);
+  };
+
+  const askInTurn = (tall: number): void => {
+    if (!phone || pressed || !asking) return;
+    const box = asking.getBoundingClientRect();
+    if (!(box.top < tall && box.bottom > 0)) return;
+    // The last question to have reached the middle of the screen. Before the first one has, it is
+    // the first: the phone is never empty.
+    let turn = 0;
+    askers.forEach((asker, i) => {
+      if (asker && asker.getBoundingClientRect().top <= tall * ASK_LINE) turn = i;
+    });
+    if (turn !== shown) show(turn);
+  };
+
+  // React marks the pressed question (data-asked). Un-pressing it leaves the phone on its answer.
+  const askWatch =
+    asking && typeof MutationObserver !== 'undefined'
+      ? new MutationObserver(() => {
+          if (!alive) return;
+          pressed = true;
+          const now = askedNow();
+          if (now >= 0) shown = now;
+          if (phone) show(shown);
+        })
+      : null;
+  if (asking) askWatch?.observe(asking, { attributes: true, subtree: true, attributeFilter: ['data-asked'] });
+
   const measure = (): void => {
+    fitMonths();
+    fitEnding();
+    fitPhone();
     const across = doc.documentElement.clientWidth;
     widths = rows.map((row) => row.scrollWidth / 2);
     // A set of names narrower than the screen would leave the end of its row showing as it ran.
@@ -210,7 +438,8 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
   let seen: IntersectionObserver | null = null;
   if (typeof IntersectionObserver !== 'undefined') {
     const tall = view.innerHeight;
-    const below = [...root.querySelectorAll<HTMLElement>('h2[data-split]')].filter((heading) => heading.getBoundingClientRect().top >= tall);
+    // Not the ending's: that one is under the paper, and is let go by the paper opening (below).
+    const below = [...root.querySelectorAll<HTMLElement>('h2[data-split]:not([data-split="late"])')].filter((heading) => heading.getBoundingClientRect().top >= tall);
     if (below.length > 0) {
       const watch = new IntersectionObserver(
         (entries) => {
@@ -333,6 +562,10 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
       if (!alive) return;
       const tall = view.innerHeight;
 
+      moveMonths(tall);
+      moveEnding(tall);
+      askInTurn(tall);
+
       if (band && rows.length > 0) {
         const box = band.getBoundingClientRect();
         if (box.top < tall && box.bottom > 0) {
@@ -405,6 +638,12 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
         plans.removeEventListener('pointerleave', left, true);
       }
       leaning.clear();
+      pan = null;
+      reach = null;
+      lastHeld = false;
+      endingSeen = false;
+      askWatch?.disconnect();
+      phone = false;
       marks.clear();
     },
   };

@@ -1792,6 +1792,248 @@
       gap: 8px;
     }
   }
+
+  /* ---------- The two pinned parts after the film ----------
+     The months and the ending are pinned like the film, each for its own length (PINS in
+     motion/timeline.ts; a test holds the lengths here to it). The movement code marks a part
+     data-pinned only after measuring that its words fit on one screen. Without the mark the part
+     is the plain page's, at every size.
+
+     The months: three screens tall, the heading and the cards pinned for two of them. The cards
+     stand in one row, wider than the screen, and the row slides (--hf-months-x) as the pin goes
+     by. It is drawn at --hf-months-k of full size, and --hf-months-h is its height, so that the
+     room it no longer takes can be given back. --hf-months-in brings it up as the part arrives. */
+  .home-film[data-film] .hf-remembers[data-pinned] {
+    height: 300svh;
+    padding-block: 0;
+  }
+  .home-film[data-film] .hf-remembers[data-pinned] .hf-pin {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: clamp(26px, 5vh, 58px);
+    box-sizing: border-box;
+    /* One screen, said as a least and a most: the fit is measured before the part is pinned. */
+    min-height: 100svh;
+    max-height: 100svh;
+    /* The header's 72px and a little air above; Skip's 44px and a little air below. */
+    padding: 88px 0 56px;
+    /* clip, not hidden: see the film's stage. */
+    overflow: clip;
+  }
+  .home-film[data-film] .hf-remembers[data-pinned] .hf-months {
+    display: flex;
+    flex: none;
+    align-self: flex-start;
+    gap: 22px;
+    width: max-content;
+    margin: calc((var(--hf-months-k, 1) - 1) * var(--hf-months-h, 0px) / 2) 0;
+    padding-inline: max(20px, calc(50% - 620px));
+    opacity: var(--hf-months-in, 1);
+    transform: translate3d(var(--hf-months-x, 0px), calc((1 - var(--hf-months-in, 1)) * 140px), 0) scale(var(--hf-months-k, 1));
+    transform-origin: 0 50%;
+  }
+  .home-film[data-film] .hf-remembers[data-pinned] .hf-month {
+    flex: none;
+    width: clamp(248px, 26vw, 372px);
+  }
+  /* Where the screen is a little too short, each card gives up its last line, then the sentence
+     under the heading steps aside (data-fit 1, then 2). */
+  .home-film[data-film] .hf-remembers:is([data-fit='1'], [data-fit='2']) .hf-month li:last-child {
+    display: none;
+  }
+  .home-film[data-film] .hf-remembers[data-fit='2'] .hf-lead {
+    display: none;
+  }
+  /* A card's category is filled in when its month comes: --hf-flip, 0 to 1. Until half-way the
+     card is marked data-off, and the category is an empty dashed box turning away; from half-way
+     it is the category, turning to face. With no mark and no number it is the category, facing. */
+  .home-film[data-film] .hf-remembers[data-pinned] .hf-month-key {
+    perspective: 500px;
+  }
+  .home-film[data-film] .hf-remembers[data-pinned] .hf-month-category {
+    transform: rotateX(calc((var(--hf-flip, 1) - 1) * 180deg));
+  }
+  .home-film[data-film] .hf-remembers[data-pinned] .hf-month[data-off] .hf-month-category {
+    background: none;
+    color: transparent;
+    outline: 1.5px dashed var(--m-part-3);
+    outline-offset: -1.5px;
+    transform: rotateX(calc(var(--hf-flip, 0) * 180deg));
+  }
+  .home-film[data-film] .hf-remembers[data-pinned] .hf-month-note {
+    opacity: calc(var(--hf-flip, 1) * 2 - 1);
+  }
+  /* Skip stands at the foot of the pin, on the right, in line with the words' right edge. */
+  .home-film[data-film] .hf-remembers .hf-skip-part {
+    position: absolute;
+    right: max(20px, calc(50% - 620px));
+    bottom: 6px;
+  }
+  .home-film[data-film] .hf-remembers:not([data-pinned]) .hf-skip-part {
+    display: none;
+  }
+
+  /* The ending: 2.3 screens tall and dark, its words pinned for 1.3 of them on paper that opens
+     from a circle (--hf-flood-clip). The words come up to size with the circle (--hf-end-k), and
+     are drawn smaller still where they are a little too tall for the screen (--hf-end-fit).
+     Whenever the button or anything else in it has the keyboard's focus the paper is whole, so
+     nothing that has the focus is ever out of sight. */
+  .home-film[data-film] .hf-final[data-pinned] {
+    height: 230svh;
+    background: none;
+  }
+  .home-film[data-film] .hf-final[data-pinned] .hf-flood {
+    position: sticky;
+    top: 0;
+    display: grid;
+    align-content: center;
+    box-sizing: border-box;
+    min-height: 100svh;
+    max-height: 100svh;
+    padding: 90px 0 40px;
+    overflow: clip;
+    background: var(--m-paper);
+    clip-path: var(--hf-flood-clip, none);
+  }
+  .home-film[data-film] .hf-final[data-pinned] .hf-flood:focus-within {
+    clip-path: none;
+  }
+  .home-film[data-film] .hf-final[data-pinned] .hf-flood > .hf-wrap {
+    transform: scale(calc(var(--hf-end-k, 1) * var(--hf-end-fit, 1)));
+  }
+  .home-film[data-film] .hf-final[data-pinned] .hf-flood:focus-within > .hf-wrap {
+    transform: scale(var(--hf-end-fit, 1));
+  }
+  .home-film[data-film] .hf-final[data-pinned] .hf-flood:focus-within h2[data-rise='wait'] .hf-w > span {
+    transform: none;
+  }
+
+  /* ---------- The Ask Fyn phone ----------
+     The same questions and answers as the plain page's list, shown as a chat in a phone. The
+     movement code marks the list data-phone only where the questions stand beside it and the phone
+     and every answer fit on the screen; without the mark this is the plain list.
+
+     The questions go down the left, far enough apart that each has the screen to itself for a
+     while. The phone stays on the screen beside them (sticky) and shows one answer: that of the
+     question marked data-turn, which is the one scrolled to until the visitor presses one, and
+     the pressed one after that. The frame and all four answers stand in the same place; an answer
+     that is not shown is only not drawn, so a screen reader still reads all four. */
+  .home-film[data-film] .hf-questions[data-phone] {
+    /* The phone's height: what the screen has under the header, up to a phone's own. */
+    --hf-phone-h: clamp(380px, calc(100svh - 150px), 624px);
+    grid-template-columns: minmax(0, 1fr) 304px;
+    gap: 0 clamp(32px, 7vw, 120px);
+    align-items: start;
+  }
+  .home-film[data-film] .hf-questions[data-phone] .hf-question {
+    display: contents;
+  }
+  .home-film[data-film] .hf-questions[data-phone] .hf-question button {
+    grid-column: 1;
+    justify-self: start;
+    width: auto;
+    margin-bottom: clamp(110px, 24svh, 240px);
+    /* A question reached with Tab is brought to where the phone is whole beside it, not left at
+       the screen's edge with the phone half off it. */
+    scroll-margin: 30svh 0 55svh;
+    padding-left: 22px;
+    box-shadow: inset 3px 0 rgb(255 255 255 / 0.15);
+    font-size: clamp(26px, 3.4vw, 46px);
+  }
+  /* The first question stands level with the middle of the phone, so the phone is whole on the
+     screen by the time that question is half-way up it. The last has room under it for the phone
+     to stay where it is until that question has had its turn: without it the list's end pushed
+     the phone up under the header (19px from the top of a 1024x700 screen). */
+  .home-film[data-film] .hf-questions[data-phone] .hf-question:first-of-type button {
+    margin-top: calc(var(--hf-phone-h, 520px) / 2 - 30px);
+  }
+  .home-film[data-film] .hf-questions[data-phone] .hf-question:last-of-type button {
+    margin-bottom: calc(var(--hf-phone-h, 520px) / 2 + 16svh + 36px);
+  }
+  .home-film[data-film] .hf-questions[data-phone] .hf-question[data-turn] button {
+    color: var(--m-text);
+    box-shadow: inset 3px 0 var(--m-mint);
+  }
+  .home-film[data-film] .hf-questions[data-phone] .hf-phone,
+  .home-film[data-film] .hf-questions[data-phone] .hf-question p {
+    position: sticky;
+    /* In the middle of what the screen has under the header's 72px. */
+    top: calc(36px + (100svh - var(--hf-phone-h, 520px)) / 2);
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    box-sizing: border-box;
+    height: var(--hf-phone-h, 520px);
+    margin: 0;
+  }
+  .home-film[data-film] .hf-questions[data-phone] .hf-phone {
+    display: block;
+    border: 1px solid rgb(255 255 255 / 0.15);
+    border-radius: 42px;
+    background: var(--m-graphite-2);
+    box-shadow:
+      inset 0 0 0 6px var(--m-graphite),
+      0 50px 90px -40px rgb(0 0 0 / 0.7);
+  }
+  .home-film[data-film] .hf-questions[data-phone] .hf-phone::before {
+    content: '';
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    width: 76px;
+    height: 20px;
+    margin-left: -38px;
+    border-radius: 10px;
+    background: var(--m-graphite);
+  }
+  .home-film[data-film] .hf-questions[data-phone] .hf-question p {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+    padding: 60px 22px 32px;
+    /* Four answers stand on one another: none of them may take a press meant for the page. */
+    pointer-events: none;
+  }
+  .home-film[data-film] .hf-questions[data-phone] .hf-question p > span {
+    opacity: 0;
+    transform: translateY(14px);
+    transition:
+      opacity 0.3s,
+      transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .home-film[data-film] .hf-questions[data-phone] .hf-question[data-turn] p > span {
+    opacity: 1;
+    transform: none;
+  }
+  /* The answer comes a moment after the question. */
+  .home-film[data-film] .hf-questions[data-phone] .hf-question[data-turn] p > .hf-fyn {
+    transition-delay: 0.16s;
+  }
+  .home-film[data-film] .hf-questions[data-phone] .hf-question p .hf-me {
+    display: block;
+    align-self: flex-end;
+    max-width: 86%;
+    padding: 10px 14px;
+    border-radius: 18px 18px 4px;
+    background: var(--m-mint);
+    color: var(--m-ink);
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .home-film[data-film] .hf-questions[data-phone] .hf-question p .hf-fyn {
+    align-self: flex-start;
+    max-width: 94%;
+    padding: 14px 16px 16px;
+    border-radius: 18px 18px 18px 4px;
+    background: var(--m-paper);
+    color: var(--m-ink-2);
+  }
+  .home-film[data-film] .hf-questions[data-phone] .hf-question p .hf-fyn b {
+    color: var(--m-ink);
+  }
 }
 
 /* ---------- The sections after the film ----------
@@ -1871,7 +2113,10 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-  margin-top: clamp(28px, 5vw, 56px);
+  /* As wide as the words above it. It stands outside their box, so that the film can run the
+     cards in a row from one edge of the screen to the other. */
+  width: min(1240px, 100% - 40px);
+  margin: clamp(28px, 5vw, 56px) auto 0;
 }
 .home-film .hf-month {
   padding: 16px 12px;
@@ -1980,6 +2225,11 @@
   font: 800 31px/1.2 'Manrope', 'Inter', system-ui, sans-serif;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
+}
+/* Drawn for the film's chat only: the phone's frame, and the question said again in its answer. */
+.home-film .hf-phone,
+.home-film .hf-question p .hf-me {
+  display: none;
 }
 
 /* What Fynora never does: five lines struck through in red, the reason, three promises kept. The
@@ -2499,6 +2749,7 @@
   .home-film .hf-footer a,
   .home-film .hf-question,
   .home-film .hf-question button,
+  .home-film[data-film] .hf-questions[data-phone] .hf-question p > span,
   .home-film .hf-strip i,
   .home-film .hf-btn,
   .home-film .hf-header-bar,

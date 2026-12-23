@@ -7,11 +7,14 @@ import { Fragment } from 'react';
  *
  * The heading's name is the whole sentence. The boxes are hidden from a screen reader, which
  * would otherwise read the heading out one word at a time.
+ *
+ * `late` marks the one heading that is not let go by coming onto the screen: the ending's, which
+ * is under the paper until the paper opens.
  */
-export function SplitHeading({ children }: { children: string }) {
+export function SplitHeading({ children, late = false }: { children: string; late?: boolean }) {
   const words = children.split(/\s+/).filter(Boolean);
   return (
-    <h2 data-split="" aria-label={words.length > 0 ? words.join(' ') : undefined}>
+    <h2 data-split={late ? 'late' : ''} aria-label={words.length > 0 ? words.join(' ') : undefined}>
       {words.map((word, i) => (
         // The words of a heading never change places: where one stands is what it is.
         <Fragment key={i}>

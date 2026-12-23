@@ -78,6 +78,20 @@ describe('RemembersSection', () => {
     const first = document.querySelector('[data-month="0"]') as HTMLElement;
     expect(within(first).getByText('Changed by you, once')).toBeInTheDocument();
   });
+
+  // The months are pinned only by the film, so only then is there a part to skip.
+  it('offers Skip past the months only while the film is on, as the last control of the part', () => {
+    const plain = render(<RemembersSection />);
+    expect(screen.queryByRole('button', { name: 'Skip this part' })).toBeNull();
+    plain.unmount();
+
+    const { container } = render(<RemembersSection film />);
+    const skip = screen.getByRole('button', { name: 'Skip this part' });
+    const pin = container.querySelector('.hf-pin') as HTMLElement;
+    expect(pin.lastElementChild).toBe(skip);
+    expect(pin.querySelector('[data-months]')).not.toBeNull();
+    expect(pin.querySelector('h2')).not.toBeNull();
+  });
 });
 
 describe('AskFynSection', () => {
@@ -108,6 +122,26 @@ describe('AskFynSection', () => {
     });
     expect(answers[2]).toHaveTextContent('Two payments: Swiggy and a family dinner.');
     expect(answers[3]).toHaveTextContent('Dining is at ₹4,100 of ₹6,000 for August.');
+  });
+
+  // The film shows the same elements as a chat in a phone. What that needs besides them is drawn
+  // here, by React, and is nothing to a screen reader: the phone's frame, and each question said
+  // again above its answer.
+  it('draws a phone frame and each question again in its answer, both hidden from screen readers', () => {
+    const { container } = render(<AskFynSection />);
+    const frame = container.querySelector('.hf-questions')!.firstElementChild!;
+    expect(frame).toHaveClass('hf-phone');
+    expect(frame).toHaveAttribute('aria-hidden', 'true');
+    expect(frame).toBeEmptyDOMElement();
+    all(container, '[data-answer]').forEach((answer, i) => {
+      const said = answer.querySelector('.hf-me')!;
+      expect(said).toHaveAttribute('aria-hidden', 'true');
+      expect(said).toHaveTextContent(askFyn.examples[i]);
+      const reply = answer.querySelector('.hf-fyn')!;
+      expect(reply).not.toHaveAttribute('aria-hidden');
+      expect(reply.querySelector('b')).not.toBeNull();
+      expect(answer.children).toHaveLength(2);
+    });
   });
 
   it('marks the pressed question and repeats its answer for screen readers', async () => {

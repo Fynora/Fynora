@@ -72,13 +72,30 @@ describe('the headings of the sections after the film', () => {
     expect(headings[0].getAttribute('aria-label')).toBe(headings[0].textContent);
   });
 
-  // The ending's heading comes in with the ending's own movement, which is not built yet.
-  it('the ending: the h2 is not split', () => {
+  // The ending's heading is under the paper until the paper opens, so it is let go by the
+  // ending's own movement and not by being on the screen: it is marked as the late one.
+  it('the ending: the h2 is split into words, and marked as the one that comes late', () => {
     render(
       <MemoryRouter>
         <EndingSection />
       </MemoryRouter>,
     );
-    expect(document.querySelector('h2')).not.toHaveAttribute('data-split');
+    const heading = screen.getByRole('heading', { level: 2 });
+    expect(heading).toHaveAttribute('data-split', 'late');
+    expect(heading.getAttribute('aria-label')).toBe(heading.textContent);
+  });
+
+  it('marks no other heading as late', () => {
+    render(
+      <MemoryRouter>
+        <RemembersSection />
+        <AskFynSection />
+        <NeverSection />
+        <PricingSection />
+        <FaqSection />
+      </MemoryRouter>,
+    );
+    expect(document.querySelectorAll('h2[data-split=""]')).toHaveLength(5);
+    expect(document.querySelector('h2[data-split="late"]')).toBeNull();
   });
 });

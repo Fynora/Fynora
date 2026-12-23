@@ -10,7 +10,10 @@ const figure = (i: number) => `${rupees(SAMPLE_ANSWERS[i].amount)}${SAMPLE_ANSWE
 /**
  * Ask Fyn: the four example questions, each with a sample answer worked out from the sample month.
  * There is one set of elements: the plain page shows them as a list of questions and answers, and
- * the movement code later restyles the same elements as a chat (`data-question`, `data-answer`).
+ * with the film the stylesheet shows the same elements as a chat in a phone (`data-question`,
+ * `data-answer`), one answer at a time. What the chat needs besides them is drawn here too and is
+ * nothing to a screen reader: the phone's frame, and each question said again above its answer.
+ * Neither is shown on the plain page.
  * Pressing a question marks it and repeats its answer for a screen reader.
  */
 export function AskFynSection() {
@@ -22,14 +25,20 @@ export function AskFynSection() {
         <SplitHeading>{askFyn.title}</SplitHeading>
         <p className="hf-lead">{askFyn.blurb}</p>
         <div className="hf-questions" role="group" aria-label={homeCopy.names.examples}>
+          <i className="hf-phone" aria-hidden="true" />
           {askFyn.examples.map((question, i) => (
             <div key={question} className="hf-question" data-asked={asked === i ? '' : undefined}>
               <button type="button" data-question={i} aria-pressed={asked === i} onClick={() => setAsked((now) => (now === i ? null : i))}>
                 {question}
               </button>
               <p data-answer={i}>
-                <b>{figure(i)}</b>
-                <span>{SAMPLE_ANSWERS[i].line}</span>
+                <span className="hf-me" aria-hidden="true">
+                  {question}
+                </span>
+                <span className="hf-fyn">
+                  <b>{figure(i)}</b>
+                  <span>{SAMPLE_ANSWERS[i].line}</span>
+                </span>
               </p>
             </div>
           ))}

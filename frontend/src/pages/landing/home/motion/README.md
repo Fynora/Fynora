@@ -201,7 +201,8 @@ first button under the headline.
 
 ## The sections after the film
 
-While the film is on, six things after it move too (`sections.ts`). Each has a plain state, which
+While the film is on, six things after it move too, two parts are pinned, and Ask Fyn becomes a
+chat in a phone (`sections.ts`). Each has a plain state, which
 is what React drew and what the stylesheet shows without the film; `stop` puts every one back.
 `index.ts` starts them when the film switches on, calls `frame` from the film's loop on every
 frame (some of them run by the clock, with the page standing still), and stops them when the page
@@ -253,6 +254,70 @@ between plain and film, or when they come back with Back:
   visitor is put as far through it as they were.
 - On a page drawn afresh (Back) the part is another element. It is found by its id, or, having
   none (the footer), by where it stands among the parts after the film.
+- A part's heading, when it is on the screen, is what is put back, not the part's top (`head`). A
+  pinned part stands its heading in the middle of the screen; the same part on the plain page has
+  it under the part's top.
+
+### The two pinned parts: the months and the ending
+
+Two parts after the film are pinned as the film is, each for its own length (`PINS` in
+`timeline.ts`; the heights in `home.css` are held to it by a test). `sections.ts` measures whether
+a part fits on one screen and only then marks it `data-pinned`; without the mark the stylesheet
+shows the plain page's part, with the film on or not. The measuring is done with the mark on,
+because the stylesheet lays the part out for the pin and the sizes are read from that.
+
+| What | Pinned | Not pinned |
+| --- | --- | --- |
+| The months | Three screens tall. The heading and the six cards stay on the screen for two of them, the cards in one row that slides sideways (`monthsPose`, `--hf-months-x`). Each card's category is an empty dashed box until its month comes, then turns over into the category (`--hf-flip`, `data-off`). Skip stands at the foot and goes to Ask Fyn. | The plain page's grid, every category filled in, no Skip. |
+| The ending | 2.3 screens tall and dark. Its words are pinned for 1.3 of them on paper that opens from a circle (`endingPose`, `--hf-flood-clip`), and they come up from 0.7 of their size with it (`--hf-end-k`). | The plain page's paper-coloured section. |
+
+- **The months fit, or lie flat.** Where the heading and the cards are too tall for the screen,
+  each card first gives up its last line (`data-fit="1"`), then the sentence under the heading
+  steps aside (`data-fit="2"`), and only then are the cards drawn smaller (`--hf-months-k`, with
+  `--hf-months-h` giving back the room they no longer take). Below 0.84 of full size they are not
+  pinned at all. The row slides exactly as far as brings the last card whole onto the screen, and
+  stands still while the first category is filled in and while the last is.
+- **A card that is not filled in still says its category** to a screen reader: the words are
+  there, drawn in no colour.
+- **The ending fits, or is not pinned.** Words a little too tall are drawn smaller
+  (`--hf-end-fit`); below 0.7 of full size the ending is the plain section.
+- **The ending's heading is not watched like the others.** It is under the paper until the circle
+  opens, so it is held down (`data-split="late"`) and let go by the circle, once it is a fifth
+  open. It is held only where the ending is pinned and still below the screen.
+- **The heading is held before the ending is measured.** WebKit lays a held heading out taller
+  than one that is not: its words are clipped boxes, and WebKit stands those on their bottom
+  edge. Measured the other way round, the words came out 44px short at 1920x600 and the heading
+  ended under the header.
+- **Whatever has the keyboard is in sight.** While anything in the ending has the focus, the
+  stylesheet shows the paper whole and the words at their size, wherever the pin is.
+- **The pins change the page's height after the film is on.** `index.ts` puts the visitor back at
+  their place a second time once `sections.ts` has pinned what fits.
+- **`marks.forget(el)`** takes back everything this code wrote on one element, for a part that
+  stops being pinned when the screen changes size.
+
+### The Ask Fyn phone
+
+The four questions and their sample answers are one set of elements (`../AskFynSection.tsx`). The
+plain page shows them as a list. With the film, where the questions stand beside it and it fits,
+the stylesheet shows the same elements as a chat in a phone: the questions down the left, far
+enough apart that each has the screen to itself for a while, and a phone that stays on the screen
+beside them and shows one answer. React draws the two things the chat needs besides (the phone's
+frame, and each question said again above its answer); both are hidden from screen readers and
+from the plain page. The movement code creates nothing and writes no words: it sets two marks.
+
+- **`data-phone`** on the list, only where the sections are in more than one column, the phone is
+  no taller than the screen less 112px (the header, its air, and air below), and every answer fits
+  inside the phone. It is measured with the mark on, like the pins. Elsewhere, upright phones
+  among them, the list stays as the plain page has it.
+- **`data-turn`** on the one question whose answer the phone shows. Until the visitor presses a
+  question it is the last one to have reached the middle of the screen (the first, before any
+  has: the phone is never empty). React marks a pressed question `data-asked`; a
+  `MutationObserver` hears of it, and from then on only presses change the phone. Un-pressing a
+  question leaves its answer in the phone.
+- **Nothing is taken from a screen reader.** An answer that is not shown is only not drawn
+  (`opacity`), so all four are read as on the plain page, and a press is still announced by
+  React's own live line. The buttons are the same buttons.
+- Not built, and in the mock-up: the answer's figure counting up, and the phone turning in 3D.
 
 ## Nothing may move as the film switches on
 
@@ -307,6 +372,8 @@ browser no layout. These cost more, and each is kept on purpose:
 | The text of five counters | 5 elements | while each counts | The number shown is the film's. |
 | The text of a plan's price | 1 element | for 700ms after the billing cycle is changed | The price counts to its new figure. |
 | `--hf-in`, `--hf-rx`, `--hf-ry` of a plan card, `--hf-struck` of a "never" line, `--hf-said` of a word of the reason | 2 cards, 5 lines, 35 words | while they cross the screen, or the mouse is over a card | The stylesheet turns each into a transform, an opacity or the width of the strike. A value that has not changed is not written again. |
+| `--hf-months-x`, `--hf-months-in` of the row of months, `--hf-flip` of a card | 1 row, 6 cards | while the months are pinned | The stylesheet turns each into a transform or an opacity. `data-off` on a card changes its category's paint twice in the whole pin. |
+| `--hf-flood-clip` of the ending's paper, `--hf-end-k` of its words | 2 elements | while the ending is pinned | The paper opens from a circle: a `clip-path`, which costs a repaint of the paper and no layout. Once whole it is `none`. |
 
 `marks.ts` writes a value only when it differs from the last one written, so a thing that is
 still costs nothing.

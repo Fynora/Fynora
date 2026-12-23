@@ -219,6 +219,51 @@ test.describe('at every size', () => {
           expect.soft(await inPage(page, sectionFaults, id), `${size}, at ${id}`).toEqual([]);
           expect.soft(await inPage(page, scrollsSideways), `${size}, at ${id}: the page scrolls sideways`).toBe(false);
         }
+
+        // The two parts that are pinned after the film: the months at the start, middle and end
+        // of their pin, the ending at the end of its own. Where a part is not pinned at this
+        // size it is brought onto the screen as it stands.
+        for (const [id, stops] of [
+          ['features', [0, 0.5, 1]],
+          ['final', [1]],
+        ] as const) {
+          for (const at of stops) {
+            await page.evaluate(
+              ([part, p]) => {
+                const el = document.getElementById(part)!;
+                const box = el.getBoundingClientRect();
+                const top = el.hasAttribute('data-pinned')
+                  ? box.top + p * (box.height - window.innerHeight)
+                  : part === 'final'
+                    ? el.querySelector('a')!.getBoundingClientRect().top - window.innerHeight * 0.5
+                    : box.top - window.innerHeight * 0.2;
+                window.scrollTo({ top: top + window.scrollY, behavior: 'instant' });
+              },
+              [id, at] as const,
+            );
+            await page.waitForTimeout(250);
+            expect.soft(await inPage(page, sectionFaults, id, at), `${size}, at ${id}, ${at} of the way through`).toEqual([]);
+            expect.soft(await inPage(page, scrollsSideways), `${size}, at ${id} ${at}: the page scrolls sideways`).toBe(false);
+          }
+        }
+
+        // Ask Fyn: each question brought to the middle of the screen in turn, where the questions
+        // stand beside a phone; the list as it stands, where they do not. An answer comes into the
+        // phone over half a second: here it is asked where it ends up, so that is switched off.
+        await page.addStyleTag({ content: '.hf-question p > span { transition: none !important; }' });
+        const phone = await page.locator(`${ROOT} .hf-questions[data-phone]`).count();
+        for (const question of phone ? [0, 1, 2, 3] : [0]) {
+          await page.evaluate(
+            ([n, beside]) => {
+              const el = beside ? document.querySelector(`#ask-fyn button[data-question="${n}"]`)! : document.querySelector('#ask-fyn .hf-questions')!;
+              window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - window.innerHeight * (beside ? 0.45 : 0.2), behavior: 'instant' });
+            },
+            [question, phone > 0] as const,
+          );
+          await page.waitForTimeout(150);
+          expect.soft(await inPage(page, sectionFaults, 'ask-fyn', question), `${size}, at Ask Fyn, question ${question}`).toEqual([]);
+          expect.soft(await inPage(page, scrollsSideways), `${size}, at Ask Fyn ${question}: the page scrolls sideways`).toBe(false);
+        }
         expect.soft(problems, 'errors while the page loaded').toEqual([]);
       });
     });
@@ -813,7 +858,7 @@ for (const [width, height] of [
       const { top, screen } = await filmPlace(page);
       await rest(page, top + Math.round(1.5 * screen));
 
-      const skip = page.getByRole('button', { name: 'Skip this part' });
+      const skip = page.locator('#film').getByRole('button', { name: 'Skip this part' });
       await expect(skip).toHaveText('Skip');
       await skip.click();
       const categories = () => page.evaluate(() => document.getElementById('categories')!.getBoundingClientRect().top);
@@ -844,7 +889,7 @@ for (const [width, height] of [
       await page.keyboard.press('Space');
       await expect(page.locator(FILM_ON)).toHaveCount(1);
 
-      const skip = page.getByRole('button', { name: 'Skip this part' });
+      const skip = page.locator('#film').getByRole('button', { name: 'Skip this part' });
       await skip.focus();
       await page.keyboard.press('Enter');
       await expect.poll(async () => Math.abs(await page.evaluate(() => document.getElementById('categories')!.getBoundingClientRect().top)), { timeout: 8000 }).toBeLessThanOrEqual(1);
@@ -1071,7 +1116,7 @@ for (const [width, height, counters] of [
       else await expect(meter).toBeHidden();
 
       // Back one from Skip is the control before the foot row, not a step of the rail.
-      const skip = page.getByRole('button', { name: 'Skip this part' });
+      const skip = page.locator('#film').getByRole('button', { name: 'Skip this part' });
       await skip.focus();
       await page.keyboard.press(`Shift+${tab(browserName)}`);
       expect(await page.evaluate(() => !!document.activeElement?.closest('[data-rail]')), 'the keyboard is on a step of the rail').toBe(false);

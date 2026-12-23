@@ -91,6 +91,13 @@ interface Reading {
   tag: string;
   top: number;
   height: number;
+  /**
+   * How far down the screen the part's heading is, when the heading is on the screen. A pinned
+   * part stands its heading in the middle of the screen and the plain one has it under the part's
+   * top, so it is the heading that is put back where it was, not the part. Null with no heading
+   * on the screen.
+   */
+  head: number | null;
 }
 
 /**
@@ -270,7 +277,16 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     for (let n = 0; n < all.length; n += 1) {
       const box = all[n].getBoundingClientRect();
       if (!(box.height > 0)) continue;
-      last = { el: all[n], id: all[n].id, n, tag: all[n].tagName, top: box.top, height: box.height };
+      const head = all[n].querySelector('h2')?.getBoundingClientRect();
+      last = {
+        el: all[n],
+        id: all[n].id,
+        n,
+        tag: all[n].tagName,
+        top: box.top,
+        height: box.height,
+        head: head && head.height > 0 && head.top >= 0 && head.top < tall ? head.top : null,
+      };
       if (!(box.bottom > 0)) continue;
       // A part whose top is on the screen is kept to the pixel, so it is the one to go by. The
       // part the top of the screen is inside is used only when no part starts on the screen.
@@ -318,9 +334,13 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       // was inside it and it has changed height (the rows of names), the screen is put as far
       // through it as it was: a visitor at its last line is reading what follows it.
       const box = part.getBoundingClientRect();
+      const head = was.by.head === null ? undefined : part.querySelector('h2')?.getBoundingClientRect();
       const through = -was.by.top;
       const resized = through > 0 && was.by.height > 0 && Math.abs(box.height - was.by.height) >= 0.5;
-      y = clock.scrollY() + box.top + (resized ? (through / was.by.height) * box.height : through);
+      // The heading they could see goes back where it was: a part that is pinned with the film
+      // has its heading somewhere else in it than the same part on the plain page.
+      if (head && head.height > 0 && was.by.head !== null) y = clock.scrollY() + head.top - was.by.head;
+      else y = clock.scrollY() + box.top + (resized ? (through / was.by.height) * box.height : through);
     } else if (on) {
       if (was.at === 'below') y = filmTop + (FILM.end + 1) * screen + was.past;
       else if (wasOn) y = filmTop + was.u * screen;
@@ -447,6 +467,9 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     if (on && mode) {
       if (sections) sections.resize(mode);
       else sections = createSections(root, mode, { leans });
+      // The months and the ending take their pinned height only now, and everything below them
+      // moves with that: the visitor is put back at their place once more.
+      restore(was, wasOn || still);
     }
     // Nothing is kept at the top of the page, where there is nothing to come back to, or for a
     // film that will not come back.

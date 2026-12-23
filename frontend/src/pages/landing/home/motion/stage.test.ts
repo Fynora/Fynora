@@ -17,6 +17,12 @@ describe('the film stage in the stylesheet', () => {
     expect(heights).toEqual([`${Math.round((PINS.film + 1) * 100)}svh`]);
   });
 
+  it('pins the months and the ending for as long as the timeline says, and one screen more', () => {
+    const heightOf = (part: string) => [...css.matchAll(new RegExp(`\\.home-film\\[data-film\\] \\.${part}\\[data-pinned\\] \\{[^}]*?\\bheight: ([^;]+);`, 'g'))].map((m) => m[1]);
+    expect(heightOf('hf-remembers')).toEqual([`${Math.round((PINS.months + 1) * 100)}svh`]);
+    expect(heightOf('hf-final')).toEqual([`${Math.round((PINS.ending + 1) * 100)}svh`]);
+  });
+
   it('reads every length the movement code sets, under the same name', () => {
     const set = [...new Set([...writers.matchAll(/'(--hf-[a-z-]+)'/g)].map((m) => m[1]))].sort();
     expect(set.length).toBeGreaterThan(10);
@@ -33,7 +39,21 @@ describe('the film stage in the stylesheet', () => {
 
   it('has a rule for every mark the movement code puts on the page', () => {
     const marks = [...new Set([...writers.matchAll(/'(data-(?!screen|stage|sheet|row|cell|scene|counter|strip|detail|face|part)[a-z-]+)'/g)].map((m) => m[1]))].sort();
-    expect(marks).toEqual(['data-alarm', 'data-away', 'data-bar-live', 'data-film', 'data-rise', 'data-small', 'data-tier']);
+    expect(marks).toEqual([
+      'data-alarm',
+      'data-asked',
+      'data-away',
+      'data-bar-live',
+      'data-film',
+      'data-fit',
+      'data-off',
+      'data-phone',
+      'data-pinned',
+      'data-rise',
+      'data-small',
+      'data-tier',
+      'data-turn',
+    ]);
     for (const mark of marks) expect(css, mark).toContain(`[${mark}`);
   });
 

@@ -23,6 +23,18 @@ const bring = (page: Page, selector: string, at: number) =>
     [selector, at] as const,
   );
 
+/** Takes the visitor `p` (0 to 1) of the way through a pinned part, in one jump, and lets it draw. */
+const through = async (page: Page, id: 'features' | 'final', p: number) => {
+  await page.evaluate(
+    ([part, at]) => {
+      const box = document.getElementById(part as string)!.getBoundingClientRect();
+      window.scrollTo({ top: box.top + window.scrollY + (at as number) * (box.height - window.innerHeight), behavior: 'instant' });
+    },
+    [id, p] as const,
+  );
+  await page.waitForTimeout(250);
+};
+
 /** Notes the Plus price on every frame from now on. */
 const watchPrice = (page: Page) =>
   page.evaluate((selector) => {
@@ -142,7 +154,9 @@ for (const [width, height] of [
       await open(page);
       await expect(page.locator(FILM_ON)).toHaveCount(1);
       const headings = page.locator(`${ROOT} h2[data-split]`);
-      await expect(headings).toHaveCount(5);
+      // Five that rise when they are seen, and the ending's, which is let go by its paper opening.
+      await expect(headings).toHaveCount(6);
+      await expect(page.locator(`${ROOT} #final h2[data-split="late"]`)).toHaveCount(1);
       // None is on the first screen, and each is held down.
       for (const state of await headings.evaluateAll((all) => all.map((h) => h.getAttribute('data-rise')))) expect(state).toBe('wait');
 
@@ -239,6 +253,155 @@ for (const [width, height] of [
       // Both buttons can be pressed where they are drawn.
       for (const link of await page.locator(`${cards} a.hf-btn`).all()) await link.click({ trial: true });
     });
+
+    test('the months stay pinned while their cards slide by, each category filled in in turn', async ({ page }) => {
+      const { problems } = await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      await expect(page.locator(`${ROOT} #features[data-pinned]`)).toHaveCount(1);
+      const state = () =>
+        page.evaluate(() => {
+          const part = document.getElementById('features')!;
+          const cards = [...part.querySelectorAll('[data-month]')];
+          return {
+            pin: Math.round(part.querySelector('.hf-pin')!.getBoundingClientRect().top),
+            first: Math.round(cards[0].getBoundingClientRect().left),
+            blank: cards.filter((card) => card.hasAttribute('data-off')).length,
+          };
+        });
+
+      await through(page, 'features', 0);
+      const start = await state();
+      expect(start).toMatchObject({ pin: 0, blank: 6 });
+      expect(await inPage(page, sectionFaults, 'features', 0)).toEqual([]);
+
+      await through(page, 'features', 0.5);
+      const middle = await state();
+      expect(middle).toMatchObject({ pin: 0, blank: 3 });
+      expect(middle.first).toBeLessThan(start.first - 100);
+
+      await through(page, 'features', 1);
+      const end = await state();
+      expect(end).toMatchObject({ pin: 0, blank: 0 });
+      expect(end.first).toBeLessThan(middle.first - 100);
+      expect(await inPage(page, sectionFaults, 'features', 1)).toEqual([]);
+      expect(await inPage(page, scrollsSideways)).toBe(false);
+      expect(problems).toEqual([]);
+    });
+
+    test('Skip in the months lands on Ask Fyn', async ({ page }) => {
+      await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      await through(page, 'features', 0.3);
+      await page.locator('#features').getByRole('button', { name: 'Skip this part' }).click();
+      await expect.poll(() => page.evaluate(() => Math.abs(document.getElementById('ask-fyn')!.getBoundingClientRect().top)), { timeout: 5000 }).toBeLessThanOrEqual(1);
+    });
+
+    test('the ending is dark until its paper opens from a circle, and ends whole with its heading and button', async ({ page }) => {
+      const { problems } = await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      await expect(page.locator(`${ROOT} #final[data-pinned]`)).toHaveCount(1);
+      const paper = () =>
+        page.evaluate(() => {
+          const flood = document.querySelector<HTMLElement>('#final [data-flood]')!;
+          return {
+            set: flood.style.getPropertyValue('--hf-flood-clip'),
+            whole: getComputedStyle(flood).clipPath === 'none',
+            heading: flood.querySelector('h2')!.getAttribute('data-rise'),
+          };
+        });
+
+      await through(page, 'final', 0.1);
+      expect(await paper()).toEqual({ set: 'circle(0px at 50% 46%)', whole: false, heading: 'wait' });
+
+      await through(page, 'final', 0.5);
+      const half = await paper();
+      expect(half.whole).toBe(false);
+      expect(Number(/^circle\(([\d.]+)px at 50% 46%\)$/.exec(half.set)?.[1])).toBeGreaterThan(100);
+      expect(half.heading).toBe('go');
+
+      await through(page, 'final', 1);
+      expect(await paper()).toEqual({ set: 'none', whole: true, heading: 'go' });
+      expect(await inPage(page, sectionFaults, 'final', 1)).toEqual([]);
+      await page.locator(`${ROOT} #final a`).click({ trial: true });
+      expect(problems).toEqual([]);
+    });
+
+    test('Ask Fyn: beside a phone the question scrolled to is answered until one is pressed; upright it is a list', async ({ page }) => {
+      const { problems } = await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      const beside = width >= 1000;
+      await expect(page.locator(`${ROOT} .hf-questions[data-phone]`)).toHaveCount(beside ? 1 : 0);
+      const toQuestion = async (n: number) => {
+        await bring(page, `#ask-fyn button[data-question="${n}"]`, 0.45);
+        // The answer comes in over half a second, a moment after its question.
+        await page.waitForTimeout(900);
+      };
+      const turn = () => page.evaluate(() => [...document.querySelectorAll('#ask-fyn .hf-question')].findIndex((question) => question.hasAttribute('data-turn')));
+
+      if (!beside) {
+        await bring(page, '#ask-fyn .hf-questions', 0.2);
+        await page.waitForTimeout(300);
+        expect(await turn()).toBe(-1);
+        expect(await inPage(page, sectionFaults, 'ask-fyn', 0)).toEqual([]);
+        expect(problems).toEqual([]);
+        return;
+      }
+
+      for (const n of [0, 2, 3, 1]) {
+        await toQuestion(n);
+        expect(await turn(), `scrolled to question ${n}`).toBe(n);
+        expect(await inPage(page, sectionFaults, 'ask-fyn', n)).toEqual([]);
+      }
+
+      // A press: that question's answer, said to a screen reader too, and scrolling asks no more.
+      await page.locator('#ask-fyn button[data-question="3"]').click();
+      await page.waitForTimeout(900);
+      expect(await turn()).toBe(3);
+      await expect(page.locator('#ask-fyn button[data-question="3"]')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('#ask-fyn [aria-live="polite"]')).toHaveText(/₹1,900 left/);
+      await toQuestion(0);
+      expect(await turn()).toBe(3);
+      expect(await inPage(page, sectionFaults, 'ask-fyn', 3)).toEqual([]);
+
+      // Un-pressed, its answer stays: the phone is never empty.
+      await toQuestion(3);
+      await page.locator('#ask-fyn button[data-question="3"]').click();
+      await expect(page.locator('#ask-fyn button[data-question="3"]')).toHaveAttribute('aria-pressed', 'false');
+      await page.waitForTimeout(300);
+      expect(await turn()).toBe(3);
+
+      // Every question can be reached and pressed with the keyboard, and what it shows is seen.
+      await page.locator('#ask-fyn button[data-question="1"]').focus();
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(900);
+      expect(await turn()).toBe(1);
+      const seen = await page.evaluate(() => {
+        const frame = document.querySelector('#ask-fyn .hf-phone')!.getBoundingClientRect();
+        return frame.top >= 0 && frame.bottom <= window.innerHeight;
+      });
+      expect(seen, 'the phone is whole on the screen after a press from the keyboard').toBe(true);
+      expect(await inPage(page, scrollsSideways)).toBe(false);
+      expect(problems).toEqual([]);
+    });
+
+    // The paper is shut over the last button for the first fifth of the pin. A visitor who gets
+    // there with Tab must still see what has the focus.
+    test('the paper is whole whenever the last button has the keyboard, wherever the pin is', async ({ page }) => {
+      await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      await through(page, 'final', 0.05);
+      const whole = () => page.evaluate(() => getComputedStyle(document.querySelector('#final [data-flood]')!).clipPath === 'none');
+      expect(await whole()).toBe(false);
+      await page.locator(`${ROOT} #final a`).focus();
+      expect(await whole()).toBe(true);
+      const seen = await page.evaluate(() => {
+        const link = document.querySelector('#final a')!;
+        const box = link.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return { hit: !!hit && link.contains(hit), onScreen: box.top >= 0 && box.bottom <= window.innerHeight };
+      });
+      expect(seen).toEqual({ hit: true, onScreen: true });
+    });
   });
 }
 
@@ -310,6 +473,48 @@ test.describe('on the plain page, at 1440x860', () => {
     await page.waitForTimeout(900);
     expect([...new Set(await priceSeen(page))]).toEqual(['₹249', '₹1,999']);
     expect(await inPage(page, scrollsSideways)).toBe(false);
+    expect(problems).toEqual([]);
+  });
+
+  test('nothing is pinned: the months are a grid already filled in, the ending a paper section', async ({ page }) => {
+    const { problems } = await open(page);
+    await expect(page.locator(ANY_FILM)).toHaveCount(0);
+    await expect(page.locator(`${ROOT} [data-pinned], ${ROOT} [data-off], ${ROOT} [data-fit]`)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Skip this part' })).toHaveCount(0);
+
+    await bring(page, '#features', 0.1);
+    const months = await page.evaluate(() => {
+      const part = document.getElementById('features')!;
+      const cards = [...part.querySelectorAll<HTMLElement>('[data-month]')];
+      return {
+        tall: part.getBoundingClientRect().height < window.innerHeight * 2.5,
+        rows: new Set(cards.map((card) => Math.round(card.getBoundingClientRect().top))).size,
+        filled: cards.every((card) => {
+          const category = card.querySelector('.hf-month-category')!;
+          return getComputedStyle(category).transform === 'none' && category.getBoundingClientRect().height >= 30 && getComputedStyle(card.querySelector('.hf-month-note')!).opacity === '1';
+        }),
+        inside: cards.every((card) => card.getBoundingClientRect().left >= 0 && card.getBoundingClientRect().right <= document.documentElement.clientWidth),
+      };
+    });
+    expect(months).toEqual({ tall: true, rows: 2, filled: true, inside: true });
+    expect(await inPage(page, sectionFaults, 'features', 0)).toEqual([]);
+
+    await bring(page, '#final a', 0.5);
+    const ending = await page.evaluate(() => {
+      const part = document.getElementById('final')!;
+      const flood = part.querySelector('[data-flood]')!;
+      return { clip: getComputedStyle(flood).clipPath, position: getComputedStyle(flood).position, short: part.getBoundingClientRect().height < window.innerHeight * 1.5 };
+    });
+    expect(ending).toEqual({ clip: 'none', position: 'static', short: true });
+    expect(await inPage(page, sectionFaults, 'final', 1)).toEqual([]);
+
+    // Ask Fyn is the list: four answers, each under its question, and no phone.
+    await expect(page.locator(`${ROOT} [data-phone], ${ROOT} [data-turn]`)).toHaveCount(0);
+    await bring(page, '#ask-fyn .hf-questions', 0.2);
+    await expect(page.locator('#ask-fyn .hf-phone')).toBeHidden();
+    expect(await page.locator('#ask-fyn .hf-fyn:visible').count()).toBe(4);
+    expect(await page.locator('#ask-fyn .hf-me:visible').count()).toBe(0);
+    expect(await inPage(page, sectionFaults, 'ask-fyn', 0)).toEqual([]);
     expect(problems).toEqual([]);
   });
 });
