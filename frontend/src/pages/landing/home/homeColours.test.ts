@@ -287,14 +287,66 @@ describe('home page stylesheet', () => {
     expect(homeCss.slice(from, to)).toMatch(/\.hf-sheet \{[^}]*position:\s*absolute/);
   });
 
+  // Found by the browser checks (e2e/home/plain.spec.ts), which are the real test of this: on a
+  // screen shorter than 620px and narrower than 800px the first button was below the first screen
+  // at seventeen of the checked sizes, and with the "Get the app" strip showing the headline was
+  // cut off at seven. These pin the rules that fixed it, so a later edit cannot drop one unseen.
+  it('puts the buttons straight after the headline on a short one-column screen', () => {
+    const SHORT_NARROW = '(max-height: 619.98px) and (max-width: 799.98px)';
+    const blocks = mediaBlocks().filter((b) => b.conditions.join() === SHORT_NARROW);
+    const body = blocks.map((b) => b.body).join('\n');
+    expect(body).toMatch(/\.hf-hero \{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;/);
+    expect(body).toMatch(/\.hf-ctas \{[^}]*order:\s*1;/);
+    expect(body).toMatch(/\.hf-lead \{[^}]*order:\s*2;/);
+    expect(body).toMatch(/\.hf-ticks \{[^}]*order:\s*3;/);
+    // Every word stays on the page: nothing is hidden to make room.
+    expect(body).not.toMatch(/display:\s*none/);
+  });
+
+  it('sizes the headline of a short one-column screen by the height that is left', () => {
+    const short = mediaBlocks().filter((b) => b.conditions.some((c) => c.startsWith('(max-height: 619.98px)') && c.includes('(max-width: 799.98px)')));
+    const sizes = short.flatMap((b) => [...b.body.matchAll(/\.hf-hero h1 \{[^}]*?font-size:\s*([^;]+);/g)].map((m) => m[1]));
+    // Once for every browser (with the plain unit), once more where the small-viewport unit is
+    // known, for a phone whose browser bars are showing; each below and from 600px wide.
+    expect(sizes).toHaveLength(4);
+    for (const size of sizes) {
+      expect(size).toMatch(/^clamp\(20px, /);
+      expect(size).toMatch(/100s?vh - \d+px/);
+    }
+    expect(sizes.filter((s) => s.includes('svh'))).toHaveLength(2);
+  });
+
+  // Measured at 280px wide: the mark, the button and the menu needed 285px on a 256px bar, so the
+  // menu button ended 11px past the edge and the page scrolled sideways.
+  it('keeps the mark, the button and the menu on the bar under 300px wide', () => {
+    const narrow = mediaBlocks().find((b) => b.conditions.join() === '(max-width: 299.98px)');
+    expect(narrow?.body).toMatch(/\.hf-header-bar \{\s*gap:\s*4px;/);
+    const button = /\.hf-btn-small \{([^}]*)\}/.exec(narrow?.body ?? '')?.[1] ?? '';
+    expect(button).toMatch(/padding:\s*0 10px;/);
+    // Still at least the smallest size the browser checks allow for text (10.9px).
+    expect(Number(/font-size:\s*([\d.]+)px/.exec(button)?.[1])).toBeGreaterThanOrEqual(13);
+    // The button keeps its 44px height: this block does not touch it.
+    expect(button).not.toMatch(/height/);
+  });
+
+  // See HomeFilm.test.tsx, "arrives marked as taking the prerendered page's place". Anchoring is
+  // switched off for the marked page only, and nowhere else: it is what keeps a reader's place
+  // while fonts arrive, and when an offer strip appears above them.
+  it('switches scroll anchoring off only while the page takes the prerendered one\'s place', () => {
+    expect(homeCss).toMatch(/\.marketing\.home-film\[data-swap\] \{\s*overflow-anchor:\s*none;\s*\}/);
+    expect(homeCss.match(/overflow-anchor/g)).toHaveLength(1);
+  });
+
   it('switches off every transition for a visitor who asked for less motion', () => {
     const reduced = mediaBlocks().find((b) => b.conditions.join() === '(prefers-reduced-motion: reduce)');
     expect(reduced?.body).toMatch(/transition:\s*none;/);
     const quiet = reduced!.body.slice(0, reduced!.body.indexOf('{')).split(',').map((s) => s.trim());
-    const moving = [...homeCss.replace(reduced!.body, '').matchAll(/(^|[{}])\s*([^{}@]+?)\s*\{([^{}]*)\}/g)]
-      .filter((m) => /\btransition:/.test(m[3]))
-      .flatMap((m) => m[2].split(',').map((s) => s.trim()));
-    expect(moving.length).toBeGreaterThan(5);
+    // The brace before a rule is looked at, not taken: taking it would leave the next rule without
+    // one, and every second rule of the file would go unread.
+    const moving = [...homeCss.replace(reduced!.body, '').matchAll(/(?<=^|[{}])\s*([^{}@]+?)\s*\{([^{}]*)\}/g)]
+      .filter((m) => /\btransition:/.test(m[2]))
+      .flatMap((m) => m[1].split(',').map((s) => s.trim()));
+    expect(moving.length).toBeGreaterThanOrEqual(10);
     for (const selector of moving) expect(quiet, selector).toContain(selector);
   });
 });

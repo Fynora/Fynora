@@ -28,6 +28,15 @@
   line-height: 1.6;
 }
 
+/* The prerendered page is swapped for the running one when the app starts, and on that swap
+   WebKit's scroll anchoring moved the reader 2530px down. The running page arrives marked
+   data-swap and drops the mark once it is in place (HomeFilm.tsx): while it is marked, nothing
+   in it may be what the browser holds on to. Anchoring is left on everywhere else. It is what
+   keeps a reader's place while fonts arrive or an offer strip appears above them. */
+.marketing.home-film[data-swap] {
+  overflow-anchor: none;
+}
+
 .home-film :is(h1, h2, h3) {
   margin: 0;
   font-family: 'Manrope', 'Inter', system-ui, sans-serif;
@@ -251,6 +260,19 @@
   }
   .home-film .hf-btn-small {
     padding: 0 14px;
+  }
+}
+
+/* Under 300px wide (a folded phone's outer screen is 280px): at the sizes above, the mark, the
+   button and the menu need 285px and the bar has 256px, so the menu button ran off the side and
+   the page scrolled sideways. Tighter gaps and a smaller button keep all three on the bar. */
+@media (max-width: 299.98px) {
+  .home-film .hf-header-bar {
+    gap: 4px;
+  }
+  .home-film .hf-btn-small {
+    padding: 0 10px;
+    font-size: 13px;
   }
 }
 
@@ -694,11 +716,74 @@
   }
 }
 
+/* A short screen in one column: shorter than 620px and narrower than 800px, such as a phone on
+   its side or a small window. The headline and the first button must be on the first screen,
+   also when the "Get the app" strip is showing above the header (53px tall, 81px where its
+   sentence takes two lines). So the buttons come straight after the headline, with the
+   paragraph after them, and the headline is sized by the height that is left: the screen less
+   the strip, the header, the gaps and the button, shared between the lines the headline takes.
+
+   Measured: the longer sentence of the headline is 13.06 times the type size wide. Below 600px
+   the type is the larger of two sizes that both fit: one that keeps each sentence on a line (two
+   lines in all), and the usual 10.8vw, at which each sentence takes two lines (four in all).
+   From 600px the usual 7vw already keeps each sentence on a line.
+
+   The sums: above the headline are the strip and 88px (the header and a 16px gap); under it a
+   10px gap and the 44px button. Two lines are 2.1 times the type size tall, four lines 4.2 times.
+   With the one-line strip that leaves the height less 195px for two lines (200px here, to keep
+   5px spare), and with the two-line strip of a narrow phone the height less 223px for four.
+
+   The height here is the plain viewport unit, which every browser knows. On a phone it is the
+   screen with the browser's bars hidden, so the same sizes are given again further down with
+   the small-viewport unit, for the browsers that know it. */
+@media (max-height: 619.98px) and (max-width: 799.98px) {
+  .home-film .hf-hero {
+    display: flex;
+    flex-direction: column;
+    padding-top: 88px;
+  }
+  .home-film .hf-hero h1 {
+    font-size: clamp(20px, max(min((100vw - 40px) / 13.2, (100vh - 200px) / 2.1), min(10.8vw, (100vh - 223px) / 4.2)), 72px);
+  }
+  .home-film .hf-ctas {
+    order: 1;
+    margin-top: 10px;
+  }
+  .home-film .hf-hero .hf-btn {
+    min-height: 44px;
+  }
+  .home-film .hf-lead {
+    order: 2;
+    margin: 16px 0 0;
+  }
+  .home-film .hf-ticks {
+    order: 3;
+  }
+}
+@media (max-height: 619.98px) and (min-width: 600px) and (max-width: 799.98px) {
+  .home-film .hf-hero h1 {
+    font-size: clamp(20px, min(7vw, (100vh - 200px) / 2.1), 72px);
+  }
+}
+
 /* The statement beside the words. It is placed with the small-viewport unit, and what reaches
    past the edge of the page is cut off with `overflow-x: clip`. A browser that knows neither would
    drop those declarations one at a time and draw the statement over the next block, so the
    browser is asked first: without both, it keeps the one-column page above at every size. */
 @supports (height: 100svh) and (overflow-x: clip) {
+  /* The short one-column headline again, by the height of the screen with the browser's bars
+     showing. */
+  @media (max-height: 619.98px) and (max-width: 799.98px) {
+    .home-film .hf-hero h1 {
+      font-size: clamp(20px, max(min((100vw - 40px) / 13.2, (100svh - 200px) / 2.1), min(10.8vw, (100svh - 223px) / 4.2)), 72px);
+    }
+  }
+  @media (max-height: 619.98px) and (min-width: 600px) and (max-width: 799.98px) {
+    .home-film .hf-hero h1 {
+      font-size: clamp(20px, min(7vw, (100svh - 200px) / 2.1), 72px);
+    }
+  }
+
   /* Wide and compact share this: the words fill the first screen, and the statement lies tilted
      beside them, placed from the top of the stage. The viewing point is the middle of the first
      screen, as it is in the film.
@@ -899,6 +984,28 @@
     .home-film .hf-see h2 {
       font-size: clamp(26px, min(4.4vw, 9.5vh), 56px);
       max-width: 15em;
+    }
+  }
+
+  /* Compact and under 360px tall: with the paragraph between them, the headline and the first
+     button no longer fit on the first screen once the "Get the app" strip is showing. As on a
+     short one-column screen, the buttons come straight after the headline and the headline is
+     sized by the height that is left for its two lines. */
+  @media (max-height: 359.98px) and (min-width: 800px) {
+    .home-film .hf-hero {
+      display: flex;
+      flex-direction: column;
+    }
+    .home-film .hf-hero h1 {
+      font-size: clamp(20px, min(4.6vw, 10vh, (100svh - 195px) / 2.1), 56px);
+    }
+    .home-film .hf-ctas {
+      order: 1;
+      margin-top: 10px;
+    }
+    .home-film .hf-lead {
+      order: 2;
+      margin: 12px 0 0;
     }
   }
 }

@@ -113,6 +113,46 @@ describe('HomeFilm', () => {
     expect(doc.querySelectorAll('[data-plan]')).toHaveLength(2);
   });
 
+  // The prerendered page is replaced by the running one when the app starts. Seen in WebKit: its
+  // scroll anchoring held on to an element of the page being removed and moved the reader 2530px
+  // down (browser checks, e2e/home/plain.spec.ts). So the running page arrives marked
+  // `data-swap`, for which the stylesheet switches anchoring off, and drops the mark once it is
+  // in place. The prerendered page never has the mark: measured in Chromium, switching anchoring
+  // off there as well left a reload 28px out, because the browser could no longer hold the
+  // reader's place while the fonts arrived.
+  it('arrives marked as taking the prerendered page\'s place, and drops the mark once in place', () => {
+    const html = renderToStaticMarkup(
+      <StaticRouter location="/">
+        <HomeFilm />
+      </StaticRouter>,
+    );
+    expect(html).not.toContain('data-swap');
+
+    const container = document.body.appendChild(document.createElement('div'));
+    const changes = new MutationObserver(() => {});
+    changes.observe(container, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['data-swap'] });
+    const page = (
+      <MemoryRouter>
+        <HomeFilm />
+      </MemoryRouter>
+    );
+    const { rerender } = render(page, { container });
+    const root = container.querySelector('[data-home-film]');
+    // One change to the mark, and it is its removal: so the page was put in the document with it.
+    const records = changes.takeRecords();
+    expect(records).toHaveLength(1);
+    expect(records[0].target).toBe(root);
+    expect(records[0].oldValue).toBe('');
+    expect(root).not.toHaveAttribute('data-swap');
+
+    // A later render does not bring it back.
+    rerender(page);
+    expect(container.querySelector('[data-home-film]')).toBe(root);
+    expect(root).not.toHaveAttribute('data-swap');
+    expect(changes.takeRecords()).toHaveLength(0);
+    changes.disconnect();
+  });
+
   describe('with a fragment in the address', () => {
     // jsdom has no layout and does not implement scrollIntoView, so each case installs its own.
     const proto = Element.prototype as { scrollIntoView?: Element['scrollIntoView'] };
