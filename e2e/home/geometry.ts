@@ -222,6 +222,8 @@ export interface FilmQuestions {
   atEnd: boolean;
   /** How far into the film the page is scrolled, in screens. Skip's place depends on it. */
   u: number;
+  /** The step the film is at there: 0 Upload, 1 Check, 2 Sort, 3 See. The rail marks it. */
+  step: number;
 }
 
 /**
@@ -416,7 +418,7 @@ export function filmFaults(q: FilmQuestions): string[] {
   // reachable. That it lies on no word and not on the statement or the bar is asked above, with
   // every other button. (The page comes to rest within a pixel of the moment asked for, so the
   // very moment it starts to come in is neither before nor after.)
-  const skips = Array.from(stage.querySelectorAll<HTMLElement>('[data-foot] button'));
+  const skips = Array.from(stage.querySelectorAll<HTMLElement>('[data-foot] .hf-skip-part'));
   if (skips.length !== 1) out.push(`${skips.length} Skip buttons on the stage`);
   for (const skip of skips) {
     const [from, whole] = q.layout === 'wide' ? [0.2, 0.5] : [0.95, 1];
@@ -431,6 +433,44 @@ export function filmFaults(q: FilmQuestions): string[] {
       if (r.left < -0.5 || r.right > width + 0.5 || r.bottom > height + 0.5 || r.top < bar.bottom) out.push(`Skip is not on the screen: ${[r.left, r.top, r.right, r.bottom].map((n) => n.toFixed(1)).join(' ')}`);
       // A press on its middle reaches it: nothing is drawn over it.
       if (document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('button') !== skip) out.push(`Skip is under ${label(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) ?? stage)}`);
+    }
+  }
+
+  // 8. The rail: four buttons, Upload, Check, Sort, See. Only beside the words on a wide screen:
+  // on a short wide screen and in one column it is not drawn at all, and what is not drawn is not
+  // there for a keyboard or a screen reader either. Where it shows it comes with the foot row,
+  // once the headline has left (from 0.2 of a screen, whole by 0.5), and from then on each button
+  // is on the screen, tall enough to press, reachable, left to right in order, and one of them is
+  // the current step: the one the film is at. The line of a step that has run is full, and of
+  // one not yet begun is empty. That no word touches a button is asked above, with every other
+  // button.
+  const rail = Array.from(stage.querySelectorAll<HTMLElement>('[data-foot] [data-rail]'));
+  if (rail.length !== 4) out.push(`${rail.length} rail buttons on the stage`);
+  if (q.layout !== 'wide') {
+    for (const el of rail) if (el.getClientRects().length > 0) out.push(`the rail is drawn in a layout that has none: ${label(el)}`);
+  } else {
+    const reachable = (el: Element): boolean => getComputedStyle(el).visibility === 'visible' && getComputedStyle(el).pointerEvents !== 'none';
+    if (q.u < 0.2 - 0.005) {
+      for (const el of rail) if (reachable(el)) out.push(`within reach before the headline has left: ${label(el)}`);
+    } else if (q.u >= 0.5) {
+      rail.forEach((el, i) => {
+        const r = el.getBoundingClientRect();
+        if (!clear(el) || strength(el) < 0.99) out.push(`not drawn: rail ${label(el)}`);
+        if (!reachable(el)) out.push(`cannot be reached: rail ${label(el)}`);
+        if (r.width < 43.5 || r.height < 43.5) out.push(`too small to press: rail ${label(el)}, ${r.width.toFixed(1)} by ${r.height.toFixed(1)}`);
+        if (r.left < -0.5 || r.right > width + 0.5 || r.bottom > height + 0.5 || r.top < bar.bottom) out.push(`not on the screen: rail ${label(el)}`);
+        if (document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('button') !== el) out.push(`rail ${label(el)} is under ${label(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) ?? stage)}`);
+        const next = rail[i + 1]?.getBoundingClientRect();
+        if (next && next.left < r.right - 0.5) out.push(`rail ${label(el)} is not to the left of the next step`);
+        // The line: full for a step that has run, empty for one not begun.
+        const line = el.querySelector('i');
+        const run = line ? new DOMMatrixReadOnly(getComputedStyle(line).transform).a : Number.NaN;
+        if (i < q.step && Math.abs(run - 1) > 0.01) out.push(`rail ${label(el)} has run, and its line is ${run.toFixed(2)} full`);
+        if (i > q.step && Math.abs(run) > 0.01) out.push(`rail ${label(el)} has not begun, and its line is ${run.toFixed(2)} full`);
+      });
+      const current = rail.map((el) => el.getAttribute('aria-current'));
+      const want = rail.map((_, i) => (i === q.step ? 'step' : null));
+      if (current.join() !== want.join()) out.push(`the rail's current step is [${current.join()}], and the film is at step ${q.step}`);
     }
   }
   return out;

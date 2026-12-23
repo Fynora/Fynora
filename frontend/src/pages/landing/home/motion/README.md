@@ -165,6 +165,39 @@ at least 88px: its first line must clear the header, which is 72px deep.
 The header keeps the switch's place in the bar from the first frame, empty until the page knows
 whether the film can run. The links beside it would otherwise move 72px as the switch arrived.
 
+## The rail
+
+The rail names the film's four steps (Upload, Check, Sort, See), shows how far each has run, and
+goes to a step when its button is pressed. It is `StepRail` in `../controls.tsx`, a list named
+"Jump to a step", drawn by the page in the foot row, before Skip, only while the film is on. The
+stylesheet shows it only beside the words on a wide screen. A short wide screen keeps the
+counters and has no room for it; one column has neither the rail nor the counters. Where it is not
+shown it is `display: none`, so a keyboard and a screen reader do not meet it either.
+
+Three things about it have three owners:
+
+- **Which step is current** is the page's. The film reports its step (`MotionState.step`), the
+  page puts it in `../filmStep.ts`, and the rail alone listens there, so a change of step draws
+  the rail again and nothing else. The current button carries `aria-current="step"`.
+- **How far each step has run** is the film's. `film.ts` writes four numbers from 0 to 1 on the
+  foot row every frame (`--hf-run-upload`, `--hf-run-check`, `--hf-run-sort`, `--hf-run-see`), and
+  the stylesheet hands each to the line in its button. They are written on the row, not on the
+  buttons, because the row is always on the page and the buttons arrive a moment after the film
+  starts.
+- **Where a press goes** is the film's to say (`HomeMotion.yForStep`, from `FILM.jumpTo`), so the
+  press is taken by the page, which holds the film (`HomeFilm.tsx`). The address does not change:
+  a step of the film has no address of its own.
+
+The foot row is as wide as the words column there, and the four steps share what Skip leaves of
+it: 92px each where there is room, less on the narrowest wide screens (about 76px at 1000px
+wide). Fixed 92px steps with Skip after them reached past the column, into the statement while
+it was still turning flat.
+
+After a press on Check, Sort or See the button is still on the screen and keeps the keyboard's
+focus. Upload is the top of the film, where the foot row is hidden, so there the focus goes to
+the headline (which can be focused by script and is not in the tab order): the next Tab is the
+first button under the headline.
+
 ## Nothing may move as the film switches on
 
 A browser keeps a count of what moved on the page by itself (layout shift, the page's CLS

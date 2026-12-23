@@ -2,7 +2,7 @@ import { useState, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { hero, importSection, trustStrip } from '../landing-config';
-import { SkipButton } from './controls';
+import { SkipButton, StepRail } from './controls';
 import { homeCopy } from './homeCopy';
 import {
   BAR_PARTS,
@@ -78,10 +78,10 @@ const ALL_ROWS = homeCopy.counters.outOf(ROW_COUNT, ROW_COUNT);
  * And one mark the film sets and this component reads: `data-bar-live` on the stage, from the
  * moment the rows have become the bar and can be pressed.
  *
- * `film` says the film is on. Only then is there anything to skip, so only then is Skip drawn, in
- * the foot row. The row itself is always on the page (empty, and not drawn, on the plain page) so
- * the film finds it when it starts. Skip is the last control of the section: after a press, the
- * next Tab is already in the section it went to.
+ * `film` says the film is on. Only then are the steps on one screen and is there anything to skip,
+ * so only then are the rail and Skip drawn, in the foot row. The row itself is always on the page
+ * (empty, and not drawn, on the plain page) so the film finds it when it starts. Skip is the last
+ * control of the section: after a press, the next Tab is already in the section it went to.
  */
 export function FilmSection({ film = false }: { film?: boolean }) {
   const [picked, setPicked] = useState<number | null>(null);
@@ -110,7 +110,9 @@ export function FilmSection({ film = false }: { film?: boolean }) {
     <section id="film" className="hf-film">
       <div className="hf-stage" data-stage="">
         <div className="hf-scene hf-hero" data-scene="hero">
-          <h1>
+          {/* It can be given keyboard focus by script, and is not in the tab order: a press on the
+              rail's first step, or on a link to the film, leaves the keyboard here (HomeFilm.tsx). */}
+          <h1 tabIndex={-1}>
             <span>{hero.headline}</span> <span>{hero.headlineAccent}</span>
           </h1>
           <p className="hf-lead">{hero.blurb}</p>
@@ -201,7 +203,8 @@ export function FilmSection({ film = false }: { film?: boolean }) {
         </div>
 
         <div className="hf-scene hf-step" data-scene="check" id="how">
-          <h2>{importSection.titleLine2}</h2>
+          {/* As the headline: a link to this step leaves the keyboard here while the film is on. */}
+          <h2 tabIndex={-1}>{importSection.titleLine2}</h2>
           <div className="hf-states">
             {CHECK_STATES.map((state) => (
               <div key={state.title}>
@@ -287,7 +290,12 @@ export function FilmSection({ film = false }: { film?: boolean }) {
         </div>
 
         <div className="hf-foot" data-foot="">
-          {film ? <SkipButton to="categories" /> : null}
+          {film ? (
+            <>
+              <StepRail />
+              <SkipButton to="categories" />
+            </>
+          ) : null}
         </div>
       </div>
       {/* One small viewport tall, by the stylesheet. The film reads the height of the screen here. */}

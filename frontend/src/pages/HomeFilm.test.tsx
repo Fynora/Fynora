@@ -1,11 +1,12 @@
 import { useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Link, MemoryRouter, Route, Routes, StaticRouter, useNavigate } from 'react-router-dom';
 import { billingApi } from '../api/endpoints';
 import { HOME_TITLE } from '../lib/siteUrl';
 import HomeFilm from './HomeFilm';
+import { filmStep, setFilmStep } from './landing/home/filmStep';
 import type { MotionState } from './landing/home/motion';
 import { motionOff, setMotionOff } from './landing/home/motionChoice';
 import { resetBillingOffersCache } from './landing/offers';
@@ -324,6 +325,28 @@ describe('HomeFilm', () => {
       expect(window.location.hash).toBe('#how');
     });
 
+    // A browser that follows a link itself also moves the keyboard to where the link went. The
+    // page follows this one, and the link pressed is about to leave the screen with its step.
+    it('leaves the keyboard on the heading of the step a link went to, without scrolling to it', async () => {
+      const { start } = arrivesWith((id) => (id === 'how' ? 824 : id === 'film' ? 0 : null));
+      vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      show();
+      await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+
+      const check = document.querySelector<HTMLElement>('#how h2')!;
+      const focus = vi.spyOn(check, 'focus');
+      fireEvent.click(document.querySelector('a[href="#how"]')!);
+      expect(check).toHaveFocus();
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+
+      // A link to the film itself is a link to its first step.
+      const top = document.createElement('a');
+      top.href = '#film';
+      document.querySelector('[data-home-film] main')!.append(top);
+      fireEvent.click(top);
+      expect(document.querySelector('h1')).toHaveFocus();
+    });
+
     it('leaves every other link to the browser', async () => {
       const { start } = arrivesWith((id) => (id === 'how' ? 824 : null));
       const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
@@ -354,7 +377,7 @@ describe('HomeFilm', () => {
     describe('the motion switch and Skip', () => {
       type Tell = (state: MotionState) => void;
       const switches = () => [...document.querySelectorAll<HTMLElement>('[role="switch"]')];
-      const skip = () => document.querySelector<HTMLElement>('[data-foot] button');
+      const skip = () => document.querySelector<HTMLElement>('[data-foot] .hf-skip-part');
 
       afterEach(() => setMotionOff(false));
 
@@ -416,6 +439,95 @@ describe('HomeFilm', () => {
         act(() => tell({ film: false, canRun: true, reason: 'motion-off', step: 0 }));
         fireEvent.click(switches()[0]);
         expect(motionOff()).toBe(false);
+      });
+    });
+
+    describe('the rail', () => {
+      type Tell = (state: MotionState) => void;
+      const steps = () => [...document.querySelectorAll<HTMLElement>('[data-rail]')];
+      const current = () => steps().map((step) => step.getAttribute('aria-current'));
+
+      afterEach(() => act(() => setFilmStep(0)));
+
+      /** The page with a film that says where each step is: 100px down, and 1000px a step. */
+      async function shown(yForStep: (step: number) => number | null = (step) => 100 + step * 1000): Promise<Tell> {
+        const stop = vi.fn();
+        const start = vi.fn((_root: HTMLElement, _onState: (state: unknown) => void) => ({ stop, yFor: () => null, yForStep }));
+        vi.doMock('./landing/home/motion', () => ({ startHomeMotion: start }));
+        show();
+        await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+        return start.mock.calls[0][1] as Tell;
+      }
+
+      it('comes with the film and goes with it', async () => {
+        const tell = await shown();
+        expect(steps()).toHaveLength(0);
+        act(() => tell({ film: true, canRun: true, reason: null, step: 0 }));
+        expect(steps().map((step) => step.textContent)).toEqual(['Upload', 'Check', 'Sort', 'See']);
+        act(() => tell({ film: false, canRun: true, reason: 'motion-off', step: 0 }));
+        expect(steps()).toHaveLength(0);
+      });
+
+      it('marks the step the film says it is at, from the first moment and at every change', async () => {
+        const tell = await shown();
+        // A film switched on part-way through starts at that step.
+        act(() => tell({ film: true, canRun: true, reason: null, step: 2 }));
+        expect(current()).toEqual([null, null, 'step', null]);
+        // A change of step alone.
+        act(() => tell({ film: true, canRun: true, reason: null, step: 3 }));
+        expect(current()).toEqual([null, null, null, 'step']);
+        act(() => tell({ film: true, canRun: true, reason: null, step: 1 }));
+        expect(current()).toEqual([null, 'step', null, null]);
+      });
+
+      it('forgets the step when the film goes, and when the page goes', async () => {
+        const tell = await shown();
+        act(() => tell({ film: true, canRun: true, reason: null, step: 3 }));
+        expect(filmStep()).toBe(3);
+        act(() => tell({ film: false, canRun: true, reason: 'motion-off', step: 0 }));
+        expect(filmStep()).toBe(0);
+        act(() => tell({ film: true, canRun: true, reason: null, step: 2 }));
+        expect(filmStep()).toBe(2);
+        cleanup();
+        expect(filmStep()).toBe(0);
+      });
+
+      it('takes a press on a step to where the film says that step is, and leaves the address alone', async () => {
+        const tell = await shown();
+        const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+        act(() => tell({ film: true, canRun: true, reason: null, step: 0 }));
+        const address = window.location.href;
+        fireEvent.click(steps()[2]);
+        fireEvent.click(steps()[3]);
+        fireEvent.click(steps()[1]);
+        expect(scrollTo.mock.calls).toEqual([[{ top: 2100 }], [{ top: 3100 }], [{ top: 1100 }]]);
+        expect(window.location.href).toBe(address);
+        // The pressed button is still on the screen at its step, so the keyboard is left with it.
+        expect(document.querySelector('h1')).not.toHaveFocus();
+      });
+
+      // At the first step the rail is not on the screen: a button left with the keyboard's focus
+      // would be a hidden one. The headline is what that step shows.
+      it('puts the keyboard on the headline after a press on Upload, without scrolling to it', async () => {
+        const tell = await shown();
+        const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+        act(() => tell({ film: true, canRun: true, reason: null, step: 2 }));
+        const headline = document.querySelector('h1')!;
+        const focus = vi.spyOn(headline, 'focus');
+        steps()[0].focus();
+        fireEvent.click(steps()[0]);
+        expect(scrollTo.mock.calls).toEqual([[{ top: 100 }]]);
+        expect(headline).toHaveFocus();
+        expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+      });
+
+      it('does nothing on a press the film has no place for', async () => {
+        const tell = await shown(() => null);
+        const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+        act(() => tell({ film: true, canRun: true, reason: null, step: 2 }));
+        fireEvent.click(steps()[0]);
+        expect(scrollTo).not.toHaveBeenCalled();
+        expect(document.querySelector('h1')).not.toHaveFocus();
       });
     });
 

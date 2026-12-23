@@ -786,6 +786,68 @@
   outline-offset: -2px;
   color: var(--m-text);
 }
+/* The rail: the film's four steps by name. Each button is a short line that fills as its step
+   runs, with the step's name under it; the current step's name is brighter. Drawn only by the
+   film beside the words on a wide screen (below). The button is the touch area, 44px tall on the
+   screen whatever size the stage is drawn at, and its type stays 13px on the screen too.
+   The line's track is white at 19%, the mock-up's, which no variable holds. How far each line has
+   filled is the film's to say: it writes --hf-run-upload, --hf-run-check, --hf-run-sort and --hf-run-see on the foot row (motion/film.ts). */
+.home-film .hf-rail {
+  display: none;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-film .hf-rail button {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: calc(44px / var(--hf-k, 1));
+  min-height: calc(44px / var(--hf-k, 1));
+  padding: 12px 0 0;
+  border: 0;
+  background: none;
+  color: var(--m-text-3);
+  font: inherit;
+  font-size: calc(13px / var(--hf-k, 1));
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.3s;
+}
+.home-film .hf-rail button::before,
+.home-film .hf-rail button i {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.19);
+}
+.home-film .hf-rail button i {
+  background: var(--m-text);
+  transform-origin: 0 50%;
+}
+.home-film .hf-rail [data-rail='0'] i {
+  transform: scaleX(var(--hf-run-upload, 0));
+}
+.home-film .hf-rail [data-rail='1'] i {
+  transform: scaleX(var(--hf-run-check, 0));
+}
+.home-film .hf-rail [data-rail='2'] i {
+  transform: scaleX(var(--hf-run-sort, 0));
+}
+.home-film .hf-rail [data-rail='3'] i {
+  transform: scaleX(var(--hf-run-see, 0));
+}
+.home-film .hf-rail button:hover,
+.home-film .hf-rail button:focus-visible,
+.home-film .hf-rail button[aria-current='step'] {
+  color: var(--m-text);
+}
 
 /* The narrowest phones: smaller type in the statement, so no name, date or amount is cut. */
 @media (max-width: 359.98px) {
@@ -1648,11 +1710,30 @@
        the statement comes to within 35px of the foot on a screen 620px tall, and Skip's 44px
        would lie over it. Under the words there is always room (measure.ts keeps the words 80px
        clear of the foot, and the last picture's list 72px). */
+    /* The row is as wide as the words column and no wider. On the narrowest wide screens that
+       is about 400px, less than four 92px steps and Skip, and the statement is still turning
+       flat just to the right of it. */
     .home-film[data-film] .hf-foot {
       right: auto;
       bottom: 22px;
       left: calc((100% - min(1240px, 100% - 40px)) / 2);
       gap: 18px;
+      width: var(--hf-cw, calc(min(1240px, 100% - 40px) * 0.42));
+    }
+    /* The rail is shown here and nowhere else: a short wide screen keeps the counters instead,
+       and one column has neither. Its steps are 92px wide where there is room and share what
+       there is where there is not; Skip keeps its size. */
+    .home-film[data-film] .hf-rail {
+      display: flex;
+      flex: 0 1 398px;
+      min-width: 0;
+    }
+    .home-film[data-film] .hf-rail li {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    .home-film[data-film] .hf-skip-part {
+      flex: none;
     }
   }
 
@@ -2340,7 +2421,8 @@
   .home-film .hf-motion,
   .home-film .hf-motion i,
   .home-film .hf-motion i::after,
-  .home-film .hf-skip-part span {
+  .home-film .hf-skip-part span,
+  .home-film .hf-rail button {
     transition: none;
   }
 }

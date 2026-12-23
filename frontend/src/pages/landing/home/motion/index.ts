@@ -40,6 +40,12 @@ export interface HomeMotion {
    * for it is right (always, while the page is plain).
    */
   yFor(id: string): number | null;
+  /**
+   * Where to scroll to for a step of the film (0 Upload, 1 Check, 2 Sort, 3 See): just inside it.
+   * Null while the page is plain, where the steps are one under another and there is no rail, and
+   * for a number that is not a step.
+   */
+  yForStep(step: number): number | null;
 }
 
 /** What the movement needs from the browser. A test hands in its own. */
@@ -463,8 +469,12 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     },
 
     yFor(id) {
-      if (!alive || !on || !(id in STEP_OF_ID)) return null;
-      return filmTop + FILM.jumpTo[STEP_OF_ID[id]] * screen;
+      return id in STEP_OF_ID ? motion.yForStep(STEP_OF_ID[id]) : null;
+    },
+
+    yForStep(step) {
+      if (!alive || !on || !(step in FILM.jumpTo)) return null;
+      return filmTop + FILM.jumpTo[step as Step] * screen;
     },
   };
   running.set(root, motion);

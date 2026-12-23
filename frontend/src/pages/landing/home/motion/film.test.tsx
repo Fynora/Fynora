@@ -117,4 +117,28 @@ describe('drawing the film', () => {
     small.draw(filmPose(1.2, short), short);
     states().forEach((state, i) => expect(state.style.transform).toBe(i === shown ? 'translateY(0px)' : 'translateY(8px)'));
   });
+
+  // The rail's buttons are the page's: they come a moment after the film starts and go when it
+  // stops. So how far each step has run is written on the foot row, which is always there, and
+  // the stylesheet hands it down to each button's mark.
+  it('writes how far each of the four steps has run on the foot row, and takes it off again', () => {
+    const foot = root.querySelector<HTMLElement>('[data-foot]')!;
+    const runs = () => ['upload', 'check', 'sort', 'see'].map((step) => foot.style.getPropertyValue(`--hf-run-${step}`));
+    const film = createFilm(root);
+
+    film.draw(filmPose(0, WIDE), WIDE);
+    expect(runs()).toEqual(['0', '0', '0', '0']);
+    // Half-way through the check: Upload has run, Check is part-way, the rest have not begun.
+    film.draw(filmPose(1.56, WIDE), WIDE);
+    expect(runs()).toEqual(['1', '0.5', '0', '0']);
+    film.draw(filmPose(4.2, WIDE), WIDE);
+    expect(runs()).toEqual(['1', '1', '1', '1']);
+
+    // Nothing is written on the buttons themselves: they are React's.
+    for (const button of root.querySelectorAll<HTMLElement>('[data-rail]')) expect(button.getAttribute('style')).toBeNull();
+    expect(root.querySelectorAll('[data-rail]')).toHaveLength(4);
+
+    film.clear();
+    expect(runs()).toEqual(['', '', '', '']);
+  });
 });

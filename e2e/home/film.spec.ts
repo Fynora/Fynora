@@ -34,6 +34,9 @@ const SMALLEST_STATEMENT_TEXT = 9.5;
 const FILM_ON = `${ROOT}[data-film="on"]`;
 const ANY_FILM = `${ROOT}[data-film]`;
 
+/** The step the film is at, a number of screens in: 0 Upload, 1 Check, 2 Sort, 3 See. */
+const stepAt = (u: number): number => FILM.railFrom.reduce<number>((step, from, i) => (u >= from - 0.01 ? i : step), 0);
+
 /** Where the film starts on the page and how tall one screen of it is, in px. */
 const filmPlace = (page: Page) =>
   page.evaluate(() => ({
@@ -192,6 +195,7 @@ test.describe('at every size', () => {
             minText: SMALLEST_TEXT,
             minStatementText: SMALLEST_STATEMENT_TEXT,
             atEnd: u === FILM.end,
+            step: stepAt(u),
             u,
           });
           expect.soft(faults, `${size} at ${u}`).toEqual([]);
@@ -458,6 +462,9 @@ test.describe('1440x860, once', () => {
     const y = () => page.evaluate(() => window.scrollY);
     await expect.poll(async () => Math.abs((await y()) - (top + FILM.jumpTo[1] * screen)), { timeout: 8000 }).toBeLessThanOrEqual(2);
     expect(page.url()).toMatch(/#how$/);
+    // The keyboard went with it: the link pressed has left the screen with the first step.
+    await expect(page.locator(`${ROOT} #how h2`)).toBeFocused();
+    expect(Math.abs((await y()) - (top + FILM.jumpTo[1] * screen)), 'the page, after the keyboard moved').toBeLessThanOrEqual(2);
   });
 });
 
@@ -477,7 +484,7 @@ test.describe('a phone turned on its side', () => {
     const turned = await filmPlace(page);
     const u = ((await page.evaluate(() => window.scrollY)) - turned.top) / turned.screen;
     expect(Math.abs(u - 2.5), `the film is at ${u.toFixed(3)} screens, and was at 2.5`).toBeLessThanOrEqual(0.02);
-    const faults = await inPage(page, filmFaults, { layout: layoutOf(800, 390), minText: SMALLEST_TEXT, minStatementText: SMALLEST_STATEMENT_TEXT, atEnd: false, u: 2.5 });
+    const faults = await inPage(page, filmFaults, { layout: layoutOf(800, 390), minText: SMALLEST_TEXT, minStatementText: SMALLEST_STATEMENT_TEXT, atEnd: false, u: 2.5, step: stepAt(2.5) });
     expect(faults).toEqual([]);
   });
 });
@@ -672,7 +679,7 @@ async function motionSwitch(page: Page) {
   return page.getByRole('switch', { name: 'Motion' });
 }
 
-const SKIP = `${ROOT} [data-foot] button`;
+const SKIP = `${ROOT} [data-foot] .hf-skip-part`;
 
 // The three layouts of the film: beside the words, one column, and a short wide screen.
 for (const [width, height] of [
@@ -880,5 +887,243 @@ test.describe('the header with the switch in it, at 1000x700', () => {
     await expect(page.locator(`${ROOT} [role="switch"]`)).toHaveCount(0);
     expect(await places(), 'where the bar’s links stand without the switch').toEqual(withOn);
     expect(await bar(), 'without the switch').toEqual([]);
+  });
+});
+
+const RAIL = `${ROOT} [data-foot] [data-rail]`;
+
+/**
+ * The key that moves the keyboard to the next link or button. Safari, as it comes, keeps plain
+ * Tab for form fields and uses Option with Tab for everything else, and Playwright's WebKit does
+ * the same: seen here, plain Tab from the rail went to the first question of the FAQ.
+ */
+const tab = (browserName: string): string => (browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+
+// The rail shows only beside the words on a wide screen. Where it is, at every size, is asked
+// with the rest of the film's geometry above; this is what it does.
+test.describe('the rail at 1440x860', () => {
+  test.skip(WRITING, 'the baseline is being written');
+  test.use({ viewport: { width: 1440, height: 860 }, contextOptions: { reducedMotion: 'no-preference' } });
+
+  const rail = (page: Page) => page.getByRole('list', { name: 'Jump to a step' });
+  const current = (page: Page) => page.locator(`${RAIL}[aria-current="step"]`);
+  const at = async (page: Page, u: number) => Math.abs((await screensIn(page)) - u);
+
+  test('is out of sight under the headline, and comes once the headline has left', async ({ page }) => {
+    await open(page);
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    await expect(page.locator(RAIL)).toHaveCount(4);
+    // Under the headline nothing of it can be seen, pressed or tabbed to.
+    await expect(rail(page)).toBeHidden();
+    const { top, screen } = await filmPlace(page);
+    await rest(page, top + Math.round(0.5 * screen));
+    await expect(rail(page)).toBeVisible();
+    await expect(rail(page).getByRole('button')).toHaveText(['Upload', 'Check', 'Sort', 'See']);
+    await expect(current(page)).toHaveText('Upload');
+  });
+
+  test('a press on a step goes to that step of the film and marks it', async ({ page }) => {
+    const { problems } = await open(page);
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    const { top, screen } = await filmPlace(page);
+    await rest(page, top + Math.round(0.5 * screen));
+    const address = page.url();
+
+    for (const [name, step] of [
+      ['Sort', 2],
+      ['See', 3],
+      ['Check', 1],
+    ] as const) {
+      await rail(page).getByRole('button', { name, exact: true }).click();
+      await expect.poll(() => at(page, FILM.jumpTo[step]), { timeout: 8000 }).toBeLessThanOrEqual(0.005);
+      await expect(current(page)).toHaveText(name);
+      await expect(current(page)).toHaveCount(1);
+    }
+    // A step of the film has no address of its own.
+    expect(page.url()).toBe(address);
+
+    // Upload is the top of the film, where the rail is not shown.
+    await rail(page).getByRole('button', { name: 'Upload', exact: true }).click();
+    await expect.poll(() => at(page, 0), { timeout: 8000 }).toBeLessThanOrEqual(0.005);
+    await expect(rail(page)).toBeHidden();
+    expect(problems).toEqual([]);
+  });
+
+  test('scrolling moves the mark from step to step', async ({ page }) => {
+    await open(page);
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    const { top, screen } = await filmPlace(page);
+    for (const [u, name] of [
+      [0.6, 'Upload'],
+      [1.5, 'Check'],
+      [2.5, 'Sort'],
+      [3.6, 'See'],
+      [1.2, 'Check'],
+    ] as const) {
+      await rest(page, top + Math.round(u * screen));
+      await expect(current(page)).toHaveText(name);
+      await expect(current(page)).toHaveCount(1);
+    }
+  });
+
+  test('the keyboard reaches the four steps in order, then Skip, and Enter goes to the step', async ({ page, browserName }) => {
+    await open(page);
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    const { top, screen } = await filmPlace(page);
+    await rest(page, top + Math.round(1.5 * screen));
+
+    const focused = () => page.evaluate(() => (document.activeElement?.textContent ?? '').trim());
+    await rail(page).getByRole('button', { name: 'Upload', exact: true }).focus();
+    const order = [await focused()];
+    for (let i = 0; i < 4; i += 1) {
+      await page.keyboard.press(tab(browserName));
+      order.push(await focused());
+    }
+    expect(order).toEqual(['Upload', 'Check', 'Sort', 'See', 'Skip']);
+    // Tabbing along the rail moves nothing.
+    expect(await at(page, 1.5)).toBeLessThanOrEqual(0.005);
+
+    await page.keyboard.press(`Shift+${tab(browserName)}`);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => at(page, FILM.jumpTo[3]), { timeout: 8000 }).toBeLessThanOrEqual(0.005);
+    await expect(current(page)).toHaveText('See');
+    // The button is still there at its step, and keeps the keyboard.
+    expect(await focused()).toBe('See');
+  });
+
+  test('Enter on Upload leaves the keyboard on the headline, and the next Tab is the first button under it', async ({ page, browserName }) => {
+    await open(page);
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    const { top, screen } = await filmPlace(page);
+    await rest(page, top + Math.round(2.5 * screen));
+
+    await rail(page).getByRole('button', { name: 'Upload', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => at(page, 0), { timeout: 8000 }).toBeLessThanOrEqual(0.005);
+    await expect(page.locator(`${ROOT} .hf-hero h1`)).toBeFocused();
+    await rest(page, top);
+    await page.keyboard.press(tab(browserName));
+    await expect(page.locator(`${ROOT} .hf-hero .hf-ctas a`).first()).toBeFocused();
+    // The film is still at its top: the keyboard has not dragged the page anywhere.
+    expect(await at(page, 0)).toBeLessThanOrEqual(0.005);
+  });
+
+  test('a film switched on part-way through marks the step it starts at', async ({ page }) => {
+    await open(page);
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    const { top, screen } = await filmPlace(page);
+    await rest(page, top + Math.round(2.5 * screen));
+    const toggle = await motionSwitch(page);
+    await toggle.click();
+    await expect(page.locator(ANY_FILM)).toHaveCount(0);
+    await expect(page.locator(RAIL)).toHaveCount(0);
+    await toggle.click();
+    await expect(page.locator(FILM_ON)).toHaveCount(1);
+    await expect(current(page)).toHaveText('Sort');
+    await expect(rail(page)).toBeVisible();
+    // The lines are drawn from the first frame, without waiting for the visitor to scroll.
+    const lines = await page.evaluate(() => [...document.querySelectorAll('[data-home-film] [data-rail] i')].map((line) => Math.round(new DOMMatrixReadOnly(getComputedStyle(line).transform).a * 100) / 100));
+    expect(lines[0]).toBe(1);
+    expect(lines[1]).toBe(1);
+    expect(lines[2]).toBeGreaterThan(0.2);
+    expect(lines[2]).toBeLessThan(0.8);
+    expect(lines[3]).toBe(0);
+  });
+});
+
+// The two layouts without a rail. A short wide screen keeps the counters; one column has neither.
+for (const [width, height, counters] of [
+  [844, 390, true],
+  [390, 800, false],
+] as const) {
+  test.describe(`no rail at ${width}x${height}`, () => {
+    test.skip(WRITING, 'the baseline is being written');
+    test.use({ viewport: { width, height }, contextOptions: { reducedMotion: 'no-preference' } });
+
+    test(`nothing of it can be seen, pressed or tabbed to, and the counters are ${counters ? 'kept' : 'not shown either'}`, async ({ page, browserName }) => {
+      await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      const { top, screen } = await filmPlace(page);
+      await rest(page, top + Math.round(1.5 * screen));
+      await expect(page.getByRole('list', { name: 'Jump to a step' })).toHaveCount(0);
+      await expect(page.locator(`${RAIL}:visible`)).toHaveCount(0);
+      // The check's two counters: rows read, and the balance.
+      const meter = page.locator(`${ROOT} [data-scene="check"] .hf-meter`);
+      if (counters) await expect(meter).toBeVisible();
+      else await expect(meter).toBeHidden();
+
+      // Back one from Skip is the control before the foot row, not a step of the rail.
+      const skip = page.getByRole('button', { name: 'Skip this part' });
+      await skip.focus();
+      await page.keyboard.press(`Shift+${tab(browserName)}`);
+      expect(await page.evaluate(() => !!document.activeElement?.closest('[data-rail]')), 'the keyboard is on a step of the rail').toBe(false);
+      expect(await page.evaluate(() => document.activeElement === document.body), 'the keyboard is nowhere').toBe(false);
+    });
+  });
+}
+
+// The narrowest wide screens. The words column is about 400px there, and the rail with Skip after
+// it has to stay inside that column: seen at 1000x620 and 1024x768, Skip stood over the statement
+// while it was still turning flat (0.6 to 0.9 of a screen).
+for (const [width, height] of [
+  [1000, 620],
+  [1024, 768],
+] as const) {
+  test.describe(`the foot row at ${width}x${height}`, () => {
+    test.skip(WRITING, 'the baseline is being written');
+    test.use({ viewport: { width, height }, contextOptions: { reducedMotion: 'no-preference' } });
+
+    test('stays in the words column, clear of the statement while it turns', async ({ page }) => {
+      await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      const { top, screen } = await filmPlace(page);
+      const faults: string[] = [];
+      for (let u = 0.5; u <= 1.0001; u += 0.05) {
+        await rest(page, top + Math.round(u * screen));
+        const found = await page.evaluate(() => {
+          const stage = document.querySelector('[data-home-film] [data-stage]')!;
+          const sheet = stage.querySelector('[data-sheet]')!;
+          const out: string[] = [];
+          const controls = [...stage.querySelectorAll<HTMLElement>('[data-foot] button')].filter((el) => el.getClientRects().length > 0);
+          if (controls.length !== 5) out.push(`${controls.length} controls drawn in the foot row, not 5`);
+          for (const control of controls) {
+            const name = (control.textContent ?? '').trim();
+            const box = control.getBoundingClientRect();
+            if (box.width < 43.5 || box.height < 43.5) out.push(`${name} is ${box.width.toFixed(1)}x${box.height.toFixed(1)}px`);
+            if (control.scrollWidth > control.clientWidth) out.push(`${name} does not fit its button`);
+            // Asked of the browser's own hit-testing, so a tilted statement is judged where it is drawn.
+            let under = false;
+            for (const fx of [0.02, 0.25, 0.5, 0.75, 0.98]) {
+              for (const fy of [0.05, 0.5, 0.95]) {
+                if (document.elementsFromPoint(box.left + box.width * fx, box.top + box.height * fy).some((at) => sheet.contains(at))) under = true;
+              }
+            }
+            if (under) out.push(`${name} shares the screen with the statement`);
+          }
+          return out;
+        });
+        for (const fault of found) faults.push(`${u.toFixed(2)}: ${fault}`);
+      }
+      expect(faults).toEqual([]);
+    });
+  });
+}
+
+// On the plain page the same link is the browser's own, to the Check block.
+test.describe('"See how it works" on the plain page, at 1440x860', () => {
+  test.skip(WRITING, 'the baseline is being written');
+  test.use({ viewport: { width: 1440, height: 860 }, contextOptions: { reducedMotion: 'reduce' } });
+
+  test('lands on the Check block, under the header', async ({ page }) => {
+    await open(page);
+    await expect(page.locator(ANY_FILM)).toHaveCount(0);
+    await expect(page.locator(RAIL)).toHaveCount(0);
+    await page.locator(`${ROOT} .hf-hero a[href="#how"]`).click();
+    const gap = () => page.evaluate(() => document.getElementById('how')!.getBoundingClientRect().top - document.querySelector('[data-home-film] header')!.getBoundingClientRect().bottom);
+    await expect.poll(gap, { timeout: 8000 }).toBeLessThanOrEqual(20);
+    await page.waitForTimeout(400);
+    expect(await gap()).toBeGreaterThanOrEqual(0);
+    expect(await gap()).toBeLessThanOrEqual(20);
+    expect(page.url()).toMatch(/#how$/);
   });
 });

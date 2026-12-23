@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+import { filmStep, onFilmStep } from './filmStep';
 import { homeCopy } from './homeCopy';
 import type { MotionState } from './motion';
 
@@ -23,6 +25,41 @@ export function MotionSwitch({ state, onChange }: { state: MotionState; onChange
       <i aria-hidden="true" />
       {on ? homeCopy.motion.on : homeCopy.motion.off}
     </button>
+  );
+}
+
+/** On the server, and before the film has said anything, the film is at its first step. */
+const firstStep = () => 0;
+
+/**
+ * The rail: the film's four steps by name, how far each has run, and a press to go to one.
+ *
+ * The page draws it only while the film is on, in the foot row, and the stylesheet shows it only
+ * beside the words on a wide screen: a short wide screen keeps the counters and has no room for
+ * it, and one column has neither. Where it is not shown it is not there for a keyboard or a
+ * screen reader either, which have the page's own order to go by.
+ *
+ * Three things, and three owners. Which step is the current one is this component's, read from
+ * filmStep. How far each step has run is drawn by the stylesheet from numbers the film writes on
+ * the foot row (motion/film.ts): the empty element in each button is that mark. And where a press
+ * goes is the film's to say, so the press is taken by the page, which holds the film
+ * (HomeFilm.tsx); a button here does nothing by itself.
+ */
+export function StepRail() {
+  const at = useSyncExternalStore(onFilmStep, filmStep, firstStep);
+  return (
+    // The role is said outright: a list drawn without its numbers is not read out as a list by
+    // every screen reader.
+    <ol className="hf-rail" role="list" aria-label={homeCopy.names.rail}>
+      {homeCopy.steps.map((name, i) => (
+        <li key={name}>
+          <button type="button" data-rail={i} aria-current={at === i ? 'step' : undefined}>
+            {name}
+            <i aria-hidden="true" />
+          </button>
+        </li>
+      ))}
+    </ol>
   );
 }
 

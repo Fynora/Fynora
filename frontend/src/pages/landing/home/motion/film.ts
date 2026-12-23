@@ -37,7 +37,7 @@ interface Parts {
   stage: HTMLElement;
   sheet: HTMLElement;
   scenes: { el: HTMLElement; controls: HTMLElement[] }[];
-  /** The row at the foot of the stage, where Skip is. A page without one is still a whole film. */
+  /** The row at the foot of the stage, where the rail and Skip are. A page without one is still a whole film. */
   foot: HTMLElement | null;
   states: HTMLElement[];
   counters: Record<'rows' | 'balance' | 'sorted' | 'categories' | 'kept', HTMLElement>;
@@ -54,6 +54,8 @@ interface Parts {
 }
 
 const SCENES = ['hero', 'check', 'sort', 'see'] as const;
+/** How far each step has run, 0 to 1, as the stylesheet reads it for the rail. */
+const RUNS = ['--hf-run-upload', '--hf-run-check', '--hf-run-sort', '--hf-run-see'] as const;
 const TOTAL = String(SAMPLE_ROWS.length);
 
 /** Two decimal places: finer than the eye, and short enough that a still thing writes the same text twice. */
@@ -154,6 +156,9 @@ export function createFilm(root: HTMLElement): Film {
         marks.style(parts.foot, 'opacity', n(foot.opacity));
         marks.style(parts.foot, 'transform', `translate3d(0, ${n(foot.y)}px, 0)`);
         marks.attr(parts.foot, 'data-away', foot.opacity < 0.01 ? '' : null);
+        // How far each step has run, for the rail. Its buttons are the page's too, so the four
+        // numbers are written here on the row and the stylesheet hands each to its button's mark.
+        for (let i = 0; i < RUNS.length; i += 1) marks.style(parts.foot, RUNS[i], fine(pose.railFill[i]));
       }
 
       // Where the plain page's layout has the statement, its rows' box and each row (beside the

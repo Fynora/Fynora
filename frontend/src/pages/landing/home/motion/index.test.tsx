@@ -284,6 +284,22 @@ describe('startHomeMotion', () => {
     expect(motion.yFor('how')).toBeNull();
   });
 
+  it('knows where each step of the rail goes while the film shows, and nowhere while the page is plain', () => {
+    clock.y = 300;
+    const motion = start();
+    expect(motion.yForStep(2)).toBeNull();
+    clock.y = 0;
+    observers.topSeen();
+    expect(motion.yForStep(0)).toBe(0);
+    expect(motion.yForStep(1)).toBeCloseTo(1.03 * SCREEN, 5);
+    expect(motion.yForStep(2)).toBeCloseTo(2.15 * SCREEN, 5);
+    expect(motion.yForStep(3)).toBeCloseTo(3.03 * SCREEN, 5);
+    // A step the film does not have.
+    for (const none of [-1, 4, 1.5, Number.NaN]) expect(motion.yForStep(none)).toBeNull();
+    motion.stop();
+    expect(motion.yForStep(2)).toBeNull();
+  });
+
   it('keeps the visitor at the same moment of the film when the screen changes size', () => {
     const motion = start();
     clock.y = 2.5 * SCREEN;
