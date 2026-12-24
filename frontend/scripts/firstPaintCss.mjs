@@ -16,7 +16,7 @@
 // nothing changes when it arrives. e2e/home/first-paint.spec.ts holds all of this in a browser:
 // scripts wait, and every element is styled before that stylesheet arrives as it is after.
 import postcss from 'postcss';
-import { decodeEntities } from './prerenderTitle.mjs';
+import { JSDOM } from 'jsdom';
 
 /** At-rules that only wrap other rules: kept for the rules kept inside them. */
 const WRAPPERS = new Set(['media', 'supports', 'container', 'layer', 'document', 'starting-style', 'scope']);
@@ -118,25 +118,38 @@ function asksFor(selector) {
 /** Attributes the browser itself sets, with no script: an opened <details>. */
 const SET_BY_THE_BROWSER = new Set(['open']);
 
+/** Elements whose text a browser does not draw. (It draws a <noscript>'s when scripts are off.) */
+const NOT_DRAWN = new Set(['script', 'style', 'template']);
+const TEXT_NODE = 3;
+
 /** What the page's markup holds: its element names, classes, ids, attribute names and characters. */
 function pageHolds(html) {
-  const markup = html.replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<style\b[\s\S]*?<\/style>/gi, '');
-  // Every word inside a tag that could be an attribute's name. A word of an attribute's value is
-  // taken for one too, which only ever keeps a rule that could have been dropped.
+  // Read with a browser's own parsing rules (jsdom; scripts are not run, nothing is fetched), not
+  // by patterns over the text: a pattern cannot tell a tag from the text of a script, a comment or
+  // an attribute's value. Names are compared in lower case, as asksFor() reads them.
+  const dom = new JSDOM(html);
+  const tags = new Set();
+  const classes = new Set();
+  const ids = new Set();
   const attributes = new Set(SET_BY_THE_BROWSER);
-  for (const [, inside] of markup.matchAll(/<[a-zA-Z][\w:-]*((?:[^>"']|"[^"]*"|'[^']*')*)>/g)) {
-    for (const [, name] of inside.matchAll(/[\s"']([a-zA-Z_][\w:.-]*)(?=[=\s/]|$)/g)) attributes.add(name.toLowerCase());
-  }
-  const values = (attribute) =>
-    [...markup.matchAll(new RegExp(`\\s${attribute}="([^"]*)"`, 'g'))].flatMap((m) => decodeEntities(m[1]).split(/\s+/)).filter(Boolean);
-  const text = decodeEntities(markup).replace(/&#(x?)([0-9a-fA-F]+);/g, (_, hex, digits) => String.fromCodePoint(parseInt(digits, hex ? 16 : 10)));
-  return {
-    tags: new Set([...markup.matchAll(/<([a-zA-Z][\w:-]*)/g)].map((m) => m[1].toLowerCase())),
-    classes: new Set(values('class')),
-    ids: new Set(values('id')),
-    attributes,
-    characters: new Set([...text].map((character) => character.codePointAt(0))),
+  const characters = new Set();
+  const draws = (text) => {
+    for (const character of text) characters.add(character.codePointAt(0));
   };
+  for (const element of dom.window.document.querySelectorAll('*')) {
+    tags.add(element.localName.toLowerCase());
+    for (const name of element.classList) classes.add(name);
+    if (element.id) ids.add(element.id);
+    for (const attribute of element.attributes) {
+      attributes.add(attribute.name.toLowerCase());
+      // An attribute's text can be drawn too: a picture's alt text, a field's placeholder.
+      draws(attribute.value);
+    }
+    if (NOT_DRAWN.has(element.localName)) continue;
+    for (const node of element.childNodes) if (node.nodeType === TEXT_NODE) draws(node.data);
+  }
+  dom.window.close();
+  return { tags, classes, ids, attributes, characters };
 }
 
 function onPage(selector, page) {

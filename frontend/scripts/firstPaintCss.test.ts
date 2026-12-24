@@ -96,6 +96,31 @@ describe('firstPaintCss: the rules a prerendered page can use before any script 
     const html = page('<script type="application/ld+json">{"a":"<p class=\\"hf-gone\\">"}</script><p class="hf-title">x</p>');
     expect(firstPaintCss('.hf-gone{top:0}.hf-title{top:1px}', html)).toBe('.hf-title{top:1px}');
   });
+
+  // The page is read the way a browser reads it, not by patterns over its text. These are the
+  // places where the two differ (a code scan of the first version named the first of them).
+  it('reads the page as a browser does: odd end tags, comments, a ">" inside a value', () => {
+    const css = '.hf-gone{top:0}.hf-title{top:1px}i{left:0}';
+    const kept = '.hf-title{top:1px}';
+    expect(firstPaintCss(css, page('<script>var a = \'<i class="hf-gone">\';</script ><p class="hf-title">x</p>'))).toBe(kept);
+    expect(firstPaintCss(css, page('<style>.a::after{content:"<i class=hf-gone>"}</style\n><p class="hf-title">x</p>'))).toBe(kept);
+    expect(firstPaintCss(css, page('<!-- <i class="hf-gone">old</i> --><p class="hf-title">x</p>'))).toBe(kept);
+    expect(firstPaintCss(css, page('<p title="a > <i class=hf-gone>" class="hf-title">x</p>'))).toBe(kept);
+    expect(firstPaintCss(css, page('<P CLASS="hf-title" Data-Film=on>x</P>'))).toBe(kept);
+  });
+
+  it('counts a character of an attribute as one the page may draw, and a script’s as not', () => {
+    const face = (range: string) => `@font-face{font-family:A;src:url(/a.woff2);unicode-range:${range}}`;
+    const css = `${face('U+20B9')}${face('U+3A9')}.hf-title{font-family:A}`;
+    const html = page('<script>var omega = "Ω";</script><p class="hf-title" aria-label="₹ in">x</p>');
+    expect(firstPaintCss(css, html)).toBe(`${face('U+20B9')}.hf-title{font-family:A}`);
+  });
+
+  it('reads the name of an element or an attribute whatever its case', () => {
+    const html = page('<svg viewBox="0 0 1 1"><foreignObject><p class="hf-title">x</p></foreignObject></svg>');
+    const css = 'svg[viewBox] foreignObject .hf-title{top:0}';
+    expect(firstPaintCss(css, html)).toBe(css);
+  });
 });
 
 describe('withFirstPaintCss: the page file carries those rules, and the full stylesheet moves to its end', () => {
