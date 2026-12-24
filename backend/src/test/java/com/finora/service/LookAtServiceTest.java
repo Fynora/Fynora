@@ -336,6 +336,14 @@ class LookAtServiceTest {
                 .doesNotContain("amount-changed", "price-change");
     }
 
+    @Test
+    void aChangedAmountFoundOutsideTheRegularListReplacesThePriceRowToo() {
+        ChangedAmountDto change = new ChangedAmountDto("StreamBox", "Fun", new BigDecimal("649"),
+                LocalDate.parse("2026-09-05"), new BigDecimal("499"), new BigDecimal("499"));
+        assertThat(LookAtService.build(insights(), List.of(), List.of(change), Set.of(), List.of(), BASELINES, FINDINGS, true))
+                .extracting(LookAtRowDto::kind).contains("amount-changed").doesNotContain("price-change");
+    }
+
     /** An installed app reads this row with the fields it knows; it must not gain one. */
     @Test
     void aRowForAnInstalledAppGainsNoField() throws Exception {

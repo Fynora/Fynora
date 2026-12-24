@@ -33,7 +33,8 @@ class BankChargeWordsTest {
     @ParameterizedTest
     @ValueSource(strings = {"SAMPLE SCHOOL ANNUAL FEE", "ATM WDL SAMPLE ROAD", "ACH D-SAMPLE INSURANCE", "CHQ RETURN 000111",
             "EMI INTEREST 2 OF 6", "INTEREST ON EMI CHARGES", "LOAN PROCESSING CHARGES", "FP EMI 03/06", "FINANCE CHARGES",
-            "UPI/SAMPLE STORE/SERVICE CHARGES", "SMS CHARGES@SAMPLEBANK", "POS SAMPLE CAFE", "RD INSTALLMENT", "MINIMUM BALANCE SAMPLE", ""})
+            "UPI/SAMPLE STORE/SERVICE CHARGES", "SMS CHARGES@SAMPLEBANK", "POS SAMPLE CAFE", "POS SAMPLE ATM CHARGES",
+            "GST ON EMI INTEREST", "RD INSTALLMENT", "MINIMUM BALANCE SAMPLE", ""})
     void notABanksCharge(String line) {
         assertThat(BankChargeWords.of(line, false)).isNull();
         assertThat(BankChargeWords.of(line, true)).isNull();
