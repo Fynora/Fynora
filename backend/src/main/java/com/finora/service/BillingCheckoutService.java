@@ -648,21 +648,22 @@ public class BillingCheckoutService {
         // subscription's own plan: the same rule EntitlementService uses to decide the user's
         // plan, so this screen names the plan the rest of the app is already giving them.
         Instant grantNow = Instant.now();
-        com.finora.dto.BillingDtos.FreePlanGrantDto freeGrant = referralGrantRepository
+        com.finora.entity.ReferralGrant runningGrant = referralGrantRepository
                 .findByUserIdAndStatus(userId, com.finora.entity.ReferralGrant.STATUS_ACTIVE)
                 .filter(g -> g.getExpiresAt() != null && g.getExpiresAt().isAfter(grantNow))
                 .filter(g -> com.finora.entity.ReferralGrant.tierRank(g.getTier())
                         > com.finora.entity.ReferralGrant.tierRank(plan.getCode()))
-                .map(g -> new com.finora.dto.BillingDtos.FreePlanGrantDto(
-                        g.getTier(), ReferralGrantSweepService.tierDisplayName(g.getTier()), g.getExpiresAt(),
-                        g.getSource()))
                 .orElse(null);
+        com.finora.dto.BillingDtos.FreePlanGrantDto freeGrant = runningGrant == null ? null
+                : new com.finora.dto.BillingDtos.FreePlanGrantDto(
+                        runningGrant.getTier(), ReferralGrantSweepService.tierDisplayName(runningGrant.getTier()),
+                        runningGrant.getExpiresAt(), runningGrant.getSource());
 
         return new MySubscriptionDto(
                 plan.getCode(), plan.getName(), subscription.getBillingCycle(), subscription.getStatus(),
                 subscription.getRenewalDate(), subscription.isAutoRenew(),
                 hasBillingSubscription, pendingChange, pendingOrder,
                 subscription.getPaymentProvider(), paymentMethod, autoRenewResumable,
-                subscription.getStorePlatform(), freeGrant);
+                subscription.getStorePlatform(), freeGrant, PlusGiftService.letterOf(runningGrant));
     }
 }

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, AppState, FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput,
-  useWindowDimensions, View, type AppStateStatus,
+  AccessibilityInfo, ActivityIndicator, AppState, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable,
+  ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View,
+  type AppStateStatus, type ScrollViewInstance, type TextInstance, type ViewInstance,
 } from 'react-native';
 import { AppSwitch } from '../../components/AppSwitch';
 import { AppAlert } from '../../lib/appAlert';
@@ -22,6 +23,7 @@ import { ImportProgressCard } from '../../components/ImportProgressCard';
 import { OptionPickerModal } from '../../components/OptionPickerModal';
 import { UploadProgressPanel, type UploadPanelState } from '../../components/UploadProgressPanel';
 import { StagedRowCard } from './StagedRowCard';
+import { StatementFileHeading } from './StatementFileHeading';
 import {
   accountsApi, categoriesApi, importApi, importJobsApi, inflowApi, invitePromptApi, sendCodesApi, statementImportsApi,
   type ActivationMoment, type InvitePromptCheck, type FreePlanLimitNotice, type ImportJobProgress, type PreviousImport, type RNFile, type StagingResult,
@@ -62,6 +64,7 @@ import { isHeld } from '../../lib/importJob';
 import { isLikelyMatch } from '../../lib/holderNameMatcher';
 import { useLargeFontScale } from '../../lib/useLargeFontScale';
 import { useSingleFlight } from '../../lib/useSingleFlight';
+import { scrollToReveal } from '../../lib/keepInView';
 import { isPausedCold } from '../../lib/refreshingIndicator';
 import {
   buildNewAccountPayload, buildRowPayload, initialAccountForm, initialCategories,
@@ -96,6 +99,14 @@ import { padForTabBar, useTabBarSpace } from '../../navigation/useTabBarSpace';
 
 type Step = 'upload' | 'review' | 'summary';
 type AccountChoice = 'existing' | 'new';
+
+const PASSWORD_LABEL = 'PDF password (if it has one)';
+
+function passwordProblem(state: 'required' | 'invalid'): string {
+  return state === 'invalid'
+    ? "That password didn't open this statement — check it and try again."
+    : 'This statement is password protected. Enter the password your bank uses for it.';
+}
 
 /** Sends an import-funnel moment unless this visit already sent it (Gate 2a spec §3: at most once per
  *  screen visit; the server collapses the rest to one row a day anyway). */
@@ -190,17 +201,21 @@ export function ImportScreen() {
   const [waitingSend, setWaitingSend] = useState<Partial<StillWaiting> | null>(null);
   // Once per mount: the app may have been closed or killed while a code was out (Android ends
   // backgrounded apps freely), and the code still works on the computer. Pick the wait back up.
-  useEffect(() => {
-    let cancelled = false;
+  const mounted = useRef(true);
+  const pickUpWaitingSend = useCallback(() => {
     sendCodesApi.current()
       .then(({ state, codeId }) => {
-        if (cancelled || state !== 'WAITING') return;
+        if (!mounted.current || state !== 'WAITING') return;
         setWaitingSend((now) => now ?? { id: codeId ?? undefined });
       })
       // Optional: with no answer, nothing is shown, as before.
       .catch(() => {});
-    return () => { cancelled = true; };
   }, []);
+  useEffect(() => {
+    mounted.current = true;
+    pickUpWaitingSend();
+    return () => { mounted.current = false; };
+  }, [pickUpWaitingSend]);
 
   // The import-funnel moments this visit has already sent. One visit is one stretch of the Import tab
   // being focused. A blur ends it there and then, so anything that happens before the next focus
@@ -436,6 +451,8 @@ export function ImportScreen() {
   // CURRENT controller synchronously, and a re-render between press and abort would be enough to
   // send the signal to a stale one.
   const uploadAbort = useRef<AbortController | null>(null);
+  // Counts resetToUpload, so an answer that lands after the person has moved on can tell.
+  const resets = useRef(0);
 
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [fileFormat, setFileFormat] = useState<StatementFormat | null>(null);
@@ -500,6 +517,8 @@ export function ImportScreen() {
   // during render instead) -- a ref is also simply the more accurate tool here, the same way
   // attemptKey/ownershipAcknowledged just above are refs rather than state for the same reason.
   const consumedSharedFileNonceRef = useRef<number | null>(null);
+  // The followed job that failed or was cancelled, so nothing promises it will still be ready.
+  const endedJob = useRef<string | null>(null);
 
   // A chosen PDF, held between picking and uploading so the optional password can be typed first,
   // and so a wrong password retries against the SAME file instead of sending the user back to the
@@ -511,6 +530,11 @@ export function ImportScreen() {
   // it was made for: picking another one, or none, withdraws it.
   const [reviewOfferFor, setReviewOfferFor] = useState<RNFile | null>(null);
   const reviewOffer = reviewOfferFor !== null && reviewOfferFor === pendingPdf;
+  // The file being uploaded, named on screen until the review opens (pendingPdf is let go as soon as
+  // the server has read it, and a CSV never waits at all).
+  const [uploadingName, setUploadingName] = useState<string | null>(null);
+  // What a newly shared file took the place of, so the switch is never silent.
+  const [arrivalNote, setArrivalNote] = useState<string | null>(null);
   const [pdfPassword, setPdfPassword] = useState('');
   // The show/hide toggle's own state -- the same control TextField renders for `secure`, inlined
   // here because this field keeps its own help line under the input where TextField reserves an
@@ -651,6 +675,10 @@ export function ImportScreen() {
     setStep('review');
   }
 
+  // A request whose answer moves this screen on: an upload (and its "Completed" moment), a review being
+  // opened, or an import being saved.
+  const busyWithStatement = uploadProgress !== null || uploadCompleted || confirming || resumingId !== null;
+
   /**
    * Arriving via Android's share sheet -- see useShareIntentDeepLink's own doc comment. Unlike
    * reimportParam above (a plain state assignment, safe to run twice under React StrictMode's
@@ -661,14 +689,28 @@ export function ImportScreen() {
   useEffect(() => {
     if (sharedFileParam && sharedFileParam.nonce !== consumedSharedFileNonceRef.current) {
       consumedSharedFileNonceRef.current = sharedFileParam.nonce;
-      resetToUpload();
+      if (busyWithStatement) {
+        // Taking the new file would cancel this one, or have its review open over the new file a
+        // moment later. There is one slot, so the person is asked to share it again.
+        AppAlert.alert(
+          "That file wasn't added",
+          `Fynora is still working on another statement. When it's done, share ${sharedFileParam.file.name} again.`,
+        );
+        return;
+      }
+      resetToUpload({ note: whatAShareReplaces(sharedFileParam.file.name) });
       void applyPicked({ file: sharedFileParam.file, format: sharedFileParam.format });
     } else if (sharedFileErrorParam && sharedFileErrorParam.nonce !== consumedSharedFileNonceRef.current) {
       consumedSharedFileNonceRef.current = sharedFileErrorParam.nonce;
       // The share sheet refuses only a file of the wrong type, so a file was chosen (spec §3).
       trackFunnelOnce(funnelSent.current, 'FILE_CHOSEN');
-      resetToUpload();
-      setError(sharedFileErrorParam.message);
+      // Nothing arrived to take their place, so a waiting file, a statement being read and a review
+      // all stay as they are.
+      if (busyWithStatement || pendingPdf || jobId || step === 'review') {
+        AppAlert.alert("That file wasn't added", sharedFileErrorParam.message);
+        return;
+      }
+      resetToUpload({ message: sharedFileErrorParam.message });
     }
     // resetToUpload/applyPicked close over this render's state and are redefined every render --
     // same exclusion usePushNotificationNavigation's own onNotificationOpenedApp effect uses for
@@ -676,7 +718,41 @@ export function ImportScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharedFileParam, sharedFileErrorParam]);
 
-  function resetToUpload() {
+  // A re-import opened from History while an upload was running, or a review was being opened: the
+  // answer must not put that statement's rows into the re-import, which would import them there.
+  useEffect(() => {
+    if (consumedReimportNonce === null) return;
+    resets.current += 1;
+    uploadAbort.current?.abort();
+  }, [consumedReimportNonce]);
+
+  /** What the person was in the middle of when a file was shared in, and where to find it now. */
+  function whatAShareReplaces(newName: string): string | null {
+    if (pendingPdf && pendingPdf.name !== newName) return `This replaced ${pendingPdf.name}, which wasn't imported.`;
+    if (step === 'review' && reimport) return 'The re-import you were checking was closed. Nothing was changed.';
+    if (step === 'review' && sessionId) {
+      return 'The statement you were checking is saved. Find it in "Ready to review".';
+    }
+    if (step === 'upload' && jobId && endedJob.current !== jobId) {
+      return 'Fynora is still working on the statement you sent before. Find it in "Ready to review" once it\'s ready.';
+    }
+    return null;
+  }
+
+  /** `arrival` is given when a shared file is taking over the screen. `note`: what it took the place
+   *  of. `message`: what to tell the person on the cleared screen. */
+  function resetToUpload(arrival?: { note?: string | null; message?: string | null }) {
+    // A file left waiting while a re-import was reviewed is still wanted when that review is over.
+    const stillWaiting = !arrival && reimport !== null && pendingPdf !== null;
+    // A review left behind is offered again in "Ready to review".
+    void unfinishedQ.refetch();
+    // A file shared in while one of the upload step's sheets is open must not land underneath it.
+    setDiscardTarget(null);
+    if (sendFromComputerOpen) {
+      setSendFromComputerOpen(false);
+      // The sheet reports its unused code only when the person closes it, so ask the server.
+      pickUpWaitingSend();
+    }
     // "Import another" pressed before the rating ask fired: the person has moved on (and may be
     // about to open the file picker), so the ask is dropped rather than landing on top of that.
     cancelStoreReviewAsk();
@@ -685,7 +761,7 @@ export function ImportScreen() {
     setStep('upload');
     // The next import's done step asks Quick sort again.
     setQuickSortCount(null);
-    setError(null);
+    setError(arrival?.message ?? null);
     setAskMoment(null);
     // A new import is a new attempt, never a retry of the last one.
     attemptKey.current = null;
@@ -729,10 +805,17 @@ export function ImportScreen() {
     // that fails or is cancelled returns the user to this screen with the old pair still set.
     setAccountChoice('new');
     setSelectedAccountId('');
-    setPendingPdf(null);
-    setPdfPassword('');
-    setPasswordRevealed(false);
-    setPasswordState(null);
+    if (!stillWaiting) {
+      setPendingPdf(null);
+      setPdfPassword('');
+      setPasswordRevealed(false);
+      setPasswordState(null);
+      // Per file, never carried to the next one: it is the person's yes to keeping THIS file's password.
+      setSavePassword(false);
+    }
+    setArrivalNote(arrival?.note ?? null);
+    setUploadingName(null);
+    resets.current += 1;
     setReimport(null);
   }
 
@@ -751,8 +834,9 @@ export function ImportScreen() {
     if (picked.format === 'PDF') {
       setPendingPdf(picked.file);
       setPdfPassword('');
-    setPasswordRevealed(false);
+      setPasswordRevealed(false);
       setPasswordState(null);
+      setSavePassword(false);
       return;
     }
     await upload(picked.file, false, undefined);
@@ -773,6 +857,8 @@ export function ImportScreen() {
     }
     // A dismissed picker is not an error and must not show one.
     if (!picked) return;
+    // The note belongs to a shared file, not to this one.
+    setArrivalNote(null);
     await applyPicked(picked);
   }
 
@@ -786,6 +872,9 @@ export function ImportScreen() {
    * someone's transactions against the wrong balance.
    */
   function hydrateReviewFrom(staging: StagingResult) {
+    // These rows are a new import. Left set, a re-import opened meanwhile would take them as its own
+    // and import them into its account.
+    setReimport(null);
     setRows(staging.rows);
     setReview(beginReview(staging.rows));
     setChosenCategory(initialCategories(staging.rows));
@@ -891,8 +980,14 @@ export function ImportScreen() {
    *  resumes, since GET /import/sessions/{id} is the identical endpoint either way. */
   async function onJobReady(sessionId: string) {
     const startedAt = requestStartedAt();
+    const at = resets.current;
     try {
       const res = await importApi.getSession(sessionId);
+      // Another file was shared in meanwhile. This statement stays in "Ready to review".
+      if (at !== resets.current) {
+        void unfinishedQ.refetch();
+        return;
+      }
       // A multi-account PDF can complete through the queue too (ImportJobWorker stages it the
       // same way stagePdf does) -- but mobile has no section-review UI at all (see upload()'s own
       // guard on the synchronous path), and getSession's `staging` is absent for exactly that case
@@ -916,6 +1011,7 @@ export function ImportScreen() {
       setStep('review');
     } catch (e) {
       reportTransportFailure(e, 'import:job-ready', startedAt);
+      if (at !== resets.current) return;
       setJobId(null);
       setError(toUserMessage(e, "Your statement was read, but we couldn't open its review. Open it from your unfinished imports."));
     }
@@ -928,6 +1024,7 @@ export function ImportScreen() {
    *  dropzone. A held job doesn't reset either, for the identical reason: it's still showing the
    *  "running additional checks" message. */
   function onJobGaveUp(job: ImportJobProgress) {
+    if (!isHeld(job)) endedJob.current = jobId;
     if (job.status !== 'FAILED' && !isHeld(job)) {
       setJobId(null);
       setUploadProgress(null);
@@ -938,9 +1035,16 @@ export function ImportScreen() {
   // `keepAnyway` is the review offer's own button: the user's yes to keeping it, given there.
   async function upload(file: RNFile, isPdf: boolean, password: string | undefined, mayKeep = true,
                         keepAnyway = false) {
+    // Two taps in one frame both reach here before the button is gone; only the first may upload.
+    if (uploadAbort.current) return;
+    Keyboard.dismiss();
+    setUploadingName(file.name);
     setError(null);
     setReviewOfferFor(null);
+    // This attempt gives its own answer; the last one's must not be read as this one's.
+    setPasswordState(null);
     setUploadProgress(0);
+    const at = resets.current;
 
     // The queue, when this deployment has one and the file does not need a password -- or when the
     // user chose to let Fynora keep the password (statement refresh, step 4), which lets the worker
@@ -955,6 +1059,7 @@ export function ImportScreen() {
         uploadAbort.current = controller;
         const accepted = await importJobsApi.submit(file, setUploadProgress, controller.signal,
           keepPassword ? { password: password! } : undefined);
+        if (at !== resets.current) return;
         setSavePassword(false);
         setPendingPdf(null);
         setPdfPassword('');
@@ -965,7 +1070,7 @@ export function ImportScreen() {
       } catch (e) {
         // Cancel checked first, same reasoning as the synchronous branch below: a cancelled
         // request has no response, so isCanceled must run before anything treats it as a failure.
-        if (!isCanceled(e)) {
+        if (!isCanceled(e) && at === resets.current) {
           reportTransportFailure(e, 'import:upload-async', startedAt);
           const code = apiErrorCode(e);
           if (keepPassword && code === PDF_PASSWORD_REQUIRED) {
@@ -1010,6 +1115,7 @@ export function ImportScreen() {
       const res = isPdf
         ? await importApi.stagePdf(file, setUploadProgress, password, controller.signal)
         : await importApi.stageCsv(file, setUploadProgress, controller.signal);
+      if (at !== resets.current) return;
 
       if (res.heldForReviewJobId) {
         // The accuracy check held this statement, as the queue would have: its rows wait for a
@@ -1059,7 +1165,7 @@ export function ImportScreen() {
       // A cancel is the user getting what they asked for, not a failure -- no error banner. Checked
       // before everything else because a cancelled request otherwise reads as a network error
       // (no response, see isCanceled's own comment) and would print "We couldn't read that statement."
-      if (isCanceled(e)) return;
+      if (isCanceled(e) || at !== resets.current) return;
       reportTransportFailure(e, 'import:upload-sync', startedAt);
       const code = apiErrorCode(e);
       if (code === PDF_PASSWORD_REQUIRED || code === PDF_PASSWORD_INVALID) {
@@ -1332,6 +1438,61 @@ export function ImportScreen() {
   };
   useEffect(() => navigation.addListener('focus', () => recheckFreePlanLimit.current()), [navigation]);
 
+  const fileScroll = useRef<ScrollViewInstance>(null);
+  const fileScrollY = useRef(0);
+  const fileTitle = useRef<TextInstance>(null);
+  const fileViewHeight = useRef(0);
+  const fileContent = useRef<ViewInstance>(null);
+  // The field with its label.
+  const passwordField = useRef<ViewInstance>(null);
+  const uploadButton = useRef<ViewInstance>(null);
+  // A newly arrived file is shown from its top, and a screen reader is taken to its title, once per
+  // file. Not while uploading: the same file coming back after a wrong password keeps its place.
+  useEffect(() => {
+    if (!pendingPdf) return;
+    fileScroll.current?.scrollTo({ y: 0, animated: false });
+    if (fileTitle.current) AccessibilityInfo.sendAccessibilityEvent(fileTitle.current, 'focus');
+  }, [pendingPdf]);
+  useEffect(() => {
+    // Once the attempt is over, so a second wrong password is announced as well.
+    if (passwordState && uploadProgress === null) {
+      AccessibilityInfo.announceForAccessibility(passwordProblem(passwordState));
+    }
+  }, [passwordState, uploadProgress]);
+
+  // An upload that failed says why at the top, which can be scrolled out of sight.
+  useEffect(() => {
+    if (!pendingPdf || !error || uploadProgress !== null) return;
+    fileScroll.current?.scrollTo({ y: 0, animated: false });
+    AccessibilityInfo.announceForAccessibility(error);
+  }, [pendingPdf, error, uploadProgress]);
+  useEffect(() => {
+    if (reviewOffer) AccessibilityInfo.announceForAccessibility(UNREAD_LAYOUT_TITLE);
+  }, [reviewOffer]);
+
+  /** The keyboard has made the view shorter: keep "Upload statement" in sight above it. */
+  const revealUploadButton = useCallback(() => {
+    const content = fileContent.current;
+    if (!content || !Keyboard.isVisible()) return;
+    passwordField.current?.measureLayout(content, (_fx, fieldTop) => {
+      uploadButton.current?.measureLayout(content, (_bx, buttonTop, _bw, buttonHeight) => {
+        const y = scrollToReveal({
+          buttonBottom: buttonTop + buttonHeight + spacing.ms,
+          fieldTop,
+          viewHeight: fileViewHeight.current,
+          current: fileScrollY.current,
+        });
+        if (y > fileScrollY.current) fileScroll.current?.scrollTo({ y, animated: true });
+      });
+    });
+  }, []);
+  // The view gets its new height before iOS calls the keyboard shown and after Android does, so
+  // either one can be the moment both are true.
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', revealUploadButton);
+    return () => shown.remove();
+  }, [revealUploadButton]);
+
   const header = (
     <View>
       <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>
@@ -1359,11 +1520,160 @@ export function ImportScreen() {
   // ---- upload ----
   if (step === 'upload') {
     const uploading = uploadProgress !== null;
-    // Same priority order the screen already had: an in-flight (or just-finished) upload takes
-    // over the card's content regardless of whether a PDF password is pending, and the password
-    // panel only reappears once neither is true (e.g. after a wrong password bounced it back).
+    // A file waiting or uploading takes the whole screen (spec 2026-12-23): shared in from an email,
+    // it used to sit below the lists and tips with nothing saying it had arrived. An in-flight (or
+    // just-finished) upload comes before the password card, which only reappears once neither is true
+    // (e.g. after a wrong password bounced it back).
     const panelState: UploadPanelState = uploadCompleted ? 'completed' : uploading ? 'uploading' : 'idle';
-    const showPasswordPanel = !uploading && !uploadCompleted && !!pendingPdf;
+    if (!jobId && (panelState !== 'idle' || pendingPdf)) {
+      return (
+        <GlassScreen key="statement-file" style={[styles.flex, { paddingTop: insets.top + spacing.md }]}>
+          <KeyboardAvoidingView style={styles.flex} behavior="padding">
+          <ScrollView
+            ref={fileScroll}
+            testID="statement-file"
+            contentContainerStyle={padForTabBar(styles.padded, tabBar)}
+            scrollIndicatorInsets={{ bottom: tabBar }}
+            keyboardShouldPersistTaps="handled"
+            onScroll={(e) => { fileScrollY.current = e.nativeEvent.contentOffset.y; }}
+            scrollEventThrottle={16}
+            onLayout={(e) => {
+              fileViewHeight.current = e.nativeEvent.layout.height;
+              revealUploadButton();
+            }}
+          >
+          <View ref={fileContent} collapsable={false}>
+          {header}
+          <Card>
+            {panelState !== 'idle' ? (
+              <View style={styles.fileWrap}>
+                <StatementFileHeading
+                  title={panelState === 'completed' ? 'Statement uploaded' : 'Uploading your statement'}
+                  fileName={uploadingName ?? ''}
+                  note={arrivalNote}
+                />
+                <UploadProgressPanel state={panelState} progress={uploadProgress ?? 0} idle={null} />
+                {/* The only way out of this screen while an upload is in flight. It matters most
+                    on the request that can never time out on its own (see toUploadProgressConfig):
+                    on a dead connection the bar simply freezes, and without this the user is stuck
+                    watching it.
+                    Bug fix: gated on panelState, not `uploading` -- uploadProgress (what `uploading`
+                    reads) isn't reset to null until celebrateThenAdvance's dwell timer fires, so
+                    `uploading` stays true for the whole 'completed' checkmark too. This button was
+                    sitting there through the entire dwell, doing nothing (cancelUpload's abort
+                    controller is already null by then -- upload() already succeeded). */}
+                {panelState === 'uploading' && <Button label="Cancel upload" variant="link" onPress={cancelUpload} />}
+              </View>
+            ) : pendingPdf ? (
+              <View style={styles.fileWrap} testID="pdf-password-panel">
+                <StatementFileHeading
+                  title="Statement ready to upload"
+                  fileName={pendingPdf.name}
+                  note={arrivalNote}
+                  titleRef={fileTitle}
+                />
+                <Text style={[styles.body, { color: c.ink }]}>Add its password if it has one, then upload.</Text>
+                <View ref={passwordField} collapsable={false}>
+                  <Text style={[styles.fieldLabel, { color: c.ink }]}>{PASSWORD_LABEL}</Text>
+                  <View style={[styles.passwordRow, { borderColor: passwordState === 'invalid' ? c.danger : c.border, backgroundColor: c.inputBg }]}>
+                    <TextInput
+                      value={pdfPassword}
+                      onChangeText={setPdfPassword}
+                      placeholder="Leave blank if the file isn't protected"
+                      placeholderTextColor={c.muted}
+                      secureTextEntry={!passwordRevealed}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      // The bank's password for one document, not a Fynora credential -- it doesn't
+                      // belong in the OS keychain alongside real logins, and it changes every month.
+                      autoComplete="off"
+                      textContentType="none"
+                      accessibilityLabel={PASSWORD_LABEL}
+                      returnKeyType="done"
+                      style={[styles.passwordInput, { color: c.ink }]}
+                    />
+                    <Pressable
+                      onPress={() => setPasswordRevealed((r) => !r)}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={passwordRevealed ? 'Hide password' : 'Show password'}
+                    >
+                      <Text style={[styles.passwordToggle, { color: c.primary }]}>{passwordRevealed ? 'Hide' : 'Show'}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+                <Text
+                  style={[styles.helpText, { color: passwordState === 'invalid' ? c.dangerInk : c.muted }]}
+                >
+                  {passwordState ? passwordProblem(passwordState) : PDF_PASSWORD_HINT}
+                </Text>
+                {savePasswordOffered ? (
+                  <View style={styles.savePasswordRow}>
+                    <View style={styles.savePasswordText}>
+                      <Text style={[styles.fieldLabel, { color: c.ink }]}>
+                        Keep this password so Fynora can read this statement again later
+                      </Text>
+                      <Text style={[styles.helpText, { color: c.muted }]}>
+                        Stored encrypted, only for this statement. It lets us re-read the statement when we
+                        improve how statements are read, and lets our team check it if the import has a problem
+                        on our side. Remove it any time in Settings → Data.
+                      </Text>
+                    </View>
+                    <AppSwitch
+                      value={savePassword}
+                      onValueChange={setSavePassword}
+                      trackColor={{ true: c.primary, false: c.border }}
+                      thumbColor={savePassword ? c.onPrimary : undefined}
+                      accessibilityLabel="Keep this password"
+                      testID="pdf-save-password"
+                    />
+                  </View>
+                ) : null}
+                {reviewOffer ? (
+                  <View testID="unread-layout-review-offer" style={[styles.reviewOffer, { borderColor: c.border }]}>
+                    <Text style={[styles.body, { color: c.ink, fontWeight: '600' }]}>{UNREAD_LAYOUT_TITLE}</Text>
+                    <Text style={[styles.body, { color: c.ink }]}>{UNREAD_LAYOUT_REVIEW_MESSAGE}</Text>
+                    <Text style={[styles.helpText, { color: c.muted }]}>{UNREAD_LAYOUT_REVIEW_CONSENT}</Text>
+                    <Button
+                      label="Keep password and send for review"
+                      disabled={!pdfPassword}
+                      onPress={() => void upload(pendingPdf, true, pdfPassword || undefined, true, true)}
+                    />
+                  </View>
+                ) : null}
+                <View ref={uploadButton} collapsable={false}>
+                  <Button
+                    label="Upload statement"
+                    onPress={() => void upload(pendingPdf, true, pdfPassword || undefined)}
+                  />
+                </View>
+                <Button
+                  label="Remove file"
+                  variant="link"
+                  onPress={() => {
+                    setPendingPdf(null);
+                    setArrivalNote(null);
+                    // One sent before this file may have become ready while it waited.
+                    void unfinishedQ.refetch();
+                    setPdfPassword('');
+                    setPasswordRevealed(false);
+                    setPasswordState(null);
+                    setSavePassword(false);
+                    setError(null);
+                  }}
+                />
+              </View>
+            ) : null}
+            {/* Gate 2b (spec §5.2): what happens to the statement, closed. This is where the panel's
+                password line matters most. */}
+            {panelState === 'idle' && <StatementHandlingPanel />}
+          </Card>
+          </View>
+          </ScrollView>
+          </KeyboardAvoidingView>
+        </GlassScreen>
+      );
+    }
     return (
       <GlassScreen style={[styles.flex, {paddingTop: insets.top + spacing.md }]}>
         {/* ScrollView, not the plain View this used to be: the unfinished-import list below is
@@ -1450,10 +1760,10 @@ export function ImportScreen() {
 
           {/* A code from "My statement is on my computer" that is still unused after its sheet
               closed: keep listening for the file (WaitingForComputerFile's own comment). Not while
-              the sheet is open -- it watches its own code -- nor while a job is being followed or a
-              file picked here is uploading: an arrival would take over the screen mid-upload. It
-              picks the wait back up once that is over. */}
-          {!jobId && waitingSend && !sendFromComputerOpen && !uploading && !uploadCompleted ? (
+              the sheet is open -- it watches its own code -- nor while a job is being followed. A
+              file waiting or uploading here has its own view above, without this: an arrival would
+              take over the screen mid-upload. It picks the wait back up once that is over. */}
+          {!jobId && waitingSend && !sendFromComputerOpen ? (
             <View style={styles.readyCard}>
               <WaitingForComputerFile
                 code={waitingSend.code}
@@ -1487,10 +1797,10 @@ export function ImportScreen() {
           <>
           {/* Idea B (spec 2026-11-02, Step 1): which months each statement account already has,
               and which statement comes next. Only while nothing is being imported. */}
-          {uploadProgress === null ? <YourStatements accounts={existingAccounts} today={toLocalDateString(new Date())} /> : null}
+          <YourStatements accounts={existingAccounts} today={toLocalDateString(new Date())} />
           <Card>
             <SectionHeading title="Import a statement" />
-            {uploadProgress === null && !hasStatementAccounts && (
+            {!hasStatementAccounts && (
               // Gate 2b (spec §4): a smaller first ask, shown only while nothing is being imported.
               // Idea B: only for someone with no statement account yet -- "Your statements" above
               // says which statement to add for everyone else.
@@ -1498,180 +1808,62 @@ export function ImportScreen() {
                 <Text style={{ fontWeight: '700' }}>Start with one statement:</Text> last month, from the account you use most.
               </Text>
             )}
-            {uploadProgress === null && !hasStatementAccounts && (
+            {!hasStatementAccounts && (
               // Sid's choice (2026-10-24) after the corpus check: the generic line, no issuer named.
               <Text style={[styles.helpText, { color: c.muted }]}>
                 Don&apos;t have a bank statement? A credit card statement works too.
               </Text>
             )}
-            {uploadProgress === null && (
-              // Before the upload, as the website says it (Sid, 2026-11-17): a Free customer with a
-              // three-month download learns the limit now, not after the statement has been read.
-              <Text testID="free-limit-tip" style={[styles.helpText, { color: c.muted }]}>
-                On the Free plan, a statement can cover up to one month. Plus imports longer statements in one go.
-              </Text>
-            )}
+            {/* Before the upload, as the website says it (Sid, 2026-11-17): a Free customer with a
+                three-month download learns the limit now, not after the statement has been read. */}
+            <Text testID="free-limit-tip" style={[styles.helpText, { color: c.muted }]}>
+              On the Free plan, a statement can cover up to one month. Plus imports longer statements in one go.
+            </Text>
 
-            {showPasswordPanel ? null : (
-              <>
-                <UploadProgressPanel
-                  state={panelState}
-                  progress={uploadProgress ?? 0}
-                  idle={<Button label="Choose a file" onPress={handlePick} />}
-                />
-                {/* Idea B: the other ways in, one tap each. Gate 2b (spec §3): most statements
-                    arrive by email, and the share sheet is the shortest way in -- Android's intent
-                    filters and the iOS Share Extension already accept one PDF or CSV
-                    (app.config.ts). Gate 2b spec §7: a code to type into app.fynora.net/send, only
-                    where queued uploads are on -- the file from the computer goes through the queue.
-                    Two buttons, not links inside a sentence, so a screen reader can reach each. */}
-                {uploadProgress === null && (
-                  <View style={styles.otherWays} testID="other-ways">
-                    <Text style={[styles.fieldLabel, { color: c.muted }]}>Other ways to upload</Text>
-                    <View style={styles.otherWaysRow}>
-                      <Button
-                        label="From your email"
-                        variant="link"
-                        onPress={() => setEmailHintOpen((open) => !open)}
-                      />
-                      {asyncAvailable && (
-                        <Button
-                          label="From your computer"
-                          variant="link"
-                          onPress={() => setSendFromComputerOpen(true)}
-                        />
-                      )}
-                    </View>
-                    {emailHintOpen && (
-                      <Text style={[styles.helpText, { color: c.muted }]}>{emailHint()}</Text>
-                    )}
-                  </View>
-                )}
-                {/* The only way out of this screen while an upload is in flight. It matters most
-                    on the request that can never time out on its own (see toUploadProgressConfig):
-                    on a dead connection the bar simply freezes, and without this the user is stuck
-                    watching it.
-                    Bug fix: gated on panelState, not `uploading` -- uploadProgress (what `uploading`
-                    reads) isn't reset to null until celebrateThenAdvance's dwell timer fires, so
-                    `uploading` stays true for the whole 'completed' checkmark too. This button was
-                    sitting there through the entire dwell, doing nothing (cancelUpload's abort
-                    controller is already null by then -- upload() already succeeded). */}
-                {panelState === 'uploading' && <Button label="Cancel upload" variant="link" onPress={cancelUpload} />}
-              </>
-            )}
-            {showPasswordPanel && pendingPdf && (
-              <View style={styles.passwordWrap} testID="pdf-password-panel">
-                <Text style={[styles.body, { color: c.ink, fontWeight: '600' }]} numberOfLines={2}>
-                  {pendingPdf.name}
-                </Text>
-                <Text style={[styles.fieldLabel, { color: c.ink }]}>Statement password (optional)</Text>
-                <View style={[styles.passwordRow, { borderColor: c.border, backgroundColor: c.inputBg }]}>
-                  <TextInput
-                    value={pdfPassword}
-                    onChangeText={setPdfPassword}
-                    placeholder="Leave blank if the file isn't protected"
-                    placeholderTextColor={c.muted}
-                    secureTextEntry={!passwordRevealed}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    // The bank's password for one document, not a Fynora credential -- it doesn't
-                    // belong in the OS keychain alongside real logins, and it changes every month.
-                    autoComplete="off"
-                    textContentType="none"
-                    accessibilityLabel="Statement password"
-                    style={[styles.passwordInput, { color: c.ink }]}
-                  />
-                  <Pressable
-                    onPress={() => setPasswordRevealed((r) => !r)}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel={passwordRevealed ? 'Hide password' : 'Show password'}
-                  >
-                    <Text style={[styles.passwordToggle, { color: c.primary }]}>{passwordRevealed ? 'Hide' : 'Show'}</Text>
-                  </Pressable>
-                </View>
-                <Text
-                  style={[styles.helpText, { color: passwordState === 'invalid' ? c.dangerInk : c.muted }]}
-                >
-                  {passwordState === 'invalid'
-                    ? "That password didn't open this statement — check it and try again."
-                    : passwordState === 'required'
-                      ? 'This statement is password protected. Enter the password your bank uses for it.'
-                      : PDF_PASSWORD_HINT}
-                </Text>
-                {savePasswordOffered ? (
-                  <View style={styles.savePasswordRow}>
-                    <View style={styles.savePasswordText}>
-                      <Text style={[styles.fieldLabel, { color: c.ink }]}>
-                        Keep this password so Fynora can read this statement again later
-                      </Text>
-                      <Text style={[styles.helpText, { color: c.muted }]}>
-                        Stored encrypted, only for this statement. It lets us re-read the statement when we
-                        improve how statements are read, and lets our team check it if the import has a problem
-                        on our side. Remove it any time in Settings → Data.
-                      </Text>
-                    </View>
-                    <AppSwitch
-                      value={savePassword}
-                      onValueChange={setSavePassword}
-                      trackColor={{ true: c.primary, false: c.border }}
-                      thumbColor={savePassword ? c.onPrimary : undefined}
-                      accessibilityLabel="Keep this password"
-                      testID="pdf-save-password"
-                    />
-                  </View>
-                ) : null}
-                {reviewOffer ? (
-                  <View testID="unread-layout-review-offer" style={[styles.reviewOffer, { borderColor: c.border }]}>
-                    <Text style={[styles.body, { color: c.ink, fontWeight: '600' }]}>{UNREAD_LAYOUT_TITLE}</Text>
-                    <Text style={[styles.body, { color: c.ink }]}>{UNREAD_LAYOUT_REVIEW_MESSAGE}</Text>
-                    <Text style={[styles.helpText, { color: c.muted }]}>{UNREAD_LAYOUT_REVIEW_CONSENT}</Text>
-                    <Button
-                      label="Keep password and send for review"
-                      disabled={!pdfPassword}
-                      onPress={() => void upload(pendingPdf, true, pdfPassword || undefined, true, true)}
-                    />
-                  </View>
-                ) : null}
+            <Button label="Choose a file" onPress={handlePick} />
+            {/* Idea B: the other ways in, one tap each. Gate 2b (spec §3): most statements
+                arrive by email, and the share sheet is the shortest way in -- Android's intent
+                filters and the iOS Share Extension already accept one PDF or CSV
+                (app.config.ts). Gate 2b spec §7: a code to type into app.fynora.net/send, only
+                where queued uploads are on -- the file from the computer goes through the queue.
+                Two buttons, not links inside a sentence, so a screen reader can reach each. */}
+            <View style={styles.otherWays} testID="other-ways">
+              <Text style={[styles.fieldLabel, { color: c.muted }]}>Other ways to upload</Text>
+              <View style={styles.otherWaysRow}>
                 <Button
-                  label="Upload statement"
-                  onPress={() => void upload(pendingPdf, true, pdfPassword || undefined)}
-                />
-                <Button
-                  label="Choose a different file"
+                  label="From your email"
                   variant="link"
-                  onPress={() => {
-                    setPendingPdf(null);
-                    setPdfPassword('');
-    setPasswordRevealed(false);
-                    setPasswordState(null);
-                    setSavePassword(false);
-                    setError(null);
-                  }}
+                  onPress={() => setEmailHintOpen((open) => !open)}
                 />
+                {asyncAvailable && (
+                  <Button
+                    label="From your computer"
+                    variant="link"
+                    onPress={() => setSendFromComputerOpen(true)}
+                  />
+                )}
               </View>
-            )}
-            {/* Gate 2b (spec §5.2): what happens to the statement, closed, below the picker -- or
-                below the password card, which takes the picker's place and is where the panel's
-                password line matters most. */}
-            {uploadProgress === null && (
-              <FoldLine label="Which files work?">
-                <Text style={[styles.helpText, { color: c.muted }]}>
-                  Choose a CSV or PDF statement from your bank. You&apos;ll review every transaction
-                  before anything is added.
-                </Text>
-                {/* Phase 5 (Low-Priority Polish). Ported from frontend/src/pages/Import.tsx's
-                    identical dropzone caption -- the parser reads a PDF's own embedded text, not
-                    pixels, so a scanned/photographed statement (no selectable text) silently
-                    produces zero rows. Idea B folds it with the line above: both answer "which
-                    files work?", and neither is needed to pick one. */}
-                <Text style={[styles.helpText, { color: c.muted }]}>
-                  Use a PDF whose text you can select. If yours is a scan or photo, download a CSV from
-                  your bank instead.
-                </Text>
-              </FoldLine>
-            )}
-            {uploadProgress === null && <StatementHandlingPanel />}
+              {emailHintOpen && (
+                <Text style={[styles.helpText, { color: c.muted }]}>{emailHint()}</Text>
+              )}
+            </View>
+            {/* Gate 2b (spec §5.2): what happens to the statement, closed, below the picker. */}
+            <FoldLine label="Which files work?">
+              <Text style={[styles.helpText, { color: c.muted }]}>
+                Choose a CSV or PDF statement from your bank. You&apos;ll review every transaction
+                before anything is added.
+              </Text>
+              {/* Phase 5 (Low-Priority Polish). Ported from frontend/src/pages/Import.tsx's
+                  identical dropzone caption -- the parser reads a PDF's own embedded text, not
+                  pixels, so a scanned/photographed statement (no selectable text) silently
+                  produces zero rows. Idea B folds it with the line above: both answer "which
+                  files work?", and neither is needed to pick one. */}
+              <Text style={[styles.helpText, { color: c.muted }]}>
+                Use a PDF whose text you can select. If yours is a scan or photo, download a CSV from
+                your bank instead.
+              </Text>
+            </FoldLine>
+            <StatementHandlingPanel />
           </Card>
           </>
           )}
@@ -1839,7 +2031,7 @@ export function ImportScreen() {
                 }}
               />
             )}
-            <Button label="Import another statement" variant="link" onPress={resetToUpload} />
+            <Button label="Import another statement" variant="link" onPress={() => resetToUpload()} />
               {/* Track C/C6. Depended on C4's Ledger filters existing at all -- without them this
                   would land on the whole, unfiltered ledger, no more useful than the Transactions
                   tab a user could already reach on their own. account can genuinely be null (see
@@ -2487,9 +2679,7 @@ const styles = StyleSheet.create({
   body: { fontSize: 13, lineHeight: 19 },
   errorCard: { marginBottom: spacing.sm },
   errorText: { fontSize: 13, lineHeight: 19 },
-  // gap is smaller than the field label's own marginBottom, so the label stays visually attached
-  // to its input rather than floating midway between it and the filename above.
-  passwordWrap: { marginTop: spacing.sm, gap: spacing.sm },
+  fileWrap: { gap: spacing.ms },
   reviewOffer: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm },
   savePasswordRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   savePasswordText: { flex: 1, gap: 2 },

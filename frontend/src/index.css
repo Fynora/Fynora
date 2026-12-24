@@ -1036,3 +1036,49 @@ body:has(.auth-page) { background-color: var(--color-surface); }
 @media (prefers-reduced-motion: reduce) {
   .rupee-reel, .rupee-tag { animation: none; }
 }
+
+/* ------------------------------------------------------------------ */
+/*  The gift letter (components/GiftLetter.tsx)                         */
+/*  Dark in both themes, so its colours are fixed here. Keyframes hold  */
+/*  only the starting frame: the resting look is the finished one.      */
+/* ------------------------------------------------------------------ */
+.gift-letter {
+  position: fixed; inset: 0; z-index: 50; overflow-y: auto; overscroll-behavior: contain;
+  background: radial-gradient(60% 46% at 50% 34%, #2B2F3A 0, #15171C 48%, #08090B00 100%) fixed, #08090B; color: #F4F1EC;
+  animation: gift-fade 0.4s ease backwards;
+}
+.gift-letter:focus, .gift-title:focus { outline: 0; }
+.gift-letter button:focus-visible { outline: 2px solid #F4F1EC; outline-offset: 3px; }
+.gift-stage {
+  min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.75rem; padding: 1.75rem 1.5rem;
+}
+.gift-sleeve { position: relative; flex: none; width: min(21.25rem, 100%); height: 18.75rem; animation: gift-rise 1s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.gift-back { position: absolute; inset: auto 0 0; height: 8.4rem; border-radius: 0.75rem; background: #101216; }
+/* What hides the letter until it is out: cut at the sleeve's foot, open above. */
+.gift-well { position: absolute; inset: -2.5rem 0 0; overflow: hidden; border-radius: 0 0 0.75rem 0.75rem; }
+.gift-sheet {
+  position: absolute; inset: 2.5rem 0.875rem 2.9rem; padding: 1.6rem 1.6rem 0; border-radius: 0.375rem;
+  background: linear-gradient(#FBF9F5, #EFEAE0); color: #161513; box-shadow: 0 -6px 40px -10px #F4F1EC33;
+  animation: gift-letter-out 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.6s backwards;
+}
+.gift-for { margin-bottom: 0.75rem; font-size: 0.9375rem; line-height: 1.4; font-weight: 500; color: #55534D; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gift-title { font: 600 1.6875rem/1.14 Manrope, Inter, sans-serif; letter-spacing: -0.035em; text-wrap: balance; }
+.gift-front {
+  position: absolute; inset: auto 0 0; height: 8rem; display: grid; place-items: center; border-radius: 0.75rem;
+  background: repeating-linear-gradient(90deg, #ffffff04 0 1px, #0000 1px 3px), linear-gradient(172deg, #3B404C, #22252D 45%, #191B21);
+  box-shadow: inset 0 1px #ffffff55;
+  -webkit-mask: radial-gradient(circle 1.875rem at 50% -0.375rem, #0000 97%, #000); mask: radial-gradient(circle 1.875rem at 50% -0.375rem, #0000 97%, #000);
+}
+.gift-front svg { width: 2.875rem; margin-top: 1.25rem; fill: #0F1115; filter: drop-shadow(0 1px 0 #ffffff30); }
+.gift-words { max-width: 27rem; width: 100%; text-align: center; animation: gift-rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) 1.05s backwards; }
+.gift-words p { font-size: 0.9375rem; line-height: 1.55; color: #B5B3AC; }
+.gift-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-top: 1.6rem; }
+.gift-actions button { min-height: 2.875rem; padding: 0.5rem 1.5rem; border-radius: 0.625rem; font-size: 0.9375rem; font-weight: 600; }
+.gift-actions button:first-child { background: #F4F1EC; color: #15171C; }
+@media (max-width: 480px) { .gift-actions { flex-direction: column; } }
+@keyframes gift-fade { from { opacity: 0; } }
+@keyframes gift-rise { from { opacity: 0; transform: translateY(1.75rem); } }
+@keyframes gift-letter-out { from { transform: translateY(105%); } }
+@media (prefers-reduced-motion: reduce) {
+  .gift-letter, .gift-sleeve, .gift-sheet, .gift-words { animation: none; }
+}

@@ -3148,6 +3148,18 @@ export interface MySubscription {
   // when it ranks above the subscription's own plan; null otherwise. planCode/planName above stay
   // the subscription's own. Optional: older backends do not send it.
   freeGrant?: FreePlanGrant | null;
+  // The running gift, when an admin gave it, for the letter that opens once per app (GiftLetter.tsx).
+  // Optional: older backends do not send it.
+  giftLetter?: PlusGiftLetter | null;
+}
+
+// Mirrors backend BillingDtos.PlusGiftLetterDto.
+export interface PlusGiftLetter {
+  giftId: string;
+  months: number;
+  endsAt: string;
+  seenOnWeb: boolean;
+  seenOnPhone: boolean;
 }
 
 // Mirrors backend BillingDtos.FreePlanGrantDto.
@@ -3180,6 +3192,9 @@ export interface BillingHistoryEntry {
 
 export const billingApi = {
   mySubscription: () => api.get<MySubscription>('/billing/subscription').then((r) => r.data),
+  // The gift letter has opened here, so it does not open here again. Safe to repeat.
+  giftSeen: (giftId: string) =>
+    api.post<void>(`/billing/gift/${encodeURIComponent(giftId)}/seen`, { surface: 'PHONE' }).then(() => undefined),
   history: () => api.get<BillingHistoryEntry[]>('/billing/history').then((r) => r.data),
   /** Same pattern as supportApi.downloadAttachment: bytes into the cache directory, then the native
    *  share sheet -- there is no in-sandbox "download" a user could otherwise find. */
