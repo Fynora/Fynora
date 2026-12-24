@@ -16,6 +16,7 @@ import com.finora.imports.pdf.StatementSummaryExtractor.PrintedSummary;
 import com.finora.imports.pdf.CreditCardSummaryExtractor.CreditCardSummaryEvidence;
 import com.finora.imports.DocumentContext;
 import com.finora.imports.ExplicitZeroActivityDetector;
+import com.finora.imports.PreviewGenerator;
 import com.finora.imports.RowKind;
 import com.finora.imports.TransactionNormalizer;
 import com.finora.imports.UnparseableReasons;
@@ -33,9 +34,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -200,6 +203,11 @@ public class PdfPreviewGenerator {
 
     /** See {@link #secondLook}. */
     static final String BALANCE_MOVED_WITHOUT_AN_AMOUNT = "BALANCE_MOVED_WITHOUT_AN_AMOUNT";
+
+    /** The parse-diagnostics key for a row whose running balance moved with no amount read. The other
+     *  unparseable rows use the keys the CSV path uses -- see {@link TransactionNormalizer} and
+     *  {@link PreviewGenerator}. */
+    static final String REASON_BALANCE_MOVED_WITHOUT_AN_AMOUNT = "UNANCHORED_BALANCE_MOVED_WITHOUT_AN_AMOUNT";
 
     /**
      * A scanned statement whose first reading skipped an amount -- a row whose running balance moved
@@ -708,6 +716,12 @@ public class PdfPreviewGenerator {
                     "balance", "running balance", "closing balance"));
             if (printed != null) printedBelow = printed;
         }
+        // The table's columns, for the reason an unread row is counted under: a row holds only the
+        // cells that had text. The headers are recorded per document, so they speak for this section
+        // only when it is the document's one table.
+        Set<String> tableColumns = new HashSet<>();
+        for (Map<String, String> row : sectionRows) tableColumns.addAll(row.keySet());
+        if (sectionCount == 1) tableColumns.addAll(ctx.headerNames());
         for (int i = 0; i < sectionRows.size(); i++) {
             Map<String, String> row = sectionRows.get(i);
             // 1-based, within this section -- same convention as PreviewGenerator's CSV path.
@@ -720,11 +734,17 @@ public class PdfPreviewGenerator {
             if (printedBalance != null) previousPrintedBalance = printedBalance;
             if (parsed == null) {
                 unparseable.add(new UnparseableRow(row, transactionNormalizer.explainFailure(row)));
+                // Every row this loop sets aside is counted by reason, as the CSV path counts its own.
+                // Until it was, the histogram held only the lines PdfTableLocator abandoned, and a real
+                // statement with most of its located rows unread showed "0 unmatched lines" and no
+                // reason in Layout Studio. The two never overlap: a line the locator abandons becomes
+                // auxiliary text and is never one of the rows read here.
+                String reason = transactionNormalizer.failureReasonKey(row, tableColumns);
+                ctx.recordUnanchored(reason);
                 // The date was read (a date failure is reported first) and the amount was not: a
                 // row of unknown size, which may sit at either end of the statement -- the same
                 // rule as the CSV path (PreviewGenerator) and the unread-amount marker below.
-                if (transactionNormalizer.failureReasonKey(row)
-                        .startsWith(TransactionNormalizer.REASON_AMOUNT_UNPARSEABLE_PREFIX)) {
+                if (reason.startsWith(TransactionNormalizer.REASON_AMOUNT_UNPARSEABLE_PREFIX)) {
                     unreadAmountRows.add(new com.finora.imports.BalanceSequenceResolver.UnreadAmountRow(
                             TransactionNormalizer.dateOf(TransactionNormalizer.dateCellOf(row), ctx), printedBalance));
                 }
@@ -755,6 +775,7 @@ public class PdfPreviewGenerator {
                 // diagnostic instead; it is still used for balance-point derivation below exactly
                 // like any other row.
                 unparseable.add(new UnparseableRow(row, UnparseableReasons.UNRECOGNIZED_COLUMN_VALUE));
+                ctx.recordUnanchored(PreviewGenerator.REASON_UNRECOGNIZED_COLUMN_VALUE);
             } else if (transactionNormalizer.hasUnparseableRecognizedAmount(row)) {
                 // Third fix pass -- see TransactionNormalizer.hasUnparseableRecognizedAmount's own
                 // doc comment and PreviewGenerator's identical guard. This row's column NAMES are
@@ -766,6 +787,7 @@ public class PdfPreviewGenerator {
                 // would silently vanish it with zero trace. Route it to the unparseable diagnostic
                 // instead, same as the unrecognized-column case above.
                 unparseable.add(new UnparseableRow(row, UnparseableReasons.UNPARSEABLE_RECOGNIZED_AMOUNT));
+                ctx.recordUnanchored(transactionNormalizer.unparseableRecognizedAmountReasonKey(row));
                 // Its balance is real but what moved it is not known, so it is not a balance point:
                 // the normaliser's fallback amount is the balance itself, and as a first point that
                 // gave an opening balance of twice the row's balance. It only tells the opening and
@@ -792,6 +814,7 @@ public class PdfPreviewGenerator {
                 // DocumentContext created in generateSectionsFromAcquired, and buildSections
                 // dereferences it too.
                 ctx.recordDiagnostic(BALANCE_MOVED_WITHOUT_AN_AMOUNT);
+                ctx.recordUnanchored(REASON_BALANCE_MOVED_WITHOUT_AN_AMOUNT);
             }
 
             BigDecimal balance = CsvParser.parseNumeric(
@@ -1301,6 +1324,14 @@ public class PdfPreviewGenerator {
         return revised;
     }
 
+    /**
+     * Every extracted line of a document with no transaction table, shown as unparseable.
+     *
+     * <p>Not counted in the parse-diagnostics histogram, unlike the rows of a located table. These
+     * lines are the whole document's text -- letterhead, address, terms -- not rows that failed to
+     * read, and a long PDF's worth of them would outweigh every real reason in Layout Studio's
+     * summary. The analysis's own failure code already says that no table was found.
+     */
     private StagedAccountSection surfaceUnrecognizedText(StagedAccountSection section, List<String> extractedLines) {
         List<UnparseableRow> unparseable = new ArrayList<>();
         for (String line : extractedLines) {

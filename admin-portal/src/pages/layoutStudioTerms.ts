@@ -171,10 +171,10 @@ const UNPARSEABLE_PREFIX = 'UNANCHORED_DATE_UNPARSEABLE:';
 const AMOUNT_UNPARSEABLE_PREFIX = 'UNANCHORED_AMOUNT_UNPARSEABLE:';
 
 /**
- * Why a line could not be matched to a transaction. PDF reasons come from
- * PdfTableLocator.anchorFailureReason; CSV reasons from TransactionNormalizer.failureReasonKey and
- * PreviewGenerator. The two "not understood" reasons carry the value's SHAPE (digits → 9,
- * letters → X), never the value itself.
+ * Why a line could not be matched to a transaction. Reasons come from
+ * TransactionNormalizer.failureReasonKey, PreviewGenerator and PdfPreviewGenerator, and, for a PDF
+ * line left out of the table, PdfTableLocator.anchorFailureReason. The two "not understood" reasons
+ * carry the value's SHAPE (digits → 9, letters → X), never the value itself.
  */
 export function describeReason(reason: string): Term {
   if (reason.startsWith(UNPARSEABLE_PREFIX)) {
@@ -203,8 +203,8 @@ export function describeReason(reason: string): Term {
     case 'UNANCHORED_NO_AMOUNT_COLUMN':
       return {
         label: 'No amount column',
-        meaning: 'The line has a date, but the file has no column the engine recognises as an amount '
-          + 'or a balance.',
+        meaning: 'The line has a date, but the table has nothing the engine recognises as an amount or '
+          + 'a balance: no such column, or one that was blank on every line.',
       };
     case 'UNANCHORED_AMOUNT_COLUMN_EMPTY':
       return {
@@ -216,6 +216,12 @@ export function describeReason(reason: string): Term {
         label: 'Value in an unknown column',
         meaning: 'The line had nothing in any amount column, but had a value under a column the '
           + 'engine does not recognise, so it could not tell whether the line was a transaction.',
+      };
+    case 'UNANCHORED_BALANCE_MOVED_WITHOUT_AN_AMOUNT':
+      return {
+        label: 'Balance moved, no amount read',
+        meaning: 'The running balance changed on this line, so it is a transaction, but no amount '
+          + 'could be read for it.',
       };
     case 'UNANCHORED_REJECTED_AFTER_PARSE':
       return {
@@ -232,7 +238,8 @@ export function describeReason(reason: string): Term {
     case 'UNANCHORED_NO_DATE_COLUMN':
       return {
         label: 'Table has no date column',
-        meaning: 'The table the engine found has no column it recognises as a date.',
+        meaning: 'The table has nothing the engine recognises as a date: no such column, or one that '
+          + 'was blank on every line.',
       };
     default:
       return {
@@ -332,12 +339,12 @@ export const GLOSSARY: Term[] = [
   },
   {
     label: 'Unmatched lines (unanchored rows)',
-    meaning: 'Lines inside the transaction table that could not be attached to any transaction, '
-      + 'because they had no usable date and came after too many date-less lines in a row to be the '
-      + 'wrapped description of the transaction above. They are kept aside, not merged. They are not '
+    meaning: 'Lines of the transaction table that were not read as a transaction: a date or an amount '
+      + 'was missing or not understood, or too many date-less lines came in a row to be the wrapped '
+      + 'description of the transaction above. They are kept aside, not merged. They are not '
       + 'necessarily lost transactions — headers, footers and summary text also end up here — so read '
-      + 'them next to Transactions found. For a CSV file, these are the lines under the header that '
-      + 'could not be read as a transaction.',
+      + 'them next to Transactions found. PDFs uploaded before late December 2026 counted only the '
+      + 'date-less lines, so a 0 on one of those does not prove every line was read.',
   },
   {
     label: 'Reasons',

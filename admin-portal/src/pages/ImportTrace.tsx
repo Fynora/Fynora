@@ -237,7 +237,7 @@ function TraceView({ trace }: { trace: ImportTrace }) {
             <Field label="Sections" value={analysis.sectionCount ?? '—'} />
             {/* Null means never measured, which the backend keeps deliberately distinct from 0. */}
             <Field label="Rows extracted" value={analysis.rowCount ?? 'Not measured'} />
-            <Field label="Unanchored rows" value={analysis.unanchoredRowCount} />
+            <Field label="Unanchored rows" value={analysis.rowCount == null ? 'Not measured' : analysis.unanchoredRowCount} />
             {analysis.failureCode && (
               <Field label="Failure code" value={<span className="text-danger">{analysis.failureCode}</span>} />
             )}

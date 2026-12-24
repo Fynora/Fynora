@@ -740,6 +740,26 @@ class TransactionNormalizerTest {
     }
 
     @Test
+    void failureReasonKey_forAPdfRow_readsABlankCellFromTheTablesColumns() {
+        List<String> table = List.of("Txn Date", "Description", "Debit (Rs.)", "Balance");
+
+        assertThat(normalizer.failureReasonKey(rowOf("Description", "Groceries"), table))
+                .isEqualTo(TransactionNormalizer.REASON_DATE_COLUMN_EMPTY);
+        assertThat(normalizer.failureReasonKey(rowOf("Txn Date", "05/07/2026"), table))
+                .isEqualTo(TransactionNormalizer.REASON_AMOUNT_COLUMN_EMPTY);
+    }
+
+    @Test
+    void failureReasonKey_forAPdfRow_stillNamesAColumnTheTableDoesNotHave() {
+        assertThat(normalizer.failureReasonKey(rowOf("Description", "Groceries"), List.of("Description", "Amount")))
+                .isEqualTo(TransactionNormalizer.REASON_NO_DATE_COLUMN);
+        assertThat(normalizer.failureReasonKey(rowOf("Date", "05/07/2026"), List.of("Date", "Description")))
+                .isEqualTo(TransactionNormalizer.REASON_NO_AMOUNT_COLUMN);
+        assertThat(normalizer.failureReasonKey(rowOf("Date", "17-Sept-2026"), List.of("Date", "Amount")))
+                .isEqualTo("UNANCHORED_DATE_UNPARSEABLE:99-XXXX-9999");
+    }
+
+    @Test
     void unparseableRecognizedAmountReasonKey_givesTheShapeOfTheCellThatWouldNotParse() {
         Map<String, String> row = rowOf("Date", "02/07/2026", "Description", "RENT", "Debit", "1500/-",
                 "Credit", "", "Balance", "48500.00");
