@@ -158,7 +158,9 @@ export function manyMerchants(n: number, startDate = '2026-05-01'): Row[] {
  *
  * Read one line at a time, this table is invisible and the import succeeds with nothing in it —
  * the failure a real HDFC statement shipped. Read as one heading, it yields "Txn Date",
- * "Transaction Remarks", "Withdrawal Amt" and "Deposit Amt", and its rows stage as transactions.
+ * "Transaction Remarks", "Withdrawal Amt", "Deposit Amt" and "Balance (INR)", and its rows stage as
+ * transactions. The balance has to be one the engine reads as a balance: it is what confirms the
+ * amounts, and without it the statement is held for review instead.
  *
  * PDF user space puts the origin at the BOTTOM-left with y increasing upward, so rows are laid out
  * by DECREASING y — the 9pt gap between the two heading lines is what makes them one heading, and
@@ -166,8 +168,8 @@ export function manyMerchants(n: number, startDate = '2026-05-01'): Row[] {
  */
 export function wrappedHeaderPdf(): Buffer {
   const COLUMNS = [56, 120, 180, 300, 370, 440, 510];
-  const upper = ['Txn', 'Cheque', 'Transaction', 'Withdrawal', 'Deposit', 'Closing', 'Value'];
-  const lower = ['Date', 'No.', 'Remarks', 'Amt', 'Amt', 'Bal', 'Ref'];
+  const upper = ['Txn', 'Cheque', 'Transaction', 'Withdrawal', 'Deposit', 'Balance', 'Value'];
+  const lower = ['Date', 'No.', 'Remarks', 'Amt', 'Amt', '(INR)', 'Ref'];
   const rows = [
     ['12/01/2026', '000123', 'UPI PAYMENT GROCER', '1,250.00', '', '8,750.00', 'R001'],
     ['14/01/2026', '000124', 'CARD PAYMENT FUEL', '2,000.00', '', '6,750.00', 'R002'],
