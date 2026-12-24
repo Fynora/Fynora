@@ -694,6 +694,20 @@ describe('Activation', () => {
     expect(screen.queryByRole('heading', { name: 'Invite card after an import, all time' })).not.toBeInTheDocument();
   });
 
+  it('shows how many people a locked statement stopped', async () => {
+    vi.mocked(adminActivationApi.report).mockResolvedValue(report({ lockedStatements: { asked: 8, wrongPassword: 2, openedLater: 5 } }));
+    renderPage();
+    const table = await screen.findByRole('table', { name: 'Locked statements' });
+    expect(within(table).getAllByRole('cell').map((c) => c.textContent)).toEqual(['8', '2 (25%)', '5 (63%)', '3 (38%)']);
+    expect(screen.getByRole('heading', { name: 'Locked statements, all time' })).toBeInTheDocument();
+  });
+
+  it('says when nobody has met a locked statement', async () => {
+    vi.mocked(adminActivationApi.report).mockResolvedValue(report({ lockedStatements: { asked: 0, wrongPassword: 0, openedLater: 0 } }));
+    renderPage();
+    expect(await screen.findByText('Nobody has been asked for a statement password yet.')).toBeInTheDocument();
+  });
+
   it('says when no month-start nudge has been sent', async () => {
     vi.mocked(adminActivationApi.report).mockResolvedValue(report({ monthStartNudges: [] }));
     renderPage();

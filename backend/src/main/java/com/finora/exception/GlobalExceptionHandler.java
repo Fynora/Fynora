@@ -117,6 +117,10 @@ public class GlobalExceptionHandler {
                     LogSanitizer.sanitize(request.getRequestURI()), ex.getMessage(), ex);
         }
 
+        if (ex.getCode() == ErrorCode.IMPORT_PDF_PASSWORD_REQUIRED) {
+            request.setAttribute(com.finora.config.RateLimitFilter.LOCKED_FILE_ATTRIBUTE, Boolean.TRUE);
+        }
+
         ResponseEntity.BodyBuilder response = ResponseEntity.status(ex.getStatus());
         if (ex.getCode() != null && TERMINATES_REFRESH_SESSION.contains(ex.getCode())) {
             // The portal AuthController recorded for this request (F-14); USER when nothing did,

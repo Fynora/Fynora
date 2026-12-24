@@ -744,6 +744,43 @@ class ActivationReportIT extends AbstractIntegrationTest {
         assertThat(after.get("notNow").asLong() - before.get("notNow").asLong()).isEqualTo(1);
     }
 
+    @Test
+    void countsPeopleStoppedByALockedStatement() throws Exception {
+        JsonNode before = report(admin(), null, null).get("lockedStatements");
+        Instant at = Instant.parse("2026-11-01T06:00:00Z");
+        User stopped = signupAt(at);
+        attempt(stopped, "PARSED", null, at.minusSeconds(60));                 // read before being asked
+        attempt(stopped, "REJECTED", "IMPORT_PDF_PASSWORD_REQUIRED", at);
+        attempt(stopped, "REJECTED", "IMPORT_PDF_PASSWORD_REQUIRED", at.plusSeconds(60));
+        attempt(stopped, "FAILED", "IMPORT_PDF_PASSWORD_INVALID", at.plusSeconds(120));
+        User opened = signupAt(at);
+        attempt(opened, "REJECTED", "IMPORT_PDF_PASSWORD_REQUIRED", at);
+        attempt(opened, "PARSED", null, at.plusSeconds(60));
+        User openedButUnread = signupAt(at);
+        attempt(openedButUnread, "REJECTED", "IMPORT_PDF_PASSWORD_REQUIRED", at);
+        attempt(openedButUnread, "FAILED", "NullPointerException", at.plusSeconds(60));
+        User queued = signupAt(at);
+        attempt(queued, "REJECTED", "IMPORT_PDF_PASSWORD_REQUIRED", at);
+        job(queued, "QUEUED");
+        attempt(signupAt(at), "REJECTED", "IMPORT_EMPTY_FILE", at);            // refused for another reason
+        User internal = signupAt(at);
+        internal.setInternalAccount(true);
+        userRepository.save(internal);
+        attempt(internal, "REJECTED", "IMPORT_PDF_PASSWORD_REQUIRED", at);
+
+        JsonNode after = report(admin(), null, null).get("lockedStatements");
+
+        assertThat(after.get("asked").asLong() - before.get("asked").asLong()).isEqualTo(4);
+        assertThat(after.get("wrongPassword").asLong() - before.get("wrongPassword").asLong()).isEqualTo(1);
+        assertThat(after.get("openedLater").asLong() - before.get("openedLater").asLong()).isEqualTo(3);
+    }
+
+    private void attempt(User user, String outcome, String code, Instant at) {
+        jdbc.update("INSERT INTO statement_analysis_sessions (id, user_id, reference, source, outcome, failure_code, created_at) "
+                        + "VALUES (gen_random_uuid(), ?, ?, 'CUSTOMER_IMPORT', ?, ?, ?)",
+                user.getId(), "AR-" + UUID.randomUUID().toString().substring(0, 18), outcome, code, Timestamp.from(at));
+    }
+
     private User signupAt(Instant createdAt) {
         User user = new User();
         user.setEmail("activation-report-it-" + UUID.randomUUID() + "@example.com");

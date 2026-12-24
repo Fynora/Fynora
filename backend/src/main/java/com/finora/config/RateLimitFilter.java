@@ -75,6 +75,11 @@ import java.util.List;
 @Order(Ordered.HIGHEST_PRECEDENCE + 1) // right after CorrelationIdFilter, before Spring Security
 public class RateLimitFilter extends OncePerRequestFilter {
 
+    /** Set on a request refused only because its PDF is locked and came without a password
+     *  (GlobalExceptionHandler), so that upload can be given back. A wrong password never sets it:
+     *  guesses count. */
+    public static final String LOCKED_FILE_ATTRIBUTE = RateLimitFilter.class.getName() + ".lockedFile";
+
     /**
      * Every ceiling below is a property, and every default is the value that was hardcoded here
      * before -- so an untouched deployment behaves exactly as it did.
@@ -106,6 +111,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
     // generous for legitimate use (re-staging after fixing a file, trying a few statements) while
     // still bounding that.
     private final RateLimiter importStageLimiter;
+    // How many of those uploads may be given back for being locked PDFs sent without a password. The
+    // apps find out a file is locked by sending it, then send it again with the password, so one
+    // statement took two of the ten. Bounded, because the refused upload still cost a scan and a
+    // look inside the file: past this many in a window they count like any other.
+    private final RateLimiter lockedFileLimiter;
     // Gate 2b spec §7: POST /api/v1/send, public. Each call writes an object to storage and a queue
     // row for the code's owner, like /import/jobs, but with no account behind the caller to bound it.
     private final RateLimiter sendStatementLimiter;
@@ -499,6 +509,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         this.forgotPasswordLimiter = new RateLimiter(forgotMax, forgotWindow, "forgot-password", redisTemplate);
         this.identifyLimiter = new RateLimiter(identifyMax, identifyWindow, "identify", redisTemplate);
         this.importStageLimiter = new RateLimiter(importStageMax, importStageWindow, "import-stage", redisTemplate);
+        this.lockedFileLimiter = new RateLimiter(importStageMax, importStageWindow, "import-locked-file", redisTemplate);
         this.passwordChangeLimiter = new RateLimiter(passwordChangeMax, passwordChangeWindow, "password-change", redisTemplate);
         this.phoneChangeLimiter = new RateLimiter(phoneChangeMax, phoneChangeWindow, "phone-change", redisTemplate);
         this.emailChangeLimiter = new RateLimiter(emailChangeMax, emailChangeWindow, "email-change", redisTemplate);
@@ -657,7 +668,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         PathContainer path = pathWithinApplication(request);
 
         RateLimiter limiter = limiterFor(path);
-        if (limiter != null && !limiter.allow(ip)) {
+        String slot = limiter == null ? null : limiter.reserve(ip);
+        if (limiter != null && slot == null) {
             SecurityMetrics.rateLimitRefused(SecurityMetrics.RateLimitScope.PER_CLIENT);
             refuse(request, response);
             return;
@@ -671,6 +683,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+
+        if (limiter == importStageLimiter && request.getAttribute(LOCKED_FILE_ATTRIBUTE) != null
+                && lockedFileLimiter.allow(ip)) {
+            limiter.refund(ip, slot);
+        }
     }
 
     private void refuse(HttpServletRequest request, HttpServletResponse response) throws IOException {

@@ -2572,7 +2572,9 @@ export function ImportScreen() {
 
             {freePlanLimit && !reimport && latestMonthOnly && latestMonth ? (
               // Chosen: what is being imported, why the rest is left out, and what Plus would do instead.
-              <View style={[styles.section, styles.limitNotice]} testID="free-plan-limit-notice" accessibilityRole="text">
+              // The keys keep the two notices apart. Without them React reuses the "Import only" button for
+              // "See plans", and Android went on reading the old label aloud (seen on an emulator, 2026-12-24).
+              <View key="month-chosen" style={[styles.section, styles.limitNotice]} testID="free-plan-limit-notice" accessibilityRole="text">
                 <Text style={[styles.body, { color: c.ink }]}>{`Selected for import: ${latestMonth} (${latestMonthCount}).`}</Text>
                 <Text style={[styles.body, { color: c.muted }]}>
                   The Free plan imports one month per statement, so the other months in this file are left out. With
@@ -2583,6 +2585,7 @@ export function ImportScreen() {
               </View>
             ) : freePlanLimit && !reimport ? (
               <View
+                key="over-limit"
                 style={[styles.section, styles.limitNotice, { backgroundColor: c.warningBg }]}
                 testID="free-plan-limit-notice"
                 accessibilityRole="alert"
