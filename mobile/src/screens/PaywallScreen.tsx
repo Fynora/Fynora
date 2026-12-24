@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, StyleSheet, Pressable, ActivityIndicator, Platform } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fmtDate } from '../lib/format';
-import { billingApi } from '../api/endpoints';
+import { billingApi, type MySubscription } from '../api/endpoints';
 import { BillingHistorySection } from '../components/BillingHistorySection';
 import { purchasePlan } from '../lib/revenueCat';
 import { isPlanVisible } from '../lib/planDisplay';
@@ -18,6 +18,8 @@ const PLANS = [
   { code: 'PREMIUM' as const, name: 'Premium', price: '₹799/mo' },
 ];
 
+const CHECK_LIMIT_MS = 8000;
+
 // Design spec §6.1 step 5: activation is only ever trusted from the backend's verified RevenueCat
 // webhook, never purchasePlan()'s own promise resolving -- there is a real race between the
 // store's purchase sheet closing and the webhook actually landing. Mirrors web's own
@@ -27,32 +29,49 @@ const PLANS = [
 // in the background for up to 30s, still hitting the network and (without a guard at the call
 // site too) trying to setState on an unmounted component. intervalMs/timeoutMs are parameters
 // only so tests can override them; production always calls this with the defaults.
+// Returns the active subscription, or null when time ran out. A check that fails (a dropped
+// connection) saw nothing and is tried again: the customer has paid, so it is not a failed purchase.
 async function pollForActivation(
   expectedPlanCode: string,
   isCancelled: () => boolean,
   intervalMs = 2000,
   timeoutMs = 30000
-): Promise<void> {
+): Promise<MySubscription | null> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline && !isCancelled()) {
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
-    if (isCancelled()) return;
-    const current = await billingApi.mySubscription();
-    if (current.planCode === expectedPlanCode) return;
+    if (isCancelled()) return null;
+    // Not left to the request's own 30-second limit: one that hangs must neither use up the whole wait
+    // nor hold the screen past the deadline. An app that comes back after the deadline still gets one.
+    const limit = Math.max(Math.min(CHECK_LIMIT_MS, deadline - Date.now()), intervalMs);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const current = await Promise.race([
+      billingApi.mySubscription().catch(() => null),
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), limit); }),
+    ]);
+    clearTimeout(timer);
+    if (current?.planCode === expectedPlanCode && current.hasBillingSubscription) return current;
   }
+  return null;
 }
 
 /** Mobile equivalent of frontend/src/pages/landing/Pricing.tsx, but purchase happens right here
  *  (design spec §8) -- unlike web, there's no separate marketing-site/app split on mobile. Only
  *  reachable post-auth (design spec §2's "purchase requires authentication" decision) and only
  *  shown when mySubscription() has no active paid payment_provider (design spec §6.3). */
-export function PaywallScreen() {
+export function PaywallScreen({ onPlusPaid, onPlusNotConfirmed }: {
+  /** The store took the payment for Plus. Nothing is on yet. */
+  onPlusPaid?: () => void;
+  /** Time ran out before the server said Plus is on. */
+  onPlusNotConfirmed?: () => void;
+} = {}) {
   const c = useTheme();
   const tabBar = useTabBarSpace();
   const queryClient = useQueryClient();
   const [purchasing, setPurchasing] = useState<string | null>(null);
   const [activatingPlanCode, setActivatingPlanCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [slowActivation, setSlowActivation] = useState(false);
   const mountedRef = useRef(true);
   useEffect(() => () => {
     mountedRef.current = false;
@@ -103,13 +122,21 @@ export function PaywallScreen() {
 
   async function handlePurchase(planCode: 'PLUS' | 'PREMIUM') {
     setError(null);
+    setSlowActivation(false);
     setPurchasing(planCode);
     try {
       await purchasePlan(planCode, 'MONTHLY');
       if (!mountedRef.current) return;
       setActivatingPlanCode(planCode);
-      await pollForActivation(planCode, () => !mountedRef.current);
+      if (planCode === 'PLUS') onPlusPaid?.();
+      const active = await pollForActivation(planCode, () => !mountedRef.current);
       if (!mountedRef.current) return;
+      if (active) {
+        queryClient.setQueryData(['my-subscription'], active);
+      } else {
+        setSlowActivation(true);
+        if (planCode === 'PLUS') onPlusNotConfirmed?.();
+      }
       await queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
       await queryClient.invalidateQueries({ queryKey: ['entitlements'] });
     } catch (e: any) {
@@ -129,6 +156,11 @@ export function PaywallScreen() {
     <ScrollView contentContainerStyle={padForTabBar(styles.container, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
       {freeGrantNotice}
       {error && <Text style={[styles.error, { color: c.dangerInk }]}>{error}</Text>}
+      {slowActivation && (
+        <Text style={[styles.note, { color: c.ink }]}>
+          We’re still turning on your plan. You don’t need to pay again. Check back here in a few minutes.
+        </Text>
+      )}
       {activatingPlanName && (
         <Text style={[styles.note, { color: c.muted }]}>
           Activating your {activatingPlanName} plan…
@@ -153,9 +185,9 @@ export function PaywallScreen() {
             <Text style={[styles.planPrice, { color: c.muted }]}>{plan.price}</Text>
           )}
           <Pressable accessibilityRole="button"
-            disabled={purchasing !== null || activatingPlanCode !== null}
+            disabled={purchasing !== null || activatingPlanCode !== null || slowActivation}
             onPress={() => handlePurchase(plan.code)}
-            style={[styles.button, { backgroundColor: c.primary, opacity: purchasing || activatingPlanCode ? 0.6 : 1 }]}
+            style={[styles.button, { backgroundColor: c.primary, opacity: purchasing || activatingPlanCode || slowActivation ? 0.6 : 1 }]}
           >
             {purchasing === plan.code ? (
               <ActivityIndicator color={c.onPrimary} />

@@ -37,6 +37,8 @@ const WORDS = [`${ROOT} header`, `${ROOT} aside`, `${ROOT} footer`, `${ROOT} .hf
 const SMALLEST_TEXT = 10.9;
 const SMALLEST_STATEMENT_TEXT = 9.5;
 const SMALLEST_TOUCH_TARGET = 44;
+/** How far late fonts may move a page WebKit has put back after a reload, in px. Seen: 54 and 104. */
+const FONT_DRIFT = 150;
 
 const ANDROID_PHONE =
   'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
@@ -125,12 +127,36 @@ for (const [width, height] of [
     // 1440x860). A reload from 5000px ended at 7530px every time, and a link to a section ended
     // 2512px past it in about one load in six. A first fix, anchoring off on the prerendered page
     // as well, cost Chromium 28px on a reload in about half the loads: this check caught that too.
-    test('a reload leaves the page where it was', async ({ page }) => {
+    test('a reload leaves the page where it was', async ({ page, browserName }) => {
+      // What the page went through, kept for the message of a failure: when it moved, how tall it
+      // was, how many fonts had arrived, whether the app had replaced the prerendered page and
+      // whether the film was on. A failure seen only on the CI machine (4896 for 5000, in WebKit)
+      // could not be explained from its two numbers alone.
+      await page.addInitScript((root) => {
+        const seen: string[] = [];
+        (window as unknown as { reloadSeen: string[] }).reloadSeen = seen;
+        const began = performance.now();
+        const note = () => {
+          const el = document.querySelector(root);
+          const now = [
+            `y${Math.round(window.scrollY)}`,
+            `h${document.documentElement.scrollHeight}`,
+            `f${[...document.fonts].filter((font) => font.status === 'loaded').length}`,
+            !el ? 'none' : Object.keys(el).some((key) => key.startsWith('__react')) ? 'app' : 'pre',
+            el?.getAttribute('data-film') ?? '-',
+          ].join(' ');
+          if (seen.length < 60 && seen[seen.length - 1]?.split('ms ')[1] !== now) seen.push(`${Math.round(performance.now() - began)}ms ${now}`);
+        };
+        setInterval(note, 10);
+      }, ROOT);
+      const seen = () => page.evaluate(() => (window as unknown as { reloadSeen: string[] }).reloadSeen.join(' | '));
+
       await open(page);
       await page.evaluate(() => window.scrollTo(0, 5000));
       await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(5000);
       // A browser notes the place for a reload a moment after the scrolling stops.
       await page.waitForTimeout(300);
+      expect(await page.evaluate(() => Math.round(window.scrollY)), `where the page was when it was reloaded: ${await seen()}`).toBe(5000);
       await page.reload();
       await page.waitForFunction((root) => {
         const el = document.querySelector(root);
@@ -138,7 +164,22 @@ for (const [width, height] of [
       }, ROOT);
       // Long enough for a late move to show: the one this guards against came within 50ms.
       await page.waitForTimeout(500);
-      expect(await page.evaluate(() => Math.round(window.scrollY))).toBe(5000);
+      const record = await seen();
+      const y = await page.evaluate(() => Math.round(window.scrollY));
+      // Where the page ends is what is checked. On the way a browser passes through other places
+      // by itself: Chromium holds the page as far down as a half-arrived page allows (3611 of a
+      // 6826px page, in this check's record) and goes to 5000 as the page finishes loading.
+      if (browserName === 'chromium') {
+        expect(y, `where the page was after the reload: ${record}`).toBe(5000);
+      } else {
+        // WebKit puts the page back as soon as it is tall enough, which on a slow machine is
+        // before the fonts have arrived: the page is then laid out in the fallback font, taller,
+        // and when the fonts come the browser keeps what is on the screen where it is, which
+        // changes the number. Seen on the CI machine, in this check's own record: 5000 became
+        // 4896 at 390x800 and 4946 at 1440x860 as the count of fonts went from 3 or 4 to 13, with
+        // the prerendered page still in place. The faults this check is for were 2530px.
+        expect(Math.abs(y - 5000), `how far from 5000 the page ended, more than fonts can move it: ${record}`).toBeLessThanOrEqual(FONT_DRIFT);
+      }
     });
 
     for (const id of ['pricing', 'faq', 'how']) {
