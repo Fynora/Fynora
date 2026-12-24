@@ -3,6 +3,8 @@ package com.finora.observability;
 import com.finora.AbstractIntegrationTest;
 import com.finora.exception.ApiException;
 import com.finora.exception.ErrorCode;
+import com.finora.security.JwtService;
+import com.finora.security.SessionValidator;
 import com.finora.service.BillingOfferService;
 import io.sentry.Sentry;
 import org.junit.jupiter.api.AfterAll;
@@ -22,6 +24,7 @@ import org.springframework.web.context.request.async.AsyncRequestNotUsableExcept
 
 import java.io.IOException;
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -49,11 +52,13 @@ class UnexpectedFailureReachesSentryIT extends AbstractIntegrationTest {
     }
 
     @MockitoBean private BillingOfferService offers;
+    @MockitoBean private SessionValidator sessions;
+    @Autowired private JwtService jwt;
     @Autowired private TestRestTemplate rest;
 
     @BeforeEach
     void clear() {
-        reset(offers);
+        reset(offers, sessions);
         Sentry.flush(5_000);
         SENTRY.clear();
     }
@@ -145,6 +150,46 @@ class UnexpectedFailureReachesSentryIT extends AbstractIntegrationTest {
     void aCallerThatHungUpIsNotReported() {
         requestThatThrows(new AsyncRequestNotUsableException("ServletOutputStream failed to write",
                 new IOException("Broken pipe")));
+
+        assertThat(reported()).isEmpty();
+    }
+
+    private ResponseEntity<String> signedInRequestWhoseSessionCheckThrows(Throwable failure) {
+        doAnswer(call -> {
+            throw failure;
+        }).when(sessions).isSessionLive(any());
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(jwt.generateToken(UUID.randomUUID(), "asha@example.com", UUID.randomUUID(), "USER"));
+        return rest.exchange(ROUTE, HttpMethod.GET, new HttpEntity<>(headers), String.class);
+    }
+
+    /** The sign-in filter treats this as "not signed in": every customer is signed out at once. */
+    @Test
+    void aFaultWhileCheckingWhoIsSignedInIsReported() {
+        signedInRequestWhoseSessionCheckThrows(new IllegalStateException("connection pool exhausted for Asha"));
+
+        List<String> events = reported();
+        assertThat(events).hasSize(1);
+        assertThat(events.get(0)).contains("IllegalStateException").doesNotContain("Asha").doesNotContain("asha");
+    }
+
+    /** An Error passes that filter's own catch and never reaches a controller or its handlers. */
+    @Test
+    void aMissingClassInAFilterIsReported() {
+        signedInRequestWhoseSessionCheckThrows(new NoClassDefFoundError("io/jsonwebtoken/Jwts"));
+
+        List<String> events = reported();
+        assertThat(events).hasSize(1);
+        assertThat(events.get(0)).contains("io/jsonwebtoken/Jwts");
+    }
+
+    @Test
+    void aBadOrOutdatedTokenIsNotReported() {
+        signedInRequestWhoseSessionCheckThrows(
+                new org.springframework.security.core.userdetails.UsernameNotFoundException("gone"));
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth("not.a.token");
+        rest.exchange(ROUTE, HttpMethod.GET, new HttpEntity<>(headers), String.class);
 
         assertThat(reported()).isEmpty();
     }

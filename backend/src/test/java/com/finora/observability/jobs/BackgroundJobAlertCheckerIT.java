@@ -288,6 +288,38 @@ class BackgroundJobAlertCheckerIT extends AbstractIntegrationTest {
         assertThat(sentTo(adminEmail)).noneMatch(m -> m.subject().contains("Web app tests (nightly)"));
     }
 
+    /** The email service being down for a moment must not use up the only alert for a day. */
+    @Test
+    void anEmailThatReachedNobodyIsTriedAgainAtTheNextCheck() {
+        BackgroundJobAlertChecker money = onlyMoneyJobs();
+        store.finished(MONEY_JOB, "test", Instant.now(), JobOutcome.CRASHED, 0, 0, "X at Y:1");
+        when(emailProvider.send(any())).thenReturn(EmailResult.failure(com.finora.service.ProviderType.RESEND, "down"));
+        money.check();
+        clearInvocations(emailProvider);
+
+        when(emailProvider.send(any())).thenReturn(EmailResult.success(com.finora.service.ProviderType.RESEND, "test"));
+        money.check();
+        money.check();
+
+        assertThat(moneyJobEmails()).containsExactly("Background job needs attention: " + MONEY_JOB_NAME);
+    }
+
+    @Test
+    void aWorkingAgainEmailThatReachedNobodyIsTriedAgainToo() {
+        BackgroundJobAlertChecker money = onlyMoneyJobs();
+        store.finished(MONEY_JOB, "test", Instant.now(), JobOutcome.CRASHED, 0, 0, "X at Y:1");
+        money.check();
+        store.finished(MONEY_JOB, "test", Instant.now(), JobOutcome.OK, 0, 1, null);
+        when(emailProvider.send(any())).thenThrow(new IllegalStateException("down"));
+        money.check();
+        org.mockito.Mockito.reset(emailProvider);
+        when(emailProvider.send(any())).thenReturn(EmailResult.success(com.finora.service.ProviderType.RESEND, "test"));
+
+        money.check();
+
+        assertThat(moneyJobEmails()).containsExactly("Background job working again: " + MONEY_JOB_NAME);
+    }
+
     @Test
     void bothSwitchesOff_aCrashedMoneyJobIsSilent() {
         BackgroundJobAlertChecker silent = onlyMoneyJobs().withMoneyJobAlertsEnabled(false);

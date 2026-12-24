@@ -129,6 +129,16 @@ the scrubber above cannot recognise an unquoted name or merchant. They have the 
 trace, the route pattern as the transaction, and `correlationId`, which finds the full log line. Sentry's
 own exception resolver never sees these: it runs only for exceptions no handler answered.
 
+- **Failures before a controller.** `UnansweredFailureFilter` reports what a filter throws, and
+  `JwtAuthFilter` reports a fault while checking who is signed in, which it otherwise answers as "not
+  signed in". A bad token or a deleted account is not sent.
+- **Repeats.** The same fault on the same route is sent once in 10 minutes, so an outage cannot use up the
+  Sentry allowance and hide the next failure.
+- **Payment problems nothing retries.** `RequestFailureReporter.needsAPerson` is called where a payment
+  event is handled but leaves someone to act: a customer who paid and has no plan, or may still be charged.
+  Each call is its own Sentry issue. Its text is fixed and never holds customer data; `correlationId` or
+  the matching log line says which customer.
+
 ---
 
 ## 5. Tags: the one structured channel

@@ -13,10 +13,15 @@ import org.slf4j.MDC;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.servlet.HandlerMapping;
 
+import java.time.Duration;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Tells Sentry about a request this server failed, so the owner is emailed.
@@ -42,22 +47,37 @@ public final class RequestFailureReporter {
     private static final String HINT_KEY = "finora:requestFailure";
     private static final int MAX_CHAIN = 50;
 
+    /** One fault failing every request, such as the database being down, is sent once in this long. */
+    private static final long REPEAT_AFTER_NANOS = Duration.ofMinutes(10).toNanos();
+    /** When each fault was last sent. Bounded: a key is a place in the code and a route, nothing a caller picks. */
+    private static final Map<String, Long> LAST_SENT = new ConcurrentHashMap<>();
+
     /** What {@link #withoutCustomerData} needs and cannot read back from the event. */
-    private record RequestFailure(String endpoint, Set<String> linkageTypes) {}
+    private record RequestFailure(String endpoint, Set<String> typesKeepingTheirMessage) {}
+
+    /** Carries {@link #needsAPerson}'s own fixed text, the one message of ours that is sent. */
+    static final class NeedsAPerson extends RuntimeException {
+        private NeedsAPerson(String what, Throwable cause) {
+            super(what, cause);
+        }
+    }
 
     private RequestFailureReporter() {}
 
     /**
      * Reports {@code failure} once. Never throws: this runs while a failure is being answered.
+     * The same fault again within {@link #REPEAT_AFTER_NANOS} is not sent: an outage would otherwise
+     * use up the Sentry allowance, and the next, different failure would reach nobody.
      *
      * @param errorCode the code the caller is answered with, for example {@code INTERNAL_ERROR}
      */
     public static void report(Throwable failure, HttpServletRequest request, String errorCode) {
         try {
-            if (callerHungUp(failure)) return;
+            if (!Sentry.isEnabled() || callerHungUp(failure)) return;
+            String endpoint = request.getMethod() + " " + routePattern(request);
+            if (sentRecently(placeOf(failure) + " " + endpoint + " " + errorCode)) return;
             Hint hint = new Hint();
-            hint.set(HINT_KEY, new RequestFailure(request.getMethod() + " " + routePattern(request),
-                    linkageTypesIn(failure)));
+            hint.set(HINT_KEY, new RequestFailure(endpoint, linkageTypesIn(failure)));
             Sentry.withScope(scope -> {
                 scope.setLevel(SentryLevel.ERROR);
                 scope.setTag("phase", "request");
@@ -68,6 +88,34 @@ public final class RequestFailureReporter {
             });
         } catch (RuntimeException | LinkageError e) {
             log.warn("Could not report a request failure to Sentry", e);
+        }
+    }
+
+    /**
+     * Tells the owner about something that did not fail outright but that nothing will put right by
+     * itself, such as a customer who paid and got no plan. Every call is its own problem in Sentry, so
+     * a second customer hit by the same thing is not hidden behind the first. Never throws.
+     *
+     * @param what  fixed text, never customer data: it is sent as it stands
+     * @param cause what went wrong, or null; its message is not sent
+     */
+    public static void needsAPerson(String what, Throwable cause) {
+        try {
+            NeedsAPerson problem = new NeedsAPerson(what, cause);
+            Set<String> keep = linkageTypesIn(problem);
+            keep.add(NeedsAPerson.class.getName());
+            Hint hint = new Hint();
+            hint.set(HINT_KEY, new RequestFailure("needs a person", keep));
+            Sentry.withScope(scope -> {
+                scope.setLevel(SentryLevel.ERROR);
+                scope.setTag("outcome", "needs-a-person");
+                scope.setFingerprint(List.of(UUID.randomUUID().toString()));
+                String requestId = MDC.get(WorkerObservability.MDC_KEY);
+                if (requestId != null) scope.setTag("correlationId", requestId);
+                Sentry.captureException(problem, hint);
+            });
+        } catch (RuntimeException | LinkageError e) {
+            log.warn("Could not report to Sentry: {}", what, e);
         }
     }
 
@@ -86,12 +134,34 @@ public final class RequestFailureReporter {
         event.setTransaction(failure.endpoint());
         if (event.getExceptions() != null) {
             for (SentryException exception : event.getExceptions()) {
-                if (!failure.linkageTypes().contains(exception.getModule() + "." + exception.getType())) {
+                if (!failure.typesKeepingTheirMessage().contains(exception.getModule() + "." + exception.getType())) {
                     exception.setValue(MESSAGE_WITHHELD);
+                } else if (exception.getValue() != null) {
+                    // The JVM quotes a missing method's name, and SentryScrubber blanks quoted text.
+                    exception.setValue(exception.getValue().replace("'", ""));
                 }
             }
         }
         return event;
+    }
+
+    /** True when {@code fault} was sent within {@link #REPEAT_AFTER_NANOS}; otherwise notes that it is being sent now. */
+    private static boolean sentRecently(String fault) {
+        long now = System.nanoTime();
+        boolean[] recent = {false};
+        LAST_SENT.compute(fault, (key, last) -> {
+            recent[0] = last != null && now - last < REPEAT_AFTER_NANOS;
+            return recent[0] ? last : Long.valueOf(now);
+        });
+        return recent[0];
+    }
+
+    /** The type and the line of code the failure started from. */
+    private static String placeOf(Throwable failure) {
+        Throwable root = failure;
+        for (int depth = 0; root.getCause() != null && depth < MAX_CHAIN; depth++) root = root.getCause();
+        StackTraceElement[] stack = root.getStackTrace();
+        return root.getClass().getName() + (stack.length == 0 ? "" : " at " + stack[0]);
     }
 
     /** The mapping's own text, such as {@code /api/v1/accounts/{id}}, never the path as requested. */

@@ -1,5 +1,6 @@
 package com.finora.service;
 
+import com.finora.observability.RequestFailureReporter;
 import com.finora.observability.jobs.BackgroundJobReport;
 import com.finora.activation.ActivationAnswerRepository;
 import com.finora.activation.ImportFunnelDayRepository;
@@ -906,6 +907,7 @@ public class AccountPurgeSweepService {
                         BackgroundJobReport.itemFailed(e);
                         log.error("Failed to cancel Razorpay subscription {} for user {} during account purge: {}",
                                 razorpaySubscriptionId, userId, e.getMessage(), e);
+                        RequestFailureReporter.needsAPerson("A deleted customer may still be charged by Razorpay", e);
                         auditService.record(userId, "RAZORPAY_SUBSCRIPTION_CANCEL_FAILED", "User", userId,
                                 Map.of("razorpaySubscriptionId", razorpaySubscriptionId,
                                         "error", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
@@ -948,6 +950,7 @@ public class AccountPurgeSweepService {
                         log.error("Failed to cancel Razorpay subscription {} for user {} during account purge " +
                                 "(in-flight checkout order {}): {}",
                                 razorpaySubscriptionId, userId, order.getId(), e.getMessage(), e);
+                        RequestFailureReporter.needsAPerson("A deleted customer may still be charged by Razorpay", e);
                         auditService.record(userId, "RAZORPAY_SUBSCRIPTION_CANCEL_FAILED", "User", userId,
                                 Map.of("razorpaySubscriptionId", razorpaySubscriptionId,
                                         "error", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));

@@ -29,7 +29,8 @@ import java.util.stream.Collectors;
  * deletes failure records older than 30 days.
  *
  * <p>Runs on every backend instance. Each email is claimed with a conditional update first
- * ({@link BackgroundJobStore#claimEmail}), so two instances never send the same one. Pruning always
+ * ({@link BackgroundJobStore#claimEmail}), so two instances never send the same one; an email that
+ * reached nobody gives its claim back and is tried again at the next check. Pruning always
  * runs; the emails only when {@code app.background-job-alerts.enabled} is true, except the trace
  * retention check-in's and the money jobs', which that switch does not hold back ({@link #emails}). This checker is a
  * recorded job too, and the page works out "overdue" itself, so a stuck checker still shows.
@@ -117,7 +118,9 @@ public class BackgroundJobAlertChecker {
                 if (recipients == null) {
                     recipients = userRepository.findByPermissionNameAndAccountScope(RECIPIENT_PERMISSION, User.SCOPE_ADMIN);
                 }
-                send(recipients, kind.get(), facts(schedule, status, state, now));
+                if (!send(recipients, kind.get(), facts(schedule, status, state, now))) {
+                    store.releaseEmail(schedule.key(), kind.get(), now, status);
+                }
             } catch (RuntimeException e) {
                 log.warn("Background job alert check failed for {}", schedule.key(), e);
                 BackgroundJobReport.itemFailed(e);
@@ -181,17 +184,20 @@ public class BackgroundJobAlertChecker {
                 schedule.source());
     }
 
-    private void send(List<User> recipients, AlertKind kind, BackgroundJobAlertEmails.Facts facts) {
+    /** Whether at least one admin was sent it. */
+    private boolean send(List<User> recipients, AlertKind kind, BackgroundJobAlertEmails.Facts facts) {
         if (recipients.isEmpty()) {
             log.warn("No admin holds {} -- background job email \"{}\" not sent", RECIPIENT_PERMISSION,
                     BackgroundJobAlertEmails.subject(kind, facts.name()));
-            return;
+            return false;
         }
+        boolean delivered = false;
         String subject = BackgroundJobAlertEmails.subject(kind, facts.name());
         String html = BackgroundJobAlertEmails.html(kind, facts);
         for (User recipient : recipients) {
             try {
                 EmailResult result = emailProvider.send(EmailMessage.html(recipient.getEmail(), subject, html));
+                delivered |= result.success();
                 if (!result.success()) {
                     log.warn("Background job email to {} failed: {}", EmailMasking.mask(recipient.getEmail()),
                             result.failureReason());
@@ -200,6 +206,7 @@ public class BackgroundJobAlertChecker {
                 log.warn("Background job email to {} threw", EmailMasking.mask(recipient.getEmail()), e);
             }
         }
+        return delivered;
     }
 
     private String adminBaseUrl() {

@@ -121,4 +121,26 @@ class RequestFailureReporterTest {
 
         assertThat(sent).hasSize(1);
     }
+
+    /** The JVM quotes the whole method in this message, and the scrubber blanks everything quoted. */
+    @Test
+    void aMissingMethodKeepsItsName() {
+        RequestFailureReporter.report(new NoSuchMethodError("'void okhttp3.OkHttpClient.newCall(okhttp3.Request)'"),
+                request(), "INTERNAL_ERROR");
+
+        assertThat(messages()).containsExactly("void okhttp3.OkHttpClient.newCall(okhttp3.Request)");
+    }
+
+    /** During an outage every request fails the same way. Sending them all would use up the monthly
+     *  allowance, and the next, different failure would then reach nobody. */
+    @Test
+    void oneFaultRepeatedByManyRequestsIsSentOnce_andADifferentOneStillGetsThrough() {
+        for (int i = 0; i < 50; i++) {
+            RequestFailureReporter.report(new IllegalStateException("database down"), request(), "INTERNAL_ERROR");
+        }
+        assertThat(sent).hasSize(1);
+
+        RequestFailureReporter.report(new IllegalStateException("something else"), request(), "INTERNAL_ERROR");
+        assertThat(sent).hasSize(2);
+    }
 }
