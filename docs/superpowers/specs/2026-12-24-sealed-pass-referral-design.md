@@ -32,8 +32,8 @@ stated as fact when it is wrong, or if someone learns about a friend's money fro
    Fynora.
 2. **Rohan opens the link.** `/pass?c=CODE` shows a closed envelope, Asha's first name and one line saying what
    Fynora is. He taps it and sees the question, what he gets, what Asha gets and what she can learn.
-3. **He joins.** Web sign-up carries the code. In the app he types the code shown on the page, or the link
-   opens the app when it is already installed.
+3. **He joins on the web.** No install is needed. The pass is tied to his account as soon as his phone is
+   verified, so from then on he needs neither the link nor the code. See "If he has not installed Fynora".
 4. **He adds one statement**, reviews it and saves it. It may cover any length.
 5. **He sees the answer** straight after saving, and his Plus starts.
 6. **Asha's 30 days** are added, and she is told that a pass was used.
@@ -58,6 +58,40 @@ Your friend still gets 30 days."
 
 If the sender starts paying after making a link, their earned month waits until the paid plan ends, as referral
 months do today, and the screen says so.
+
+## The message
+
+The preview picture is the closed envelope with the Fynora name, the same for every pass.
+
+- Title: "A question only your statement can answer"
+- Description: "Fynora reads your bank statement and shows where your money went. No bank login."
+- Text, which the sender can edit: "Hey Rohan, I use Fynora to see where my money goes. I've sent you a question
+  about yours. You'll need a bank statement to see the answer. Only you see it. No bank login." Then the link.
+
+It says a bank statement is needed, so nobody finds that out after joining. "I use Fynora" is true, because only
+people who have saved a statement can send.
+
+## If he has not installed Fynora
+
+The web is the main path. The app is offered as a small second choice, and again after the answer.
+
+1. **Closed envelope.** One tap opens it. What Fynora is, and "No bank login", are readable before the tap.
+2. **The question**, what he gets, what Asha gets and what she may guess. Two buttons: "I have my statement" and
+   "I don't have it yet".
+3. **"I don't have it yet"** opens "No problem, your pass will wait". It shows the last day to use the link, the
+   steps to get a statement from his bank, and says a password-protected PDF is fine. The bank pages already have
+   steps for seven banks' accounts and five banks' credit cards; any other bank gets general steps. He can come back from the same WhatsApp message, or join now so the pass waits in his account.
+4. **Joined but not finished.** Import opens with "Your question is still sealed" and the chosen question. The
+   first-statement email that already goes out once, a day after sign-up, names the sealed question instead of
+   its usual opening. No other reminder is added, and the sender cannot send one.
+5. **He prefers the app.** The page has App Store and Play Store buttons and "After installing, tap your
+   friend's link again". That needs the next store build, so the code is shown too. If an account has no pass
+   and no saved statement, the first upload has a small "Have a pass from a friend?" link. It is not a question
+   that everyone must answer.
+
+Google sign-in can be refused inside another app's built-in browser. Which phones open a WhatsApp link that way
+is not established. If the page detects it, it offers "Open in your browser" before sign-in, and email sign-up
+always works.
 
 ## The answer
 
@@ -153,7 +187,7 @@ has never saved a statement. The early notice and the final check both use that 
 
 **Links.** `/pass` is a ready-made page with its own preview picture; the code stays in the query. The phone app
 claims `/pass` as an app link from the next store build. Until then, and when the app is not installed, the
-page opens in the browser and shows the code to type.
+page opens in the browser, where the whole flow works. The code is only a way to recover the pass.
 
 **Old program.** With the switch on, the new screen replaces the old one. Codes already shared still work under
 the old rules, and progress and earned months are kept, in a small "Earlier referrals" part shown only to
@@ -186,7 +220,7 @@ cost anything, and no sender earns more than 90 days.
 
 ## What we measure
 
-For passes only, as totals: made, opened, claimed, first statement saved within 7 days, statement saved again
+For passes only, as totals: made, opened, "I don't have it yet", claimed, first statement saved within 7 days, statement saved again
 in the next 30 days, and first payment. Shown on the admin referral page, with no friend named beside a
 question. Compared with ordinary sign-ups in the same weeks.
 
@@ -199,7 +233,8 @@ statement, switch it off and rethink.
 - Confirm Apple and Google allow free Plus given this way. Not established.
 - Have the notice wording and privacy points checked under Indian law. Not established.
 - Update Terms and the Privacy Policy, checked against the live site.
-- Try the whole flow on a real iPhone and Android phone: link, install, code, statement, answer, Plus.
+- Try the whole flow on a real iPhone and Android phone, from a real WhatsApp message: web with email and with
+  Google, coming back a day later, and app install with the link and with the code.
 
 ## Build order
 
