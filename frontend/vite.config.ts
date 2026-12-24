@@ -93,6 +93,11 @@ export default defineConfig({
     // won't fetch it. Plain `true` would leave that comment in -- filesToDeleteAfterUpload above
     // only removes the .map files themselves, not a reference left behind to a file that's gone.
     sourcemap: 'hidden',
+    // The new home page's rupee-only font files (src/pages/landing/home/fonts) are under a
+    // kilobyte each, and a file that small is written into the stylesheet as text by default: all
+    // eight of them, for every page, whether it sets the sign or not. Kept as files, a browser
+    // fetches only the weights a page sets the sign in. Every other file keeps the default.
+    assetsInlineLimit: (filePath) => (/-rupee-\d+\.woff2$/.test(filePath) ? false : undefined),
   },
   define: {
     __APP_RELEASE__: JSON.stringify(commitSha ?? ''),

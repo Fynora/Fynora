@@ -108,6 +108,82 @@
   unicode-range: U+0000-00FF, U+2000-206F, U+20B9;
 }
 
+/* ---------- The rupee sign ---------- */
+
+/* The sign is this page's only character outside the fonts' "latin" files. One sign was enough to
+   make a browser fetch the whole "latin-ext" file of every weight it is set in: five files, 121 KB,
+   before first paint (e2e/home/measure.spec.ts). These files hold the sign alone, cut from those
+   same latin-ext files with every layout feature kept (fonttools: pyftsubset <file>
+   --unicodes=U+20B9 --layout-features='*' --flavor=woff2), so it draws as it did, from under a
+   kilobyte. One face for each weight src/fonts.ts ships. The family goes first in every font
+   list of this file, ahead of the family it was cut from, whose own latin-ext face would otherwise
+   be asked for the sign; homeFonts.test.ts checks both. It never sets a line's height: a face
+   without the space character is not the first available font. */
+@font-face {
+  font-family: 'Inter Rupee';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/inter-rupee-400.woff2') format('woff2');
+  unicode-range: U+20B9;
+}
+@font-face {
+  font-family: 'Inter Rupee';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('./fonts/inter-rupee-500.woff2') format('woff2');
+  unicode-range: U+20B9;
+}
+@font-face {
+  font-family: 'Inter Rupee';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/inter-rupee-600.woff2') format('woff2');
+  unicode-range: U+20B9;
+}
+@font-face {
+  font-family: 'Inter Rupee';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/inter-rupee-700.woff2') format('woff2');
+  unicode-range: U+20B9;
+}
+@font-face {
+  font-family: 'Inter Rupee';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('./fonts/inter-rupee-800.woff2') format('woff2');
+  unicode-range: U+20B9;
+}
+@font-face {
+  font-family: 'Manrope Rupee';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/manrope-rupee-600.woff2') format('woff2');
+  unicode-range: U+20B9;
+}
+@font-face {
+  font-family: 'Manrope Rupee';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/manrope-rupee-700.woff2') format('woff2');
+  unicode-range: U+20B9;
+}
+@font-face {
+  font-family: 'Manrope Rupee';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('./fonts/manrope-rupee-800.woff2') format('woff2');
+  unicode-range: U+20B9;
+}
+
 /* ---------- Page base ---------- */
 
 .marketing.home-film {
@@ -115,7 +191,7 @@
   display: flow-root; /* the header's top margin stays inside the page; none of the body shows above it */
   background: var(--m-graphite);
   color: var(--m-text-2);
-  font-family: 'Inter', 'Inter as Arial', 'Inter as Roboto', system-ui, sans-serif;
+  font-family: 'Inter Rupee', 'Inter', 'Inter as Arial', 'Inter as Roboto', system-ui, sans-serif;
   font-size: 17px;
   line-height: 1.6;
 }
@@ -200,7 +276,7 @@
 
 .home-film :is(h1, h2, h3) {
   margin: 0;
-  font-family: 'Manrope', 'Manrope as Arial', 'Manrope as Roboto', 'Inter', system-ui, sans-serif;
+  font-family: 'Manrope Rupee', 'Manrope', 'Manrope as Arial', 'Manrope as Roboto', 'Inter', system-ui, sans-serif;
   font-weight: 800;
   line-height: 1.05;
   letter-spacing: -0.04em;
@@ -664,7 +740,7 @@
   height: 42px;
 }
 .home-film .hf-sheet-head b {
-  font: 700 15px 'Manrope', 'Inter', system-ui, sans-serif;
+  font: 700 15px 'Manrope Rupee', 'Manrope', 'Inter', system-ui, sans-serif;
 }
 .home-film .hf-sheet-head span,
 .home-film .hf-sheet-line {
@@ -813,7 +889,7 @@
 .home-film .hf-meter dd {
   margin: 0;
   color: var(--m-text);
-  font: 700 30px/1.25 'Manrope', 'Inter', system-ui, sans-serif;
+  font: 700 30px/1.25 'Manrope Rupee', 'Manrope', 'Inter', system-ui, sans-serif;
   letter-spacing: -0.03em;
 }
 
@@ -2264,7 +2340,7 @@
   margin: 0 auto;
   padding: 0;
   color: var(--m-text);
-  font: 800 clamp(28px, 6.2vw, 76px) / 1.15 'Manrope', 'Inter', system-ui, sans-serif;
+  font: 800 clamp(28px, 6.2vw, 76px) / 1.15 'Manrope Rupee', 'Manrope', 'Inter', system-ui, sans-serif;
   letter-spacing: -0.05em;
   list-style: none;
 }
@@ -2348,7 +2424,6 @@
   margin: 8px 0 0;
   color: var(--m-ink-2);
   font-size: 13px;
-  font-weight: 500;
   line-height: 1.35;
 }
 .home-film .hf-month ul {
@@ -2385,7 +2460,7 @@
   border: 0;
   background: none;
   color: var(--m-text-2);
-  font: 800 clamp(21px, 5.6vw, 30px) / 1.15 'Manrope', 'Inter', system-ui, sans-serif;
+  font: 800 clamp(21px, 5.6vw, 30px) / 1.15 'Manrope Rupee', 'Manrope', 'Inter', system-ui, sans-serif;
   letter-spacing: -0.04em;
   text-align: left;
   cursor: pointer;
@@ -2405,7 +2480,7 @@
 }
 .home-film .hf-question p b {
   color: var(--m-text);
-  font: 800 31px/1.2 'Manrope', 'Inter', system-ui, sans-serif;
+  font: 800 31px/1.2 'Manrope Rupee', 'Manrope', 'Inter', system-ui, sans-serif;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
 }
@@ -2432,7 +2507,7 @@
 .home-film .hf-never-list li {
   padding: 0.2em 0;
   color: var(--m-text);
-  font: 800 clamp(28px, 5.2vw, 78px) / 1.12 'Manrope', 'Inter', system-ui, sans-serif;
+  font: 800 clamp(28px, 5.2vw, 78px) / 1.12 'Manrope Rupee', 'Manrope', 'Inter', system-ui, sans-serif;
   letter-spacing: -0.045em;
 }
 .home-film .hf-never-list span {
@@ -2445,7 +2520,7 @@
   max-width: 23em;
   margin: clamp(56px, 10vw, 150px) 0 0;
   color: var(--m-text);
-  font: 700 clamp(22px, 3.3vw, 46px) / 1.25 'Manrope', 'Inter', system-ui, sans-serif;
+  font: 700 clamp(22px, 3.3vw, 46px) / 1.25 'Manrope Rupee', 'Manrope', 'Inter', system-ui, sans-serif;
   letter-spacing: -0.035em;
 }
 .home-film .hf-keep {
@@ -2543,7 +2618,7 @@
   gap: 0 8px;
   margin: 14px 0 2px;
   color: var(--m-text);
-  font: 800 clamp(54px, 6.4vw, 92px) / 1.1 'Manrope', 'Inter', system-ui, sans-serif;
+  font: 800 clamp(54px, 6.4vw, 92px) / 1.1 'Manrope Rupee', 'Manrope', 'Inter', system-ui, sans-serif;
   letter-spacing: -0.06em;
   font-variant-numeric: tabular-nums;
 }
@@ -2552,7 +2627,7 @@
 }
 .home-film .hf-price :is(small, s) {
   color: var(--m-text-2);
-  font: 500 16px/1.2 'Inter', system-ui, sans-serif;
+  font: 400 16px/1.2 'Inter Rupee', 'Inter', system-ui, sans-serif;
   letter-spacing: 0;
 }
 .home-film .hf-price s {
@@ -2622,7 +2697,7 @@
   align-self: center;
   width: 28px;
   height: 28px;
-  font: 400 28px/1 'Inter', system-ui, sans-serif;
+  font: 400 28px/1 'Inter Rupee', 'Inter', system-ui, sans-serif;
   text-align: center;
   transition: rotate 0.4s;
 }
@@ -2691,7 +2766,6 @@
 .home-film .hf-footer-principles {
   margin: 20px 0 8px;
   font-size: 13px;
-  font-weight: 500;
 }
 .home-film .hf-footer-principles p {
   margin: 0;
