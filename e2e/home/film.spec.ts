@@ -432,18 +432,37 @@ for (const [width, height] of [
     //
     // What the page went through is recorded from before its first element, and said when a check
     // fails: how far it was scrolled, how tall it was, whether the film was on, and whether the
-    // history entry held the film's note.
+    // history entry held the film's note. And what can resize a page that is already laid out: how
+    // many fonts have arrived (f), whether the full stylesheet is in or only the page file's first
+    // rules, and whether the app has replaced the prerendered page. Each time the height changes,
+    // the height of every section is said too, so a failure names the part that changed.
     const recordPlaces = (page: Page) =>
       page.addInitScript(() => {
         const seen: string[] = [];
         (window as unknown as { placesSeen: string[] }).placesSeen = seen;
         const from = performance.now();
         let last = '';
+        let lastHeight = -1;
         const look = () => {
-          const film = document.querySelector('[data-home-film]')?.getAttribute('data-film') ?? '-';
+          const root = document.querySelector('[data-home-film]');
+          const film = root?.getAttribute('data-film') ?? '-';
           const note = window.history.state && typeof window.history.state === 'object' && 'homeFilmLeft' in window.history.state ? 'note' : 'no note';
-          const row = `y${Math.round(window.scrollY)} h${document.documentElement?.scrollHeight ?? 0} ${document.readyState} film ${film} ${note}`;
-          if (row !== last && seen.length < 60) seen.push(`${Math.round(performance.now() - from)}ms ${row}`);
+          const fonts = [...document.fonts].filter((font) => font.status === 'loaded').length;
+          const links = [...document.querySelectorAll<HTMLLinkElement>('body link[rel="stylesheet"]')];
+          const rules = links.length === 0 ? 'no link yet' : links.every((link) => link.sheet) ? 'full rules' : 'first rules';
+          const app = root && Object.keys(root).some((key) => key.startsWith('__react')) ? 'app' : 'prerendered';
+          const height = document.documentElement?.scrollHeight ?? 0;
+          const row = `y${Math.round(window.scrollY)} h${height} f${fonts} ${rules} ${app} ${document.readyState} film ${film} ${note}`;
+          if (row !== last && seen.length < 60) {
+            const sections =
+              height === lastHeight
+                ? ''
+                : ` [${['film', 'how', 'categories', 'features', 'ask-fyn', 'trust', 'security', 'pricing', 'faq', 'final']
+                    .map((id) => `${id} ${Math.round(document.getElementById(id)?.getBoundingClientRect().height ?? 0)}`)
+                    .join(', ')}]`;
+            seen.push(`${Math.round(performance.now() - from)}ms ${row}${sections}`);
+            lastHeight = height;
+          }
           last = row;
         };
         look();
