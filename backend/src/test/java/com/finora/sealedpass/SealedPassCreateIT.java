@@ -182,4 +182,36 @@ class SealedPassCreateIT extends SealedPassTestBase {
         assertThat(call(HttpMethod.POST, "/api/v1/passes", null, "{\"question\":\"EATING_OUT\"}").getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
     }
+
+    /** Making a link uses one of the month's three, so one that never got sent must still be reachable. */
+    @Test
+    void aLinkThatWasNotSentCanBeFoundAgain() {
+        User sender = sender();
+        CreatedPassDto first = service.create(sender.getId(), SealedPassQuestion.EATING_OUT);
+        CreatedPassDto second = service.create(sender.getId(), SealedPassQuestion.SMALL_PAYMENTS);
+        service.create(sender().getId(), SealedPassQuestion.EATING_OUT);
+
+        var links = data(call(HttpMethod.GET, "/api/v1/passes/mine", sender, null)).get("links");
+        assertThat(links).hasSize(2);
+        assertThat(links.get(0).get("code").asText()).isEqualTo(second.code());
+        assertThat(links.get(1).get("code").asText()).isEqualTo(first.code());
+        assertThat(links.get(1).get("question").asText()).isEqualTo("EATING_OUT");
+        assertThat(links.get(1).get("lastDay").asText()).isEqualTo(first.lastDay().toString());
+
+        // Claimed links stay, so this list never tells the sender who has joined.
+        service.claim(friend().getId(), first.code());
+        assertThat(data(call(HttpMethod.GET, "/api/v1/passes/mine", sender, null)).get("links")).hasSize(2);
+
+        pinTo(Instant.now().plus(31, ChronoUnit.DAYS));
+        assertThat(data(call(HttpMethod.GET, "/api/v1/passes/mine", sender, null)).get("links")).isEmpty();
+    }
+
+    @Test
+    void aGmailReceiptDoesNotMakeSomeoneASender() {
+        User person = user("Meera Nair", true);
+        gmailReceipt(person);
+
+        assertThatThrownBy(() -> service.create(person.getId(), SealedPassQuestion.EATING_OUT))
+                .hasMessageContaining("Save a bank statement first");
+    }
 }

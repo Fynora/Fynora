@@ -173,4 +173,23 @@ class ReferralGrantSweepServiceTest {
                 && ReferralGrantSweepService.EXPIRY_DATE_FORMAT.format(waited.getExpiresAt())
                         .equals(req.params().get("expiresAt"))));
     }
+
+    /** A payment being retried still gives full access, so a free month started now would be wasted. */
+    @Test
+    void aGrantWaitsWhileThePaidPlansPaymentIsBeingRetried() {
+        ReferralGrant earned = grant(ReferralGrant.TIER_PLUS, ReferralGrant.STATUS_PENDING);
+        onlyWaiting(earned);
+        UUID plusId = UUID.randomUUID();
+        Plan plus = new Plan();
+        ReflectionTestUtils.setField(plus, "code", "PLUS");
+        Subscription retried = new Subscription();
+        retried.setPlanId(plusId);
+        when(planRepository.findById(plusId)).thenReturn(Optional.of(plus));
+        when(subscriptionRepository.findActiveOrTrial(userId)).thenReturn(Optional.empty());
+        when(subscriptionRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, Subscription.STATUS_PAST_DUE))
+                .thenReturn(Optional.of(retried));
+
+        assertThat(service.sweep()).isZero();
+        assertThat(earned.getStatus()).isEqualTo(ReferralGrant.STATUS_PENDING);
+    }
 }

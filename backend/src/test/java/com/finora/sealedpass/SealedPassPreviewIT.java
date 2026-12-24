@@ -96,8 +96,8 @@ class SealedPassPreviewIT extends SealedPassTestBase {
 
     /** Guessing codes is slow: 60 looks an hour from one address, and marking one seen counts too. */
     @Test
-    void theSixtyFirstLookInAnHourIsRefused() {
-        for (int i = 0; i < 59; i++) look("K7MPXRT4WD");
+    void lookingIsLimitedButNotForAWholeMobileNetwork() {
+        for (int i = 0; i < 599; i++) look("K7MPXRT4WD");
         call(HttpMethod.POST, "/api/v1/passes/K7MPXRT4WD/seen", null, "{\"step\":\"OPENED\"}");
 
         assertThat(call(HttpMethod.GET, "/api/v1/passes/K7MPXRT4WD", null, null).getStatusCode())

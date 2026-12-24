@@ -3,6 +3,7 @@ package com.finora.service;
 import com.finora.observability.jobs.BackgroundJobReport;
 import com.finora.entity.Plan;
 import com.finora.entity.ReferralGrant;
+import com.finora.entity.Subscription;
 import com.finora.notification.api.NotificationRequest;
 import com.finora.notification.api.NotificationService;
 import com.finora.notification.domain.NotificationCategory;
@@ -126,7 +127,11 @@ public class ReferralGrantSweepService {
                     .orElse(null);
             if (next == null) return false;
 
+            // PAST_DUE keeps paid access while the payment is retried (EntitlementService), so a
+            // month started now would run out unused.
             String realPlanCode = subscriptionRepository.findActiveOrTrial(userId)
+                    .or(() -> subscriptionRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(
+                            userId, Subscription.STATUS_PAST_DUE))
                     .flatMap(sub -> planRepository.findById(sub.getPlanId()))
                     .map(Plan::getCode)
                     .orElse(null);

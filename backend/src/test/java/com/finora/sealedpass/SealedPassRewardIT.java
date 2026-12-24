@@ -234,4 +234,21 @@ class SealedPassRewardIT extends SealedPassTestBase {
 
         assertThat(grantsOf(pass.getClaimedBy())).hasSize(1);
     }
+
+    /** One receipt is not a bank statement: it must not use the pass, nor stop the real first statement. */
+    @Test
+    void aGmailReceiptIsNotAFirstStatement() {
+        SealedPass pass = pass(sender());
+        User friend = friend();
+        gmailReceipt(friend);
+        service.claim(friend.getId(), pass.getCode());
+
+        assertThat(rewards.useIfReady(friend.getId())).isFalse();
+        assertThat(rewards.liftsLengthLimit(friend.getId())).isTrue();
+        assertThat(passes.friendsWithAMissedReward()).doesNotContain(friend.getId());
+
+        statementImport(friend, 3, false, newHash());
+        assertThat(rewards.useIfReady(friend.getId())).isTrue();
+        assertThat(reload(pass).getContentHash()).isNotEqualTo("a".repeat(64));
+    }
 }

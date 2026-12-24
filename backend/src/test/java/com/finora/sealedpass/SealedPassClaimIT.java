@@ -172,9 +172,12 @@ class SealedPassClaimIT extends SealedPassTestBase {
     }
 
     @Test
-    void theEleventhClaimInAnHourIsRefused() {
+    void claimingIsLimitedButNotForAWholeMobileNetwork() {
         User friend = friend();
-        for (int i = 0; i < 10; i++) call(HttpMethod.POST, "/api/v1/passes/claim", friend, "{\"code\":\"K7MPXRT4WD\"}");
+        for (int i = 0; i < 60; i++) {
+            assertThat(call(HttpMethod.POST, "/api/v1/passes/claim", friend, "{\"code\":\"K7MPXRT4WD\"}").getStatusCode())
+                    .isEqualTo(HttpStatus.CONFLICT);
+        }
 
         assertThat(call(HttpMethod.POST, "/api/v1/passes/claim", friend, "{\"code\":\"K7MPXRT4WD\"}").getStatusCode())
                 .isEqualTo(HttpStatus.TOO_MANY_REQUESTS);

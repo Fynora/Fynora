@@ -6,12 +6,12 @@ import com.finora.entity.ReferralGrant;
 import com.finora.entity.Subscription;
 import com.finora.entity.User;
 import com.finora.exception.ApiException;
-import com.finora.invite.InvitePromptRepository;
 import com.finora.repository.PlanRepository;
 import com.finora.repository.SubscriptionRepository;
 import com.finora.repository.UserRepository;
 import com.finora.sealedpass.SealedPassDto.CreatedPassDto;
 import com.finora.sealedpass.SealedPassDto.MyPassesDto;
+import com.finora.sealedpass.SealedPassDto.PassLinkDto;
 import com.finora.sealedpass.SealedPassDto.PassPreviewDto;
 import com.finora.sealedpass.SealedPassDto.PassSeenStep;
 import com.finora.sealedpass.SealedPassDto.ReceivedPassDto;
@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -49,19 +50,17 @@ public class SealedPassService {
 
     private final SealedPassRepository passes;
     private final UserRepository users;
-    private final InvitePromptRepository imports;
     private final SubscriptionRepository subscriptions;
     private final PlanRepository plans;
     private final ReferralService referrals;
     private final FeatureFlagService flags;
     private final ReportingDay reportingDay;
 
-    public SealedPassService(SealedPassRepository passes, UserRepository users, InvitePromptRepository imports,
+    public SealedPassService(SealedPassRepository passes, UserRepository users,
                              SubscriptionRepository subscriptions, PlanRepository plans, ReferralService referrals,
                              FeatureFlagService flags, ReportingDay reportingDay) {
         this.passes = passes;
         this.users = users;
-        this.imports = imports;
         this.subscriptions = subscriptions;
         this.plans = plans;
         this.referrals = referrals;
@@ -112,7 +111,13 @@ public class SealedPassService {
         return new MyPassesDto(enabled, enabled && blocked == null, blocked, left, nextMonth(), sent,
                 passes.countBySenderUserIdAndCreatedAtGreaterThanEqualAndUsedAtIsNotNull(userId, monthStart()),
                 rewardsInTheLastYear(userId, now), REWARDS_PER_YEAR, terms.friendDays(), terms.senderDays(),
-                passes.findByClaimedBy(userId).map(this::received).orElse(null));
+                passes.findByClaimedBy(userId).map(this::received).orElse(null), enabled ? linksOf(userId, now) : List.of());
+    }
+
+    /** Claimed ones too: leaving them out would tell the sender who has joined. */
+    private List<PassLinkDto> linksOf(UUID userId, Instant now) {
+        return passes.findBySenderUserIdAndExpiresAtAfterOrderByCreatedAtDesc(userId, now).stream()
+                .map(p -> new PassLinkDto(p.getCode(), p.getQuestion(), lastDay(p))).toList();
     }
 
     @Transactional(readOnly = true)
@@ -188,7 +193,7 @@ public class SealedPassService {
     }
 
     boolean hasSavedAStatement(UUID userId) {
-        return !imports.successfulImportIds(userId).isEmpty();
+        return passes.firstSavedStatement(userId).isPresent();
     }
 
     private int sentThisMonth(UUID userId) {

@@ -31,11 +31,16 @@ public final class SealedPassDto {
     /**
      * The Refer and earn screen. {@code blockedReason} is PHONE, STATEMENT, NONE_LEFT or null.
      * {@code friendDays} and {@code senderDays} are what a pass made now would give.
-     * {@code received} is the pass this person claimed from a friend, or null.
+     * {@code received} is the pass this person claimed from a friend, or null. {@code links}, newest first.
      */
     public record MyPassesDto(boolean enabled, boolean canSend, String blockedReason, int passesLeft,
                               LocalDate nextPassesOn, int sentThisMonth, int usedThisMonth, int rewardsThisYear,
-                              int rewardLimit, int friendDays, int senderDays, ReceivedPassDto received) {}
+                              int rewardLimit, int friendDays, int senderDays, ReceivedPassDto received,
+                              List<PassLinkDto> links) {}
+
+    /** A link the sender made that has not reached its last day, so one never sent is not lost. Whether
+     *  a friend has claimed it is not said. */
+    public record PassLinkDto(String code, SealedPassQuestion question, LocalDate lastDay) {}
 
     /** {@code senderFirstName} is null when the sender has deleted their account or gave no usable name. */
     public record ReceivedPassDto(SealedPassQuestion question, String senderFirstName, int friendDays,

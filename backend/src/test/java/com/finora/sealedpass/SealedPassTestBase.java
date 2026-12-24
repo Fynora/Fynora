@@ -203,6 +203,13 @@ abstract class SealedPassTestBase extends AbstractIntegrationTest {
                 UUID.class, user.getId(), accountId, "statement.csv", new byte[] {1}, transactionsImported, contentHash);
     }
 
+    /** A receipt imported from Gmail, stored as the import code stores one: a statement row and its payment. */
+    protected void gmailReceipt(User user) {
+        UUID id = statementImport(user, 1, false, "a".repeat(64));
+        jdbc.update("INSERT INTO transactions (user_id, account_id, statement_import_id, txn_date, amount, txn_type, source) "
+                + "SELECT user_id, account_id, id, CURRENT_DATE, 250, 'EXPENSE', 'GMAIL_IMPORT' FROM statement_imports WHERE id = ?", id);
+    }
+
     /** Uploads and confirms {@code csv} the way the apps do. Returns the confirm's statementImportId. */
     protected UUID stageAndConfirm(User user, String csv) throws Exception {
         ResponseEntity<String> confirmed = confirm(user, data(stage(user, csv)));

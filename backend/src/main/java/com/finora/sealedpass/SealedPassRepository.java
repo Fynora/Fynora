@@ -34,17 +34,22 @@ public interface SealedPassRepository extends JpaRepository<SealedPass, UUID> {
         String getContentHash();
     }
 
-    /** The first statement this person saved, a deleted one included, by the rule
-     *  InvitePromptRepository.successfulImportIds uses. */
-    @Query(value = "SELECT id AS \"id\", content_hash AS \"contentHash\" FROM statement_imports "
-            + "WHERE user_id = :userId AND transactions_imported > 0 ORDER BY created_at, id LIMIT 1",
+    /** The first statement this person saved, a deleted one included. A receipt imported from Gmail is
+     *  stored as a statement of one payment; it is not one. */
+    @Query(value = "SELECT s.id AS \"id\", s.content_hash AS \"contentHash\" FROM statement_imports s "
+            + "WHERE s.user_id = :userId AND s.transactions_imported > 0 AND NOT EXISTS (SELECT 1 FROM transactions t "
+            + "WHERE t.statement_import_id = s.id AND t.source = 'GMAIL_IMPORT') "
+            + "ORDER BY s.created_at, s.id LIMIT 1",
             nativeQuery = true)
     Optional<FirstStatement> firstSavedStatement(@Param("userId") UUID userId);
 
     @Query(value = "SELECT p.claimed_by FROM sealed_passes p WHERE p.claimed_by IS NOT NULL AND p.used_at IS NULL "
             + "AND EXISTS (SELECT 1 FROM statement_imports s WHERE s.user_id = p.claimed_by "
-            + "AND s.transactions_imported > 0)", nativeQuery = true)
+            + "AND s.transactions_imported > 0 AND NOT EXISTS (SELECT 1 FROM transactions t "
+            + "WHERE t.statement_import_id = s.id AND t.source = 'GMAIL_IMPORT'))", nativeQuery = true)
     List<UUID> friendsWithAMissedReward();
+
+    List<SealedPass> findBySenderUserIdAndExpiresAtAfterOrderByCreatedAtDesc(UUID senderId, Instant now);
 
     int countBySenderUserIdAndCreatedAtGreaterThanEqual(UUID senderId, Instant from);
 
