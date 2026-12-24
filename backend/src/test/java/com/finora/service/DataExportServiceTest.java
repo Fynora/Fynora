@@ -514,6 +514,40 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
                 .contains("notification_preference_history.json");
     }
 
+    /** V387: what the friend did with a pass is the friend's, and neither person is named to the other. */
+    @Test
+    void writeZip_exportsSealedPasses_withoutTheOtherPerson() throws IOException {
+        java.time.Instant at = java.time.Instant.parse("2026-12-24T10:00:00Z");
+        UUID other = UUID.randomUUID();
+        com.finora.sealedpass.SealedPass sent = new com.finora.sealedpass.SealedPass(userId, "SENTCODE22",
+                com.finora.sealedpass.SealedPassQuestion.EATING_OUT, 60, 30, at, at.plusSeconds(60));
+        com.finora.sealedpass.SealedPass received = new com.finora.sealedpass.SealedPass(other, "GOTCODE222",
+                com.finora.sealedpass.SealedPassQuestion.SMALL_PAYMENTS, 60, 30, at, at.plusSeconds(60));
+        for (com.finora.sealedpass.SealedPass pass : List.of(sent, received)) {
+            ReflectionTestUtils.setField(pass, "claimedAt", at.plusSeconds(10));
+            ReflectionTestUtils.setField(pass, "usedAt", at.plusSeconds(20));
+            ReflectionTestUtils.setField(pass, "claimedBy", pass == sent ? other : userId);
+            ReflectionTestUtils.setField(pass, "contentHash", "samplehash");
+        }
+        com.finora.sealedpass.SealedPassRepository passes = mock(com.finora.sealedpass.SealedPassRepository.class);
+        when(passes.findBySenderUserIdOrderByCreatedAtAsc(userId)).thenReturn(List.of(sent));
+        when(passes.findByClaimedBy(userId)).thenReturn(Optional.of(received));
+        service.setSealedPassRepository(passes);
+
+        DataExportService.ExportBundle bundle = service.buildBundle(userId, "correct-password", null, null);
+
+        assertThat(bundle.sealedPasses()).containsExactly(
+                new com.finora.dto.DataExportDto.SealedPassExportDto("SENT",
+                        com.finora.sealedpass.SealedPassQuestion.EATING_OUT, 30, at, null, null),
+                new com.finora.dto.DataExportDto.SealedPassExportDto("RECEIVED",
+                        com.finora.sealedpass.SealedPassQuestion.SMALL_PAYMENTS, 60, at, at.plusSeconds(10), at.plusSeconds(20)));
+        Map<String, byte[]> entries = writeZipAndReadEntries(bundle);
+        assertThat(new String(entries.get("sealed_passes.json"), java.nio.charset.StandardCharsets.UTF_8))
+                .contains("EATING_OUT").doesNotContain(other.toString()).doesNotContain("CODE").doesNotContain("samplehash");
+        assertThat(new String(entries.get("manifest.json"), java.nio.charset.StandardCharsets.UTF_8))
+                .contains("sealed_passes.json");
+    }
+
     /** The exported account says the same as the app: a card summed from zero is not known. */
     @Test
     void buildBundle_exportsWhetherACardsAmountOwedIsKnown() {
@@ -1254,7 +1288,7 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
                 b.notifications(), b.notificationPreferences(), b.timeline(), b.transactionLinks(),
                 b.statementExcludedRows(), b.merchantCategoryVotes(), b.statementRefreshRuns(), b.activityDays(),
                 b.spendingTracking(), b.importFunnelDays(), b.activationAnswers(), b.insightAcknowledgements(), b.signupSource(), b.invitePrompt(), b.aiInsights(), b.sharedPayments(), b.termsAcceptances(), b.notificationPreferenceHistory(), b.suspension(), b.counterpartyAnswers(), b.subscriptionExitSurveys(),
-                b.quickSortSkips());
+                b.quickSortSkips(), List.of());
     }
 
     private ImportJob job(String fileName, String contentHash, String objectKey) {
@@ -2057,6 +2091,7 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
                 Map.entry("subscriptionRepository.hardDeleteByUserId", "subscriptions.json"),
                 Map.entry("subscriptionOrderRepository.hardDeleteByUserId", "subscription_orders.json"),
                 Map.entry("referralGrantRepository.deleteByUserId", "referral_rewards.json"),
+                Map.entry("sealedPassRepository.deleteUnclaimedBySender", "sealed_passes.json"),
                 Map.entry("referralCodeRepository.deleteByUserId", "referral_code.json"),
                 Map.entry("referralChargeRepository.deleteByReferrerUserId", "referral_charges"),
                 Map.entry("referralRepository.deleteByReferrerUserId", "referrals.json"),

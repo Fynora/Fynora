@@ -74,4 +74,24 @@ public interface SealedPassRepository extends JpaRepository<SealedPass, UUID> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE SealedPass p SET p.notReadyAt = :now WHERE p.code = :code AND p.notReadyAt IS NULL")
     int markNotReady(@Param("code") String code, @Param("now") Instant now);
+
+    // Account deletion (AccountPurgeSweepService). The user row is anonymised, not deleted, so the
+    // foreign keys' ON DELETE SET NULL never fires there.
+
+    @Modifying
+    @Query("DELETE FROM SealedPass p WHERE p.senderUserId = :userId AND p.claimedAt IS NULL")
+    int deleteUnclaimedBySender(@Param("userId") UUID userId);
+
+    /** A pass a friend already claimed stays theirs. */
+    @Modifying
+    @Query("UPDATE SealedPass p SET p.senderUserId = NULL WHERE p.senderUserId = :userId")
+    int forgetSender(@Param("userId") UUID userId);
+
+    /** Keeps claimedAt, so the link stays spent, and the reward times the sender's yearly limit counts. */
+    @Modifying
+    @Query("UPDATE SealedPass p SET p.claimedBy = NULL, p.statementImportId = NULL, p.contentHash = NULL "
+            + "WHERE p.claimedBy = :userId")
+    int forgetFriend(@Param("userId") UUID userId);
+
+    List<SealedPass> findBySenderUserIdOrderByCreatedAtAsc(UUID userId);
 }
