@@ -906,6 +906,60 @@ test.describe('what the browser counts as having moved', () => {
   });
 });
 
+// On a slow connection the page is read in a stand-in font first. The stand-ins in home.css are
+// scaled to take the room of the real fonts; unscaled, the hero's paragraph took one line more or
+// less than it does in Inter, and the buttons and the statement moved by a line when Inter came.
+test.describe('fonts that arrive late', () => {
+  test.skip(WRITING, 'the baseline is being written');
+
+  for (const [width, height] of [
+    [1440, 860],
+    [360, 640],
+    [375, 812],
+    [390, 800],
+    [430, 932],
+    [768, 1024],
+  ] as const) {
+    test(`move nothing on the first screen at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      let letThrough = () => {};
+      const held = new Promise<void>((resolve) => (letThrough = resolve));
+      let asked = 0;
+      await page.route('**/*.woff2', async (route) => {
+        asked += 1;
+        await held;
+        await route.continue().catch(() => {});
+      });
+      const places = () =>
+        page.evaluate(
+          (root) =>
+            ['h1', '.hf-lead', '.hf-ctas', '.hf-sheet'].map((part) => {
+              const box = document.querySelector(`${root} ${part}`)!.getBoundingClientRect();
+              return { part, top: Math.round(box.top), height: Math.round(box.height) };
+            }),
+          ROOT,
+        );
+
+      await page.route('**/api/v1/**', (route) => route.fulfill({ status: 401, json: { success: false } }));
+      await page.route('**/api/v1/billing/offers', (route) => route.fulfill({ json: { success: true, data: [] } }));
+      await page.goto('/', { waitUntil: 'domcontentloaded' });
+      await expect.poll(() => asked, { message: 'fonts asked for, and held back' }).toBeGreaterThan(0);
+      await page.waitForTimeout(500);
+      // Inter's own Latin letters. Its rarer pieces are small enough to be built into the stylesheet.
+      const loaded = () =>
+        page.evaluate(() => [...document.fonts].filter((font) => /^\W?Inter\W?$/.test(font.family) && /^U\+0+-/i.test(font.unicodeRange) && font.status === 'loaded').length);
+      expect(await loaded(), 'real fonts in before they were let through').toBe(0);
+      const before = await places();
+
+      letThrough();
+      await expect.poll(loaded).toBeGreaterThan(0);
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(300);
+      expect(await places()).toEqual(before);
+    });
+  }
+});
+
 /**
  * The motion switch a visitor can reach: in the bar on a wide screen, in the menu on a narrower
  * one, which is opened first. The other copy is not drawn and has no role to find.

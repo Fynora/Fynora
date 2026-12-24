@@ -1254,7 +1254,7 @@ jobs:
   # Same draft-PR skip, area filter and private-repository condition as that job. The e2e area is
   # included because those browser checks live under e2e/.
   home-film:
-    name: Home page film
+    name: Home page film (part ${{ matrix.part }}/3)
     needs: changes
     if: >-
       always() && (
@@ -1271,9 +1271,19 @@ jobs:
         contains(github.event.pull_request.labels.*.name, 'full-ci')
       )
     runs-on: ubuntu-latest
-    # Two builds (about a minute each on a developer machine), two checks of under a second, the
-    # browser downloads, and the browser checks (about a minute and a half on a developer machine
-    # with eight workers; a hosted runner has fewer cores).
+    # The browser checks are split over three machines. On one, they had grown to 1,152 tests and 24
+    # to 28 minutes on its two cores, and the job ran out of its 30 minutes on 2026-12-24 with every
+    # test so far passing. Playwright deals the tests out itself (--shard), so a new test cannot be
+    # left out. Three, because more did not help: film.spec.ts holds most of the time, and by that
+    # day's timings the longest part takes about 10 minutes with three, 9 with four and 8 with five.
+    # The count is in the matrix, the name above and the test command below: change all three.
+    #
+    # fail-fast: false, so one failing part does not hide what the others would have said.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    # About three minutes to install and build, then the longest part's ten or so.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1289,11 +1299,14 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      # Once is enough for the page production ships: the other parts test only the build below.
       - name: Build with the switch off
+        if: matrix.part == 1
         working-directory: frontend
         run: npm run build
 
       - name: Today's page is untouched
+        if: matrix.part == 1
         working-directory: frontend
         run: HOME_FILM_BUILD_CHECK=off npm test -- scripts/homeFilmBuild.test.ts
 
@@ -1321,13 +1334,13 @@ jobs:
       # serves itself (e2e/playwright.home.config.ts).
       - name: The new page at every size, in two engines
         working-directory: e2e
-        run: npm run test:home
+        run: npm run test:home -- --shard=${{ matrix.part }}/3
 
       - name: Upload the browser checks' traces
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: home-film-browser-checks
+          name: home-film-browser-checks-${{ matrix.part }}
           path: e2e/test-results/home/
           if-no-files-found: ignore
           overwrite: true
