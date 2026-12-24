@@ -1604,6 +1604,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/passes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["create_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/passes/{code}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["seen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/passes/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/onboarding/spending-tracking": {
         parameters: {
             query?: never;
@@ -2173,7 +2221,7 @@ export interface paths {
         };
         get: operations["list_4"];
         put?: never;
-        post: operations["create_2"];
+        post: operations["create_3"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2301,7 +2349,7 @@ export interface paths {
         };
         get: operations["list_5"];
         put?: never;
-        post: operations["create_3"];
+        post: operations["create_4"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2749,7 +2797,7 @@ export interface paths {
         };
         get: operations["list_6"];
         put?: never;
-        post: operations["create_4"];
+        post: operations["create_5"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2765,7 +2813,7 @@ export interface paths {
         };
         get: operations["list_7"];
         put?: never;
-        post: operations["create_5"];
+        post: operations["create_6"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2797,7 +2845,7 @@ export interface paths {
         };
         get: operations["list_8"];
         put?: never;
-        post: operations["create_6"];
+        post: operations["create_7"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2925,7 +2973,7 @@ export interface paths {
         };
         get: operations["list_9"];
         put?: never;
-        post: operations["create_7"];
+        post: operations["create_8"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3069,7 +3117,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["claim"];
+        post: operations["claim_1"];
         delete: operations["unclaim"];
         options?: never;
         head?: never;
@@ -3165,7 +3213,7 @@ export interface paths {
         };
         get: operations["list_11"];
         put?: never;
-        post: operations["create_8"];
+        post: operations["create_9"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3421,7 +3469,7 @@ export interface paths {
         };
         get: operations["list_12"];
         put?: never;
-        post: operations["create_9"];
+        post: operations["create_10"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3997,7 +4045,7 @@ export interface paths {
         };
         get: operations["list_13"];
         put?: never;
-        post: operations["create_10"];
+        post: operations["create_11"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4189,7 +4237,7 @@ export interface paths {
         };
         get: operations["list_15"];
         put?: never;
-        post: operations["create_11"];
+        post: operations["create_12"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5284,6 +5332,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/passes/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["preview_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/passes/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mine_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/passes/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["answer_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/onboarding/status": {
         parameters: {
             query?: never;
@@ -5483,7 +5579,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["mine_1"];
+        get: operations["mine_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5611,7 +5707,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["mine_2"];
+        get: operations["mine_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10306,6 +10402,64 @@ export interface components {
             balancesNow?: components["schemas"]["JoinBalance"][];
             balanceJoined?: number;
         };
+        CreatePassRequest: {
+            /** @enum {string} */
+            question: "SMALL_PAYMENTS" | "WHERE_IT_WENT" | "EATING_OUT";
+        };
+        ApiResponseCreatedPassDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["CreatedPassDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        CreatedPassDto: {
+            code?: string;
+            /** @enum {string} */
+            question?: "SMALL_PAYMENTS" | "WHERE_IT_WENT" | "EATING_OUT";
+            /** Format: int32 */
+            friendDays?: number;
+            /** Format: int32 */
+            senderDays?: number;
+            /** Format: date */
+            lastDay?: string;
+            /** Format: int32 */
+            passesLeft?: number;
+        };
+        PassSeenRequest: {
+            /** @enum {string} */
+            step: "OPENED" | "NOT_READY";
+        };
+        ClaimPassRequest: {
+            code: string;
+        };
+        ApiResponseReceivedPassDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["ReceivedPassDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        ReceivedPassDto: {
+            /** @enum {string} */
+            question?: "SMALL_PAYMENTS" | "WHERE_IT_WENT" | "EATING_OUT";
+            senderFirstName?: string;
+            /** Format: int32 */
+            friendDays?: number;
+            /** Format: int32 */
+            senderDays?: number;
+            used?: boolean;
+        };
         SpendingTrackingRequest: {
             method?: string;
         };
@@ -13941,6 +14095,108 @@ export interface components {
             /** Format: date */
             latest?: string;
             mainKey?: string;
+        };
+        ApiResponsePassPreviewDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["PassPreviewDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        PassPreviewDto: {
+            open?: boolean;
+            senderFirstName?: string;
+            /** @enum {string} */
+            question?: "SMALL_PAYMENTS" | "WHERE_IT_WENT" | "EATING_OUT";
+            /** Format: int32 */
+            friendDays?: number;
+            /** Format: int32 */
+            senderDays?: number;
+            /** Format: date */
+            lastDay?: string;
+        };
+        ApiResponseMyPassesDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["MyPassesDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        MyPassesDto: {
+            enabled?: boolean;
+            canSend?: boolean;
+            blockedReason?: string;
+            /** Format: int32 */
+            passesLeft?: number;
+            /** Format: date */
+            nextPassesOn?: string;
+            /** Format: int32 */
+            sentThisMonth?: number;
+            /** Format: int32 */
+            usedThisMonth?: number;
+            /** Format: int32 */
+            rewardsThisYear?: number;
+            /** Format: int32 */
+            rewardLimit?: number;
+            /** Format: int32 */
+            friendDays?: number;
+            /** Format: int32 */
+            senderDays?: number;
+            received?: components["schemas"]["ReceivedPassDto"];
+        };
+        ApiResponsePassAnswerDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["PassAnswerDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        PassAnswer: {
+            certain?: boolean;
+            amount?: number;
+            categoryName?: string;
+            /** Format: uuid */
+            categoryId?: string;
+            /** Format: int32 */
+            count?: number;
+            /** Format: int32 */
+            sharePct?: number;
+            totalSpent?: number;
+            /** Format: int32 */
+            payments?: number;
+            largest?: number;
+            /** Format: date */
+            largestOn?: string;
+        };
+        PassAnswerDto: {
+            state?: string;
+            /** @enum {string} */
+            question?: "SMALL_PAYMENTS" | "WHERE_IT_WENT" | "EATING_OUT";
+            answer?: components["schemas"]["PassAnswer"];
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            /** Format: date */
+            plusUntil?: string;
+            plusWaiting?: boolean;
+            plusGiven?: boolean;
+            statementImportIds?: string[];
         };
         ApiResponseChecklistResponse: {
             success?: boolean;
@@ -21696,6 +21952,80 @@ export interface operations {
             };
         };
     };
+    create_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePassRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseCreatedPassDto"];
+                };
+            };
+        };
+    };
+    seen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PassSeenRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimPassRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseReceivedPassDto"];
+                };
+            };
+        };
+    };
     setSpendingTracking: {
         parameters: {
             query?: never;
@@ -22636,7 +22966,7 @@ export interface operations {
             };
         };
     };
-    create_2: {
+    create_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -22856,7 +23186,7 @@ export interface operations {
             };
         };
     };
-    create_3: {
+    create_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -23542,7 +23872,7 @@ export interface operations {
             };
         };
     };
-    create_4: {
+    create_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -23588,7 +23918,7 @@ export interface operations {
             };
         };
     };
-    create_5: {
+    create_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -23682,7 +24012,7 @@ export interface operations {
             };
         };
     };
-    create_6: {
+    create_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -23927,7 +24257,7 @@ export interface operations {
             };
         };
     };
-    create_7: {
+    create_8: {
         parameters: {
             query?: never;
             header?: never;
@@ -24191,7 +24521,7 @@ export interface operations {
             };
         };
     };
-    claim: {
+    claim_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -24404,7 +24734,7 @@ export interface operations {
             };
         };
     };
-    create_8: {
+    create_9: {
         parameters: {
             query?: never;
             header?: never;
@@ -24883,7 +25213,7 @@ export interface operations {
             };
         };
     };
-    create_9: {
+    create_10: {
         parameters: {
             query?: never;
             header?: never;
@@ -25848,7 +26178,7 @@ export interface operations {
             };
         };
     };
-    create_10: {
+    create_11: {
         parameters: {
             query?: never;
             header?: never;
@@ -26213,7 +26543,7 @@ export interface operations {
             };
         };
     };
-    create_11: {
+    create_12: {
         parameters: {
             query?: never;
             header?: never;
@@ -27868,6 +28198,68 @@ export interface operations {
             };
         };
     };
+    preview_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePassPreviewDto"];
+                };
+            };
+        };
+    };
+    mine_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseMyPassesDto"];
+                };
+            };
+        };
+    };
+    answer_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePassAnswerDto"];
+                };
+            };
+        };
+    };
     status_1: {
         parameters: {
             query?: never;
@@ -28119,7 +28511,7 @@ export interface operations {
             };
         };
     };
-    mine_1: {
+    mine_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -28312,7 +28704,7 @@ export interface operations {
             };
         };
     };
-    mine_2: {
+    mine_3: {
         parameters: {
             query?: never;
             header?: never;
