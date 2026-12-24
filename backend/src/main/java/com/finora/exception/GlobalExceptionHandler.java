@@ -7,6 +7,10 @@ import com.finora.sealedpass.SealedPassCodes;
 import com.finora.security.RefreshTokenCookie;
 import com.finora.util.LogSanitizer;
 import jakarta.servlet.http.HttpServletRequest;
+import org.apache.tomcat.util.http.fileupload.FileUploadException;
+import org.apache.tomcat.util.http.fileupload.InvalidFileNameException;
+import org.apache.tomcat.util.http.fileupload.MultipartStream;
+import org.apache.tomcat.util.http.fileupload.impl.InvalidContentTypeException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.env.Environment;
@@ -29,6 +33,7 @@ import java.util.Arrays;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import java.time.format.DateTimeParseException;
 
@@ -423,6 +428,49 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error("That file is too large to upload" + limit
                         + ". Try splitting the statement, or upload it as a CSV export instead.",
                         "UPLOAD_TOO_LARGE"));
+    }
+
+    /**
+     * Every other upload that could not be read. Spring answers a request the sender got wrong and a
+     * disk this server could not write to with the same exception, so the cause decides: only a known
+     * sender's mistake is a 400. Anything else, a full disk or a type nobody has seen yet, stays a server
+     * error that reaches the owner.
+     *
+     * <p>The log line carries the type and never the message, which can quote the file's name.
+     */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMultipartFailure(MultipartException ex, HttpServletRequest request) {
+        Throwable mistake = sendersMistakeIn(ex);
+        if (mistake == null) return handleGeneric(ex, request);
+        log.warn("Refusing an upload that could not be read on {} {}: {}", LogSanitizer.sanitize(request.getMethod()),
+                LogSanitizer.sanitize(SealedPassCodes.hideIn(request.getRequestURI())), mistake.getClass().getName());
+        return ResponseEntity.badRequest().body(ApiResponse.error(
+                "That upload arrived incomplete or damaged. Please try again.", "MALFORMED_UPLOAD"));
+    }
+
+    /** What the sender got wrong, or null when the cause is not known to be theirs. */
+    private static Throwable sendersMistakeIn(MultipartException ex) {
+        // Spring reading a part's own Content-Disposition: a file name in an unknown character set.
+        if (ex.getCause() instanceof IllegalArgumentException badHeader) return badHeader;
+        // Bounded: a cause chain can in principle loop, and this runs on an error path.
+        Throwable t = ex.getCause();
+        for (int depth = 0; t != null && depth < 20; depth++, t = t.getCause()) {
+            boolean theirs = t instanceof InvalidContentTypeException
+                    || t instanceof InvalidFileNameException
+                    || t instanceof MultipartStream.MalformedStreamException
+                    || t instanceof MultipartStream.IllegalBoundaryException
+                    // Tomcat has no type of its own for "no boundary". A failed write always has a cause.
+                    || (t.getClass() == FileUploadException.class && t.getCause() == null)
+                    || (t instanceof NullPointerException && thrownByTheBodyParser(t));
+            if (theirs) return t;
+        }
+        return null;
+    }
+
+    /** Tomcat's parser trips over a nested list with no boundary. It only reads the body, never the disk. */
+    private static boolean thrownByTheBodyParser(Throwable t) {
+        StackTraceElement[] stack = t.getStackTrace();
+        return stack.length > 0 && stack[0].getClassName().equals(MultipartStream.class.getName());
     }
 
     /**

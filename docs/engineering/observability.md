@@ -132,6 +132,10 @@ own exception resolver never sees these: it runs only for exceptions no handler 
 - **Failures before a controller.** `UnansweredFailureFilter` reports what a filter throws, and
   `JwtAuthFilter` reports a fault while checking who is signed in, which it otherwise answers as "not
   signed in". A bad token or a deleted account is not sent.
+- **Uploads.** Spring uses one exception, `MultipartException`, for an upload the sender got wrong and one
+  this server could not store. `GlobalExceptionHandler.handleMultipartFailure` tells them apart by the
+  cause: a cut-off body or a bad header is a 400 (`MALFORMED_UPLOAD`) and is not sent; a full or unwritable
+  disk, or any cause it does not know, is a 500 and is sent.
 - **Repeats.** The same fault on the same route is sent once in 10 minutes, so an outage cannot use up the
   Sentry allowance and hide the next failure.
 - **Payment problems nothing retries.** `RequestFailureReporter.needsAPerson` is called where a payment
