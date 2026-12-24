@@ -8,6 +8,7 @@ import com.finora.repository.UserRepository;
 import com.finora.service.EmailMessage;
 import com.finora.service.EmailProvider;
 import com.finora.service.EmailResult;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -61,10 +62,20 @@ class BackgroundJobAlertCheckerIT extends AbstractIntegrationTest {
 
     private String adminEmail;
 
+    /**
+     * Every job's rows, not only the planted ones: a check looks at all jobs, so one that reads a later
+     * clock marks every money job broken. Left behind, those rows made the next class's check send
+     * "working again" emails (main, 2026-12-24). Integration test classes run one at a time.
+     */
+    @AfterEach
+    void clearRows() {
+        jdbc.update("DELETE FROM background_job_failures");
+        jdbc.update("DELETE FROM background_job_status");
+    }
+
     @BeforeEach
     void setUp() {
-        jdbc.update("DELETE FROM background_job_failures WHERE job_key = ?", DAILY_JOB);
-        jdbc.update("DELETE FROM background_job_status WHERE job_key = ?", DAILY_JOB);
+        clearRows();
         when(emailProvider.send(any())).thenReturn(EmailResult.success(com.finora.service.ProviderType.RESEND, "test"));
         clearInvocations(emailProvider);
         User admin = new User();
