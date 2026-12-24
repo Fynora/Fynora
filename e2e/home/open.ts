@@ -2,6 +2,13 @@ import { test, type Page } from '@playwright/test';
 
 /** The new home page's own root element. */
 export const ROOT = '[data-home-film]';
+/**
+ * How far late fonts may move a page WebKit has put back after a reload, in px. Seen on the CI
+ * machine: 54 at 1440x860 and 104 at 390x800. WebKit there puts the page back before the fonts
+ * have arrived, with the page laid out in the fallback font and taller, and keeps what is on the
+ * screen where it is as the fonts come, which leaves the reader that far from their place.
+ */
+export const FONT_DRIFT = 150;
 
 export interface Opened {
   /** Console errors, script errors, blocked scripts and requests to other hosts, as they happen. */
