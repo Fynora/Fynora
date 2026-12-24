@@ -43,7 +43,8 @@ on:
   # PR's `full-ci` run, so two PRs that each pass alone but break together would go unnoticed.
   # Monday 04:30 UTC (10:00 IST), so a red run lands at the start of the week; offset from the
   # 03:xx nightlies and CodeQL's Monday 04:00. It also runs while the repository is public, where it
-  # is free and simply repeats what every push to main already ran. GitHub notifies the account
+  # is free and repeats what every push to main already ran, plus the home-film job, which a push to
+  # main runs only when that page changed. GitHub notifies the account
   # that last changed this cron line when a scheduled run fails.
   schedule:
     - cron: '30 4 * * 1'
@@ -189,7 +190,8 @@ jobs:
   # signal, not a fast-feedback loop, and a change that only touched mobile/ still deserves
   # backend/frontend/admin-portal all having run against the code that's about to sit on main.
   # Path filtering exists purely to keep an in-review PR's feedback fast, never to narrow what
-  # runs once code lands.
+  # runs once code lands. One job is excepted, home-film: it tests a page production does not ship
+  # yet. Its own comment has the reasons.
   #
   # The SECOND clause matters for the PR path: GitHub Actions' default is that a job with
   # `needs: changes` only runs if `changes` SUCCEEDED, so without `always()` a failure in this job
@@ -218,6 +220,7 @@ jobs:
       backend: ${{ steps.detect.outputs.backend }}
       backend_image: ${{ steps.detect.outputs.backend_image }}
       e2e: ${{ steps.detect.outputs.e2e }}
+      home_film: ${{ steps.detect.outputs.home_film }}
       shared_config: ${{ steps.detect.outputs.shared_config }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -249,7 +252,7 @@ jobs:
             python3 scripts/detect-changed-areas.py "${{ github.event.before }}" "${{ github.sha }}" \
               >> "$GITHUB_OUTPUT"
           else
-            for area in admin_portal mobile frontend backend backend_image e2e shared_config; do
+            for area in admin_portal mobile frontend backend backend_image e2e home_film shared_config; do
               echo "$area=true" >> "$GITHUB_OUTPUT"
             done
           fi
@@ -969,12 +972,18 @@ jobs:
       # job does). -Dit.test: failsafe runs only this shard's classes, overriding its **/*IT.java
       # include. Both checked locally before this was written: two named *IT classes ran, in
       # either name form, and zero unit tests.
+      #
+      # -Dit.forkCount: two test processes on a 4-CPU runner, each with its own containers, because
+      # one leaves most of the machine idle (the *IT classes run one at a time inside it). One on a
+      # private repository's 2-CPU, 8 GB runner. Measured numbers, and why not a split by hand:
+      # docs/architecture/infrastructure/ci-visibility-profiles.md.
       - name: Integration tests, shard ${{ matrix.shard }} of 3
         working-directory: backend
         run: |
           classes=$(python3 ../scripts/shard-integration-tests.py --shards 3 --index ${{ matrix.shard }})
-          echo "Shard ${{ matrix.shard }}/3 runs $(echo "$classes" | tr ',' '\n' | wc -l) *IT classes."
-          ./mvnw -B --no-transfer-progress verify \
+          forks=$([ "$(nproc)" -ge 4 ] && echo 2 || echo 1)
+          echo "Shard ${{ matrix.shard }}/3 runs $(echo "$classes" | tr ',' '\n' | wc -l) *IT classes in $forks process(es) on $(nproc) CPUs."
+          ./mvnw -B --no-transfer-progress verify "-Dit.forkCount=$forks" \
             -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false \
             "-Dit.test=$classes"
 
@@ -1234,15 +1243,20 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      # The new home page is behind a build switch (see the home-film job below), and the build above
+      # has it off, as production does. This checks no file and no sentence of the new page is in it.
+      # Here and not in home-film, which runs only when the new page itself may have changed: any
+      # change to the web app could let the page into the build, for example by importing from it.
+      - name: Today's home page is untouched
+        working-directory: frontend
+        run: HOME_FILM_BUILD_CHECK=off npm test -- scripts/homeFilmBuild.test.ts
+
   # The new home page is being built behind a build-time switch (frontend/scripts/
   # homeFilmSwitch.mjs; docs/superpowers/plans/2026-12-22-home-page-statement-film.md). This job
-  # builds the web app twice and checks each build (frontend/scripts/homeFilmBuild.test.ts):
-  #   - switch off, which is what production ships until the new page is released: no file and no
-  #     sentence of the new page is in the build;
-  #   - switch on, which is what the branch previews show: the new page is what the prerender wrote
-  #     for "/", as a plain page, and the browser's scripts carry it too.
-  # The "User frontend" job above cannot do this: it builds once, with the switch off, and the
-  # check is skipped in its test run because no build exists yet at that step.
+  # builds the web app with the switch on, which is what the branch previews show, and checks that
+  # the new page is what the prerender wrote for "/", as a plain page, and that the browser's
+  # scripts carry it too (frontend/scripts/homeFilmBuild.test.ts). The other half of that check, that
+  # a build with the switch off has nothing of the new page in it, is in the "User frontend" job.
   #
   # Then the switched-on build is opened in two browser engines at every size in
   # e2e/home/sizes.ts (e2e/home/plain.spec.ts): nothing off the side, no text on text, the
@@ -1251,8 +1265,16 @@ jobs:
   # its content security policy apply as they do in production. No backend runs: the page's two
   # API calls are answered inside the test, and a request to any other host fails the run.
   #
-  # Same draft-PR skip, area filter and private-repository condition as that job. The e2e area is
-  # included because those browser checks live under e2e/.
+  # Same draft-PR skip and private-repository condition as that job. The area is this job's own,
+  # home_film: the page's files, found by following its imports, plus these checks and the web app's
+  # build and dependencies (scripts/detect-changed-areas.py). Of the 146 merges to main from
+  # 2026-12-10 to 12-24, 42 touched it.
+  #
+  # Unlike every other job here, the area also applies to a push to main. Main runs everything
+  # because it is about to ship, and production does not ship this page: the switch is off. On
+  # 2026-12-24 this job was a third of all CI minutes, held three of the 20 jobs the account may run
+  # at once, and was the last to finish on almost every merge. The weekly run of main still includes
+  # it whatever changed. When the page goes live, decide again whether main should always run it.
   home-film:
     name: Home page film (part ${{ matrix.part }}/3)
     needs: changes
@@ -1260,11 +1282,9 @@ jobs:
       always() && (
         github.event_name != 'pull_request' || github.event.pull_request.draft == false
       ) && (
-        github.event_name != 'pull_request' ||
+        github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' ||
         needs.changes.result != 'success' ||
-        needs.changes.outputs.frontend == 'true' ||
-        needs.changes.outputs.e2e == 'true' ||
-        needs.changes.outputs.shared_config == 'true'
+        needs.changes.outputs.home_film == 'true'
       ) && (
         !github.event.repository.private || github.event_name == 'workflow_dispatch' ||
         github.event_name == 'schedule' ||
@@ -1298,17 +1318,6 @@ jobs:
       - name: Install
         working-directory: frontend
         run: npm ci
-
-      # Once is enough for the page production ships: the other parts test only the build below.
-      - name: Build with the switch off
-        if: matrix.part == 1
-        working-directory: frontend
-        run: npm run build
-
-      - name: Today's page is untouched
-        if: matrix.part == 1
-        working-directory: frontend
-        run: HOME_FILM_BUILD_CHECK=off npm test -- scripts/homeFilmBuild.test.ts
 
       - name: Build with the switch on
         working-directory: frontend

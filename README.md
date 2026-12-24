@@ -156,7 +156,7 @@ tests in two processes instead of one, each with its own database containers. It
 machine: the test processes keep about two processor cores busy instead of one, and in one
 comparison on a 16 GB Mac peak swap rose from about 3 GB to 4.7 GB. Use it only when nothing else
 heavy is running; a busy machine can push the timing-sensitive tests over their limits. The default
-is one process, and CI uses the default.
+is one process. CI uses two on its 4-CPU runners.
 
 **One hazard worth knowing:** two Maven builds sharing one `backend/target/` will delete and rewrite
 each other's class files mid-run. Locally that looks like an intermittently red build with a
