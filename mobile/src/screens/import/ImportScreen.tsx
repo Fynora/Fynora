@@ -114,6 +114,22 @@ function isInLatestMonth(
   return !!date && !!from && !!to && date >= from && date <= to;
 }
 
+/** What was answered on a statement put down with "Finish later". */
+interface SavedReview {
+  /** The rows it was answered for, to tell whether the statement is still the same one. */
+  rowsKey: string;
+  review: RowReview;
+  chosenCategory: string[];
+  accountChoice: AccountChoice;
+  selectedAccountId: string;
+  accountForm: NewAccountForm;
+  newAccountBank: BankOption | null;
+  nameEdited: boolean;
+  amountOwed: string;
+  amountOwedSkipped: boolean;
+  claimHolder: boolean;
+}
+
 /** Clean transactions always in view, and answered duplicates kept in view once all are answered. */
 const PREVIEW_ROWS = 3;
 const ANSWERED_FOLD_ABOVE = 5;
@@ -521,6 +537,10 @@ export function ImportScreen() {
   const [amountOwed, setAmountOwed] = useState('');
   const [amountOwedSkipped, setAmountOwedSkipped] = useState(false);
 
+  // Answers given on statements left unfinished, by session, so opening one again carries on where it
+  // was left. In memory only: they last until the app is closed or the person signs out.
+  const [savedReviews, setSavedReviews] = useState<Record<string, SavedReview>>({});
+
   const [summary, setSummary] = useState<ImportSummary | null>(null);
   const [categoryPickerFor, setCategoryPickerFor] = useState<number | null>(null);
   // Set only while reviewing a re-import (see the block below). Confirming one goes to a
@@ -645,6 +665,8 @@ export function ImportScreen() {
   const listRef = useRef<FlatList<ReviewItem>>(null);
   // Each open question's title, so a screen reader can be taken to it.
   const questionTitles = useRef(new Map<number, TextInstance>());
+  // One too far down the list to be drawn yet: it is taken there as soon as it is.
+  const awaitedTitle = useRef<number | null>(null);
   // Adjusted during render rather than in an effect (React's "adjusting state when a prop
   // changes"): a new set of rows is a new statement, so its view starts over before it paints.
   const [viewRows, setViewRows] = useState(rows);
@@ -670,6 +692,7 @@ export function ImportScreen() {
    * this would re-enter the same re-import on every later tap of the Import tab.
    */
   if (reimportParam && reimportParam.nonce !== consumedReimportNonce) {
+    keepUnfinishedReview();
     setConsumedReimportNonce(reimportParam.nonce);
     setReimport({
       statementImportId: reimportParam.statementImportId,
@@ -696,6 +719,15 @@ export function ImportScreen() {
     setUnparseableRows(reimportParam.staging.unparseableRows);
     setDetected(reimportParam.staging.detectedAccount);
     setVerification(reimportParam.staging.verification ?? null);
+    // What was said about the last statement is not true of this one. "Only the latest month" left on
+    // hid this statement's other months, and their questions with them.
+    setError(null);
+    setPreviousImport(null);
+    setApprovedAfterReview(false);
+    setFreePlanLimit(null);
+    setLimitOverridden(false);
+    setLatestMonthOnly(false);
+    setIncludedBeforeLatestMonth(null);
     // A re-import IS pinned to an existing account, so say so in the state rather than leaving
     // whatever the previous statement happened to select. confirmImport posts reimport.accountId
     // regardless (this pair is not what the request is built from), but the review screen's
@@ -759,6 +791,18 @@ export function ImportScreen() {
     uploadAbort.current?.abort();
   }, [consumedReimportNonce]);
 
+  /** The other months back as they were before "only the latest month". The month's own rows keep what
+   *  was chosen for them since, or a duplicate answered "Different, import" would be left out without
+   *  a word. */
+  function withOtherMonthsBack(prev: RowReview): RowReview {
+    const before = includedBeforeLatestMonth;
+    if (!before) return prev;
+    return {
+      ...prev,
+      included: prev.included.map((v, i) => (isInLatestMonth(freePlanLimit, rows[i]?.date) ? v : before[i] ?? v)),
+    };
+  }
+
   /** What the person was in the middle of when a file was shared in, and where to find it now. */
   function whatAShareReplaces(newName: string): string | null {
     if (pendingPdf && pendingPdf.name !== newName) return `This replaced ${pendingPdf.name}, which wasn't imported.`;
@@ -772,9 +816,42 @@ export function ImportScreen() {
     return null;
   }
 
+  /** Called as a review is left, before its state is cleared. */
+  function keepUnfinishedReview() {
+    if (step !== 'review' || reimport || !sessionId) return;
+    const id = sessionId;
+    const saved: SavedReview = {
+      rowsKey: JSON.stringify(rows),
+      review: latestMonthOnly ? withOtherMonthsBack(review) : review,
+      chosenCategory, accountChoice, selectedAccountId, accountForm, newAccountBank, nameEdited,
+      amountOwed, amountOwedSkipped, claimHolder,
+    };
+    setSavedReviews((prev) => ({ ...prev, [id]: saved }));
+  }
+
+  /** After hydrateReviewFrom, for a statement opened again: puts back what was answered before. */
+  function restoreSavedReview(id: string, staged: StagedRow[]) {
+    const saved = savedReviews[id];
+    if (!saved || saved.rowsKey !== JSON.stringify(staged)) return;
+    setReview(saved.review);
+    setChosenCategory(saved.chosenCategory);
+    // The account may have been deleted since; then the statement's own match stands.
+    if (saved.accountChoice === 'existing' && saved.selectedAccountId
+      && !existingAccounts.some((a) => a.id === saved.selectedAccountId)) return;
+    setAccountChoice(saved.accountChoice);
+    setSelectedAccountId(saved.selectedAccountId);
+    setAccountForm(saved.accountForm);
+    setNewAccountBank(saved.newAccountBank);
+    setNameEdited(saved.nameEdited);
+    setAmountOwed(saved.amountOwed);
+    setAmountOwedSkipped(saved.amountOwedSkipped);
+    setClaimHolder(saved.claimHolder);
+  }
+
   /** `arrival` is given when a shared file is taking over the screen. `note`: what it took the place
    *  of. `message`: what to tell the person on the cleared screen. */
   function resetToUpload(arrival?: { note?: string | null; message?: string | null }) {
+    keepUnfinishedReview();
     // A file left waiting while a re-import was reviewed is still wanted when that review is over.
     const stillWaiting = !arrival && reimport !== null && pendingPdf !== null;
     // A review left behind is offered again in "Ready to review".
@@ -957,6 +1034,7 @@ export function ImportScreen() {
       setLimitOverridden(false);
       setLatestMonthOnly(false);
       hydrateReviewFrom(res.staging);
+      restoreSavedReview(res.sessionId, res.staging.rows);
       setStep('review');
     } catch (e) {
       reportTransportFailure(e, 'import:resume-session', startedAt);
@@ -1497,10 +1575,15 @@ export function ImportScreen() {
       AccessibilityInfo.announceForAccessibility(passwordProblem(passwordState));
     }
   }, [passwordState, uploadProgress]);
-  // The file turned out to be locked: a screen reader is taken to the title that says so.
+  // The file turned out to be locked: a screen reader is taken to the title that says so. Once: a
+  // later attempt has its own news (a refused password, an error), which moving there would cut off.
+  const saidLocked = useRef(false);
   useEffect(() => {
+    if (!locked) saidLocked.current = false;
     if (!locked || uploadProgress !== null) return;
     fileScroll.current?.scrollTo({ y: 0, animated: false });
+    if (saidLocked.current) return;
+    saidLocked.current = true;
     if (fileTitle.current) AccessibilityInfo.sendAccessibilityEvent(fileTitle.current, 'focus');
   }, [locked, uploadProgress]);
 
@@ -2224,8 +2307,11 @@ export function ImportScreen() {
     if (index < 0) return;
     listRef.current?.scrollToIndex({ index, viewPosition: 0, viewOffset: spacing.sm, animated: true });
     const item = items[index];
-    const title = 'index' in item ? questionTitles.current.get(item.index) : undefined;
+    awaitedTitle.current = null;
+    if (item.kind !== 'duplicate') return;
+    const title = questionTitles.current.get(item.index);
     if (title) AccessibilityInfo.sendAccessibilityEvent(title, 'focus');
+    else awaitedTitle.current = item.index;
   }
 
   function showNextQuestion() {
@@ -2303,12 +2389,7 @@ export function ImportScreen() {
   }
 
   function undoLatestMonthOnly() {
-    if (includedBeforeLatestMonth) {
-      const restore = includedBeforeLatestMonth;
-      // Only the other months go back to how they were. The month's own rows keep what was chosen for
-      // them since, or a duplicate answered "Different, import" would be left out without a word.
-      setReview((prev) => ({ ...prev, included: prev.included.map((v, i) => (inLatestMonth(rows[i]?.date) ? v : restore[i] ?? v)) }));
-    }
+    setReview(withOtherMonthsBack);
     setIncludedBeforeLatestMonth(null);
     setLatestMonthOnly(false);
   }
@@ -2372,8 +2453,14 @@ export function ImportScreen() {
             descriptionFlagged={flagged.description?.includes(index) ?? false}
             onDecide={(d) => { if (d !== 'unresolved') answer(index, d); }}
             titleRef={(node) => {
-              if (node) questionTitles.current.set(index, node);
-              else questionTitles.current.delete(index);
+              if (!node) {
+                questionTitles.current.delete(index);
+                return;
+              }
+              questionTitles.current.set(index, node);
+              if (awaitedTitle.current !== index) return;
+              awaitedTitle.current = null;
+              AccessibilityInfo.sendAccessibilityEvent(node, 'focus');
             }}
           />
         ) : (

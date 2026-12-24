@@ -3,7 +3,7 @@ import { IMPORT_FAILURE_MESSAGES } from '../../api/importFailureMessages';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
-import { AccessibilityInfo, AppState, Dimensions, FlatList, Platform, StyleSheet } from 'react-native';
+import { AccessibilityInfo, AppState, Dimensions, FlatList, ScrollView, Platform, StyleSheet } from 'react-native';
 import { HELD_PASSWORD_BACKGROUND_MS, ImportScreen, STORE_REVIEW_DELAY_AFTER_IMPORT_MS } from './ImportScreen';
 import { TabBarSpaceContext } from '../../navigation/useTabBarSpace';
 import { accountsApi, activationApi, categoriesApi, importApi, importJobsApi, sendCodesApi, statementImportsApi } from '../../api/endpoints';
@@ -1621,6 +1621,32 @@ describe('ImportScreen — Free plan one-month limit', () => {
       });
     });
 
+    it('a re-import opened afterwards is not cut down to that month', async () => {
+      api.import.stageCsv.mockReset().mockResolvedValue(stagingWithMonths(offer) as never);
+      const { rerender } = render(tree());
+      fireEvent.press(await screen.findByText('Choose a file'));
+      await settle();
+      fireEvent.press(await screen.findByTestId('import-latest-month', {}, { timeout: 8000 }));
+      await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Import 1 transaction' })); });
+      await screen.findByTestId('import-summary');
+
+      const params = reimportParams('stmt-9', 9);
+      params.reimport.staging.rows = [{
+        ...stagedRow('SEPTEMBER AGAIN'), date: '2026-09-12', likelyDuplicate: true,
+        duplicateMatch: {
+          existingTransactionId: 't-1', existingAccountId: null, existingDate: '2026-09-12', existingDescription: 'Known',
+          existingAmount: 45, existingType: 'EXPENSE', existingImportedAt: '2026-10-01T00:00:00Z', matchCount: 1,
+          confidence: 'EXACT', reason: 'Same date and amount.',
+        },
+      } as StagedRow];
+      mockRouteParams = params;
+      rerender(tree());
+      await settle();
+
+      expect(screen.getByRole('button', { name: 'Same, skip it: SEPTEMBER AGAIN' })).toBeOnTheScreen();
+      expect(screen.queryByText('1 Oct 2026 to 31 Oct 2026')).toBeNull();
+    });
+
     it('Undo puts back what was ticked, and the limit holds the button again', async () => {
       api.import.stageCsv.mockReset().mockResolvedValue(stagingWithMonths(offer) as never);
       await reachReview();
@@ -2223,6 +2249,29 @@ describe('ImportScreen — a locked statement', () => {
     expect(screen.getByText('Enter the password to open this statement.')).toBeOnTheScreen();
     fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'S');
     expect(screen.queryByText('Enter the password to open this statement.')).toBeNull();
+  });
+
+  it('a refused password is read out without the title talking over it', async () => {
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {});
+    const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    try {
+      render(tree());
+      await settle();
+      await findItLocked('stagePdf');
+      focus.mockClear();
+      api.import.stagePdf.mockRejectedValueOnce(Object.assign(new Error('422'), {
+        isAxiosError: true, response: { status: 422, data: { success: false, errorCode: 'IMPORT_009', message: 'server copy' } },
+      }));
+      fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'abc');
+      fireEvent.press(screen.getByText('Open statement'));
+      await settle();
+
+      expect(say).toHaveBeenLastCalledWith("That password didn't open this statement. Check it and try again.");
+      expect(focus).not.toHaveBeenCalled();
+    } finally {
+      focus.mockRestore();
+      say.mockRestore();
+    }
   });
 
   it('forgets it was locked once the file is removed', async () => {
@@ -2930,6 +2979,73 @@ describe('check step, idea B', () => {
     expect(screen.getByText('Import into: HDFC Savings')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Change account' })).toBeNull();
     expect(screen.queryByText('Choose an account to import into')).toBeNull();
+  });
+
+  it('"Finish later" keeps the answers for when the statement is opened again', async () => {
+    api.accounts.list.mockResolvedValue([savingsAccount]);
+    const rows = [stagedRow('Row A'), duplicate('Row B'), duplicate('Row C')];
+    stage(rows);
+    await reachReview();
+    press('Same, skip it: Row B');
+    press('Different, import: Row C');
+    fireEvent.press(screen.getByText('An existing account'));
+    fireEvent.press(screen.getByText('Sample Bank Savings', { exact: true }));
+
+    const waiting = {
+      id: 'session-1', fileName: 'statement.csv', rowCount: 3, createdAt: '2026-10-01T00:00:00Z', expiresAt: '2099-01-01T00:00:00Z',
+    };
+    api.import.listSessions.mockResolvedValue([waiting] as never);
+    const reopened = (session: StagedRow[]) => api.import.getSession.mockReset().mockResolvedValue({
+      sessionId: 'session-1',
+      staging: { rows: session, totalParsed: session.length, flaggedDuplicates: 0, detectedAccount: detected, unparseableRows: [] },
+    } as never);
+    reopened(JSON.parse(JSON.stringify(rows)));
+    press('Finish later');
+    fireEvent.press(await screen.findByRole('button', { name: 'Review import of statement.csv' }));
+    await screen.findByTestId('import-bar');
+
+    expect(screen.getByText('Row B: skipped')).toBeOnTheScreen();
+    expect(screen.getByText('Row C: will be imported')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Import 2 transactions' })).not.toBeDisabled();
+
+    // Rows that are no longer the same are asked about afresh.
+    reopened([stagedRow('Row A'), duplicate('Row B'), duplicate('Row D')]);
+    press('Finish later');
+    fireEvent.press(await screen.findByRole('button', { name: 'Review import of statement.csv' }));
+    await screen.findByTestId('import-bar');
+    expect(screen.getAllByTestId('duplicate-question')).toHaveLength(2);
+  });
+
+  it('takes a screen reader to a question that was too far down to be drawn yet', async () => {
+    const scrollToIndex = jest.spyOn(FlatList.prototype, 'scrollToIndex').mockImplementation(() => {});
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {});
+    try {
+      stage([...Array.from({ length: 30 }, () => duplicate('Same shop')), duplicate('Last one')]);
+      await reachReview();
+      fireEvent.press(screen.getAllByRole('button', { name: 'Same, skip it: Same shop' })[0]);
+      fireEvent.press(screen.getAllByRole('button', { name: /^Apply this answer to 29/ })[0]);
+      expect(screen.queryByRole('button', { name: 'Same, skip it: Last one' })).toBeNull();
+      focus.mockClear();
+
+      press('Check 1 possible duplicate');
+      expect(focus).not.toHaveBeenCalled();
+      // Tests have no layout, so the list is told its sizes; it then draws the rest.
+      const list = screen.UNSAFE_getByType(ScrollView);
+      const size = { height: 20000, width: 400 };
+      for (let n = 0; n < 6; n += 1) {
+        await act(async () => {
+          list.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, ...size } } });
+          list.props.onContentSizeChange(400, 3000 + n);
+          list.props.onScroll({ timeStamp: 1000 * (n + 1), nativeEvent: { contentOffset: { x: 0, y: n }, contentSize: { height: 3000 + n, width: 400 }, layoutMeasurement: size } });
+          await new Promise((r) => setTimeout(r, 80));
+        });
+      }
+      expect(await screen.findByRole('button', { name: 'Same, skip it: Last one' })).toBeOnTheScreen();
+      expect(focus).toHaveBeenCalledTimes(1);
+    } finally {
+      scrollToIndex.mockRestore();
+      focus.mockRestore();
+    }
   });
 
   it('all duplicates skipped leaves nothing to import', async () => {

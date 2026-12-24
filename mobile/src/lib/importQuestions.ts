@@ -18,9 +18,9 @@ function flaggedSet(flagged: FlaggedRows): Set<number> {
  *
  * `duplicates` is every possible duplicate the person is asked about, answered or not. `toCheck` is
  * the rows the statement checks marked that nobody has yet said look right; a marked possible
- * duplicate joins it once its question is answered, so no row asks two things at once. `ready` is
- * the rest. `asked` leaves out possible duplicates this import cannot include (rows outside "only
- * the latest month"), which then sit in `ready` as left out.
+ * duplicate joins it once it is said to be a different payment, so no row asks two things at once and
+ * a skipped one asks nothing. `ready` is the rest. `asked` is false for a row this import cannot
+ * include (outside "only the latest month"), which then sits in `ready` as left out.
  */
 export function reviewLists(
   rows: StagedRow[],
@@ -35,10 +35,9 @@ export function reviewLists(
   const ready: number[] = [];
   rows.forEach((row, i) => {
     const duplicate = isUnderReview(row) && asked(i);
-    const open = duplicate && decisions[i] === 'unresolved';
     if (duplicate) duplicates.push(i);
-    if (marked.has(i) && !dismissed.has(i)) {
-      if (!open) toCheck.push(i);
+    if (marked.has(i) && !dismissed.has(i) && asked(i)) {
+      if (!duplicate || decisions[i] === 'import') toCheck.push(i);
     } else if (!duplicate) ready.push(i);
   });
   return { duplicates, toCheck, ready };

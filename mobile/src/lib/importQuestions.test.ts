@@ -52,8 +52,14 @@ describe('reviewLists', () => {
   it('asks about the duplicate first, and the mark on the same row after', () => {
     const flags = { balance: [3], description: [3] };
     expect(reviewLists(rows, open, flags, new Set()).toCheck).toEqual([]);
-    expect(reviewLists(rows, answered, flags, new Set())).toMatchObject({ duplicates: [3], toCheck: [3] });
+    expect(reviewLists(rows, rows.map(() => 'import'), flags, new Set())).toMatchObject({ duplicates: [3], toCheck: [3] });
     expect(reviewLists(rows, answered, flags, new Set([3]))).toEqual({ duplicates: [3], toCheck: [], ready: [0, 1, 2, 4] });
+  });
+
+  it('has nothing to check on a duplicate that was skipped, or in a month left out', () => {
+    const flags = { balance: [1, 3], description: null };
+    expect(reviewLists(rows, answered, flags, new Set()).toCheck).toEqual([1]);
+    expect(reviewLists(rows, answered, flags, new Set(), (i) => i !== 1)).toEqual({ duplicates: [3], toCheck: [], ready: [0, 1, 2, 4] });
   });
 
   it('does not ask about a duplicate this import cannot include', () => {
