@@ -44,6 +44,14 @@ public class StatementRefreshUserService {
     /** Each refresh parses a whole file again; the client calls again while {@code remaining > 0}. */
     static final int MAX_PER_CALL = 10;
 
+    /** No further statement is started once a call has run this long. The phone app gives up on a
+     *  request after 30 seconds: the update then went on to finish here while the person was told it
+     *  had failed, and never saw what changed. They call again while {@code remaining > 0}. */
+    static final java.time.Duration MAX_TIME_PER_CALL = java.time.Duration.ofSeconds(10);
+
+    /** Replaced only in tests. */
+    java.util.function.LongSupplier nanoTime = System::nanoTime;
+
     private final StatementRefreshPreviewRepository previewRepository;
     private final StatementRefreshRunRepository runRepository;
     private final StatementImportRepository statementImportRepository;
@@ -83,7 +91,7 @@ public class StatementRefreshUserService {
 
     /**
      * Updates up to {@link #MAX_PER_CALL} of the statements the banner offers, one after another,
-     * and returns what each refresh did. Statements that need a password the user has not saved
+     * for up to about {@link #MAX_TIME_PER_CALL}, and returns what each refresh did. Statements that need a password the user has not saved
      * are left for the password prompt.
      */
     public RefreshAllResult refreshAll(UUID userId) {
@@ -91,7 +99,9 @@ public class StatementRefreshUserService {
         List<PendingStatement> todo = offerable(userId).stream().filter(this::canUpdateWithoutAsking).toList();
         List<RefreshRunDetail> results = new ArrayList<>();
         Map<UUID, StatementName> names = todo.isEmpty() ? Map.of() : statementNames.forUser(userId);
+        long startedAt = nanoTime.getAsLong();
         for (PendingStatement p : todo.subList(0, Math.min(MAX_PER_CALL, todo.size()))) {
+            if (!results.isEmpty() && nanoTime.getAsLong() - startedAt >= MAX_TIME_PER_CALL.toNanos()) break;
             StatementName name = names.get(p.getStatementImportId());
             try {
                 results.add(detailOf(refreshService.refresh(userId, p.getStatementImportId(), null), p, name));
