@@ -56,16 +56,24 @@ final class InsightFindings {
 
     // ---- two equal payments
 
-    private record Twin(UUID accountId, UUID merchantId, LocalDate date, BigDecimal amount) {}
+    private record Twin(UUID accountId, UUID merchantId, LocalDate date, BigDecimal amount) {
+        boolean isSamePairAs(Twin other) {
+            return !date.equals(other.date) && merchantId.equals(other.merchantId) && amount.equals(other.amount);
+        }
+    }
 
     static List<LookAtRowDto> equalPayments(Input in) {
         Map<Twin, List<Transaction>> groups = in.spendRows().stream()
-                .filter(t -> isPurchase(t) && isIn(in.month(), t) && t.getAmount().compareTo(EQUAL_PAYMENTS_MIN) >= 0)
+                .filter(t -> isPurchase(t) && t.getAmount().compareTo(EQUAL_PAYMENTS_MIN) >= 0)
                 .collect(Collectors.groupingBy(t -> new Twin(t.getAccountId(), t.getMerchantId(), t.getTxnDate(),
                         t.getAmount().stripTrailingZeros()), LinkedHashMap::new, Collectors.toList()));
+        List<Twin> repeated = groups.entrySet().stream().filter(e -> e.getValue().size() >= 2).map(Map.Entry::getKey).toList();
         List<LookAtRowDto> out = new ArrayList<>();
         groups.entrySet().stream()
-                // Exactly two: three or more is a habit, not a slip.
+                .filter(e -> YearMonth.from(e.getKey().date()).equals(in.month()))
+                // Three or more on a day, or the same pair on another day, is a habit, not a slip: two fund
+                // instalments of one amount leave together every month.
+                .filter(e -> repeated.stream().noneMatch(e.getKey()::isSamePairAs))
                 .filter(e -> e.getValue().size() == 2 && e.getValue().stream().allMatch(t -> isIdentifiedShop(in, t)
                         && t.getNotDuplicateConfirmedAt() == null && !isRefunded(in, t)))
                 .filter(e -> printedTwice(e.getValue().get(0), e.getValue().get(1)))

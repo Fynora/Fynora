@@ -371,4 +371,18 @@ class InsightFindingsTest {
                     .isNotIn(CounterpartyType.BUSINESS, CounterpartyType.PERSON);
         }
     }
+
+    /** Two instalments of one amount to a fund house on one day, month after month: an arrangement, not a slip. */
+    @Test
+    void aPairThatComesAgainOnAnotherDayIsAHabit() {
+        pair();
+        pay("1299", "2026-10-09");
+        assertThat(equal()).as("one payment last month is only a regular payment").hasSize(1);
+        pay("1299", "2026-10-09");
+        assertThat(equal()).isEmpty();
+        pair();
+        pay("1299", "2026-12-09");
+        pay("1299", "2026-12-09");
+        assertThat(equal()).as("a later pair says the same").isEmpty();
+    }
 }

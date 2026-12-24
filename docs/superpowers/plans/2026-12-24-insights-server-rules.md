@@ -31,6 +31,20 @@
 7. **`UNFINISHED`** uses the first-month questions, because the others compare.
 8. **Usage events:** the server accepts the new names now. Nothing sends them until the web page ships. That pull request must also update the Privacy page, which today lists only the import dates.
 
+Decided while building:
+
+9. **"One large payment"** is not said when the month and the usual month each hold one payment. That is a price change.
+10. **The current month** is whole only on its last day.
+11. **A month name** carries its year when it is 12 months or more from the page's month.
+12. **`EMPTY`** also covers a month whose total is zero.
+13. **Rows the People ledger makes** count in amounts, never as payments.
+14. **A step** lists at most 50 payments, with the full count beside them.
+15. **Card bills** seen only in the comparison months read "Card bills are not compared."
+16. **A pair of equal payments that comes again on another day** (same payee, same amount) is a habit and is not shown. Measured on the seven private statements: without this, the only two hits were one standing pair of fund instalments, seen in two months.
+17. **Price change** uses the repeat detection's rhythm test, not its amount test. That one drops a payee once its price moves about 20% from the average, which is the rise this finding is for. A payment in foreign currency is left out: its rupee amount moves with the exchange rate.
+18. **A charge given back** is matched to a charge of the same kind and exact amount first, then to the latest one before it.
+19. **The new list is asked for** with `also=PAGE_V2,EQUAL_PAYMENTS,BANK_CHARGE,PRICE_CHANGE` on `/insights/look-at`.
+
 ## Review Focus
 
 1. A month where refunds exceed a category's spending: steps still add up.
