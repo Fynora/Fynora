@@ -114,8 +114,9 @@ export const problem = {
  *     in TrustPredicate, StatementTotalsValidator, CreditCardStatementTotalsValidator.
  *   - holds back what it cannot verify: TrustPredicate lists the conditions (a count mismatch, a
  *     confirmed dropped row, an impossible period, a systematic balance-chain break, column
- *     ambiguity, an unsure header, a corrupted description) under which a statement is held for
- *     review by HeldStatementService instead of reaching the ledger.
+ *     ambiguity, an unsure header, a corrupted description, or no check that could confirm the
+ *     amounts) under which a statement is held for review by HeldStatementService instead of
+ *     reaching the ledger.
  *   - confirm before saved: ImportController stages, then /csv/confirm or /pdf/confirm-multi.
  *     DuplicateDetector flags duplicate rows; Statement History shows "Duplicates flagged".
  *   - original file: Statement History "Download Original File".
@@ -389,7 +390,7 @@ export const faq = {
     ],
     [
       "What happens if my statement can't be read?",
-      "Where the statement prints its own transaction counts and balances, Fynora checks its reading against them. If something looks wrong or missing, we double-check the statement by hand before it can be imported. That can take up to 48 hours, and we'll notify you. Only authorized staff can open the original file to do this, and each download is logged.",
+      "Where the statement prints its own transaction counts and balances, Fynora checks its reading against them. If something looks wrong or missing, or there is nothing to check the amounts against, we double-check the statement by hand before it can be imported. That can take up to 48 hours, and we'll notify you. Only authorized staff can open the original file to do this, and each download is logged.",
     ],
     [
       'How does categorization get better?',

@@ -65,10 +65,12 @@ function csvBody(seq) {
   // duplicates are handled (marked, not blocked), but a distinct date keeps the parse/dedupe path
   // representative of a real statement rather than a pathological all-duplicates case.
   const day = (seq % 28) + 1;
+  // The balance column is what lets the import check confirm the amounts: a file without one is
+  // held for review instead of staged.
   return (
-    "Date,Description,Amount,Type\n" +
-    `2026-0${(seq % 9) + 1}-${String(day).padStart(2, "0")},LOAD TEST COFFEE,150.00,DEBIT\n` +
-    `2026-0${(seq % 9) + 1}-${String(day).padStart(2, "0")},LOAD TEST SALARY,50000.00,CREDIT\n`
+    "Date,Description,Amount,Type,Balance\n" +
+    `2026-0${(seq % 9) + 1}-${String(day).padStart(2, "0")},LOAD TEST COFFEE,150.00,DEBIT,9850.00\n` +
+    `2026-0${(seq % 9) + 1}-${String(day).padStart(2, "0")},LOAD TEST SALARY,50000.00,CREDIT,59850.00\n`
   );
 }
 

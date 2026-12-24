@@ -75,10 +75,13 @@ function csvBody(vu) {
   // different one than what this script exists to measure. Distinct content sidesteps it so the
   // burst exercises ONLY ImportConcurrencyLimiter, not that race too.
   const amount = (150 + vu).toFixed(2);
+  // The balance column keeps the file from being held for review as one whose amounts nothing
+  // confirms.
+  const balance = 100000 - (150 + vu);
   return (
-    "Date,Description,Amount,Type\n" +
-    `2026-08-01,REPLICA EXPERIMENT COFFEE ${vu},${amount},DEBIT\n` +
-    "2026-08-02,REPLICA EXPERIMENT SALARY,50000.00,CREDIT\n"
+    "Date,Description,Amount,Type,Balance\n" +
+    `2026-08-01,REPLICA EXPERIMENT COFFEE ${vu},${amount},DEBIT,${balance.toFixed(2)}\n` +
+    `2026-08-02,REPLICA EXPERIMENT SALARY,50000.00,CREDIT,${(balance + 50000).toFixed(2)}\n`
   );
 }
 

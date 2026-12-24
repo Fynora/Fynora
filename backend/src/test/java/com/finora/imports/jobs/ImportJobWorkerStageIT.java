@@ -59,9 +59,9 @@ class ImportJobWorkerStageIT extends AbstractIntegrationTest {
     private final ObjectMapper mapper = new ObjectMapper();
 
     private static final String CSV = """
-            Date,Description,Amount,Type
-            2026-07-10,SWIGGY ORDER,486.00,DEBIT
-            2026-07-11,BLINKIT GROCERIES,1240.50,DEBIT
+            Date,Description,Amount,Type,Balance
+            2026-07-10,SWIGGY ORDER,486.00,DEBIT,99514.00
+            2026-07-11,BLINKIT GROCERIES,1240.50,DEBIT,98273.50
             """;
 
     private User user() {

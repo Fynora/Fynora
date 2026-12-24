@@ -305,7 +305,7 @@ class ImportJobWrongFileIT extends AbstractIntegrationTest {
 
     @Test
     void aValidCsvStillCompletes() throws Exception {
-        assertThat(run("ok.csv", csv("Date,Description,Amount,Type\n2026-07-10,SWIGGY,486.00,DEBIT\n")).getStatus())
+        assertThat(run("ok.csv", csv("Date,Description,Amount,Type,Balance\n2026-07-10,SWIGGY,486.00,DEBIT,99514.00\n")).getStatus())
                 .isEqualTo(ImportJob.Status.COMPLETED);
     }
 

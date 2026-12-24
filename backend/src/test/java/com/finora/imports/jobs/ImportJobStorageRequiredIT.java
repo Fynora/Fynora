@@ -68,7 +68,7 @@ class ImportJobStorageRequiredIT extends AbstractIntegrationTest {
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("file", new ByteArrayResource(
-                "Date,Description,Amount,Type\n2026-07-10,SWIGGY,486.00,DEBIT\n"
+                "Date,Description,Amount,Type,Balance\n2026-07-10,SWIGGY,486.00,DEBIT,99514.00\n"
                         .getBytes(StandardCharsets.UTF_8)) {
             @Override public String getFilename() { return "statement.csv"; }
         });
@@ -108,7 +108,7 @@ class ImportJobStorageRequiredIT extends AbstractIntegrationTest {
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("file", new ByteArrayResource(
-                "Date,Description,Amount,Type\n2026-07-10,SWIGGY,486.00,DEBIT\n"
+                "Date,Description,Amount,Type,Balance\n2026-07-10,SWIGGY,486.00,DEBIT,99514.00\n"
                         .getBytes(StandardCharsets.UTF_8)) {
             @Override public String getFilename() { return "statement.csv"; }
         });

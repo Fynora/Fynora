@@ -45,10 +45,10 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 class FreeStatementLimitAfterDowngradeIT extends AbstractIntegrationTest {
 
     /** Three months of activity, no printed period: over the Free limit by its transactions. */
-    private static final byte[] THREE_MONTH_FILE = ("Date,Description,Amount,Type\n"
-            + "2026-04-01,SAMPLE GROCER,450.00,DEBIT\n"
-            + "2026-05-15,SAMPLE CAFE,120.00,DEBIT\n"
-            + "2026-07-01,SAMPLE BOOKSHOP,300.00,DEBIT\n").getBytes(StandardCharsets.UTF_8);
+    private static final byte[] THREE_MONTH_FILE = ("Date,Description,Amount,Type,Balance\n"
+            + "2026-04-01,SAMPLE GROCER,450.00,DEBIT,99550.00\n"
+            + "2026-05-15,SAMPLE CAFE,120.00,DEBIT,99430.00\n"
+            + "2026-07-01,SAMPLE BOOKSHOP,300.00,DEBIT,99130.00\n").getBytes(StandardCharsets.UTF_8);
 
     @Autowired private ImportService importService;
     @Autowired private ImportSessionService importSessionService;

@@ -46,7 +46,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 class ReimportIdempotencyIT extends AbstractIntegrationTest {
 
     private static final byte[] FILE =
-            "Date,Description,Amount,Type\n2026-07-01,COFFEE SHOP,150.00,DEBIT\n".getBytes(StandardCharsets.UTF_8);
+            "Date,Description,Amount,Type,Balance\n2026-07-01,COFFEE SHOP,150.00,DEBIT,850.00\n".getBytes(StandardCharsets.UTF_8);
 
     @Autowired private ImportService importService;
     @Autowired private ImportSessionService importSessionService;

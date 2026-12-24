@@ -79,6 +79,8 @@ class StatementPasswordIT extends AbstractIntegrationTest {
     @Autowired private AccountService accountService;
     @Autowired private ImportJobRepository jobRepository;
     @Autowired private ImportJobWorker worker;
+    @Autowired private com.finora.service.HeldStatementService heldStatementService;
+    @Autowired private com.finora.repository.HeldStatementRepository heldStatementRepository;
     @Autowired private ImportService importService;
     @Autowired private ImportSessionService importSessionService;
     @Autowired private StatementImportService statementImportService;
@@ -361,6 +363,12 @@ class StatementPasswordIT extends AbstractIntegrationTest {
         assertThat(accepted.getStatusCode()).as(accepted.getBody()).isEqualTo(HttpStatus.ACCEPTED);
         UUID jobId = UUID.fromString(read(accepted).get("data").get("jobId").asText());
         worker.drainOnce();
+        // Nothing on this statement confirms its card's amounts, so an operator approves it first. The
+        // password has to survive that wait.
+        assertThat(jobRepository.findById(jobId).orElseThrow().getStatus())
+                .isEqualTo(ImportJob.Status.HELD_FOR_TRUST_REVIEW);
+        heldStatementService.approve(user().getId(),
+                heldStatementRepository.findByImportJobId(jobId).orElseThrow().getHeldId(), null, null);
         ImportJob job = jobRepository.findById(jobId).orElseThrow();
         assertThat(job.getStatus()).as("last error: %s", job.getLastError()).isEqualTo(ImportJob.Status.COMPLETED);
 

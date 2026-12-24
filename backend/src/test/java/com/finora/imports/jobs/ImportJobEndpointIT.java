@@ -98,9 +98,9 @@ class ImportJobEndpointIT extends AbstractIntegrationTest {
     }
 
     private static final String CSV = """
-            Date,Description,Amount,Type
-            2026-07-10,SWIGGY ORDER,486.00,DEBIT
-            2026-07-11,BLINKIT GROCERIES,1240.50,DEBIT
+            Date,Description,Amount,Type,Balance
+            2026-07-10,SWIGGY ORDER,486.00,DEBIT,99514.00
+            2026-07-11,BLINKIT GROCERIES,1240.50,DEBIT,98273.50
             """;
 
     private HttpEntity<MultiValueMap<String, Object>> uploadBytes(User user, String fileName, byte[] content) {
@@ -849,7 +849,7 @@ class ImportJobEndpointIT extends AbstractIntegrationTest {
     void aDismissedFailureLeavesTheRecentListButTheJobIsKept() {
         User user = user();
         UUID failed = queuedJob(user, "failed.csv");
-        UUID kept = queuedJob(user, "kept.csv", CSV + "2026-07-12,ZOMATO ORDER,312.00,DEBIT\n");
+        UUID kept = queuedJob(user, "kept.csv", CSV + "2026-07-12,ZOMATO ORDER,312.00,DEBIT,97961.50\n");
         assertThat(kept).as("fixture: two separate jobs").isNotEqualTo(failed);
         ImportJob job = jobRepository.findById(failed).orElseThrow();
         job.markClaimed("it-worker", Instant.now());
@@ -920,7 +920,7 @@ class ImportJobEndpointIT extends AbstractIntegrationTest {
 
     @Autowired private com.finora.imports.ImportService importService;
 
-    private static final String OTHER_CSV = CSV + "2026-07-12,ZOMATO ORDER,312.00,DEBIT\n";
+    private static final String OTHER_CSV = CSV + "2026-07-12,ZOMATO ORDER,312.00,DEBIT,97961.50\n";
 
     /** Confirms {@code csv} through the direct path, as a user re-importing a file would. */
     private void importDirectly(User user, String csv) throws Exception {

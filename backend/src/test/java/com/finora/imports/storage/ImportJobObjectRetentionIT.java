@@ -129,9 +129,9 @@ class ImportJobObjectRetentionIT extends AbstractIntegrationTest {
      *  content hash and meet each other's dedup or reference checks. */
     private static byte[] csv() {
         return ("""
-                Date,Description,Amount,Type
-                2026-07-10,SWIGGY ORDER %s,486.00,DEBIT
-                2026-07-11,BLINKIT GROCERIES,1240.50,DEBIT
+                Date,Description,Amount,Type,Balance
+                2026-07-10,SWIGGY ORDER %s,486.00,DEBIT,99514.00
+                2026-07-11,BLINKIT GROCERIES,1240.50,DEBIT,98273.50
                 """.formatted(UUID.randomUUID())).getBytes(StandardCharsets.UTF_8);
     }
 

@@ -121,14 +121,15 @@ class CsvRowEvidenceTest {
         assertThat(finding(response, RowAccountingValidator.RULE).details())
                 .containsEntry("unparseableRowCount", 1);
         assertThat(response.verification().reliabilityStatus()).isEqualTo(ImportReliabilityStatus.CLEAN);
+        // The file has no balance column, so its amounts are unconfirmed; the counts add nothing to that.
         assertThat(TrustPredicate.evaluate(List.of(response.verification()), null, LocalDate.of(2026, 10, 22))
-                .hold()).isFalse();
+                .categories()).containsExactly(TrustPredicate.Category.AMOUNTS_NOT_CONFIRMED);
     }
 
     @Test
     void aDatedRowWhoseAmountCannotBeReadHoldsTheFile() throws Exception {
-        // No balance column, so nothing used to hold this: the row was listed as unreadable and the
-        // rest imported, a transaction short.
+        // The row used to be only listed as unreadable while the rest imported, a transaction short.
+        // It is its own reason, beside the one any file without a balance column gets.
         String csv = "Date,Description,Amount\n"
                 + "13/07/2026,SYNTHETIC SHOP,100.00\n"
                 + "14/07/2026,SYNTHETIC CAFE,Rs 75 only\n";
@@ -141,8 +142,10 @@ class CsvRowEvidenceTest {
         assertThat(rowAccounting.details()).containsEntry(RowAccountingValidator.UNREADABLE_AMOUNT_ROW_COUNT, 1);
         var decision = TrustPredicate.evaluate(List.of(response.verification()), null, LocalDate.of(2026, 10, 24));
         assertThat(decision.hold()).isTrue();
-        assertThat(decision.reasons()).containsExactly("A transaction's amount could not be read");
-        assertThat(decision.categories()).containsExactly(TrustPredicate.Category.DROPPED_TRANSACTION);
+        assertThat(decision.reasons()).containsExactly("A transaction's amount could not be read",
+                "No check could confirm the transaction amounts");
+        assertThat(decision.categories()).containsExactly(TrustPredicate.Category.DROPPED_TRANSACTION,
+                TrustPredicate.Category.AMOUNTS_NOT_CONFIRMED);
     }
 
     @Test
@@ -157,7 +160,8 @@ class CsvRowEvidenceTest {
         assertThat(finding(response, RowAccountingValidator.RULE).details())
                 .doesNotContainKey(RowAccountingValidator.UNREADABLE_AMOUNT_ROW_COUNT);
         assertThat(TrustPredicate.evaluate(List.of(response.verification()), null, LocalDate.of(2026, 10, 24))
-                .hold()).isFalse();
+                .categories()).as("only what any file without balances is held for")
+                .containsExactly(TrustPredicate.Category.AMOUNTS_NOT_CONFIRMED);
     }
 
     @Test

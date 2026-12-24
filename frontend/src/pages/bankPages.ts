@@ -480,7 +480,7 @@ export function bankPageFaq(page: BankPage): [string, string][] {
     ],
     [
       'What if Fynora cannot read my statement correctly?',
-      "Where the statement prints balances or totals, Fynora compares its reading with them. If they disagree, or a transaction looks missing, we double-check the statement by hand before it can be imported. That can take up to 48 hours, and we'll notify you.",
+      "Where the statement prints balances or totals, Fynora compares its reading with them. If they disagree, there is nothing to check against, or a transaction looks missing, we double-check the statement by hand before it can be imported. That can take up to 48 hours, and we'll notify you.",
     ],
     [`Is Fynora part of ${page.bankName}?`, notAffiliatedLine(page.bankName)],
   ];

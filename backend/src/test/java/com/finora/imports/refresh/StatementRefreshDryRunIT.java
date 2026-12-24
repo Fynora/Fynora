@@ -60,11 +60,11 @@ class StatementRefreshDryRunIT extends AbstractIntegrationTest {
 
     private static final String NEW_BUILD = "newbuild";
 
-    private static final byte[] FILE = ("Date,Description,Amount,Type\n"
-            + "2026-07-01,SAMPLE GROCER,450.00,DEBIT\n"
-            + "2026-07-02,SAMPLE CAFE,120.00,DEBIT\n"
-            + "2026-07-03,SAMPLE BOOKSHOP,300.00,DEBIT\n"
-            + "2026-07-04,SAMPLE PHARMACY,80.00,DEBIT\n").getBytes(StandardCharsets.UTF_8);
+    private static final byte[] FILE = ("Date,Description,Amount,Type,Balance\n"
+            + "2026-07-01,SAMPLE GROCER,450.00,DEBIT,550.00\n"
+            + "2026-07-02,SAMPLE CAFE,120.00,DEBIT,430.00\n"
+            + "2026-07-03,SAMPLE BOOKSHOP,300.00,DEBIT,130.00\n"
+            + "2026-07-04,SAMPLE PHARMACY,80.00,DEBIT,50.00\n").getBytes(StandardCharsets.UTF_8);
 
     private final List<UUID> createdUserIds = new ArrayList<>();
 
@@ -106,7 +106,7 @@ class StatementRefreshDryRunIT extends AbstractIntegrationTest {
                     r.referenceNumber(), r.balanceAfter(), false, r.categoryConfidence(), r.rowPosition()));
         }
         importService.confirmSession(user.getId(), new ConfirmRequest(session.getId(), rows, account.getId(),
-                null, null, null, null));
+                null, staging.detectedAccount().openingBalance(), staging.detectedAccount().closingBalance(), null));
         StatementImport statement = statementImportRepository.findAll().stream()
                 .filter(s -> s.getUserId().equals(createdUserIds.get(createdUserIds.size() - 1)))
                 .findFirst().orElseThrow();

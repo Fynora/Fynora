@@ -14,14 +14,25 @@ export interface Row {
   balance?: number;
 }
 
+/** Where a balance column built by {@link csv} starts. Large enough that no fixture goes below zero. */
+const OPENING_BALANCE = 1_000_000;
+
+/**
+ * Every file carries a running balance that adds up, unless a row states its own or the test asks
+ * for none. A statement with nothing to check its amounts against is held for review instead of
+ * staged, so a file without one cannot be used to test anything after the upload.
+ *
+ * `withBalance: false` builds that held file: see "a statement whose amounts nothing can confirm".
+ */
 export function csv(rows: Row[], opts: { withBalance?: boolean } = {}): Buffer {
-  const withBalance = opts.withBalance ?? rows.some((r) => r.balance !== undefined);
+  const withBalance = opts.withBalance ?? true;
   const header = withBalance ? 'Date,Description,Amount,Type,Balance' : 'Date,Description,Amount,Type';
-  const body = rows.map((r) =>
-    withBalance
-      ? `${r.date},${r.description},${r.amount.toFixed(2)},${r.type},${(r.balance ?? 0).toFixed(2)}`
-      : `${r.date},${r.description},${r.amount.toFixed(2)},${r.type}`
-  );
+  let running = OPENING_BALANCE;
+  const body = rows.map((r) => {
+    running += r.type === 'CREDIT' ? r.amount : -r.amount;
+    const line = `${r.date},${r.description},${r.amount.toFixed(2)},${r.type}`;
+    return withBalance ? `${line},${(r.balance ?? running).toFixed(2)}` : line;
+  });
   return Buffer.from([header, ...body].join('\n') + '\n', 'utf-8');
 }
 

@@ -364,7 +364,7 @@ class UnconfirmedStagingOutcomesIT extends AbstractIntegrationTest {
                                         LocalDate.of(2026, 2, 10), "Book shop", new BigDecimal("80.00"), false),
                                 new com.finora.imports.pdf.fixtures.SyntheticStatementDefinition.Row(
                                         LocalDate.of(2026, 3, 5), "Tea stall", new BigDecimal("60.00"), false)));
-        return com.finora.imports.pdf.fixtures.PdfFixtureBuilder.render(
+        return com.finora.imports.pdf.fixtures.PdfFixtureBuilder.renderWithRunningBalance(
                 new com.finora.imports.pdf.fixtures.SyntheticStatementDefinition("unconfirmed-outcomes-multi-001",
                         List.of(account.apply("savings-one", "••••4321"), account.apply("savings-two", "••••8765")),
                         List.of()));

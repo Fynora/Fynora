@@ -295,7 +295,7 @@ class StagedOutcomesReportIT extends AbstractIntegrationTest {
                                         LocalDate.of(2026, 1, 5), "Coffee shop", new java.math.BigDecimal("100.00"), false),
                                 new com.finora.imports.pdf.fixtures.SyntheticStatementDefinition.Row(
                                         LocalDate.of(2026, 1, 20), "Book shop", new java.math.BigDecimal("80.00"), false)));
-        return com.finora.imports.pdf.fixtures.PdfFixtureBuilder.render(
+        return com.finora.imports.pdf.fixtures.PdfFixtureBuilder.renderWithRunningBalance(
                 new com.finora.imports.pdf.fixtures.SyntheticStatementDefinition("staged-outcomes-multi-001",
                         List.of(account.apply("savings-one", "••••4321"), account.apply("savings-two", "••••8765")),
                         List.of()));

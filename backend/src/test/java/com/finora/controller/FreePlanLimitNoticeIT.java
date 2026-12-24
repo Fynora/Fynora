@@ -171,7 +171,7 @@ class FreePlanLimitNoticeIT extends AbstractIntegrationTest {
     }
 
     private static byte[] threeMonthPdf() throws Exception {
-        return com.finora.imports.pdf.fixtures.PdfFixtureBuilder.render(
+        return com.finora.imports.pdf.fixtures.PdfFixtureBuilder.renderWithRunningBalance(
                 new com.finora.imports.pdf.fixtures.SyntheticStatementDefinition("free-limit-notice-001", List.of(
                         new com.finora.imports.pdf.fixtures.SyntheticStatementDefinition.ExpectedEntity(
                                 "savings-primary", "SAVINGS",
@@ -200,7 +200,7 @@ class FreePlanLimitNoticeIT extends AbstractIntegrationTest {
     @Test
     void aFreeUsersCompositePdfThatFits_carriesNoWarning() throws Exception {
         JsonNode data = stagePdf(user("FREE"),
-                com.finora.imports.pdf.fixtures.PdfFixtureBuilder.buildMultiSectionCompositeStatementSample());
+                com.finora.imports.pdf.fixtures.PdfFixtureBuilder.buildDepositScheduleBetweenAccountsSample());
 
         assertThat(data.get("multiAccount").asBoolean()).isTrue();
         assertThat(absent(data.get("freePlanLimit"))).isTrue();

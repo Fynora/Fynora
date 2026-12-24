@@ -84,7 +84,7 @@ class MultiAccountResumeIT extends AbstractIntegrationTest {
                         SyntheticStatementDefinition.ZeroTransactions.FALSE, List.of(
                                 new SyntheticStatementDefinition.Row(first, "Coffee shop", new BigDecimal("100.00"), false),
                                 new SyntheticStatementDefinition.Row(last, "Book shop", new BigDecimal("80.00"), false)));
-        return PdfFixtureBuilder.render(new SyntheticStatementDefinition("multi-resume-001",
+        return PdfFixtureBuilder.renderWithRunningBalance(new SyntheticStatementDefinition("multi-resume-001",
                 List.of(account.apply("savings-one", "••••4321"), account.apply("savings-two", "••••8765")), List.of()));
     }
 

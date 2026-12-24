@@ -456,10 +456,10 @@ class ActivationQuestionIT extends AbstractIntegrationTest {
 
     /** Synthetic: three ordinary rows, nothing the trust check holds. */
     private static final String JULY = """
-            Date,Description,Amount,Type
-            2026-07-10,SWIGGY ORDER,486.00,DEBIT
-            2026-07-11,BLINKIT GROCERIES,1240.50,DEBIT
-            2026-07-14,SALARY CREDIT TEST EMPLOYER,52000.00,CREDIT
+            Date,Description,Amount,Type,Balance
+            2026-07-10,SWIGGY ORDER,486.00,DEBIT,99514.00
+            2026-07-11,BLINKIT GROCERIES,1240.50,DEBIT,98273.50
+            2026-07-14,SALARY CREDIT TEST EMPLOYER,52000.00,CREDIT,150273.50
             """;
 
     private UUID queuedUpload(User user) throws Exception {

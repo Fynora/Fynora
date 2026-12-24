@@ -87,9 +87,9 @@ export class Api {
     return { status: response.status, body: (await response.json().catch(() => null)) as Envelope<unknown> };
   }
 
-  async stage(rows: Row[], fileName = 'statement.csv') {
+  async stage(rows: Row[], fileName = 'statement.csv', opts: { withBalance?: boolean } = {}) {
     const form = new FormData();
-    form.append('file', new Blob([csv(rows)], { type: 'text/csv' }), fileName);
+    form.append('file', new Blob([csv(rows, opts)], { type: 'text/csv' }), fileName);
     const response = await fetch(`${API_BASE}/import/csv/stage`, {
       method: 'POST',
       headers: this.headers(),

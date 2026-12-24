@@ -70,6 +70,13 @@ class AmountOwedAtConfirmIT extends AbstractIntegrationTest {
             + "2025-04-06,SAMPLE GROCER,1000.00,DEBIT\n"
             + "2025-04-10,SAMPLE FUEL,500.00,DEBIT\n").getBytes(StandardCharsets.UTF_8);
 
+    /** The same card rows with a running balance: a refresh is only applied to a file whose amounts
+     *  something confirms. The confirm itself still states no closing balance. */
+    private static final byte[] CARD_FILE_WITH_BALANCES = ("Date,Description,Amount,Type,Balance\n"
+            + "2025-04-03,PAYMENT RECEIVED,2000.00,CREDIT,102000.00\n"
+            + "2025-04-06,SAMPLE GROCER,1000.00,DEBIT,101000.00\n"
+            + "2025-04-10,SAMPLE FUEL,500.00,DEBIT,100500.00\n").getBytes(StandardCharsets.UTF_8);
+
     private static final BigDecimal OWED = new BigDecimal("12345.67");
 
     private final List<UUID> createdUserIds = new ArrayList<>();
@@ -256,7 +263,8 @@ class AmountOwedAtConfirmIT extends AbstractIntegrationTest {
     @Test
     void aStatementRefreshAfterwards_doesNotMoveTheStatedFigure() throws Exception {
         User user = user();
-        StatementImport s = confirm(CARD_FILE, user, account(user, Account.Type.CREDIT_CARD), null, null, null, OWED);
+        StatementImport s = confirm(CARD_FILE_WITH_BALANCES, user,
+                account(user, Account.Type.CREDIT_CARD), null, null, null, OWED);
         // How an older parser would have left it: one amount misread, one row missed.
         jdbcTemplate.update("UPDATE transactions SET amount = 100.00 WHERE id = ?", row(s, "SAMPLE GROCER").getId());
         jdbcTemplate.update("DELETE FROM transactions WHERE id = ?", row(s, "SAMPLE FUEL").getId());
