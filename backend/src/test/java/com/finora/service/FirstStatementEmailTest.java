@@ -26,7 +26,7 @@ class FirstStatementEmailTest {
 
     @Test
     void saysHowToAddAStatement_andLinksToImportTheBankStepsAndTheOptOut() throws Exception {
-        EmailMessage m = provider.buildFirstStatementMessage("customer@example.test", "Asha");
+        EmailMessage m = provider.buildFirstStatementMessage("customer@example.test", "Asha", null);
 
         assertThat(m.to()).isEqualTo("customer@example.test");
         assertThat(m.subject()).isEqualTo("Add your first bank statement");
@@ -54,14 +54,36 @@ class FirstStatementEmailTest {
     /** Owner decision, 2026-10-31: never how a bank builds a statement password. */
     @Test
     void neverSaysHowABankBuildsThePassword() {
-        assertThat(provider.buildFirstStatementMessage("c@example.test", null).html().toLowerCase(java.util.Locale.ROOT))
+        assertThat(provider.buildFirstStatementMessage("c@example.test", null, null).html().toLowerCase(java.util.Locale.ROOT))
                 .doesNotContain("date of birth").doesNotContain("customer id").doesNotContain("mobile number");
     }
 
     @Test
     void greetsSomeoneWithNoUsableName_andEscapesTheName() {
-        assertThat(provider.buildFirstStatementMessage("c@example.test", null).html()).contains("Hi there,");
-        assertThat(provider.buildFirstStatementMessage("c@example.test", "<b>A</b>").html())
+        assertThat(provider.buildFirstStatementMessage("c@example.test", null, null).html()).contains("Hi there,");
+        assertThat(provider.buildFirstStatementMessage("c@example.test", "<b>A</b>", null).html())
                 .contains("Hi &lt;b&gt;A&lt;/b&gt;,").doesNotContain("<b>A</b>");
+    }
+
+    /** A customer with a friend's sealed pass (V387): their question first, the same steps after it. */
+    @Test
+    void withAPass_namesTheQuestion_andKeepsTheSteps() {
+        EmailMessage m = provider.buildFirstStatementMessage("c@example.test", "Asha",
+                com.finora.sealedpass.SealedPassQuestion.SMALL_PAYMENTS.text());
+
+        assertThat(m.subject()).isEqualTo("Your question is still sealed");
+        assertThat(m.html())
+                .contains("Your friend asked: How much do small payments add up to? Add one statement to see your answer.")
+                .contains("If the PDF is locked, enter the password you use to open it.")
+                .contains("href=\"https://app.fynora.net/app/imports/new\"")
+                .doesNotContain("doesn't have a statement yet");
+    }
+
+    @Test
+    void theQuestionsReadAsQuestions() {
+        assertThat(java.util.Arrays.stream(com.finora.sealedpass.SealedPassQuestion.values())
+                .map(com.finora.sealedpass.SealedPassQuestion::text))
+                .containsExactly("How much do small payments add up to?", "Where did most of the money go?",
+                        "What did eating out really cost?");
     }
 }

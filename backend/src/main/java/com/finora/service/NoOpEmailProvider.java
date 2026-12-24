@@ -210,7 +210,7 @@ public class NoOpEmailProvider implements EmailProvider, SilentProductionFallbac
     }
 
     @Override
-    public EmailResult sendFirstStatementEmail(String toEmail, String firstName) {
+    public EmailResult sendFirstStatementEmail(String toEmail, String firstName, String sealedQuestion) {
         log.info("No email provider configured — would have sent a first-statement email to {}", LogSanitizer.sanitize(toEmail));
         return EmailResult.failure(ProviderType.RESEND, "No email provider configured");
     }

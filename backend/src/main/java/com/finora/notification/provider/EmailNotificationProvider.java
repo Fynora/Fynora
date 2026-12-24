@@ -79,6 +79,26 @@ public class EmailNotificationProvider implements NotificationChannelProvider {
         this.peopleMonthlyEmail = peopleMonthlyEmail;
     }
 
+    /** Setter-injected and lazy for the same reasons; null in tests that build this class by hand. */
+    private com.finora.sealedpass.SealedPassService sealedPasses;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setSealedPasses(@org.springframework.context.annotation.Lazy com.finora.sealedpass.SealedPassService sealedPasses) {
+        this.sealedPasses = sealedPasses;
+    }
+
+    /** The question on a friend's pass this customer has claimed and not used, or null. A failed
+     *  lookup costs them the question, never the email. */
+    private String sealedQuestionOf(java.util.UUID userId) {
+        if (sealedPasses == null) return null;
+        try {
+            return sealedPasses.waitingQuestion(userId).map(com.finora.sealedpass.SealedPassQuestion::text).orElse(null);
+        } catch (RuntimeException e) {
+            log.warn("Sealed pass lookup failed; sending the usual first-statement email", e);
+            return null;
+        }
+    }
+
     @Override
     public NotificationChannel channel() {
         return NotificationChannel.EMAIL;
@@ -129,7 +149,7 @@ public class EmailNotificationProvider implements NotificationChannelProvider {
                 result = emailProvider.send(monthly.get());
             } else if (notification.getType() == NotificationType.FIRST_STATEMENT_REMINDER) {
                 result = emailProvider.sendFirstStatementEmail(
-                        u.getEmail(), ResendRequestEmail.firstNameOf(u.getFullName()));
+                        u.getEmail(), ResendRequestEmail.firstNameOf(u.getFullName()), sealedQuestionOf(u.getId()));
             } else {
                 result = sendFor(u.getEmail(), notification);
             }

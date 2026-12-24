@@ -2,6 +2,7 @@ package com.finora.exception;
 
 import com.finora.dto.ApiResponse;
 import com.finora.entity.User;
+import com.finora.sealedpass.SealedPassCodes;
 import com.finora.security.RefreshTokenCookie;
 import com.finora.util.LogSanitizer;
 import jakarta.servlet.http.HttpServletRequest;
@@ -110,11 +111,11 @@ public class GlobalExceptionHandler {
         if (ex.getStatus().is5xxServerError() && ex.getCode() != null && ex.getCode().intentionalRejection()) {
             log.warn("Deliberate rejection ApiException [{}] on {} {}: {}",
                     errorCode, LogSanitizer.sanitize(request.getMethod()),
-                    LogSanitizer.sanitize(request.getRequestURI()), ex.getMessage());
+                    LogSanitizer.sanitize(SealedPassCodes.hideIn(request.getRequestURI())), ex.getMessage());
         } else if (ex.getStatus().is5xxServerError()) {
             log.error("Server-error ApiException [{}] on {} {}: {}",
                     errorCode, LogSanitizer.sanitize(request.getMethod()),
-                    LogSanitizer.sanitize(request.getRequestURI()), ex.getMessage(), ex);
+                    LogSanitizer.sanitize(SealedPassCodes.hideIn(request.getRequestURI())), ex.getMessage(), ex);
         }
 
         if (ex.getCode() == ErrorCode.IMPORT_PDF_PASSWORD_REQUIRED) {
@@ -242,7 +243,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolation(DataIntegrityViolationException ex,
                                                                           HttpServletRequest request) {
         log.warn("Data integrity violation on {} {}", LogSanitizer.sanitize(request.getMethod()),
-                LogSanitizer.sanitize(request.getRequestURI()), ex);
+                LogSanitizer.sanitize(SealedPassCodes.hideIn(request.getRequestURI())), ex);
         // Postgres SQLSTATE class 22 is "data exception": a value the column cannot hold -- a number
         // past NUMERIC(14,2), text past its VARCHAR length, a U+0000 Postgres cannot store, a date
         // out of range. Spring files these under the same exception as a unique-key race, so they
@@ -458,7 +459,7 @@ public class GlobalExceptionHandler {
                                                                     HttpServletRequest request) {
         log.warn("Rejecting a request with an unusable argument on {} {}. If this is not a bad "
                         + "parameter from the caller, it is a bug in the handler for that route.",
-                LogSanitizer.sanitize(request.getMethod()), LogSanitizer.sanitize(request.getRequestURI()), ex);
+                LogSanitizer.sanitize(request.getMethod()), LogSanitizer.sanitize(SealedPassCodes.hideIn(request.getRequestURI())), ex);
         return ResponseEntity.badRequest()
                 .body(ApiResponse.error("One of the request's parameters is not valid.", "INVALID_PARAMETER"));
     }
@@ -480,7 +481,7 @@ public class GlobalExceptionHandler {
         // nothing and is the first thing you want. Deliberately no query string or body -- this is
         // a financial API and both carry customer data.
         log.error("Unhandled exception on {} {}", LogSanitizer.sanitize(request.getMethod()),
-                LogSanitizer.sanitize(request.getRequestURI()), ex);
+                LogSanitizer.sanitize(SealedPassCodes.hideIn(request.getRequestURI())), ex);
         boolean isProd = Arrays.asList(environment.getActiveProfiles()).contains("prod");
         String message = isProd ? "Unexpected error" : "Unexpected error: " + ex.getMessage();
         return ResponseEntity.internalServerError().body(ApiResponse.error(message, "INTERNAL_ERROR"));

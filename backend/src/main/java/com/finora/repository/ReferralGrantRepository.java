@@ -36,6 +36,10 @@ public interface ReferralGrantRepository extends JpaRepository<ReferralGrant, UU
     /** GET /api/v1/referrals/mine -- only what referrals earned, never an admin's gift. */
     List<ReferralGrant> findByUserIdAndSourceOrderByCreatedAtDesc(UUID userId, String source);
 
+    /** SealedPassAnswerService -- the Plus a pass gave this person as the friend. Their first of this
+     *  source: they can only earn one as a sender after saving the statement that used their pass. */
+    Optional<ReferralGrant> findFirstByUserIdAndSourceOrderByCreatedAtAsc(UUID userId, String source);
+
     /** PlusGiftService -- the user's most recent gift, whatever its status. */
     Optional<ReferralGrant> findFirstByUserIdAndSourceOrderByCreatedAtDesc(UUID userId, String source);
 

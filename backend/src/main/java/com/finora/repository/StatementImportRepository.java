@@ -575,6 +575,9 @@ public interface StatementImportRepository extends JpaRepository<StatementImport
      */
     boolean existsByObjectKey(String objectKey);
 
+    /** Every live statement saved from one file: a PDF with several accounts saves one for each. */
+    List<StatementImport> findByUserIdAndContentHash(UUID userId, String contentHash);
+
     /** The newest live import of these exact bytes for this user -- the re-upload notice
      *  ({@code ImportDto.PreviousImport}). Soft-deleted rows are excluded by the entity's
      *  {@code @SQLRestriction}; {@code idx_statement_imports_content_hash} (V54) serves the lookup. */

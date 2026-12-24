@@ -634,6 +634,10 @@ class RateLimitFilterIT extends AbstractIntegrationTest {
                 Map.entry("app.rate-limit.statement-refresh.window-seconds", DEFAULT_STATEMENT_REFRESH_WINDOW),
                 Map.entry("app.rate-limit.statement-summary.max", DEFAULT_STATEMENT_SUMMARY_MAX),
                 Map.entry("app.rate-limit.statement-summary.window-seconds", DEFAULT_STATEMENT_SUMMARY_WINDOW),
+                Map.entry("app.rate-limit.pass-preview.max", DEFAULT_PASS_PREVIEW_MAX),
+                Map.entry("app.rate-limit.pass-preview.window-seconds", DEFAULT_PASS_PREVIEW_WINDOW),
+                Map.entry("app.rate-limit.pass-claim.max", DEFAULT_PASS_CLAIM_MAX),
+                Map.entry("app.rate-limit.pass-claim.window-seconds", DEFAULT_PASS_CLAIM_WINDOW),
                 Map.entry("app.rate-limit.password-change.max", DEFAULT_PASSWORD_CHANGE_MAX),
                 Map.entry("app.rate-limit.password-change.window-seconds", DEFAULT_PASSWORD_CHANGE_WINDOW),
                 Map.entry("app.rate-limit.phone-change.max", DEFAULT_PHONE_CHANGE_MAX),
@@ -827,7 +831,9 @@ class RateLimitFilterIT extends AbstractIntegrationTest {
                 high, 60, high, 60, high, 60, high, 60, high, 60, high, 60, high, 60, high, 60, high, 60,
                 high, 60, high, 60, high, 60, high, 60, high, 60, high, 60, high, 60, high, 60, high, 60,
                 high, 60, high, 60, high, 60, high, 60, high, 60,
-                globalMax, 60, high, 60, high, 60, high, 60);
+                globalMax, 60, high, 60, high, 60, high, 60,
+                DEFAULT_PASS_PREVIEW_MAX, DEFAULT_PASS_PREVIEW_WINDOW,
+                DEFAULT_PASS_CLAIM_MAX, DEFAULT_PASS_CLAIM_WINDOW);
     }
 
     @Test

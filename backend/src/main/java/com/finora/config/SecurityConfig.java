@@ -163,6 +163,13 @@ public class SecurityConfig {
                     // visitors. Read-only and the same for everyone -- plan codes, prices, an end
                     // date -- nothing about any user.
                     .requestMatchers(HttpMethod.GET, "/api/v1/billing/offers").permitAll()
+                    // A sealed pass link, opened before the friend has an account. The answer is the
+                    // sender's first name and the question, and the same "closed" for every pass that
+                    // cannot be claimed; limited per address in RateLimitFilter. Only a 10-character
+                    // code matches, so /passes/mine, /passes/answer and /passes/claim stay behind
+                    // sign-in (SealedPassPreviewIT).
+                    .requestMatchers(HttpMethod.GET, "/api/v1/passes/{code:[A-Za-z0-9]{10}}").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/v1/passes/{code:[A-Za-z0-9]{10}}/seen").permitAll()
                     // Google redirects the user's BROWSER here after consent. That navigation
                     // carries no Authorization header, and this API keeps no session, so requiring
                     // authentication would make the callback unreachable by construction rather
