@@ -133,8 +133,13 @@ about 40% of each shard's test time.
 Since 2026-12-24 each shard uses two test processes on a runner with four or more cores
 (`-Dit.forkCount=2`), each with its own database containers. Inside one process these tests run one
 at a time, so one left most of the machine idle. Private runners (2 CPUs, 8 GB) keep one.
-- **Test step per shard:** medians of 512 to 548s over 25 runs with one process, against 362 to
-  433s in one run with two. All 563 classes ran, with no failure.
+- **Saving: about 20% of the test time.** GitHub's runners differ in speed by up to 1.8 times (the
+  same compile took 32s on one and 57s on another in the same run), so raw seconds mislead. Test time
+  divided by the same job's compile time, summed over the three shards, was 10.8 to 12.9 in five
+  runs with one process, and 9.1 and 8.8 in two runs with two. Every class ran, with no failure.
+- **When one shard is much slower than the others,** compare the compile times first. On the first PR
+  run the shards took 523, 424 and 330s, and that ratio was 8.2, 9.2 and 9.3: a slow runner, not a
+  bad split.
 - **Also tried: splitting each shard into two halves by Spring context.** It was slower (430 to
   509s per job, against 374 to 446s), so it was dropped. Why was not established: in only one of
   the three shards did the halves finish far apart.
