@@ -39,7 +39,10 @@ const fixedPrerenderedPaths = [...prerenderSource.matchAll(/^\s*'(\/[^']*)':\s*'
 // each collection through one pattern route, `/<section>/:slug`.
 const collectionRoutes = pageCollections.map((c) => c.route);
 const collectionPaths = pageCollections.flatMap((c) => Object.keys(c.pages));
-const prerenderedPaths = [...fixedPrerenderedPaths, ...collectionPaths];
+// The sealed pass: a file of its own outside OUTPUT_FILES, because it is noindex.
+const passFile = prerenderSource.match(/^const PASS_FILE = '([^']+)';$/m)?.[1];
+const passPaths = passFile ? [`/${passFile.replace(/\.html$/, '')}`] : [];
+const prerenderedPaths = [...passPaths, ...fixedPrerenderedPaths, ...collectionPaths];
 const notFoundFile = prerenderSource.match(/^const NOT_FOUND_FILE = '([^']+)';$/m)?.[1];
 
 const disallowRules = robots
@@ -60,6 +63,7 @@ describe('the lists this file reads', () => {
     expect(routePaths).toContain('/app/imports/:jobId');
     expect(prerenderedPaths).toContain('/');
     expect(prerenderedPaths).toContain('/privacy');
+    expect(prerenderedPaths).toContain('/pass');
     expect(fixedPrerenderedPaths.length).toBeGreaterThanOrEqual(12);
     expect(collectionRoutes).toContain(HELP_ARTICLE_ROUTE);
     for (const route of collectionRoutes) expect(routePaths).toContain(route);

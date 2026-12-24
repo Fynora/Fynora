@@ -8,6 +8,8 @@ import { inviteMessage, inviteSignupLink } from '../lib/inviteLink';
 vi.mock('../api/endpoints', () => ({
   invitePromptApi: { check: vi.fn(), event: vi.fn() },
   referralsApi: { myCode: vi.fn() },
+  // The sealed pass is off here: InviteFriendCard.pass.test.tsx covers it on.
+  passApi: { mine: vi.fn().mockResolvedValue({ enabled: false }) },
 }));
 
 const check = vi.mocked(invitePromptApi.check);

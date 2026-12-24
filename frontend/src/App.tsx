@@ -5,6 +5,7 @@ import { AccountQueryProvider } from './context/AccountQueryProvider';
 import { ThemeProvider } from './context/ThemeContext';
 import { OnboardingUIProvider } from './onboarding/OnboardingUIContext';
 import { IdleSignOut } from './components/IdleSignOut';
+import { PassNotice, PassProvider } from './sealed-pass/PassProvider';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PageLoading } from './components/PageLoading';
 import { ScrollToTop } from './components/ScrollToTop';
@@ -75,7 +76,9 @@ const Profile = lazy(() => import('./pages/Profile'));
 const VerifyEmailChange = lazy(() => import('./pages/VerifyEmailChange'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Billing = lazy(() => import('./pages/Billing'));
+const Pass = lazy(() => import('./pages/Pass'));
 const Referrals = lazy(() => import('./pages/Referrals'));
+const PassAnswer = lazy(() => import('./pages/PassAnswer'));
 const SupportTickets = lazy(() => import('./pages/SupportTickets'));
 const SupportTicketDetail = lazy(() => import('./pages/SupportTicketDetail'));
 const GmailReview = lazy(() => import('./pages/GmailReview'));
@@ -104,6 +107,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           push the whole page past the window instead of scrolling inside its own card. */}
       <main className="flex-1 min-w-0 p-8 max-w-[1600px] max-lg:p-4">
         <TopBar glass={glass} onOpenMenu={() => setMenuOpen(true)} />
+        <PassNotice />
         {/* Inside the shell, not around it: a page that throws is contained to the content area
             while the sidebar and top bar keep rendering, so the user can navigate away instead of
             being stranded. This is the boundary that does the real work -- see the outer one in
@@ -140,6 +144,7 @@ export default function App() {
     <ThemeProvider>
     <AuthProvider>
     <AccountQueryProvider>
+    <PassProvider>
     <IdleSignOut>
     <OnboardingUIProvider>
       {/* No `future` prop since the v7 upgrade: v7_startTransition and v7_relativeSplatPath were
@@ -189,6 +194,8 @@ export default function App() {
           {/* The bank statement code glossary: an index and one prerendered page per code. */}
           <Route path="/bank-statement-codes" element={<StatementCodeIndex />} />
           <Route path="/bank-statement-codes/:slug" element={<StatementCodePage />} />
+          {/* A sealed pass a friend sent (?c=CODE). Prerendered to dist/pass.html, noindex. */}
+          <Route path="/pass" element={<Pass />} />
 
           {/* Auth */}
           <Route path="/auth" element={<AuthEntry />} />
@@ -243,6 +250,7 @@ export default function App() {
           <Route path="/app/settings" element={<Protected><Settings /></Protected>} />
           <Route path="/app/billing" element={<Protected><Billing /></Protected>} />
           <Route path="/app/referrals" element={<Protected><Referrals /></Protected>} />
+          <Route path="/app/pass" element={<Protected><PassAnswer /></Protected>} />
           {/* Gmail sync is paused (lib/features.ts): no route, so the review page cannot be reached
               even by typing the URL. The lazy import above stays, so re-enabling is one constant. */}
           {GMAIL_SYNC_UI_ENABLED && (
@@ -280,6 +288,7 @@ export default function App() {
       </BrowserRouter>
     </OnboardingUIProvider>
     </IdleSignOut>
+    </PassProvider>
     </AccountQueryProvider>
     </AuthProvider>
     </ThemeProvider>

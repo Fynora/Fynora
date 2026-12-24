@@ -56,6 +56,7 @@ import { estimateOpeningBalanceFromTotalDue, toNewAccountPayload } from '../lib/
 import { accountNameForBank, bankHint, bankSourceOf, initialBankChoice } from '../lib/importBank';
 import { BankPicker } from '../components/BankPicker';
 import { isHeld } from '../lib/importJob';
+import { AnswerFirst, PassForImport } from '../sealed-pass/PassImport';
 import { Button, ConfirmDialog, IconButton, FinoraCard, useDialogA11y } from '../design-system';
 import { DiscardReasonPicker } from '../components/DiscardReasonPicker';
 import type { DiscardReason } from '../lib/discardReasons';
@@ -1314,15 +1315,21 @@ export default function Import() {
             startOver() happens to maintain today but nothing enforces. */}
         {step === 'summary' && summary ? (
           <motion.div key="summary-single" {...stepMotionProps}>
-            <ImportSummaryScreen summary={summary} onDone={() => { trackNavigation('home', 'contextual'); void navigate('/app'); }} onImportAnother={startOver} />
+            <AnswerFirst>
+              <ImportSummaryScreen summary={summary} onDone={() => { trackNavigation('home', 'contextual'); void navigate('/app'); }} onImportAnother={startOver} />
+            </AnswerFirst>
           </motion.div>
         ) : step === 'summary' && multiSummary ? (
           <motion.div key="summary-multi" {...stepMotionProps}>
-            <MultiImportSummaryScreen summaries={multiSummary} onDone={() => { trackNavigation('home', 'contextual'); void navigate('/app'); }} onImportAnother={startOver} />
+            <AnswerFirst>
+              <MultiImportSummaryScreen summaries={multiSummary} onDone={() => { trackNavigation('home', 'contextual'); void navigate('/app'); }} onImportAnother={startOver} />
+            </AnswerFirst>
           </motion.div>
         ) : null}
         {step === 'upload' && (
           <motion.div key="upload" className="space-y-4" {...stepMotionProps}>
+          {/* Through the upload, the reading and a hold alike: the question stays theirs. */}
+          <PassForImport />
           {/* Page header -- shown only in the true idle state (same condition the dropzone/
               connected-accounts row below already uses), never alongside an in-flight job, a
               pending PDF password prompt, or the review/summary steps. */}
