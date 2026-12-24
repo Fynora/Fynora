@@ -7,7 +7,7 @@ import Billing from './Billing';
 import { INTENDED_BILLING_CYCLE_KEY } from './landing/plans';
 import { resetBillingOffersCache } from './landing/offers';
 import { billingApi, userApi, accountsApi } from '../api/endpoints';
-import { openRazorpayCheckout } from '../lib/razorpayCheckout';
+import { CheckoutLoadError, openRazorpayCheckout } from '../lib/razorpayCheckout';
 import type { BillingHistoryEntry, MySubscription, UserSettings } from '../api/endpoints';
 
 // Premium is hidden in the app (lib/premiumVisibility.ts). These tests default it to visible so the
@@ -29,6 +29,7 @@ vi.mock('../api/endpoints', () => ({
   accountsApi: { list: vi.fn() },
 }));
 vi.mock('../lib/razorpayCheckout', () => ({
+  CheckoutLoadError: class extends Error {},
   openRazorpayCheckout: vi.fn(),
 }));
 vi.mock('../lib/download', () => ({
@@ -220,20 +221,15 @@ describe('Billing', () => {
       ));
     });
 
-    it('shows plain user-facing copy, not the raw API instruction, when checkout hits an in-progress-order 409', async () => {
-      // BillingCheckoutService.resumableOrderOrGuard's own message is written for an API caller
-      // ("Cancel it (POST /api/v1/billing/pending-order/cancel)...") -- shown verbatim to a real
-      // user with no working pendingOrder card on screen (e.g. a stale/failed initial
-      // mySubscription fetch), it read as an unactionable raw API error. This must never render as-is.
+    it.each([
+      ['an unfinished payment', 409, 'You have an unfinished payment for another plan. Cancel it before starting a new one.', undefined],
+      // Bought in the phone app since this page loaded: there is no unfinished payment to cancel.
+      ['a plan bought elsewhere', 409, 'You already have a subscription. Cancel it before starting a new one.', undefined],
+      ['a crash on the server, in words a person can use', 500, 'Unexpected error', 'We couldn’t start the payment. Please try again in a few minutes.'],
+    ])('when the purchase is refused, says why: %s', async (_, status, message, shown) => {
       vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
       vi.mocked(billingApi.checkout).mockRejectedValue({
-        response: {
-          status: 409,
-          data: {
-            message: 'You have a checkout already in progress for a different plan. ' +
-              'Cancel it (POST /api/v1/billing/pending-order/cancel) before starting a new one.',
-          },
-        },
+        response: { status, data: { message, errorCode: status === 500 ? 'INTERNAL_ERROR' : 'CONFLICT' } },
       });
       const user = userEvent.setup();
       renderPage();
@@ -241,11 +237,19 @@ describe('Billing', () => {
 
       await user.click(screen.getByRole('button', { name: /^Get Plus for/ }));
 
-      expect(await screen.findByText(/unfinished payment for another plan/i)).toBeInTheDocument();
-      expect(screen.queryByText(/POST \/api\/v1\/billing\/pending-order\/cancel/i)).not.toBeInTheDocument();
-      // Refetches my-subscription so the actionable Resume/Cancel card gets a fresh chance to
-      // render, in case the first load was the one that missed it.
+      expect((await screen.findByRole('alert')).textContent).toBe(shown ?? message);
+      // Asked again, so the page then shows whatever the server knows and this page did not.
       await waitFor(() => expect(billingApi.mySubscription).toHaveBeenCalledTimes(2));
+    });
+
+    it('says what to try when the payment window itself cannot load', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.checkout).mockResolvedValue({ razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' });
+      vi.mocked(openRazorpayCheckout).mockRejectedValue(new CheckoutLoadError("We couldn't load the payment page. Please try again."));
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^Get Plus for/ }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('If you use an ad blocker, turn it off for this page');
     });
 
     it('double-clicking Upgrade only checks out once', async () => {
@@ -548,11 +552,11 @@ describe('Billing', () => {
       await waitFor(() => expect(billingApi.resume).toHaveBeenCalled());
     });
 
-    it('with a failed renewal offers only the card, Razorpay’s own way to recover', async () => {
+    it('with a failed renewal offers the card, Razorpay’s own way to recover, and a way out', async () => {
       vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ status: 'PAST_DUE' }));
       renderPage();
       expect(await band()).toHaveTextContent('Your last payment didn’t go through.');
-      expect(buttons()).toEqual(['Update card']);
+      expect(buttons()).toEqual(['Update card', 'Cancel Plus']);
     });
 
     it.each(['ACTIVE', 'PAUSED', 'PAST_DUE'])('bought in a phone app is read-only here: %s', async (status) => {
@@ -848,6 +852,86 @@ describe('Billing', () => {
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: /^Get Plus for/ }));
     await waitFor(async () => expect(await band()).toHaveTextContent('Your Plus payment isn’t finished.'));
+  });
+
+  it('takes the note about a new card down once the plan is ending: there is no next payment', async () => {
+    vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription());
+    vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
+    vi.mocked(billingApi.cancel).mockImplementation(async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ autoRenew: false, autoRenewResumable: true }));
+      return { message: 'Cancelled' };
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Update card' }));
+    expect(await screen.findByText(/after your next payment/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel Plus' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel Plus' }));
+    await waitFor(async () => expect(await band()).toHaveTextContent('You won’t be charged again.'));
+    expect(screen.queryByText(/after your next payment/)).not.toBeInTheDocument();
+  });
+
+  describe('cancelling after a renewal payment failed', () => {
+    const cancelInDialog = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancel Plus' }));
+      const dialog = await screen.findByRole('alertdialog');
+      expect(dialog).toHaveTextContent('you move to Free straight away and the payment won’t be tried again');
+      // Nothing is left of a paid period, so nothing may promise one.
+      expect(dialog).not.toHaveTextContent(/You keep Plus until/);
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel Plus' }));
+    };
+
+    it('moves to Free, and reads the features and payments again', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ status: 'PAST_DUE' }));
+      vi.mocked(billingApi.cancel).mockImplementation(async () => {
+        vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+        return { message: 'Cancelled' };
+      });
+      renderPage();
+      await cancelInDialog();
+      await waitFor(async () => expect(await band()).toHaveTextContent('You’re on Free.'));
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(billingApi.history).toHaveBeenCalledTimes(2);
+    });
+
+    it('says why when it could not be cancelled, and can be tried again', async () => {
+      const message = 'We couldn\'t confirm the cancellation with Razorpay. Please try again in a minute.';
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ status: 'PAST_DUE' }));
+      vi.mocked(billingApi.cancel).mockRejectedValue({ response: { status: 503, data: { message } } });
+      renderPage();
+      await cancelInDialog();
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(await screen.findByRole('button', { name: 'Cancel Plus' })).toBeEnabled();
+    });
+
+    it('is offered to someone who does not pay by card, who has nothing else to press', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({
+        status: 'PAST_DUE', paymentMethod: { cardLast4: null, cardNetwork: null, cardType: null, razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
+      }));
+      renderPage();
+      expect(await screen.findByRole('button', { name: 'Cancel Plus' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Update card' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('cancelling close to the renewal', () => {
+    const inDays = (n: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + n);
+      return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((v) => String(v).padStart(2, '0')).join('-');
+    };
+    it.each([
+      [2, false, 'You won’t be charged again.'],
+      [1, true, 'You won’t be charged again.'],
+      [0, true, 'Today’s payment may have started already. If it has, it can still go through.'],
+    ])('%i days before: says it cannot be undone: %s', async (days, final, text) => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ renewalDate: inDays(days) }));
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancel Plus' }));
+      const dialog = await screen.findByRole('alertdialog');
+      expect(dialog).toHaveTextContent(text);
+      expect(dialog.textContent!.includes('This can’t be undone')).toBe(final);
+      if (days === 0) expect(dialog).not.toHaveTextContent('You won’t be charged again.');
+    });
   });
 
   it('after a refusal, shows what the server knows', async () => {

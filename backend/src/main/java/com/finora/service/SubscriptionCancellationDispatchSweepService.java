@@ -124,6 +124,26 @@ public class SubscriptionCancellationDispatchSweepService {
         return dispatched;
     }
 
+    /**
+     * For a cancellation made on the day before the renewal, or on the day itself: sends it now
+     * instead of waiting for the next hourly run. Razorpay's billing cycle ends at midnight in
+     * India, so a customer who cancelled at 23:30 could otherwise be charged before that run.
+     *
+     * <p>A failure here is not the customer's to see: the cancellation is already saved, and the
+     * hourly sweep tries this row again.
+     */
+    public void dispatchNowIfRenewalIsClose(UUID subscriptionId, LocalDate renewalDate) {
+        if (renewalDate == null || renewalDate.isAfter(BillingCalendar.today().plusDays(1))) {
+            return;
+        }
+        try {
+            dispatchOne(subscriptionId);
+        } catch (RuntimeException e) {
+            log.error("Immediate cancellation dispatch failed for subscription {}, the next sweep will retry.",
+                    subscriptionId, e);
+        }
+    }
+
     /** @return true if this row was actually dispatched; false if a concurrent change (most
      *  likely {@code BillingCheckoutService.resume()}) made it ineligible between {@link #sweep}'s
      *  candidate query and this transaction's own fresh read. */

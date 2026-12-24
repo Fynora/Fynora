@@ -24,6 +24,7 @@ import static org.mockito.Mockito.verify;
 class SubscriptionCancellationDispatchSweepServiceIT extends AbstractIntegrationTest {
 
     @Autowired private SubscriptionCancellationDispatchSweepService sweepService;
+    @Autowired private BillingCheckoutService checkoutService;
     @Autowired private UserRepository userRepository;
     @Autowired private SubscriptionRepository subscriptionRepository;
     @Autowired private SubscriptionService subscriptionService;
@@ -141,5 +142,47 @@ class SubscriptionCancellationDispatchSweepServiceIT extends AbstractIntegration
         assertThat(reloadedSucceeding.getCancellationDispatchedAt()).isNotNull();
         Subscription reloadedFailing = subscriptionRepository.findById(failingSubscription.getId()).orElseThrow();
         assertThat(reloadedFailing.getCancellationDispatchedAt()).isNull(); // left for the next sweep to retry
+    }
+
+    /** The whole late cancellation, through the call the customer's button makes. */
+    private Subscription cancelledByTheCustomer(LocalDate renewalDate) {
+        User user = createUser();
+        Subscription subscription = cancelledLocallyNotYetDispatched(user, renewalDate);
+        subscription.setAutoRenew(true);
+        subscriptionRepository.save(subscription);
+        checkoutService.cancel(user.getId());
+        return subscriptionRepository.findById(subscription.getId()).orElseThrow();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0, 1})
+    void aCancellationADayOrLessBeforeTheRenewalGoesToRazorpayWithoutWaitingForTheSweep(int daysAhead) {
+        Subscription cancelled = cancelledByTheCustomer(BillingCalendar.today().plusDays(daysAhead));
+
+        verify(gateway).cancelSubscription(eq(cancelled.getRazorpaySubscriptionId()), eq(true));
+        assertThat(cancelled.isAutoRenew()).isFalse();
+        assertThat(cancelled.getCancellationDispatchedAt()).isNotNull();
+    }
+
+    @Test
+    void anEarlierCancellationStaysUndoableUntilTheSweep() {
+        Subscription cancelled = cancelledByTheCustomer(BillingCalendar.today().plusDays(2));
+
+        verify(gateway, never()).cancelSubscription(eq(cancelled.getRazorpaySubscriptionId()), org.mockito.ArgumentMatchers.anyBoolean());
+        assertThat(cancelled.isAutoRenew()).isFalse();
+        assertThat(cancelled.getCancellationDispatchedAt()).isNull();
+    }
+
+    @Test
+    void aLateCancellationRazorpayDoesNotAcceptIsStillSavedAndTheSweepSendsIt() {
+        doThrow(new RuntimeException("Razorpay unreachable")).doNothing()
+                .when(gateway).cancelSubscription(org.mockito.ArgumentMatchers.anyString(), eq(true));
+
+        Subscription cancelled = cancelledByTheCustomer(BillingCalendar.today());
+        assertThat(cancelled.isAutoRenew()).isFalse();
+        assertThat(cancelled.getCancellationDispatchedAt()).isNull();
+
+        sweepService.sweep();
+        assertThat(subscriptionRepository.findById(cancelled.getId()).orElseThrow().getCancellationDispatchedAt()).isNotNull();
     }
 }

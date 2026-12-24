@@ -48,6 +48,7 @@ public class RazorpayWebhookDispatcher {
     private final EmailProvider emailProvider;
     private final ReferralService referralService;
     private final InvoiceService invoiceService;
+    private final UnpaidSubscriptionEnder unpaidSubscriptionEnder;
 
     public RazorpayWebhookDispatcher(SubscriptionRepository subscriptionRepository,
                                       SubscriptionOrderRepository subscriptionOrderRepository,
@@ -59,7 +60,9 @@ public class RazorpayWebhookDispatcher {
                                       UserRepository userRepository,
                                       EmailProvider emailProvider,
                                       ReferralService referralService,
-                                      InvoiceService invoiceService) {
+                                      InvoiceService invoiceService,
+                                      UnpaidSubscriptionEnder unpaidSubscriptionEnder) {
+        this.unpaidSubscriptionEnder = unpaidSubscriptionEnder;
         this.subscriptionRepository = subscriptionRepository;
         this.subscriptionOrderRepository = subscriptionOrderRepository;
         this.subscriptionEventRepository = subscriptionEventRepository;
@@ -813,26 +816,7 @@ public class RazorpayWebhookDispatcher {
                     "subscription.halted for unknown razorpaySubscriptionId " + LogSanitizer.sanitize(razorpaySubscriptionId));
         }
         Subscription subscription = maybeSubscription.get();
-
-        paymentRepository.findBySubscriptionIdOrderByCreatedAtDesc(subscription.getId()).stream()
-                .filter(p -> Payment.STATUS_PENDING.equals(p.getStatus()))
-                .forEach(p -> { p.setStatus(Payment.STATUS_FAILED); paymentRepository.save(p); });
-
-        Plan free = planRepository.findByCode("FREE")
-                .orElseThrow(() -> new IllegalStateException("FREE plan missing -- V99 seed data not applied"));
-        subscription.setPlanId(free.getId());
-        subscription.setBillingCycle(null);
-        subscription.setRazorpaySubscriptionId(null);
-        subscription.setPaymentProvider(null);
-        subscription.setAutoRenew(true);
-        subscription.setStatus(Subscription.STATUS_ACTIVE);
-        subscriptionRepository.save(subscription);
-
-        SubscriptionEvent event = new SubscriptionEvent();
-        event.setSubscriptionId(subscription.getId());
-        event.setEventType(SubscriptionEvent.SUBSCRIPTION_CANCELLED);
-        event.setMetadata(Map.of("reason", "PAYMENT_FAILURE"));
-        subscriptionEventRepository.save(event);
+        unpaidSubscriptionEnder.moveToFree(subscription, "PAYMENT_FAILURE");
     }
 
     /** spec §5, §6.3. Does not itself downgrade to Free — that happens at
