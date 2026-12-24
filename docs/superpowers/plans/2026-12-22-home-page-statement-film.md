@@ -121,8 +121,8 @@ The spec left these to the plan. Sid can overrule any of them before work starts
    nor the spec's list, so it is left out. The mock-up shortened three reviewed sentences in the
    Check step; the page uses them whole, as the spec requires, so the film's text is longer than
    the mock-up's.
-10. **FAQ answers are all open** in the markup, so the plain page shows every word. A visitor
-    can close them.
+10. **FAQ answers are closed until opened** (changed 2026-12-24 on the owner's word; this plan
+    first had them all open). Every answer is still in the markup, and all are opened for a print.
 11. **Scrolling before the script arrives** leaves the page plain. The film then starts by
     itself the next time the visitor is back at the very top, or at once from the motion switch.
 12. **A strip that arrives late** (an offer, the Android app strip) keeps its place at the top;

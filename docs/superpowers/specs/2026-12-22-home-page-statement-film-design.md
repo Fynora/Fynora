@@ -396,7 +396,14 @@ price block swaps as it does today.
   until you confirm" under the headline, "You can see why a category was chosen" as the fifth
   "never" line, and who may open a statement that is checked by hand in the FAQ answer about it.
 - **FAQ.** All nine questions with their full answers, as today. The structured data lists all
-  nine, and the claims test requires the answer about AI.
+  nine, and the claims test requires the answer about AI. Each question is closed until the
+  visitor opens it (owner's decision, 2026-12-24, after seeing all nine open on a phone); every
+  answer is in the markup all the same, and all nine are opened for a print.
+- **Ask Fyn on a phone.** In one column, with the film on, the four questions and answers are a
+  conversation inside a drawn phone, each pair coming in as it comes up the screen (owner's
+  decision, 2026-12-24). The plain page keeps the list.
+- **The rupee sign** at the ending is the heading font's own sign at its heaviest, with the dots
+  spread evenly over it, so a phone's 2,400 dots still make a whole sign (2026-12-24).
 - **Plans.** The plan lines and prices come from `plans.ts` unchanged, through `priceForCycle`. The
   yearly saving note stays. Both cards end in the same button, "Import a statement", to `/auth`
   (today they read "Start free" and "Get started"). The Monthly or Yearly choice is still saved

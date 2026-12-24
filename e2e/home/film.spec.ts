@@ -248,9 +248,9 @@ test.describe('at every size', () => {
         }
 
         // Ask Fyn: each question brought to the middle of the screen in turn, where the questions
-        // stand beside a phone; the list as it stands, where they do not. An answer comes into the
-        // phone over half a second: here it is asked where it ends up, so that is switched off.
-        await page.addStyleTag({ content: '.hf-question p > span { transition: none !important; }' });
+        // stand beside a phone; the chat or the list as it stands, where they do not. An answer
+        // comes in over half a second: here it is asked where it ends up, so that is switched off.
+        await page.addStyleTag({ content: '.hf-question p > span, .hf-question > :is(button, p) { transition: none !important; }' });
         const phone = await page.locator(`${ROOT} .hf-questions[data-phone]`).count();
         for (const question of phone ? [0, 1, 2, 3] : [0]) {
           await page.evaluate(
@@ -894,11 +894,17 @@ test.describe('printing with the film on', () => {
     await page.evaluate(() => {
       const seen: string[] = [];
       (window as unknown as { printedAs: string[] }).printedAs = seen;
-      window.addEventListener('beforeprint', () => seen.push(document.querySelector('[data-home-film]')!.getAttribute('data-film') ?? 'plain'));
+      window.addEventListener('beforeprint', () => {
+        seen.push(document.querySelector('[data-home-film]')!.getAttribute('data-film') ?? 'plain');
+        // The nine questions are closed on the screen: the print has every answer.
+        seen.push(`${document.querySelectorAll('#faq details[open]').length} answers open`);
+      });
     });
+    await expect(page.locator(`${ROOT} #faq details[open]`)).toHaveCount(0);
     await page.pdf();
-    expect(await page.evaluate(() => (window as unknown as { printedAs: string[] }).printedAs)).toEqual(['plain']);
+    expect(await page.evaluate(() => (window as unknown as { printedAs: string[] }).printedAs)).toEqual(['plain', '9 answers open']);
     await expect(page.locator(FILM_ON)).toHaveCount(1);
+    await expect(page.locator(`${ROOT} #faq details[open]`)).toHaveCount(0);
   });
 });
 

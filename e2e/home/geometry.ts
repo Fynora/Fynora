@@ -653,6 +653,45 @@ export function sectionFaults(id: 'categories' | 'trust' | 'pricing' | 'features
     const strength = (el: Element) => Number(getComputedStyle(el).opacity);
     const turns = questions.map((question, i) => (question.hasAttribute('data-turn') ? i : -1)).filter((i) => i >= 0);
 
+    if (list.hasAttribute('data-chat')) {
+      // One column: the whole conversation inside the phone, each question on the right with its
+      // answer under it on the left. A question that has come up the screen is said, and stays.
+      const phone = frame.getBoundingClientRect();
+      if (list.hasAttribute('data-phone')) out.push('the questions are marked as a chat and as beside a phone at once');
+      if (!drawn(frame) || phone.height < 300) out.push('the phone frame is not drawn round the chat');
+      if (phone.left < -0.5 || phone.right > vw + 0.5) out.push('the phone runs off the side of the screen');
+      if (phone.width > 304.5) out.push(`the phone is ${phone.width.toFixed(0)}px wide`);
+      if (turns.length > 0) out.push('a question is marked as the phone’s one answer, though the chat shows them all');
+      let foot = phone.top + 40;
+      questions.forEach((question, i) => {
+        const button = question.querySelector<HTMLElement>('button')!;
+        const reply = question.querySelector<HTMLElement>('p')!;
+        const asked = button.getBoundingClientRect();
+        const box = reply.getBoundingClientRect();
+        if (drawn(question.querySelector('.hf-me'))) out.push(`question ${i} is said twice in the chat`);
+        if (asked.height < 43.5) out.push(`question ${i} is ${asked.height.toFixed(0)}px tall: too small to press`);
+        if (box.height < 20) out.push(`answer ${i} is not drawn in the chat`);
+        if (asked.top < foot - 0.5) out.push(`question ${i} is on what stands above it in the chat`);
+        if (box.top < asked.bottom - 0.5) out.push(`answer ${i} is on its question in the chat`);
+        foot = box.bottom;
+        for (const [name, part] of [['question', asked], ['answer', box]] as const) {
+          if (part.left < phone.left + 8 || part.right > phone.right - 8) out.push(`${name} ${i} is not inside the phone: ${part.left.toFixed(0)} to ${part.right.toFixed(0)}`);
+        }
+        if (asked.right < box.right - 0.5 || asked.left < box.left - 0.5) out.push(`question ${i} is not to the right of its answer`);
+        for (const [name, el] of [['question', button], ['answer', reply]] as const) {
+          if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) out.push(`${name} ${i} is cut off in its bubble`);
+        }
+        const said = question.hasAttribute('data-said') || question.contains(document.activeElement);
+        const shown = Math.min(strength(button), strength(reply));
+        const hidden = Math.max(strength(button), strength(reply));
+        if (said && shown < 0.999) out.push(`question ${i} has been said and is faint`);
+        if (!said && hidden > 0.001) out.push(`question ${i} shows before it has been said`);
+        if (!said && asked.top <= vh * 0.86 - 2) out.push(`question ${i} is ${asked.top.toFixed(0)}px down the screen and has not been said`);
+      });
+      if (foot > phone.bottom - 8) out.push('the last answer runs out of the foot of the phone');
+      return out;
+    }
+
     if (!list.hasAttribute('data-phone')) {
       // The plain page's list: no phone, and every answer under its own question.
       if (drawn(frame)) out.push('the phone frame is drawn, though the questions are a list');
