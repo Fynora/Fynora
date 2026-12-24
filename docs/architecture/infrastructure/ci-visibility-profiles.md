@@ -130,6 +130,15 @@ about 40% of each shard's test time.
 - **Boots:** 92 → 61 across the three shards.
 - **Slowest shard's test phase:** 299s → 249–265s, over two runs on runners of similar speed.
 
+Since 2026-12-24 each shard uses two test processes on a runner with four or more cores
+(`-Dit.forkCount=2`), each with its own database containers. Inside one process these tests run one
+at a time, so one left most of the machine idle. Private runners (2 CPUs, 8 GB) keep one.
+- **Test step per shard:** medians of 512 to 548s over 25 runs with one process, against 362 to
+  433s in one run with two. All 563 classes ran, with no failure.
+- **Also tried: splitting each shard into two halves by Spring context.** It was slower (430 to
+  509s per job, against 374 to 446s), because the halves finish at different times. With
+  `forkCount`, a free process takes the next class.
+
 ### The Home page film job
 
 It checks the new home page in two browsers at every screen size. That page is behind a build switch
@@ -145,7 +154,7 @@ merges to main from 2026-12-10 to 12-24, 42 would have run it.
 - **"Production's build has nothing of the new page in it"** is checked by the User frontend job, on
   every change to the web app.
 - **It stays at two browsers at a time.** Four on the 4-CPU runner was tried on 2026-12-24 and made
-  two of the checks that watch the page frame by frame fail.
+  three of the checks that watch the page frame by frame fail.
 
 ### Private runners and the by-hand run
 
