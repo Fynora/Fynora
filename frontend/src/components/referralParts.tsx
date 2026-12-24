@@ -28,7 +28,9 @@ const REFERRAL_TEXT = "Enter your friend's referral code so they get credit. You
  * canApplyCode: not already referred, never subscribed. After a code is added the refetched
  * canApplyCode is false and this card is gone -- one code per person, ever. Mirrors mobile.
  */
-export function FriendCodeCard({ title = 'Were you invited by a friend?', text = REFERRAL_TEXT }: { title?: string; text?: string }) {
+export function FriendCodeCard({ title = 'Were you invited by a friend?', text = REFERRAL_TEXT, label = "Friend's referral code" }: {
+  title?: string; text?: string; label?: string;
+}) {
   const queryClient = useQueryClient();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -57,13 +59,13 @@ export function FriendCodeCard({ title = 'Were you invited by a friend?', text =
           if (canSubmit) apply.mutate(trimmed);
         }}
       >
-        <label htmlFor="friend-code-input" className="sr-only">Friend&apos;s referral code</label>
+        <label htmlFor="friend-code-input" className="sr-only">{label}</label>
         <input
           id="friend-code-input"
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase())}
           autoComplete="off"
-          placeholder="Friend's referral code"
+          placeholder={label}
           className="flex-1 min-w-0 border border-border rounded-lg px-3 py-2 text-sm bg-bg text-ink tracking-wider"
         />
         <button

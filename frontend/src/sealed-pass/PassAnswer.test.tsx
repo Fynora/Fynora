@@ -110,6 +110,24 @@ describe('the answer', () => {
     expect(screen.getByRole('link', { name: link })).toHaveAttribute('href', href);
   });
 
+  it('is worked out again on every visit, so a payment put right shows at once', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    const page = <QueryClientProvider client={client}><MemoryRouter><PassAnswerPage /></MemoryRouter></QueryClientProvider>;
+    const first = render(page);
+    await screen.findByText('₹6,240');
+    first.unmount();
+    answers({}, { amount: 6100 });
+    render(page);
+    expect(await screen.findByText('₹6,100')).toBeInTheDocument();
+  });
+
+  it('offers the app once the answer is open', async () => {
+    show(<PassAnswerPage />);
+    await screen.findByText('₹6,240');
+    expect(screen.getByRole('link', { name: 'Get it on Google Play' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /App Store/ })).toBeInTheDocument();
+  });
+
   it('offers to try again when it cannot be loaded', async () => {
     vi.mocked(passApi.answer).mockRejectedValue(new Error('offline'));
     show(<PassAnswerPage />);
@@ -121,7 +139,7 @@ describe('after saving the first statement', () => {
   const normal = <p>Import details</p>;
 
   it('shows the answer first, with the import details one tap away', async () => {
-    show(<AnswerFirst>{normal}</AnswerFirst>);
+    show(<AnswerFirst saved={['i1']}>{normal}</AnswerFirst>);
     expect(await screen.findByText('₹6,240')).toBeInTheDocument();
     expect(screen.queryByText('Import details')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'See import details' }));
@@ -130,15 +148,37 @@ describe('after saving the first statement', () => {
 
   it.each([
     ['no pass was opened', () => vi.mocked(passApi.mine).mockResolvedValue({ ...MINE, received: null })],
-    ['the pass was used before', () => vi.mocked(passApi.mine).mockResolvedValue({ ...MINE, received: { ...RECEIVED, used: true } })],
+    ['the answer came from an earlier statement', () => {
+      vi.mocked(passApi.mine).mockResolvedValue({ ...MINE, received: { ...RECEIVED, used: true } });
+      answers({ statementImportIds: ['i0'] });
+    }],
     ['passes cannot be loaded', () => vi.mocked(passApi.mine).mockRejectedValue(new Error('offline'))],
     ['the answer cannot be loaded', () => vi.mocked(passApi.answer).mockRejectedValue(new Error('offline'))],
     ['nothing was saved', () => answers({ state: 'SEALED', answer: null })],
   ])('shows the usual result when %s', async (_why, arrange) => {
     arrange();
-    show(<AnswerFirst>{normal}</AnswerFirst>);
+    show(<AnswerFirst saved={['i1']}>{normal}</AnswerFirst>);
     expect(await screen.findByText('Import details')).toBeInTheDocument();
     expect(screen.queryByText('Here is your answer')).toBeNull();
+  });
+});
+
+describe('after saving, when things are slow', () => {
+  // Saving is what uses the pass, so after a long review the server already calls it used.
+  it('still shows the answer when the pass already reads as used', async () => {
+    vi.mocked(passApi.mine).mockResolvedValue({ ...MINE, received: { ...RECEIVED, used: true } });
+    show(<AnswerFirst saved={['i1']}><p>Import details</p></AnswerFirst>);
+    expect(await screen.findByText('₹6,240')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the answer', () => vi.mocked(passApi.answer).mockReturnValue(new Promise(() => {}))],
+    ['the pass', () => vi.mocked(passApi.mine).mockReturnValue(new Promise(() => {}))],
+  ])('never traps the import details behind %s', async (_what, arrange) => {
+    arrange();
+    show(<AnswerFirst saved={['i1']}><p>Import details</p></AnswerFirst>);
+    await userEvent.click(await screen.findByRole('button', { name: 'See import details' }));
+    expect(screen.getByText('Import details')).toBeInTheDocument();
   });
 });
 

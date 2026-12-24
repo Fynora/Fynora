@@ -36,18 +36,21 @@ export function PassForImport() {
 }
 
 /**
- * After a statement is saved: the answer first, when this person came for one, with the usual result a
- * tap away. Everything that is not a ready answer, a failure included, shows the usual result.
+ * After a statement is saved: the answer first, when it came from this statement (`saved`, the ids just
+ * made), with the usual result a tap away. Everything that is not a ready answer, a failure included,
+ * shows the usual result, and a slow one never hides it.
+ *
+ * Not decided by whether the pass is used: saving is what uses it, so after a long review the server
+ * already says it is.
  */
-export function AnswerFirst({ children }: { children: ReactNode }) {
+export function AnswerFirst({ saved, children }: { saved: string[]; children: ReactNode }) {
   const queryClient = useQueryClient();
   const passes = useQuery({ queryKey: ['passes-mine'], queryFn: () => passApi.mine() });
-  // Decided once: reading the answer is what marks the pass used, which must not hide the answer again.
-  const [came, setCame] = useState<boolean | null>(null);
-  if (came === null && !passes.isPending) setCame(!!passes.data?.received && !passes.data.received.used);
-  const answer = useQuery({ queryKey: ['pass-answer'], queryFn: () => passApi.answer(), enabled: came === true, gcTime: 0 });
+  const came = !!passes.data?.received;
+  const answer = useQuery({ queryKey: ['pass-answer', ...saved], queryFn: () => passApi.answer(), enabled: came, gcTime: 0 });
   const [details, setDetails] = useState(false);
-  const ready = answer.data?.state === 'READY' && answer.data.answer !== null;
+  const ready = answer.data?.state === 'READY' && answer.data.answer !== null
+    && answer.data.statementImportIds.some((id) => saved.includes(id));
 
   useEffect(() => {
     // The pass is used now, and Plus has started.
@@ -57,10 +60,15 @@ export function AnswerFirst({ children }: { children: ReactNode }) {
     void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
   }, [ready, queryClient]);
 
-  if (came === null || (came && answer.isPending)) return <p className="text-sm text-muted" role="status">Loading…</p>;
-  if (!came || !ready || details) return <>{children}</>;
-  return (
-    <PassAnswerView data={answer.data!}
-      details={<button type="button" className={BUTTON_PLAIN} onClick={() => setDetails(true)}>See import details</button>} />
-  );
+  const showDetails = <button type="button" className={BUTTON_PLAIN} onClick={() => setDetails(true)}>See import details</button>;
+  if (details) return <>{children}</>;
+  if (passes.isPending || (came && answer.isPending)) {
+    return (
+      <div className="max-w-md mx-auto space-y-3">
+        <p className="text-sm text-muted" role="status">Loading…</p>
+        {showDetails}
+      </div>
+    );
+  }
+  return ready ? <PassAnswerView data={answer.data!} details={showDetails} /> : <>{children}</>;
 }

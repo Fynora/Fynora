@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { passApi, type PassAnswer, type PassAnswerDetail, type PassQuestion } from '../api/endpoints';
+import { AppStoreBadge, PlayBadge } from '../components/GetTheApp';
 import { trackNavigation } from '../lib/trackNavigation';
 import { BUTTON_MAIN, BUTTON_PLAIN, PASS_HEADING, dayAndMonth, periodText, rupees } from './passCopy';
 
@@ -91,6 +92,8 @@ export function PassAnswerView({ data, details }: { data: PassAnswer; details?: 
         {details}
         <Link to="/app/referrals" onClick={() => trackNavigation('referrals', 'contextual')} className={BUTTON_PLAIN}>Send a question to someone else</Link>
       </div>
+      <p className="text-sm text-muted mt-7 mb-2">Prefer the app? Sign in there with the same account.</p>
+      <div className="flex flex-wrap items-center gap-2"><AppStoreBadge /><PlayBadge placement="result" /></div>
     </div>
   );
 }

@@ -205,6 +205,7 @@ describe('entering a code', () => {
   it('asks for a pass code only from someone a pass can still help', async () => {
     const first = show({ canSend: false, blockedReason: 'STATEMENT' }, { canApplyCode: true });
     expect(await screen.findByText('Have a code from a friend?')).toBeInTheDocument();
+    expect(screen.getByLabelText("Friend's code")).toHaveAttribute('placeholder', "Friend's code");
     first.unmount();
     show({}, { canApplyCode: true });
     expect(await screen.findByText('Were you invited by a friend?')).toBeInTheDocument();

@@ -24,7 +24,8 @@ const WAITING: Record<Exclude<PassAnswer['state'], 'READY'>, Waiting> = {
 
 /** The answer to the question a friend sent, any time after the first statement (from Refer and earn). */
 export default function PassAnswerPage() {
-  const { data, isError, isFetching, refetch } = useQuery({ queryKey: ['pass-answer'], queryFn: () => passApi.answer() });
+  // Never from memory: moving a payment to another category changes the answer.
+  const { data, isError, isFetching, refetch } = useQuery({ queryKey: ['pass-answer'], queryFn: () => passApi.answer(), staleTime: 0 });
   if (data?.state === 'READY' && data.answer) return <PassAnswerView data={data} />;
   if (data) {
     const waiting = WAITING[data.state === 'READY' ? 'REMOVED' : data.state];

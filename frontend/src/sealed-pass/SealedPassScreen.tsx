@@ -295,7 +295,7 @@ function EarlierReferrals({ passes }: { passes: MyPasses }) {
       <GrantsCard grants={mine.grants} />
       {/* A pass is for a first statement; an older referral code still works after it. */}
       {mine.canApplyCode && !passes.received && (passes.blockedReason !== 'STATEMENT' ? <FriendCodeCard /> : (
-        <FriendCodeCard title="Have a code from a friend?"
+        <FriendCodeCard title="Have a code from a friend?" label="Friend's code"
           text="Enter the code from their pass, or an older referral code. You can only use one." />
       ))}
       {any && (

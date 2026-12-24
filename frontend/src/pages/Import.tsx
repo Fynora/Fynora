@@ -6,7 +6,7 @@ import {
   CheckCircle2, UploadCloud, AlertTriangle, Clock, FileText, FileSpreadsheet, Trash2, RefreshCw,
   ChevronLeft, ChevronRight, Shield, Sparkles, Lock, X, ArrowRight,
 } from 'lucide-react';
-import { importApi, importJobsApi, statementImportsApi, categoriesApi, accountsApi, type StagingResult, type PreviousImport, type FreePlanLimitNotice } from '../api/endpoints';
+import { importApi, importJobsApi, statementImportsApi, categoriesApi, accountsApi, passApi, type StagingResult, type PreviousImport, type FreePlanLimitNotice } from '../api/endpoints';
 import { newIdempotencyKey } from '../lib/idempotencyKey';
 import {
   PDF_PASSWORD_REQUIRED, PDF_PASSWORD_INVALID, IMPORT_SESSION_ALREADY_CONFIRMED,
@@ -225,6 +225,8 @@ function invalidateImportRelatedQueries(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: ['onboarding'] });
   // Money with people (balances, questions, and People Part 15's after-upload card) reads the new payments.
   void queryClient.invalidateQueries({ queryKey: ['people'] });
+  // A first statement is what lets someone send a pass, and what uses the one they were sent.
+  void queryClient.invalidateQueries({ queryKey: ['passes-mine'] });
 }
 
 export default function Import() {
@@ -232,6 +234,8 @@ export default function Import() {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
+  // Kept loaded through a long review, so the summary does not have to wait for it (AnswerFirst).
+  useQuery({ queryKey: ['passes-mine'], queryFn: () => passApi.mine() });
   const { fullName } = useAuth();
 
   // "Re-import Statement" (from the Statement History page) lands here with the original file's
@@ -1315,13 +1319,13 @@ export default function Import() {
             startOver() happens to maintain today but nothing enforces. */}
         {step === 'summary' && summary ? (
           <motion.div key="summary-single" {...stepMotionProps}>
-            <AnswerFirst>
+            <AnswerFirst saved={[summary.statementImportId]}>
               <ImportSummaryScreen summary={summary} onDone={() => { trackNavigation('home', 'contextual'); void navigate('/app'); }} onImportAnother={startOver} />
             </AnswerFirst>
           </motion.div>
         ) : step === 'summary' && multiSummary ? (
           <motion.div key="summary-multi" {...stepMotionProps}>
-            <AnswerFirst>
+            <AnswerFirst saved={multiSummary.map((s) => s.statementImportId)}>
               <MultiImportSummaryScreen summaries={multiSummary} onDone={() => { trackNavigation('home', 'contextual'); void navigate('/app'); }} onImportAnother={startOver} />
             </AnswerFirst>
           </motion.div>
