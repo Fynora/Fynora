@@ -50,6 +50,27 @@ class AdminUserListQueryPlanIT extends AbstractIntegrationTest {
     @BeforeAll
     void seed() {
         deleteSeeded();
+        withoutForeignKeyChecks(this::insertSeeded);
+        analyze();
+    }
+
+    /**
+     * Runs the work in one transaction in which PostgreSQL checks no foreign key. Deleting a user
+     * otherwise makes it look for rows in every table that refers to users, about 115 of them, once
+     * per user: 138 of this class's 272 seconds on CI (measured 2026-12-24), and more with each new
+     * table. Safe here because every inserted row takes its ids from the rows it refers to, and
+     * {@link #deleteSeeded} deletes from every table {@link #insertSeeded} fills: a table added to
+     * one has to be added to the other, since nothing else would notice the leftover rows. The
+     * schema has no other triggers for this setting to turn off.
+     */
+    private void withoutForeignKeyChecks(Runnable work) {
+        transactions.executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            work.run();
+        });
+    }
+
+    private void insertSeeded() {
         jdbc.update("INSERT INTO users (email, password_hash, full_name, created_at, updated_at) "
                 + "SELECT 'u' || i || '" + DOMAIN + "', 'x', 'Plan IT ' || i, "
                 + "now() - make_interval(mins => i), now() FROM generate_series(1, " + USERS + ") i");
@@ -69,7 +90,6 @@ class AdminUserListQueryPlanIT extends AbstractIntegrationTest {
                 + "FROM accounts a JOIN (" + seeded + ") s ON s.id = a.user_id, generate_series(1, s.i % 4) n");
         jdbc.update("INSERT INTO user_activity_days (user_id, activity_date) "
                 + "SELECT s.id, CURRENT_DATE - (s.i % 40) - n FROM (" + seeded + ") s, generate_series(0, s.i % 6) n");
-        analyze();
     }
 
     private void analyze() {
@@ -82,12 +102,14 @@ class AdminUserListQueryPlanIT extends AbstractIntegrationTest {
     @AfterAll
     void deleteSeeded() {
         String seededIds = "SELECT id FROM users WHERE email LIKE '%" + DOMAIN + "'";
-        jdbc.update("DELETE FROM statement_imports WHERE user_id IN (" + seededIds + ")");
-        jdbc.update("DELETE FROM accounts WHERE user_id IN (" + seededIds + ")");
-        jdbc.update("DELETE FROM user_activity_days WHERE user_id IN (" + seededIds + ")");
-        jdbc.update("DELETE FROM subscriptions WHERE user_id IN (" + seededIds + ")");
-        jdbc.update("DELETE FROM referral_grants WHERE user_id IN (" + seededIds + ")");
-        jdbc.update("DELETE FROM users WHERE email LIKE '%" + DOMAIN + "'");
+        withoutForeignKeyChecks(() -> {
+            jdbc.update("DELETE FROM statement_imports WHERE user_id IN (" + seededIds + ")");
+            jdbc.update("DELETE FROM accounts WHERE user_id IN (" + seededIds + ")");
+            jdbc.update("DELETE FROM user_activity_days WHERE user_id IN (" + seededIds + ")");
+            jdbc.update("DELETE FROM subscriptions WHERE user_id IN (" + seededIds + ")");
+            jdbc.update("DELETE FROM referral_grants WHERE user_id IN (" + seededIds + ")");
+            jdbc.update("DELETE FROM users WHERE email LIKE '%" + DOMAIN + "'");
+        });
         // Statistics that still describe 50,000 users would steer the plans of ITs that run later.
         analyze();
     }

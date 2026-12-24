@@ -298,5 +298,31 @@ else
 fi
 cd "$REPO" || exit 1; rm -rf "$D"
 
+# ------------------------------------------------ whole-tree mode finds all four kinds of value
+# That mode reads only the files a first, single grep keeps. A kind of value missing from that grep
+# would never be reported, so each kind is checked alone, in a file of its own.
+new_repo
+mkdir scripts
+echo 0 > scripts/tree-hygiene-baseline.txt
+echo "nothing to see" > clean.md
+git add . && git commit -q -m baseline
+if sh "$SCRIPT" --tree-ratchet >/dev/null 2>&1; then
+  ok "a clean tree passes the ratchet"
+else
+  bad "a clean tree passes the ratchet"
+fi
+FAKE_EMAIL="someone.real@mail-host.in"   # synthetic-ok
+FAKE_PHONE="+91 9183746250"              # synthetic-ok
+for value in "$FAKE_ACCOUNT" "$FAKE_IFSC" "$FAKE_EMAIL" "$FAKE_PHONE"; do
+  printf 'a line before\nvalue: %s\n' "$value" > "with space.md"
+  git add "with space.md"
+  if sh "$SCRIPT" --tree-ratchet 2>&1 | grep -q '^  with space.md: '; then
+    ok "the ratchet reports $value"
+  else
+    bad "the ratchet reports $value"
+  fi
+done
+cd "$REPO" || exit 1; rm -rf "$D"
+
 printf '\n  %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

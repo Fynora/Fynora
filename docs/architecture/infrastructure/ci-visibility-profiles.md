@@ -41,6 +41,7 @@ be increased", 2026-08-07). See [self-hosted-runner.md](self-hosted-runner.md).
 | Workflow / job | Public (full) | Private (lean) |
 |---|---|---|
 | `ci.yml` — Repository hygiene | every PR event and push | push to main (plus the merge alarm, below), `full-ci` PRs, by hand, weekly |
+| `ci.yml` — Home page film | PRs and pushes to main that touch the new home page, plus the weekly run (see [below](#the-home-page-film-job)) | `full-ci` PRs that touch it, by hand, and the weekly run of main |
 | `ci.yml` — every other job | as before, plus the weekly run | `full-ci` PRs, by hand, and the weekly run of main (Monday 04:30 UTC) |
 | `migration-order.yml` — both jobs | only when migrations (or the checker) change | same |
 | `codeql.yml` | as before | skipped (code scanning needs GitHub Code Security on private repos) |
@@ -128,6 +129,39 @@ balanced by measured class time (`scripts/shard-integration-tests.py`). Booting 
 about 40% of each shard's test time.
 - **Boots:** 92 → 61 across the three shards.
 - **Slowest shard's test phase:** 299s → 249–265s, over two runs on runners of similar speed.
+
+Since 2026-12-24 each shard uses two test processes on a runner with four or more cores
+(`-Dit.forkCount=2`), each with its own database containers. Inside one process these tests run one
+at a time, so one left most of the machine idle. Private runners (2 CPUs, 8 GB) keep one.
+- **Saving: about 20% of the test time.** GitHub's runners differ in speed by up to 1.8 times (the
+  same compile took 32s on one and 57s on another in the same run), so raw seconds mislead. Test time
+  divided by the same job's compile time, summed over the three shards, was 10.8 to 12.9 in five
+  runs with one process, and 9.1 and 8.8 in two runs with two. Every class ran, with no failure.
+- **When one shard is much slower than the others,** compare the compile times first. On the first PR
+  run the shards took 523, 424 and 330s, and that ratio was 8.2, 9.2 and 9.3: a slow runner, not a
+  bad split.
+- **Also tried: splitting each shard into two halves by Spring context.** It was slower (430 to
+  509s per job, against 374 to 446s), so it was dropped. Why was not established: in only one of
+  the three shards did the halves finish far apart.
+
+### The Home page film job
+
+It checks the new home page in two browsers at every screen size. That page is behind a build switch
+and production doesn't ship it yet. On 2026-12-24 the job was the largest single use of CI: 1,341 of
+4,101 runner minutes (33%) over the last 150 runs of all workflows. It ran for any change to the
+web app and on every push to main, so mostly for changes that could not affect the page.
+
+Since then it runs only when something the page is made of changed. `scripts/detect-changed-areas.py`
+finds those files by following the page's imports, so the list can't go stale. Replayed over the 146
+merges to main from 2026-12-10 to 12-24, 42 would have run it.
+- **Pushes to main follow the same rule,** the only job where they do. The weekly run always
+  includes it. **When the page goes live, decide again** whether every push to main should run it.
+- **"Production's build has nothing of the new page in it"** is checked by the User frontend job, on
+  every change to the web app.
+- **It stays at two browsers at a time.** Four on the 4-CPU runner was tried on 2026-12-24 and made
+  three of the checks that watch the page frame by frame fail.
+
+### Private runners and the by-hand run
 
 On the private runners, the first `full-ci` run (a change to `ci.yml`, so every area ran) billed
 65 minutes. A by-hand (`workflow_dispatch`) or weekly run always runs everything, so budget ~65
