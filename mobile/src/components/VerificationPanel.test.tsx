@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 import { VerificationPanel } from './VerificationPanel';
 import { flaggedRows } from './verificationFlags';
 import type { VerificationFinding, VerificationReport } from '../types';
@@ -31,18 +32,35 @@ describe('VerificationPanel', () => {
   it('shows the server-computed CLEAN verdict and starts collapsed', () => {
     render(<VerificationPanel verification={report({ reliabilityStatus: 'CLEAN', findings: [finding()] })} />);
 
-    expect(screen.getByText('Imported successfully')).toBeTruthy();
+    expect(screen.getByText('No problems found')).toBeTruthy();
     expect(screen.queryByText(/transaction\(s\) checked/)).toBeNull();
   });
 
   it('shows a NEEDS_ATTENTION verdict distinctly from REVIEW_RECOMMENDED', () => {
     render(<VerificationPanel verification={report({ reliabilityStatus: 'NEEDS_ATTENTION', findings: [finding({ outcome: 'FAILED' })] })} />);
-    expect(screen.getByText('Import needs attention')).toBeTruthy();
+    expect(screen.getByText('Needs attention')).toBeTruthy();
   });
 
-  it('softens REVIEW_RECOMMENDED to "Imported with notes" rather than an alarming label', () => {
+  it('softens REVIEW_RECOMMENDED to "Read, with notes" rather than an alarming label', () => {
     render(<VerificationPanel verification={report({ reliabilityStatus: 'REVIEW_RECOMMENDED', findings: [finding({ outcome: 'WARNING' })] })} />);
-    expect(screen.getByText('Imported with notes')).toBeTruthy();
+    expect(screen.getByText('Read, with notes')).toBeTruthy();
+  });
+
+  it('puts the verdict under the title at large text, and reads both as one label', () => {
+    const before = Dimensions.get('window');
+    const direction = (fontScale: number) => {
+      Dimensions.set({ window: { ...before, fontScale } });
+      const view = render(<VerificationPanel verification={report({ reliabilityStatus: 'REVIEW_RECOMMENDED', findings: [finding({ outcome: 'WARNING' })] })} />);
+      expect(screen.getByLabelText('Statement checks, Read, with notes')).toBeTruthy();
+      const found = StyleSheet.flatten(screen.getByTestId('checks-title').props.style).flexDirection;
+      view.unmount();
+      return found;
+    };
+    try {
+      expect([direction(1), direction(2)]).toEqual(['row', 'column']);
+    } finally {
+      Dimensions.set({ window: before });
+    }
   });
 
   it('falls back to counting findings when the server sends no reliabilityStatus', () => {
@@ -147,7 +165,7 @@ describe('VerificationPanel', () => {
 
   // A partially unreadable file is the one finding that must not hide behind a tap: rows may be missing
   // from what the user is about to confirm. Prod-adjacent, 2026-09-20: a file damaged part-way imported
-  // 1 of 6 rows as "Imported successfully".
+  // 1 of 6 rows as "No problems found".
   describe('content integrity (a damaged file)', () => {
     const damaged = () => report({
       reliabilityStatus: 'NEEDS_ATTENTION',
@@ -828,7 +846,7 @@ describe('VerificationPanel', () => {
     it('says plainly that only the order differs, and points at the muted marks', () => {
       const r = sameDay(true);
       render(<VerificationPanel verification={r} flagged={flaggedRows(r, 1692)} />);
-      expect(screen.getByText('Imported successfully')).toBeTruthy();
+      expect(screen.getByText('No problems found')).toBeTruthy();
 
       fireEvent.press(screen.getByText('Statement checks'));
 

@@ -1,6 +1,6 @@
 import { canConfirmImport, type ImportGateState } from './importGate';
 import {
-  categoryGuessCount, fileIntoCollapsed, importBarMessage, questionRows, undismissedFlagCount,
+  categoryGuessCount, checkDuplicatesLabel, fileIntoCollapsed, importBarMessage, reviewLists, skipAllLabel,
 } from './importQuestions';
 import type { DuplicateDecision } from './importReview';
 import { flaggedRows } from '../components/verificationFlags';
@@ -26,32 +26,51 @@ const DUP = {
 
 const NO_FLAGS = { balance: null, description: null };
 
-describe('questionRows', () => {
+describe('reviewLists', () => {
   const rows = [row(), row(), row(), row(DUP), row()];
-  const decisions: DuplicateDecision[] = ['import', 'import', 'import', 'unresolved', 'import'];
+  const open: DuplicateDecision[] = ['import', 'import', 'import', 'unresolved', 'import'];
+  const answered: DuplicateDecision[] = ['import', 'import', 'import', 'skip', 'import'];
 
-  it('lists unresolved duplicates and flagged rows in statement order', () => {
-    expect(questionRows(rows, decisions, { balance: null, description: [1] }, new Set())).toEqual([1, 3]);
+  it('puts every row in one list, in statement order', () => {
+    expect(reviewLists(rows, open, { balance: null, description: [1] }, new Set()))
+      .toEqual({ duplicates: [3], toCheck: [1], ready: [0, 2, 4] });
   });
 
-  it('leaves out a duplicate that has been answered', () => {
-    const answered: DuplicateDecision[] = ['import', 'import', 'import', 'skip', 'import'];
-    expect(questionRows(rows, answered, NO_FLAGS, new Set())).toEqual([]);
+  it('keeps an answered duplicate with the duplicates', () => {
+    expect(reviewLists(rows, answered, NO_FLAGS, new Set())).toEqual({ duplicates: [3], toCheck: [], ready: [0, 1, 2, 4] });
   });
 
-  it('leaves out a flag marked "Looks right"', () => {
-    expect(questionRows(rows, decisions, { balance: [0], description: [1] }, new Set([1]))).toEqual([0, 3]);
+  it('moves a mark said to look right to the ready rows', () => {
+    expect(reviewLists(rows, open, { balance: [0], description: [1] }, new Set([1])))
+      .toEqual({ duplicates: [3], toCheck: [0], ready: [1, 2, 4] });
   });
 
-  it('lists a row that is both flagged and unresolved once', () => {
-    expect(questionRows(rows, decisions, { balance: [3], description: [3] }, new Set())).toEqual([3]);
+  it('counts a row with two marks once', () => {
+    expect(reviewLists(rows, open, { balance: [0, 2], description: [2, 4] }, new Set([4])).toCheck).toEqual([0, 2]);
+  });
+
+  it('asks about the duplicate first, and the mark on the same row after', () => {
+    const flags = { balance: [3], description: [3] };
+    expect(reviewLists(rows, open, flags, new Set()).toCheck).toEqual([]);
+    expect(reviewLists(rows, rows.map(() => 'import'), flags, new Set())).toMatchObject({ duplicates: [3], toCheck: [3] });
+    expect(reviewLists(rows, answered, flags, new Set([3]))).toEqual({ duplicates: [3], toCheck: [], ready: [0, 1, 2, 4] });
+  });
+
+  it('has nothing to check on a duplicate that was skipped, or in a month left out', () => {
+    const flags = { balance: [1, 3], description: null };
+    expect(reviewLists(rows, answered, flags, new Set()).toCheck).toEqual([1]);
+    expect(reviewLists(rows, answered, flags, new Set(), (i) => i !== 1)).toEqual({ duplicates: [3], toCheck: [], ready: [0, 1, 2, 4] });
+  });
+
+  it('does not ask about a duplicate this import cannot include', () => {
+    expect(reviewLists(rows, open, NO_FLAGS, new Set(), (i) => i !== 3)).toEqual({ duplicates: [], toCheck: [], ready: [0, 1, 2, 3, 4] });
   });
 });
 
-describe('undismissedFlagCount', () => {
-  it('counts each flagged row once, less the dismissed ones', () => {
-    expect(undismissedFlagCount({ balance: [0, 2], description: [2, 4] }, new Set([4]))).toBe(2);
-    expect(undismissedFlagCount(NO_FLAGS, new Set())).toBe(0);
+describe('duplicate wording', () => {
+  it('fits any number', () => {
+    expect([1, 2, 7].map(checkDuplicatesLabel)).toEqual(['Check 1 possible duplicate', 'Check 2 possible duplicates', 'Check 7 possible duplicates']);
+    expect([2, 3].map(skipAllLabel)).toEqual(['Both the same, skip', 'All the same, skip']);
   });
 });
 
@@ -88,11 +107,9 @@ describe('importBarMessage', () => {
   };
   const blocked = (text: string) => ({ kind: 'blocked', text });
 
-  it('names outstanding questions first', () => {
-    expect(importBarMessage({ ...clear, outstanding: 2, includedCount: 0 }, 0)).toEqual(blocked('Answer 2 questions to import'));
-    expect(importBarMessage({ ...clear, outstanding: 1 }, 0)).toEqual(blocked('Answer 1 question to import'));
-  });
-  it('then an account not chosen', () =>
+  it('says nothing while questions are open: the button leads to them', () =>
+    expect(importBarMessage({ ...clear, outstanding: 2, includedCount: 0, selectedAccountId: '' }, 3)).toBeNull());
+  it('names an account not chosen first', () =>
     expect(importBarMessage({ ...clear, selectedAccountId: '' }, 0)).toEqual(blocked('Choose an account to import into')));
   it('then a missing bank', () =>
     expect(importBarMessage({ ...clear, accountChoice: 'new', newAccountBankMissing: true }, 0))
@@ -113,7 +130,7 @@ describe('importBarMessage', () => {
   it('never asks a re-import to choose an account', () =>
     expect(importBarMessage({ ...clear, isReimport: true, selectedAccountId: '' }, 0)).toBeNull());
 
-  it('blocks exactly when canConfirmImport refuses, for every gate state', () => {
+  it('names a reason exactly when canConfirmImport refuses, unless questions are open', () => {
     const states: ImportGateState[] = [];
     for (const includedCount of [0, 3])
       for (const outstanding of [0, 1])
@@ -129,7 +146,8 @@ describe('importBarMessage', () => {
                     });
     expect(states).toHaveLength(256);
     for (const s of states) {
-      expect([s, importBarMessage(s, 0)?.kind === 'blocked']).toEqual([s, !canConfirmImport(s)]);
+      if (s.outstanding > 0) expect([s, canConfirmImport(s), importBarMessage(s, 0)]).toEqual([s, false, null]);
+      else expect([s, importBarMessage(s, 0)?.kind === 'blocked']).toEqual([s, !canConfirmImport(s)]);
     }
   });
 });
@@ -153,14 +171,12 @@ describe('same-day order rows', () => {
   it('are neither questions nor counted as rows to check', () => {
     const flagged = flaggedRows(sameDayReport(true) as never, rows.length);
 
-    expect(questionRows(rows, decisions, flagged, new Set())).toEqual([]);
-    expect(undismissedFlagCount(flagged, new Set())).toBe(0);
+    expect(reviewLists(rows, decisions, flagged, new Set()).toCheck).toEqual([]);
   });
 
   it('while the same rows without the flag still are', () => {
     const flagged = flaggedRows(sameDayReport(false) as never, rows.length);
 
-    expect(questionRows(rows, decisions, flagged, new Set())).toEqual([0, 1]);
-    expect(undismissedFlagCount(flagged, new Set())).toBe(2);
+    expect(reviewLists(rows, decisions, flagged, new Set()).toCheck).toEqual([0, 1]);
   });
 });

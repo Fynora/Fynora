@@ -5,6 +5,7 @@ import type { BalanceChainDetails, VerificationFinding, VerificationReport } fro
 import { Card } from './Card';
 import { cardFlowCopy, cardSummaryCopy, descriptionCopy, rowAccountingCopy, type CheckCopy } from './verificationCopy';
 import { isSameDayOrderOnly, NO_FLAGGED_ROWS, ROW_FLAG_LABEL, type FlaggedRows } from './verificationFlags';
+import { useLargeFontScale } from '../lib/useLargeFontScale';
 import { spacing, useTheme, type Palette } from '../theme';
 
 /**
@@ -36,6 +37,7 @@ export function VerificationPanel({
   const c = useTheme();
   // Open from the start for a damaged file, and only then. Rows may be missing from what the user is about
   // to confirm, so the warning must not wait behind a tap; every other report stays collapsed.
+  const largeText = useLargeFontScale();
   const [expanded, setExpanded] = useState(
     () => verification?.findings?.some((f) => f.rule === 'CONTENT_INTEGRITY') ?? false,
   );
@@ -52,14 +54,15 @@ export function VerificationPanel({
   // computed reliabilityStatus (a report from before this field existed).
   const allClear = notable.length === 0 && findings.some((f) => f.outcome === 'VERIFIED');
 
+  // Shown before anything is imported, so no verdict may say "Imported".
   const verdict = verification.reliabilityStatus === 'CLEAN'
-    ? { icon: 'checkmark-circle' as const, color: c.successInk, text: 'Imported successfully' }
+    ? { icon: 'checkmark-circle' as const, color: c.successInk, text: 'No problems found' }
     : verification.reliabilityStatus === 'NEEDS_ATTENTION'
-      ? { icon: 'alert-circle' as const, color: c.dangerInk, text: 'Import needs attention' }
+      ? { icon: 'alert-circle' as const, color: c.dangerInk, text: 'Needs attention' }
       : verification.reliabilityStatus === 'REVIEW_RECOMMENDED'
         // Deliberately not "review recommended" -- reads as something went wrong. This status
         // fires on OCR alone as often as on an actual finding, and most OCR reads are fine.
-        ? { icon: 'alert-circle' as const, color: c.warningInk, text: 'Imported with notes' }
+        ? { icon: 'alert-circle' as const, color: c.warningInk, text: 'Read, with notes' }
         : allClear
           ? { icon: 'checkmark-circle' as const, color: c.successInk, text: 'Running balances add up' }
           : notable.length > 0
@@ -71,14 +74,18 @@ export function VerificationPanel({
       <Pressable
         onPress={() => setExpanded((open) => !open)}
         accessibilityRole="button"
+        accessibilityLabel={`Statement checks, ${verdict.text}`}
         accessibilityState={{ expanded }}
         style={styles.header}
       >
         <Ionicons name={expanded ? 'chevron-down' : 'chevron-forward'} size={15} color={c.muted} />
-        <Text style={[styles.title, { color: c.ink }]}>Statement checks</Text>
-        <View style={styles.verdict}>
-          <Ionicons name={verdict.icon} size={14} color={verdict.color} />
-          <Text style={[styles.verdictText, { color: verdict.color }]}>{verdict.text}</Text>
+        {/* Side by side, large text left the title a column one or two letters wide. */}
+        <View testID="checks-title" style={[styles.titleRow, largeText && styles.titleStacked]}>
+          <Text style={[styles.title, !largeText && styles.titleFill, { color: c.ink }]}>Statement checks</Text>
+          <View style={styles.verdict}>
+            <Ionicons name={verdict.icon} size={14} color={verdict.color} />
+            <Text style={[styles.verdictText, { color: verdict.color }]}>{verdict.text}</Text>
+          </View>
         </View>
       </Pressable>
 
@@ -291,9 +298,12 @@ function copySummary(copy: CheckCopy, finding: VerificationFinding, c: Palette):
 const styles = StyleSheet.create({
   card: { gap: spacing.xs },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  title: { fontSize: 14, fontWeight: '600', flex: 1 },
+  titleRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  titleStacked: { flexDirection: 'column', alignItems: 'flex-start' },
+  title: { fontSize: 14, fontWeight: '600' },
+  titleFill: { flex: 1 },
   verdict: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  verdictText: { fontSize: 12, fontWeight: '600' },
+  verdictText: { fontSize: 12, fontWeight: '600', flexShrink: 1 },
   body: { gap: spacing.sm, marginTop: spacing.xs, paddingTop: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth },
   ocrNote: { fontSize: 12, lineHeight: 17 },
   finding: { gap: 2 },

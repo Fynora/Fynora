@@ -13,26 +13,34 @@ function flaggedSet(flagged: FlaggedRows): Set<number> {
   return new Set([...(flagged.balance ?? []), ...(flagged.description ?? [])]);
 }
 
-/** Rows that need an answer, in statement order: unresolved possible duplicates, and rows the
- *  statement checks marked that nobody has yet said look right. Each row once. */
-export function questionRows(
+/**
+ * The check step's three lists, each in statement order.
+ *
+ * `duplicates` is every possible duplicate the person is asked about, answered or not. `toCheck` is
+ * the rows the statement checks marked that nobody has yet said look right; a marked possible
+ * duplicate joins it once it is said to be a different payment, so no row asks two things at once and
+ * a skipped one asks nothing. `ready` is the rest. `asked` is false for a row this import cannot
+ * include (outside "only the latest month"), which then sits in `ready` as left out.
+ */
+export function reviewLists(
   rows: StagedRow[],
   decisions: DuplicateDecision[],
   flagged: FlaggedRows,
   dismissed: ReadonlySet<number>,
-): number[] {
+  asked: (index: number) => boolean = () => true,
+): { duplicates: number[]; toCheck: number[]; ready: number[] } {
   const marked = flaggedSet(flagged);
-  const out: number[] = [];
+  const duplicates: number[] = [];
+  const toCheck: number[] = [];
+  const ready: number[] = [];
   rows.forEach((row, i) => {
-    const unresolved = isUnderReview(row) && decisions[i] === 'unresolved';
-    if (unresolved || (marked.has(i) && !dismissed.has(i))) out.push(i);
+    const duplicate = isUnderReview(row) && asked(i);
+    if (duplicate) duplicates.push(i);
+    if (marked.has(i) && !dismissed.has(i) && asked(i)) {
+      if (!duplicate || decisions[i] === 'import') toCheck.push(i);
+    } else if (!duplicate) ready.push(i);
   });
-  return out;
-}
-
-/** Marked rows nobody has said look right yet. */
-export function undismissedFlagCount(flagged: FlaggedRows, dismissed: ReadonlySet<number>): number {
-  return [...flaggedSet(flagged)].filter((i) => !dismissed.has(i)).length;
+  return { duplicates, toCheck, ready };
 }
 
 /** Included rows whose category is only a guess ("Needs a look"). */
@@ -56,17 +64,28 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+/** The pinned button while possible duplicates are open: it takes the person to the next one. */
+export function checkDuplicatesLabel(open: number): string {
+  return `Check ${plural(open, 'possible duplicate', 'possible duplicates')}`;
+}
+
+/** "Both the same, skip" for two, and wording that fits any larger number. */
+export function skipAllLabel(open: number): string {
+  return `${open === 2 ? 'Both' : 'All'} the same, skip`;
+}
+
 /**
  * The pinned bar's line: the first reason Import is refused, in the order canConfirmImport's
  * conditions are listed in the plan, or -- when nothing blocks -- how many marked rows are left to
- * look at. Null when there is nothing to say.
+ * look at. Null when there is nothing to say, or while possible duplicates are open: the button
+ * itself says that then (checkDuplicatesLabel).
  */
 export function importBarMessage(
   gate: ImportGateState,
   flagsToCheck: number,
 ): { kind: 'blocked' | 'check'; text: string } | null {
   const blocked = (text: string) => ({ kind: 'blocked' as const, text });
-  if (gate.outstanding > 0) return blocked(`Answer ${plural(gate.outstanding, 'question', 'questions')} to import`);
+  if (gate.outstanding > 0) return null;
   if (!gate.isReimport && gate.accountChoice === 'existing' && !gate.selectedAccountId) {
     return blocked('Choose an account to import into');
   }

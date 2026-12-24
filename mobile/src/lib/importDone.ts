@@ -62,12 +62,18 @@ export function doneLines(rows: LookAtRow[]): DoneLine[] {
   return rows.map(lineFor).filter((l): l is DoneLine => l !== null).slice(0, MAX_LINES);
 }
 
-/** "2 skipped, 1 duplicate": each count only when it is not zero. The two are never added: whether
- *  duplicates are already among the skipped is not established. */
-export function doneCountsLine(skipped: number, duplicates: number): string | null {
+/**
+ * What was not added. `skipped` is every row left out; `alreadyInFynora` is how many of those the
+ * person said are the same as a payment already there. `duplicates` is counted among the rows that
+ * were imported (ImportService.summarise), so it never overlaps the other two.
+ */
+export function doneCountsLine(skipped: number, duplicates: number, alreadyInFynora: number): string | null {
+  const already = Math.min(alreadyInFynora, skipped);
+  const leftOut = skipped - already;
   const parts = [
-    skipped > 0 ? `${skipped} skipped` : null,
-    duplicates > 0 ? `${duplicates} duplicate${duplicates === 1 ? '' : 's'}` : null,
+    already > 0 ? `${already} already in Fynora, skipped` : null,
+    leftOut > 0 ? `${leftOut} left out` : null,
+    duplicates > 0 ? `${duplicates} marked as ${duplicates === 1 ? 'a duplicate' : 'duplicates'}` : null,
   ].filter((p): p is string => p !== null);
-  return parts.length > 0 ? parts.join(', ') : null;
+  return parts.length > 0 ? parts.join(' · ') : null;
 }

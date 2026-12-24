@@ -54,11 +54,19 @@ describe('doneLines', () => {
 
 describe('doneCountsLine', () => {
   it('names only the counts that are not zero', () => {
-    expect(doneCountsLine(1, 0)).toBe('1 skipped');
-    expect(doneCountsLine(2, 1)).toBe('2 skipped, 1 duplicate');
-    expect(doneCountsLine(0, 3)).toBe('3 duplicates');
-    expect(doneCountsLine(0, 0)).toBeNull();
+    expect(doneCountsLine(1, 0, 0)).toBe('1 left out');
+    expect(doneCountsLine(2, 1, 0)).toBe('2 left out · 1 marked as a duplicate');
+    expect(doneCountsLine(0, 3, 0)).toBe('3 marked as duplicates');
+    expect(doneCountsLine(0, 0, 0)).toBeNull();
   });
+
+  it('tells payments already in Fynora apart from rows the person left out', () => {
+    expect(doneCountsLine(2, 0, 2)).toBe('2 already in Fynora, skipped');
+    expect(doneCountsLine(5, 0, 2)).toBe('2 already in Fynora, skipped · 3 left out');
+  });
+
+  it('never claims more were already there than the server says were left out', () =>
+    expect(doneCountsLine(1, 0, 4)).toBe('1 already in Fynora, skipped'));
 });
 
 describe('statementMonthOf', () => {

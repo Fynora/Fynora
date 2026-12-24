@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo, ActivityIndicator, AppState, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable,
   ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View,
@@ -34,7 +34,6 @@ import {
 import {
   importFailureMessage,
   isStatementRefusal,
-  PDF_PASSWORD_HINT,
   isUnreadStatementLayout,
   UNREAD_LAYOUT_MESSAGE,
   UNREAD_LAYOUT_REVIEW_CONSENT,
@@ -46,13 +45,15 @@ import { reportTransportFailure, requestStartedAt } from '../../lib/monitoring';
 import { fmtCurrency, fmtDate, fmtRelativeTime, toLocalDateString } from '../../lib/format';
 import { qualifiesForMonths } from '../../lib/statementMonths';
 import {
-  categoryGuessCount, fileIntoCollapsed, importBarMessage, questionRows, undismissedFlagCount,
+  categoryGuessCount, checkDuplicatesLabel, fileIntoCollapsed, importBarMessage, reviewLists, skipAllLabel,
 } from '../../lib/importQuestions';
 import { doneCountsLine, statementMonthOf } from '../../lib/importDone';
 import { SkeletonBox, SkeletonGroup } from '../../components/skeletons/Skeletons';
 import { DoneChanges } from './DoneChanges';
 import { FoldLine } from './FoldLine';
 import { ImportBar } from './ImportBar';
+import { AnsweredDuplicate, DuplicateQuestion } from './DuplicateQuestion';
+import { ReadyPreview } from './ReadyPreview';
 import { ReviewSummary } from './ReviewSummary';
 import { YourStatements } from './YourStatements';
 import { hapticError, hapticSelectionIfChanged, hapticSuccess } from '../../lib/haptics';
@@ -71,8 +72,7 @@ import {
   type NewAccountForm,
 } from '../../lib/importPayload';
 import {
-  applyDecisionToSimilar, beginReview, decide, EMPTY_REVIEW, isUnderReview, setIncluded,
-  unresolvedCount, type DuplicateDecision, type RowReview,
+  applyDecisionToSimilar, beginReview, decide, EMPTY_REVIEW, isUnderReview, setIncluded, type RowReview,
 } from '../../lib/importReview';
 import { matchExistingAccount, sameBankAccounts } from '../../lib/accountMatch';
 import {
@@ -82,7 +82,7 @@ import { BankField } from '../../components/BankField';
 import { canConfirmImport } from '../../lib/importGate';
 import { amountOwedToSend, isAmountOwedUnknown, readAmountOwed, shouldAskAmountOwed } from '../../lib/amountOwed';
 import { AmountOwedQuestion } from './AmountOwedQuestion';
-import { isUnsupportedStatementFile, pickStatement, type PickedStatement, type StatementFormat } from '../../lib/statementFile';
+import { isUnsupportedStatementFile, pickStatement, type PickedStatement } from '../../lib/statementFile';
 import { useAuth } from '../../context/AuthContext';
 import { radius, spacing, useTheme } from '../../theme';
 import type { AppTabParamList } from '../../navigation/types';
@@ -100,12 +100,49 @@ import { padForTabBar, useTabBarSpace } from '../../navigation/useTabBarSpace';
 type Step = 'upload' | 'review' | 'summary';
 type AccountChoice = 'existing' | 'new';
 
-const PASSWORD_LABEL = 'PDF password (if it has one)';
+/** One line of the check step's list. `index` is a position in the statement's rows. */
+type ReviewItem =
+  | { key: string; kind: 'duplicate' | 'check' | 'ready'; index: number }
+  | { key: string; kind: 'duplicatesHeading' | 'allAnswered' | 'checkHeading' | 'readyHeading' | 'readyPreview' };
 
-function passwordProblem(state: 'required' | 'invalid'): string {
+function isInLatestMonth(
+  limit: { latestMonthFrom?: string | null; latestMonthTo?: string | null } | null,
+  date: string | null | undefined,
+): boolean {
+  const from = limit?.latestMonthFrom;
+  const to = limit?.latestMonthTo;
+  return !!date && !!from && !!to && date >= from && date <= to;
+}
+
+/** What was answered on a statement put down with "Finish later". */
+interface SavedReview {
+  /** The rows it was answered for, to tell whether the statement is still the same one. */
+  rowsKey: string;
+  review: RowReview;
+  chosenCategory: string[];
+  accountChoice: AccountChoice;
+  selectedAccountId: string;
+  accountForm: NewAccountForm;
+  newAccountBank: BankOption | null;
+  nameEdited: boolean;
+  amountOwed: string;
+  amountOwedSkipped: boolean;
+  claimHolder: boolean;
+}
+
+/** Clean transactions always in view, and answered duplicates kept in view once all are answered. */
+const PREVIEW_ROWS = 3;
+const ANSWERED_FOLD_ABOVE = 5;
+
+const PASSWORD_LABEL = 'Statement password';
+const LOCKED_TITLE = 'This statement is locked';
+const LOCKED_HINT =
+  'Look in the email this statement came in. It is not your UPI PIN, card PIN or netbanking password.';
+
+function passwordProblem(state: 'invalid' | 'empty'): string {
   return state === 'invalid'
-    ? "That password didn't open this statement — check it and try again."
-    : 'This statement is password protected. Enter the password your bank uses for it.';
+    ? "That password didn't open this statement. Check it and try again."
+    : 'Enter the password to open this statement.';
 }
 
 /** Sends an import-funnel moment unless this visit already sent it (Gate 2a spec §3: at most once per
@@ -455,7 +492,6 @@ export function ImportScreen() {
   const resets = useRef(0);
 
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [fileFormat, setFileFormat] = useState<StatementFormat | null>(null);
   const [rows, setRows] = useState<StagedRow[]>([]);
   // Include flags and duplicate decisions as ONE value -- see lib/importReview.ts for why they
   // cannot be two pieces of state. Two arrays is the shape that let a row be unticked with the
@@ -501,6 +537,10 @@ export function ImportScreen() {
   const [amountOwed, setAmountOwed] = useState('');
   const [amountOwedSkipped, setAmountOwedSkipped] = useState(false);
 
+  // Answers given on statements left unfinished, by session, so opening one again carries on where it
+  // was left. In memory only: they last until the app is closed or the person signs out.
+  const [savedReviews, setSavedReviews] = useState<Record<string, SavedReview>>({});
+
   const [summary, setSummary] = useState<ImportSummary | null>(null);
   const [categoryPickerFor, setCategoryPickerFor] = useState<number | null>(null);
   // Set only while reviewing a re-import (see the block below). Confirming one goes to a
@@ -542,8 +582,13 @@ export function ImportScreen() {
   // the upload failing, so being able to read it back before uploading matters more than on a
   // login form. Re-masked whenever the password itself is cleared.
   const [passwordRevealed, setPasswordRevealed] = useState(false);
-  // Which of the two backend password outcomes we last saw, or null before we've tried.
-  const [passwordState, setPasswordState] = useState<'required' | 'invalid' | null>(null);
+  // What is wrong with the password in the box, or null when nothing is: the server refused it, or
+  // the button was pressed with the box empty.
+  const [passwordState, setPasswordState] = useState<'invalid' | 'empty' | null>(null);
+  // The server said this file is locked, so its password is asked for. Not before: most people's
+  // files have none, and an empty password box read as something they had to fill in. Stays set
+  // while the file does, so a retry that fails for another reason keeps the box and what is in it.
+  const [locked, setLocked] = useState(false);
 
   // Non-critical: the screen still works with empty lists, just with fewer prefilled defaults.
   //
@@ -580,9 +625,15 @@ export function ImportScreen() {
   const flagged = useMemo(() => flaggedRows(verification, rows.length), [verification, rows.length]);
   // The gate. Confirm stays disabled while the engine has asked a question nobody has answered --
   // the same rule the web app enforces, so a duplicate cannot be skipped by not looking at it.
+  // Not asked about a row this import cannot include: with "only the latest month" chosen, the server
+  // takes that month's rows alone, so an answer about any other row would mean nothing.
+  const asked = useCallback(
+    (index: number) => !latestMonthOnly || isInLatestMonth(freePlanLimit, rows[index]?.date),
+    [latestMonthOnly, freePlanLimit, rows],
+  );
   const outstanding = useMemo(
-    () => unresolvedCount(rows, review.decisions),
-    [rows, review.decisions]
+    () => rows.filter((row, i) => isUnderReview(row) && review.decisions[i] === 'unresolved' && asked(i)).length,
+    [rows, review.decisions, asked]
   );
   // Per row, so the card can offer "apply to N identical rows" without each card scanning the whole
   // statement on every render. Counts OTHER rows still unresolved with the same description, which
@@ -590,7 +641,7 @@ export function ImportScreen() {
   const similarUnresolved = useMemo(() => {
     const pending = new Map<string, number>();
     rows.forEach((row, i) => {
-      if (isUnderReview(row) && review.decisions[i] === 'unresolved') {
+      if (isUnderReview(row) && review.decisions[i] === 'unresolved' && asked(i)) {
         pending.set(row.description, (pending.get(row.description) ?? 0) + 1);
       }
     });
@@ -600,25 +651,30 @@ export function ImportScreen() {
       // Subtract self when this row is itself still unresolved, so the count is always "others".
       return review.decisions[i] === 'unresolved' ? Math.max(total - 1, 0) : total;
     });
-  }, [rows, review.decisions]);
+  }, [rows, review.decisions, asked]);
 
   // Idea B (spec 2026-11-02, Step 2). Marked rows the person said look right (kept on this phone
-  // only, never sent), whether the full row list is open, whether "File into" was opened by hand,
-  // and the pinned bar's height (the list pads by it so the last row and Cancel stay reachable).
+  // only, never sent), which of the lists are open in full, whether "File into" was opened by hand,
+  // and the pinned bar's height (the list pads by it so the last row stays reachable).
   // All of it belongs to one statement: a new set of rows starts over.
   const [dismissedFlags, setDismissedFlags] = useState<ReadonlySet<number>>(() => new Set());
-  const [showAllRows, setShowAllRows] = useState(false);
+  const [showAllReady, setShowAllReady] = useState(false);
+  const [showAllAnswered, setShowAllAnswered] = useState(false);
   const [fileIntoOpen, setFileIntoOpen] = useState(false);
   const [barHeight, setBarHeight] = useState(0);
-  const listRef = useRef<FlatList<number>>(null);
-  const needYouY = useRef(0);
+  const listRef = useRef<FlatList<ReviewItem>>(null);
+  // Each open question's title, so a screen reader can be taken to it.
+  const questionTitles = useRef(new Map<number, TextInstance>());
+  // One too far down the list to be drawn yet: it is taken there as soon as it is.
+  const awaitedTitle = useRef<number | null>(null);
   // Adjusted during render rather than in an effect (React's "adjusting state when a prop
   // changes"): a new set of rows is a new statement, so its view starts over before it paints.
   const [viewRows, setViewRows] = useState(rows);
   if (viewRows !== rows) {
     setViewRows(rows);
     setDismissedFlags(new Set());
-    setShowAllRows(false);
+    setShowAllReady(false);
+    setShowAllAnswered(false);
     setFileIntoOpen(false);
   }
 
@@ -636,6 +692,7 @@ export function ImportScreen() {
    * this would re-enter the same re-import on every later tap of the Import tab.
    */
   if (reimportParam && reimportParam.nonce !== consumedReimportNonce) {
+    keepUnfinishedReview();
     setConsumedReimportNonce(reimportParam.nonce);
     setReimport({
       statementImportId: reimportParam.statementImportId,
@@ -655,7 +712,6 @@ export function ImportScreen() {
     ownershipAcknowledged.current = false;
     holderIsMine.current = false;
     setClaimHolder(false);
-    setFileFormat(null);
     setSessionId(null);
     setRows(reimportParam.staging.rows);
     setReview(beginReview(reimportParam.staging.rows));
@@ -663,6 +719,15 @@ export function ImportScreen() {
     setUnparseableRows(reimportParam.staging.unparseableRows);
     setDetected(reimportParam.staging.detectedAccount);
     setVerification(reimportParam.staging.verification ?? null);
+    // What was said about the last statement is not true of this one. "Only the latest month" left on
+    // hid this statement's other months, and their questions with them.
+    setError(null);
+    setPreviousImport(null);
+    setApprovedAfterReview(false);
+    setFreePlanLimit(null);
+    setLimitOverridden(false);
+    setLatestMonthOnly(false);
+    setIncludedBeforeLatestMonth(null);
     // A re-import IS pinned to an existing account, so say so in the state rather than leaving
     // whatever the previous statement happened to select. confirmImport posts reimport.accountId
     // regardless (this pair is not what the request is built from), but the review screen's
@@ -726,6 +791,18 @@ export function ImportScreen() {
     uploadAbort.current?.abort();
   }, [consumedReimportNonce]);
 
+  /** The other months back as they were before "only the latest month". The month's own rows keep what
+   *  was chosen for them since, or a duplicate answered "Different, import" would be left out without
+   *  a word. */
+  function withOtherMonthsBack(prev: RowReview): RowReview {
+    const before = includedBeforeLatestMonth;
+    if (!before) return prev;
+    return {
+      ...prev,
+      included: prev.included.map((v, i) => (isInLatestMonth(freePlanLimit, rows[i]?.date) ? v : before[i] ?? v)),
+    };
+  }
+
   /** What the person was in the middle of when a file was shared in, and where to find it now. */
   function whatAShareReplaces(newName: string): string | null {
     if (pendingPdf && pendingPdf.name !== newName) return `This replaced ${pendingPdf.name}, which wasn't imported.`;
@@ -739,9 +816,42 @@ export function ImportScreen() {
     return null;
   }
 
+  /** Called as a review is left, before its state is cleared. */
+  function keepUnfinishedReview() {
+    if (step !== 'review' || reimport || !sessionId) return;
+    const id = sessionId;
+    const saved: SavedReview = {
+      rowsKey: JSON.stringify(rows),
+      review: latestMonthOnly ? withOtherMonthsBack(review) : review,
+      chosenCategory, accountChoice, selectedAccountId, accountForm, newAccountBank, nameEdited,
+      amountOwed, amountOwedSkipped, claimHolder,
+    };
+    setSavedReviews((prev) => ({ ...prev, [id]: saved }));
+  }
+
+  /** After hydrateReviewFrom, for a statement opened again: puts back what was answered before. */
+  function restoreSavedReview(id: string, staged: StagedRow[]) {
+    const saved = savedReviews[id];
+    if (!saved || saved.rowsKey !== JSON.stringify(staged)) return;
+    setReview(saved.review);
+    setChosenCategory(saved.chosenCategory);
+    // The account may have been deleted since; then the statement's own match stands.
+    if (saved.accountChoice === 'existing' && saved.selectedAccountId
+      && !existingAccounts.some((a) => a.id === saved.selectedAccountId)) return;
+    setAccountChoice(saved.accountChoice);
+    setSelectedAccountId(saved.selectedAccountId);
+    setAccountForm(saved.accountForm);
+    setNewAccountBank(saved.newAccountBank);
+    setNameEdited(saved.nameEdited);
+    setAmountOwed(saved.amountOwed);
+    setAmountOwedSkipped(saved.amountOwedSkipped);
+    setClaimHolder(saved.claimHolder);
+  }
+
   /** `arrival` is given when a shared file is taking over the screen. `note`: what it took the place
    *  of. `message`: what to tell the person on the cleared screen. */
   function resetToUpload(arrival?: { note?: string | null; message?: string | null }) {
+    keepUnfinishedReview();
     // A file left waiting while a re-import was reviewed is still wanted when that review is over.
     const stillWaiting = !arrival && reimport !== null && pendingPdf !== null;
     // A review left behind is offered again in "Ready to review".
@@ -779,7 +889,6 @@ export function ImportScreen() {
     setUploadProgress(null);
     setJobId(null);
     setSessionId(null);
-    setFileFormat(null);
     setRows([]);
     setReview(EMPTY_REVIEW);
     setChosenCategory([]);
@@ -809,6 +918,7 @@ export function ImportScreen() {
       setPendingPdf(null);
       setPdfPassword('');
       setPasswordRevealed(false);
+      setLocked(false);
       setPasswordState(null);
       // Per file, never carried to the next one: it is the person's yes to keeping THIS file's password.
       setSavePassword(false);
@@ -822,19 +932,19 @@ export function ImportScreen() {
   /**
    * Shared between a manual "Choose a file" pick and a file arriving via Android's share sheet --
    * both produce the same PickedStatement shape, so both take the same next step. A CSV goes
-   * straight up, as it always has. A PDF stops at the password card first: most Indian banks
-   * e-mail statements password-protected, so asking up front turns the common case into one
-   * upload rather than an upload, a rejection, and a second upload.
+   * straight up, as it always has. A PDF waits for one tap, so a file shared in from another
+   * app is never sent before the person has seen what arrived. Its password is asked for only once
+   * the server says the file is locked.
    */
   async function applyPicked(picked: PickedStatement) {
     // Both the picker and the share sheet arrive here (spec §3: a file chosen, before any upload).
     trackFunnelOnce(funnelSent.current, 'FILE_CHOSEN');
     setAskMoment(null);
-    setFileFormat(picked.format);
     if (picked.format === 'PDF') {
       setPendingPdf(picked.file);
       setPdfPassword('');
       setPasswordRevealed(false);
+      setLocked(false);
       setPasswordState(null);
       setSavePassword(false);
       return;
@@ -924,6 +1034,7 @@ export function ImportScreen() {
       setLimitOverridden(false);
       setLatestMonthOnly(false);
       hydrateReviewFrom(res.staging);
+      restoreSavedReview(res.sessionId, res.staging.rows);
       setStep('review');
     } catch (e) {
       reportTransportFailure(e, 'import:resume-session', startedAt);
@@ -1064,6 +1175,7 @@ export function ImportScreen() {
         setPendingPdf(null);
         setPdfPassword('');
     setPasswordRevealed(false);
+        setLocked(false);
         setPasswordState(null);
         setPasswordNotKept(keepPassword && accepted.passwordSaved === false);
         setJobId(accepted.jobId);
@@ -1083,7 +1195,8 @@ export function ImportScreen() {
             // The queue refuses a protected PDF at upload (it has no password to try later), with
             // the same code the synchronous path returns. Answered the same way: not an error, the
             // file is fine, so the password field opens on this same file.
-            setPasswordState(code === PDF_PASSWORD_INVALID ? 'invalid' : 'required');
+            setLocked(true);
+            setPasswordState(code === PDF_PASSWORD_INVALID ? 'invalid' : null);
             setPendingPdf(file);
           } else {
             setError(importFailureMessage(apiErrorCode(e)) ?? toUserMessage(e, "We couldn't read that statement. Please try again."));
@@ -1125,6 +1238,7 @@ export function ImportScreen() {
         setPendingPdf(null);
         setPdfPassword('');
         setPasswordRevealed(false);
+        setLocked(false);
         setPasswordState(null);
         setSavePassword(false);
         setHeldUploadPassword(password ? { jobId: res.heldForReviewJobId, password } : null);
@@ -1142,6 +1256,7 @@ export function ImportScreen() {
       setPendingPdf(null);
       setPdfPassword('');
     setPasswordRevealed(false);
+        setLocked(false);
       setPasswordState(null);
       setSavePassword(false);
 
@@ -1171,7 +1286,8 @@ export function ImportScreen() {
       if (code === PDF_PASSWORD_REQUIRED || code === PDF_PASSWORD_INVALID) {
         // Not a read failure and not shown as one -- the file is fine, it just hasn't been opened
         // yet. The card stays put with this same file so the retry is one field and one tap.
-        setPasswordState(code === PDF_PASSWORD_INVALID ? 'invalid' : 'required');
+        setLocked(true);
+        setPasswordState(code === PDF_PASSWORD_INVALID ? 'invalid' : null);
         setPendingPdf(file);
       } else if (isUnreadStatementLayout(code, apiErrorDetails(e))) {
         // A statement we could not read is ours to fix, not the user's file to re-check. With a
@@ -1459,6 +1575,17 @@ export function ImportScreen() {
       AccessibilityInfo.announceForAccessibility(passwordProblem(passwordState));
     }
   }, [passwordState, uploadProgress]);
+  // The file turned out to be locked: a screen reader is taken to the title that says so. Once: a
+  // later attempt has its own news (a refused password, an error), which moving there would cut off.
+  const saidLocked = useRef(false);
+  useEffect(() => {
+    if (!locked) saidLocked.current = false;
+    if (!locked || uploadProgress !== null) return;
+    fileScroll.current?.scrollTo({ y: 0, animated: false });
+    if (saidLocked.current) return;
+    saidLocked.current = true;
+    if (fileTitle.current) AccessibilityInfo.sendAccessibilityEvent(fileTitle.current, 'focus');
+  }, [locked, uploadProgress]);
 
   // An upload that failed says why at the top, which can be scrolled out of sight.
   useEffect(() => {
@@ -1470,7 +1597,7 @@ export function ImportScreen() {
     if (reviewOffer) AccessibilityInfo.announceForAccessibility(UNREAD_LAYOUT_TITLE);
   }, [reviewOffer]);
 
-  /** The keyboard has made the view shorter: keep "Upload statement" in sight above it. */
+  /** The keyboard has made the view shorter: keep "Open statement" in sight above it. */
   const revealUploadButton = useCallback(() => {
     const content = fileContent.current;
     if (!content || !Keyboard.isVisible()) return;
@@ -1493,15 +1620,47 @@ export function ImportScreen() {
     return () => shown.remove();
   }, [revealUploadButton]);
 
+  // Checking a statement is one job with one way out ("Finish later"), so the bottom tabs step aside
+  // and the Import button takes their place. Back as soon as the step is over.
+  useLayoutEffect(() => {
+    navigation.setOptions({ tabBarStyle: step === 'review' ? { display: 'none' } : undefined });
+  }, [navigation, step]);
+  // An import the server refused says why at the top of a long list, out of sight from its button.
+  useEffect(() => {
+    if (step !== 'review' || !error) return;
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+    AccessibilityInfo.announceForAccessibility(error);
+  }, [step, error]);
+
   const header = (
     <View>
-      <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>
-        {step === 'review'
-          ? 'Check your statement'
-          : step === 'summary' && summary
+      {step === 'review' ? (
+        <View style={styles.reviewTitleRow}>
+          <Text accessibilityRole="header" style={[styles.title, styles.reviewTitle, { color: c.ink }]}>Check your statement</Text>
+          <Pressable
+            onPress={() => {
+              resetToUpload();
+              // After resetToUpload, which clears it.
+              setAskMoment('NOT_CONFIRMED');
+            }}
+            disabled={confirming}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: confirming }}
+            style={[styles.finishLater, confirming && styles.choiceDisabled]}
+          >
+            {/* A statement left here waits under "Ready to review". A re-import does not: it has no
+                upload of its own and is started again from Statement History. */}
+            <Text style={[styles.body, { color: c.primary, fontWeight: '600' }]}>{reimport ? 'Cancel' : 'Finish later'}</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>
+          {step === 'summary' && summary
             ? `Imported ${summary.imported} transaction${summary.imported === 1 ? '' : 's'}`
             : 'Import'}
-      </Text>
+        </Text>
+      )}
       {error ? (
         <Card style={{ ...styles.errorCard, borderColor: c.danger }}>
           <Text style={[styles.errorText, { color: c.dangerInk }]}>{error}</Text>
@@ -1567,69 +1726,53 @@ export function ImportScreen() {
             ) : pendingPdf ? (
               <View style={styles.fileWrap} testID="pdf-password-panel">
                 <StatementFileHeading
-                  title="Statement ready to upload"
+                  title={locked ? LOCKED_TITLE : 'Statement ready to upload'}
                   fileName={pendingPdf.name}
                   note={arrivalNote}
                   titleRef={fileTitle}
                 />
-                <Text style={[styles.body, { color: c.ink }]}>Add its password if it has one, then upload.</Text>
-                <View ref={passwordField} collapsable={false}>
-                  <Text style={[styles.fieldLabel, { color: c.ink }]}>{PASSWORD_LABEL}</Text>
-                  <View style={[styles.passwordRow, { borderColor: passwordState === 'invalid' ? c.danger : c.border, backgroundColor: c.inputBg }]}>
-                    <TextInput
-                      value={pdfPassword}
-                      onChangeText={setPdfPassword}
-                      // Short: the longer line was cut off on a 360-wide phone.
-                      placeholder="Leave blank if it has none"
-                      placeholderTextColor={c.muted}
-                      secureTextEntry={!passwordRevealed}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      // The bank's password for one document, not a Fynora credential -- it doesn't
-                      // belong in the OS keychain alongside real logins, and it changes every month.
-                      autoComplete="off"
-                      textContentType="none"
-                      accessibilityLabel={PASSWORD_LABEL}
-                      returnKeyType="done"
-                      style={[styles.passwordInput, { color: c.ink }]}
-                    />
-                    <Pressable
-                      onPress={() => setPasswordRevealed((r) => !r)}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel={passwordRevealed ? 'Hide password' : 'Show password'}
-                    >
-                      <Text style={[styles.passwordToggle, { color: c.primary }]}>{passwordRevealed ? 'Hide' : 'Show'}</Text>
-                    </Pressable>
-                  </View>
-                </View>
-                <Text
-                  style={[styles.helpText, { color: passwordState === 'invalid' ? c.dangerInk : c.muted }]}
-                >
-                  {passwordState ? passwordProblem(passwordState) : PDF_PASSWORD_HINT}
-                </Text>
-                {savePasswordOffered ? (
-                  <View style={styles.savePasswordRow}>
-                    <View style={styles.savePasswordText}>
-                      <Text style={[styles.fieldLabel, { color: c.ink }]}>
-                        Keep this password so Fynora can read this statement again later
-                      </Text>
-                      <Text style={[styles.helpText, { color: c.muted }]}>
-                        Stored encrypted, only for this statement. It lets us re-read the statement when we
-                        improve how statements are read, and lets our team check it if the import has a problem
-                        on our side. Remove it any time in Settings → Data.
-                      </Text>
+                {locked ? (
+                  <>
+                    <View ref={passwordField} collapsable={false}>
+                      <Text style={[styles.fieldLabel, { color: c.ink }]}>{PASSWORD_LABEL}</Text>
+                      <View style={[styles.passwordRow, { borderColor: passwordState ? c.danger : c.border, backgroundColor: c.inputBg }]}>
+                        <TextInput
+                          value={pdfPassword}
+                          onChangeText={(text) => {
+                            setPdfPassword(text);
+                            if (passwordState === 'empty') setPasswordState(null);
+                          }}
+                          secureTextEntry={!passwordRevealed}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          // The bank's password for one document, not a Fynora credential -- it doesn't
+                          // belong in the OS keychain alongside real logins, and it changes every month.
+                          autoComplete="off"
+                          textContentType="none"
+                          accessibilityLabel={PASSWORD_LABEL}
+                          accessibilityHint={LOCKED_HINT}
+                          returnKeyType="done"
+                          style={[styles.passwordInput, { color: c.ink }]}
+                        />
+                        <Pressable
+                          onPress={() => setPasswordRevealed((r) => !r)}
+                          hitSlop={8}
+                          accessibilityRole="button"
+                          accessibilityLabel={passwordRevealed ? 'Hide password' : 'Show password'}
+                        >
+                          <Text style={[styles.passwordToggle, { color: c.primary }]}>{passwordRevealed ? 'Hide' : 'Show'}</Text>
+                        </Pressable>
+                      </View>
                     </View>
-                    <AppSwitch
-                      value={savePassword}
-                      onValueChange={setSavePassword}
-                      trackColor={{ true: c.primary, false: c.border }}
-                      thumbColor={savePassword ? c.onPrimary : undefined}
-                      accessibilityLabel="Keep this password"
-                      testID="pdf-save-password"
-                    />
-                  </View>
-                ) : null}
+                    <Text style={[styles.helpText, { color: passwordState ? c.dangerInk : c.mutedInk }]}>
+                      {passwordState ? passwordProblem(passwordState) : LOCKED_HINT}
+                    </Text>
+                  </>
+                ) : (
+                  <Text style={[styles.body, { color: c.mutedInk }]}>
+                    Nothing is added to your accounts until you check it.
+                  </Text>
+                )}
                 {reviewOffer ? (
                   <View testID="unread-layout-review-offer" style={[styles.reviewOffer, { borderColor: c.border }]}>
                     <Text style={[styles.body, { color: c.ink, fontWeight: '600' }]}>{UNREAD_LAYOUT_TITLE}</Text>
@@ -1644,10 +1787,38 @@ export function ImportScreen() {
                 ) : null}
                 <View ref={uploadButton} collapsable={false}>
                   <Button
-                    label="Upload statement"
-                    onPress={() => void upload(pendingPdf, true, pdfPassword || undefined)}
+                    label={locked ? 'Open statement' : 'Upload statement'}
+                    onPress={() => {
+                      if (locked && !pdfPassword) {
+                        setPasswordState('empty');
+                        return;
+                      }
+                      void upload(pendingPdf, true, pdfPassword || undefined);
+                    }}
                   />
                 </View>
+                {locked && savePasswordOffered ? (
+                  <View>
+                    <View style={[styles.savePasswordRow, styles.savePasswordLine]}>
+                      <Text style={[styles.body, styles.savePasswordText, { color: c.ink }]}>Keep this password for this statement</Text>
+                      <AppSwitch
+                        value={savePassword}
+                        onValueChange={setSavePassword}
+                        trackColor={{ true: c.primary, false: c.border }}
+                        thumbColor={savePassword ? c.onPrimary : undefined}
+                        accessibilityLabel="Keep this password for this statement"
+                        testID="pdf-save-password"
+                      />
+                    </View>
+                    <FoldLine label="Why keep it?" testID="pdf-why-keep">
+                      <Text style={[styles.helpText, { color: c.mutedInk }]}>
+                        Fynora can read this statement again when we improve how statements are read, and our team
+                        can check it if the import has a problem on our side. It is stored encrypted, only for this
+                        statement. Remove it any time in Settings → Data.
+                      </Text>
+                    </FoldLine>
+                  </View>
+                ) : null}
                 <Button
                   label="Remove file"
                   variant="link"
@@ -1658,6 +1829,7 @@ export function ImportScreen() {
                     void unfinishedQ.refetch();
                     setPdfPassword('');
                     setPasswordRevealed(false);
+                    setLocked(false);
                     setPasswordState(null);
                     setSavePassword(false);
                     setError(null);
@@ -1956,6 +2128,11 @@ export function ImportScreen() {
 
   // ---- summary ----
   if (step === 'summary' && summary) {
+    // The rows and answers are the ones just imported: they stay until the next import starts.
+    const alreadyInFynora = rows.filter((row, i) => (
+      isUnderReview(row) && review.decisions[i] === 'skip' && !review.included[i] && (!latestMonthOnly || inLatestMonth(row.date))
+    )).length;
+    const doneCounts = doneCountsLine(summary.skipped, summary.duplicatesDetected, alreadyInFynora);
     return (
       <GlassScreen style={[styles.flex, {paddingTop: insets.top + spacing.md }]}>
         {/* Scrolls: the warnings list has no fixed length, and the screen runs under the floating
@@ -1972,9 +2149,9 @@ export function ImportScreen() {
             {summary.account?.name ? (
               <Text style={[styles.body, { color: c.ink }]}>{`Imported into ${summary.account.name}`}</Text>
             ) : null}
-            {doneCountsLine(summary.skipped, summary.duplicatesDetected) ? (
+            {doneCounts ? (
               <Text style={[styles.body, { color: c.muted }]}>
-                {doneCountsLine(summary.skipped, summary.duplicatesDetected)}
+                {doneCounts}
               </Text>
             ) : null}
             <View style={styles.doneTotals}>
@@ -2030,33 +2207,20 @@ export function ImportScreen() {
               }}
             />
             {quickSortCount === null ? (
-              // Until Quick sort answers, its spot and See Insights' wait as one button-sized
+              // Until Quick sort answers, its spot and View transactions' wait as one button-sized
               // placeholder; the links below never wait.
               <SkeletonGroup testID="summary-main-loading">
                 <SkeletonBox size="button" />
               </SkeletonGroup>
             ) : (
               <Button
-                label="See insights"
+                label="View transactions"
                 variant={quickSortCount > 0 ? 'secondary' : 'primary'}
-                testID={quickSortCount > 0 ? 'summary-see-insights' : 'summary-see-insights-primary'}
+                testID={quickSortCount > 0 ? 'summary-view-transactions' : 'summary-view-transactions-primary'}
                 onPress={() => {
-                  const month = statementMonthOf(summary.statementPeriodEnd);
-                  trackNavigation('insights', 'contextual');
-                  navigation.navigate('Insights', month ? { month, nonce: Date.now() } : undefined);
-                }}
-              />
-            )}
-            <Button label="Import another statement" variant="link" onPress={() => resetToUpload()} />
-              {/* Track C/C6. Depended on C4's Ledger filters existing at all -- without them this
-                  would land on the whole, unfiltered ledger, no more useful than the Transactions
-                  tab a user could already reach on their own. account can genuinely be null (see
-                  ImportSummary's own type); the period alone still narrows down to this import
-                  when it is. */}
-              <Button
-                label="View in Transactions"
-                variant="link"
-                onPress={() => {
+                  // Track C/C6: this import's own transactions, not the whole ledger. account can
+                  // genuinely be null (see ImportSummary's own type); the period alone still narrows
+                  // it down to this import when it is.
                   const period = summary.statementPeriodStart && summary.statementPeriodEnd
                     ? ` · ${fmtDate(summary.statementPeriodStart) ?? summary.statementPeriodStart} to ${fmtDate(summary.statementPeriodEnd) ?? summary.statementPeriodEnd}`
                     : '';
@@ -2072,6 +2236,17 @@ export function ImportScreen() {
                   });
                 }}
               />
+            )}
+            <Button label="Import another statement" variant="link" onPress={() => resetToUpload()} />
+            <Button
+              label="See insights"
+              variant="link"
+              onPress={() => {
+                const month = statementMonthOf(summary.statementPeriodEnd);
+                trackNavigation('insights', 'contextual');
+                navigation.navigate('Insights', month ? { month, nonce: Date.now() } : undefined);
+              }}
+            />
           </View>
         </ScrollView>
       </GlassScreen>
@@ -2092,31 +2267,97 @@ export function ImportScreen() {
     amountOwedInvalid,
     newAccountBankMissing,
   };
-  const questions = questionRows(rows, review.decisions, flagged, dismissedFlags);
-  // An answered duplicate stays while identical rows are still open: "Apply to N identical rows"
-  // lives on the answered card, and taking the card away would take the bulk answer with it.
-  const needYou = rows
-    .map((_, i) => i)
-    .filter((i) => questions.includes(i)
-      || (isUnderReview(rows[i]) && review.decisions[i] !== 'unresolved' && (similarUnresolved[i] ?? 0) > 0));
-  const flaggedIndexes = new Set([...(flagged.balance ?? []), ...(flagged.description ?? [])]);
-  const lookFine = rows.length - questions.length;
+  const { duplicates, toCheck, ready } = reviewLists(rows, review.decisions, flagged, dismissedFlags, asked);
+  // Once every question is answered, a long list of answers folds, or it would push the statement's
+  // own transactions out of reach (a file imported twice is nothing but duplicates).
+  const answersFold = outstanding === 0 && duplicates.length > ANSWERED_FOLD_ABOVE;
+  const shownDuplicates = answersFold && !showAllAnswered ? duplicates.slice(0, PREVIEW_ROWS) : duplicates;
+  // The preview is of what will be imported: the chosen month's rows when only that month is.
+  const previewRows = ready.filter(asked).slice(0, PREVIEW_ROWS);
+  const readyCount = ready.filter((i) => review.included[i]).length;
+  const items: ReviewItem[] = [
+    ...(duplicates.length > 0 ? [{ key: 'duplicates', kind: 'duplicatesHeading' as const }] : []),
+    ...shownDuplicates.map((index) => ({ key: `duplicate-${index}`, kind: 'duplicate' as const, index })),
+    ...(answersFold ? [{ key: 'all-answered', kind: 'allAnswered' as const }] : []),
+    ...(toCheck.length > 0 ? [{ key: 'to-check', kind: 'checkHeading' as const }] : []),
+    ...toCheck.map((index) => ({ key: `check-${index}`, kind: 'check' as const, index })),
+    ...(ready.length > 0 ? [{ key: 'ready', kind: 'readyHeading' as const }] : []),
+    ...(showAllReady
+      ? ready.map((index) => ({ key: `ready-${index}`, kind: 'ready' as const, index }))
+      : previewRows.length > 0 ? [{ key: 'ready-preview', kind: 'readyPreview' as const }] : []),
+  ];
+  // Good news waits below the questions. Anything to look at, or any mark the list carries, comes first.
+  const checksFirst = verification?.reliabilityStatus !== 'CLEAN'
+    || [flagged.balance, flagged.description, flagged.sameDayOrder].some((marked) => (marked?.length ?? 0) > 0);
+  const checksPanel = verification ? (
+    <View style={styles.section}>
+      <VerificationPanel verification={verification} flagged={flagged} />
+    </View>
+  ) : null;
+  // The bottom tabs are away on this step, so only the phone's own bottom edge is left to clear.
+  const bottomInset = Math.max(insets.bottom, spacing.sm);
   const guesses = categoryGuessCount(rows, review.included);
   const fileIntoFolded = !fileIntoOpen && fileIntoFoldable;
   const fileIntoName = reimport?.accountName ?? existingAccounts.find((a) => a.id === selectedAccountId)?.name ?? '';
-  const barMessage = importBarMessage(gate, undismissedFlagCount(flagged, dismissedFlags));
+  const barMessage = importBarMessage(gate, toCheck.length);
+
+  /** Brings a list item to the top, and a screen reader to its title. */
+  function showItem(find: (item: ReviewItem) => boolean) {
+    const index = items.findIndex(find);
+    if (index < 0) return;
+    listRef.current?.scrollToIndex({ index, viewPosition: 0, viewOffset: spacing.sm, animated: true });
+    const item = items[index];
+    awaitedTitle.current = null;
+    if (item.kind !== 'duplicate') return;
+    const title = questionTitles.current.get(item.index);
+    if (title) AccessibilityInfo.sendAccessibilityEvent(title, 'focus');
+    else awaitedTitle.current = item.index;
+  }
+
+  function showNextQuestion() {
+    showItem((item) => item.kind === 'duplicate' && review.decisions[item.index] === 'unresolved');
+  }
+
+  function answer(index: number, decision: 'import' | 'skip') {
+    setReview((prev) => decide(rows, prev, index, decision));
+    // The question gives way to one line, taking a screen reader's place on it away.
+    const left = outstanding - 1;
+    AccessibilityInfo.announceForAccessibility(
+      `${rows[index].description || 'Transaction'}: ${decision === 'import' ? 'will be imported' : 'skipped'}. ${
+        left > 0 ? `${left} possible duplicate${left === 1 ? '' : 's'} left.` : 'All possible duplicates answered.'}`,
+    );
+  }
+
+  function skipAllOpen() {
+    setReview((prev) => duplicates.reduce(
+      (next, i) => (next.decisions[i] === 'unresolved' ? decide(rows, next, i, 'skip') : next), prev));
+    AccessibilityInfo.announceForAccessibility('All possible duplicates skipped.');
+  }
+
+  function applyToSimilar(index: number) {
+    setReview((prev) => {
+      const next = applyDecisionToSimilar(rows, prev, index);
+      return {
+        included: next.included.map((v, i) => (asked(i) ? v : prev.included[i])),
+        decisions: next.decisions.map((v, i) => (asked(i) ? v : prev.decisions[i])),
+      };
+    });
+  }
 
   const importBar = (
     <ImportBar
-      style={accessibilityText ? styles.importBarInList : [styles.importBar, { bottom: tabBar + spacing.sm }]}
+      style={accessibilityText ? styles.importBarInList : [styles.importBar, { bottom: bottomInset }]}
       message={barMessage}
-      buttonLabel={`Import ${includedCount} transaction${includedCount === 1 ? '' : 's'}`}
+      // While a question is open the button leads to it, rather than sitting there disabled.
+      buttonLabel={outstanding > 0
+        ? checkDuplicatesLabel(outstanding)
+        : `Import ${includedCount} transaction${includedCount === 1 ? '' : 's'}`}
       // Every reason this button may refuse lives in canConfirmImport, with tests -- see that
       // function's own comment for why it is not inline here. The bar's line only names it.
-      disabled={!canConfirmImport(gate)}
+      disabled={outstanding === 0 && !canConfirmImport(gate)}
       loading={confirming}
-      onImport={confirmImport}
-      onShowMe={() => listRef.current?.scrollToOffset({ offset: needYouY.current, animated: true })}
+      onImport={outstanding > 0 ? showNextQuestion : confirmImport}
+      onShowMe={() => showItem((item) => item.kind === 'checkHeading')}
       onLayoutHeight={setBarHeight}
     />
   );
@@ -2138,9 +2379,7 @@ export function ImportScreen() {
   const latestMonthCount = `${latestMonthRows} ${latestMonthRows === 1 ? 'transaction' : 'transactions'}`;
 
   function inLatestMonth(date: string | null | undefined): boolean {
-    const from = freePlanLimit?.latestMonthFrom;
-    const to = freePlanLimit?.latestMonthTo;
-    return !!date && !!from && !!to && date >= from && date <= to;
+    return isInLatestMonth(freePlanLimit, date);
   }
 
   function chooseLatestMonthOnly() {
@@ -2150,10 +2389,7 @@ export function ImportScreen() {
   }
 
   function undoLatestMonthOnly() {
-    if (includedBeforeLatestMonth) {
-      const restore = includedBeforeLatestMonth;
-      setReview((prev) => ({ ...prev, included: restore }));
-    }
+    setReview(withOtherMonthsBack);
     setIncludedBeforeLatestMonth(null);
     setLatestMonthOnly(false);
   }
@@ -2178,21 +2414,119 @@ export function ImportScreen() {
       descriptionFlagged={flagged.description?.includes(index) ?? false}
       sameDayOrderFlagged={flagged.sameDayOrder?.includes(index) ?? false}
       decision={review.decisions[index]}
-      onDecide={(d: DuplicateDecision) => setReview((prev) => decide(rows, prev, index, d))}
-      similarUnresolved={similarUnresolved[index] ?? 0}
-      onApplyToSimilar={() => setReview((prev) => applyDecisionToSimilar(rows, prev, index))}
     />
   );
+
+  const listHeading = (title: string, action?: { label: string; expanded?: boolean; onPress: () => void }) => (
+    <View style={styles.listHeading}>
+      <Text accessibilityRole="header" style={[styles.rowsTitle, styles.listHeadingText, { color: c.ink }]}>{title}</Text>
+      {action ? (
+        <Pressable
+          onPress={action.onPress}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityState={action.expanded === undefined ? undefined : { expanded: action.expanded }}
+          style={styles.finishLater}
+        >
+          <Text style={[styles.body, { color: c.primary, fontWeight: '600' }]}>{action.label}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+
+  function reviewItem(item: ReviewItem) {
+    switch (item.kind) {
+      case 'duplicatesHeading':
+        return listHeading(
+          outstanding > 0 ? `${outstanding} possible duplicate${outstanding === 1 ? '' : 's'}` : 'Duplicates answered',
+          outstanding > 1 ? { label: skipAllLabel(outstanding), onPress: skipAllOpen } : undefined,
+        );
+      case 'duplicate': {
+        const { index } = item;
+        const match = rows[index].duplicateMatch;
+        return match && review.decisions[index] === 'unresolved' ? (
+          <DuplicateQuestion
+            row={rows[index]}
+            match={match}
+            accountName={existingAccounts.find((a) => a.id === match.existingAccountId)?.name ?? null}
+            balanceFlagged={flagged.balance?.includes(index) ?? false}
+            descriptionFlagged={flagged.description?.includes(index) ?? false}
+            onDecide={(d) => { if (d !== 'unresolved') answer(index, d); }}
+            titleRef={(node) => {
+              if (!node) {
+                questionTitles.current.delete(index);
+                return;
+              }
+              questionTitles.current.set(index, node);
+              if (awaitedTitle.current !== index) return;
+              awaitedTitle.current = null;
+              AccessibilityInfo.sendAccessibilityEvent(node, 'focus');
+            }}
+          />
+        ) : (
+          <AnsweredDuplicate
+            row={rows[index]}
+            included={review.included[index]}
+            category={chosenCategory[index]}
+            similarUnresolved={similarUnresolved[index] ?? 0}
+            onUndo={() => setReview((prev) => decide(rows, prev, index, 'unresolved'))}
+            onPressCategory={() => setCategoryPickerFor(index)}
+            onApplyToSimilar={() => applyToSimilar(index)}
+          />
+        );
+      }
+      case 'allAnswered':
+        return (
+          <Button
+            label={showAllAnswered ? 'Show fewer' : `View all ${duplicates.length} answers`}
+            variant="link"
+            onPress={() => setShowAllAnswered((open) => !open)}
+          />
+        );
+      case 'checkHeading':
+        return listHeading(`${toCheck.length} row${toCheck.length === 1 ? '' : 's'} to check`);
+      case 'check':
+        return (
+          <View>
+            {rowCard(item.index)}
+            <View style={styles.looksRight}>
+              <Button
+                label="Looks right"
+                variant="link"
+                onPress={() => setDismissedFlags((prev) => new Set(prev).add(item.index))}
+              />
+            </View>
+          </View>
+        );
+      case 'readyHeading':
+        return listHeading(
+          `${readyCount} ready to import`,
+          ready.length > previewRows.length
+            ? { label: showAllReady ? 'Show fewer' : 'View all', expanded: showAllReady, onPress: () => setShowAllReady((open) => !open) }
+            : undefined,
+        );
+      case 'readyPreview':
+        return <ReadyPreview rows={rows} included={review.included} indexes={previewRows} />;
+      case 'ready':
+        return rowCard(item.index);
+    }
+  }
 
   return (
     <GlassScreen style={[styles.flex, {paddingTop: insets.top }]}>
       <FlatList
         ref={listRef}
-        // Positions in `rows`: the ones that need an answer, or every row once "See all" is open.
-        data={showAllRows ? rows.map((_, i) => i) : needYou}
-        keyExtractor={(i) => String(i)}
-        contentContainerStyle={padForTabBar(styles.listContent, tabBar + (accessibilityText ? 0 : barHeight + spacing.md))}
-        scrollIndicatorInsets={{ bottom: tabBar + (accessibilityText ? 0 : barHeight) }}
+        data={items}
+        keyExtractor={(item) => item.key}
+        contentContainerStyle={padForTabBar(styles.listContent, accessibilityText ? bottomInset : bottomInset + barHeight + spacing.md)}
+        scrollIndicatorInsets={{ bottom: accessibilityText ? 0 : bottomInset + barHeight }}
+        // The target is further down than anything drawn yet: go near it, let it draw, then land on it.
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          listRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+          setTimeout(() => {
+            if (index < items.length) listRef.current?.scrollToIndex({ index, viewPosition: 0, viewOffset: spacing.sm, animated: true });
+          }, 100);
+        }}
         // Rendering every row of a long statement up front is the difference between a list that
         // opens instantly and one that stalls; a card is a fixed shape, so windowing is safe here.
         initialNumToRender={12}
@@ -2201,26 +2535,40 @@ export function ImportScreen() {
         ListHeaderComponent={
           <View>
             {header}
+            <Text testID="review-promise" accessibilityRole="text" style={[styles.body, styles.section, { color: c.mutedInk }]}>
+              {approvedAfterReview ? 'Our team has checked this statement. Nothing is added until you tap Import.' : 'Nothing is added until you tap Import.'}
+            </Text>
             <View style={styles.section}>
               <ReviewSummary
                 name={detected?.suggestedName ?? 'Statement'}
-                masked={detected?.accountNumberMasked ?? null}
+                // Only while the account is still to be settled; the line below names it otherwise.
+                masked={fileIntoFolded ? null : detected?.accountNumberMasked ?? null}
                 periodStart={chosenMonth ? chosenMonth.from : detected?.statementPeriodStart ?? null}
                 periodEnd={chosenMonth ? chosenMonth.to : detected?.statementPeriodEnd ?? null}
-                fileFormat={fileFormat}
                 rows={rows}
                 included={review.included}
-              />
+              >
+                {fileIntoFolded ? (
+                  // Nothing in the form stands between the person and Import, so it is one line.
+                  // "Change" opens the full form in place; a re-import's account is fixed.
+                  <View testID="file-into-line" style={[styles.fileIntoLine, styles.fileIntoInCard, { borderTopColor: c.border }]}>
+                    <Text style={[styles.body, styles.fileIntoText, { color: c.ink }]}>{`Import into: ${fileIntoName}`}</Text>
+                    {!isReimport ? (
+                      <Pressable
+                        onPress={() => setFileIntoOpen(true)}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel="Change account"
+                        style={styles.finishLater}
+                      >
+                        <Text style={[styles.body, { color: c.primary, fontWeight: '600' }]}>Change</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
+              </ReviewSummary>
             </View>
-            <Text testID="review-promise" accessibilityRole="text" style={[styles.body, styles.section, { color: c.ink }]}>
-              {approvedAfterReview ? 'Our team has checked this statement. No transactions are added until you confirm.' : 'No transactions are added until you confirm.'}
-            </Text>
-
-            {verification ? (
-              <View style={styles.section}>
-                <VerificationPanel verification={verification} flagged={flagged} />
-              </View>
-            ) : null}
+            {checksFirst ? checksPanel : null}
 
             {freePlanLimit && !reimport && latestMonthOnly && latestMonth ? (
               // Chosen: what is being imported, why the rest is left out, and what Plus would do instead.
@@ -2270,25 +2618,7 @@ export function ImportScreen() {
               </View>
             ) : null}
 
-            {fileIntoFolded ? (
-              // Nothing in the form stands between the person and Import, so it is one line.
-              // "Change" opens today's full form in place; a re-import's account is fixed.
-              <Card style={styles.section} testID="file-into-line">
-                <View style={styles.fileIntoLine}>
-                  <Text style={[styles.body, styles.fileIntoText, { color: c.ink }]}>{`Import into: ${fileIntoName}`}</Text>
-                  {!isReimport ? (
-                    <Pressable
-                      onPress={() => setFileIntoOpen(true)}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel="Change"
-                    >
-                      <Text style={[styles.body, { color: c.primary, fontWeight: '600' }]}>Change</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              </Card>
-            ) : reimport ? (
+            {fileIntoFolded ? null : reimport ? (
               <Card style={styles.section}>
                 <SectionHeading title="Import into" />
                 {/* No choice to offer: a re-import replays this statement into the account it
@@ -2538,56 +2868,11 @@ export function ImportScreen() {
               ) : null}
             </Card>
             )}
-
-            {/* The list's heading, and where "Show me" scrolls to. The rows themselves are the
-                FlatList's items, so a statement that is all duplicates is windowed like any other. */}
-            <View testID="need-you" onLayout={(e) => { needYouY.current = e.nativeEvent.layout.y; }}>
-              {showAllRows ? (
-                <Text accessibilityRole="header" style={[styles.rowsTitle, styles.needYouTitle, { color: c.ink }]}>
-                  {`All ${rows.length} transaction${rows.length === 1 ? '' : 's'}`}
-                </Text>
-              ) : questions.length > 0 ? (
-                <Text accessibilityRole="header" style={[styles.rowsTitle, styles.needYouTitle, { color: c.ink }]}>
-                  {`${questions.length} need${questions.length === 1 ? 's' : ''} your review`}
-                </Text>
-              ) : null}
-            </View>
           </View>
         }
-        renderItem={({ item: i }) => (
-          <View>
-            {rowCard(i)}
-            {flaggedIndexes.has(i) && !dismissedFlags.has(i) ? (
-              <View style={styles.looksRight}>
-                <Button
-                  label="No issues found"
-                  variant="link"
-                  onPress={() => setDismissedFlags((prev) => new Set(prev).add(i))}
-                />
-              </View>
-            ) : null}
-          </View>
-        )}
+        renderItem={({ item }) => reviewItem(item)}
         ListFooterComponent={
           <View>
-            <Card style={styles.section} testID="look-fine">
-              <View style={styles.fileIntoLine}>
-                <Text style={[styles.rowsTitle, styles.fileIntoText, { color: c.ink }]}>
-                  {`No issues found in ${lookFine} transaction${lookFine === 1 ? '' : 's'}`}
-                </Text>
-                <Pressable
-                  onPress={() => setShowAllRows((open) => !open)}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={showAllRows ? 'Hide all' : 'See all'}
-                  accessibilityState={{ expanded: showAllRows }}
-                >
-                  <Text style={[styles.body, { color: c.primary, fontWeight: '600' }]}>{showAllRows ? 'Hide all' : 'See all'}</Text>
-                </Pressable>
-              </View>
-              <Text style={[styles.body, { color: c.muted }]}>{`${includedCount} of ${rows.length} selected to import`}</Text>
-            </Card>
-
             {guesses > 0 ? (
               <Text testID="category-guesses" style={[styles.body, styles.section, { color: c.muted }]}>
                 {guesses === 1
@@ -2612,16 +2897,9 @@ export function ImportScreen() {
               </Card>
             ) : null}
 
+            {checksFirst ? null : checksPanel}
+
             <View style={styles.actions}>
-              {/* Says which question is outstanding, not just that one is. "Confirm is disabled"
-                  with no reason is the shape that makes people tap it repeatedly; the count tells
-                  them how much is left and the rows carry the questions themselves. */}
-              {outstanding > 0 ? (
-                <Text style={[styles.gateNotice, { color: c.warningInk, backgroundColor: c.warningBg }]}>
-                  {outstanding} possible duplicate{outstanding === 1 ? '' : 's'} still need
-                  {outstanding === 1 ? 's' : ''} an answer above before this can be imported.
-                </Text>
-              ) : null}
               {newAccountBankMissing ? (
                 <Text
                   style={[styles.gateNotice, { color: c.warningInk, backgroundColor: c.warningBg }]}
@@ -2633,18 +2911,6 @@ export function ImportScreen() {
               {/* The Import button is in the pinned bar below the list, or here at the largest
                   text sizes (ACCESSIBILITY_TEXT_FONT_SCALE). */}
               {accessibilityText ? importBar : null}
-              <View style={styles.cancel}>
-                <Button
-                  label="Cancel"
-                  variant="link"
-                  onPress={() => {
-                    resetToUpload();
-                    // After resetToUpload, which clears it.
-                    setAskMoment('NOT_CONFIRMED');
-                  }}
-                  disabled={confirming}
-                />
-              </View>
             </View>
           </View>
         }
@@ -2694,6 +2960,10 @@ const styles = StyleSheet.create({
   padded: { paddingHorizontal: spacing.md },
   listContent: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
   title: { fontSize: 22, fontWeight: '700', marginBottom: spacing.md },
+  // Wraps: at large text sizes the title and "Finish later" do not fit one line.
+  reviewTitleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: spacing.sm },
+  reviewTitle: { marginBottom: 0, flexShrink: 1 },
+  finishLater: { minHeight: 44, justifyContent: 'center' },
   section: { marginBottom: spacing.sm },
   body: { fontSize: 13, lineHeight: 19 },
   errorCard: { marginBottom: spacing.sm },
@@ -2705,6 +2975,7 @@ const styles = StyleSheet.create({
   reviewOffer: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm },
   savePasswordRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   savePasswordText: { flex: 1, gap: 2 },
+  savePasswordLine: { alignItems: 'center' },
   helpText: { fontSize: 12, lineHeight: 17 },
   otherWays: { marginTop: spacing.sm },
   otherWaysRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md },
@@ -2767,10 +3038,12 @@ const styles = StyleSheet.create({
   },
   typeText: { fontSize: 12, fontWeight: '600' },
   rowsTitle: { fontSize: 15, fontWeight: '700' },
-  needYouTitle: { marginTop: spacing.sm, marginBottom: spacing.sm },
+  listHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'space-between', columnGap: spacing.sm, minHeight: 44, marginTop: spacing.sm },
+  listHeadingText: { flexShrink: 1 },
   looksRight: { alignItems: 'flex-start', marginTop: -spacing.xs, marginBottom: spacing.sm },
   fileIntoLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   fileIntoText: { flex: 1 },
+  fileIntoInCard: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: spacing.sm, paddingTop: spacing.xs },
   importBar: { position: 'absolute', left: spacing.sm, right: spacing.sm },
   importBarInList: { marginTop: spacing.sm },
   unparseable: { fontSize: 12, marginTop: 6 },
@@ -2792,7 +3065,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
     overflow: 'hidden',
   },
-  cancel: { marginTop: spacing.sm },
   doneTotals: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.lg, marginTop: spacing.xs },
   doneTotal: { fontSize: 15, fontWeight: '600' },
   doneChanges: { marginTop: spacing.md },

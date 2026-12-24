@@ -1,5 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useMemo } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewInstance } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewInstance, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { CommonActions } from '@react-navigation/native';
 import {
@@ -25,7 +25,7 @@ const TOUR_TARGET_BY_TAB: Partial<Record<string, TourTargetKey>> = {
  * `tabBar` by AppTabs. Presses go through the same `tabPress` event and navigate action as the
  * library's own bar (BottomTabBar.tsx in @react-navigation/bottom-tabs 7.20), so tab listeners,
  * pop-to-top on a second press and Android back behave as they did. It slides away while the
- * keyboard is up. Design: docs/superpowers/specs/2026-10-15-mobile-floating-tab-pill-design.md.
+ * keyboard is up, and while the open tab's screen hides it. Design: docs/superpowers/specs/2026-10-15-mobile-floating-tab-pill-design.md.
  */
 export function FloatingTabBar({ state, descriptors, navigation, insets }: BottomTabBarProps) {
   const c = useTheme();
@@ -50,7 +50,12 @@ export function FloatingTabBar({ state, descriptors, navigation, insets }: Botto
     return refs;
   }, [register]);
 
-  const hidden = useKeyboardVisible();
+  // The library's own way for a screen to hide the bar (tabBarStyle), honoured only while that
+  // screen is the open tab. The Import check step uses it.
+  const openOptions = descriptors[state.routes[state.index].key].options;
+  const hiddenByScreen = StyleSheet.flatten(openOptions.tabBarStyle as StyleProp<ViewStyle>)?.display === 'none';
+  const keyboardVisible = useKeyboardVisible();
+  const hidden = keyboardVisible || hiddenByScreen;
   const reducedMotion = useReducedMotion();
   const offset = useSharedValue(0);
   useEffect(() => {
