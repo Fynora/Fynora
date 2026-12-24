@@ -385,4 +385,13 @@ class InsightFindingsTest {
         pay("1299", "2026-12-09");
         assertThat(equal()).as("a later pair says the same").isEmpty();
     }
+
+    @Test
+    void aPayeeTheStatementDoesNotNameIsNoFinding() {
+        shops.put(gym, "UPI payment");
+        for (Transaction t : pair()) t.setDescription("UPI/RRN 000111/UPI");
+        assertThat(equal()).isEmpty();
+        for (Transaction t : price("499", "499", "649")) t.setDescription("UPI/RRN 000111/UPI");
+        assertThat(prices()).isEmpty();
+    }
 }

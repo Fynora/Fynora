@@ -157,6 +157,12 @@ public final class MerchantNames {
         return narrations == null ? null : mostCommonName(narrations, name -> true);
     }
 
+    /** Whether a name {@link #forDisplay} gave is only its rail ("UPI payment"): it names nobody, so a sentence
+     *  must not present it as who was paid. */
+    public static boolean isRailPayment(String shownName) {
+        return shownName != null && RAIL_PAYMENTS.containsValue(shownName);
+    }
+
     /** HDFC's own-ATM "ATW" and other-bank "NWD" codes, printed straight before a "-" or "/". */
     private static final Pattern HDFC_CASH_WITHDRAWAL = Pattern.compile("(?i)^\\s*(?:ATW|NWD)\\s*[-/]");
 

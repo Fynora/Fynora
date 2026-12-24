@@ -57,6 +57,8 @@ class PayeeKeyReadersGuardTest {
             // Read a name through PersonNames.namesFor, which gives every spelling the joined name.
             Map.entry("service/InsightsService.java", Side.BANK_KEY),
             Map.entry("service/ReportService.java", Side.BANK_KEY),
+            Map.entry("service/InsightsPageMath.java", Side.BANK_KEY),
+            Map.entry("service/InsightFindings.java", Side.BANK_KEY),
             // Shared by every customer: a join must never reach them (SharedTablesNeverSeeJoinsTest).
             Map.entry("service/SharedCorpusService.java", Side.BANK_KEY),
             Map.entry("service/SharedCorpusRetentionSweepService.java", Side.BANK_KEY),

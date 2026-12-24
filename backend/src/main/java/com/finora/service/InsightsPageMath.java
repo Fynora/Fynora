@@ -15,6 +15,7 @@ import com.finora.entity.Transaction;
 import com.finora.util.BankActivityCategory;
 import com.finora.util.CardBills;
 import com.finora.util.CounterpartyType;
+import com.finora.util.MerchantNames;
 import com.finora.util.Rupees;
 
 import java.math.BigDecimal;
@@ -320,11 +321,14 @@ final class InsightsPageMath {
         return List.copyOf(out);
     }
 
-    /** Grouped as Reports' top merchants: purchases that name one, less the bank's own charges. */
-    private static Map<UUID, List<Transaction>> byMerchant(List<Transaction> list) {
-        return list.stream().filter(t -> t.getTxnType() == Transaction.Type.EXPENSE && t.getMerchantId() != null)
+    /** Grouped as Reports' top merchants: purchases that name one, less the bank's own charges and the
+     *  merchants older imports made for payments that name nobody. */
+    private Map<UUID, List<Transaction>> byMerchant(List<Transaction> list) {
+        Map<UUID, List<Transaction>> groups = list.stream().filter(t -> t.getTxnType() == Transaction.Type.EXPENSE && t.getMerchantId() != null)
                 .filter(t -> !BankActivityCategory.namesBanksOwnCharge(t.getDescription()))
                 .collect(Collectors.groupingBy(Transaction::getMerchantId, java.util.LinkedHashMap::new, Collectors.toList()));
+        groups.entrySet().removeIf(e -> MerchantNames.isRailPayment(merchantName(e.getKey(), e.getValue())));
+        return groups;
     }
 
     // ---- headline
@@ -452,7 +456,7 @@ final class InsightsPageMath {
         Transaction largest = payments.stream().max(Comparator.comparing(in.netting()::spendAmount)).orElse(null);
         // Neither already said above, nor a withdrawal: that has its own line.
         if (largest != null && largest != dominant && !cash.contains(largest)) {
-            facts.add(new Fact("Your largest payment was " + Rupees.format(in.netting().spendAmount(largest)) + " to " + nameOf(largest)
+            facts.add(new Fact("Your largest payment was " + Rupees.format(in.netting().spendAmount(largest)) + withPayee(" to ", largest)
                     + " on " + largest.getTxnDate().format(DAY_MONTH) + ".", false));
         }
         return facts;
@@ -501,7 +505,7 @@ final class InsightsPageMath {
                     boolean wholeAtOnce = full && b.arrived().compareTo(p.getAmount()) >= 0;
                     YearMonth paidIn = YearMonth.from(p.getTxnDate());
                     return new InsightsMoneyBack(
-                            Rupees.format(b.arrived()) + (wholeAtOnce ? "" : " of " + Rupees.format(p.getAmount())) + " came back from " + nameOf(p) + ".",
+                            Rupees.format(b.arrived()) + (wholeAtOnce ? "" : " of " + Rupees.format(p.getAmount())) + " came back" + withPayee(" from ", p) + ".",
                             "Paid " + day(p.getTxnDate()) + ", refunded " + day(b.last()) + ".",
                             full && paidIn.equals(month) ? "It is left out of your " + name(month) + " spending."
                                     : "It is taken off your " + name(paidIn) + " spending.");
@@ -569,13 +573,25 @@ final class InsightsPageMath {
         return AdvancedReportService.merchantName(in.merchantNames().getOrDefault(id, "Unknown"), payments, in.givenNames());
     }
 
+    /** What a list calls a payment: who was paid, else the bank's own line. */
     private String nameOf(Transaction t) {
+        String payee = payeeOf(t);
+        return payee != null ? payee : ReportService.spendLabel(t);
+    }
+
+    /** " to Sample Homes", or nothing: a sentence never offers a rail or a raw bank line as who was paid. */
+    private String withPayee(String word, Transaction t) {
+        String payee = payeeOf(t);
+        return payee == null ? "" : word + payee;
+    }
+
+    private String payeeOf(Transaction t) {
         if (t.getMerchantId() != null && in.merchantNames().containsKey(t.getMerchantId())
                 && !BankActivityCategory.namesBanksOwnCharge(t.getDescription())) {
-            return merchantName(t.getMerchantId(), List.of(t));
+            String name = merchantName(t.getMerchantId(), List.of(t));
+            if (!MerchantNames.isRailPayment(name)) return name;
         }
-        String given = t.getCounterpartyKey() == null ? null : in.givenNames().get(t.getCounterpartyKey());
-        return given != null ? given : ReportService.spendLabel(t);
+        return t.getCounterpartyKey() == null ? null : in.givenNames().get(t.getCounterpartyKey());
     }
 
     /** A month as a sentence names it; with its year when it is a year or more from the page's month. */

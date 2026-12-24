@@ -87,7 +87,7 @@ class InsightsFindingsIT extends AbstractIntegrationTest {
         t.setUserId(user.getId());
         t.setAccountId(accountId);
         t.setMerchantId(merchantId);
-        t.setCounterpartyType(merchantId == null ? null : CounterpartyType.BUSINESS);
+        t.setCounterpartyType(merchantId == null ? CounterpartyType.UNKNOWN : CounterpartyType.BUSINESS);
         t.setAmount(new BigDecimal(amount));
         t.setTxnType(Transaction.Type.EXPENSE);
         t.setTxnDate(LocalDate.parse(date));

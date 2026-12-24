@@ -6,7 +6,9 @@ import com.finora.entity.Transaction;
 import com.finora.util.BankActivityCategory;
 import com.finora.util.BankChargeWords;
 import com.finora.util.CounterpartyType;
+import com.finora.util.MerchantNames;
 import com.finora.util.MoneyBackWords;
+import com.finora.util.MoneyMath;
 import com.finora.util.Rupees;
 
 import java.math.BigDecimal;
@@ -58,7 +60,8 @@ final class InsightFindings {
 
     private record Twin(UUID accountId, UUID merchantId, LocalDate date, BigDecimal amount) {
         boolean isSamePairAs(Twin other) {
-            return !date.equals(other.date) && merchantId.equals(other.merchantId) && amount.equals(other.amount);
+            return !date.equals(other.date) && merchantId.equals(other.merchantId)
+                    && MoneyMath.equalsValue(amount, other.amount);
         }
     }
 
@@ -265,7 +268,8 @@ final class InsightFindings {
     /** A payee known not to be a person: one we are not sure about may be. */
     private static boolean isIdentifiedShop(Input in, Transaction t) {
         return t.getCounterpartyType() != null && t.getCounterpartyType() != CounterpartyType.UNKNOWN && !isPerson(in, t)
-                && in.merchantNames().containsKey(t.getMerchantId());
+                && in.merchantNames().containsKey(t.getMerchantId())
+                && !MerchantNames.isRailPayment(payeeName(in, t.getMerchantId(), List.of(t)));
     }
 
     private static String payeeName(Input in, UUID merchantId, List<Transaction> payments) {

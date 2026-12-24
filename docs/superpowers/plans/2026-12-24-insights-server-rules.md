@@ -44,6 +44,7 @@ Decided while building:
 17. **Price change** uses the repeat detection's rhythm test, not its amount test. That one drops a payee once its price moves about 20% from the average, which is the rise this finding is for. A payment in foreign currency is left out: its rupee amount moves with the exchange rate.
 18. **A charge given back** is matched to a charge of the same kind and exact amount first, then to the latest one before it.
 19. **The new list is asked for** with `also=PAGE_V2,EQUAL_PAYMENTS,BANK_CHARGE,PRICE_CHANGE` on `/insights/look-at`.
+20. **A payee the statement does not name** is never offered as one. Older imports gave such rows a merchant called "UPI payment"; measured on the private statements, it came out as a shop in small payments. Lists keep the bank's own line, sentences leave the payee out.
 
 ## Review Focus
 

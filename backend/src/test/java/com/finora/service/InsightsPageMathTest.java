@@ -605,4 +605,24 @@ class InsightsPageMathTest {
         pay(food, "100", "2026-11-13");
         assertThat(page().stoodOut()).singleElement().asString().startsWith("You took out ₹9,000 in cash");
     }
+
+    /** Older imports gave a row that names nobody ("UPI/RRN 000111/UPI") a merchant called after its rail. */
+    @Test
+    void aPayeeTheStatementDoesNotNameIsNeverCalledAShop() {
+        wholeMonths("2026-11");
+        UUID nobody = shop("UPI payment");
+        for (int i = 0; i < 12; i++) upi("100", nobody, CounterpartyType.BUSINESS).setDescription("UPI/RRN 00011" + i + "/UPI");
+        assertThat(page().smallPayments().rows()).extracting(InsightsAmountRow::name).containsExactly("Other shops");
+        payShop(fuel, nobody, "9000", "2026-11-20").setDescription("UPI/RRN 000222/UPI");
+        pay(gifts, "20", "2026-11-21");
+        assertThat(page().stoodOut()).contains("Your largest payment was ₹9,000 on 20 November.")
+                .noneMatch(s -> s.contains("UPI payment"));
+        refund(pay(gifts, "800", "2026-11-03"), "800", "2026-11-09");
+        assertThat(page().moneyBack().get(0).headline()).isEqualTo("₹800 came back.");
+
+        wholeMonths("2026-10", "2026-11");
+        pay(food, "10", "2026-10-02");
+        assertThat(page().comparison().steps()).flatExtracting(InsightsStep::payees)
+                .noneMatch(p -> p.toString().contains("UPI payment"));
+    }
 }
