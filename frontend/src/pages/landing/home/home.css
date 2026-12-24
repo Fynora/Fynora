@@ -17,6 +17,97 @@
    A custom property that belongs to this file starts with --hf- and is always read with a
    fallback, because only index.css declares variables that may be read without one. */
 
+/* ---------- Stand-in fonts ---------- */
+
+/* What the words are set in until Inter and Manrope arrive: a font the device already has, scaled to
+   take the same room. In the plain system font the hero's paragraph ran to a fourth line on a phone and
+   amounts were cut short, and the page jumped up a line when Inter came. Arial is on Windows, macOS
+   and iOS; Liberation Sans, on Linux, has Arial's widths; Android has Roboto. Each scale is the real
+   font's width over the stand-in's, for all of this page's own text in those weights. Only for the
+   characters the real fonts carry, so nothing changes once they are in. The bold faces end with a
+   family name because WebKit on Linux did not find a font by its full name ("Liberation Sans Bold"). */
+@font-face {
+  font-family: 'Inter as Arial';
+  font-weight: 400 500;
+  src:
+    local('Arial'),
+    local('ArialMT'),
+    local('Liberation Sans'),
+    local('LiberationSans');
+  size-adjust: 106.5%;
+  ascent-override: 91.0%;
+  descent-override: 22.6%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-00FF, U+2000-206F, U+20B9;
+}
+@font-face {
+  font-family: 'Inter as Arial';
+  font-weight: 600 800;
+  src:
+    local('Arial Bold'),
+    local('Arial-BoldMT'),
+    local('Liberation Sans Bold'),
+    local('LiberationSans-Bold'),
+    local('Liberation Sans');
+  size-adjust: 103.2%;
+  ascent-override: 93.9%;
+  descent-override: 23.4%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-00FF, U+2000-206F, U+20B9;
+}
+@font-face {
+  font-family: 'Inter as Roboto';
+  font-weight: 400 500;
+  src:
+    local('Roboto'),
+    local('Roboto Regular'),
+    local('Roboto-Regular');
+  size-adjust: 107.2%;
+  ascent-override: 90.4%;
+  descent-override: 22.5%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-00FF, U+2000-206F, U+20B9;
+}
+@font-face {
+  font-family: 'Inter as Roboto';
+  font-weight: 600 800;
+  src:
+    local('Roboto Bold'),
+    local('Roboto-Bold');
+  size-adjust: 108%;
+  ascent-override: 89.7%;
+  descent-override: 22.3%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-00FF, U+2000-206F, U+20B9;
+}
+@font-face {
+  font-family: 'Manrope as Arial';
+  font-weight: 600 800;
+  src:
+    local('Arial Bold'),
+    local('Arial-BoldMT'),
+    local('Liberation Sans Bold'),
+    local('LiberationSans-Bold'),
+    local('Liberation Sans');
+  size-adjust: 103.3%;
+  ascent-override: 103.2%;
+  descent-override: 29.0%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-00FF, U+2000-206F, U+20B9;
+}
+@font-face {
+  font-family: 'Manrope as Roboto';
+  font-weight: 600 800;
+  src:
+    local('Roboto Bold'),
+    local('Roboto-Bold');
+  size-adjust: 109.5%;
+  ascent-override: 97.4%;
+  descent-override: 27.4%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-00FF, U+2000-206F, U+20B9;
+}
+
 /* ---------- Page base ---------- */
 
 .marketing.home-film {
@@ -24,7 +115,7 @@
   display: flow-root; /* the header's top margin stays inside the page; none of the body shows above it */
   background: var(--m-graphite);
   color: var(--m-text-2);
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: 'Inter', 'Inter as Arial', 'Inter as Roboto', system-ui, sans-serif;
   font-size: 17px;
   line-height: 1.6;
 }
@@ -109,7 +200,7 @@
 
 .home-film :is(h1, h2, h3) {
   margin: 0;
-  font-family: 'Manrope', 'Inter', system-ui, sans-serif;
+  font-family: 'Manrope', 'Manrope as Arial', 'Manrope as Roboto', 'Inter', system-ui, sans-serif;
   font-weight: 800;
   line-height: 1.05;
   letter-spacing: -0.04em;
