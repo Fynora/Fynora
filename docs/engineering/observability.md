@@ -119,6 +119,16 @@ once.
 
 **Query strings are dropped rather than filtered per-parameter,** for the same reason.
 
+### Failed requests
+
+`RequestFailureReporter` sends Sentry every request the server failed: each exception the catch-all in
+`GlobalExceptionHandler` answers with a 500, and each `ApiException` with a 5xx status. 4xx answers,
+deliberate rejections (`ErrorCode.intentionalRejection`) and a caller that closed the connection are not
+sent. These events carry **no exception message at all** except a missing class or method's name, because
+the scrubber above cannot recognise an unquoted name or merchant. They have the exception types, the stack
+trace, the route pattern as the transaction, and `correlationId`, which finds the full log line. Sentry's
+own exception resolver never sees these: it runs only for exceptions no handler answered.
+
 ---
 
 ## 5. Tags: the one structured channel
@@ -361,6 +371,7 @@ Alert on rates and levels, never on individual retry events:
 | `SENTRY_ENVIRONMENT` | `development` | Set to `production` on the deployed backend. |
 | `SENTRY_RELEASE` | *(unset)* | Set to the commit SHA so an error points at a deploy, not at "production". |
 | `APP_BACKGROUND_JOB_ALERTS_ENABLED` | `false` | Emails admins with `PLATFORM_DIAGNOSTICS_VIEW` when a scheduled job breaks, stays broken 24 h, or recovers. The deletion check-in's email is sent either way. Runs are recorded and shown on the admin Background jobs page either way. See section 16. |
+| `APP_BACKGROUND_JOB_MONEY_ALERTS_ENABLED` | `true` | While the switch above is off, still sends those emails for the jobs that affect customers' money. See section 16. |
 
 Fixed in `application.yml` and not intended to be overridden: `sentry.logging.enabled: false` (the
 starter would otherwise ship every ERROR log as an event, and a log line is the likeliest place a
@@ -1323,6 +1334,13 @@ Every `@Scheduled` method's runs are recorded (`com.finora.observability.jobs`, 
 - **Emails** (`APP_BACKGROUND_JOB_ALERTS_ENABLED`, off by default): one when a job breaks, one if it
   is still broken 24 hours later, one when it works again; at most one "broken" email per job per
   24 hours. Each email is claimed with a conditional update, so two instances send it once.
+- **Money jobs** (`BackgroundJobCatalog.MONEY_JOBS`: cancellation sender, subscription period check,
+  lapsed subscription check, payment webhook recovery, referral free months) email even while that
+  switch is off, unless `APP_BACKGROUND_JOB_MONEY_ALERTS_ENABLED=false`. To keep them quiet when nothing
+  is wrong, a crash emails at once, a partly failed run only after a second failed run in a row, and an
+  overdue job only if it is still overdue at the next check 5 minutes later. The general emails were
+  switched off on 2026-11-15 because GitHub starts its nightly workflows 4 to 9 hours late and the page
+  allowed 3 (now 12, #2571); no backend job was the cause.
 - **The deletion check-in** (`TraceRetentionCheckIn`) is a job that runs elsewhere and reports here:
   each question the private trace repository's `retention.yml` gets answered is a report, and two days
   without one is Overdue. Its email ignores `APP_BACKGROUND_JOB_ALERTS_ENABLED`, because GitHub raises

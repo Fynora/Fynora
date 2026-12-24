@@ -146,6 +146,19 @@ public final class BackgroundJobCatalog {
                 "Logs customer request counts every 15 minutes.");
     }
 
+    /**
+     * The jobs whose failure costs a customer money, or keeps or takes away a plan they paid for or
+     * earned. These email admins even while the general job emails are off
+     * ({@code app.background-job-alerts.money-jobs-enabled}, {@link BackgroundJobAlertChecker}). Keep it
+     * short: a job belongs here only if waiting for someone to open the page would be too late.
+     */
+    static final Set<String> MONEY_JOBS = Set.of(
+            "SubscriptionCancellationDispatchSweepService.scheduledSweep",
+            "SubscriptionReconciliationSweepService.scheduledSweep",
+            "LapsedSubscriptionCheckSweepService.scheduledSweep",
+            "WebhookEventRecoverySweepService.scheduledSweep",
+            "ReferralGrantSweepService.scheduledSweep");
+
     private BackgroundJobCatalog() {}
 
     private static void put(String key, String name, String purpose) {

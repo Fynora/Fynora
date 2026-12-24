@@ -2,6 +2,7 @@ package com.finora.exception;
 
 import com.finora.dto.ApiResponse;
 import com.finora.entity.User;
+import com.finora.observability.RequestFailureReporter;
 import com.finora.security.RefreshTokenCookie;
 import com.finora.util.LogSanitizer;
 import jakarta.servlet.http.HttpServletRequest;
@@ -115,6 +116,7 @@ public class GlobalExceptionHandler {
             log.error("Server-error ApiException [{}] on {} {}: {}",
                     errorCode, LogSanitizer.sanitize(request.getMethod()),
                     LogSanitizer.sanitize(request.getRequestURI()), ex.getMessage(), ex);
+            RequestFailureReporter.report(ex, request, errorCode);
         }
 
         if (ex.getCode() == ErrorCode.IMPORT_PDF_PASSWORD_REQUIRED) {
@@ -472,6 +474,9 @@ public class GlobalExceptionHandler {
      * server-side first, correlation-ID-tagged (see CorrelationIdFilter/the logging.pattern in
      * application.yml), so nothing is lost for debugging; only the CLIENT-facing response now
      * withholds the raw message specifically in the prod profile.
+     *
+     * <p>Also reported to Sentry, which emails the owner: a log line reaches nobody. Spring wraps an
+     * {@link Error} thrown by a controller in an exception, so a missing library class arrives here too.
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleGeneric(Exception ex, HttpServletRequest request) {
@@ -481,6 +486,7 @@ public class GlobalExceptionHandler {
         // a financial API and both carry customer data.
         log.error("Unhandled exception on {} {}", LogSanitizer.sanitize(request.getMethod()),
                 LogSanitizer.sanitize(request.getRequestURI()), ex);
+        RequestFailureReporter.report(ex, request, "INTERNAL_ERROR");
         boolean isProd = Arrays.asList(environment.getActiveProfiles()).contains("prod");
         String message = isProd ? "Unexpected error" : "Unexpected error: " + ex.getMessage();
         return ResponseEntity.internalServerError().body(ApiResponse.error(message, "INTERNAL_ERROR"));

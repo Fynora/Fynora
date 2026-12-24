@@ -1040,6 +1040,10 @@ app:
     # broken after 24 h, working again). Off by default: watch the page for a day for false alarms,
     # then set APP_BACKGROUND_JOB_ALERTS_ENABLED=true.
     enabled: ${APP_BACKGROUND_JOB_ALERTS_ENABLED:false}
+    # The few jobs that affect customers' money (BackgroundJobCatalog.MONEY_JOBS) email even while the
+    # switch above is off: from 2026-11-24 to 2026-12-24 no cancellation could reach Razorpay and
+    # nobody was told. Set to false to silence these too.
+    money-jobs-enabled: ${APP_BACKGROUND_JOB_MONEY_ALERTS_ENABLED:true}
     interval-ms: ${APP_BACKGROUND_JOB_ALERTS_INTERVAL_MS:300000}
     initial-delay-ms: ${APP_BACKGROUND_JOB_ALERTS_INITIAL_DELAY_MS:120000}
   background-jobs:
