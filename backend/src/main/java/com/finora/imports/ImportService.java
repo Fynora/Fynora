@@ -161,6 +161,21 @@ public class ImportService {
         this.stuckCustomers = stuckCustomers;
     }
 
+    /** Sealed passes (V387): a first statement of any length, and who to tell once one is saved.
+     *  Setter-injected for the same reason as {@link #stuckCustomers}; null means nobody has a pass. */
+    private FirstStatementPass firstStatementPass;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setFirstStatementPass(FirstStatementPass firstStatementPass) {
+        this.firstStatementPass = firstStatementPass;
+    }
+
+    /** After the commit, so a failure here can never undo or fail the import. */
+    private void tellFirstStatementPass(UUID userId) {
+        if (firstStatementPass == null) return;
+        com.finora.util.AfterCommit.run("sealed pass reward", () -> firstStatementPass.statementSaved(userId));
+    }
+
     /** Fills an unknown bank from the layout's profile (V285). Setter-injected so the unit tests that
      *  build this service by hand keep compiling; null there means "no fill". */
     private ProfileBankFiller profileBankFiller;
@@ -865,8 +880,8 @@ public class ImportService {
 
     private record FreeLimitFinding(FreeStatementPeriod.Excess excess, FreePlanLimitNotice notice) {}
 
-    /** Null when the statement fits the Free limit or the user's plan lifts it. The plan is checked
-     *  only once a span is over, so a statement that fits costs no lookup. */
+    /** Null when the statement fits the Free limit, or the user's plan or their sealed pass lifts it.
+     *  Both are checked only once a span is over, so a statement that fits costs no lookup. */
     private FreeLimitFinding freeLimitFinding(UUID userId, DetectedAccountInfo detected, List<StagedRow> stagedRows,
                                               boolean oneOfSeveralAccounts) {
         LocalDate[] period = periodOf(detected);
@@ -875,6 +890,7 @@ public class ImportService {
         FreeStatementPeriod.Excess excess = FreeStatementPeriod.firstExcess(period[0], period[1], dates);
         if (excess == null) return null;
         if (entitlementService.hasEntitlement(userId, FeatureEntitlement.EXTENDED_HISTORY)) return null;
+        if (firstStatementPass != null && firstStatementPass.liftsLengthLimit(userId)) return null;
         java.time.format.DateTimeFormatter shown =
                 java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH);
         // On a composite statement, say it is one of its accounts: the dates alone do not tell the
@@ -1367,6 +1383,7 @@ public class ImportService {
         reconcileAcross(userId, persisted);
         carrySavedPassword(session.getId(), persisted.stream().map(p -> p.savedImport().getId()).toList());
         stampConfirmedAfterCommit(session.getId());
+        tellFirstStatementPass(userId);
 
         List<ConfirmResponse> responses = new ArrayList<>();
         for (PersistedSection section : persisted) {
@@ -1465,6 +1482,7 @@ public class ImportService {
         recordBankChoice(session.getLayoutFingerprint(), detectedAccount, request, response.accountsCreated(), createdInto);
         carrySavedPassword(session.getId(), List.of(response.statementImportId()));
         stampConfirmedAfterCommit(session.getId(), latestMonthOnly);
+        tellFirstStatementPass(userId);
         return response;
     }
 
