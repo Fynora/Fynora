@@ -561,13 +561,19 @@
          comes from the same okhttp release and is moved with it: pinning one half of a matched pair
          is the failure the httpclient5/httpcore5 note above describes. okhttp 4 also replaces
          okio 1.14.0 (GHSA-w33c-445m-f8w7, a crafted gzip header) with okio 3.6.0, which is past that
-         fix. -->
+         fix.
+
+         Do not raise okhttp to 5.x here. From 5.0 the `okhttp` artifact holds no classes for Maven
+         (they moved to `okhttp-jvm`), so everything compiles and starts, and then every Razorpay call
+         dies on NoClassDefFoundError: okhttp3/Credentials. That shipped with PR #2626 on 2026-11-24
+         and was found on 2026-12-24. RuntimeDependencyVerifier's razorpay check now fails on it, and
+         .github/dependabot.yml no longer proposes it. -->
   <dependencyManagement>
     <dependencies>
       <dependency>
         <groupId>com.squareup.okhttp3</groupId>
         <artifactId>okhttp</artifactId>
-        <version>5.5.1</version>
+        <version>4.12.0</version>
       </dependency>
       <dependency>
         <groupId>com.squareup.okhttp3</groupId>
