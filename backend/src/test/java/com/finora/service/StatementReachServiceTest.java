@@ -291,4 +291,42 @@ class StatementReachServiceTest {
     void lastCoveredDay_isNullWithNoRowsInTheMonth() {
         assertThat(StatementReachService.lastCoveredDay(NOV, Map.of(), Map.of(), nov(10))).isNull();
     }
+
+    // ---------------------------------------------------------------- historyEdges
+
+    private StatementReachService.HistoryEdges edges(LocalDate earliest, LocalDate latest) {
+        return service.historyEdges(userId, List.of(hdfc.getId()), earliest, latest);
+    }
+
+    @Test
+    void historyEdges_reachTheEndsOfTheirMonths_whenAStatementCoversThem() {
+        when(coverage.printedPeriodCovers(userId, List.of(hdfc.getId()), nov(1), nov(3), false)).thenReturn(true);
+        when(coverage.printedPeriodCovers(userId, List.of(hdfc.getId()), nov(27), nov(30), true)).thenReturn(true);
+
+        assertThat(edges(nov(3), nov(27))).isEqualTo(new StatementReachService.HistoryEdges(nov(1), nov(30)));
+    }
+
+    @Test
+    void historyEdges_moveOnlyTheEndThatIsCovered() {
+        when(coverage.printedPeriodCovers(userId, List.of(hdfc.getId()), nov(27), nov(30), true)).thenReturn(true);
+
+        assertThat(edges(nov(3), nov(27))).isEqualTo(new StatementReachService.HistoryEdges(nov(3), nov(30)));
+    }
+
+    @Test
+    void historyEdges_stayOnThePayments_whenNothingCoversTheRest() {
+        assertThat(edges(nov(3), nov(27))).isEqualTo(new StatementReachService.HistoryEdges(nov(3), nov(27)));
+    }
+
+    @Test
+    void historyEdges_askNothing_whenPaymentsAlreadyReachBothEnds() {
+        assertThat(edges(nov(1), nov(30))).isEqualTo(new StatementReachService.HistoryEdges(nov(1), nov(30)));
+
+        verify(coverage, never()).printedPeriodCovers(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @Test
+    void historyEdges_areEmpty_withNoPayments() {
+        assertThat(edges(null, null)).isEqualTo(new StatementReachService.HistoryEdges(null, null));
+    }
 }
