@@ -156,8 +156,9 @@
     <log4j2.version>2.26.1</log4j2.version>
     <commons-lang3.version>3.22.0</commons-lang3.version>
 
-    <!-- How many test JVMs run the integration tests (failsafe only). One by default, which is
-         what CI uses. On a machine with spare cores and memory, add -Dit.forkCount=2: each JVM
+    <!-- How many test JVMs run the integration tests (failsafe only). One by default; CI uses two
+         on a runner with four or more cores (ci.yml, backend-integration). On a machine with spare
+         cores and memory, add -Dit.forkCount=2: each JVM
          starts its own Postgres, Redis and toxiproxy containers, so it asks more of the machine
          than a normal run (README, "Faster backend runs", has what was measured). See failsafe's
          configuration below. -->
