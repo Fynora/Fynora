@@ -246,4 +246,21 @@ public class AccountCoverageService {
         }
         return gaps;
     }
+
+    /**
+     * Whether one of these accounts' active statements prints a period holding every day from
+     * {@code from} to {@code to}.
+     *
+     * @param onlyIfHeldAtEnd also require the file to have been first imported on {@code to} or later, in
+     *                        the user's own time zone: a file downloaded mid-month can print the whole
+     *                        month and hold only its first days
+     */
+    @Transactional(readOnly = true)
+    public boolean printedPeriodCovers(UUID userId, java.util.Collection<UUID> accountIds, LocalDate from,
+                                       LocalDate to, boolean onlyIfHeldAtEnd) {
+        if (accountIds.isEmpty()) return false;
+        java.time.Instant heldSince = !onlyIfHeldAtEnd ? null
+                : to.atStartOfDay(com.finora.util.UserZone.forUser(userRepository, userId)).toInstant();
+        return statementImportRepository.existsPrintedPeriodCovering(userId, accountIds, from, to, heldSince);
+    }
 }

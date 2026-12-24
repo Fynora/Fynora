@@ -83,7 +83,7 @@ class DashboardServiceTest {
         when(userRepository.findById(any())).thenReturn(Optional.of(user));
         when(statementImportRepository.countByUserIdAndAccountIdIn(any(), any())).thenReturn(0L);
 
-        statementReach = mock(StatementReachService.class);
+        statementReach = reachOnPayments();
         dashboardService = new DashboardService(accountRepository, transactionRepository, categoryRepository,
                 budgetRepository, userRepository, statementImportRepository, transactionGraphService,
                 healthScoreSnapshotRepository,
@@ -1075,7 +1075,7 @@ class DashboardServiceTest {
                 budgetRepository, userRepository, statementImportRepository, transactionGraphService,
                 healthScoreSnapshotRepository,
                 new InflowChoiceService(mock(InflowKindRepository.class), mock(SenderInflowRuleRepository.class)),
-                mock(StatementReachService.class));
+                reachOnPayments());
         when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any())).thenReturn(List.of());
 
         DashboardSummaryDto summary = dashboardService.summarize(userId);
@@ -1392,7 +1392,7 @@ class DashboardServiceTest {
                 categoryRepository, budgetRepository, userRepository, statementImportRepository, transactionGraphService,
                 healthScoreSnapshotRepository,
                 new InflowChoiceService(mock(InflowKindRepository.class), mock(SenderInflowRuleRepository.class)),
-                mock(StatementReachService.class));
+                reachOnPayments());
 
         List<Transaction> txns = new java.util.ArrayList<>();
         for (int i = 0; i < 10; i++) {
@@ -1719,5 +1719,63 @@ class DashboardServiceTest {
         assertThat(summary.spendByCategory()).containsOnlyKeys("Shopping");
         assertThat(summary.spendByCategory().get("Shopping")).isEqualByComparingTo("700.00");
         assertThat(summary.unresolvedInflow()).isEqualByComparingTo("0");
+    }
+
+    // ---- a month a printed statement covers is whole, whatever day its payments start or stop
+
+    /** No printed statement covers more than the payments do. */
+    private static StatementReachService reachOnPayments() {
+        StatementReachService reach = mock(StatementReachService.class);
+        when(reach.historyEdges(any(), any(), any(), any())).thenAnswer(i ->
+                new StatementReachService.HistoryEdges(i.getArgument(2), i.getArgument(3)));
+        return reach;
+    }
+
+    private void stubEdges(LocalDate earliest, LocalDate latest) {
+        when(statementReach.historyEdges(any(), any(), any(), any()))
+                .thenReturn(new StatementReachService.HistoryEdges(earliest, latest));
+    }
+
+    private List<Transaction> juneFromThe3rdAndJuly() {
+        List<Transaction> txns = new java.util.ArrayList<>();
+        for (int day : new int[] {3, 10, 20}) {
+            txns.add(txn(new BigDecimal("100.00"), Transaction.Type.EXPENSE, LocalDate.of(2026, 6, day), Transaction.ReconciliationStatus.OK));
+            txns.add(txn(new BigDecimal("150.00"), Transaction.Type.EXPENSE, LocalDate.of(2026, 7, day), Transaction.ReconciliationStatus.OK));
+        }
+        return txns;
+    }
+
+    @Test
+    @DisplayName("comparison gating: a first month its statement covers from the 1st is compared, though its first payment came later")
+    void summarize_comparesWithAFirstMonthItsStatementCovers() {
+        when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any())).thenReturn(juneFromThe3rdAndJuly());
+
+        assertThat(dashboardService.summarize(userId).comparisonGateReason()).isEqualTo("PARTIAL_PRIOR_MONTH");
+
+        stubEdges(LocalDate.of(2026, 6, 1), LocalDate.of(2026, 7, 20));
+        DashboardSummaryDto covered = dashboardService.summarize(userId);
+        assertThat(covered.comparisonGateReason()).isNull();
+        assertThat(covered.expenseDeltaPct()).isEqualTo(50.0);
+    }
+
+    @Test
+    @DisplayName("health score: the savings rate reads the newest month once its statement covers it to the end")
+    void summarize_healthScore_readsAMonthItsStatementCovers() {
+        List<Transaction> txns = new java.util.ArrayList<>();
+        txns.add(txn(new BigDecimal("50000.00"), Transaction.Type.INCOME, LocalDate.of(2026, 6, 1), Transaction.ReconciliationStatus.OK));
+        txns.add(txn(new BigDecimal("40000.00"), Transaction.Type.EXPENSE, LocalDate.of(2026, 6, 15), Transaction.ReconciliationStatus.OK));
+        txns.add(txn(new BigDecimal("50000.00"), Transaction.Type.INCOME, LocalDate.of(2026, 7, 1), Transaction.ReconciliationStatus.OK));
+        txns.add(txn(new BigDecimal("25000.00"), Transaction.Type.EXPENSE, LocalDate.of(2026, 7, 28), Transaction.ReconciliationStatus.OK));
+        for (int i = 0; i < 8; i++) { // past the score's minimum, without moving any total
+            txns.add(txn(BigDecimal.ZERO, Transaction.Type.EXPENSE, LocalDate.of(2026, 7, 15), Transaction.ReconciliationStatus.OK));
+        }
+        when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any())).thenReturn(txns);
+
+        assertThat(dashboardService.summarize(userId).healthBreakdownDetail().get("Savings Rate"))
+                .isEqualTo("Your savings rate was 20.0%.");
+
+        stubEdges(LocalDate.of(2026, 6, 1), LocalDate.of(2026, 7, 31));
+        assertThat(dashboardService.summarize(userId).healthBreakdownDetail().get("Savings Rate"))
+                .isEqualTo("Your savings rate was 50.0%.");
     }
 }

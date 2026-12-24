@@ -58,7 +58,9 @@ final class MonthComparisonGate {
     /** True when {@code month} is the ragged near or far edge of the user's whole imported date
      *  range: the calendar-month bucket holding {@code earliest} but not starting on the 1st, or
      *  the bucket holding {@code latest} but not running through month-end. Such a bucket is a
-     *  partial slice of a continuous statement window, not a genuine full month. */
+     *  partial slice of a continuous statement window, not a genuine full month. Callers pass
+     *  {@link StatementReachService#historyEdges}, not bare payment dates: a statement for the whole
+     *  month covers its quiet first and last days too. */
     static boolean isPartialBoundaryMonth(String month, LocalDate earliest, LocalDate latest) {
         boolean isEarliestBucket = earliest != null && month.equals(YearMonth.from(earliest).toString());
         boolean isLatestBucket = latest != null && month.equals(YearMonth.from(latest).toString());

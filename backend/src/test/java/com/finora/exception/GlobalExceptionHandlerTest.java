@@ -342,6 +342,28 @@ class GlobalExceptionHandlerTest {
         }
     }
 
+    /** A sealed pass's code (V387) is in the address, and anyone who reads it can open the pass. */
+    @Test
+    void anUnexpectedErrorOnAPassLinkDoesNotLogItsCode() {
+        var logger = (ch.qos.logback.classic.Logger)
+                org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            jakarta.servlet.http.HttpServletRequest request = request();
+            when(request.getRequestURI()).thenReturn("/api/v1/passes/K7MPXRT4WD");
+            new GlobalExceptionHandler(new org.springframework.mock.env.MockEnvironment(), mock(RefreshTokenCookie.class))
+                    .handleGeneric(new IllegalStateException("broken"), request);
+
+            assertThat(appender.list).isNotEmpty();
+            assertThat(appender.list).allSatisfy(e ->
+                    assertThat(e.getFormattedMessage()).doesNotContain("K7MPXRT4WD"));
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
+
     // ---------------------------------------------------------------- Bug 09
 
     /**

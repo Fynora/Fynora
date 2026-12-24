@@ -1404,4 +1404,42 @@ class ReportServiceTest {
 
         assertThat(reportOf(paid("10.00", "Rent", com.finora.util.CounterpartyType.UNKNOWN)).unknownPayees()).isEqualTo(2);
     }
+
+    // ---- a month a printed statement covers is whole, whatever day its payments start or stop
+
+    private void stubCovered(LocalDate from, LocalDate to, boolean onlyIfHeldAtEnd) {
+        when(accountCoverageService.printedPeriodCovers(eq(userId), any(), eq(from), eq(to), eq(onlyIfHeldAtEnd)))
+                .thenReturn(true);
+    }
+
+    @Test
+    void comparison_forTheNewestMonth_isMade_whenItsStatementRunsToMonthEnd() {
+        stubTwoComparableMonths();
+        stubHistory(LocalDate.of(2026, 6, 1), LocalDate.of(2026, 9, 26));
+        stubMonth(2026, 9, txnOn(LocalDate.of(2026, 9, 26), "900.00", Transaction.Type.EXPENSE));
+        stubMonth(2026, 8,
+                txnOn(LocalDate.of(2026, 8, 2), "1500.00", Transaction.Type.INCOME),
+                txnOn(LocalDate.of(2026, 8, 12), "500.00", Transaction.Type.EXPENSE),
+                txnOn(LocalDate.of(2026, 8, 13), "500.00", Transaction.Type.EXPENSE));
+        stubCovered(LocalDate.of(2026, 9, 26), LocalDate.of(2026, 9, 30), true);
+
+        ReportDto report = reportService.forMonth(userId, "2026-09");
+
+        assertThat(report.comparison().gateReason()).isNull();
+        assertThat(report.comparison().reliable()).isTrue();
+        assertThat(report.complete()).isTrue();
+        List<ReportService.ReportTrendPoint> points = reportService.trend(userId, null, 6);
+        assertThat(points.get(points.size() - 1).month()).isEqualTo("2026-09");
+        assertThat(points.get(points.size() - 1).complete()).isTrue();
+    }
+
+    @Test
+    void comparison_withAFirstMonthItsStatementCovers_isMade_butThatMonthStillHasNothingBeforeIt() {
+        stubTwoComparableMonths();
+        stubHistory(LocalDate.of(2026, 7, 2), LocalDate.of(2026, 9, 30));
+        stubCovered(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 2), false);
+
+        assertThat(reportService.forMonth(userId, "2026-08").comparison().reliable()).isTrue();
+        assertThat(reportService.forMonth(userId, "2026-07").comparison().gateReason()).isEqualTo("PRIOR_BEFORE_HISTORY");
+    }
 }

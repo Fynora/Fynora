@@ -45,6 +45,8 @@ class AdvancedReportServiceTest {
     private AdvancedReportService service;
     private ReportService reports;
     private List<AccountCoverageService.DateRange> gaps = List.of();
+    /** Where a printed statement carries the history's end to; null when none does. */
+    private LocalDate coveredTo;
 
     @BeforeEach
     void setUp() {
@@ -64,6 +66,8 @@ class AdvancedReportServiceTest {
         when(coverage.gapsForUser(any())).thenAnswer(i -> gaps);
         when(coverage.latestCoverageEnds(any())).thenReturn(Map.of());
         when(reach.behindFor(any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(reach.historyEdges(any(), any(), any(), any())).thenAnswer(i -> new StatementReachService.HistoryEdges(
+                i.getArgument(2), coveredTo != null ? coveredTo : i.getArgument(3)));
         when(categoryRepository.findByUserId(userId)).thenAnswer(i -> List.copyOf(categories.values()));
         when(merchantRepository.findByUserId(userId)).thenAnswer(i -> List.copyOf(merchants));
         when(transactions.findEarliestTxnDate(eq(userId), any(), any())).thenAnswer(i -> world.stream()
@@ -790,5 +794,19 @@ class AdvancedReportServiceTest {
         assertThat(costliest.headline()).isEqualTo("July 2026 was your highest-spending month");
         assertThat(costliest.drill().from()).isEqualTo(LocalDate.of(2026, 7, 1));
         assertThat(costliest.drill().to()).isEqualTo(LocalDate.of(2026, 7, 31));
+    }
+
+    @Test
+    void aNewestMonthItsStatementCoversToTheEndIsPartOfThePeriod() {
+        steadyMonths(YearMonth.of(2025, 1), YearMonth.of(2026, 8));
+        spend("2026-09-10", "700", "Food");
+        spend("2026-09-17", "300", "Food");
+        coveredTo = LocalDate.of(2026, 9, 30);
+
+        AdvancedReportDto dto = build(AdvancedRange.LAST_3_MONTHS);
+
+        assertThat(dto.period().endMonth()).isEqualTo("2026-09");
+        assertThat(dto.period().leftOutMonth()).isNull();
+        assertThat(dto.period().leftOutReason()).isNull();
     }
 }

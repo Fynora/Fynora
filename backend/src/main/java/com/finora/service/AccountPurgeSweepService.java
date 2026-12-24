@@ -333,6 +333,14 @@ public class AccountPurgeSweepService {
         this.sharedCorpusService = sharedCorpusService;
     }
 
+    /** Sealed passes sent and received (V387); setter-injected for the same reason as above. */
+    private com.finora.sealedpass.SealedPassRepository sealedPassRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSealedPassRepository(com.finora.sealedpass.SealedPassRepository sealedPassRepository) {
+        this.sealedPassRepository = sealedPassRepository;
+    }
+
     /** The customer's own encryption keys (FYN-05); setter-injected for the same reason as above. */
     private com.finora.security.crypto.UserKeyService userKeyService;
 
@@ -1027,6 +1035,12 @@ public class AccountPurgeSweepService {
             // ReferralRepository's own doc comments on why this does not try to preserve the OTHER
             // party's half of either row.
             referralGrantRepository.deleteByUserId(userId);
+            // V387: a pass has two people in it, and only this one is leaving. No other user's Plus is touched.
+            if (sealedPassRepository != null) {
+                sealedPassRepository.deleteUnclaimedBySender(userId);
+                sealedPassRepository.forgetSender(userId);
+                sealedPassRepository.forgetFriend(userId);
+            }
             referralCodeRepository.deleteByUserId(userId);
             // V241: only the purged user's rows as a REFERRER. Rows for charges the purged user
             // paid as the one referred are kept on purpose -- they carry no id of theirs, and a

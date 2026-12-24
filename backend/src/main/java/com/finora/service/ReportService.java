@@ -311,8 +311,11 @@ public class ReportService {
 
     private MonthCoverage coverageFor(UUID userId, YearMonth month, List<UUID> liveAccountIds) {
         LocalDate through = reportRows.latestDate(userId);
-        LocalDate earliest = transactionRepository.findEarliestTxnDate(userId, liveAccountIds, through);
-        LocalDate latest = transactionRepository.findLatestTxnDate(userId, liveAccountIds, through);
+        StatementReachService.HistoryEdges edges = statementReach.historyEdges(userId, liveAccountIds,
+                transactionRepository.findEarliestTxnDate(userId, liveAccountIds, through),
+                transactionRepository.findLatestTxnDate(userId, liveAccountIds, through));
+        LocalDate earliest = edges.earliest();
+        LocalDate latest = edges.latest();
         boolean behind = latest != null
                 && statementReach.behindFor(userId, month, YearMonth.from(latest)).isPresent();
         return new MonthCoverage(earliest, latest, accountCoverageService.gapsForUser(userId), behind);
@@ -370,8 +373,11 @@ public class ReportService {
                 .map(com.finora.entity.Account::getId).toList();
         if (liveAccountIds.isEmpty()) return List.of();
         LocalDate through = reportRows.latestDate(userId);
-        LocalDate earliest = transactionRepository.findEarliestTxnDate(userId, liveAccountIds, through);
-        LocalDate latest = transactionRepository.findLatestTxnDate(userId, liveAccountIds, through);
+        StatementReachService.HistoryEdges edges = statementReach.historyEdges(userId, liveAccountIds,
+                transactionRepository.findEarliestTxnDate(userId, liveAccountIds, through),
+                transactionRepository.findLatestTxnDate(userId, liveAccountIds, through));
+        LocalDate earliest = edges.earliest();
+        LocalDate latest = edges.latest();
         if (earliest == null || latest == null) return List.of();
 
         int window = Math.max(1, Math.min(months, TREND_MAX_MONTHS));
@@ -411,7 +417,8 @@ public class ReportService {
      *  OpenAPI schemas are keyed by simple name, so a second one silently replaces the first in the
      *  generated spec and the client types.
      *
-     *  @param complete false when the month is the ragged edge of the user's imported history,
+     *  @param complete false when the month is the ragged edge of the user's imported history (and no
+     *                  printed statement covers it to that edge: {@link StatementReachService#historyEdges}),
      *                  shares a day with a missing-statement gap, or is a recent month an account's
      *                  latest statement does not yet reach -- its figures describe only part of the
      *                  month.

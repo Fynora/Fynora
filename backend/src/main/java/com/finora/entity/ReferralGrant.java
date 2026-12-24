@@ -33,6 +33,8 @@ public class ReferralGrant {
     public static final String SOURCE_REFERRAL = "REFERRAL";
     /** Given by an admin (PlusGiftService), written straight to ACTIVE with its own end date. */
     public static final String SOURCE_ADMIN_GIFT = "ADMIN_GIFT";
+    /** Given to either person when a friend uses a sealed pass (SealedPassRewardService, V387). */
+    public static final String SOURCE_SEALED_PASS = "SEALED_PASS";
 
     /**
      * Shared tier comparison used by EntitlementService, ReferralService, and
@@ -74,6 +76,10 @@ public class ReferralGrant {
     @Column(nullable = false, length = 20)
     private String source = SOURCE_REFERRAL;
 
+    /** How long a waiting grant runs once it starts. An admin's gift has its own end date instead. */
+    @Column(nullable = false)
+    private int days = 30;
+
     @Column(name = "granted_by")
     private UUID grantedBy;
 
@@ -110,6 +116,8 @@ public class ReferralGrant {
     public String getSource() { return source; }
     public void setSource(String source) { this.source = source; }
     public boolean isAdminGift() { return SOURCE_ADMIN_GIFT.equals(source); }
+    public int getDays() { return days; }
+    public void setDays(int days) { this.days = days; }
     public UUID getGrantedBy() { return grantedBy; }
     public void setGrantedBy(UUID grantedBy) { this.grantedBy = grantedBy; }
     public Instant getGiftEmailSentAt() { return giftEmailSentAt; }

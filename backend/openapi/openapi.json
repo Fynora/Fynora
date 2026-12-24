@@ -4618,6 +4618,106 @@
                 }
             }
         },
+        "/api/v1/passes": {
+            "post": {
+                "tags": [
+                    "sealed-pass-controller"
+                ],
+                "operationId": "create_2",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreatePassRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseCreatedPassDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/passes/{code}/seen": {
+            "post": {
+                "tags": [
+                    "sealed-pass-controller"
+                ],
+                "operationId": "seen",
+                "parameters": [
+                    {
+                        "name": "code",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PassSeenRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/passes/claim": {
+            "post": {
+                "tags": [
+                    "sealed-pass-controller"
+                ],
+                "operationId": "claim",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ClaimPassRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseReceivedPassDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/onboarding/spending-tracking": {
             "post": {
                 "tags": [
@@ -5818,7 +5918,7 @@
                 "tags": [
                     "goal-controller"
                 ],
-                "operationId": "create_2",
+                "operationId": "create_3",
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -6114,7 +6214,7 @@
                 "tags": [
                     "category-controller"
                 ],
-                "operationId": "create_3",
+                "operationId": "create_4",
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -7048,7 +7148,7 @@
                 "tags": [
                     "admin-user-controller"
                 ],
-                "operationId": "create_4",
+                "operationId": "create_5",
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -7107,7 +7207,7 @@
                 "tags": [
                     "admin-user-rule-controller"
                 ],
-                "operationId": "create_5",
+                "operationId": "create_6",
                 "parameters": [
                     {
                         "name": "userId",
@@ -7253,7 +7353,7 @@
                 "tags": [
                     "admin-user-relationship-controller"
                 ],
-                "operationId": "create_6",
+                "operationId": "create_7",
                 "parameters": [
                     {
                         "name": "userId",
@@ -7654,7 +7754,7 @@
                 "tags": [
                     "admin-account-controller"
                 ],
-                "operationId": "create_7",
+                "operationId": "create_8",
                 "parameters": [
                     {
                         "name": "userId",
@@ -8027,7 +8127,7 @@
                 "tags": [
                     "admin-support-ticket-controller"
                 ],
-                "operationId": "claim",
+                "operationId": "claim_1",
                 "parameters": [
                     {
                         "name": "id",
@@ -8341,7 +8441,7 @@
                 "tags": [
                     "admin-rule-controller"
                 ],
-                "operationId": "create_8",
+                "operationId": "create_9",
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -8992,7 +9092,7 @@
                 "tags": [
                     "admin-merchant-template-controller"
                 ],
-                "operationId": "create_9",
+                "operationId": "create_10",
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -10366,7 +10466,7 @@
                 "tags": [
                     "admin-bank-controller"
                 ],
-                "operationId": "create_10",
+                "operationId": "create_11",
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -10809,7 +10909,7 @@
                 "tags": [
                     "account-controller"
                 ],
-                "operationId": "create_11",
+                "operationId": "create_12",
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -13064,6 +13164,76 @@
                 }
             }
         },
+        "/api/v1/passes/{code}": {
+            "get": {
+                "tags": [
+                    "sealed-pass-controller"
+                ],
+                "operationId": "preview_1",
+                "parameters": [
+                    {
+                        "name": "code",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponsePassPreviewDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/passes/mine": {
+            "get": {
+                "tags": [
+                    "sealed-pass-controller"
+                ],
+                "operationId": "mine_1",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseMyPassesDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/passes/answer": {
+            "get": {
+                "tags": [
+                    "sealed-pass-controller"
+                ],
+                "operationId": "answer_2",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponsePassAnswerDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/onboarding/status": {
             "get": {
                 "tags": [
@@ -13384,7 +13554,7 @@
                 "tags": [
                     "capability-coverage-controller"
                 ],
-                "operationId": "mine_1",
+                "operationId": "mine_2",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -13641,7 +13811,7 @@
                 "tags": [
                     "entitlement-controller"
                 ],
-                "operationId": "mine_2",
+                "operationId": "mine_3",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -25059,6 +25229,165 @@
                     }
                 }
             },
+            "CreatePassRequest": {
+                "type": "object",
+                "properties": {
+                    "question": {
+                        "type": "string",
+                        "enum": [
+                            "SMALL_PAYMENTS",
+                            "WHERE_IT_WENT",
+                            "EATING_OUT"
+                        ]
+                    }
+                },
+                "required": [
+                    "question"
+                ]
+            },
+            "ApiResponseCreatedPassDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/CreatedPassDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "CreatedPassDto": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "question": {
+                        "type": "string",
+                        "enum": [
+                            "SMALL_PAYMENTS",
+                            "WHERE_IT_WENT",
+                            "EATING_OUT"
+                        ]
+                    },
+                    "friendDays": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "senderDays": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "lastDay": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "passesLeft": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
+            "PassSeenRequest": {
+                "type": "object",
+                "properties": {
+                    "step": {
+                        "type": "string",
+                        "enum": [
+                            "OPENED",
+                            "NOT_READY"
+                        ]
+                    }
+                },
+                "required": [
+                    "step"
+                ]
+            },
+            "ClaimPassRequest": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "minLength": 0
+                    }
+                },
+                "required": [
+                    "code"
+                ]
+            },
+            "ApiResponseReceivedPassDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/ReceivedPassDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "ReceivedPassDto": {
+                "type": "object",
+                "properties": {
+                    "question": {
+                        "type": "string",
+                        "enum": [
+                            "SMALL_PAYMENTS",
+                            "WHERE_IT_WENT",
+                            "EATING_OUT"
+                        ]
+                    },
+                    "senderFirstName": {
+                        "type": "string"
+                    },
+                    "friendDays": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "senderDays": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "used": {
+                        "type": "boolean"
+                    }
+                }
+            },
             "SpendingTrackingRequest": {
                 "type": "object",
                 "properties": {
@@ -34796,6 +35125,280 @@
                     },
                     "mainKey": {
                         "type": "string"
+                    }
+                }
+            },
+            "ApiResponsePassPreviewDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/PassPreviewDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "PassPreviewDto": {
+                "type": "object",
+                "properties": {
+                    "open": {
+                        "type": "boolean"
+                    },
+                    "senderFirstName": {
+                        "type": "string"
+                    },
+                    "question": {
+                        "type": "string",
+                        "enum": [
+                            "SMALL_PAYMENTS",
+                            "WHERE_IT_WENT",
+                            "EATING_OUT"
+                        ]
+                    },
+                    "friendDays": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "senderDays": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "lastDay": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                }
+            },
+            "ApiResponseMyPassesDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/MyPassesDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "MyPassesDto": {
+                "type": "object",
+                "properties": {
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "canSend": {
+                        "type": "boolean"
+                    },
+                    "blockedReason": {
+                        "type": "string"
+                    },
+                    "passesLeft": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "nextPassesOn": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "sentThisMonth": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "usedThisMonth": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "rewardsThisYear": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "rewardLimit": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "friendDays": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "senderDays": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "received": {
+                        "$ref": "#/components/schemas/ReceivedPassDto"
+                    },
+                    "links": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PassLinkDto"
+                        }
+                    }
+                }
+            },
+            "PassLinkDto": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "question": {
+                        "type": "string",
+                        "enum": [
+                            "SMALL_PAYMENTS",
+                            "WHERE_IT_WENT",
+                            "EATING_OUT"
+                        ]
+                    },
+                    "lastDay": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                }
+            },
+            "ApiResponsePassAnswerDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/PassAnswerDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "PassAnswer": {
+                "type": "object",
+                "properties": {
+                    "certain": {
+                        "type": "boolean"
+                    },
+                    "amount": {
+                        "type": "number"
+                    },
+                    "categoryName": {
+                        "type": "string"
+                    },
+                    "categoryId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "count": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "sharePct": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalSpent": {
+                        "type": "number"
+                    },
+                    "payments": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "largest": {
+                        "type": "number"
+                    },
+                    "largestOn": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                }
+            },
+            "PassAnswerDto": {
+                "type": "object",
+                "properties": {
+                    "state": {
+                        "type": "string"
+                    },
+                    "question": {
+                        "type": "string",
+                        "enum": [
+                            "SMALL_PAYMENTS",
+                            "WHERE_IT_WENT",
+                            "EATING_OUT"
+                        ]
+                    },
+                    "answer": {
+                        "$ref": "#/components/schemas/PassAnswer"
+                    },
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "plusUntil": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "plusWaiting": {
+                        "type": "boolean"
+                    },
+                    "plusGiven": {
+                        "type": "boolean"
+                    },
+                    "statementImportIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
                     }
                 }
             },

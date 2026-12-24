@@ -127,6 +127,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
     // and builds a PDF of up to about 2 MB. 15 per 10 minutes (as for statement refresh) is far more than anyone downloading
     // their own statements needs, and stops a loop keeping the database and a CPU busy.
     private final RateLimiter statementSummaryLimiter;
+    /** Looking up a sealed pass by its code, signed out: bounds guessing codes. */
+    private final RateLimiter passPreviewLimiter;
+    private final RateLimiter passClaimLimiter;
     // Shared across all three password-change steps rather than one limiter each -- a caller
     // working through the flow normally touches all three anyway, so bucketing them together is
     // both simpler and doesn't require guessing a separate reasonable ceiling for each individual
@@ -389,6 +392,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     static final int DEFAULT_SEND_STATEMENT_MAX = 20, DEFAULT_SEND_STATEMENT_WINDOW = 600;
     static final int DEFAULT_CONVERT_REQUEST_MAX = 20, DEFAULT_CONVERT_REQUEST_WINDOW = 600;
     static final int DEFAULT_STATEMENT_SUMMARY_MAX = 15, DEFAULT_STATEMENT_SUMMARY_WINDOW = 600;
+    static final int DEFAULT_PASS_PREVIEW_MAX = 600, DEFAULT_PASS_PREVIEW_WINDOW = 3600;
+    static final int DEFAULT_PASS_CLAIM_MAX = 60, DEFAULT_PASS_CLAIM_WINDOW = 3600;
 
     /**
      * The shipped configuration, for tests.
@@ -427,7 +432,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 DEFAULT_AUTH_GLOBAL_MAX, DEFAULT_AUTH_GLOBAL_WINDOW,
                 DEFAULT_SEND_STATEMENT_MAX, DEFAULT_SEND_STATEMENT_WINDOW,
                 DEFAULT_CONVERT_REQUEST_MAX, DEFAULT_CONVERT_REQUEST_WINDOW,
-                DEFAULT_STATEMENT_SUMMARY_MAX, DEFAULT_STATEMENT_SUMMARY_WINDOW);
+                DEFAULT_STATEMENT_SUMMARY_MAX, DEFAULT_STATEMENT_SUMMARY_WINDOW,
+                DEFAULT_PASS_PREVIEW_MAX, DEFAULT_PASS_PREVIEW_WINDOW,
+                DEFAULT_PASS_CLAIM_MAX, DEFAULT_PASS_CLAIM_WINDOW);
     }
 
     /**
@@ -500,7 +507,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
             @Value("${app.rate-limit.convert-request.max:20}") int convertRequestMax,
             @Value("${app.rate-limit.convert-request.window-seconds:600}") int convertRequestWindow,
             @Value("${app.rate-limit.statement-summary.max:15}") int statementSummaryMax,
-            @Value("${app.rate-limit.statement-summary.window-seconds:600}") int statementSummaryWindow) {
+            @Value("${app.rate-limit.statement-summary.window-seconds:600}") int statementSummaryWindow,
+            @Value("${app.rate-limit.pass-preview.max:600}") int passPreviewMax,
+            @Value("${app.rate-limit.pass-preview.window-seconds:3600}") int passPreviewWindow,
+            @Value("${app.rate-limit.pass-claim.max:60}") int passClaimMax,
+            @Value("${app.rate-limit.pass-claim.window-seconds:3600}") int passClaimWindow) {
         this.objectMapper = objectMapper;
         this.clientIpResolver = clientIpResolver;
         this.corsConfigurationSource = corsConfigurationSource;
@@ -532,6 +543,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         this.sendStatementLimiter = new RateLimiter(sendStatementMax, sendStatementWindow, "send-statement", redisTemplate);
         this.convertRequestLimiter = new RateLimiter(convertRequestMax, convertRequestWindow, "convert-request", redisTemplate);
         this.statementSummaryLimiter = new RateLimiter(statementSummaryMax, statementSummaryWindow, "statement-summary", redisTemplate);
+        this.passPreviewLimiter = new RateLimiter(passPreviewMax, passPreviewWindow, "pass-preview", redisTemplate);
+        this.passClaimLimiter = new RateLimiter(passClaimMax, passClaimWindow, "pass-claim", redisTemplate);
         this.authGlobalEndpoints = List.of(
                 PARSER.parse("/api/v1/auth/login"),
                 PARSER.parse("/api/v1/auth/register"),
@@ -645,7 +658,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 new LimitedEndpoint(PARSER.parse("/api/v1/fyn/chat/screenshot"), fynScreenshotLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/statement-imports/{id}/refresh"), statementRefreshLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/statement-refresh/apply"), statementRefreshLimiter),
-                new LimitedEndpoint(PARSER.parse("/api/v1/statement-imports/{id}/summary"), statementSummaryLimiter));
+                new LimitedEndpoint(PARSER.parse("/api/v1/statement-imports/{id}/summary"), statementSummaryLimiter),
+                new LimitedEndpoint(PARSER.parse("/api/v1/passes/{code:[A-Za-z0-9]{10}}"), passPreviewLimiter),
+                new LimitedEndpoint(PARSER.parse("/api/v1/passes/{code:[A-Za-z0-9]{10}}/seen"), passPreviewLimiter),
+                new LimitedEndpoint(PARSER.parse("/api/v1/passes/claim"), passClaimLimiter));
     }
 
     @Override

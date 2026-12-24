@@ -1345,7 +1345,7 @@ Every `@Scheduled` method's runs are recorded (`com.finora.observability.jobs`, 
   is still broken 24 hours later, one when it works again; at most one "broken" email per job per
   24 hours. Each email is claimed with a conditional update, so two instances send it once.
 - **Money jobs** (`BackgroundJobCatalog.MONEY_JOBS`: cancellation sender, subscription period check,
-  lapsed subscription check, payment webhook recovery, referral free months) email even while that
+  lapsed subscription check, payment webhook recovery, referral free months, sealed pass rewards) email even while that
   switch is off, unless `APP_BACKGROUND_JOB_MONEY_ALERTS_ENABLED=false`. To keep them quiet when nothing
   is wrong, a crash emails at once, a partly failed run only after a second failed run in a row, and an
   overdue job only if it is still overdue at the next check 5 minutes later. The general emails were
