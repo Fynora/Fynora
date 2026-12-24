@@ -755,6 +755,22 @@ input, textarea, select {
   .people-stack .people-figure:nth-child(3) { grid-column: auto; }
 }
 
+/* Billing: the status band (pages/billing/StatusBand.tsx), on the same surface. Its words are #F4F1EC,
+   #B5B2A9 and #fbbf24 (a failed payment), held by lib/glassContrast.test.ts. */
+.billing-quiet { background: none; color: #F4F1EC; border: 1px solid #ffffff4d; }
+.billing-action { min-height: 44px; padding: 8px 18px; }
+.billing-action:disabled { opacity: 0.6; }
+.billing-period { position: relative; margin-top: 26px; padding-top: 44px; }
+.billing-today { position: absolute; top: 0; transform: translateX(-50%); font-size: 0.8rem; white-space: nowrap; }
+.billing-today::after { content: ''; position: absolute; left: 50%; top: 23px; height: 27px; border-left: 2px solid #F4F1EC; }
+/* Near an end the label hangs inwards, so it never leaves the band. */
+.billing-today.is-early { transform: none; }
+.billing-today.is-early::after { left: 0; }
+.billing-today.is-late { transform: translateX(-100%); }
+.billing-today.is-late::after { left: auto; right: 0; }
+.billing-track { height: 6px; border-radius: 3px; background: #ffffff2b; overflow: hidden; }
+.billing-track > i { display: block; height: 100%; background: #F4F1EC; }
+
 /* ------------------------------------------------------------------ */
 /*  Glass, on the dashboard only (App.tsx's AppShell). Panels let the  */
 /*  backdrop through and do not blur it; only the top bar and the      */

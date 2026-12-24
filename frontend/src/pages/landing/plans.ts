@@ -156,33 +156,6 @@ export const PLANS: Plan[] = [
   },
 ];
 
-/**
- * Free vs Plus vs Premium, for the comparison table. Rows and tier columns follow the same
- * entitlement mapping PLANS' Plus/Premium feature lists do (billing proposal §3.2) — only
- * capabilities already committed to appear here, no invented rows padding a column to make the
- * table look worth reading.
- */
-export const COMPARISON: { label: string; free: boolean; plus: boolean; premium: boolean }[] = [
-  { label: 'Statement import', free: true, plus: true, premium: true },
-  { label: 'Financial dashboard', free: true, plus: true, premium: true },
-  { label: 'Transaction categorization', free: true, plus: true, premium: true },
-  { label: 'Budget tracking', free: true, plus: true, premium: true },
-  { label: 'Learns from your corrections', free: true, plus: true, premium: true },
-  // Was missing here even though it's the first item in Plus's own `features` list above --
-  // this is the Free-tier 2-account cap (AccountService.create, FeatureEntitlement
-  // .UNLIMITED_ACCOUNTS), confirmed final 2026-09-06.
-  { label: 'Unlimited accounts', free: false, plus: true, premium: true },
-  { label: 'Advanced reports', free: false, plus: true, premium: true },
-  // Was "Extended financial history", which promised more than the code enforces: the Free limit is
-  // one month PER STATEMENT (FreeStatementPeriod), and a Free user may still build a long history by
-  // importing month by month. Reworded to the rule, matching Plus's own feature list and the public
-  // LANDING_COMPARISON (owner's decision, 2026-10-06).
-  { label: 'Statements longer than one month', free: false, plus: true, premium: true },
-  // FeatureEntitlement.STATEMENT_SUMMARY_PDF (V384), enforced by StatementSummaryPdfService.
-  { label: 'Statement summary PDF', free: false, plus: true, premium: true },
-  { label: 'Long-term trends', free: false, plus: true, premium: true },
-];
-
 /** The plans shown as cards on the PUBLIC page: Free and Plus only. Premium still exists in PLANS
  *  because the in-app Billing page sells it, but it is not marketed publicly until its own story
  *  (a bank feed is not available and cannot be promised) is settled. */
@@ -191,8 +164,7 @@ export const PRICING_CARDS = PLANS.filter((p) => p.id !== 'premium');
 export type LandingCell = boolean | string;
 
 /**
- * Free vs Plus for the public comparison table. Separate from COMPARISON on purpose: that one is
- * three columns of booleans read by the in-app Billing page. Every row here is enforced in code
+ * Free vs Plus for the public comparison table. Every row here is enforced in code
  * (AccountService.FREE_ACCOUNT_LIMIT, FreeStatementPeriod, the
  * ADVANCED_REPORTS and STATEMENT_SUMMARY_PDF entitlements, FYN_CHAT via FynChatOrchestrationService).
  * There is no Gmail row:
@@ -206,6 +178,18 @@ export const LANDING_COMPARISON: { label: string; free: LandingCell; plus: Landi
   { label: 'Statement length', free: 'One month', plus: 'Longer' },
   { label: 'Advanced reports', free: false, plus: true },
   { label: 'Statement summary PDF', free: false, plus: true },
+  { label: 'Ask Fyn', free: 'Small daily limit', plus: 'No daily limit (fair use)' },
+];
+
+/**
+ * What Plus adds, for the in-app Billing page: LANDING_COMPARISON's rows where the plans differ,
+ * worded for someone already using Free. plans.test.ts holds the two to the same rows.
+ */
+export const PLUS_ADDS: { label: string; free: string; plus: string }[] = [
+  { label: 'Accounts', free: '2', plus: 'No limit' },
+  { label: 'Statement length', free: 'Up to one month', plus: 'More than one month' },
+  { label: 'Advanced reports', free: 'No', plus: 'Yes' },
+  { label: 'Statement summary PDF', free: 'No', plus: 'Yes' },
   { label: 'Ask Fyn', free: 'Small daily limit', plus: 'No daily limit (fair use)' },
 ];
 

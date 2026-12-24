@@ -20,11 +20,13 @@ export interface RazorpayCheckoutOptions {
   // already-known, OTP-verified phone number never reached the widget.
   prefill?: { email?: string; contact?: string; name?: string };
   theme?: { color?: string };
+  // Lets the customer change the card of an existing subscription. Razorpay's default is false: the
+  // window opens but does not allow it (docs: Payment Retries, "Change Card Using Checkout").
+  subscription_card_change?: boolean;
 }
 
 interface RazorpayInstance {
   open(): void;
-  on(event: 'payment.failed', handler: (response: { error: { description: string } }) => void): void;
 }
 
 type RazorpayConstructor = new (options: RazorpayCheckoutOptions) => RazorpayInstance;
@@ -78,7 +80,10 @@ export function loadRazorpayCheckout(): Promise<RazorpayConstructor> {
  * Opens the Checkout widget for a subscription id the backend already created (design spec
  * §6.1 step 3 / §6.5 step 1) and resolves once the user either completes or abandons it.
  *
- * Resolves `{ paymentId }` on Razorpay's own success callback and `null` on dismiss/failure --
+ * Resolves `{ paymentId }` on Razorpay's own success callback and `null` on dismiss. A failed attempt
+ * settles nothing: the window stays open and lets the customer try again, so ending here on
+ * `payment.failed` would miss the attempt that then succeeds.
+ *
  * the caller must NOT treat a non-null resolution as "the plan is now active." Activation only
  * ever happens from the backend's verified webhook (design spec §6.1 step 6, restated for
  * upgrades in §6.5 step 3); this promise resolving is "the checkout flow is over," nothing more.
@@ -93,7 +98,6 @@ export async function openRazorpayCheckout(
       handler: (response) => resolve({ paymentId: response.razorpay_payment_id }),
       modal: { ondismiss: () => resolve(null) },
     });
-    instance.on('payment.failed', () => resolve(null));
     instance.open();
   });
 }

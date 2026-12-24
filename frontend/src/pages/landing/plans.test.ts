@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LANDING_COMPARISON, PLANS, PRICING_CARDS } from './plans';
+import { LANDING_COMPARISON, PLANS, PLUS_ADDS, PRICING_CARDS } from './plans';
 
 describe('landing plan data', () => {
   it('shows only Free and Plus on the public page, in that order', () => {
@@ -32,6 +32,10 @@ describe('landing plan data', () => {
     }
     const accounts = LANDING_COMPARISON.find((r) => r.label === 'Accounts');
     expect(accounts).toEqual({ label: 'Accounts', free: 'Up to 2', plus: 'No limit' });
+  });
+
+  it('tells a Free user in the app about the same differences as the public page', () => {
+    expect(PLUS_ADDS.map((r) => r.label)).toEqual(LANDING_COMPARISON.filter((r) => r.free !== r.plus).map((r) => r.label));
   });
 
   it('mentions no investment or bank-feed row', () => {
