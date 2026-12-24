@@ -514,6 +514,9 @@ public final class DataExportDto {
     public record CounterpartyAnswerExportDto(UUID id, String counterpartyKey, String counterpartyType,
                                               java.time.Instant createdAt, java.time.Instant updatedAt) {}
 
+    /** V388: one Insights row kept with "Check later". */
+    public record InsightSavedRowExportDto(String kind, String itemKey, java.time.Instant savedAt) {}
+
     /** V385: one question the customer skipped. {@code askedIn} says where: "Quick sort", whose
      *  {@code questionKey} names the payee and direction ("key|EXPENSE") or one payment ("row:" and its
      *  id), or "Tell us who", whose key names the payee ("who:" and its key). {@code askAgainAt} is when

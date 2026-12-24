@@ -528,6 +528,21 @@ class CounterpartyBackfillSweepIT extends AbstractIntegrationTest {
                 "ALWAYS_PERSON=vpa:sampleuser", "EVERY_MONTH=vpa:sampleuser|category-1");
     }
 
+    /** A question about a person kept for later (V388) is still kept under their new key. */
+    @Test
+    void aQuestionKeptForLaterIsKeptUnderTheNewKey() {
+        seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF119", "name:old sunil");
+        for (String[] row : new String[][] {{"ALWAYS_PERSON", "name:old sunil"}, {"BANK_CHARGE", "name:old sunil"}}) {
+            jdbcTemplate.update("INSERT INTO insight_saved_rows (user_id, kind, item_key) VALUES (?, ?, ?)", userId, row[0], row[1]);
+        }
+
+        drain();
+
+        assertThat(jdbcTemplate.queryForList("SELECT kind || '=' || item_key FROM insight_saved_rows WHERE user_id = ?",
+                String.class, userId)).containsExactlyInAnyOrder("ALWAYS_PERSON=name:old sunil",
+                "BANK_CHARGE=name:old sunil", "ALWAYS_PERSON=vpa:sampleuser");
+    }
+
     /** A skipped Quick sort question stays skipped under the payee's new key, both directions, as long. */
     @Test
     void aSkippedQuickSortQuestionStaysSkippedUnderTheNewKey() {

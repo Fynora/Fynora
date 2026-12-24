@@ -90,6 +90,15 @@ public class PayeeKeyCarry {
                   AND (a.item_key = ? OR left(a.item_key, length(CAST(? AS text)) + 1) = CAST(? AS text) || '|')
                 ON CONFLICT (user_id, kind, item_key) DO NOTHING""",
                 newKey, oldKey, userId, oldKey, oldKey, oldKey);
+        // The same four kinds, kept with "Check later" (V388).
+        jdbc.update("""
+                INSERT INTO insight_saved_rows (user_id, kind, item_key, saved_at)
+                SELECT s.user_id, s.kind, CAST(? AS text) || substr(s.item_key, length(CAST(? AS text)) + 1), s.saved_at
+                FROM insight_saved_rows s
+                WHERE s.user_id = ? AND s.kind IN ('SETTLE', 'SETTLE_OWED', 'EVERY_MONTH', 'ALWAYS_PERSON')
+                  AND (s.item_key = ? OR left(s.item_key, length(CAST(? AS text)) + 1) = CAST(? AS text) || '|')
+                ON CONFLICT (user_id, kind, item_key) DO NOTHING""",
+                newKey, oldKey, userId, oldKey, oldKey, oldKey);
         // A skipped Quick sort question (V385) is named "<key>|<direction>": the payee's new key keeps
         // the question away just as long. A "row:" question names a payment, not a payee.
         jdbc.update("""

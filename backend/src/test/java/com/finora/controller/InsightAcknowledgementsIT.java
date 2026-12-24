@@ -128,4 +128,72 @@ class InsightAcknowledgementsIT extends AbstractIntegrationTest {
         ResponseEntity<String> response = restTemplate.exchange(PATH, HttpMethod.GET, new HttpEntity<>(headers), String.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
+
+    // ---- undo, and "Check later" (V388)
+
+    private static final String SAVED = "/api/v1/insights/saved";
+
+    private HttpStatusCode send(HttpMethod method, String path, User user, String kind, String itemKey) {
+        String body = "{\"kind\":\"" + kind + "\",\"itemKey\":\"" + itemKey + "\"}";
+        return restTemplate.exchange(path, method, new HttpEntity<>(body, bearerFor(user)), String.class).getStatusCode();
+    }
+
+    @Autowired private com.finora.service.InsightAcknowledgementService service;
+
+    @Test
+    void undo_removesTheRow_andIsRepeatable() throws Exception {
+        User user = createUser();
+        User other = createUser();
+        for (User u : new User[] {user, other}) post(u, "EQUAL_PAYMENTS", "sample gym|2026-11-09|1299");
+
+        assertThat(send(HttpMethod.DELETE, PATH, user, "EQUAL_PAYMENTS", "sample gym|2026-11-09|1299")).isEqualTo(HttpStatus.OK);
+        assertThat(send(HttpMethod.DELETE, PATH, user, "EQUAL_PAYMENTS", "sample gym|2026-11-09|1299")).isEqualTo(HttpStatus.OK);
+
+        assertThat(list(user)).isEmpty();
+        assertThat(list(other)).hasSize(1);
+    }
+
+    @Test
+    void theNewFindingKindsCanBeMarkedDone() {
+        User user = createUser();
+        for (String kind : new String[] {"EQUAL_PAYMENTS", "BANK_CHARGE", "PRICE_CHANGE"}) {
+            assertThat(post(user, kind, "a|b").getStatusCode()).isEqualTo(HttpStatus.OK);
+        }
+        assertThat(acknowledgements.findByUserId(user.getId())).hasSize(3);
+    }
+
+    @Test
+    void checkLater_isStoredOnce_removedOnRequest_andIsEachUsersOwn() {
+        User user = createUser();
+        User other = createUser();
+        for (int i = 0; i < 2; i++) {
+            assertThat(send(HttpMethod.PUT, SAVED, user, "PRICE_CHANGE", "streambox|2026-11-05|649")).isEqualTo(HttpStatus.OK);
+        }
+        assertThat(service.savedKeys(user.getId())).containsExactly("PRICE_CHANGE|streambox|2026-11-05|649");
+        assertThat(service.savedKeys(other.getId())).isEmpty();
+
+        assertThat(send(HttpMethod.DELETE, SAVED, other, "PRICE_CHANGE", "streambox|2026-11-05|649")).isEqualTo(HttpStatus.OK);
+        assertThat(service.savedKeys(user.getId())).hasSize(1);
+        for (int i = 0; i < 2; i++) {
+            assertThat(send(HttpMethod.DELETE, SAVED, user, "PRICE_CHANGE", "streambox|2026-11-05|649")).isEqualTo(HttpStatus.OK);
+        }
+        assertThat(service.savedKeys(user.getId())).isEmpty();
+    }
+
+    /** Installed apps hide every row in the "Got it" list, so a saved row must never be in it. */
+    @Test
+    void checkLater_neverEntersTheGotItList() throws Exception {
+        User user = createUser();
+        send(HttpMethod.PUT, SAVED, user, "BANK_CHARGE", "a|2026-11|590");
+        assertThat(list(user)).isEmpty();
+    }
+
+    @Test
+    void aNewRepeatingPaymentCanWait_butIsNeverMarkedDone_andUnknownKindsAreRefused() {
+        User user = createUser();
+        assertThat(send(HttpMethod.PUT, SAVED, user, "NEW_RECURRING", "sample gym")).isEqualTo(HttpStatus.OK);
+        assertThat(post(user, "NEW_RECURRING", "sample gym").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(send(HttpMethod.PUT, SAVED, user, "SOMETHING", "x")).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(send(HttpMethod.PUT, SAVED, user, "BANK_CHARGE", "")).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
 }

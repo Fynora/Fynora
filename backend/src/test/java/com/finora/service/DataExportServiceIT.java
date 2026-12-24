@@ -70,6 +70,7 @@ class DataExportServiceIT extends AbstractIntegrationTest {
 
     @Autowired private UserRepository userRepository;
     @Autowired private com.finora.repository.QuickSortSkipRepository quickSortSkipRepository;
+    @Autowired private com.finora.repository.InsightSavedRowRepository insightSavedRowRepository;
     @Autowired private AccountRepository accountRepository;
     @Autowired private StatementImportRepository statementImportRepository;
     @Autowired private AuditLogRepository auditLogRepository;
@@ -790,5 +791,17 @@ class DataExportServiceIT extends AbstractIntegrationTest {
             }
         }
         return entries;
+    }
+
+    /** V388: Insights rows kept with "Check later" leave as their kind, key and date. */
+    @Test
+    void exportIncludesInsightsRowsKeptForLater() throws Exception {
+        insightSavedRowRepository.insertIfAbsent(userId, "PRICE_CHANGE", "streambox|2026-11-05|649");
+
+        JsonNode rows = new ObjectMapper().readTree(export().get("insight_saved_rows.json"));
+
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).get("kind").asText()).isEqualTo("PRICE_CHANGE");
+        assertThat(rows.get(0).fieldNames()).toIterable().containsExactlyInAnyOrder("kind", "itemKey", "savedAt");
     }
 }
