@@ -183,6 +183,12 @@ public class RazorpayWebhookDispatcher {
         // specifically closes that: COMPLETED (idempotency) and ABANDONED (explicit cancel) both
         // now correctly stop this from running again.
         if (!SubscriptionOrder.STATUS_PENDING.equals(order.getStatus())) {
+            if (SubscriptionOrder.STATUS_ABANDONED.equals(order.getStatus())) {
+                log.error("Payment for user {} (razorpaySubscriptionId {}) arrived after its order was cancelled, so "
+                        + "no plan was turned on. Requires manual review: cancel and refund it on the Razorpay "
+                        + "dashboard, or turn the plan on.",
+                        order.getUserId(), LogSanitizer.sanitize(razorpaySubscriptionId));
+            }
             return;
         }
         if (entitlementBlocked(order.getUserId())) {

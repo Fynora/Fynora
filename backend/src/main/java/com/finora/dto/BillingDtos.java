@@ -1,6 +1,7 @@
 package com.finora.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -90,8 +91,22 @@ public class BillingDtos {
              *  gift of Plus -- when it ranks above the subscription's own plan; null otherwise.
              *  planCode/planName above stay the subscription's own (what checkout and cancel act
              *  on); this is what the user is actually getting until {@code endsAt}. */
-            FreePlanGrantDto freeGrant
+            FreePlanGrantDto freeGrant,
+            /** The running gift behind {@code freeGrant} when an admin gave it, for the letter that
+             *  opens once per app; null for a referral reward or no gift. */
+            PlusGiftLetterDto giftLetter
     ) {}
+
+    /** {@code months} is the length as given. {@code seenOnWeb}/{@code seenOnPhone}: the letter has
+     *  already opened there, so it does not open again. */
+    public record PlusGiftLetterDto(UUID giftId, int months, Instant endsAt, boolean seenOnWeb,
+                                    boolean seenOnPhone) {}
+
+    /** POST /api/v1/billing/gift/{giftId}/seen. */
+    public record GiftSeenRequest(
+            @NotNull(message = "Say which app showed the gift.") GiftSurface surface) {}
+
+    public enum GiftSurface { WEB, PHONE }
 
     /** See {@link MySubscriptionDto#freeGrant} and {@link SubscriptionSummaryDto#freeGrant}.
      *  {@code source}: REFERRAL or ADMIN_GIFT. */
