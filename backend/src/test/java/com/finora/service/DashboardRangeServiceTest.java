@@ -53,6 +53,8 @@ class DashboardRangeServiceTest {
         netWorthSnapshotRepository = mock(NetWorthSnapshotRepository.class);
         reportService = mock(ReportService.class);
         statementReach = mock(StatementReachService.class);
+        when(statementReach.historyEdges(any(), any(), any(), any())).thenAnswer(i ->
+                new StatementReachService.HistoryEdges(i.getArgument(2), i.getArgument(3)));
         service = new DashboardRangeService(accountRepository, transactionRepository, userRepository,
                 netWorthSnapshotRepository, reportService, statementReach,
                 new com.finora.accounts.AmountOwedRule(org.mockito.Mockito.mock(com.finora.repository.StatementImportRepository.class)));
@@ -400,5 +402,24 @@ class DashboardRangeServiceTest {
         assertThat(dto.unresolvedInflow()).isEqualByComparingTo("2500.00");
         assertThat(dto.unresolvedInflowCount()).isEqualTo(3);
         assertThat(dto.unresolvedTopReason()).isEqualTo("PERSON_INFLOW");
+    }
+
+    @Test
+    void previousPeriodStartingBeforeTheFirstPayment_isCompared_whenAStatementCoversThoseDays() {
+        when(accountRepository.findByUserId(userId)).thenReturn(List.of(account()));
+        // LAST_6_MONTHS to August compares with September 2025 to February 2026.
+        LocalDate first = LocalDate.of(2025, 9, 3);
+        LocalDate last = LocalDate.of(2026, 8, 20);
+        when(transactionRepository.findEarliestTxnDate(any(), any(), any())).thenReturn(first);
+        when(transactionRepository.findLatestTxnDate(any(), any(), any())).thenReturn(last);
+        when(reportService.forRange(eq(userId), any(), any()))
+                .thenReturn(new ReportService.RangeTotals(BigDecimal.TEN, BigDecimal.ONE, 5));
+
+        assertThat(service.summarize(userId, DashboardRangeType.LAST_6_MONTHS, null, null).comparisonGateReason())
+                .isEqualTo("PRIOR_PERIOD_BEFORE_HISTORY");
+
+        when(statementReach.historyEdges(any(), any(), any(), any()))
+                .thenReturn(new StatementReachService.HistoryEdges(LocalDate.of(2025, 9, 1), last));
+        assertThat(service.summarize(userId, DashboardRangeType.LAST_6_MONTHS, null, null).comparisonGateReason()).isNull();
     }
 }

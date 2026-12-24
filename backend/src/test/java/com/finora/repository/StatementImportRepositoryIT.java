@@ -489,4 +489,131 @@ class StatementImportRepositoryIT extends AbstractIntegrationTest {
         assertThat(statementImportRepository.findPrintedSpansOverlapping(userId, List.of(accountId),
                 LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30))).isEmpty();
     }
+
+    // ------------------------------------------------ existsPrintedPeriodCovering
+
+    private static final LocalDate NOV_1 = LocalDate.of(2026, 11, 1);
+    private static final LocalDate NOV_27 = LocalDate.of(2026, 11, 27);
+    private static final LocalDate NOV_30 = LocalDate.of(2026, 11, 30);
+    private static final Instant NOV_5_IMPORT = Instant.parse("2026-11-05T00:00:00Z");
+    private static final Instant MONTH_END = Instant.parse("2026-11-30T00:00:00Z");
+    private static final Instant DEC_1_IMPORT = Instant.parse("2026-12-01T00:00:00Z");
+
+    private StatementImport printed(LocalDate start, LocalDate end, String hash, Instant importedAt) {
+        StatementImport s = saveStatement(null, null);
+        s.setStatementPeriodStart(start);
+        s.setStatementPeriodEnd(end);
+        s.setContentHash(hash);
+        s.setImportedAt(importedAt);
+        return statementImportRepository.save(s);
+    }
+
+    private static String hash() {
+        return "cover-it-" + UUID.randomUUID();
+    }
+
+    private boolean coversNov27To30(UUID user, Instant heldSince) {
+        entityManager.flush();
+        return statementImportRepository.existsPrintedPeriodCovering(user, List.of(accountId), NOV_27, NOV_30, heldSince);
+    }
+
+    @Test
+    @Transactional
+    void covers_whenOnePeriodHoldsBothDays() {
+        printed(NOV_1, NOV_30, hash(), DEC_1_IMPORT);
+        assertThat(coversNov27To30(userId, MONTH_END)).isTrue();
+    }
+
+    @Test
+    @Transactional
+    void covers_whenImportedTheMomentTheLastDayBegins() {
+        printed(NOV_1, NOV_30, hash(), MONTH_END);
+        assertThat(coversNov27To30(userId, MONTH_END)).isTrue();
+    }
+
+    @Test
+    @Transactional
+    void doesNotCover_whenThePeriodStopsADayEarly() {
+        printed(NOV_1, NOV_30.minusDays(1), hash(), DEC_1_IMPORT);
+        assertThat(coversNov27To30(userId, MONTH_END)).isFalse();
+    }
+
+    @Test
+    @Transactional
+    void doesNotCover_whenThePeriodStartsAfterTheFirstDay() {
+        printed(NOV_27.plusDays(1), NOV_30, hash(), DEC_1_IMPORT);
+        assertThat(coversNov27To30(userId, MONTH_END)).isFalse();
+    }
+
+    @Test
+    @Transactional
+    void doesNotCover_whenImportedBeforeTheMonthEnded() {
+        printed(NOV_1, NOV_30, hash(), NOV_5_IMPORT);
+        assertThat(coversNov27To30(userId, MONTH_END)).isFalse();
+    }
+
+    @Test
+    @Transactional
+    void doesNotCover_whenTheSameFileWasFirstImportedEarly() {
+        String sameFile = hash();
+        StatementImport early = printed(NOV_1, NOV_30, sameFile, NOV_5_IMPORT);
+        StatementImport again = printed(NOV_1, NOV_30, sameFile, DEC_1_IMPORT);
+        early.setSupersededBy(again.getId());
+        statementImportRepository.save(early);
+        assertThat(coversNov27To30(userId, MONTH_END)).isFalse();
+    }
+
+    @Test
+    @Transactional
+    void doesNotCover_whenTheEarlyCopyWasDeleted() {
+        String sameFile = hash();
+        StatementImport early = printed(NOV_1, NOV_30, sameFile, NOV_5_IMPORT);
+        printed(NOV_1, NOV_30, sameFile, DEC_1_IMPORT);
+        entityManager.flush();
+        statementImportRepository.delete(early);
+        assertThat(coversNov27To30(userId, MONTH_END)).isFalse();
+    }
+
+    @Test
+    @Transactional
+    void covers_whenALaterFullerFileReplacedAnEarlyOne() {
+        StatementImport early = printed(NOV_1, NOV_30, hash(), NOV_5_IMPORT);
+        StatementImport full = printed(NOV_1, NOV_30, hash(), DEC_1_IMPORT);
+        early.setSupersededBy(full.getId());
+        statementImportRepository.save(early);
+        assertThat(coversNov27To30(userId, MONTH_END)).isTrue();
+    }
+
+    @Test
+    @Transactional
+    void doesNotCover_whenSuperseded() {
+        StatementImport old = printed(NOV_1, NOV_30, hash(), DEC_1_IMPORT);
+        StatementImport shorter = printed(NOV_1, NOV_27, hash(), DEC_1_IMPORT);
+        old.setSupersededBy(shorter.getId());
+        statementImportRepository.save(old);
+        assertThat(coversNov27To30(userId, MONTH_END)).isFalse();
+    }
+
+    @Test
+    @Transactional
+    void doesNotCover_whenDeleted() {
+        StatementImport gone = printed(NOV_1, NOV_30, hash(), DEC_1_IMPORT);
+        entityManager.flush();
+        statementImportRepository.delete(gone);
+        assertThat(coversNov27To30(userId, MONTH_END)).isFalse();
+    }
+
+    @Test
+    @Transactional
+    void doesNotCover_forAnotherUser() {
+        printed(NOV_1, NOV_30, hash(), DEC_1_IMPORT);
+        assertThat(coversNov27To30(UUID.randomUUID(), MONTH_END)).isFalse();
+    }
+
+    @Test
+    @Transactional
+    void covers_withNoHeldSince() {
+        printed(NOV_1, NOV_30, hash(), NOV_5_IMPORT);
+        assertThat(coversNov27To30(userId, null)).isTrue();
+    }
 }

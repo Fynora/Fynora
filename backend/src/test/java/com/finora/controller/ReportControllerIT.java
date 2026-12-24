@@ -177,6 +177,11 @@ class ReportControllerIT extends AbstractIntegrationTest {
     }
 
     private void statement(User user, UUID accountId, LocalDate start, LocalDate end, UUID supersededBy) {
+        statement(user, accountId, start, end, supersededBy, java.time.Instant.now());
+    }
+
+    private void statement(User user, UUID accountId, LocalDate start, LocalDate end, UUID supersededBy,
+                           java.time.Instant importedAt) {
         StatementImport s = new StatementImport();
         s.setUserId(user.getId());
         s.setAccountId(accountId);
@@ -187,6 +192,7 @@ class ReportControllerIT extends AbstractIntegrationTest {
         s.setStatementPeriodStart(start);
         s.setStatementPeriodEnd(end);
         s.setSupersededBy(supersededBy);
+        s.setImportedAt(importedAt);
         statementImportRepository.save(s);
     }
 
@@ -457,5 +463,71 @@ class ReportControllerIT extends AbstractIntegrationTest {
         JsonNode report = data(get("/api/v1/reports?month=2026-08", empty));
         assertThat(report.get("income").decimalValue()).isEqualByComparingTo("0");
         assertThat(report.get("transactionCount").asInt()).isZero();
+    }
+
+    // ---- a month a printed statement covers is whole, whatever day its last payment was
+
+    private void savingsStatementForSeptember(User user, String importedAt) {
+        UUID savings = accountRepository.findByUserId(user.getId()).stream()
+                .filter(a -> a.getAccountType() == Account.Type.SAVINGS).findFirst().orElseThrow().getId();
+        statement(user, savings, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), null,
+                java.time.Instant.parse(importedAt));
+    }
+
+    @Test
+    void aQuietLastDay_isWhole_whenTheStatementRunsToMonthEnd() throws Exception {
+        User user = userWithFourMonths(LocalDate.of(2026, 9, 26));
+        expense(user, accountRepository.findByUserId(user.getId()).get(0).getId(), "10.00", LocalDate.of(2026, 8, 20));
+        savingsStatementForSeptember(user, "2026-10-01T06:00:00Z");
+
+        JsonNode report = data(get("/api/v1/reports?month=2026-09", user));
+
+        assertThat(report.get("complete").asBoolean()).isTrue();
+        assertThat(report.get("comparison").get("reliable").asBoolean()).isTrue();
+    }
+
+    @Test
+    void aFileDownloadedMidMonth_doesNotCompleteTheMonthItPrints() throws Exception {
+        User user = userWithFourMonths(LocalDate.of(2026, 9, 26));
+        savingsStatementForSeptember(user, "2026-09-27T06:00:00Z");
+
+        JsonNode report = data(get("/api/v1/reports?month=2026-09", user));
+
+        assertThat(report.get("complete").asBoolean()).isFalse();
+        assertThat(report.get("comparison").get("gateReason").asText()).isEqualTo("SELECTED_MONTH_PARTIAL");
+    }
+
+    @Test
+    void aCardThatStopsEarly_stillHoldsTheMonthBack_whenTheBankStatementCoversIt() throws Exception {
+        User user = userWithFourMonths(LocalDate.of(2026, 9, 26));
+        UUID card = createCard(user, Account.PrimarySource.MANUAL);
+        expense(user, card, "200.00", LocalDate.of(2026, 8, 20));
+        expense(user, card, "150.00", LocalDate.of(2026, 9, 5));
+        statement(user, card, LocalDate.of(2026, 8, 12), LocalDate.of(2026, 9, 11), null);
+        savingsStatementForSeptember(user, "2026-10-01T06:00:00Z");
+
+        JsonNode report = data(get("/api/v1/reports?month=2026-09", user));
+
+        assertThat(report.get("complete").asBoolean()).isFalse();
+        assertThat(report.get("comparison").get("gateReason").asText()).isEqualTo("ACCOUNT_STATEMENT_BEHIND");
+    }
+
+    @Test
+    void theDashboard_comparesWithAFirstMonthItsStatementCovers_asReportsDoes() throws Exception {
+        User user = createUser();
+        UUID savings = createAccount(user);
+        for (int day : new int[] {3, 10, 20}) {
+            expense(user, savings, "100.00", LocalDate.of(2026, 8, day));
+            expense(user, savings, "150.00", LocalDate.of(2026, 9, day));
+        }
+
+        assertThat(data(get("/api/v1/dashboard/summary", user)).get("comparisonGateReason").asText())
+                .isEqualTo("PARTIAL_PRIOR_MONTH");
+
+        statement(user, savings, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 9, 30), null,
+                java.time.Instant.parse("2026-10-01T06:00:00Z"));
+
+        assertThat(data(get("/api/v1/dashboard/summary", user)).get("comparisonGateReason").isNull()).isTrue();
+        assertThat(data(get("/api/v1/reports?month=2026-09", user)).get("comparison").get("reliable").asBoolean()).isTrue();
     }
 }

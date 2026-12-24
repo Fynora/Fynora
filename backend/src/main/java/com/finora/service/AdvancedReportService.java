@@ -143,8 +143,12 @@ public class AdvancedReportService {
         List<Account> accounts = accountRepository.findByUserId(userId);
         List<UUID> liveAccountIds = accounts.stream().map(Account::getId).toList();
         LocalDate through = reportRows.latestDate(userId);
-        LocalDate earliest = liveAccountIds.isEmpty() ? null : transactionRepository.findEarliestTxnDate(userId, liveAccountIds, through);
-        LocalDate latest = liveAccountIds.isEmpty() ? null : transactionRepository.findLatestTxnDate(userId, liveAccountIds, through);
+        // Each date reaches the edge of its month when a printed statement covers the days between.
+        StatementReachService.HistoryEdges edges = statementReach.historyEdges(userId, liveAccountIds,
+                liveAccountIds.isEmpty() ? null : transactionRepository.findEarliestTxnDate(userId, liveAccountIds, through),
+                liveAccountIds.isEmpty() ? null : transactionRepository.findLatestTxnDate(userId, liveAccountIds, through));
+        LocalDate earliest = edges.earliest();
+        LocalDate latest = edges.latest();
         if (earliest == null || latest == null) {
             return empty(range, "NO_TRANSACTIONS", null, null, null, null, null);
         }

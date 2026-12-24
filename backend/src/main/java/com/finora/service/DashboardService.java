@@ -196,7 +196,10 @@ public class DashboardService {
         // enough of its own transactions that one or two stray rows can't dominate the ratio --
         // below either bar, the comparison isn't wrong, it's just not a comparison, and pct() below
         // says so with null (which MetricCard already renders as a muted "--" rather than a number).
-        String comparisonGateReason = priorMonthGateReason(activeForTotals, priorMonth);
+        StatementReachService.HistoryEdges edges = statementReach.historyEdges(userId, liveAccountIds,
+                activeForTotals.stream().map(Transaction::getTxnDate).min(Comparator.naturalOrder()).orElse(null),
+                activeForTotals.stream().map(Transaction::getTxnDate).max(Comparator.naturalOrder()).orElse(null));
+        String comparisonGateReason = priorMonthGateReason(activeForTotals, priorMonth, edges);
         boolean priorMonthReliable = comparisonGateReason == null;
         Double expenseDeltaPct = pct(expenseCur, expensePrior, priorMonthReliable);
         // Money waiting in either month could turn "less" into "more", so income and net are not compared.
@@ -208,7 +211,7 @@ public class DashboardService {
         SavingsRate.Reading savingsReading = SavingsRate.of(incomeCur, expenseCur, unresolvedCur);
         BigDecimal savingsRate = savingsReading.pct();
 
-        var health = computeHealthScore(statedAccounts, activeForTotals, months, liquid, spend, flow,
+        var health = computeHealthScore(statedAccounts, activeForTotals, edges, months, liquid, spend, flow,
                 com.finora.people.PayeeJoinReader.forUser(joinReader, userId));
 
         // Write-on-read: keeps this month's snapshot fresh the moment the user opens their
@@ -601,12 +604,11 @@ public class DashboardService {
      *  transactions of its own. The reason string is returned to the client (see
      *  DashboardSummaryDto.comparisonGateReason) so a nulled-out delta can explain itself instead
      *  of just vanishing into a muted "—". */
-    private String priorMonthGateReason(List<Transaction> active, String month) {
+    private String priorMonthGateReason(List<Transaction> active, String month,
+                                        StatementReachService.HistoryEdges edges) {
         if (month == null) return null;
-        LocalDate earliestTxnDate = active.stream().map(Transaction::getTxnDate).min(Comparator.naturalOrder()).orElse(null);
-        LocalDate latestTxnDate = active.stream().map(Transaction::getTxnDate).max(Comparator.naturalOrder()).orElse(null);
-        if (earliestTxnDate == null || latestTxnDate == null) return null;
-        if (isPartialBoundaryMonth(month, earliestTxnDate, latestTxnDate)) return "PARTIAL_PRIOR_MONTH";
+        if (edges.earliest() == null || edges.latest() == null) return null;
+        if (isPartialBoundaryMonth(month, edges)) return "PARTIAL_PRIOR_MONTH";
 
         long monthTxnCount = active.stream()
                 .filter(t -> YearMonth.from(t.getTxnDate()).toString().equals(month)).count();
@@ -614,14 +616,15 @@ public class DashboardService {
     }
 
     /** True when `month` is the ragged near or far edge of the user's whole imported date range --
-     *  i.e. it's the calendar-month bucket containing `earliestTxnDate` but doesn't start on the
-     *  1st, or the bucket containing `latestTxnDate` but doesn't run through month-end. A bucket
+     *  i.e. it's the calendar-month bucket holding the start of the history but not the 1st, or the
+     *  bucket holding its end but not the month's last day. The edges are payment dates, moved to the
+     *  edge of the month when a printed statement covers it ({@code StatementReachService.historyEdges}). A bucket
      *  like this holds a partial slice of a continuous statement window, not a genuine full month,
      *  so it can't be trusted for either a month-over-month delta or a consistency/cash-flow
      *  average -- both {@link #priorMonthGateReason} and {@link #computeHealthScore} exclude it via
      *  this shared check. */
-    private boolean isPartialBoundaryMonth(String month, LocalDate earliestTxnDate, LocalDate latestTxnDate) {
-        return MonthComparisonGate.isPartialBoundaryMonth(month, earliestTxnDate, latestTxnDate);
+    private boolean isPartialBoundaryMonth(String month, StatementReachService.HistoryEdges edges) {
+        return MonthComparisonGate.isPartialBoundaryMonth(month, edges.earliest(), edges.latest());
     }
 
     // D-25 PR3-A. Owner's choice among the proposal's own options (transaction count vs. time
@@ -711,6 +714,7 @@ public class DashboardService {
      *  data. D-19's own {@code isEmpty} gate already hides this section entirely at zero
      *  transactions; this covers the gap between zero and "enough," which that gate never did. */
     private HealthResult computeHealthScore(List<Account> accounts, List<Transaction> active,
+                                             StatementReachService.HistoryEdges edges,
                                              List<String> months, BigDecimal liquid,
                                              RefundNetting refunds, FlowTotals.Context flow,
                                              com.finora.util.PayeeJoins joins) {
@@ -738,14 +742,12 @@ public class DashboardService {
         // if the data doesn't start on the 1st, and the last bucket if it doesn't run through
         // month-end. If that leaves nothing comparable, fall through to the existing thin-data
         // defaults below (cv=0 / cashFlowScore below) rather than judge on partial data.
-        LocalDate earliestTxnDate = active.stream().map(Transaction::getTxnDate).min(Comparator.naturalOrder()).orElse(null);
-        LocalDate latestTxnDate = active.stream().map(Transaction::getTxnDate).max(Comparator.naturalOrder()).orElse(null);
         List<BigDecimal> fullMonthlyExpense = new ArrayList<>();
         List<BigDecimal> fullMonthlyIncome = new ArrayList<>();
         String latestFullMonth = null;
         for (int i = 0; i < last6.size(); i++) {
             String m = last6.get(i);
-            if (isPartialBoundaryMonth(m, earliestTxnDate, latestTxnDate)) continue;
+            if (isPartialBoundaryMonth(m, edges)) continue;
             fullMonthlyExpense.add(monthlyExpense.get(i));
             fullMonthlyIncome.add(monthlyIncome.get(i));
             latestFullMonth = m;
