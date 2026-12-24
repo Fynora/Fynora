@@ -435,7 +435,8 @@ for (const [width, height] of [
     // history entry held the film's note. And what can resize a page that is already laid out: how
     // many fonts have arrived (f), whether the full stylesheet is in or only the page file's first
     // rules, and whether the app has replaced the prerendered page. Each time the height changes,
-    // the height of every section is said too, so a failure names the part that changed.
+    // the height of every section and the fonts that are in are said too, so a failure names the
+    // part that changed and what it was drawn in.
     const recordPlaces = (page: Page) =>
       page.addInitScript(() => {
         const seen: string[] = [];
@@ -454,12 +455,21 @@ for (const [width, height] of [
           const height = document.documentElement?.scrollHeight ?? 0;
           const row = `y${Math.round(window.scrollY)} h${height} f${fonts} ${rules} ${app} ${document.readyState} film ${film} ${note}`;
           if (row !== last && seen.length < 60) {
-            const sections =
-              height === lastHeight
-                ? ''
-                : ` [${['film', 'how', 'categories', 'features', 'ask-fyn', 'trust', 'security', 'pricing', 'faq', 'final']
-                    .map((id) => `${id} ${Math.round(document.getElementById(id)?.getBoundingClientRect().height ?? 0)}`)
-                    .join(', ')}]`;
+            let sections = '';
+            if (height !== lastHeight) {
+              // Which fonts are in by then, or were asked for and not found: a stand-in font is
+              // one of the visitor's own, and a machine without it lays the page out in another.
+              const faces = new Map<string, number>();
+              for (const font of document.fonts) {
+                if (font.status === 'unloaded') continue;
+                const face = `${font.family.replace(/["']/g, '')} ${font.weight}${font.status === 'loaded' ? '' : ` ${font.status}`}`;
+                faces.set(face, (faces.get(face) ?? 0) + 1);
+              }
+              sections =
+                ` [${['film', 'how', 'categories', 'features', 'ask-fyn', 'trust', 'security', 'pricing', 'faq', 'final']
+                  .map((id) => `${id} ${Math.round(document.getElementById(id)?.getBoundingClientRect().height ?? 0)}`)
+                  .join(', ')}]` + ` {${[...faces].map(([face, count]) => (count > 1 ? `${face} x${count}` : face)).join(', ')}}`;
+            }
             seen.push(`${Math.round(performance.now() - from)}ms ${row}${sections}`);
             lastHeight = height;
           }
@@ -618,15 +628,28 @@ for (const [width, height] of [
       expect(Math.abs(gap), `the Sort step starts ${gap}px from the header's foot. Before the reload: ${left}. After it: ${await places(page)}`).toBeLessThanOrEqual(8);
     });
 
-    test('/#pricing lands on pricing and stays plain', async ({ page }) => {
-      const { problems } = await open(page, '/#pricing');
-      await page.waitForTimeout(500);
-      await expect(page.locator(ANY_FILM)).toHaveCount(0);
-      const gap = await page.evaluate(() => document.getElementById('pricing')!.getBoundingClientRect().top - document.querySelector('[data-home-film] header')!.getBoundingClientRect().bottom);
-      expect(gap).toBeGreaterThanOrEqual(0);
-      expect(gap).toBeLessThanOrEqual(20);
-      expect(problems).toEqual([]);
-    });
+    // The film's code arrives after the page and measures it with the film's layout switched on
+    // for a moment, whether or not the film will show. Seen in Chromium at 390x800 on /#faq, each
+    // time it was tried: the visitor stood at the questions, and as the film measured, the browser
+    // (which holds on to what is on the screen while a page changes) left them 1734px above, in
+    // the section before. So each link is looked at after the film has measured, not after a wait.
+    for (const id of ['how', 'categories', 'features', 'ask-fyn', 'trust', 'security', 'pricing', 'faq', 'final']) {
+      test(`/#${id} lands on its section and is still there, on the plain page, once the film has measured`, async ({ page }) => {
+        await page.addInitScript(() => {
+          const counted = window as unknown as { filmMarks: number };
+          counted.filmMarks = 0;
+          new MutationObserver((records) => (counted.filmMarks += records.length)).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-film'] });
+        });
+        const { problems } = await open(page, `/#${id}`);
+        await expect.poll(() => page.evaluate(() => (window as unknown as { filmMarks: number }).filmMarks), { message: 'times the film’s layout was switched on or off', timeout: 15_000 }).toBeGreaterThan(0);
+        await page.waitForTimeout(300);
+        await expect(page.locator(ANY_FILM)).toHaveCount(0);
+        const gap = await page.evaluate((target) => document.getElementById(target)!.getBoundingClientRect().top - document.querySelector('[data-home-film] header')!.getBoundingClientRect().bottom, id);
+        expect(gap, 'how far the section starts below the header').toBeGreaterThanOrEqual(0);
+        expect(gap, 'how far the section starts below the header').toBeLessThanOrEqual(20);
+        expect(problems).toEqual([]);
+      });
+    }
 
     test('Page Down, Space and the arrow keys scroll through the film', async ({ page }) => {
       await open(page);
