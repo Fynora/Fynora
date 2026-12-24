@@ -39,7 +39,8 @@ import java.util.UUID;
  * reasoning behind that choice, identical here.
  *
  * <p>"1 month" is implemented as a fixed 30 days, not a calendar month -- simpler and avoids
- * February/31-day edge cases the design spec never asked to be exact about.
+ * February/31-day edge cases the design spec never asked to be exact about. A sealed pass can give
+ * 60 (V387), so the length is the grant's own.
  */
 @Service
 public class ReferralGrantSweepService {
@@ -134,10 +135,15 @@ public class ReferralGrantSweepService {
             }
 
             next.setStatus(ReferralGrant.STATUS_ACTIVE);
-            next.setActivatedAt(Instant.now());
-            next.setExpiresAt(Instant.now().plus(30, ChronoUnit.DAYS));
+            Instant now = Instant.now();
+            next.setActivatedAt(now);
+            next.setExpiresAt(now.plus(next.getDays(), ChronoUnit.DAYS));
             referralGrantRepository.save(next);
 
+            if (ReferralGrant.SOURCE_SEALED_PASS.equals(next.getSource())) {
+                announceSealedPassGrant(next, now);
+                return true;
+            }
             notificationService.request(NotificationRequest.of(
                     userId,
                     NotificationType.REFERRAL_GRANT_ACTIVATED,
@@ -149,6 +155,20 @@ public class ReferralGrantSweepService {
                             "expiresAt", EXPIRY_DATE_FORMAT.format(next.getExpiresAt()))));
             return true;
         }));
+    }
+
+    /** Only for a grant that waited behind other Plus: one that starts soon after it was earned was
+     *  announced then (SEALED_PASS_USED, or the friend's own answer screen). */
+    private void announceSealedPassGrant(ReferralGrant grant, Instant now) {
+        if (grant.getCreatedAt().isAfter(now.minus(1, ChronoUnit.DAYS))) return;
+        notificationService.request(NotificationRequest.of(
+                grant.getUserId(),
+                NotificationType.SEALED_PASS_PLUS_STARTED,
+                NotificationCategory.FINANCIAL,
+                NotificationPriority.NORMAL,
+                "SEALED_PASS_PLUS_STARTED_" + grant.getId(),
+                Set.of(NotificationChannel.PUSH, NotificationChannel.EMAIL),
+                Map.of("expiresAt", EXPIRY_DATE_FORMAT.format(grant.getExpiresAt()))));
     }
 
     // These fill a customer-facing push/email ("Your free month of {{tier}} runs until

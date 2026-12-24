@@ -123,4 +123,54 @@ class ReferralGrantSweepServiceTest {
         assertThat(expiring.getStatus()).isEqualTo(ReferralGrant.STATUS_EXPIRED);
         verify(referralGrantRepository).save(expiring);
     }
+
+    /** A user on Free with this one grant waiting. */
+    private void onlyWaiting(ReferralGrant pending) {
+        Subscription sub = new Subscription();
+        sub.setPlanId(freePlanId);
+        when(subscriptionRepository.findActiveOrTrial(userId)).thenReturn(Optional.of(sub));
+        when(referralGrantRepository.findDistinctUserIdsByStatus(ReferralGrant.STATUS_PENDING)).thenReturn(List.of(userId));
+        when(referralGrantRepository.findByStatusAndExpiresAtBefore(eq(ReferralGrant.STATUS_ACTIVE), any())).thenReturn(List.of());
+        when(referralGrantRepository.findByUserIdAndStatus(userId, ReferralGrant.STATUS_ACTIVE)).thenReturn(Optional.empty());
+        when(referralGrantRepository.findFirstByUserIdAndStatusOrderByCreatedAtAsc(userId, ReferralGrant.STATUS_PENDING))
+                .thenReturn(Optional.of(pending));
+    }
+
+    @Test
+    void aGrantRunsForItsOwnNumberOfDays() {
+        ReferralGrant sixty = grant(ReferralGrant.TIER_PLUS, ReferralGrant.STATUS_PENDING);
+        sixty.setDays(60);
+        onlyWaiting(sixty);
+
+        service.sweep();
+
+        assertThat(sixty.getExpiresAt()).isEqualTo(sixty.getActivatedAt().plus(60, ChronoUnit.DAYS));
+    }
+
+    /** The person was told when they earned it; a second message minutes later says the same thing. */
+    @Test
+    void aSealedPassGrantThatStartsRightAwayIsNotAnnouncedAgain() {
+        ReferralGrant fresh = grant(ReferralGrant.TIER_PLUS, ReferralGrant.STATUS_PENDING);
+        fresh.setSource(ReferralGrant.SOURCE_SEALED_PASS);
+        onlyWaiting(fresh);
+
+        assertThat(service.sweep()).isEqualTo(1);
+
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
+    void aSealedPassGrantThatWaitedIsAnnouncedInItsOwnWords() {
+        ReferralGrant waited = grant(ReferralGrant.TIER_PLUS, ReferralGrant.STATUS_PENDING);
+        waited.setSource(ReferralGrant.SOURCE_SEALED_PASS);
+        ReflectionTestUtils.setField(waited, "createdAt", Instant.now().minus(2, ChronoUnit.DAYS));
+        onlyWaiting(waited);
+
+        service.sweep();
+
+        verify(notificationService, times(1)).request(any());
+        verify(notificationService).request(argThat(req -> req.type() == NotificationType.SEALED_PASS_PLUS_STARTED
+                && ReferralGrantSweepService.EXPIRY_DATE_FORMAT.format(waited.getExpiresAt())
+                        .equals(req.params().get("expiresAt"))));
+    }
 }

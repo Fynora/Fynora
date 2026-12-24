@@ -83,6 +83,12 @@ public enum NotificationType {
     // gift itself, in its transaction; the gift email stays a separate admin action. Keyed
     // "PLUS_GIFT_GRANTED_" + the gift's id, so one gift is told once.
     PLUS_GIFT_GRANTED,
+    // Sealed passes; templates for both in V387, EMAIL and PUSH, category FINANCIAL. USED goes to the
+    // sender when the friend's first statement is saved (SealedPassRewardService), keyed
+    // "SEALED_PASS_USED_" + pass id; {{detail}} is one of a few fixed sentences. PLUS_STARTED is only
+    // for a grant that had to wait behind other Plus (ReferralGrantSweepService).
+    SEALED_PASS_USED,
+    SEALED_PASS_PLUS_STARTED,
     /** Statement refresh, step 5: an improved parser would change some of the user's statements. */
     STATEMENT_REFRESH_AVAILABLE,
     // An admin applied a statement correction on the user's behalf -- see
