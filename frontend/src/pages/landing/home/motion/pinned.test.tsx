@@ -79,6 +79,8 @@ describe('endingPose', () => {
 describe('createSections: the pinned months and the ending', () => {
   const H = 800;
   const W = 1440;
+  /** How tall the pinned ending is: 2.3 screens, in whole pixels. */
+  const LONG = 1840;
   const WIDE = layoutMode(W, H);
   type Size = number | (() => number);
 
@@ -256,21 +258,92 @@ describe('createSections: the pinned months and the ending', () => {
     expect(one('#final')).toHaveAttribute('data-pinned', '');
     expect(words.style.getPropertyValue('--hf-end-fit')).toBe('1');
 
-    const part = place(one('#final'), H * 0.5, H * 2.3);
+    const part = place(one('#final'), H * 0.5, LONG);
     sections.frame(frame(16));
     expect(flood.style.getPropertyValue('--hf-flood-clip')).toBe('circle(0px at 50% 46%)');
     expect(words.style.getPropertyValue('--hf-end-k')).toBe('0.7');
 
-    part.mockReturnValue(box(-H * 0.65, H * 2.3));
+    part.mockReturnValue(box(-H * 0.65, LONG));
     sections.frame(frame(32));
     const half = Math.round(Math.hypot(W, H) * 0.62 * 0.5 * 10) / 10;
     expect(flood.style.getPropertyValue('--hf-flood-clip')).toBe(`circle(${half}px at 50% 46%)`);
     expect(words.style.getPropertyValue('--hf-end-k')).toBe('0.85');
 
-    part.mockReturnValue(box(-H * 1.3, H * 2.3));
+    part.mockReturnValue(box(-H * 1.3, LONG));
     sections.frame(frame(48));
     expect(flood.style.getPropertyValue('--hf-flood-clip')).toBe('none');
     expect(words.style.getPropertyValue('--hf-end-k')).toBe('1');
+    sections.stop();
+  });
+
+  // The background canvas is not drawn under paper that hides all of it (index.ts).
+  it('says when the paper covers the whole screen, and only then', () => {
+    show();
+    const sections = createSections(root(), WIDE);
+    expect(sections.covered()).toBe(false);
+
+    // Below the screen, coming onto it, and half open: the dark page is still to be seen.
+    const part = place(one('#final'), H * 2, LONG);
+    sections.frame(frame(16));
+    expect(sections.covered()).toBe(false);
+    part.mockReturnValue(box(H * 0.5, LONG));
+    sections.frame(frame(32));
+    expect(sections.covered()).toBe(false);
+    part.mockReturnValue(box(-H * 0.65, LONG));
+    sections.frame(frame(48));
+    expect(sections.covered()).toBe(false);
+
+    // Whole, once the circle is: over the last fifth of the pin.
+    part.mockReturnValue(box(-H * 1.1, LONG));
+    sections.frame(frame(64));
+    expect(sections.covered()).toBe(true);
+    part.mockReturnValue(box(-H * 1.3, LONG));
+    sections.frame(frame(80));
+    expect(sections.covered()).toBe(true);
+
+    // The paper leaves by the top of the screen: the footer under it is on the dark page.
+    part.mockReturnValue(box(-H * 1.3 - 1, LONG));
+    sections.frame(frame(96));
+    expect(sections.covered()).toBe(false);
+    part.mockReturnValue(box(-H * 1.3, LONG));
+    sections.frame(frame(112));
+    expect(sections.covered()).toBe(true);
+    // Gone from the screen altogether.
+    part.mockReturnValue(box(-H * 3, LONG));
+    sections.frame(frame(128));
+    expect(sections.covered()).toBe(false);
+
+    part.mockReturnValue(box(-H * 1.3, LONG));
+    sections.frame(frame(144));
+    expect(sections.covered()).toBe(true);
+    // Not known again until the next frame, once the screen has changed.
+    sections.resize();
+    expect(sections.covered()).toBe(false);
+    sections.frame(frame(160));
+    expect(sections.covered()).toBe(true);
+    sections.stop();
+    expect(sections.covered()).toBe(false);
+  });
+
+  it('does not call paper shorter than the screen a cover: a phone whose address bar has gone', () => {
+    show();
+    // The paper is as tall as the screen with the bar showing; the screen is now taller.
+    sized(one('[data-flood]'), { clientHeight: H - 60, clientWidth: W });
+    const sections = createSections(root(), WIDE);
+    expect(one('#final')).toHaveAttribute('data-pinned', '');
+    place(one('#final'), -H * 1.2, LONG);
+    sections.frame(frame(16));
+    expect(one('[data-flood]').style.getPropertyValue('--hf-flood-clip')).toBe('none');
+    expect(sections.covered()).toBe(false);
+    sections.stop();
+  });
+
+  it('never calls an ending that is not pinned a cover', () => {
+    show({ words: 1300 });
+    const sections = createSections(root(), WIDE);
+    place(one('#final'), -50, 2000);
+    sections.frame(frame(16));
+    expect(sections.covered()).toBe(false);
     sections.stop();
   });
 
@@ -307,13 +380,13 @@ describe('createSections: the pinned months and the ending', () => {
     expect(watched.has(heading)).toBe(false);
     expect(watched.has(one('#features h2'))).toBe(true);
 
-    const part = place(one('#final'), 0, H * 2.3);
+    const part = place(one('#final'), 0, LONG);
     sections.frame(frame(16));
     expect(heading).toHaveAttribute('data-rise', 'wait');
-    part.mockReturnValue(box(-H * 0.65, H * 2.3));
+    part.mockReturnValue(box(-H * 0.65, LONG));
     sections.frame(frame(32));
     expect(heading).toHaveAttribute('data-rise', 'go');
-    part.mockReturnValue(box(0, H * 2.3));
+    part.mockReturnValue(box(0, LONG));
     sections.frame(frame(48));
     expect(heading).toHaveAttribute('data-rise', 'go');
     sections.stop();
@@ -364,7 +437,7 @@ describe('createSections: the pinned months and the ending', () => {
     const before = root().innerHTML;
     const sections = createSections(root(), WIDE);
     place(one('#features'), -H, H * 3);
-    place(one('#final'), -H * 0.65, H * 2.3);
+    place(one('#final'), -H * 0.65, LONG);
     sections.frame(frame(16));
     expect(root().innerHTML).not.toBe(before);
     sections.stop();

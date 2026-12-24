@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { QUERIES, layoutMode } from '../../frontend/src/pages/landing/home/motion/mode';
 import { FILM } from '../../frontend/src/pages/landing/home/motion/timeline';
 import { filmFaults, inPage, scrollsSideways, sectionFaults } from './geometry';
-import { ROOT, open } from './open';
+import { ROOT, motionSwitch, open } from './open';
 import { SIZES, layoutOf } from './sizes';
 
 /**
@@ -857,19 +857,6 @@ test.describe('what the browser counts as having moved', () => {
     }
   });
 });
-
-/**
- * The motion switch a visitor can reach: in the bar on a wide screen, in the menu on a narrower
- * one, which is opened first. The other copy is not drawn and has no role to find.
- */
-async function motionSwitch(page: Page) {
-  const menu = page.locator(`${ROOT} header .hf-menu`);
-  if (await menu.locator('summary').isVisible()) {
-    const isOpen = await menu.evaluate((el) => (el as HTMLDetailsElement).open);
-    if (!isOpen) await menu.locator('summary').click();
-  }
-  return page.getByRole('switch', { name: 'Motion' });
-}
 
 const SKIP = `${ROOT} [data-foot] .hf-skip-part`;
 

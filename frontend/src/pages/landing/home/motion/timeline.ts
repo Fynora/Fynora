@@ -29,6 +29,14 @@ export const FILM = {
 /** The steps of the check, as fractions of `FILM.check`. */
 export const CHECK = { heldFrom: 0.44, heldTo: 0.7, countDoneAt: 0.95, matchedFrom: 0.93 } as const;
 
+/**
+ * The background canvas (silk.ts). Its light starts a quarter green, is half green once the
+ * payments are being sorted and nearly all green as the money is counted: `green[i]` holds until
+ * the film is past `greenFrom[i]` screens. It closes on a new green, and on the alarm of the held
+ * row, by 1 - 1/e of the gap every `greenEase` and `alarmEase` ms.
+ */
+export const SILK = { greenFrom: [2.2, 3.3], green: [0.25, 0.5, 0.9], greenEase: 325, alarmEase: 130 } as const;
+
 /** How many screens of scrolling each pinned part of the page takes. */
 export const PINS = { film: 4.35, months: 2, ending: 1.3 } as const;
 

@@ -1,3 +1,4 @@
+import { canvasAllowed, createFrameWatch, HIGH_CONTRAST } from './canvasGate';
 import { decide, type Decision, type PlainReason } from './decide';
 import { createFilm } from './film';
 import { filmPose, type FilmLayout } from './filmPose';
@@ -5,6 +6,7 @@ import { createLoop, type Clock, type Frame } from './loop';
 import { clearLayout, measureFilm, readMode, settleLayout, supported } from './measure';
 import { takeNote, writeNote, type NotedReading } from './reloadNote';
 import { createSections, type Sections } from './sections';
+import { createSilk, SILK_COLOURS, type Silk } from './silk';
 import { FILM } from './timeline';
 import { motionOff, onMotionChoice } from '../motionChoice';
 
@@ -61,6 +63,14 @@ export interface MotionEnv {
    * them at the height they left at; the page says so, because only the router knows.
    */
   back: boolean;
+  /**
+   * The visitor's system draws pages in its own high-contrast colours, or asks for more
+   * contrast. The film plays; its background canvas, which is only decoration and darkens or
+   * dims what is behind the words, is left out.
+   */
+  highContrast: MediaQueryList | null;
+  /** What makes the background canvas, or makes none where the browser has no WebGL. */
+  silk: typeof createSilk;
 }
 
 /** The parts of the film a link can point at, by id, and the step each one is. */
@@ -245,6 +255,27 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
   /** Where the pointer is (-1 to 1 each way), and where the statement has leaned to so far. */
   const pointer = { x: 0, y: 0 };
   const lean = { x: 0, y: 0 };
+  /**
+   * The background canvas (silk.ts), while there is one. It is optional at every step: the film
+   * is whole on its still gradient, and nothing the canvas does may cost the visitor the film.
+   *
+   * It is made as the film switches on and taken away with it. Three things take it away for the
+   * rest of this stay on the page (canvasGate.ts): the browser made none when asked (or the one
+   * it made threw), its context was lost, or thirty of the last 120 frames were late. Lateness is
+   * counted from the browser's own frame times, not the loop's, which never says more than 50ms,
+   * and afresh for each canvas: frames drawn without one say nothing about it.
+   */
+  const makeSilk = env.silk ?? createSilk;
+  const highContrast = env.highContrast !== undefined ? env.highContrast : typeof window.matchMedia === 'function' ? window.matchMedia(HIGH_CONTRAST) : null;
+  let silk: Silk | null = null;
+  let webgl = true;
+  let contextLost = false;
+  let slowFrames = 0;
+  const frames = createFrameWatch();
+  /** When the last frame with the canvas in it was, as the browser gave it. */
+  let frameAt = Number.NaN;
+  /** How long the film has run, in ms of frames: the canvas moves by this, so a tab left in the background comes back to it where it was. */
+  let filmTime = 0;
 
   const report = (next: MotionState): void => {
     if (state && state.film === next.film && state.canRun === next.canRun && state.reason === next.reason && state.step === next.step) return;
@@ -261,6 +292,69 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     filmTop = section ? section.getBoundingClientRect().top + clock.scrollY() : 0;
   };
   const readSize = (): string => `${root.getBoundingClientRect().width}x${marker ? marker.getBoundingClientRect().height : 0}`;
+
+  const canvasWanted = (): boolean => canvasAllowed({ film: on && !highContrast?.matches, webgl, slowFrames, contextLost });
+  const dropSilk = (): void => {
+    const old = silk;
+    silk = null;
+    try {
+      old?.stop();
+    } catch {
+      // Whatever could not be taken off is left: there is nothing else to try.
+    }
+  };
+  /** The canvas failed, or could not be made. It is not tried again here, and the film goes on. */
+  const silkFailed = (error: unknown): void => {
+    webgl = false;
+    dropSilk();
+    tell(error);
+  };
+  /** Gives the film its canvas, fits the one it has to the screen, or takes it away. */
+  const fitSilk = (): void => {
+    if (!canvasWanted()) {
+      dropSilk();
+      return;
+    }
+    try {
+      if (silk) {
+        silk.resize();
+        return;
+      }
+      frames.reset();
+      slowFrames = 0;
+      frameAt = Number.NaN;
+      // The page's own colours, as index.css declares them: none is typed again for the canvas.
+      const css = getComputedStyle(root);
+      const colours: Record<string, string> = {};
+      for (const name of SILK_COLOURS) colours[name] = css.getPropertyValue(`--m-${name}`).trim();
+      silk = makeSilk(root, colours, () => {
+        contextLost = true;
+        dropSilk();
+      });
+      if (!silk) webgl = false;
+    } catch (error) {
+      silkFailed(error);
+    }
+  };
+  /**
+   * One frame of the canvas: counted, and drawn unless that count has just ruled it out. Under
+   * the ending's paper, where none of it can be seen, it is counted and not drawn.
+   */
+  const drawSilk = (at: number, frame: Frame): void => {
+    if (!silk) return;
+    if (!Number.isNaN(frameAt)) slowFrames = frames.add(frame.t - frameAt);
+    frameAt = frame.t;
+    if (!canvasWanted()) {
+      dropSilk();
+      return;
+    }
+    try {
+      if (sections?.covered()) return;
+      silk.frame(at, filmTime);
+    } catch (error) {
+      silkFailed(error);
+    }
+  };
 
   const draw = (): void => {
     if (!on || !layout) return;
@@ -296,6 +390,9 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       return;
     }
     const next = (frame.y - filmTop) / screen;
+    // The canvas moves by the clock as well, so it is drawn on a frame the film has nothing for.
+    filmTime += frame.dt;
+    drawSilk(next, frame);
     // Rest is judged from where the page really is: the film's own place trails it, and takes
     // most of a second to come to rest after a long jump.
     if (readAt !== restedAt) {
@@ -528,6 +625,7 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       // Whatever could not be taken off is left: there is nothing else to try.
     }
     sections = null;
+    dropSilk();
     try {
       film.clear();
       clearLayout(root);
@@ -609,6 +707,9 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     // showing would be about another page.
     else writeNote(null);
     rested = 0;
+    // The canvas stands fixed behind the page and takes no room in it, so it comes and goes
+    // after the visitor is at their place.
+    fitSilk();
 
     loop.stop();
     drawnAt = Number.NaN;
@@ -683,6 +784,11 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
   window.addEventListener('beforeprint', toPaper);
   window.addEventListener('afterprint', fromPaper);
   reducedMotion.addEventListener('change', again);
+  // High contrast switched on or off part-way: only the canvas goes or comes, the film stays.
+  const contrastChanged = (): void => {
+    if (alive) fitSilk();
+  };
+  highContrast?.addEventListener('change', contrastChanged);
   window.addEventListener('pagehide', noteForReload);
   document.addEventListener('visibilitychange', hidden);
   const unchoose = onMotionChoice(chosen);
@@ -709,6 +815,7 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       window.removeEventListener('beforeprint', toPaper);
       window.removeEventListener('afterprint', fromPaper);
       reducedMotion.removeEventListener('change', again);
+      highContrast?.removeEventListener('change', contrastChanged);
       window.removeEventListener('pagehide', noteForReload);
       document.removeEventListener('visibilitychange', hidden);
       unchoose();
@@ -723,6 +830,7 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       layout = null;
       sections?.stop();
       sections = null;
+      dropSilk();
       film.clear();
       clearLayout(root);
       root.removeAttribute('data-film');

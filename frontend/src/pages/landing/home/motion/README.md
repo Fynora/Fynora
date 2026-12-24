@@ -2,7 +2,8 @@
 
 The home page (`../../../HomeFilm.tsx`) is a plain page: ordinary markup and CSS, complete
 without any of this folder. The code here lays a film over that markup after the page is drawn,
-where the screen and the visitor allow it. It creates no element. It only writes styles and a few
+where the screen and the visitor allow it. It creates one kind of element, a background canvas
+(see "The background canvas"), and no other. Apart from that it only writes styles and a few
 attributes onto elements React already drew, and takes every one of them off again when the film
 ends.
 
@@ -22,6 +23,8 @@ The design is `docs/superpowers/specs/2026-12-22-home-page-statement-film-design
 | `film.ts` | Draws one pose onto the page, through `marks`. |
 | `loop.ts` | The one animation loop. Reads the scroll position once a frame and hands on a value that trails it. |
 | `sections.ts` | What moves in the sections after the film: the category names, the headings, the "never" lines, the plan cards and the price. Run by the same loop. |
+| `canvasGate.ts` | Whether the film may have a canvas: the one rule, and the count of late frames it goes by. |
+| `silk.ts` | The background canvas: slow folds of light drawn with WebGL, behind the page. |
 | `index.ts` | `startHomeMotion`: measures, decides, starts and stops the loop, and keeps the visitor's place when the page changes between plain and film. |
 
 Nothing here listens for scroll events. The loop asks the browser how far the page is scrolled
@@ -352,6 +355,97 @@ from the plain page. The movement code creates nothing and writes no words: it s
   React's own live line. The buttons are the same buttons.
 - Not built, and in the mock-up: the answer's figure counting up, and the phone turning in 3D.
 
+## The background canvas
+
+With the film on, the page stands on a still gradient (`.home-film[data-film]::before` in
+`home.css`). Where the browser has WebGL, `silk.ts` lays a canvas over that gradient: slow folds
+of light that move with the scrolling and with time, turn greener as the film goes on
+(`SILK` in `timeline.ts`) and red for the moment the check stops at the row it cannot match
+(`alarmAt` in `filmPose.ts`, the same sum the statement's own alarm uses). The plain page has
+neither: it keeps its flat colour.
+
+The canvas is optional at every step. The film is whole without it, and nothing it does may cost
+the visitor the film.
+
+- **It is the one element the movement code creates.** `index.ts` puts it in as the film switches
+  on and takes it out as the film goes. There is one canvas with one context for as long as the
+  page's code lives: `silk.ts` keeps the one that was taken out (at one pixel, so it holds no
+  picture) and the next silk draws with it. A browser hands out only so many contexts and counts
+  one that was given back until it has cleared it away: with a context for each switch of the
+  film, WebKit complained at the seventeenth. A context that was lost, or whose frame the
+  graphics card refused, is not kept. It is the first child of the page's root, so nothing
+  that walks the parts after the film meets it. It carries `aria-hidden`, takes no pointer and no
+  focus, and has no `style` attribute: the stylesheet places it (`.hf-silk`), fixed to the screen
+  at layer -1. The root is a layer of its own while the film is on (`isolation: isolate`), which
+  is what puts -1 in front of the page's colour and behind everything else in the page. By the
+  layering rules a browser without `isolation` would paint both behind the page's colour, and
+  show the flat page; that has not been tried in such a browser.
+- **No colour is typed for it.** `index.ts` reads `--m-graphite`, `--m-green` and `--m-red` from
+  the page and hands them over; every shade in the picture is one of those three made lighter or
+  darker. A colour it cannot read as six hex digits means no canvas.
+- **When there is none** (`canvasAllowed` in `canvasGate.ts`). The film is off; or the visitor's
+  system draws pages in its own high-contrast colours or asks for more contrast (see below); or
+  the browser made no WebGL context when asked, or would draw it with the processor (see below),
+  or could not build the picture; or the context was lost (a graphics card that resets, a phone
+  short of memory); or the device is slow: thirty of the last 120 frames each took over 50ms. The
+  last three are for the rest of the stay on the page: the canvas is taken out and not tried
+  again, whatever the motion switch does. A page opened afresh tries once more.
+- **Not where the processor would draw it.** A browser with no graphics card to use draws WebGL
+  with the processor, and a full-screen picture every frame then takes the film's own frames.
+  Measured in such a browser with five pages open at once: frames of 77 to 117ms with the canvas,
+  17ms without, and two quick presses on a button landing 471ms apart instead of 233. The
+  late-frame count does not catch this, because few of those frames pass 50ms. So the context is
+  asked for with `failIfMajorPerformanceCaveat`, and because the browser measured handed one out
+  all the same, the context is also asked what draws it (`drawnByProcessor` in `silk.ts`): the
+  names software drawers give themselves mean no canvas. A browser that will not say is taken to
+  have a graphics card.
+- **Not over a visitor's high-contrast colours.** Under forced colours the browser repaints the
+  page in the visitor's own colours (white with black text, say) and takes the gradient away, but
+  a canvas is a picture and is left alone: it stayed dark over the visitor's white page. So with
+  `(forced-colors: active)` or `(prefers-contrast: more)` (`HIGH_CONTRAST` in `canvasGate.ts`)
+  no canvas is made, it goes if the setting is switched on part-way, and `home.css` hides both
+  it and the gradient under the same query. The film plays on the flat page.
+- **It comes in, it does not flash in.** The film switches on a moment after the plain page is
+  first drawn (about a tenth of a second on a fast machine, longer on a slow network), and a
+  whole background changing at once is a flash. The gradient and the canvas come in over 0.6s
+  where the browser has `@starting-style`, and are simply there where it has not. Not for a
+  visitor who asked for less motion.
+- **The dimmest words stay readable over it.** The steps of the rail that are not the current one
+  were the page's third text colour: 5.18 to 1 on the flat page, and 4.06 against the lightest
+  fold of the canvas that passes behind them. They are now that colour mixed towards the second
+  text colour, and a browser check holds them to 4.5 against the lightest pixel behind each.
+- **It is as tall as the screen at its tallest** (`100lvh`), so that a phone whose address bar
+  slides away shows no strip of flat colour at the foot. Reasoned from the units; not tried on a
+  phone.
+- **Late frames are counted from the browser's own frame times**, not the loop's, which never
+  says more than 50ms. They are counted afresh for each canvas, and they are counted on frames
+  that are not drawn.
+- **It is not drawn where it cannot be seen.** Once the ending's paper is whole and fills the
+  screen (`covered()` in `sections.ts`) the canvas is left as it is until some of it shows again.
+  The paper is one small-viewport screen tall, so on a phone whose address bar has gone it does
+  not fill the screen, and the canvas goes on being drawn in the strip below it.
+- **Its time is the film's.** It moves by the sum of the loop's frame lengths, so a tab left in
+  the background (where the browser draws no frames) comes back to it where it was. The green
+  and the red close on their new value by elapsed time, not by frame, so they take as long on a
+  slow screen as on a fast one.
+- **It is small.** The picture is drawn at most 900px wide and stretched to the screen: it is
+  all soft light. One triangle, one program, no texture, no depth buffer.
+- **An error in it is the canvas's alone.** Making it, drawing it and taking it away are each
+  caught in `index.ts`: the canvas goes, the error is reported once, and the film plays on.
+
+On the machine these checks were written on, the test Chromium draws WebGL with the processor
+(SwiftShader) and the test WebKit with the graphics card. So in every other browser check of the
+home page Chromium runs the film with no canvas and WebKit runs it with one. Neither says
+anything about a phone: timing it on a real one is in the design's "By hand" list.
+
+The browser checks (`e2e/home/canvas.spec.ts`) ask the browser itself whether it has WebGL and
+follow the answer, so they pass on a machine whose browser has none. The checks that are about
+the canvas itself take the two processor conditions out of the page's request (`softwareAllowed`)
+so that there is a canvas to check in Chromium too; one check leaves them in and expects the
+canvas only where a graphics card draws. They hand the page its frame times (16ms, or 60ms to
+play a slow device), because a busy test machine draws real frames late and the canvas would
+switch itself off.
+
 ## Nothing may move as the film switches on
 
 A browser keeps a count of what moved on the page by itself (layout shift, the page's CLS
@@ -454,6 +548,10 @@ browser no layout. These cost more, and each is kept on purpose:
 
 `marks.ts` writes a value only when it differs from the last one written, so a thing that is
 still costs nothing.
+
+The background canvas is the one thing drawn on every frame whether or not anything moved: it
+moves by the clock. It costs the graphics card one small picture a frame and the page no layout
+and no style (see "The background canvas").
 
 In one column `--hf-fit` is used in two halves by the stylesheet: the type goes small over the
 first half, the columns narrow over the second. They must not change together. Chromium on Linux,

@@ -3,6 +3,19 @@ import { test, type Page } from '@playwright/test';
 /** The new home page's own root element. */
 export const ROOT = '[data-home-film]';
 
+/**
+ * The motion switch a visitor can reach: in the bar on a wide screen, in the menu on a narrower
+ * one, which is opened first. The other copy is not drawn and has no role to find.
+ */
+export async function motionSwitch(page: Page) {
+  const menu = page.locator(`${ROOT} header .hf-menu`);
+  if (await menu.locator('summary').isVisible()) {
+    const isOpen = await menu.evaluate((el) => (el as HTMLDetailsElement).open);
+    if (!isOpen) await menu.locator('summary').click();
+  }
+  return page.getByRole('switch', { name: 'Motion' });
+}
+
 export interface Opened {
   /** Console errors, script errors, blocked scripts and requests to other hosts, as they happen. */
   problems: string[];
