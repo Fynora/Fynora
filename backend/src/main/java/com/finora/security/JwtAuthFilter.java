@@ -167,6 +167,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 log.warn("Authentication failed on a {} request for a reason unrelated to the token "
                         + "itself — treating it as unauthenticated. If this is widespread, suspect the "
                         + "database or connection pool rather than the tokens.", request.getMethod(), e);
+                // An AuthenticationException is the account being gone, which is routine.
+                if (!(e instanceof org.springframework.security.core.AuthenticationException)) {
+                    com.finora.observability.RequestFailureReporter.report(e, request, "SIGN_IN_CHECK_FAILED");
+                }
             }
             SecurityContextHolder.clearContext();
         }

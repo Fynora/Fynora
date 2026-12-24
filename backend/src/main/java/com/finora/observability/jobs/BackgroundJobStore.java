@@ -177,6 +177,21 @@ public class BackgroundJobStore {
                 """, jobKey, kind.name(), when, kind == AlertKind.BROKEN ? when : null, expectedKind);
     }
 
+    /**
+     * Takes back a claim made at {@code at} whose email reached nobody, so the next check tries again.
+     * {@code before} is the job's row as it was read before the claim, or null if it had none.
+     */
+    public void releaseEmail(String jobKey, AlertKind kind, Instant at, BackgroundJobStatus before) {
+        jdbc.update("""
+                UPDATE background_job_status
+                SET last_email_kind = ?, last_email_at = ?, last_broken_email_at = ?, updated_at = now()
+                WHERE job_key = ? AND last_email_kind = ? AND last_email_at = ?
+                """, before == null ? null : before.lastEmailKind(),
+                before == null || before.lastEmailAt() == null ? null : utc(before.lastEmailAt()),
+                before == null || before.lastBrokenEmailAt() == null ? null : utc(before.lastBrokenEmailAt()),
+                jobKey, kind.name(), utc(at));
+    }
+
     /** Deletes failure rows older than {@code before}; returns how many. */
     public int pruneFailuresBefore(Instant before) {
         return jdbc.update("DELETE FROM background_job_failures WHERE occurred_at < ?", utc(before));

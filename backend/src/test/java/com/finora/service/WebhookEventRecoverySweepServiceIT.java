@@ -54,6 +54,7 @@ class WebhookEventRecoverySweepServiceIT extends AbstractIntegrationTest {
     @Autowired private PaymentRepository paymentRepository;
     @Autowired private AccountAggregatorLinkRepository accountAggregatorLinkRepository;
     @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private com.finora.observability.jobs.BackgroundJobStore jobStore;
 
     @MockitoBean private RazorpaySubscriptionGateway gateway;
     @MockitoBean private EmailProvider emailProvider;
@@ -485,5 +486,31 @@ class WebhookEventRecoverySweepServiceIT extends AbstractIntegrationTest {
         jdbcTemplate.update("UPDATE webhook_events SET processed_at = now() - interval '25 hours' WHERE event_id = ?", eventId);
         assertThat(webhookEventRepository.findFailed(Instant.now(), 100_000, maxAttempts(), aDayAgo()))
                 .extracting(WebhookEvent::getEventId).doesNotContain(eventId);
+    }
+
+    /**
+     * Between its daily tries nothing is retried, so the run itself fails nothing. It must still say
+     * an event is stuck: a run that reads as fine sends admins "working again" for a payment nobody
+     * has processed.
+     */
+    @Test
+    void aRunStillCountsAnEventThatHasUsedAllItsRetries() {
+        jdbcTemplate.update("DELETE FROM webhook_events WHERE status = 'FAILED'");
+        String eventId = failedEventThatCanNeverSucceed(10);
+        jdbcTemplate.update("UPDATE webhook_events SET recovery_attempts = ? WHERE event_id = ?", maxAttempts(), eventId);
+
+        new com.finora.observability.jobs.BackgroundJobRunner(jobStore)
+                .recorded("webhook-recovery-it", sweepService::sweep).run();
+        assertThat(lastOutcome()).isEqualTo("PARTLY_FAILED");
+
+        jdbcTemplate.update("DELETE FROM webhook_events WHERE event_id = ?", eventId);
+        new com.finora.observability.jobs.BackgroundJobRunner(jobStore)
+                .recorded("webhook-recovery-it", sweepService::sweep).run();
+        assertThat(lastOutcome()).isEqualTo("OK");
+    }
+
+    private String lastOutcome() {
+        return jdbcTemplate.queryForObject(
+                "SELECT last_outcome FROM background_job_status WHERE job_key = 'webhook-recovery-it'", String.class);
     }
 }

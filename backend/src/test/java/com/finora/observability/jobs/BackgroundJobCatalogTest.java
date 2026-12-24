@@ -66,4 +66,12 @@ class BackgroundJobCatalogTest {
         }
         return keys;
     }
+
+    /** A renamed job must not quietly drop out of the list that emails. */
+    @Test
+    void theMoneyJobsAreRealJobs() {
+        assertThat(BackgroundJobCatalog.MONEY_JOBS)
+                .contains("SubscriptionCancellationDispatchSweepService.scheduledSweep")
+                .allSatisfy(key -> assertThat(BackgroundJobCatalog.lookup(key)).as(key).isPresent());
+    }
 }
