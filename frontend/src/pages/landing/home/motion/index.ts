@@ -52,6 +52,12 @@ export interface HomeMotion {
 
 /** What the movement needs from the browser. A test hands in its own. */
 export interface MotionEnv {
+  /**
+   * How the browser came to this document (`reload`, `back_forward`, `navigate`...) and when its
+   * loading ended, on the clock's own time (0 while it has not). Null where the browser does not
+   * say. See `stillBeingPlaced`.
+   */
+  arrival(): { type: string; loadEnd: number } | null;
   clock: Clock;
   measure: typeof measureFilm;
   supported(): boolean;
@@ -62,6 +68,12 @@ export interface MotionEnv {
    */
   back: boolean;
 }
+
+/** As the browser tells it: the document's own entry in its record of what was loaded. */
+const browserArrival = (): { type: string; loadEnd: number } | null => {
+  const entry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+  return entry ? { type: entry.type, loadEnd: entry.loadEventEnd } : null;
+};
 
 /** The parts of the film a link can point at, by id, and the step each one is. */
 const STEP_OF_ID: Readonly<Record<string, Step>> = { film: 0, how: 1 };
@@ -140,6 +152,17 @@ const SAME_HEIGHT_RELOADED = 150;
 const RELOAD_GRACE = 300;
 /** How long the page must have stood at one height before the place is noted for a reload, in ms. */
 const NOTE_AFTER = 400;
+/**
+ * A document the browser reloaded, or came back to from another site, is put at the height it was
+ * left at just after it has finished loading. Measured in WebKit and Chromium at 1440x860, with
+ * the fonts on time and 400ms late: in the load event the page was not there yet (at the top in
+ * WebKit, part of the way in Chromium), and by the first frame after it the page was. The film
+ * looks at such a page this many frames after the load event, one more than was seen to be
+ * needed, and not before.
+ */
+const PLACED_AFTER_FRAMES = 2;
+/** A page whose loading ended less than this long ago may not have been put back yet, in ms. */
+const JUST_LOADED = 100;
 
 /**
  * Says an error out loud, so that whatever watches the page for errors hears of it. Never thrown
@@ -235,6 +258,19 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     caf: (id) => clock.caf(id),
     scrollY: () => (readAt = clock.scrollY()),
   };
+  /**
+   * The film's first look at the page is waiting for the browser to put the page where it was
+   * left (a reload, or Back to the site from another one: `stillBeingPlaced`).
+   *
+   * The film starts only under a visitor at the top, and the film's code can arrive before the
+   * browser has moved the page. Seen in WebKit with the fonts 250ms late, on a reload from the
+   * months: the page still stood at the top, the film switched on there, and the visitor was
+   * left at the top of the film. Until the look, the page is the plain one it arrived as.
+   */
+  let held = false;
+  /** The frame the held look is waiting for, if any, and whether it is waiting for the page to load. */
+  let heldFrame = 0;
+  let heldForLoad = false;
   /** Set once the film has failed on this page. It is not tried again here: the page stays plain. */
   let failed = false;
   /**
@@ -541,6 +577,10 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
 
   function evaluate(asked: 'auto' | 'visitor' | 'resize'): void {
     if (!alive) return;
+    // While the browser has still to put the page where it was left (see `held`), only the
+    // visitor's own press of the motion switch is answered. A late font or a change of size
+    // would find the page at the top, as the first look would, and start the film there.
+    if (held && asked !== 'visitor') return;
     try {
       look(asked);
     } catch (error) {
@@ -703,6 +743,11 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       loop.stop();
       if (waiting) clock.caf(waiting);
       waiting = 0;
+      if (heldForLoad) window.removeEventListener('load', loaded);
+      heldForLoad = false;
+      if (heldFrame) clock.caf(heldFrame);
+      heldFrame = 0;
+      held = false;
       watchTop(false);
       sizeWatch?.disconnect();
       window.removeEventListener('resize', changed);
@@ -745,27 +790,76 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
   left = null;
   // And so is the note a page before this one left in the history entry (a reload).
   const noted = takeNote();
-  evaluate('auto');
-  // A link can land at that same height by chance (the last section of the page, say).
-  if (before && !on && env.back === true) {
-    const y = clock.scrollY();
-    // A page too short to be scrolled as far as it was left at is scrolled to its end.
-    const most = document.documentElement.scrollHeight - window.innerHeight;
-    const sameHeight = Math.abs(y - before.y) <= SAME_HEIGHT || (before.y > most && Math.abs(y - most) <= SAME_HEIGHT);
-    if (sameHeight) restore(before.place, true);
-  } else if (!before && noted && !on && env.back === true) {
-    // What the film itself remembers comes first: it is from this visit to this page.
-    const place: Place = noted.place.at === 'below' ? { at: 'below', past: noted.place.past, by: noted.place.by ? { ...noted.place.by, el: null } : null } : noted.place;
-    awaited = { y: noted.y, place, waited: 0 };
-    try {
-      arrived(0);
-    } catch (error) {
-      awaited = null;
-      tell(error);
+  /** The film's first look at the page, and the visitor put back at a place that was noted. */
+  const firstLook = (): void => {
+    evaluate('auto');
+    // A link can land at that same height by chance (the last section of the page, say).
+    if (before && !on && env.back === true) {
+      const y = clock.scrollY();
+      // A page too short to be scrolled as far as it was left at is scrolled to its end.
+      const most = document.documentElement.scrollHeight - window.innerHeight;
+      const sameHeight = Math.abs(y - before.y) <= SAME_HEIGHT || (before.y > most && Math.abs(y - most) <= SAME_HEIGHT);
+      if (sameHeight) restore(before.place, true);
+    } else if (!before && noted && !on && env.back === true) {
+      // What the film itself remembers comes first: it is from this visit to this page.
+      const place: Place = noted.place.at === 'below' ? { at: 'below', past: noted.place.past, by: noted.place.by ? { ...noted.place.by, el: null } : null } : noted.place;
+      awaited = { y: noted.y, place, waited: 0 };
+      try {
+        arrived(0);
+      } catch (error) {
+        awaited = null;
+        tell(error);
+      }
+      if (awaited) loop.start();
     }
-    if (awaited) loop.start();
+  };
+  /** The held look, `left` frames from now. */
+  function lookAfter(left: number): void {
+    heldFrame = clock.raf(() => {
+      heldFrame = 0;
+      if (!alive) return;
+      if (left > 1) {
+        lookAfter(left - 1);
+        return;
+      }
+      held = false;
+      firstLook();
+    });
+  }
+  function loaded(): void {
+    if (!heldForLoad) return;
+    heldForLoad = false;
+    window.removeEventListener('load', loaded);
+    if (alive && held) lookAfter(PLACED_AFTER_FRAMES);
+  }
+  if (stillBeingPlaced(env.arrival ?? browserArrival, clock.now())) {
+    held = true;
+    if (document.readyState === 'complete') {
+      lookAfter(PLACED_AFTER_FRAMES);
+    } else {
+      heldForLoad = true;
+      window.addEventListener('load', loaded);
+    }
+  } else {
+    firstLook();
   }
   return motion;
+}
+
+/**
+ * Whether the browser may yet move this page to the height the last one was left at: it does
+ * that for a document it reloaded or came back to, as the document finishes loading. A page of
+ * the app the visitor came back to later, in a document that loaded long ago, is not waited for.
+ * A browser that does not say how it came here is taken to be on an ordinary visit.
+ */
+function stillBeingPlaced(arrival: MotionEnv['arrival'], now: number): boolean {
+  try {
+    const how = arrival();
+    if (!how || (how.type !== 'reload' && how.type !== 'back_forward')) return false;
+    return document.readyState !== 'complete' || !(how.loadEnd > 0) || now - how.loadEnd < JUST_LOADED;
+  } catch {
+    return false;
+  }
 }
 
 function stepAt(u: number): Step {
