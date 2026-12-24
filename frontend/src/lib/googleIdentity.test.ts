@@ -65,4 +65,20 @@ describe('loadGoogleIdentityServices', () => {
 
     await expect(promise).rejects.toThrow('Failed to load Google Identity Services.');
   });
+
+  it('loads the script afresh on the next try: a failed script tag never fires again', async () => {
+    const loadGoogleIdentityServices = await freshLoadGoogleIdentityServices();
+    const tag = () => document.querySelector('script[src="https://accounts.google.com/gsi/client"]')!;
+    const first = loadGoogleIdentityServices();
+    const failed = tag();
+    failed.dispatchEvent(new Event('error'));
+    await expect(first).rejects.toThrow();
+
+    const second = loadGoogleIdentityServices();
+    expect(tag()).not.toBe(failed);
+    const Ctor = { initialize: vi.fn(), renderButton: vi.fn() };
+    (window as any).google = { accounts: { id: Ctor } };
+    tag().dispatchEvent(new Event('load'));
+    await expect(second).resolves.toBe(Ctor);
+  });
 });

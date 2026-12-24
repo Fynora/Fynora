@@ -53,9 +53,16 @@ export function loadGoogleIdentityServices(): Promise<GoogleAccountsId> {
       const script = existing ?? document.createElement('script');
       script.addEventListener('load', () => {
         if (window.google?.accounts?.id) resolve(window.google.accounts.id);
-        else reject(new Error('Google Identity Services loaded but window.google.accounts.id is missing.'));
+        else {
+          script.remove();
+          reject(new Error('Google Identity Services loaded but window.google.accounts.id is missing.'));
+        }
       });
-      script.addEventListener('error', () => reject(new Error('Failed to load Google Identity Services.')));
+      script.addEventListener('error', () => {
+        // A tag that failed never fires again, so the next try needs a new one or it waits forever.
+        script.remove();
+        reject(new Error('Failed to load Google Identity Services.'));
+      });
       if (!existing) {
         script.src = SCRIPT_SRC;
         script.async = true;

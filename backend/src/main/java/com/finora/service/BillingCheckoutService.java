@@ -69,6 +69,7 @@ public class BillingCheckoutService {
     private final TransactionTemplate transactionTemplate;
     private final BillingOfferService billingOfferService;
     private final com.finora.repository.ReferralGrantRepository referralGrantRepository;
+    private final SubscriptionCancellationDispatchSweepService cancellationDispatch;
 
     public BillingCheckoutService(PlanRepository planRepository, BillingPriceRepository billingPriceRepository,
                                    SubscriptionOrderRepository subscriptionOrderRepository,
@@ -77,7 +78,9 @@ public class BillingCheckoutService {
                                    RazorpaySubscriptionGateway gateway, RazorpayProperties properties,
                                    TransactionTemplate transactionTemplate,
                                    BillingOfferService billingOfferService,
-                                   com.finora.repository.ReferralGrantRepository referralGrantRepository) {
+                                   com.finora.repository.ReferralGrantRepository referralGrantRepository,
+                                   SubscriptionCancellationDispatchSweepService cancellationDispatch) {
+        this.cancellationDispatch = cancellationDispatch;
         this.billingOfferService = billingOfferService;
         this.referralGrantRepository = referralGrantRepository;
         this.planRepository = planRepository;
@@ -196,21 +199,27 @@ public class BillingCheckoutService {
         return offer.getLabel() + (BillingPrice.CYCLE_YEARLY.equals(billingCycle) ? " - first year" : " - first month");
     }
 
-    /** Deliberately does NOT call the Razorpay gateway -- design spec at docs/superpowers/specs/
+    /** Does not normally call Razorpay -- design spec at docs/superpowers/specs/
      *  2026-09-08-billing-auto-renew-resume-design.md. Razorpay has no API to undo a dispatched
      *  cancel_at_cycle_end=true call, so calling it here would make resume() impossible. The real
      *  Razorpay call is deferred to {@link SubscriptionCancellationDispatchSweepService}, which
      *  fires it once the subscription is close enough to its renewal date that resume no longer
-     *  needs to remain possible. */
-    @Transactional
+     *  needs to remain possible.
+     *
+     *  <p>The exception is a cancellation made so late that the hourly sweep could run after the
+     *  renewal: that one is sent straight away, once it is saved. */
     public void cancel(UUID userId) {
-        Subscription subscription = subscriptionRepository.findActiveOrTrial(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "You don't have an active subscription."));
-        if (subscription.getRazorpaySubscriptionId() == null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "You don't have a paid subscription to cancel.");
-        }
-        subscription.setAutoRenew(false);
-        subscriptionRepository.save(subscription);
+        Subscription cancelled = transactionTemplate.execute(status -> {
+            Subscription subscription = subscriptionRepository.findActiveOrTrial(userId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "You don't have an active subscription."));
+            if (subscription.getRazorpaySubscriptionId() == null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "You don't have a paid subscription to cancel.");
+            }
+            subscription.setAutoRenew(false);
+            subscriptionRepository.save(subscription);
+            return subscription;
+        });
+        cancellationDispatch.dispatchNowIfRenewalIsClose(cancelled.getId(), cancelled.getRenewalDate());
     }
 
     /** Product decision (2026-09-08): pause halts billing AND premium access immediately -- the

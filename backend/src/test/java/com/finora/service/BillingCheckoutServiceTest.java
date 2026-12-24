@@ -47,6 +47,8 @@ class BillingCheckoutServiceTest {
     private final BillingOfferService billingOfferService = mock(BillingOfferService.class);
     private final com.finora.repository.ReferralGrantRepository referralGrantRepository =
             mock(com.finora.repository.ReferralGrantRepository.class);
+    private final SubscriptionCancellationDispatchSweepService cancellationDispatch =
+            mock(SubscriptionCancellationDispatchSweepService.class);
     private BillingCheckoutService service;
 
     private final UUID userId = UUID.randomUUID();
@@ -70,7 +72,7 @@ class BillingCheckoutServiceTest {
 
         service = new BillingCheckoutService(planRepository, billingPriceRepository,
                 subscriptionOrderRepository, subscriptionRepository, planChangeRepository, gateway, properties,
-                transactionTemplate, billingOfferService, referralGrantRepository);
+                transactionTemplate, billingOfferService, referralGrantRepository, cancellationDispatch);
 
         // Plan.id has no public setter (@GeneratedValue) -- same reflection-based construction
         // EntitlementServiceTest already uses for the same reason.
@@ -1188,6 +1190,22 @@ class BillingCheckoutServiceTest {
         assertThat(subscription.isAutoRenew()).isFalse();
         verify(subscriptionRepository).save(subscription);
         verify(gateway, never()).cancelSubscription(any(), anyBoolean());
+    }
+
+    /** Saved first: a send that fails must leave a cancellation the hourly sweep can retry. */
+    @Test
+    void cancelHandsTheSavedCancellationToTheDispatcherWhichDecidesIfTheRenewalIsClose() {
+        Subscription subscription = new Subscription();
+        ReflectionTestUtils.setField(subscription, "id", UUID.randomUUID());
+        subscription.setRazorpaySubscriptionId("sub_existing");
+        subscription.setRenewalDate(BillingCalendar.today());
+        when(subscriptionRepository.findActiveOrTrial(userId)).thenReturn(Optional.of(subscription));
+
+        service.cancel(userId);
+
+        var inOrder = org.mockito.Mockito.inOrder(subscriptionRepository, cancellationDispatch);
+        inOrder.verify(subscriptionRepository).save(subscription);
+        inOrder.verify(cancellationDispatch).dispatchNowIfRenewalIsClose(subscription.getId(), BillingCalendar.today());
     }
 
     @Test
