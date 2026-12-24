@@ -511,4 +511,23 @@ class ReportControllerIT extends AbstractIntegrationTest {
         assertThat(report.get("complete").asBoolean()).isFalse();
         assertThat(report.get("comparison").get("gateReason").asText()).isEqualTo("ACCOUNT_STATEMENT_BEHIND");
     }
+
+    @Test
+    void theDashboard_comparesWithAFirstMonthItsStatementCovers_asReportsDoes() throws Exception {
+        User user = createUser();
+        UUID savings = createAccount(user);
+        for (int day : new int[] {3, 10, 20}) {
+            expense(user, savings, "100.00", LocalDate.of(2026, 8, day));
+            expense(user, savings, "150.00", LocalDate.of(2026, 9, day));
+        }
+
+        assertThat(data(get("/api/v1/dashboard/summary", user)).get("comparisonGateReason").asText())
+                .isEqualTo("PARTIAL_PRIOR_MONTH");
+
+        statement(user, savings, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 9, 30), null,
+                java.time.Instant.parse("2026-10-01T06:00:00Z"));
+
+        assertThat(data(get("/api/v1/dashboard/summary", user)).get("comparisonGateReason").isNull()).isTrue();
+        assertThat(data(get("/api/v1/reports?month=2026-09", user)).get("comparison").get("reliable").asBoolean()).isTrue();
+    }
 }
