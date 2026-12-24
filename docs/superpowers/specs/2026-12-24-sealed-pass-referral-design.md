@@ -1,6 +1,6 @@
 # Sealed pass: the new Refer and earn
 
-Status: draft for Sid's approval, 2026-12-24. Nothing is built. Sid chose the full design over a
+Status: approved by Sid on 2026-12-24. Nothing is built yet. Sid chose the full design over a
 hand-run test first. Mock-up: https://claude.ai/artifact/3rCUFSkiNwEKFWTQfnuxAh
 
 ## Why
