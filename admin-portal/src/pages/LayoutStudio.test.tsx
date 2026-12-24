@@ -300,6 +300,38 @@ describe('LayoutStudio', () => {
     expect(screen.queryByText(/every line was matched/i)).not.toBeInTheDocument();
   });
 
+  it('says no table was found, not that every line matched, when the engine found no table', async () => {
+    vi.mocked(adminStatementAnalysisApi.byReference).mockResolvedValue({
+      ...DETAIL,
+      analysis: {
+        ...PARSED, outcome: 'FAILED', failureCode: 'IMPORT_NO_HEADER_DETECTED', rowCount: 0,
+        unanchoredReasons: {}, unanchoredRowCount: 0,
+      },
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: PARSED.reference }));
+
+    expect(await screen.findByText(/no transaction table was found, so there were no table lines to match/i))
+      .toBeInTheDocument();
+    expect(screen.queryByText(/every line was matched/i)).not.toBeInTheDocument();
+  });
+
+  it('says only that nothing was recorded when a read file has no unmatched lines', async () => {
+    // An older PDF can hold unread rows this count never saw, so an empty histogram proves nothing.
+    vi.mocked(adminStatementAnalysisApi.byReference).mockResolvedValue({
+      ...DETAIL, analysis: { ...PARSED, unanchoredReasons: {}, unanchoredRowCount: 0 },
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: PARSED.reference }));
+
+    expect(await screen.findByText('No unmatched lines were recorded for this file.')).toBeInTheDocument();
+    expect(screen.queryByText(/every line was matched/i)).not.toBeInTheDocument();
+  });
+
   it('keeps raw evidence collapsed until asked for', async () => {
     const user = userEvent.setup();
     renderPage();

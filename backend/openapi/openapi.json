@@ -45470,6 +45470,23 @@
                     }
                 }
             },
+            "ActivationLockedStatements": {
+                "type": "object",
+                "properties": {
+                    "asked": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "wrongPassword": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "openedLater": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                }
+            },
             "ActivationMarkerWindow": {
                 "type": "object",
                 "properties": {
@@ -45667,6 +45684,9 @@
                     },
                     "invitePrompt": {
                         "$ref": "#/components/schemas/ActivationInvitePrompt"
+                    },
+                    "lockedStatements": {
+                        "$ref": "#/components/schemas/ActivationLockedStatements"
                     }
                 }
             },

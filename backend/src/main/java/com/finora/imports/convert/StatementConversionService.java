@@ -8,6 +8,7 @@ import com.finora.imports.ExtractionCheck;
 import com.finora.imports.ImportVerifier;
 import com.finora.imports.StagedAccountSectionFilter;
 import com.finora.imports.TransactionNormalizer;
+import com.finora.imports.pdf.PdfHeader;
 import com.finora.imports.pdf.PdfMetadataExtractor;
 import com.finora.imports.pdf.PdfPreviewGenerator;
 import com.finora.imports.pdf.PdfTableLocator;
@@ -30,7 +31,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -78,7 +78,6 @@ public class StatementConversionService {
 
     private static final Logger log = LoggerFactory.getLogger(StatementConversionService.class);
     private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
-    private static final byte[] PDF_MAGIC = "%PDF-".getBytes(StandardCharsets.US_ASCII);
     static final String SCAN_CONTEXT = "statement-convert";
 
     private final boolean enabled;
@@ -235,7 +234,7 @@ public class StatementConversionService {
         byte[] pdf = decode(request.file());
         if (pdf.length == 0) throw new ApiException(ErrorCode.IMPORT_EMPTY_FILE);
         if (pdf.length > maxBytes) throw new ApiException(ErrorCode.CONVERT_TOO_LARGE);
-        if (!startsWithPdfMagic(pdf)) throw new ApiException(ErrorCode.IMPORT_WRONG_FILE_TYPE);
+        if (!PdfHeader.isPresent(pdf)) throw new ApiException(ErrorCode.IMPORT_WRONG_FILE_TYPE);
 
         scanGate.requireCleanAnonymous(pdf, SCAN_CONTEXT);
 
@@ -356,14 +355,6 @@ public class StatementConversionService {
         } catch (IllegalArgumentException e) {
             throw new ApiException(ErrorCode.CONVERT_BAD_REQUEST);
         }
-    }
-
-    private static boolean startsWithPdfMagic(byte[] pdf) {
-        if (pdf.length < PDF_MAGIC.length) return false;
-        for (int i = 0; i < PDF_MAGIC.length; i++) {
-            if (pdf[i] != PDF_MAGIC[i]) return false;
-        }
-        return true;
     }
 
     /** The password to open the PDF with: null for an unlocked one (a password sent with it is

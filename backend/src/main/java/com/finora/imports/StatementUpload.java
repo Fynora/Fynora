@@ -2,6 +2,7 @@ package com.finora.imports;
 
 import com.finora.exception.ApiException;
 import com.finora.exception.ErrorCode;
+import com.finora.imports.pdf.PdfHeader;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -33,9 +34,6 @@ public final class StatementUpload {
 
     private StatementUpload() {}
 
-    /** Every PDF begins with this, per the specification's own file-structure rule. */
-    private static final byte[] PDF_MAGIC = { '%', 'P', 'D', 'F', '-' };
-
     /** Long enough for any real statement filename; short enough that the stored value, the
      *  admin list cell and the response header all stay bounded. */
     private static final int MAX_FILE_NAME_LENGTH = 120;
@@ -64,7 +62,8 @@ public final class StatementUpload {
      * a .csv (text/csv, application/vnd.ms-excel, text/plain, application/octet-stream), so
      * requiring a specific one would reject real uploads for a cosmetic reason. Magic bytes are
      * the opposite: {@code %PDF-} is definitional, so its presence or absence is evidence rather
-     * than a hint, and that is what the format check rests on.
+     * than a hint, and that is what the format check rests on. A PDF may carry a bank's own delivery
+     * lines before it (see {@link PdfHeader}); a CSV is refused only when it starts with it.
      *
      * @throws ApiException 400 when the file is absent or empty, 415 when the bytes plainly are
      *                      not the format this endpoint parses
@@ -77,8 +76,9 @@ public final class StatementUpload {
         // One code and one message for both mismatches: which endpoint was reached is not something
         // the user chose (both apps pick it from the file name), so "upload it as a PDF instead"
         // was advice nobody could follow without renaming the file.
-        boolean looksLikePdf = startsWithPdfMagic(file);
-        if ((expected == Format.PDF) != looksLikePdf) {
+        byte[] start = firstBytes(file);
+        boolean matches = expected == Format.PDF ? PdfHeader.isPresent(start) : !PdfHeader.isAtStart(start);
+        if (!matches) {
             throw new ApiException(ErrorCode.IMPORT_WRONG_FILE_TYPE);
         }
     }
@@ -144,21 +144,14 @@ public final class StatementUpload {
         return name.substring(0, MAX_FILE_NAME_LENGTH - extension.length()) + extension;
     }
 
-    /** True when the first bytes are {@code %PDF-}. Reads only the header, never the whole file:
-     *  this runs before the concurrency limiter's expensive work, and pulling 10 MB into memory to
-     *  decide whether to reject it would defeat the point. */
-    private static boolean startsWithPdfMagic(MultipartFile file) {
+    /** The start of the file, as much as {@link PdfHeader} looks at. Never the whole file: this runs
+     *  before the concurrency limiter's expensive work, and pulling 10 MB into memory to decide
+     *  whether to reject it would defeat the point. Empty when the stream cannot be read. */
+    private static byte[] firstBytes(MultipartFile file) {
         try (var in = file.getInputStream()) {
-            byte[] header = in.readNBytes(PDF_MAGIC.length);
-            if (header.length < PDF_MAGIC.length) return false;
-            for (int i = 0; i < PDF_MAGIC.length; i++) {
-                if (header[i] != PDF_MAGIC[i]) return false;
-            }
-            return true;
+            return in.readNBytes(PdfHeader.SEARCH_BYTES);
         } catch (Exception e) {
-            // Unreadable stream is not evidence of format either way. Let the parser produce the
-            // real error rather than guessing 415 here.
-            return false;
+            return new byte[0];
         }
     }
 

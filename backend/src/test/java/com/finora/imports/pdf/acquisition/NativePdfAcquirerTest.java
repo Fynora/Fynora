@@ -58,6 +58,7 @@ class NativePdfAcquirerTest {
     @Test
     void supportsIsAboutTheContainer_notTheQualityOfWhatIsInside() {
         assertThat(acquirer.supports("%PDF-1.4\nanything".getBytes())).isTrue();
+        assertThat(acquirer.supports("%%PUSHDATA: BANK\n%PDF-1.6\nanything".getBytes())).isTrue();
         assertThat(acquirer.supports("this is not a pdf".getBytes())).isFalse();
         assertThat(acquirer.supports(new byte[0])).isFalse();
         assertThat(acquirer.supports(null)).isFalse();

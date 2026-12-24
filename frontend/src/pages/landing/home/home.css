@@ -7,8 +7,9 @@
      to win over the layered .marketing rules.
 
    Layers, lowest first: the background canvas -1, the film 0, the dots canvas 5, the sections
-   after the film 6, the header 20, the skip link while it has focus 30. Inside the film, which is a layer of its own, the statement is
-   1 and the words and the foot row are 2. Nothing else sets a z-index.
+   after the film 6, the header 20, the skip link while it has focus 30. Inside the film, which
+   is a layer of its own, the statement is 1 and the words and the foot row are 2. Nothing else
+   sets a z-index.
 
    Widths: the header and the sections change at 1000px. The film has three layouts of its own,
    described where its rules start.
@@ -126,6 +127,75 @@
    keeps a reader's place while fonts arrive or an offer strip appears above them. */
 .marketing.home-film[data-swap] {
   overflow-anchor: none;
+}
+
+/* The film's background. With the film on, the page is a layer of its own (isolation), so that
+   what stands at -1 is behind everything in the page and still in front of the page's own
+   colour. A still gradient stands there. Where the browser has WebGL the movement code lays its
+   canvas over the gradient (motion/silk.ts), and takes it away again when it cannot be drawn
+   smoothly: the gradient is then what is left. The plain page keeps its flat colour. */
+.marketing.home-film[data-film] {
+  isolation: isolate;
+}
+.home-film[data-film]::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100%;
+  background: radial-gradient(90% 80% at 75% 20%, var(--m-brand), var(--m-graphite) 70%);
+  pointer-events: none;
+}
+.home-film .hf-silk {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100%;
+  pointer-events: none;
+}
+/* The dots: a second canvas the movement code lays over the film and under everything after it
+   (motion/dust.ts). It is see-through but for its specks of light, and never takes a press. */
+.home-film .hf-dust {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  width: 100%;
+  pointer-events: none;
+}
+/* All three are as tall as the screen at its tallest (a phone with its address bar away), so
+   there is no strip of flat colour, or strip without dots, at the foot of the screen while the
+   bar slides off. */
+.home-film[data-film]::before,
+.home-film .hf-silk,
+.home-film .hf-dust {
+  height: 100vh;
+  height: 100lvh;
+}
+/* They come in over six tenths of a second where the browser can start a new thing from
+   see-through (@starting-style); elsewhere they are simply there. The film switches on a moment
+   after the plain page is first drawn, and a whole background changing at once is a flash. */
+.home-film[data-film]::before,
+.home-film .hf-silk {
+  transition: opacity 0.6s ease-out;
+}
+@starting-style {
+  .home-film[data-film]::before,
+  .home-film .hf-silk {
+    opacity: 0;
+  }
+}
+/* A system that draws pages in its own high-contrast colours, or a visitor who asks for more
+   contrast, gets the page's flat background: no gradient, and no canvas (motion/canvasGate.ts
+   holds the same query, and the canvases are not made; this rule is the stylesheet's own word). */
+@media (forced-colors: active), (prefers-contrast: more) {
+  .home-film[data-film]::before,
+  .home-film .hf-silk,
+  .home-film .hf-dust {
+    display: none;
+  }
 }
 
 .home-film :is(h1, h2, h3) {
@@ -918,7 +988,10 @@
   padding: 12px 0 0;
   border: 0;
   background: none;
-  color: var(--m-text-3);
+  /* A step that is not the current one is dimmer, and still readable over the lightest fold of
+     the background canvas that passes behind it. The page's third text colour alone measured
+     4.06 to 1 there (5.18 on the flat page; 4.5 is the mark). */
+  color: color-mix(in srgb, var(--m-text-2) 40%, var(--m-text-3));
   font: inherit;
   font-size: calc(13px / var(--hf-k, 1));
   line-height: 1.2;
@@ -2874,7 +2947,9 @@
   .home-film .hf-motion i,
   .home-film .hf-motion i::after,
   .home-film .hf-skip-part span,
-  .home-film .hf-rail button {
+  .home-film .hf-rail button,
+  .home-film[data-film]::before,
+  .home-film .hf-silk {
     transition: none;
   }
 }

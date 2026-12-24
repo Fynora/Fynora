@@ -91,4 +91,13 @@ class RemoteTextAcquirerTest {
         assertThat(thrown).isInstanceOf(StatementReaderUnavailableException.class);
         assertThat(new ExceptionClassifier().classify(thrown)).isEqualTo(ErrorCode.RetryPolicy.RETRY);
     }
+
+    @Test
+    void supportsAPdfWithTheBanksOwnLinesBeforeItsHeader() {
+        RemoteTextAcquirer acquirer = new RemoteTextAcquirer(null, ReaderProtocol.MODE_ROUTED);
+
+        assertThat(acquirer.supports("%%PUSHDATA: BANK\n%PDF-1.6".getBytes(java.nio.charset.StandardCharsets.US_ASCII))).isTrue();
+        assertThat(acquirer.supports("not a pdf".getBytes(java.nio.charset.StandardCharsets.US_ASCII))).isFalse();
+        assertThat(acquirer.supports(null)).isFalse();
+    }
 }

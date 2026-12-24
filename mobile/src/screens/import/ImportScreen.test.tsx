@@ -1520,6 +1520,20 @@ describe('ImportScreen — Free plan one-month limit', () => {
         .toEqual([['SEPTEMBER ROW', false], ['OCTOBER ROW', true]]);
     });
 
+    // Reused, the "Import only ..." button became "See plans" on screen while Android went on reading the
+    // old label aloud. A new button carries its own label.
+    it('gives "See plans" a button of its own once the month is chosen', async () => {
+      api.import.stageCsv.mockReset().mockResolvedValue(stagingWithMonths(offer) as never);
+      await reachReview();
+      const importOnly = screen.getByRole('button', { name: /^Import only October 2026/ });
+
+      fireEvent.press(importOnly);
+
+      const chosen = within(screen.getByTestId('free-plan-limit-notice'));
+      expect(chosen.getAllByRole('button').some((button) => button === importOnly)).toBe(false);
+      expect(chosen.getByRole('button', { name: 'See plans' })).toBeTruthy();
+    });
+
     it("once chosen, the account form shows the month's own opening and closing, not the statement's", async () => {
       api.import.stageCsv.mockReset().mockResolvedValue(stagingWithMonths(
         { ...offer, latestMonthOpeningBalance: 10400, latestMonthClosingBalance: 11200 }) as never);

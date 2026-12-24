@@ -6,6 +6,7 @@ import com.finora.exception.ApiException;
 import com.finora.imports.analysis.StatementAnalysisReportService;
 import com.finora.imports.analysis.StatementAnalysisReportService.AnalysisView;
 import com.finora.imports.analysis.StatementAnalysisSessionRepository;
+import com.finora.imports.pdf.fixtures.PdfFixtureBuilder;
 import com.finora.repository.UserRepository;
 import com.finora.service.SubscriptionService;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -23,6 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -125,6 +127,22 @@ class AnalysisTableHeadersIT extends AbstractIntegrationTest {
         assertThat(view.failureCode()).isEqualTo("IMPORT_NO_TRANSACTIONS_FOUND");
         assertThat(view.tableHeaders())
                 .containsExactly("Date", "Transaction Details", "Deposits", "Withdrawals", "Balance");
+        // And why its rows were not read -- the two things an engineer needs from a file that is gone.
+        assertThat(view.unanchoredReasons()).isEqualTo(Map.of("UNANCHORED_DATE_UNPARSEABLE:99XX XX XXX", 2));
+        assertThat(view.unanchoredRowCount()).isEqualTo(2);
+    }
+
+    @Test
+    void aReadPdfRecordsTheRowsItCouldNotRead_byShapeAndNeverByValue() throws Exception {
+        User user = user();
+
+        importService.parseAndStagePdfWithSession(user.getId(), "statement.pdf",
+                PdfFixtureBuilder.buildUnreadableAmountCellSample(), null);
+
+        AnalysisView view = onlyAnalysisOf(user);
+        assertThat(view.outcome()).isEqualTo("PARSED");
+        assertThat(view.rowCount()).isEqualTo(3);
+        assertThat(view.unanchoredReasons()).isEqualTo(Map.of("UNANCHORED_AMOUNT_UNPARSEABLE:9XX.XX", 1));
     }
 
     @Test
@@ -138,6 +156,8 @@ class AnalysisTableHeadersIT extends AbstractIntegrationTest {
         AnalysisView view = onlyAnalysisOf(user);
         assertThat(view.tableHeaders()).isEmpty();
         assertThat(view.unrecognisedHeaders()).isEmpty();
+        // Its lines are the document's text, not rows of a table that failed to read.
+        assertThat(view.unanchoredReasons()).isEmpty();
         assertThat(storedHeadersOf(view.reference())).isNull();
     }
 

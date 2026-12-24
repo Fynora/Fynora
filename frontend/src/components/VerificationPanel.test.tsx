@@ -303,7 +303,7 @@ describe('VerificationPanel', () => {
       headerReconstructionUncertain: true, textSource: 'NATIVE_PDF', reliabilityStatus: 'NEEDS_ATTENTION',
     }} />);
 
-    expect(screen.getByText(/Import needs attention/)).toBeInTheDocument();
+    expect(screen.getByText('Needs attention')).toBeInTheDocument();
     expect(screen.queryByText(/Running balances add up/)).not.toBeInTheDocument();
   });
 
@@ -317,7 +317,7 @@ describe('VerificationPanel', () => {
       headerReconstructionUncertain: false, textSource: 'OCR', reliabilityStatus: 'REVIEW_RECOMMENDED',
     }} />);
 
-    expect(screen.getByText(/Imported with notes/)).toBeInTheDocument();
+    expect(screen.getByText('Read, with notes')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Statement checks/ }));
     // Without this line, an OCR-only REVIEW_RECOMMENDED would show a badge with every finding
     // below it VERIFIED -- inexplicable, since OCR provenance isn't a finding at all.
@@ -1087,7 +1087,7 @@ describe('VerificationPanel', () => {
       const report = sameDayReport(true);
       const user = userEvent.setup();
       render(<VerificationPanel verification={report} flagged={flaggedRows(report, 1692)} />);
-      expect(screen.getByText('Imported successfully')).toBeInTheDocument();
+      expect(screen.getByText('No problems found')).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: /Statement checks/ }));
 
       expect(screen.getByText('· same-day order differs')).toHaveClass('text-muted');

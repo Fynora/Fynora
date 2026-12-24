@@ -18189,6 +18189,14 @@ export interface components {
             other?: components["schemas"]["ActivationLandingPathRow"];
             none?: components["schemas"]["ActivationLandingPathRow"];
         };
+        ActivationLockedStatements: {
+            /** Format: int64 */
+            asked?: number;
+            /** Format: int64 */
+            wrongPassword?: number;
+            /** Format: int64 */
+            openedLater?: number;
+        };
         ActivationMarkerWindow: {
             /** Format: date */
             from?: string;
@@ -18255,6 +18263,7 @@ export interface components {
             reached?: components["schemas"]["ActivationReached"];
             releaseMarkers?: components["schemas"]["ActivationReleaseMarker"][];
             invitePrompt?: components["schemas"]["ActivationInvitePrompt"];
+            lockedStatements?: components["schemas"]["ActivationLockedStatements"];
         };
         ActivationSecondImport: {
             /** Format: int64 */

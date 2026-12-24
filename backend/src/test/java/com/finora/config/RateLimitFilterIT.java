@@ -890,6 +890,49 @@ class RateLimitFilterIT extends AbstractIntegrationTest {
         assertThat(com.finora.observability.SecurityCounterReader.rateLimitRefusals(meterRegistry, "auth_global") - globalBefore).isZero();
     }
 
+    /** One upload through the filter. {@code locked}: refused as a locked PDF sent without its password. */
+    private int uploadStatus(RateLimitFilter filter, String path, String ip, boolean locked) throws Exception {
+        org.springframework.mock.web.MockHttpServletRequest request =
+                new org.springframework.mock.web.MockHttpServletRequest("POST", path);
+        request.setRemoteAddr(ip);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilterInternal(request, response, (req, res) -> {
+            if (locked) req.setAttribute(RateLimitFilter.LOCKED_FILE_ATTRIBUTE, Boolean.TRUE);
+        });
+        return response.getStatus();
+    }
+
+    @Test
+    void aLockedStatementSentTwiceCountsAsOneUpload() throws Exception {
+        RateLimitFilter filter = newFilter(false);
+        for (int i = 0; i < 10; i++) {
+            assertThat(uploadStatus(filter, "/api/v1/import/jobs", "10.0.9.1", true)).isEqualTo(200);
+            assertThat(uploadStatus(filter, "/api/v1/import/pdf/stage", "10.0.9.1", false)).isEqualTo(200);
+        }
+        assertThat(uploadStatus(filter, "/api/v1/import/pdf/stage", "10.0.9.1", false))
+                .as("ten statements is still the limit").isEqualTo(429);
+    }
+
+    @Test
+    void lockedFilesAloneAreStillBounded() throws Exception {
+        RateLimitFilter filter = newFilter(false);
+        int allowed = 0;
+        for (int i = 0; i < 40; i++) {
+            if (uploadStatus(filter, "/api/v1/import/jobs", "10.0.9.2", true) == 200) allowed++;
+        }
+        assertThat(allowed).as("ten given back, then ten that count").isEqualTo(20);
+    }
+
+    @Test
+    void onlyUploadsAreGivenBack() throws Exception {
+        RateLimitFilter filter = newFilter(false);
+        int allowed = 0;
+        for (int i = 0; i < 15; i++) {
+            if (uploadStatus(filter, "/api/v1/auth/register", "10.0.9.3", true) == 200) allowed++;
+        }
+        assertThat(allowed).isLessThan(15);
+    }
+
     @Test
     void theSharedCeilingDoesNotApplyToRoutesWithoutABcryptCost() throws Exception {
         RateLimitFilter filter = filterWithAuthGlobalCeiling(1);

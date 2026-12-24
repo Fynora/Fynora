@@ -167,6 +167,20 @@ class AdminAnalysisServiceIT extends AbstractIntegrationTest {
                 .doesNotContain("Sept").doesNotContain("only").doesNotContain("CONTINUATION");
     }
 
+    /** The PDF twin: a located row that could not be read is stored under the reason it failed for. */
+    @Test
+    void aPdfRecordsItsUnreadableRowsByShapeAndNeverByValue() throws Exception {
+        var upload = new MockMultipartFile("file", "synthetic-statement.pdf", "application/pdf",
+                PdfFixtureBuilder.buildUnreadableAmountCellSample());
+
+        String reference = adminAnalysisService.analyze(anAdmin(), upload, null);
+
+        var analysis = analysisRepository.findByReference(reference).orElseThrow();
+        assertThat(analysis.getOutcome()).isEqualTo(StatementAnalysisSession.Outcome.PARSED);
+        assertThat(analysis.getRowCount()).isEqualTo(3);
+        assertThat(analysis.getUnanchoredReasonsJson()).isEqualTo("{\"UNANCHORED_AMOUNT_UNPARSEABLE:9XX.XX\":1}");
+    }
+
     @Test
     void aCsvWithNoRecognisableHeaderRecordsEveryLineItCouldNotRead() throws Exception {
         var garbage = new MockMultipartFile("file", "not-a-statement.csv", "text/csv",

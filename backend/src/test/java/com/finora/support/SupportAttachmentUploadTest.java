@@ -87,4 +87,22 @@ class SupportAttachmentUploadTest {
 
         assertThat(validated.sha256Hash()).hasSize(64).matches("[0-9a-f]{64}");
     }
+
+    @Test
+    void recognizesAPdfWithTheBanksOwnLinesBeforeItsHeader() {
+        byte[] prefix = {'%', '%', (byte) 0xC3, (byte) 0xE4, 0x0A};
+        byte[] content = java.util.Arrays.copyOf(prefix, prefix.length + PDF_BYTES.length);
+        System.arraycopy(PDF_BYTES, 0, content, prefix.length, PDF_BYTES.length);
+
+        assertThat(SupportAttachmentUpload.validate(
+                new MockMultipartFile("file", "statement.pdf", "application/pdf", content)).format())
+                .isEqualTo(SupportAttachmentUpload.Format.PDF);
+    }
+
+    @Test
+    void aNoteThatOnlyMentionsAPdfHeaderStaysText() {
+        assertThat(SupportAttachmentUpload.validate(new MockMultipartFile("file", "note.txt", "text/plain",
+                "my file starts with %PDF-1.4, is that right?".getBytes())).format())
+                .isEqualTo(SupportAttachmentUpload.Format.TXT);
+    }
 }

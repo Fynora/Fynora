@@ -2,6 +2,7 @@ package com.finora.reader;
 
 import com.finora.exception.ApiException;
 import com.finora.exception.ErrorCode;
+import com.finora.imports.pdf.PdfHeader;
 import com.finora.imports.pdf.acquisition.AcquiredDocument;
 import com.finora.imports.pdf.acquisition.DocumentTextAcquirer;
 
@@ -23,8 +24,6 @@ import java.util.Optional;
  * {@code CONVERT_*} codes, never an import code.
  */
 public final class RemoteTextAcquirer implements DocumentTextAcquirer {
-
-    private static final byte[] PDF_MAGIC = {'%', 'P', 'D', 'F'};
 
     private final ReaderClient client;
     private final String mode;
@@ -70,10 +69,6 @@ public final class RemoteTextAcquirer implements DocumentTextAcquirer {
 
     @Override
     public boolean supports(byte[] fileBytes) {
-        if (fileBytes == null || fileBytes.length < PDF_MAGIC.length) return false;
-        for (int i = 0; i < PDF_MAGIC.length; i++) {
-            if (fileBytes[i] != PDF_MAGIC[i]) return false;
-        }
-        return true;
+        return PdfHeader.isPresent(fileBytes);
     }
 }

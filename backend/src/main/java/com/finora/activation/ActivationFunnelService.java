@@ -195,7 +195,42 @@ public class ActivationFunnelService {
                 monthStartNudges(),
                 reached(users.values(), new StepStarts(funnelGoLive, stepStart("302", zone), stepStart("256", zone))),
                 releaseMarkers(markers(), users.values(), reportingDay.today()),
-                invitePrompt());
+                invitePrompt(),
+                lockedStatements());
+    }
+
+    /**
+     * People asked for a statement's password -- counted users only, the same filter as
+     * {@link #monthStartNudges}. "Opened later" is anything that got past the password check after
+     * the first time they were asked: a read, a read that failed for another reason, or a queued job.
+     */
+    private ActivationReportDto.LockedStatements lockedStatements() {
+        return jdbc.queryForObject("""
+                WITH asked AS (
+                    SELECT s.user_id, min(s.created_at) AS first_at,
+                           bool_or(s.failure_code = 'IMPORT_PDF_PASSWORD_INVALID') AS wrong
+                      FROM statement_analysis_sessions s
+                      JOIN users u ON u.id = s.user_id
+                     WHERE s.source = 'CUSTOMER_IMPORT'
+                       AND s.failure_code IN ('IMPORT_PDF_PASSWORD_REQUIRED', 'IMPORT_PDF_PASSWORD_INVALID')
+                       AND u.account_scope = 'USER'
+                       AND u.internal_account = false
+                       AND u.status NOT IN ('PENDING_DELETION', 'DELETED')
+                     GROUP BY s.user_id)
+                SELECT count(*) AS asked,
+                       count(*) FILTER (WHERE a.wrong) AS wrong,
+                       count(*) FILTER (WHERE
+                           EXISTS (SELECT 1 FROM statement_analysis_sessions o
+                                    WHERE o.user_id = a.user_id AND o.source = 'CUSTOMER_IMPORT'
+                                      AND o.created_at > a.first_at
+                                      AND (o.outcome = 'PARSED' OR (o.outcome = 'FAILED'
+                                           AND COALESCE(o.failure_code, '') NOT IN
+                                               ('IMPORT_PDF_PASSWORD_REQUIRED', 'IMPORT_PDF_PASSWORD_INVALID'))))
+                           OR EXISTS (SELECT 1 FROM import_jobs j
+                                       WHERE j.user_id = a.user_id AND j.created_at > a.first_at)) AS opened
+                  FROM asked a
+                """, (rs, i) -> new ActivationReportDto.LockedStatements(rs.getLong("asked"), rs.getLong("wrong"),
+                        rs.getLong("opened")));
     }
 
     /** V315: people shown the invite card, who tapped Share, who tapped Not now -- counted users only,

@@ -73,6 +73,12 @@ public class CapabilityCoverageService {
             // and its figures on its last (a real scanned HSBC savings statement). See
             // AMOUNTLESS_ANCHOR_COMPLETED in PdfTableLocator.locateAll.
             "AMOUNTLESS_ANCHOR_COMPLETED",
+            // The same layout shown by short transactions: a line with the reference shape that opened
+            // a dated row prints directly under another transaction's figures. And the lines of a
+            // transaction cut by a page break, carried past the page's balance markers (a real HSBC
+            // savings statement). See aTransactionOpensUnderAnothersFigures and
+            // narrationAwaitingItsFigures in PdfTableLocator.
+            "NEXT_TRANSACTION_OPENS_UNDER_FIGURES", "NARRATION_CARRIED_OVER_PAGE_BREAK",
             // A blank posting-Date cell beside a printed Value Date inherits the Date of the row
             // above: the bank printed the date once for a run of same-day transactions (a real
             // Standard Chartered export). See PdfTableLocator.inheritDittoDate.

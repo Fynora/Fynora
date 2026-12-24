@@ -3,10 +3,12 @@ import { cleanup, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { FilmSection } from '../FilmSection';
 import { setMotionOff } from '../motionChoice';
-import type { FilmLayout } from './filmPose';
+import type { Dust } from './dust';
+import { filmPose, type FilmLayout } from './filmPose';
 import type { Clock } from './loop';
 import { startHomeMotion, type MotionEnv, type MotionState } from './index';
 import { NOTE_KEY } from './reloadNote';
+import type { Silk } from './silk';
 import { FILM } from './timeline';
 
 /** A clock whose frames the test fires by hand. */
@@ -136,8 +138,26 @@ describe('startHomeMotion', () => {
   /** How many times the film has scrolled the page. */
   let scrolls: number;
 
-  // An ordinary visit, unless a test says the page was reloaded or come back to.
-  const env = (): MotionEnv => ({ arrival: () => null, clock, measure, supported, reducedMotion: reduced as unknown as MediaQueryList, back: true });
+  /** What makes the background canvas. jsdom has no WebGL, so by default it makes none. */
+  let silk: ReturnType<typeof vi.fn<MotionEnv['silk']>>;
+  /** What makes the dots canvas: none, by default. */
+  let dust: ReturnType<typeof vi.fn<MotionEnv['dust']>>;
+
+  /** The visitor's system draws pages in its own high-contrast colours, or asks for more contrast. */
+  let contrast: ReturnType<typeof fakeQuery>;
+
+  const env = (): MotionEnv => ({
+    // An ordinary visit, unless a test says the page was reloaded or come back to.
+    arrival: () => null,
+    clock,
+    measure,
+    supported,
+    reducedMotion: reduced as unknown as MediaQueryList,
+    highContrast: contrast as unknown as MediaQueryList,
+    back: true,
+    silk,
+    dust,
+  });
   /**
    * Every film a test started. A test that fails before its own `stop()` would leave its film
    * listening to the window, and it would answer the next test's events.
@@ -176,8 +196,11 @@ describe('startHomeMotion', () => {
     section.getBoundingClientRect = () => ({ height: 0, width: 0, top: -clock.y, left: 0, right: 0, bottom: -clock.y, x: 0, y: -clock.y, toJSON: () => ({}) });
     observers = fakeObservers();
     reduced = fakeQuery(false);
+    contrast = fakeQuery(false);
     measure = vi.fn<MotionEnv['measure']>(() => ({ scale: 1, layout: LAYOUT }));
     supported = vi.fn(() => true);
+    silk = vi.fn<MotionEnv['silk']>(() => null);
+    dust = vi.fn<MotionEnv['dust']>(() => null);
     states = [];
 
     windowListeners = 0;
@@ -213,6 +236,664 @@ describe('startHomeMotion', () => {
     expect(root).toHaveAttribute('data-film', 'on');
     expect(last()).toEqual({ film: true, canRun: true, reason: null, step: 0 });
     motion.stop();
+  });
+
+  // The design doc, "The canvases are optional at every step".
+  describe('the background canvas', () => {
+    const fakeSilk = () => ({ frame: vi.fn<Silk['frame']>(), resize: vi.fn<Silk['resize']>(), stop: vi.fn<Silk['stop']>() });
+    /** Thirty frames that each took 60ms, after one that had none before it to be measured from. */
+    const thirtyLateFrames = (from = 0) => {
+      for (let i = 0; i <= 30; i += 1) clock.fire(from + i * 60);
+    };
+
+    it('is made as the film switches on, from the page’s colours, and drawn on every frame', () => {
+      const made = fakeSilk();
+      silk.mockReturnValue(made);
+      const motion = start();
+      expect(silk).toHaveBeenCalledTimes(1);
+      expect(silk.mock.calls[0][0]).toBe(root);
+      expect(Object.keys(silk.mock.calls[0][1]).sort()).toEqual(['graphite', 'green', 'red']);
+      expect(made.frame).not.toHaveBeenCalled();
+
+      clock.fire(16);
+      expect(made.frame).toHaveBeenCalledTimes(1);
+      // A frame on which the film has nothing to draw still draws the canvas: it moves by itself.
+      clock.fire(32);
+      clock.fire(48);
+      expect(made.frame).toHaveBeenCalledTimes(3);
+      // The time handed on is the film's own: the sum of its frames, 16ms each here.
+      expect(made.frame.mock.calls.map(([, t]) => t)).toEqual([16, 32, 48]);
+      expect(made.frame.mock.calls.map(([u]) => u)).toEqual([0, 0, 0]);
+
+      clock.y = 1.5 * SCREEN;
+      settle();
+      expect(made.frame.mock.lastCall![0]).toBeCloseTo(1.5, 6);
+      motion.stop();
+    });
+
+    it('is handed the colours the page declares', () => {
+      root.style.setProperty('--m-graphite', ' #111317');
+      root.style.setProperty('--m-green', '#3DA870 ');
+      root.style.setProperty('--m-red', '#F87171');
+      const motion = start();
+      expect(silk.mock.calls[0][1]).toEqual({ graphite: '#111317', green: '#3DA870', red: '#F87171' });
+      motion.stop();
+    });
+
+    it('does not jump ahead after a tab left in the background: no frame adds more than 50ms', () => {
+      const made = fakeSilk();
+      silk.mockReturnValue(made);
+      const motion = start();
+      clock.fire(16);
+      clock.fire(60_016);
+      expect(made.frame.mock.calls.map(([, t]) => t)).toEqual([16, 66]);
+      motion.stop();
+    });
+
+    it('is not made on a plain page', () => {
+      reduced.matches = true;
+      const motion = start();
+      clock.fire(16);
+      expect(silk).not.toHaveBeenCalled();
+      motion.stop();
+    });
+
+    it('is taken away with the film, and made again when the film is back', () => {
+      const first = fakeSilk();
+      const second = fakeSilk();
+      silk.mockReturnValueOnce(first).mockReturnValueOnce(second);
+      const motion = start();
+      clock.fire(16);
+
+      reduced.set(true);
+      expect(first.stop).toHaveBeenCalledTimes(1);
+      clock.fire(32);
+      expect(first.frame).toHaveBeenCalledTimes(1);
+
+      reduced.set(false);
+      expect(silk).toHaveBeenCalledTimes(2);
+      clock.fire(48);
+      expect(second.frame).toHaveBeenCalledTimes(1);
+      motion.stop();
+      expect(second.stop).toHaveBeenCalledTimes(1);
+      expect(first.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('is fitted to the screen again when the screen changes, and not made twice', () => {
+      const made = fakeSilk();
+      silk.mockReturnValue(made);
+      const motion = start();
+      root.querySelector<HTMLElement>('[data-screen]')!.getBoundingClientRect = () => ({ height: 700, width: 0, top: 0, left: 0, right: 0, bottom: 700, x: 0, y: 0, toJSON: () => ({}) });
+      window.dispatchEvent(new Event('resize'));
+      clock.fire(16);
+      expect(root).toHaveAttribute('data-film', 'on');
+      expect(silk).toHaveBeenCalledTimes(1);
+      expect(made.resize).toHaveBeenCalledTimes(1);
+      expect(made.stop).not.toHaveBeenCalled();
+      motion.stop();
+    });
+
+    it('is taken away when the page is left', () => {
+      const made = fakeSilk();
+      silk.mockReturnValue(made);
+      start().stop();
+      expect(made.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('is asked for once in a browser that can make none', () => {
+      const motion = start();
+      reduced.set(true);
+      reduced.set(false);
+      expect(root).toHaveAttribute('data-film', 'on');
+      expect(silk).toHaveBeenCalledTimes(1);
+      motion.stop();
+    });
+
+    it('is given up for the visit when its context is lost, and the film goes on', () => {
+      const made = fakeSilk();
+      silk.mockReturnValue(made);
+      const motion = start();
+      clock.fire(16);
+      const lost = silk.mock.calls[0][2]!;
+      lost();
+      expect(made.stop).toHaveBeenCalledTimes(1);
+      expect(root).toHaveAttribute('data-film', 'on');
+      clock.fire(32);
+      expect(made.frame).toHaveBeenCalledTimes(1);
+
+      reduced.set(true);
+      reduced.set(false);
+      expect(root).toHaveAttribute('data-film', 'on');
+      expect(silk).toHaveBeenCalledTimes(1);
+      // And the film still moves.
+      clock.y = 2.5 * SCREEN;
+      settle();
+      expect(last().step).toBe(2);
+      motion.stop();
+      expect(made.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('switches itself off for the visit on a device that draws thirty frames in 120 late, and the film goes on', () => {
+      const made = fakeSilk();
+      silk.mockReturnValue(made);
+      const motion = start();
+      for (let i = 0; i <= 29; i += 1) clock.fire(i * 60);
+      // Twenty-nine late frames so far: still drawn.
+      expect(made.stop).not.toHaveBeenCalled();
+      expect(made.frame).toHaveBeenCalledTimes(30);
+      clock.fire(30 * 60);
+      expect(made.stop).toHaveBeenCalledTimes(1);
+      expect(root).toHaveAttribute('data-film', 'on');
+      expect(last().film).toBe(true);
+
+      clock.fire(31 * 60);
+      expect(made.frame).toHaveBeenCalledTimes(30);
+      reduced.set(true);
+      reduced.set(false);
+      expect(silk).toHaveBeenCalledTimes(1);
+      clock.y = 2.5 * SCREEN;
+      settle();
+      expect(last().step).toBe(2);
+      motion.stop();
+    });
+
+    it('stays on a device whose late frames are spread thin', () => {
+      const made = fakeSilk();
+      silk.mockReturnValue(made);
+      const motion = start();
+      let t = 0;
+      // One frame in five late: twenty-four in any 120.
+      for (let i = 0; i < 600; i += 1) clock.fire((t += i % 5 === 0 ? 60 : 16));
+      expect(made.stop).not.toHaveBeenCalled();
+      motion.stop();
+    });
+
+    it('does not count the frames of a film that was away', () => {
+      const first = fakeSilk();
+      const second = fakeSilk();
+      silk.mockReturnValueOnce(first).mockReturnValueOnce(second);
+      const motion = start();
+      for (let i = 0; i <= 20; i += 1) clock.fire(i * 60);
+      reduced.set(true);
+      reduced.set(false);
+      // Twenty late frames before the film went, twenty after it came back: forty in 120, but the
+      // first twenty were another canvas's.
+      for (let i = 0; i <= 20; i += 1) clock.fire(5000 + i * 60);
+      expect(second.stop).not.toHaveBeenCalled();
+      thirtyLateFrames(9000);
+      expect(second.stop).toHaveBeenCalledTimes(1);
+      motion.stop();
+    });
+
+    // A system that draws pages in its own high-contrast colours makes the page's background its
+    // own (white, on many); a dark canvas laid over that undoes what the visitor asked for.
+    it('is not made for a visitor whose system asks for high contrast, and the film plays without it', () => {
+      contrast.matches = true;
+      silk.mockReturnValue(fakeSilk());
+      const motion = start();
+      expect(root).toHaveAttribute('data-film', 'on');
+      clock.fire(16);
+      expect(silk).not.toHaveBeenCalled();
+      clock.y = 2.5 * SCREEN;
+      settle();
+      expect(last().step).toBe(2);
+      motion.stop();
+    });
+
+    it('goes when high contrast is switched on part-way, and comes back when it is switched off', () => {
+      const first = fakeSilk();
+      const second = fakeSilk();
+      silk.mockReturnValueOnce(first).mockReturnValueOnce(second);
+      const motion = start();
+      clock.fire(16);
+      expect(first.frame).toHaveBeenCalledTimes(1);
+
+      contrast.set(true);
+      expect(first.stop).toHaveBeenCalledTimes(1);
+      expect(root).toHaveAttribute('data-film', 'on');
+      clock.fire(32);
+      expect(first.frame).toHaveBeenCalledTimes(1);
+      expect(silk).toHaveBeenCalledTimes(1);
+
+      contrast.set(false);
+      expect(silk).toHaveBeenCalledTimes(2);
+      clock.fire(48);
+      expect(second.frame).toHaveBeenCalledTimes(1);
+      motion.stop();
+      expect(contrast.listening()).toBe(0);
+    });
+
+    it('does not come back with low contrast once the browser has refused it', () => {
+      const motion = start();
+      expect(silk).toHaveBeenCalledTimes(1);
+      contrast.set(true);
+      contrast.set(false);
+      expect(silk).toHaveBeenCalledTimes(1);
+      motion.stop();
+    });
+
+    it('is not drawn under paper that hides all of it, and is drawn again as the paper leaves', () => {
+      const tall = window.innerHeight;
+      root.querySelector('main')!.insertAdjacentHTML('beforeend', '<section id="final"><div data-flood=""><div class="hf-wrap"><h2>The end</h2></div></div></section>');
+      const final = root.querySelector<HTMLElement>('#final')!;
+      const flood = final.querySelector<HTMLElement>('[data-flood]')!;
+      Object.defineProperty(flood, 'clientHeight', { configurable: true, value: tall });
+      Object.defineProperty(flood, 'clientWidth', { configurable: true, value: 1440 });
+      Object.defineProperty(flood.firstElementChild!, 'offsetHeight', { configurable: true, value: 300 });
+      /** The pinned ending: the screen, and 1000px of scrolling while it is held. */
+      const long = tall + 1000;
+      const at = (top: number) => {
+        final.getBoundingClientRect = () => ({ height: long, width: 1440, top, left: 0, right: 1440, bottom: top + long, x: 0, y: top, toJSON: () => ({}) });
+      };
+      at(tall * 3);
+      const made = fakeSilk();
+      silk.mockReturnValue(made);
+      const motion = start();
+      clock.fire(16);
+      expect(made.frame).toHaveBeenCalledTimes(1);
+
+      // The paper is whole and fills the screen: nothing of the canvas can be seen.
+      at(-1000);
+      clock.fire(32);
+      clock.fire(48);
+      expect(flood.style.getPropertyValue('--hf-flood-clip')).toBe('none');
+      expect(made.frame).toHaveBeenCalledTimes(1);
+      expect(made.stop).not.toHaveBeenCalled();
+
+      // It is still there, and drawn from the first frame any of it shows again.
+      at(-1100);
+      clock.fire(64);
+      expect(made.frame).toHaveBeenCalledTimes(2);
+      // The film's own time went on meanwhile.
+      expect(made.frame.mock.calls[1][1]).toBe(64);
+      motion.stop();
+    });
+
+    it('still counts late frames while the paper hides it', () => {
+      const tall = window.innerHeight;
+      root.querySelector('main')!.insertAdjacentHTML('beforeend', '<section id="final"><div data-flood=""><div class="hf-wrap"><h2>The end</h2></div></div></section>');
+      const final = root.querySelector<HTMLElement>('#final')!;
+      const flood = final.querySelector<HTMLElement>('[data-flood]')!;
+      Object.defineProperty(flood, 'clientHeight', { configurable: true, value: tall });
+      Object.defineProperty(flood, 'clientWidth', { configurable: true, value: 1440 });
+      Object.defineProperty(flood.firstElementChild!, 'offsetHeight', { configurable: true, value: 300 });
+      final.getBoundingClientRect = () => ({ height: tall + 1000, width: 1440, top: -1000, left: 0, right: 1440, bottom: tall, x: 0, y: -1000, toJSON: () => ({}) });
+      const made = fakeSilk();
+      silk.mockReturnValue(made);
+      const motion = start();
+      thirtyLateFrames();
+      expect(made.frame).not.toHaveBeenCalled();
+      expect(made.stop).toHaveBeenCalledTimes(1);
+      expect(root).toHaveAttribute('data-film', 'on');
+      motion.stop();
+    });
+
+    it('is given up when drawing it throws: the error is reported once and the film goes on', () => {
+      const told = vi.fn();
+      vi.stubGlobal('reportError', told);
+      const made = fakeSilk();
+      made.frame.mockImplementation(() => {
+        throw new Error('the graphics card said no');
+      });
+      silk.mockReturnValue(made);
+      const motion = start();
+      expect(() => clock.fire(16)).not.toThrow();
+      expect(made.stop).toHaveBeenCalledTimes(1);
+      expect(told).toHaveBeenCalledTimes(1);
+      expect(root).toHaveAttribute('data-film', 'on');
+      clock.fire(32);
+      expect(made.frame).toHaveBeenCalledTimes(1);
+      clock.y = 2.5 * SCREEN;
+      settle();
+      expect(last().step).toBe(2);
+      expect(states.filter((s) => !s.film)).toEqual([]);
+      motion.stop();
+    });
+
+    it('costs nothing but itself when making it throws', () => {
+      const told = vi.fn();
+      vi.stubGlobal('reportError', told);
+      silk.mockImplementation(() => {
+        throw new Error('no canvas today');
+      });
+      const motion = start();
+      expect(root).toHaveAttribute('data-film', 'on');
+      expect(told).toHaveBeenCalledTimes(1);
+      reduced.set(true);
+      reduced.set(false);
+      expect(silk).toHaveBeenCalledTimes(1);
+      expect(root).toHaveAttribute('data-film', 'on');
+      motion.stop();
+    });
+
+    it('is still taken away when taking it away throws, and the page is left plain', () => {
+      const made = fakeSilk();
+      made.stop.mockImplementation(() => {
+        throw new Error('already gone');
+      });
+      silk.mockReturnValue(made);
+      const motion = start();
+      expect(() => motion.stop()).not.toThrow();
+      expect(root).not.toHaveAttribute('data-film');
+      expect(clock.pending()).toBe(0);
+    });
+
+    it('is taken away when the film itself fails', () => {
+      const told = vi.fn();
+      vi.stubGlobal('reportError', told);
+      const made = fakeSilk();
+      silk.mockReturnValue(made);
+      const motion = start();
+      measure.mockImplementation(() => {
+        throw new Error('measure');
+      });
+      root.querySelector<HTMLElement>('[data-screen]')!.getBoundingClientRect = () => ({ height: 700, width: 0, top: 0, left: 0, right: 0, bottom: 700, x: 0, y: 0, toJSON: () => ({}) });
+      window.dispatchEvent(new Event('resize'));
+      clock.fire(16);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(told).toHaveBeenCalledTimes(1);
+      expect(made.stop).toHaveBeenCalledTimes(1);
+      motion.stop();
+    });
+  });
+
+  // The design doc, "The canvases are optional at every step".
+  describe('the dots canvas', () => {
+    const fakeSilk = () => ({ frame: vi.fn<Silk['frame']>(), resize: vi.fn<Silk['resize']>(), stop: vi.fn<Silk['stop']>() });
+    const fakeDust = () => ({ frame: vi.fn<Dust['frame']>(), resize: vi.fn<Dust['resize']>(), stop: vi.fn<Dust['stop']>() });
+    /** Both canvases, as a browser with a graphics card makes them. */
+    const both = () => {
+      const made = { silk: fakeSilk(), dust: fakeDust() };
+      silk.mockReturnValue(made.silk);
+      dust.mockReturnValue(made.dust);
+      return made;
+    };
+    /** A pinned ending whose top edge a test can move: the screen, and 1000px of scrolling while it is held. */
+    const ending = () => {
+      const tall = window.innerHeight;
+      root.querySelector('main')!.insertAdjacentHTML('beforeend', '<section id="final"><div data-flood=""><div class="hf-wrap"><h2>The end</h2></div></div></section>');
+      const final = root.querySelector<HTMLElement>('#final')!;
+      const flood = final.querySelector<HTMLElement>('[data-flood]')!;
+      Object.defineProperty(flood, 'clientHeight', { configurable: true, value: tall });
+      Object.defineProperty(flood, 'clientWidth', { configurable: true, value: 1440 });
+      Object.defineProperty(flood.firstElementChild!, 'offsetHeight', { configurable: true, value: 300 });
+      const long = tall + 1000;
+      const at = (top: number) => {
+        final.getBoundingClientRect = () => ({ height: long, width: 1440, top, left: 0, right: 1440, bottom: top + long, x: 0, y: top, toJSON: () => ({}) });
+      };
+      at(tall * 3);
+      return { tall, at };
+    };
+
+    it('is made as the film switches on, after the background canvas, from the page’s colours and the bar’s', () => {
+      const page = { paper: '#F4F1EC', mint: '#8ED3AE', green: '#3DA870', red: '#F87171' };
+      for (const [name, value] of Object.entries(page)) root.style.setProperty(`--m-${name}`, ` ${value} `);
+      const bar = ['#F4F1EC', '#D3CEC4', '#B5B0A6', '#99958C', '#7A766E', '#3DA870'];
+      // Which colour a part of the bar has is the stylesheet's to say, on what carries the part.
+      for (const el of root.querySelectorAll<HTMLElement>('[data-part]')) el.style.setProperty('--hf-part', bar[Number(el.getAttribute('data-part'))]);
+      both();
+      const motion = start();
+      expect(dust).toHaveBeenCalledTimes(1);
+      expect(dust.mock.calls[0][0]).toBe(root);
+      expect(dust.mock.calls[0][1]).toEqual({ ...page, 'bar-0': bar[0], 'bar-1': bar[1], 'bar-2': bar[2], 'bar-3': bar[3], 'bar-4': bar[4], 'bar-5': bar[5] });
+      expect(silk.mock.invocationCallOrder[0]).toBeLessThan(dust.mock.invocationCallOrder[0]);
+      motion.stop();
+    });
+
+    it('is drawn on every frame from the film’s own pose and layout, its place, its time and the size of its stage', () => {
+      measure.mockReturnValue({ scale: 0.9, layout: LAYOUT });
+      const made = both();
+      const motion = start();
+      expect(made.dust.frame).not.toHaveBeenCalled();
+      clock.fire(16);
+      clock.fire(32);
+      expect(made.dust.frame).toHaveBeenCalledTimes(2);
+      const [pose, layout, near, at] = made.dust.frame.mock.calls[1];
+      expect(pose).toEqual(filmPose(0, LAYOUT, { x: 0, y: 0 }));
+      expect(layout).toBe(LAYOUT);
+      // No pinned ending on this page.
+      expect(near).toBe(Number.NEGATIVE_INFINITY);
+      expect(at).toEqual({ u: 0, t: 32, scale: 0.9 });
+
+      clock.y = 1.5 * SCREEN;
+      settle();
+      const [later, , , then] = made.dust.frame.mock.lastCall!;
+      expect(then.u).toBeCloseTo(1.5, 6);
+      expect(later).toEqual(filmPose(then.u, LAYOUT, { x: 0, y: 0 }));
+      expect(later.step).toBe(1);
+      motion.stop();
+    });
+
+    it('is told how near the pinned ending is', () => {
+      const { tall, at } = ending();
+      const made = both();
+      const motion = start();
+      at(tall / 2);
+      clock.fire(16);
+      expect(made.dust.frame.mock.lastCall![2]).toBe(-0.5);
+      at(-500);
+      clock.fire(32);
+      expect(made.dust.frame.mock.lastCall![2]).toBe(0.5);
+      motion.stop();
+    });
+
+    it('is not drawn under paper that hides all of it, and is drawn again as the paper leaves', () => {
+      const { at } = ending();
+      const made = both();
+      const motion = start();
+      clock.fire(16);
+      at(-1000);
+      clock.fire(32);
+      clock.fire(48);
+      expect(made.dust.frame).toHaveBeenCalledTimes(1);
+      expect(made.dust.stop).not.toHaveBeenCalled();
+      at(-1100);
+      clock.fire(64);
+      expect(made.dust.frame).toHaveBeenCalledTimes(2);
+      motion.stop();
+    });
+
+    it('is not asked for in a browser that made no background canvas: it has no WebGL', () => {
+      dust.mockReturnValue(fakeDust());
+      const motion = start();
+      clock.fire(16);
+      expect(silk).toHaveBeenCalledTimes(1);
+      expect(dust).not.toHaveBeenCalled();
+      motion.stop();
+    });
+
+    it('is asked for once where it cannot be made, and costs the background canvas nothing', () => {
+      const back = fakeSilk();
+      silk.mockReturnValue(back);
+      const motion = start();
+      clock.fire(16);
+      expect(back.frame).toHaveBeenCalledTimes(1);
+      reduced.set(true);
+      reduced.set(false);
+      expect(dust).toHaveBeenCalledTimes(1);
+      expect(silk).toHaveBeenCalledTimes(2);
+      motion.stop();
+    });
+
+    it('is taken away with the film, made again when the film is back, and taken away when the page is left', () => {
+      const first = fakeDust();
+      const second = fakeDust();
+      silk.mockImplementation(fakeSilk);
+      dust.mockReturnValueOnce(first).mockReturnValueOnce(second);
+      const motion = start();
+      clock.fire(16);
+      reduced.set(true);
+      expect(first.stop).toHaveBeenCalledTimes(1);
+      clock.fire(32);
+      expect(first.frame).toHaveBeenCalledTimes(1);
+      reduced.set(false);
+      expect(dust).toHaveBeenCalledTimes(2);
+      clock.fire(48);
+      expect(second.frame).toHaveBeenCalledTimes(1);
+      motion.stop();
+      expect(second.stop).toHaveBeenCalledTimes(1);
+      expect(first.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('is fitted to the screen again when the screen changes, and not made twice', () => {
+      const made = both();
+      const motion = start();
+      root.querySelector<HTMLElement>('[data-screen]')!.getBoundingClientRect = () => ({ height: 700, width: 0, top: 0, left: 0, right: 0, bottom: 700, x: 0, y: 0, toJSON: () => ({}) });
+      window.dispatchEvent(new Event('resize'));
+      clock.fire(16);
+      expect(dust).toHaveBeenCalledTimes(1);
+      expect(made.dust.resize).toHaveBeenCalledTimes(1);
+      expect(made.dust.stop).not.toHaveBeenCalled();
+      motion.stop();
+    });
+
+    it('goes with the background canvas on a device that draws thirty frames in 120 late, and the film goes on', () => {
+      const made = both();
+      const motion = start();
+      for (let i = 0; i <= 29; i += 1) clock.fire(i * 60);
+      expect(made.dust.stop).not.toHaveBeenCalled();
+      expect(made.dust.frame).toHaveBeenCalledTimes(30);
+      clock.fire(30 * 60);
+      expect(made.dust.stop).toHaveBeenCalledTimes(1);
+      expect(made.silk.stop).toHaveBeenCalledTimes(1);
+      expect(root).toHaveAttribute('data-film', 'on');
+      reduced.set(true);
+      reduced.set(false);
+      expect(dust).toHaveBeenCalledTimes(1);
+      expect(silk).toHaveBeenCalledTimes(1);
+      clock.y = 2.5 * SCREEN;
+      settle();
+      expect(last().step).toBe(2);
+      motion.stop();
+    });
+
+    it('goes with the background canvas when drawing that one throws: the browser’s WebGL is not to be trusted', () => {
+      const made = both();
+      made.silk.frame.mockImplementation(() => {
+        throw new Error('the graphics card said no');
+      });
+      vi.stubGlobal('reportError', vi.fn());
+      const motion = start();
+      clock.fire(16);
+      expect(made.silk.stop).toHaveBeenCalledTimes(1);
+      expect(made.dust.stop).toHaveBeenCalledTimes(1);
+      expect(made.dust.frame).not.toHaveBeenCalled();
+      expect(root).toHaveAttribute('data-film', 'on');
+      reduced.set(true);
+      reduced.set(false);
+      expect(dust).toHaveBeenCalledTimes(1);
+      motion.stop();
+    });
+
+    it('takes the background canvas with it when its context is lost: the graphics card has reset', () => {
+      const made = both();
+      const motion = start();
+      clock.fire(16);
+      const lost = dust.mock.calls[0][2]!;
+      lost();
+      expect(made.dust.stop).toHaveBeenCalledTimes(1);
+      expect(made.silk.stop).toHaveBeenCalledTimes(1);
+      expect(root).toHaveAttribute('data-film', 'on');
+      reduced.set(true);
+      reduced.set(false);
+      expect(dust).toHaveBeenCalledTimes(1);
+      expect(silk).toHaveBeenCalledTimes(1);
+      motion.stop();
+    });
+
+    it('goes when the background canvas loses its context', () => {
+      const made = both();
+      const motion = start();
+      clock.fire(16);
+      silk.mock.calls[0][2]!();
+      expect(made.dust.stop).toHaveBeenCalledTimes(1);
+      clock.fire(32);
+      expect(made.dust.frame).toHaveBeenCalledTimes(1);
+      motion.stop();
+    });
+
+    it('is given up alone when drawing it throws: reported once, and the background canvas and the film go on', () => {
+      const told = vi.fn();
+      vi.stubGlobal('reportError', told);
+      const made = both();
+      made.dust.frame.mockImplementation(() => {
+        throw new Error('the graphics card said no');
+      });
+      const motion = start();
+      expect(() => clock.fire(16)).not.toThrow();
+      expect(made.dust.stop).toHaveBeenCalledTimes(1);
+      expect(made.silk.stop).not.toHaveBeenCalled();
+      expect(told).toHaveBeenCalledTimes(1);
+      clock.fire(32);
+      expect(made.dust.frame).toHaveBeenCalledTimes(1);
+      expect(made.silk.frame).toHaveBeenCalledTimes(2);
+      // Not tried again for this visit.
+      reduced.set(true);
+      reduced.set(false);
+      expect(dust).toHaveBeenCalledTimes(1);
+      expect(silk).toHaveBeenCalledTimes(2);
+      clock.y = 2.5 * SCREEN;
+      settle();
+      expect(last().step).toBe(2);
+      expect(root).toHaveAttribute('data-film', 'on');
+      motion.stop();
+    });
+
+    it('costs nothing but itself when making it throws', () => {
+      const told = vi.fn();
+      vi.stubGlobal('reportError', told);
+      const back = fakeSilk();
+      silk.mockReturnValue(back);
+      dust.mockImplementation(() => {
+        throw new Error('no canvas today');
+      });
+      const motion = start();
+      expect(root).toHaveAttribute('data-film', 'on');
+      expect(told).toHaveBeenCalledTimes(1);
+      clock.fire(16);
+      expect(back.frame).toHaveBeenCalledTimes(1);
+      expect(back.stop).not.toHaveBeenCalled();
+      motion.stop();
+    });
+
+    it('is still taken away when taking it away throws, and the page is left plain', () => {
+      const made = both();
+      made.dust.stop.mockImplementation(() => {
+        throw new Error('already gone');
+      });
+      const motion = start();
+      expect(() => motion.stop()).not.toThrow();
+      expect(made.silk.stop).toHaveBeenCalledTimes(1);
+      expect(root).not.toHaveAttribute('data-film');
+    });
+
+    it('is not made for a visitor whose system asks for high contrast, and goes when that is switched on', () => {
+      contrast.matches = true;
+      const made = both();
+      const motion = start();
+      expect(dust).not.toHaveBeenCalled();
+      contrast.set(false);
+      expect(dust).toHaveBeenCalledTimes(1);
+      contrast.set(true);
+      expect(made.dust.stop).toHaveBeenCalledTimes(1);
+      expect(root).toHaveAttribute('data-film', 'on');
+      motion.stop();
+    });
+
+    it('is taken away when the film itself fails', () => {
+      vi.stubGlobal('reportError', vi.fn());
+      const made = both();
+      const motion = start();
+      measure.mockImplementation(() => {
+        throw new Error('measure');
+      });
+      root.querySelector<HTMLElement>('[data-screen]')!.getBoundingClientRect = () => ({ height: 700, width: 0, top: 0, left: 0, right: 0, bottom: 700, x: 0, y: 0, toJSON: () => ({}) });
+      window.dispatchEvent(new Event('resize'));
+      clock.fire(16);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(made.dust.stop).toHaveBeenCalledTimes(1);
+      motion.stop();
+    });
   });
 
   describe('the sections after the film', () => {

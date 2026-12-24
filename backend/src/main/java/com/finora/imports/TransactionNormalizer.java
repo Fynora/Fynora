@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -493,6 +494,21 @@ public class TransactionNormalizer {
         return diagnoseFailure(row, csvDateOrderOf(ctx)).reasonKey();
     }
 
+    /**
+     * {@link #failureReasonKey(Map)} for a located PDF row, given the columns its table has.
+     *
+     * <p>A CSV row carries every column of its file, blank or not, so a missing key means a missing
+     * column. A PDF row carries only the cells that had text: judged on its own, a row whose date
+     * cell is blank says its table has no date column, which points whoever reads the histogram at
+     * header recognition when the fault is where the text landed.
+     */
+    public String failureReasonKey(Map<String, String> row, Collection<String> tableColumns) {
+        String key = failureReasonKey(row);
+        if (REASON_NO_DATE_COLUMN.equals(key) && namesAny(tableColumns, DATE_HINTS)) return REASON_DATE_COLUMN_EMPTY;
+        if (REASON_NO_AMOUNT_COLUMN.equals(key) && namesAny(tableColumns, AMOUNT_HINTS)) return REASON_AMOUNT_COLUMN_EMPTY;
+        return key;
+    }
+
     /** The order a CSV's dates are read in, or null (read per cell, as the PDF path always has). */
     private static CsvDateOrder.Order csvDateOrderOf(DocumentContext ctx) {
         return ctx == null || ctx.csvDateOrder() == null ? null : ctx.csvDateOrder().order();
@@ -565,9 +581,13 @@ public class TransactionNormalizer {
     /** Whether any of the row's column NAMES matches one of {@code hints}, whatever it holds --
      *  the same header matching {@link CsvParser#firstNonBlank} does, without the value test. */
     private static boolean hasColumn(Map<String, String> row, String[] hints) {
-        for (Map.Entry<String, String> e : row.entrySet()) {
-            if (e.getKey() == null) continue;
-            String name = CsvParser.normalizeHeaderCell(e.getKey());
+        return namesAny(row.keySet(), hints);
+    }
+
+    private static boolean namesAny(Collection<String> columns, String[] hints) {
+        for (String column : columns) {
+            if (column == null) continue;
+            String name = CsvParser.normalizeHeaderCell(column);
             for (String hint : hints) {
                 if (name.equalsIgnoreCase(hint)) return true;
             }

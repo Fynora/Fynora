@@ -137,8 +137,8 @@ const WORDS = {
   glint: [3.95, 4.3],
 } as const;
 
-// How many px the reading light sits above the line it reads.
-const BEAM_ABOVE = 90;
+/** How many px the reading light (`FilmPose.beam.y`) sits above the line it reads. */
+export const BEAM_ABOVE = 90;
 
 const mix = (a: number, b: number, p: number): number => a + (b - a) * p;
 /** `-0` is a different number from `0` to a test, and means nothing here. */
@@ -159,6 +159,17 @@ const PAYMENTS = BAR_LANDING.length;
 const LANDING_OF_ROW: readonly number[] = SAMPLE_ROWS.map((_, row) => BAR_LANDING.findIndex((b) => b.row === row));
 const CREDIT_ROWS: readonly number[] = LANDING_OF_ROW.flatMap((landing, row) => (landing < 0 ? [row] : []));
 const REGROUPED_PLACE: readonly number[] = LANDING_OF_ROW.map((landing, row) => (landing < 0 ? PAYMENTS + CREDIT_ROWS.indexOf(row) : landing));
+
+/**
+ * How loud the alarm of the held row is at a moment of the film: nothing until the check stops
+ * at that row, whole half-way through the wait, nothing again as the check reads on. The
+ * background canvas reddens by the same amount (silk.ts).
+ */
+export function alarmAt(uRaw: number): number {
+  const u = uRaw > 0 ? Math.min(uRaw, FILM.end) : 0;
+  const s = seg(u, FILM.check[0], FILM.check[1]);
+  return s > CHECK.heldFrom && s < CHECK.heldTo ? Math.sin(Math.PI * seg(s, CHECK.heldFrom, CHECK.heldTo)) : 0;
+}
 
 export function filmPose(uRaw: number, layout: FilmLayout, pointer?: { x: number; y: number }): FilmPose {
   const u = uRaw > 0 ? Math.min(uRaw, FILM.end) : 0;
@@ -237,7 +248,7 @@ export function filmPose(uRaw: number, layout: FilmLayout, pointer?: { x: number
   const rowsRead = Math.min(ROWS, read);
   const lightAt = s < CHECK.heldFrom ? (s / CHECK.heldFrom) * (HELD_ROW + 0.5) : s < CHECK.heldTo ? HELD_ROW + 0.5 : mix(HELD_ROW + 0.5, ROWS, afterHold);
   const lightOn = s > 0 && s < 1 ? Math.min(1, s * 14, (1 - s) * 14) : 0;
-  const alarm = held ? Math.sin(Math.PI * seg(s, CHECK.heldFrom, CHECK.heldTo)) : 0;
+  const alarm = alarmAt(u);
   const checkState = held ? 1 : s >= CHECK.matchedFrom ? 2 : 0;
 
   // The rows: in the statement, thrown open, tagged and regrouped, then into the bar.
