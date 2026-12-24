@@ -102,6 +102,11 @@ const FLOOD_REACH = 0.62;
 const PHONE_CLEAR = 112;
 /** How far down the screen a question has to come to be asked, as a share of its height. */
 const ASK_LINE = 0.5;
+/**
+ * In the one-column chat a question is said when its top is this far down the screen or higher:
+ * low enough that it comes in as the visitor reaches it, high enough that its coming in is seen.
+ */
+const SAY_LINE = 0.86;
 
 /**
  * The pinned months, `p` (0 to 1) of the way through their pin: how far the row of cards has slid
@@ -346,7 +351,10 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
   // ---- The Ask Fyn phone. Where the questions stand beside it and it fits on the screen, the
   // stylesheet shows the same questions and answers as a chat in a phone, one answer at a time:
   // that of the question marked data-turn. Scrolling asks them in turn until the visitor presses
-  // one; from then on only presses change it. Elsewhere the list is left as the plain page has it.
+  // one; from then on only presses change it.
+  // In one column there is no room beside a phone, so the questions go inside it (data-chat): the
+  // whole conversation, each question and its answer coming in as they come up the screen
+  // (data-said), and staying. A wide screen too short for the phone keeps the plain page's list.
   const asking = root.querySelector<HTMLElement>('#ask-fyn .hf-questions');
   const handset = asking?.querySelector<HTMLElement>('.hf-phone') ?? null;
   const questions = asking ? [...asking.querySelectorAll<HTMLElement>('.hf-question')] : [];
@@ -365,21 +373,50 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
     questions.forEach((question, n) => marks.attr(question, 'data-turn', n === i ? '' : null));
   };
 
+  /** The questions are shown as a chat inside the phone: the sections are in one column. */
+  let chat = false;
+  /** Which questions of the chat have come up the screen. */
+  let spoken = questions.map(() => false);
+  /** Takes every mark off the questions: they are the plain page's list again. */
+  const plainList = (): void => {
+    if (!asking) return;
+    marks.forget(asking);
+    for (const question of questions) marks.forget(question);
+    spoken = questions.map(() => false);
+  };
+
   const fitPhone = (): void => {
+    const wasChat = chat;
     phone = false;
+    chat = false;
     if (!asking || !handset || questions.length === 0) return;
-    if (!oneColumn) {
-      // Measured as a phone: the stylesheet lays it out, and the sizes are read.
-      marks.attr(asking, 'data-phone', '');
-      const room = view.innerHeight - PHONE_CLEAR;
-      phone = handset.offsetHeight > 0 && handset.offsetHeight <= room && replies.every((reply) => reply !== null && reply.scrollHeight <= reply.clientHeight);
+    if (oneColumn) {
+      if (!wasChat) plainList();
+      chat = true;
+      marks.attr(asking, 'data-chat', '');
+      return;
     }
+    if (wasChat) plainList();
+    // Measured as a phone: the stylesheet lays it out, and the sizes are read.
+    marks.attr(asking, 'data-phone', '');
+    const room = view.innerHeight - PHONE_CLEAR;
+    phone = handset.offsetHeight > 0 && handset.offsetHeight <= room && replies.every((reply) => reply !== null && reply.scrollHeight <= reply.clientHeight);
     if (!phone) {
-      marks.forget(asking);
-      for (const question of questions) marks.forget(question);
+      plainList();
       return;
     }
     show(shown);
+  };
+
+  const sayInTurn = (tall: number): void => {
+    if (!chat || !asking || spoken.every(Boolean)) return;
+    // The chat is still below the screen: none of it has come up.
+    if (!(asking.getBoundingClientRect().top < tall)) return;
+    askers.forEach((asker, i) => {
+      if (spoken[i] || !asker || !(asker.getBoundingClientRect().top <= tall * SAY_LINE)) return;
+      spoken[i] = true;
+      marks.attr(questions[i], 'data-said', '');
+    });
   };
 
   const askInTurn = (tall: number): void => {
@@ -593,6 +630,7 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
       moveMonths(tall);
       moveEnding(tall);
       askInTurn(tall);
+      sayInTurn(tall);
 
       if (band && rows.length > 0) {
         const box = band.getBoundingClientRect();
@@ -676,6 +714,7 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
       endingSeen = false;
       askWatch?.disconnect();
       phone = false;
+      chat = false;
       marks.clear();
     },
   };

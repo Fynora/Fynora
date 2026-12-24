@@ -11,9 +11,10 @@ const figure = (i: number) => `${rupees(SAMPLE_ANSWERS[i].amount)}${SAMPLE_ANSWE
  * Ask Fyn: the four example questions, each with a sample answer worked out from the sample month.
  * There is one set of elements: the plain page shows them as a list of questions and answers, and
  * with the film the stylesheet shows the same elements as a chat in a phone (`data-question`,
- * `data-answer`), one answer at a time. What the chat needs besides them is drawn here too and is
- * nothing to a screen reader: the phone's frame, and each question said again above its answer.
- * Neither is shown on the plain page.
+ * `data-answer`): beside the questions on a wide screen, one answer at a time, and with the
+ * questions inside it in one column, the whole conversation. What the chat needs besides them is
+ * drawn here too and is nothing to a screen reader: the phone's frame, and (for the wide screen)
+ * each question said again above its answer. Neither is shown on the plain page.
  * Pressing a question marks it and repeats its answer for a screen reader.
  */
 export function AskFynSection() {

@@ -72,12 +72,99 @@ describe('createSections: the Ask Fyn phone', () => {
     sections.stop();
   });
 
-  it('leaves the list as it is where the questions are in one column', () => {
+  /** Which questions have been said in the one-column chat. */
+  const spoken = () => all('.hf-question').map((question) => question.hasAttribute('data-said'));
+
+  it('shows the questions as a chat inside the phone where they are in one column, none said before it is reached', () => {
+    // The chat starts below an 800px screen.
+    scrolledTo(900, 1100, 1300, 1500);
     show();
     const sections = createSections(root(), UPRIGHT);
+    expect(list()).toHaveAttribute('data-chat', '');
     expect(list()).not.toHaveAttribute('data-phone');
     expect(turn()).toEqual(NONE);
+    sections.frame(frame(16));
+    expect(spoken()).toEqual(NONE);
     sections.stop();
+  });
+
+  it('says each question of the chat as it comes up the screen, and it stays said', () => {
+    scrolledTo(900, 1100, 1300, 1500);
+    show();
+    const sections = createSections(root(), UPRIGHT);
+
+    // One pixel short of the line: 86 hundredths of the way down an 800px screen.
+    scrolledTo(689, 889, 1089, 1289);
+    sections.frame(frame(16));
+    expect(spoken()).toEqual(NONE);
+
+    scrolledTo(688, 888, 1088, 1288);
+    sections.frame(frame(32));
+    expect(spoken()).toEqual(only(0));
+
+    scrolledTo(288, 488, 688, 888);
+    sections.frame(frame(48));
+    expect(spoken()).toEqual([true, true, true, false]);
+
+    // Back down the page: what was said is still there.
+    scrolledTo(900, 1100, 1300, 1500);
+    sections.frame(frame(64));
+    expect(spoken()).toEqual([true, true, true, false]);
+
+    // And a visitor who arrives below the chat finds all of it said.
+    scrolledTo(-2000, -1800, -1600, -1400);
+    sections.frame(frame(80));
+    expect(spoken()).toEqual([true, true, true, true]);
+    sections.stop();
+  });
+
+  it('a press in the chat asks nothing in turn: the chat has no turns', async () => {
+    scrolledTo(100, 300, 500, 700);
+    show();
+    const sections = createSections(root(), UPRIGHT);
+    sections.frame(frame(16));
+    fireEvent.click(buttons()[2]);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(turn()).toEqual(NONE);
+    expect(all('.hf-question')[2]).toHaveAttribute('data-asked');
+    sections.stop();
+  });
+
+  it('goes from the chat to the phone beside the questions when the screen grows, and back with nothing said', () => {
+    scrolledTo(100, 300, 500, 900);
+    show();
+    const sections = createSections(root(), UPRIGHT);
+    sections.frame(frame(16));
+    expect(spoken()).toEqual([true, true, true, false]);
+
+    sections.resize(WIDE);
+    expect(list()).not.toHaveAttribute('data-chat');
+    expect(list()).toHaveAttribute('data-phone', '');
+    expect(spoken()).toEqual(NONE);
+    expect(turn()).toEqual(only(0));
+
+    sections.resize(UPRIGHT);
+    expect(list()).toHaveAttribute('data-chat', '');
+    expect(list()).not.toHaveAttribute('data-phone');
+    expect(turn()).toEqual(NONE);
+    expect(spoken()).toEqual(NONE);
+    sections.frame(frame(32));
+    expect(spoken()).toEqual([true, true, true, false]);
+    sections.stop();
+  });
+
+  it('leaves the page as React drew it after stop of the chat', () => {
+    scrolledTo(100, 300, 500, 700);
+    show();
+    const before = root().innerHTML;
+    const sections = createSections(root(), UPRIGHT);
+    sections.frame(frame(16));
+    expect(spoken()).toEqual([true, true, true, false]);
+    sections.stop();
+    expect(root().innerHTML).toBe(before);
+    sections.frame(frame(32));
+    expect(root().innerHTML).toBe(before);
   });
 
   it('leaves the list as it is where the phone is taller than the screen has room for', () => {
@@ -191,7 +278,7 @@ describe('createSections: the Ask Fyn phone', () => {
     sections.resize(UPRIGHT);
     expect(list()).not.toHaveAttribute('data-phone');
     expect(turn()).toEqual(NONE);
-    // The list has no turns: a frame writes nothing.
+    // The chat has no turns: a frame writes none.
     sections.frame(frame(32));
     expect(turn()).toEqual(NONE);
 

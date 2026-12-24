@@ -2227,7 +2227,7 @@
     height: var(--hf-phone-h, 520px);
     margin: 0;
   }
-  .home-film[data-film] .hf-questions[data-phone] .hf-phone {
+  .home-film[data-film] .hf-questions:is([data-phone], [data-chat]) .hf-phone {
     display: block;
     border: 1px solid rgb(255 255 255 / 0.15);
     border-radius: 42px;
@@ -2236,7 +2236,7 @@
       inset 0 0 0 6px var(--m-graphite),
       0 50px 90px -40px rgb(0 0 0 / 0.7);
   }
-  .home-film[data-film] .hf-questions[data-phone] .hf-phone::before {
+  .home-film[data-film] .hf-questions:is([data-phone], [data-chat]) .hf-phone::before {
     content: '';
     position: absolute;
     top: 20px;
@@ -2292,6 +2292,84 @@
   }
   .home-film[data-film] .hf-questions[data-phone] .hf-question p .hf-fyn b {
     color: var(--m-ink);
+  }
+
+  /* ---------- The Ask Fyn phone, in one column ----------
+     One column has no room for the questions beside a phone, so they go inside it (data-chat): the
+     same four buttons and answers, drawn as one conversation. A question is the visitor's bubble,
+     on the right, and still the button it was; its answer is Fyn's, on the left. The phone is as
+     tall as the conversation. Each question comes in with its answer as it comes up the screen
+     (data-said, from the movement code) and stays; one that has the keyboard is always shown. */
+  .home-film[data-film] .hf-questions[data-chat] {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    box-sizing: border-box;
+    width: min(304px, 100%);
+    margin-inline: auto;
+    padding: 62px 18px 30px;
+  }
+  .home-film[data-film] .hf-questions[data-chat] .hf-phone {
+    position: absolute;
+    inset: 0;
+  }
+  .home-film[data-film] .hf-questions[data-chat] .hf-question {
+    /* Over the phone's frame, which is drawn behind the conversation. */
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+  .home-film[data-film] .hf-questions[data-chat] .hf-question > :is(button, p) {
+    transition:
+      opacity 0.3s,
+      transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  /* The answer comes a moment after the question. */
+  .home-film[data-film] .hf-questions[data-chat] .hf-question > p {
+    transition-delay: 0.16s;
+  }
+  .home-film[data-film] .hf-questions[data-chat] .hf-question:not([data-said], :focus-within) > :is(button, p) {
+    opacity: 0;
+    transform: translateY(14px);
+    pointer-events: none;
+  }
+  .home-film[data-film] .hf-questions[data-chat] .hf-question button {
+    align-self: flex-end;
+    width: auto;
+    max-width: 86%;
+    padding: 10px 14px;
+    border-radius: 18px 18px 4px;
+    background: var(--m-mint);
+    color: var(--m-ink);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: normal;
+  }
+  .home-film[data-film] .hf-questions[data-chat] .hf-question button:active {
+    transform: scale(0.98);
+  }
+  .home-film[data-film] .hf-questions[data-chat] .hf-question p {
+    align-self: flex-start;
+    max-width: 94%;
+    margin: 0;
+    padding: 14px 16px 16px;
+    border-radius: 18px 18px 18px 4px;
+    background: var(--m-paper);
+    color: var(--m-ink-2);
+  }
+  .home-film[data-film] .hf-questions[data-chat] .hf-question p b {
+    color: var(--m-ink);
+  }
+  /* The pressed question: its answer is ringed. */
+  .home-film[data-film] .hf-questions[data-chat] .hf-question[data-asked] p {
+    box-shadow: 0 0 0 2px var(--m-mint);
   }
 }
 
@@ -3012,6 +3090,7 @@
   .home-film .hf-question,
   .home-film .hf-question button,
   .home-film[data-film] .hf-questions[data-phone] .hf-question p > span,
+  .home-film[data-film] .hf-questions[data-chat] .hf-question > :is(button, p),
   .home-film .hf-strip i,
   .home-film .hf-btn,
   .home-film .hf-header-bar,
