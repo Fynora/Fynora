@@ -12,7 +12,7 @@ import {
   underHeader,
 } from './geometry';
 import { QUERIES, layoutMode } from '../../frontend/src/pages/landing/home/motion/mode';
-import { ROOT, open } from './open';
+import { FONT_DRIFT, ROOT, open } from './open';
 import { SIZES, layoutOf } from './sizes';
 
 /**
@@ -37,8 +37,6 @@ const WORDS = [`${ROOT} header`, `${ROOT} aside`, `${ROOT} footer`, `${ROOT} .hf
 const SMALLEST_TEXT = 10.9;
 const SMALLEST_STATEMENT_TEXT = 9.5;
 const SMALLEST_TOUCH_TARGET = 44;
-/** How far late fonts may move a page WebKit has put back after a reload, in px. Seen: 54 and 104. */
-const FONT_DRIFT = 150;
 
 const ANDROID_PHONE =
   'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';

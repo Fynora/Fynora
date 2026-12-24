@@ -137,6 +137,19 @@ no cookie is set, so the Cookie Policy's list of stored values is unchanged.
   swap is made, before the frame is drawn.
 - The page that loads is the plain one, as after Back: the film does not start under a visitor
   who is not at the top.
+- **The first look waits for the browser.** On a document the browser reloaded, or came back to
+  from another site (`reload` and `back_forward` in the browser's own record of the navigation),
+  the film does not look at the page until the browser has had its turn to put it back. Seen in
+  WebKit at 1440x860 and 390x800 with the fonts 250ms and 400ms late, every time it was tried,
+  on a plain page reloaded at the months: the film's code arrived while the page still stood at
+  the top, the film switched on there, the browser then left the page alone, and the visitor was
+  at the top of the film, 5014px from their place. Measured in WebKit and Chromium: in the load
+  event the page was not back yet, and by the first frame after it the page was. So the look
+  comes two frames after the load event (`PLACED_AFTER_FRAMES`), and until then a late font, a
+  change of size or the end of a print starts nothing either. An ordinary visit is looked at at
+  once, as before, and so is a page of the app come back to in a document that loaded more than
+  0.1s ago. What it costs: after a reload at the top of the page, the film comes on as loading
+  ends, not as its code arrives; until then the page is the plain one.
 
 The film can also be taken away while the visitor is in it: a small phone turned on its side is
 too short for it, the device starts asking for less movement, or the page is printed. The page
