@@ -329,3 +329,21 @@ export function templateForPage(templateHtml, { title, description, route, early
 export function templateForNotFound(templateHtml, { title, description }) {
   return withRobotsNoindex(withPageMeta(withTitle(templateHtml, title), { title, description, route: null }));
 }
+
+export const PASS_PREVIEW_IMAGE = 'pass-preview.png';
+
+/**
+ * The sealed pass, dist/pass.html: one page for every pass, so its preview in a chat gives away
+ * neither the question nor who sent it. Noindex, with no canonical and no og:url: a chat app that
+ * followed one would open the page without the code. It loses Safari's app banner for the same reason
+ * as the blank shell (spaShell.mjs): "Open" would start the app without the pass. It is a landing
+ * page, so it keeps that marker and the early capture.
+ */
+export function templateForPass(templateHtml, { title, description, earlyCaptureSrc }) {
+  let html = withPageMeta(withTitle(templateHtml, fullTitle(title)), { title, description, route: null });
+  html = setMetaContent(html, 'property', 'og:image', `${SITE_ORIGIN}/${PASS_PREVIEW_IMAGE}`);
+  html = setMetaContent(html, 'property', 'og:image:alt', 'A closed graphite envelope with an ivory seal and the name Fynora.');
+  html = html.replace(/[ \t]*<meta name="apple-itunes-app"[^>]*>\n?/g, '');
+  html = withLandingPath(withRobotsNoindex(html), '/pass');
+  return earlyCaptureSrc ? withEarlyCapture(html, earlyCaptureSrc) : html;
+}

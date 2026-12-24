@@ -9,6 +9,7 @@ import {
   SITE_ORIGIN as SCRIPT_ORIGIN,
   templateForHomepage,
   templateForNotFound,
+  templateForPass,
   templateForPage,
   withCanonical,
   withEarlyCapture,
@@ -17,7 +18,8 @@ import {
 } from './prerenderTitle.mjs';
 import { spaShellHtml } from './spaShell.mjs';
 import { collectionPageFile } from './prerenderTitle.mjs';
-import { helpArticlePages, pageCollections } from './ssr-entry';
+import { helpArticlePages, pageCollections, passPage } from './ssr-entry';
+import { PASS_PREVIEW_TITLE, WHAT_FYNORA_IS } from '../src/sealed-pass/passCopy';
 import { HELP_ARTICLES, HELP_ARTICLE_ROUTE, helpArticlePath } from '../src/pages/helpArticles';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -98,6 +100,9 @@ describe('robots.txt', () => {
   });
 });
 
+/** Public pages kept out of search by the noindex in their own file: a sealed pass is one person's link. */
+const NOINDEX_PAGES = ['/pass'];
+
 describe('sitemap.xml', () => {
   it('lists only URLs on the indexed host, once each', () => {
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
@@ -119,6 +124,11 @@ describe('sitemap.xml', () => {
     // (/login, /register) are disallowed already. Failing here is the point.
     for (const p of routeAddresses) {
       const listed = sitemapPaths.includes(p);
+      if (NOINDEX_PAGES.includes(p)) {
+        // Fetchable, or a chat app could not read its preview and a crawler could not see the noindex.
+        expect(listed || isDisallowed(p), p).toBe(false);
+        continue;
+      }
       expect(listed || isDisallowed(p), `${p} is neither in sitemap.xml nor disallowed in robots.txt`).toBe(true);
     }
   });
@@ -386,6 +396,48 @@ describe('the address each built document names', () => {
     expect(prerenderSource).toContain('const pageTemplate = templateForNotFound(template, { title, description });');
     // No address tag is added anywhere else in the script.
     expect(prerenderSource).not.toMatch(/\bwith(Canonical|OgUrl|PageMeta|LandingPath)\(/);
+  });
+});
+
+describe('the sealed pass page (dist/pass.html)', () => {
+  const template = read('index.html');
+  const withBanner = template.replace('</head>', '  <meta name="apple-itunes-app" content="app-id=1" />\n</head>');
+  const EARLY = '/assets/signup-capture-abcdef0123.js';
+  const html = templateForPass(withBanner, { title: PASS_PREVIEW_TITLE, description: WHAT_FYNORA_IS, earlyCaptureSrc: EARLY });
+  const meta = (key: string) => new RegExp(`<meta (?:property|name)="${key}" content="([^"]*)"`).exec(html)?.[1];
+
+  it('previews as a sealed question, the same for every pass', () => {
+    expect(meta('og:title')).toBe('A question only your statement can answer');
+    expect(meta('og:description')).toBe('Fynora reads your bank statement and shows where your money went. No bank login.');
+    expect(meta('og:image')).toBe('https://app.fynora.net/pass-preview.png');
+    expect(meta('og:image:alt')).toContain('envelope');
+  });
+
+  it('has a real preview picture of the size it states', () => {
+    const png = fs.readFileSync(path.join(root, 'public/pass-preview.png'));
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([Number(meta('og:image:width')), Number(meta('og:image:height'))]);
+    expect(png.length).toBeLessThan(300_000);
+  });
+
+  it('is kept out of search, and names no address: a preview that did would lose the code', () => {
+    expect(meta('robots')).toContain('noindex');
+    expect(html).not.toMatch(/<link rel="canonical"|<meta property="og:url"/);
+  });
+
+  it('has no iPhone app banner, whose Open button would start the app without the pass', () => {
+    expect(html).not.toContain('apple-itunes-app');
+  });
+
+  it('counts as a landing page', () => {
+    expect(meta('fynora-landing-path')).toBe('/pass');
+    expect(html).toContain('data-fynora-early-capture');
+  });
+
+  it('is rendered closed, with its heading, before any script runs', () => {
+    const body = passPage();
+    expect(body).toContain(`>${PASS_PREVIEW_TITLE}</h1>`);
+    expect(body).toContain('pass-closed');
+    expect(body).not.toContain("can&#x27;t be opened");
   });
 });
 

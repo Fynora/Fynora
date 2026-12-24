@@ -138,7 +138,9 @@ export function withoutLabelValues(selector: string): string {
 export function redactPath(path: string): string {
   return path
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '{id}')
-    .replace(/\b\d{4,}\b/g, '{n}');
+    .replace(/\b\d{4,}\b/g, '{n}')
+    // A sealed pass code: whoever holds it can use the pass. Same rule as the backend's SealedPassCodes.
+    .replace(/\/passes\/[A-Za-z0-9]{10}(?![A-Za-z0-9])/g, '/passes/{code}');
 }
 
 /** Drops the query string entirely -- it carries the ledger's free-text search term and the

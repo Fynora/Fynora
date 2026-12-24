@@ -434,3 +434,13 @@ describe('initMonitoring data collection', () => {
     expect(Sentry.init).not.toHaveBeenCalled();
   });
 });
+
+describe('a sealed pass code', () => {
+  // Whoever holds the code can use the pass. The query string is dropped already; this is the API path.
+  it('is hidden in addresses, and the other pass addresses are left alone', () => {
+    expect(scrubUrl('https://api.test/api/v1/passes/K7MPXRT4WD')).toBe('https://api.test/api/v1/passes/{code}');
+    expect(scrubUrl('/api/v1/passes/K7MPXRT4WD/seen')).toBe('/api/v1/passes/{code}/seen');
+    expect(scrubUrl('/pass?c=K7MPXRT4WD')).toBe('/pass');
+    expect(scrubUrl('/api/v1/passes/mine')).toBe('/api/v1/passes/mine');
+  });
+});

@@ -3056,6 +3056,95 @@ export const referralsApi = {
   applyCode: (code: string) => api.post<void>('/referrals/apply-code', { code }).then(() => undefined),
 };
 
+export type PassQuestion = 'SMALL_PAYMENTS' | 'WHERE_IT_WENT' | 'EATING_OUT';
+
+export interface PassLink {
+  code: string;
+  question: PassQuestion;
+  /** The last India day the link can be opened, YYYY-MM-DD. */
+  lastDay: string;
+}
+
+export interface CreatedPass extends PassLink {
+  friendDays: number;
+  senderDays: number;
+  passesLeft: number;
+}
+
+/** The pass this person opened from a friend. senderFirstName is null once the sender has left Fynora. */
+export interface ReceivedPass {
+  question: PassQuestion;
+  senderFirstName: string | null;
+  friendDays: number;
+  senderDays: number;
+  /** True once their first statement is saved. */
+  used: boolean;
+}
+
+export interface MyPasses {
+  enabled: boolean;
+  canSend: boolean;
+  blockedReason: 'PHONE' | 'STATEMENT' | 'NONE_LEFT' | null;
+  passesLeft: number;
+  nextPassesOn: string;
+  sentThisMonth: number;
+  usedThisMonth: number;
+  rewardsThisYear: number;
+  rewardLimit: number;
+  /** What a pass made now would give each side. */
+  friendDays: number;
+  senderDays: number;
+  received: ReceivedPass | null;
+  links: PassLink[];
+}
+
+/** What anyone holding the link may see. Closed for any reason: every other field is null. */
+export interface PassPreview {
+  open: boolean;
+  senderFirstName: string | null;
+  question: PassQuestion | null;
+  friendDays: number | null;
+  senderDays: number | null;
+  lastDay: string | null;
+}
+
+export interface PassAnswerDetail {
+  certain: boolean;
+  amount: number | null;
+  categoryName: string | null;
+  categoryId: string | null;
+  count: number | null;
+  sharePct: number | null;
+  totalSpent: number;
+  payments: number;
+  largest: number | null;
+  largestOn: string | null;
+}
+
+export interface PassAnswer {
+  state: 'NO_PASS' | 'SEALED' | 'READY' | 'REMOVED';
+  question: PassQuestion | null;
+  answer: PassAnswerDetail | null;
+  from: string | null;
+  to: string | null;
+  plusUntil: string | null;
+  plusWaiting: boolean;
+  plusGiven: boolean;
+  statementImportIds: string[];
+}
+
+// The sealed pass (docs/superpowers/specs/2026-12-24-sealed-pass-referral-design.md).
+export const passApi = {
+  mine: () => api.get<MyPasses>('/passes/mine').then((r) => r.data),
+  create: (question: PassQuestion) => api.post<CreatedPass>('/passes', { question }).then((r) => r.data),
+  claim: (code: string) => api.post<ReceivedPass>('/passes/claim', { code }).then((r) => r.data),
+  answer: () => api.get<PassAnswer>('/passes/answer').then((r) => r.data),
+  // Public: the friend has no account yet.
+  preview: (code: string) => api.get<PassPreview>(`/passes/${encodeURIComponent(code)}`).then((r) => r.data),
+  seen: (code: string, step: 'OPENED' | 'NOT_READY') =>
+    api.post<void>(`/passes/${encodeURIComponent(code)}/seen`, { step }).then(() => undefined),
+};
+
 // Per-user, per-feature view counts. Mirrors
 // com.finora.entity.TrackedFeature: 'insights' is the only recognized feature today.
 export const usageApi = {

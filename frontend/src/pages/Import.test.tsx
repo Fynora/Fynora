@@ -55,6 +55,8 @@ import type { DetectedAccountInfo } from '../types';
 // unsupported-file-type guard) -- everything else Import.tsx touches (categories/accounts lists,
 // the review step's account form, confirm/summary) is exercised by hand during review, not here.
 vi.mock('../api/endpoints', () => ({
+  // No sealed pass unless a test says so.
+  passApi: { mine: vi.fn().mockResolvedValue({ enabled: false, received: null }), answer: vi.fn() },
   // InviteFriendCard on the summary screens: not shown unless a test says so.
   invitePromptApi: {
     check: vi.fn().mockResolvedValue({ show: false, shownRecently: false }),
