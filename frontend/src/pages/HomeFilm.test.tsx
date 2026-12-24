@@ -116,7 +116,10 @@ describe('HomeFilm', () => {
       doc.querySelector('[hidden], [style*="display:none"], [style*="opacity:0"], [style*="visibility:hidden"]'),
     ).toBeNull();
     expect(doc.body.textContent).toContain('You kept ₹51,613 of the ₹1,24,812 that came in.');
-    expect(doc.querySelectorAll('details[open]')).toHaveLength(9);
+    // The nine questions are closed, and their answers are in the page all the same.
+    expect(doc.querySelectorAll('#faq details')).toHaveLength(9);
+    expect(doc.querySelectorAll('#faq details[open]')).toHaveLength(0);
+    expect(doc.querySelectorAll('#faq details > p')).toHaveLength(9);
     expect(doc.querySelectorAll('[data-plan]')).toHaveLength(2);
   });
 

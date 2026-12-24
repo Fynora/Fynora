@@ -147,7 +147,7 @@ describe('PricingSection', () => {
 });
 
 describe('FaqSection', () => {
-  it('shows all nine questions open, word for word', () => {
+  it('shows all nine questions closed, with every answer in the markup word for word', () => {
     const { container } = render(<FaqSection />);
     expect(container.querySelector('section')).toHaveAttribute('id', 'faq');
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
@@ -157,10 +157,30 @@ describe('FaqSection', () => {
     expect(faq.items).toHaveLength(9);
     items.forEach((item, i) => {
       const [question, answer] = faq.items[i];
-      expect(item).toHaveAttribute('open');
+      expect(item).not.toHaveAttribute('open');
       expect(item.querySelector('summary')).toHaveTextContent(question);
       expect(item.querySelector('p')!.textContent).toBe(answer);
     });
+  });
+
+  it('opens every answer for a print, and afterwards closes the ones the visitor had not opened', () => {
+    const { container } = render(<FaqSection />);
+    const items = all(container, 'details') as HTMLDetailsElement[];
+    items[2].open = true;
+
+    window.dispatchEvent(new Event('beforeprint'));
+    expect(items.every((item) => item.open)).toBe(true);
+
+    window.dispatchEvent(new Event('afterprint'));
+    expect(items.map((item) => item.open)).toEqual(items.map((_, i) => i === 2));
+  });
+
+  it('leaves the answers alone after it has left the page', () => {
+    const { container, unmount } = render(<FaqSection />);
+    const items = all(container, 'details') as HTMLDetailsElement[];
+    unmount();
+    window.dispatchEvent(new Event('beforeprint'));
+    expect(items.some((item) => item.open)).toBe(false);
   });
 });
 
