@@ -154,4 +154,45 @@ class AmountOnLastLinePdfPreviewGeneratorTest {
         assertThat(rows.get(1).amount()).isEqualByComparingTo("1000.00");
         assertThat(flat(rows.get(1).description())).contains("PAYEE TWO/SBI/UPI");
     }
+
+    /** No payment here is long enough to outrun the trailing cap, which used to be the only way this
+     *  layout was recognised: every description came out one payment off, every amount right. */
+    @Test
+    void shortPaymentsKeepTheirOwnLinesToo_andOneCutByAPageBreakKeepsBothHalves() throws Exception {
+        List<StagedRow> rows = generate(PdfFixtureBuilder.buildShortAmountOnLastLineAcrossPagesSample()).rows();
+
+        assertThat(rows).extracting(r -> flat(r.description())).containsExactly(
+                "UPI20260831000000001 100000000001 SAMPLE PAYEE ONE",
+                "UPI20260831000000002 100000000002 SAMPLE PAYEE TWO",
+                "UPI20260831000000003 100000000003 SAMPLE PAYEE THREE sample note three",
+                "UPI20260831000000004 100000000004 SAMPLE PAYER FOUR");
+        assertThat(rows).extracting(StagedRow::amount).usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(new BigDecimal("1000.00"), new BigDecimal("500.00"),
+                        new BigDecimal("200.00"), new BigDecimal("50.00"));
+        assertThat(rows).extracting(StagedRow::type).containsExactly("EXPENSE", "EXPENSE", "EXPENSE", "INCOME");
+        assertThat(rows).extracting(StagedRow::date).containsOnly(LocalDate.of(2026, 8, 31));
+    }
+
+    /** The layout shows itself only on the second day here, and still holds from the first payment on. */
+    @Test
+    void paymentsAboveTheFirstSignOfTheLayoutKeepTheirOwnLinesToo() throws Exception {
+        List<StagedRow> rows = generate(PdfFixtureBuilder.buildLateEvidenceAmountOnLastLineSample()).rows();
+
+        assertThat(rows).extracting(r -> flat(r.description())).containsExactly(
+                "SAMPLE CHARGE",
+                "UPI20260831000000001 100000000001 SAMPLE PAYEE ONE",
+                "UPI20260831000000002 SAMPLE PAYEE TWO",
+                "UPI20260901000000003 100000000003 SAMPLE PAYEE THREE");
+        assertThat(rows).extracting(StagedRow::date).containsExactly(LocalDate.of(2026, 8, 31),
+                LocalDate.of(2026, 8, 31), LocalDate.of(2026, 8, 31), LocalDate.of(2026, 9, 1));
+    }
+
+    @Test
+    void aReferenceUnderTheFiguresStaysWithItsTransactionWhenEveryTransactionIsDated() throws Exception {
+        List<StagedRow> rows = generate(PdfFixtureBuilder.buildReferenceUnderFiguresSample()).rows();
+
+        assertThat(rows).extracting(r -> flat(r.description())).containsExactly(
+                "UPI20260831000000001 SAMPLE PAYEE ONE UPI20260831000000091",
+                "UPI20260901000000002 SAMPLE PAYEE TWO UPI20260901000000092");
+    }
 }

@@ -148,4 +148,18 @@ class StatementUploadTest {
         assertThatThrownBy(() -> StatementUpload.requireReadable(null, StatementUpload.Format.CSV))
                 .isInstanceOf(ApiException.class);
     }
+
+    /** A real HSBC e-statement carries the bank's own delivery lines before the PDF header; it was
+     *  refused as the wrong type, with advice to download it again that could never help. */
+    @Test
+    void acceptsAPdfWithTheBanksOwnLinesBeforeItsHeader() {
+        StatementUpload.requireReadable(file("statement.pdf", "%%PUSHDATA: IN;BANK;;#END#%%\n%PDF-1.6 ..."),
+                StatementUpload.Format.PDF);
+    }
+
+    @Test
+    void aCsvThatOnlyMentionsAPdfHeaderIsStillACsv() {
+        StatementUpload.requireReadable(file("statement.csv", "Date,Description,Amount\n01/01/2026,%PDF-1.4 invoice,10.00"),
+                StatementUpload.Format.CSV);
+    }
 }

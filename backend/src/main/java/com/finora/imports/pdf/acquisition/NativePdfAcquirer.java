@@ -1,5 +1,6 @@
 package com.finora.imports.pdf.acquisition;
 
+import com.finora.imports.pdf.PdfHeader;
 import com.finora.imports.pdf.PdfTextExtractor;
 import com.finora.imports.pdf.PositionedText;
 import org.springframework.stereotype.Component;
@@ -22,8 +23,6 @@ import java.util.List;
 @Component
 public class NativePdfAcquirer implements DocumentTextAcquirer {
 
-    private static final byte[] PDF_MAGIC = {'%', 'P', 'D', 'F'};
-
     private final PdfTextExtractor extractor;
 
     public NativePdfAcquirer(PdfTextExtractor extractor) {
@@ -41,17 +40,13 @@ public class NativePdfAcquirer implements DocumentTextAcquirer {
     }
 
     /**
-     * Bytes that begin with a PDF header. Deliberately the same magic-number question the upload
+     * Bytes that carry a PDF header. Deliberately the same magic-number question the upload
      * guard already asks rather than trusting a filename -- and deliberately NOT "does this PDF
      * have a usable text layer", which is a judgement about quality that belongs to routing and
      * has no evidence behind it yet.
      */
     @Override
     public boolean supports(byte[] fileBytes) {
-        if (fileBytes == null || fileBytes.length < PDF_MAGIC.length) return false;
-        for (int i = 0; i < PDF_MAGIC.length; i++) {
-            if (fileBytes[i] != PDF_MAGIC[i]) return false;
-        }
-        return true;
+        return PdfHeader.isPresent(fileBytes);
     }
 }

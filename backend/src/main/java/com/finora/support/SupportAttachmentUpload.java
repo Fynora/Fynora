@@ -2,6 +2,7 @@ package com.finora.support;
 
 import com.finora.exception.ApiException;
 import com.finora.imports.StatementUpload;
+import com.finora.imports.pdf.PdfHeader;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -35,7 +36,6 @@ public final class SupportAttachmentUpload {
      *  for a support screenshot or a one-page PDF. */
     private static final long MAX_ATTACHMENT_SIZE_BYTES = 5L * 1024 * 1024;
 
-    private static final byte[] PDF_MAGIC = { '%', 'P', 'D', 'F', '-' };
     private static final byte[] PNG_MAGIC = { (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A };
     private static final byte[] JPEG_MAGIC = { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF };
 
@@ -91,10 +91,13 @@ public final class SupportAttachmentUpload {
     }
 
     private static Format detectFormat(byte[] content) {
-        if (startsWith(content, PDF_MAGIC)) return Format.PDF;
+        if (PdfHeader.isAtStart(content)) return Format.PDF;
         if (startsWith(content, PNG_MAGIC)) return Format.PNG;
         if (startsWith(content, JPEG_MAGIC)) return Format.JPEG;
         if (looksLikeText(content)) return Format.TXT;
+        // Last, so a note that only mentions a PDF header stays text: a real PDF with a bank's own
+        // lines before the header (see PdfHeader) is not valid text.
+        if (PdfHeader.isPresent(content)) return Format.PDF;
         return null;
     }
 

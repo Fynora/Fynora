@@ -278,6 +278,16 @@ class StatementConversionServiceTest {
     }
 
     @Test
+    void aPdfWithTheBanksOwnLinesBeforeItsHeaderIsNotRefusedAsAnotherType() throws Exception {
+        byte[] statement = PdfFixtureBuilder.buildChainedOldestFirstRunningBalanceSample();
+        byte[] prefix = "%%PUSHDATA: BANK;;#END#%%\n".getBytes(StandardCharsets.UTF_8);
+        byte[] prefixed = java.util.Arrays.copyOf(prefix, prefix.length + statement.length);
+        System.arraycopy(statement, 0, prefixed, prefix.length, statement.length);
+
+        assertThat(service().convert(request(prefixed, null), IP)).isNotNull();
+    }
+
+    @Test
     void moreThanTwentyPagesIsRefused_twentyIsNot() throws Exception {
         assertThat(refusal(() -> service().convert(request(blankPdf(21), null), IP)))
                 .isEqualTo(ErrorCode.CONVERT_TOO_MANY_PAGES);
