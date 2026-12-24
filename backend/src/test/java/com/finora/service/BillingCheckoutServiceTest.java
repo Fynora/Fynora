@@ -49,6 +49,7 @@ class BillingCheckoutServiceTest {
             mock(com.finora.repository.ReferralGrantRepository.class);
     private final SubscriptionCancellationDispatchSweepService cancellationDispatch =
             mock(SubscriptionCancellationDispatchSweepService.class);
+    private final UnpaidSubscriptionEnder unpaidSubscriptionEnder = mock(UnpaidSubscriptionEnder.class);
     private BillingCheckoutService service;
 
     private final UUID userId = UUID.randomUUID();
@@ -72,7 +73,8 @@ class BillingCheckoutServiceTest {
 
         service = new BillingCheckoutService(planRepository, billingPriceRepository,
                 subscriptionOrderRepository, subscriptionRepository, planChangeRepository, gateway, properties,
-                transactionTemplate, billingOfferService, referralGrantRepository, cancellationDispatch);
+                transactionTemplate, billingOfferService, referralGrantRepository, cancellationDispatch,
+                unpaidSubscriptionEnder);
 
         // Plan.id has no public setter (@GeneratedValue) -- same reflection-based construction
         // EntitlementServiceTest already uses for the same reason.
@@ -1206,6 +1208,25 @@ class BillingCheckoutServiceTest {
         var inOrder = org.mockito.Mockito.inOrder(subscriptionRepository, cancellationDispatch);
         inOrder.verify(subscriptionRepository).save(subscription);
         inOrder.verify(cancellationDispatch).dispatchNowIfRenewalIsClose(subscription.getId(), BillingCalendar.today());
+    }
+
+    /** Razorpay's webhook for the same cancellation can save the row between our read and our write. */
+    @Test
+    void cancelAfterAFailedRenewalTriesAgainWhenTheWebhookSavedTheRowFirst() {
+        Subscription subscription = new Subscription();
+        ReflectionTestUtils.setField(subscription, "id", UUID.randomUUID());
+        subscription.setStatus(Subscription.STATUS_PAST_DUE);
+        subscription.setRazorpaySubscriptionId("sub_unpaid");
+        when(subscriptionRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, Subscription.STATUS_PAST_DUE))
+                .thenReturn(Optional.of(subscription));
+        when(subscriptionRepository.findById(subscription.getId())).thenReturn(Optional.of(subscription));
+        org.mockito.Mockito.doThrow(new org.springframework.dao.OptimisticLockingFailureException("saved first")).doNothing()
+                .when(unpaidSubscriptionEnder).moveToFree(any(), any());
+
+        service.cancel(userId);
+
+        verify(unpaidSubscriptionEnder, org.mockito.Mockito.times(2)).moveToFree(subscription, "USER_INITIATED");
+        verify(gateway, org.mockito.Mockito.times(1)).cancelSubscription("sub_unpaid", false);
     }
 
     @Test

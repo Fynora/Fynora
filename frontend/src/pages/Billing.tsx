@@ -514,7 +514,12 @@ export default function Billing() {
         <BandButton onClick={() => resumeMutation.mutate()} busy={resumeMutation.isPending}>Resume {name}</BandButton>
       ) : situation === 'ending' && subscription.autoRenewResumable ? (
         <BandButton onClick={() => undoCancellationMutation.mutate()} busy={undoCancellationMutation.isPending}>Keep {name}</BandButton>
-      ) : situation === 'past-due' ? cardButton((onClick) => <BandButton onClick={onClick} disabled={paying}>Update card</BandButton>)
+      ) : situation === 'past-due' ? (
+        <>
+          {cardButton((onClick) => <BandButton onClick={onClick} disabled={paying}>Update card</BandButton>)}
+          <BandButton quiet onClick={() => setConfirmingCancel(true)} disabled={paying}>Cancel {name}</BandButton>
+        </>
+      )
         : null;
 
   return (
@@ -652,7 +657,9 @@ export default function Billing() {
       {confirmingCancel && (
         <ConfirmDialog
           title={`Cancel ${name}?`}
-          message={`You keep ${name} until ${until ?? 'the end of the period you’ve paid for'}, then move to Free. ${renewsToday
+          message={situation === 'past-due'
+            ? `Your last payment didn’t go through, so you move to Free straight away and the payment won’t be tried again. Everything you’ve added stays. This can’t be undone, but you can get ${name} again any time.`
+            : `You keep ${name} until ${until ?? 'the end of the period you’ve paid for'}, then move to Free. ${renewsToday
             ? 'Today’s payment may have started already. If it has, it can still go through.' : 'You won’t be charged again.'}${
             cancelIsFinal ? ' This can’t be undone, because your renewal is so close.' : ''}`}
           confirmLabel={`Cancel ${name}`}
