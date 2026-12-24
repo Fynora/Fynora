@@ -279,10 +279,12 @@ public class AiInsightService {
         return lookAt(userId, month, Set.of());
     }
 
-    /** {@code also}: the people kinds the app can show (see {@link LookAtService#rows(UUID, InsightsService.Built, Set)}). */
+    /** {@code also}: what the app can show (see {@link LookAtService#rows(UUID, InsightsService.Built, Set)}). The new
+     *  page's order is fixed, so it is never the story's. */
     public LookAt lookAt(UUID userId, String month, Set<String> also) {
         InsightsService.Built built = insightsService.buildDetailed(userId, month);
         List<LookAtRowDto> rules = lookAtService.rows(userId, built, also);
+        if (also.contains(LookAtService.PAGE_V2)) return new LookAt(rules, false);
         String plan = planOf(userId);
         String reportingMonth = built.dto().reportingMonth();
         if (!wantsOrder(plan) || reportingMonth == null || !guard.aiConsentGiven(userId)) return new LookAt(rules, false);
