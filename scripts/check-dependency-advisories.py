@@ -87,6 +87,17 @@ class Accepted:
 
 # One reason for the six domutils advisories below (accepted by Sid on 2026-12-23): they share the
 # library, the way it gets into the tree, and the answer.
+_REACTOR_WHY = (
+    "Needs a call to Flux.bufferTimeout or Flux.windowTimeout. reactor-core comes in only through "
+    "lettuce-core, the Redis client. No class in the 282 runtime libraries outside reactor-core names "
+    "either method (scanned 2026-12-24), and nothing under backend/src/main uses Reactor. The 3.7 fix "
+    "(3.7.20) is Enterprise Support only; the first open-source fix is 3.8.7, and Spring Boot 3.5 "
+    "manages the 3.7 line."
+)
+_REACTOR_REVISIT = (
+    "When Spring Boot manages reactor-core 3.8.7 or later, delete this entry. Re-check at once if the "
+    "backend uses Reactor directly, or on a major lettuce-core upgrade."
+)
 _DOMUTILS_WHY = (
     "domutils is in the lockfile only as react-native-svg -> css-select 5.2.2 -> domutils 3.2.2, and "
     "css-select is used by react-native-svg's CSS styling entry (react-native-svg/css), which this "
@@ -342,6 +353,75 @@ ACCEPTED = [
         "When the backend moves to Spring Boot 4 (Spring Framework 7.0.9 or later), delete this "
         "entry. Re-check at once if the backend adds WebFlux or changes its web server to Jetty.",
     ),
+    # GitHub updated the next seven records on 2026-12-23 and main's CI turned red with no code
+    # change. None has an open-source fix on the versions in use.
+    Accepted(
+        "GHSA-j78m-9g88-c867",
+        {"backend"},
+        "jjwt-impl: unlimited unpacking of a compressed encrypted token (JWE)",
+        "Needs a parser that holds a decryption key, because the token is decrypted before it is "
+        "unpacked. The backend has two kinds of jjwt parser and neither holds one: JwtService only "
+        "verifies its own HMAC signature, and AppleIdTokenVerifierService only has Apple's public "
+        "key. CompressedTokenBombTest sends both a token that unpacks to 64 MB, encrypted and "
+        "signed five ways, and fails if a refusal uses more than 16 MB. 0.13.0 is the last affected "
+        "release and no fixed one is listed (checked 2026-12-24).",
+        "When a jjwt release after 0.13.0 fixes it, upgrade and delete this entry. Re-check at once "
+        "if backend code calls decryptWith, or a key locator returns a private or secret key.",
+    ),
+    Accepted(
+        "GHSA-96vf-qc2m-7q49",
+        {"backend"},
+        "spring-beans: unlimited list growth while binding request parameters to an object",
+        "Needs Spring's data binding to apply property names a caller chose, onto an object with a "
+        "list that creates its own elements. No route binds request parameters to an object: JSON "
+        "bodies are read by Jackson. UnusedSpringWebFeaturesIT asks the running application about "
+        "every argument of every route and fails if one does. Nothing under backend/src/main uses "
+        "DataBinder, BeanWrapper or @ModelAttribute (checked 2026-12-24). The 6.2 fix (6.2.20) is "
+        "Enterprise Support only; the first open-source fix is 7.0.9, i.e. Spring Boot 4.",
+        "When the backend moves to Spring Boot 4 (Spring Framework 7.0.9 or later), delete this "
+        "entry. Re-check at once if UnusedSpringWebFeaturesIT is loosened.",
+    ),
+    Accepted(
+        "GHSA-cqhh-73qg-8434",
+        {"backend"},
+        "spring-webmvc: Server-Sent Events stream corruption in the functional web framework",
+        "Needs a RouterFunction that streams with ServerResponse.sse(). The backend has no "
+        "functional routes: UnusedSpringWebFeaturesIT fails if the running application has a "
+        "RouterFunction. The 6.2 fix (6.2.20) is Enterprise Support only; the first open-source fix "
+        "is 7.0.9, i.e. Spring Boot 4.",
+        "When the backend moves to Spring Boot 4 (Spring Framework 7.0.9 or later), delete this "
+        "entry. Re-check at once if the backend adds a functional route.",
+    ),
+    Accepted(
+        "GHSA-jvvm-h938-83p5",
+        {"backend"},
+        "spring-security-web: ELRequestMatcher evaluates an expression without limits",
+        "Needs untrusted input bound to a property of type ELRequestMatcher or RequestMatcher. "
+        "Nothing under backend/src/main uses ELRequestMatcher, and of the 282 runtime libraries only "
+        "spring-security-web itself mentions it (scanned 2026-12-24). No route binds request "
+        "parameters to an object either, which UnusedSpringWebFeaturesIT checks. The 6.5 fix "
+        "(6.5.13) is Enterprise Support only; the first open-source fix is 7.0.9, i.e. Spring Boot 4.",
+        "When the backend moves to Spring Boot 4 (Spring Security 7.0.9 or later), delete this "
+        "entry. Re-check at once if backend code uses ELRequestMatcher.",
+    ),
+    Accepted(
+        "GHSA-vj7f-9q44-g5xv",
+        {"backend"},
+        "spring-security: some secrets compared in a time that depends on the guess",
+        "Affects DigestAuthenticationFilter, KeyBasedPersistenceTokenService, the Balloon and PBKDF2 "
+        "Password4j encoders and InMemoryOAuth2AuthorizationService. The backend uses none of them "
+        "(checked 2026-12-24): passwords use BCryptPasswordEncoder, requests carry a signed token, "
+        "and it is not an OAuth2 authorization server. No open-source fix exists on the 6.5 line; "
+        "the first is 7.0.7, i.e. Spring Boot 4.",
+        "When the backend moves to Spring Boot 4 (Spring Security 7.0.7 or later), delete this "
+        "entry. Re-check at once if backend code adds one of the classes named above.",
+    ),
+    Accepted("GHSA-5jp2-w3vg-5w3x", {"backend"},
+             "reactor-core: Flux.bufferTimeout can hang with fair backpressure",
+             _REACTOR_WHY, _REACTOR_REVISIT),
+    Accepted("GHSA-p9xf-3946-vr35", {"backend"},
+             "reactor-core: Flux.windowTimeout can hang with fair backpressure",
+             _REACTOR_WHY, _REACTOR_REVISIT),
     Accepted("GHSA-42h4-gpjh-8xhf", {"mobile"},
              "domutils: excessive CPU in removeSubsets() on deep or wide documents",
              _DOMUTILS_WHY, _DOMUTILS_REVISIT),
