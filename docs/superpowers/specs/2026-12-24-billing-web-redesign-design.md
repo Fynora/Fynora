@@ -1,0 +1,66 @@
+# Web Billing page redesign
+
+Approved by the owner on 2026-12-24, from a clickable mock-up covering nine customer situations.
+
+## Why
+
+The old page led with a picture, four number cards and six usage tiles (goals, budgets, imports and so
+on). None of that is about billing. The three things a person opens the page for were lower down or
+split across cards: what plan am I on, when am I charged next, and how do I change or stop it. The same
+status was stated in up to four places.
+
+It also offered things that did not work or were not true:
+
+- "Switch to Yearly billing" always failed. The server refuses a cycle change on the same plan.
+- A renewal that failed showed as a payment of ₹0, because the server stores no amount for it.
+- "Features unlocked" counted only the features the plan has, so it was always 100%.
+
+## Approaches considered
+
+1. **Restyle the same sections.** Least work, but keeps the content the owner disliked.
+2. **One sentence first, then only what can be done (chosen).** A dark band says the plan's state in a
+   sentence, with the one action that matters there. Everything else is a short list below it.
+3. **Separate pages for plan, payments and settings.** Too much navigation for this little content.
+
+## Design
+
+1. **Status band**, the dark surface the Dashboard and People already use. One sentence, one line of
+   detail, and buttons only when the situation needs one. When a paid period is running, a line shows the
+   last payment, today and the next date.
+2. **What Plus adds**, for someone on Free: a five-row Free and Plus table, the monthly or yearly choice,
+   the price including GST, and one button that states the amount.
+3. **Manage your plan**, for a website subscriber: payment method, pause, cancel. Each row says what
+   happens before the button is pressed.
+4. **Payment history**: date, amount, status, invoice.
+5. Links to the refund policy, billing help and inviting friends.
+
+| Situation | Sentence |
+| --- | --- |
+| Free | You’re on Free. You’ve added 2 of 2 accounts. |
+| Payment started, not finished | Your Plus payment isn’t finished. |
+| Paid, not confirmed yet | Activating your Plus plan… |
+| Plus | Plus renews on 3 January for ₹249. |
+| Cancelled | Plus ends on 3 January. You won’t be charged again. |
+| Renewal failed | Your last payment didn’t go through. |
+| Paused | Plus is paused. Nothing is being charged. |
+| Gift or referral reward | You have Plus free until 24 March. |
+| Bought in a phone app | Plus renews on 3 January through Google Play. |
+
+## Rules the page keeps
+
+- Nothing offers to pay again while a payment is being confirmed.
+- The account count leaves out investment holdings, as the server's limit does.
+- The API sends no price per subscriber, so the page shows today's list price. When the last payment was
+  higher than that (an older, dearer price), the page leaves the next amount out and states the last
+  payment instead of promising a lower charge.
+- A failed or retried payment shows a dash for the amount.
+- A subscription bought in a phone app is read-only here.
+- While Premium is hidden, a Premium holder is shown as Plus, with their real price and the option to
+  move to the Plus price. With Premium visible, it can be bought and switched to as before.
+
+## Not included
+
+- Switching between monthly and yearly on one plan. The server does not support it, so the page explains
+  the way that works: cancel, then choose yearly once the period ends.
+- Any server or phone app change.
+- Buying Plus while a free gift or reward of it is running. The offer returns when it ends.

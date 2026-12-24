@@ -101,10 +101,6 @@ export default {
         // Tailwind utility for product-UI headings outside the marketing surface, starting with
         // the auth screens.
         display: ['Manrope', 'Inter', 'system-ui', 'sans-serif'],
-        // Statement History's hero annotation only (index.html loads Caveat at weight 600, the
-        // only one anything sets) -- a hand-drawn note reads as decoration, not product UI, so it
-        // stays off `sans`/`display` rather than becoming a third general-purpose typeface choice.
-        handwriting: ['Caveat', 'cursive'],
       },
       fontSize: {
         // The size the product app actually reaches for below `xs` (12px) -- 108 arbitrary

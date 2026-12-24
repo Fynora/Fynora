@@ -9,7 +9,7 @@ export const FOCUSABLE_SELECTOR =
 
 /**
  * Keyboard behaviour every modal dialog needs, in one place (it used to be copied by hand into
- * ConfirmDialog and Billing's FeatureComparisonModal, and missing from every other modal):
+ * ConfirmDialog and one other modal, and missing from every other modal):
  *
  *  - focus moves into the dialog when it opens, and back to whatever opened it when it closes;
  *  - Escape closes it, unless `closeDisabled` (mirror whatever condition disables the backdrop

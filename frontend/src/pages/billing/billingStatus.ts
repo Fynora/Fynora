@@ -1,0 +1,296 @@
+import type { BillingHistoryEntry, MySubscription } from '../../api/endpoints';
+import { visiblePlanName } from '../../lib/planDisplay';
+import { formatDate } from '../../utils/date';
+import { parseRupees, PLANS, priceForCycle, type Plan } from '../landing/plans';
+
+/**
+ * What the Billing page says about a subscription: which situation it is in, the sentence that states
+ * it, and the period line under it. Pure, so every situation is tested without rendering the page.
+ */
+
+/** Accounts a Free plan covers. AccountService.FREE_ACCOUNT_LIMIT on the server. */
+export const FREE_ACCOUNT_LIMIT = 2;
+
+export type Situation =
+  | 'activating' | 'slow' | 'grant' | 'unfinished' | 'free'
+  | 'comp' | 'paused' | 'past-due' | 'ending' | 'active';
+
+export interface StatusInput {
+  subscription: MySubscription;
+  payments: BillingHistoryEntry[];
+  /** Accounts that count towards the Free limit; null while not known. */
+  accountCount: number | null;
+  /** The plan just paid for, until the server confirms it. */
+  activatingPlanCode: string | null;
+  /** Paid, but not confirmed in time. */
+  slowActivation: boolean;
+  /** What the unfinished payment asks for; null when a live offer makes it something else. */
+  pendingPrice?: string | null;
+  now?: Date;
+}
+
+export interface Period {
+  start: string;
+  startNote: string;
+  end: string;
+  endNote: string;
+  today: string;
+  /** How far through the period today is, 0 to 100. */
+  percent: number;
+}
+export interface Fact { value: string; note: string; warn?: boolean }
+export interface BillingStatus {
+  situation: Situation;
+  say: string;
+  sub: string;
+  period: Period | null;
+  facts: Fact[];
+}
+
+export const planByCode = (code: string): Plan | undefined => PLANS.find((p) => p.id.toUpperCase() === code);
+
+/** The plan's name as a person should see it, from its code alone. */
+export const planNameOf = (code: string) => visiblePlanName(code, planByCode(code)?.name ?? code);
+
+export const money = (amount: number, currency = 'INR') =>
+  (currency === 'INR' ? '₹' : `${currency} `) + amount.toLocaleString('en-IN', {
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2,
+  });
+
+const cycleOf = (code: string | null) => (code === 'YEARLY' ? 'yearly' as const : code === 'MONTHLY' ? 'monthly' as const : null);
+
+/** Today's list price of a plan on a cycle, or null when either is not known. */
+export function listPrice(planCode: string, billingCycle: string | null): string | null {
+  const plan = planByCode(planCode);
+  const cycle = cycleOf(billingCycle);
+  return plan && cycle ? priceForCycle(plan, cycle).amount || null : null;
+}
+
+/** "month" or "year", or null when the cycle is not known. */
+export function cycleWord(billingCycle: string | null): 'month' | 'year' | null {
+  const cycle = cycleOf(billingCycle);
+  return cycle && (cycle === 'yearly' ? 'year' : 'month');
+}
+
+/** The local calendar day of an API date (a date-only value is a day, not an instant). */
+function dayOf(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const parsed = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+}
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+/** "3 January", with the year when it is not this one's or the next few months'. Never wraps. */
+export function longDay(value: string, now: Date = new Date()): string {
+  const day = dayOf(value);
+  if (!day) return '';
+  const months = (day.getFullYear() - now.getFullYear()) * 12 + day.getMonth() - now.getMonth();
+  const withYear = Math.abs(months) > 6;
+  return formatDate(value, { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) }).replace(/ /g, '\u00a0');
+}
+
+/** Whether a renewal date is still ahead (today counts). */
+export function isAhead(value: string | null, now: Date = new Date()): boolean {
+  const day = value ? dayOf(value) : null;
+  return !!day && day >= startOfDay(now);
+}
+
+export const isStore = (s: MySubscription) => s.paymentProvider === 'REVENUECAT';
+export const storeName = (s: MySubscription) =>
+  s.storePlatform === 'IOS' ? 'the App Store' : s.storePlatform === 'ANDROID' ? 'Google Play' : 'the App Store or Google Play';
+
+/** "Visa ending 4242", or null when the subscription is not paid by card. */
+export function cardName(s: MySubscription): string | null {
+  const last4 = s.paymentMethod?.cardLast4;
+  return last4 ? `${s.paymentMethod?.cardNetwork ?? 'Card'} ending ${last4}` : null;
+}
+
+export function situationOf({ subscription: s, activatingPlanCode, slowActivation }: StatusInput): Situation {
+  if (s.planCode === 'FREE') {
+    // Paid and waiting comes first: nothing may offer to pay again, or call the payment unfinished.
+    if (activatingPlanCode) return 'activating';
+    if (slowActivation) return 'slow';
+    if (s.freeGrant) return 'grant';
+    return s.pendingOrder ? 'unfinished' : 'free';
+  }
+  // A paid tier with no billing behind it: Fynora's team gave it, and nothing is ever charged.
+  if (!s.hasBillingSubscription) return 'comp';
+  if (s.status === 'PAUSED') return 'paused';
+  if (s.status === 'PAST_DUE') return 'past-due';
+  return s.autoRenew ? 'active' : 'ending';
+}
+
+export function lastPaid(payments: BillingHistoryEntry[]): BillingHistoryEntry | null {
+  return payments.filter((p) => p.status === 'SUCCESS')
+    .reduce<BillingHistoryEntry | null>((latest, p) => (!latest || p.createdAt > latest.createdAt ? p : latest), null);
+}
+
+/**
+ * The next charge, or null when it cannot be stated. The API carries no price per subscriber, so this
+ * is today's list price -- unless the last payment was higher than that, which means an older, dearer
+ * price: naming the list price would then promise less than the next charge.
+ */
+export function nextCharge(s: MySubscription, payments: BillingHistoryEntry[]): string | null {
+  const changesTo = s.pendingChange?.toPlanCode;
+  const price = listPrice(changesTo ?? s.planCode, s.billingCycle);
+  if (!price || changesTo) return price;
+  const paid = lastPaid(payments);
+  return paid && paid.amount > (parseRupees(price) ?? Infinity) ? null : price;
+}
+
+function periodOf(input: StatusInput, endNote: string): Period | null {
+  const { subscription: s, payments, now = new Date() } = input;
+  const paid = lastPaid(payments);
+  // A store's payments are not in this history, so its period has no known start.
+  if (!paid || !s.renewalDate || isStore(s)) return null;
+  const [start, end, today] = [dayOf(paid.createdAt), dayOf(s.renewalDate), startOfDay(now)];
+  if (!start || !end || start >= end || today < start || today > end) return null;
+  return {
+    start: longDay(paid.createdAt, now), startNote: `Paid ${money(paid.amount, paid.currency)}`,
+    end: longDay(s.renewalDate, now), endNote,
+    today: formatDate(today.toISOString(), { day: 'numeric', month: 'short' }),
+    percent: Math.round(((today.getTime() - start.getTime()) / (end.getTime() - start.getTime())) * 100),
+  };
+}
+
+const sentences = (...parts: (string | null | false | undefined)[]) => parts.filter(Boolean).join(' ');
+
+export function billingStatus(input: StatusInput): BillingStatus {
+  const { subscription: s, payments, accountCount, activatingPlanCode, now = new Date() } = input;
+  const situation = situationOf(input);
+  const name = visiblePlanName(s.planCode, s.planName);
+  const ahead = isAhead(s.renewalDate, now);
+  const day = s.renewalDate ? longDay(s.renewalDate, now) : null;
+  const store = isStore(s) ? storeName(s) : null;
+  const card = cardName(s);
+  const grantName = s.freeGrant ? visiblePlanName(s.freeGrant.planCode, s.freeGrant.planName) : null;
+  const grantUntil = s.freeGrant ? longDay(s.freeGrant.endsAt, now) : null;
+  // A free plan on top of a paid one, worth a line only when it reads as a different plan.
+  const alsoFree = grantName && grantName !== name && `You also have ${grantName} free until ${grantUntil}.`;
+  const base = { situation, period: null, facts: [] as Fact[] };
+
+  switch (situation) {
+    case 'activating':
+      return { ...base, say: `Activating your ${planNameOf(activatingPlanCode!)} plan…`, sub: 'This usually takes a few seconds.' };
+    case 'slow':
+      return {
+        ...base, say: 'We’re still turning on your plan.',
+        sub: 'You don’t need to pay again. Check back here in a few minutes.',
+      };
+    case 'grant':
+      return {
+        ...base, say: `You have ${grantName} free until ${grantUntil}.`,
+        sub: sentences(
+          s.freeGrant!.source === 'REFERRAL' ? 'A reward for inviting friends.' : 'A gift from Fynora.',
+          !s.pendingOrder && 'There is nothing to pay or cancel.', 'After that you move to Free.',
+        ),
+      };
+    case 'unfinished': {
+      const order = s.pendingOrder!;
+      const cycle = order.billingCycle === 'YEARLY' ? 'Yearly plan' : 'Monthly plan';
+      return {
+        ...base, say: `Your ${visiblePlanName(order.planCode, order.planName)} payment isn’t finished.`,
+        sub: `${cycle}${input.pendingPrice ? `, ${input.pendingPrice} including GST` : ''}. Already paid? This goes away once your payment is confirmed.`,
+      };
+    }
+    case 'free': {
+      if (accountCount === null) {
+        return { ...base, say: 'You’re on Free.', sub: `Free covers ${FREE_ACCOUNT_LIMIT} accounts. Plus has no limit.` };
+      }
+      if (accountCount > FREE_ACCOUNT_LIMIT) {
+        return {
+          ...base, say: `You’re on Free. You have ${accountCount} accounts.`,
+          sub: `Free covers ${FREE_ACCOUNT_LIMIT}, so you can’t add more. Plus has no limit.`,
+        };
+      }
+      return {
+        ...base, say: `You’re on Free. You’ve added ${accountCount} of ${FREE_ACCOUNT_LIMIT} accounts.`,
+        sub: accountCount === FREE_ACCOUNT_LIMIT ? 'Plus lets you add more.' : 'Plus has no limit.',
+      };
+    }
+    case 'comp':
+      return { ...base, say: `You have ${name}, free of charge.`, sub: sentences('There is nothing to pay or cancel.', alsoFree) };
+    case 'paused':
+      return {
+        ...base, say: `${name} is paused. Nothing is being charged.`,
+        sub: sentences(
+          store ? `${name} features are off. Manage it in ${store}.`
+            : `${name} features are off until you resume. You won’t need to enter your payment details again.`,
+          alsoFree,
+        ),
+      };
+    case 'past-due': {
+      const paid = lastPaid(payments);
+      const missed = payments.filter((p) => isRetrying(p, s, payments))
+        .reduce<string | null>((first, p) => (!first || p.createdAt < first ? p.createdAt : first), null);
+      const check = store ? `Check your payment details in ${store}.`
+        : card ? `Check that ${card} can be charged, or use another card.`
+          : 'Check that the bank account or UPI app you pay from can be charged.';
+      return {
+        ...base, say: 'Your last payment didn’t go through.',
+        sub: sentences(`You still have ${name}, and the payment will be tried again.`, check, alsoFree),
+        facts: store ? [] : [
+          ...(missed ? [{ value: formatDate(missed), note: 'Payment failed', warn: true }] : []),
+          ...(paid ? [{ value: formatDate(paid.createdAt), note: `Last successful payment, ${money(paid.amount, paid.currency)}` }] : []),
+        ],
+      };
+    }
+    case 'ending': {
+      const after = 'Then you move to Free. Everything you’ve added stays, but you can’t add accounts while you have '
+        + `${FREE_ACCOUNT_LIMIT} or more.`;
+      return {
+        ...base,
+        say: !day ? `${name} is set to end. You won’t be charged again.`
+          : `${name} ${ahead ? 'ends' : 'was set to end'} on ${day}. You won’t be charged again.`,
+        sub: sentences(
+          after,
+          store ? `Manage it in ${store}.` : !s.autoRenewResumable && `It’s too late to undo this, but you can get ${name} again once it ends.`,
+          alsoFree,
+        ),
+        period: periodOf(input, `${name} ends`),
+      };
+    }
+    case 'active': {
+      const every = cycleWord(s.billingCycle);
+      const renews = every ? `Renews every ${every} until you cancel.` : 'Renews until you cancel.';
+      if (store) {
+        return {
+          ...base,
+          say: day && ahead ? `${name} renews on ${day} through ${store}.` : `You have ${name} through ${store}.`,
+          sub: sentences('Change or cancel it there. Your receipts are there too.', alsoFree),
+        };
+      }
+      const charge = nextCharge(s, payments);
+      const paid = lastPaid(payments);
+      const changesTo = s.pendingChange && visiblePlanName(s.pendingChange.toPlanCode, s.pendingChange.toPlanName);
+      return {
+        ...base,
+        say: day && ahead ? `${name} renews on ${day}${charge ? ` for ${charge}` : ''}.` : `You have ${name}.`,
+        sub: sentences(
+          s.pendingChange && (changesTo !== name
+            ? `It changes to ${changesTo} on ${longDay(s.pendingChange.effectiveAt, now)}.`
+            : `The new price starts on ${longDay(s.pendingChange.effectiveAt, now)}.`),
+          day && !ahead && `The renewal was due on ${day}.`,
+          charge ? (day && ahead) && 'GST included.' : paid && `Your last payment was ${money(paid.amount, paid.currency)}.`,
+          card && `Paid with ${card}.`, renews, alsoFree,
+        ),
+        period: periodOf(input, charge ? `Next payment, ${charge}` : 'Next payment'),
+      };
+    }
+  }
+}
+
+/**
+ * A renewal the provider is still trying to collect. The server keeps such a row as PENDING for good
+ * once a later attempt succeeds, so PENDING alone does not say it will be tried again.
+ */
+export function isRetrying(p: BillingHistoryEntry, s: MySubscription, payments: BillingHistoryEntry[]): boolean {
+  const paid = lastPaid(payments);
+  return p.status === 'PENDING' && s.status === 'PAST_DUE' && (!paid || p.createdAt > paid.createdAt);
+}
+
+export function paymentStatus(p: BillingHistoryEntry, s: MySubscription, payments: BillingHistoryEntry[]): { text: string; bad: boolean } {
+  if (p.status === 'SUCCESS') return { text: 'Paid', bad: false };
+  if (p.status === 'REFUNDED') return { text: 'Refunded', bad: false };
+  return { text: isRetrying(p, s, payments) ? 'Failed, will be tried again' : 'Failed', bad: true };
+}
