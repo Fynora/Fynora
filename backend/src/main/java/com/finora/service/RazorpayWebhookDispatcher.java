@@ -9,6 +9,7 @@ import com.finora.entity.SubscriptionEvent;
 import com.finora.entity.SubscriptionOrder;
 import com.finora.entity.User;
 import com.finora.integrations.razorpay.RazorpaySubscriptionGateway;
+import com.finora.observability.RequestFailureReporter;
 import com.finora.repository.BillingPriceRepository;
 import com.finora.repository.PaymentRepository;
 import com.finora.repository.PlanRepository;
@@ -174,6 +175,7 @@ public class RazorpayWebhookDispatcher {
         if (order == null) {
             log.warn("subscription.activated for unknown razorpaySubscriptionId {}, ignoring.",
                     LogSanitizer.sanitize(razorpaySubscriptionId));
+            RequestFailureReporter.needsAPerson("Razorpay started a subscription Fynora has no order for", null);
             return;
         }
         // Plan 3 review: was `if (STATUS_COMPLETED.equals(...)) return;`, which only guarded
@@ -191,6 +193,7 @@ public class RazorpayWebhookDispatcher {
                         + "no plan was turned on. Requires manual review: cancel and refund it on the Razorpay "
                         + "dashboard, or turn the plan on.",
                         order.getUserId(), LogSanitizer.sanitize(razorpaySubscriptionId));
+                RequestFailureReporter.needsAPerson("A customer paid after cancelling the order and has no plan", null);
             }
             return;
         }
@@ -207,6 +210,7 @@ public class RazorpayWebhookDispatcher {
                     "NOT self-heal: requires manual review (Razorpay dashboard + this order) and, if " +
                     "appropriate, manual completion after the account is reactivated.",
                     order.getUserId(), LogSanitizer.sanitize(razorpaySubscriptionId));
+            RequestFailureReporter.needsAPerson("A new subscription was paid from a suspended or deactivated account", null);
             return;
         }
         order.setStatus(SubscriptionOrder.STATUS_COMPLETED);
@@ -244,6 +248,7 @@ public class RazorpayWebhookDispatcher {
                     log.error("Failed to cancel orphaned Razorpay subscription {} for deleted user {} -- " +
                             "requires manual follow-up to stop it from charging again.",
                             LogSanitizer.sanitize(razorpaySubscriptionId), order.getUserId(), e);
+                    RequestFailureReporter.needsAPerson("A deleted customer may still be charged by Razorpay", e);
                 }
                 return;
             }
@@ -281,6 +286,7 @@ public class RazorpayWebhookDispatcher {
                 log.error("Offer checkout {} activated with neither charge_at nor start_at -- renewal date left "
                         + "unset, so a cancellation will not be dispatched for it automatically. Set it by hand.",
                         LogSanitizer.sanitize(razorpaySubscriptionId));
+                RequestFailureReporter.needsAPerson("An offer checkout has no renewal date, so a cancellation will not be sent", null);
             }
         }
         applyCardOnFile(subscription, paymentEntity(payload));
@@ -306,6 +312,7 @@ public class RazorpayWebhookDispatcher {
                 log.error("Upgrade completed for user {} but cancelling the old Razorpay subscription {} " +
                         "failed -- requires manual follow-up to stop it from charging again.",
                         subscription.getUserId(), LogSanitizer.sanitize(oldRazorpaySubscriptionId), e);
+                RequestFailureReporter.needsAPerson("A customer who upgraded may be charged twice, the old subscription was not stopped", e);
             }
         }
 
@@ -472,6 +479,7 @@ public class RazorpayWebhookDispatcher {
                     "dashboard) and, if appropriate, manual reconciliation after the account is " +
                     "reactivated.",
                     subscription.getUserId(), LogSanitizer.sanitize(razorpaySubscriptionId));
+            RequestFailureReporter.needsAPerson("A suspended or deactivated account was charged", null);
             return;
         }
 
@@ -569,6 +577,7 @@ public class RazorpayWebhookDispatcher {
                 log.error("Offer checkout {} for user {} activated, but looking up its upfront payment failed -- "
                         + "billing history and the invoice are missing it. Record it by hand from the Razorpay "
                         + "dashboard.", LogSanitizer.sanitize(razorpaySubscriptionId), subscription.getUserId(), e);
+                RequestFailureReporter.needsAPerson("An offer payment is missing from billing history", e);
                 return;
             }
             if (found.isEmpty()) {
@@ -576,6 +585,7 @@ public class RazorpayWebhookDispatcher {
                         + "billing history and the invoice are missing its upfront payment. Record it by hand "
                         + "from the Razorpay dashboard.", LogSanitizer.sanitize(razorpaySubscriptionId),
                         subscription.getUserId());
+                RequestFailureReporter.needsAPerson("An offer payment is missing from billing history", null);
                 return;
             }
             paymentId = found.get().paymentId();
@@ -728,6 +738,7 @@ public class RazorpayWebhookDispatcher {
             log.error("Failed to cancel Razorpay subscription {} for deleted user {} -- requires manual " +
                     "follow-up to stop it from charging again.",
                     LogSanitizer.sanitize(razorpaySubscriptionId), fynoraUserId, e);
+            RequestFailureReporter.needsAPerson("A deleted customer may still be charged by Razorpay", e);
         }
         return true;
     }

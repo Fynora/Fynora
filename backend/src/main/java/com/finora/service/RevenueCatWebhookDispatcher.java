@@ -5,6 +5,7 @@ import com.finora.entity.Plan;
 import com.finora.entity.ReferralCharge;
 import com.finora.entity.Subscription;
 import com.finora.integrations.revenuecat.RevenueCatProperties;
+import com.finora.observability.RequestFailureReporter;
 import com.finora.repository.IapProductRepository;
 import com.finora.repository.PlanRepository;
 import com.finora.repository.SubscriptionRepository;
@@ -137,6 +138,7 @@ public class RevenueCatWebhookDispatcher {
             log.error("RevenueCat INITIAL_PURCHASE for user {} conflicts with an existing {}-owned " +
                             "subscription -- not overwriting. Needs manual reconciliation (the store " +
                             "has already charged this user).", subscription.getUserId(), existingProvider);
+            RequestFailureReporter.needsAPerson("A store purchase was charged to a customer who already pays another way", null);
             return;
         }
 
@@ -147,6 +149,7 @@ public class RevenueCatWebhookDispatcher {
         if (product == null) {
             log.warn("RevenueCat product_id '{}' ({}) has no iap_products mapping, ignoring.",
                     LogSanitizer.sanitize(productId), platform);
+            RequestFailureReporter.needsAPerson("A store purchase of an unknown product was charged and gave no plan", null);
             return;
         }
         Plan plan = planRepository.findById(product.getPlanId()).orElseThrow();

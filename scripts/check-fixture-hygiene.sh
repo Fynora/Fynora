@@ -230,6 +230,18 @@ if [ -n "$staged_pdfs" ]; then
   done
 fi
 
+# The whole tree is over 5,500 files and the loop below starts more than a dozen processes for each,
+# which took a minute and a half of every CI run. Nine files in ten hold nothing that looks like
+# customer data, so in this mode one grep first keeps only the files the loop could report: those
+# with a match for at least one of its four patterns. (Its phone pattern always contains ten digits
+# in a row, so the first pattern here covers it.) The loop then decides, exactly as before. A
+# pattern added to the loop must be added here too. -s hides only "no such file"; any other grep
+# error is left visible.
+if [ -n "$MODE_TREE" ]; then
+  targets=$(printf '%s\n' "$targets" | tr '\n' '\000' \
+    | xargs -0 grep -slE '[0-9]{10,}|[A-Z]{4}0[A-Z0-9]{6}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' --)
+fi
+
 printf '%s\n' "$targets" | while IFS= read -r f; do
   # Only the whole-tree mode reads the file from disk. The diff modes read git's objects, so a file
   # absent from the working tree must NOT be skipped there: this guard used to apply to every mode,

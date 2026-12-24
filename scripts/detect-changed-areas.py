@@ -11,7 +11,8 @@ given PR touched -- exactly the "a check went quietly vacant" failure shape this
 shipped real incidents from -- so both stayed unconditional until ci.yml's repo-hygiene job
 existed to hold those checks unconditionally instead. With that job in place, this script gates
 every build/test job in the file except secret-scan: admin-portal, mobile, duplication-scan
-(jscpd), reconciliation-benchmark, smoke, openapi-contract-check, backend, frontend, and home-film.
+(jscpd), reconciliation-benchmark, smoke, openapi-contract-check, backend, frontend,
+and home-film (by a narrower area than frontend's; see HOME_FILM_PREFIXES below).
 secret-scan stays unconditional on purpose -- it needs to see every push/PR's diff regardless of
 which paths changed (see that job's own comment), not a subset any area-based filter could
 narrow. repo-hygiene itself is also unconditional, by construction: it's the thing every other
@@ -38,6 +39,7 @@ validation silently skipped:
      fewer, the same direction every other guard script in this repo already fails.
 """
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -87,6 +89,34 @@ AREAS = {
     "e2e": ("e2e/",),
 }
 
+# home_film: the browser checks of the new home page (ci.yml's home-film job), which open one page at
+# every screen size in two engines. They took a third of all CI minutes (measured 2026-12-24: 1,341
+# of 4,101) while most changes to the web app cannot affect that page, so this area is not the whole
+# of frontend/. It is not a hand-kept list either, which would go stale the first time the page
+# imported something new. It is:
+#   - everything under these prefixes: the checks themselves, and the page's own folder;
+#   - everything in frontend/ outside src/: build scripts, configuration, dependencies, public/;
+#   - every file the page is made of, found by following its imports (home_film_files below).
+HOME_FILM_PREFIXES = (
+    "e2e/home/",
+    "e2e/package.json",
+    "e2e/package-lock.json",
+    "e2e/playwright.home.config.ts",
+    "frontend/src/pages/landing/",
+)
+HOME_FILM_ROOT = "frontend/src/pages/HomeFilm.tsx"
+# The two modules the build switch replaces with the page above (frontend/scripts/homeFilmSwitch.mjs).
+# Not followed: what they import is today's page.
+HOME_FILM_SWITCHED = ("frontend/src/pages/homePage.ts", "frontend/src/pages/homePrerender.ts")
+# The app around the page: these two and what they import directly, not what those import in turn.
+# Followed all the way they reach the signed-in app's menus and dialogs, none of which "/" shows.
+# Their import() calls are left out too: those are the app's other pages, each loaded when opened.
+HOME_FILM_SHELL = ("frontend/src/main.tsx", "frontend/src/App.tsx")
+# Not followed and not counted. Almost every feature adds a call or a type to these, and the browser
+# checks answer the page's two calls themselves, so a run would prove nothing about the addition.
+# The type-check and the page's own unit tests, in the User frontend job, do read them.
+HOME_FILM_IGNORED = ("frontend/src/api/endpoints.ts", "frontend/src/types/index.ts")
+
 # Any changed path under one of these forces every area to `true`, regardless of what else
 # changed -- see the module docstring's second reason above.
 ALWAYS_RUN_EVERYTHING_IF_CHANGED = (
@@ -109,22 +139,68 @@ SHARED_CONFIG_FILES = (
 )
 
 
-def classify(changed_paths):
+ALL_AREAS = (*AREAS, "home_film", "shared_config")
+
+# `import ... from 'x'`, `export ... from 'x'` and `import 'x'`; the last group is `import('x')`.
+_IMPORT = re.compile(r"""\b(?:import|export)\s[^'"`;]*?\bfrom\s*['"]([^'"]+)['"]"""
+                     r"""|\bimport\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]""")
+
+
+def imported_files(path, root, with_lazy):
+    """The repo-relative files that `path` (repo-relative) imports, packages left out. with_lazy
+    includes the ones it loads with import()."""
+    file = root / path
+    if file.suffix not in (".ts", ".tsx", ".js", ".mjs"):
+        return set()
+    found = set()
+    for match in _IMPORT.finditer(file.read_text(encoding="utf-8")):
+        static, bare, lazy = match.groups()
+        spec = (static or bare or (lazy if with_lazy else None) or "").split("?")[0]
+        if not spec.startswith("."):
+            continue
+        target = (file.parent / spec).resolve()
+        for candidate in (target, *(Path(f"{target}{ext}") for ext in (".ts", ".tsx", ".js", ".mjs")),
+                          target / "index.ts", target / "index.tsx"):
+            if candidate.is_file():
+                found.add(candidate.relative_to(root.resolve()).as_posix())
+                break
+    return found
+
+
+def home_film_files(root=REPO_ROOT):
+    """Every file the new home page is made of. Raises OSError if one of the named files is missing."""
+    found, queue = set(), [HOME_FILM_ROOT]
+    while queue:
+        path = queue.pop()
+        if path not in found and path not in HOME_FILM_IGNORED:
+            found.add(path)
+            queue.extend(imported_files(path, root, with_lazy=True))
+    for path in HOME_FILM_SHELL:
+        found |= {path} | imported_files(path, root, with_lazy=False)
+    return (found | set(HOME_FILM_SWITCHED)) - set(HOME_FILM_IGNORED)
+
+
+def touches_home_film(path, page_files):
+    return (path.startswith(HOME_FILM_PREFIXES) or path in page_files
+            or (path.startswith("frontend/") and not path.startswith("frontend/src/")))
+
+
+def classify(changed_paths, page_files=frozenset()):
     """changed_paths: an iterable of repo-relative path strings (forward slashes, as git diff
-    --name-only produces). Returns {area_name: bool}, area names being every key in AREAS plus
-    "shared_config". Pure function, no git/subprocess -- the self-test below exercises this
+    --name-only produces). page_files: home_film_files()'s result. Returns {area_name: bool}, area
+    names being ALL_AREAS. Pure function, no git/subprocess -- the self-test below exercises this
     directly with synthetic paths, the same "test the mechanism with synthetic data" shape every
     other guard script in this repo already uses."""
     changed = list(changed_paths)
-
     if any(p in ALWAYS_RUN_EVERYTHING_IF_CHANGED for p in changed):
-        return {area: True for area in (*AREAS, "shared_config")}
+        return {area: True for area in ALL_AREAS}
 
     return {
         **{
             area: any(p.startswith(prefix) for p in changed for prefix in prefixes)
             for area, prefixes in AREAS.items()
         },
+        "home_film": any(touches_home_film(p, page_files) for p in changed),
         "shared_config": any(p in SHARED_CONFIG_FILES for p in changed),
     }
 
@@ -160,7 +236,8 @@ def write_github_output(areas):
 
 
 NOTHING_CHANGED = {"admin_portal": False, "mobile": False, "frontend": False, "backend": False,
-                    "backend_image": False, "e2e": False, "shared_config": False}
+                    "backend_image": False, "e2e": False, "home_film": False,
+                    "shared_config": False}
 EVERYTHING_CHANGED = {area: True for area in NOTHING_CHANGED}
 
 
@@ -189,7 +266,7 @@ def self_test():
          {**NOTHING_CHANGED, "mobile": True}),
         ("an app-links association file is read by mobile's tests too, so it sets mobile as well as frontend",
          ["frontend/public/.well-known/assetlinks.json"],
-         {**NOTHING_CHANGED, "mobile": True, "frontend": True}),
+         {**NOTHING_CHANGED, "mobile": True, "frontend": True, "home_film": True}),
         ("the shared money-flow cases are read by the web and phone tests, so they set all three",
          ["backend/src/test/resources/money-flow-cases.json"],
          {**NOTHING_CHANGED, "backend": True, "frontend": True, "mobile": True}),
@@ -224,6 +301,24 @@ def self_test():
         ("a shared script both admin-portal and mobile call sets shared_config",
          ["scripts/check-dependency-advisories.py"],
          {**NOTHING_CHANGED, "shared_config": True}),
+        ("a signed-in page the new home page does not import leaves home_film alone",
+         ["frontend/src/pages/Billing.tsx"],
+         {**NOTHING_CHANGED, "frontend": True}),
+        ("a file the new home page imports sets home_film as well as frontend",
+         ["frontend/src/components/OnThePage.tsx"],
+         {**NOTHING_CHANGED, "frontend": True, "home_film": True}),
+        ("a new file in the page's own folder sets home_film before anything imports it",
+         ["frontend/src/pages/landing/home/NewSection.tsx"],
+         {**NOTHING_CHANGED, "frontend": True, "home_film": True}),
+        ("the web app's dependencies set home_film",
+         ["frontend/package-lock.json"],
+         {**NOTHING_CHANGED, "frontend": True, "home_film": True}),
+        ("the page's browser checks set home_film as well as e2e",
+         ["e2e/home/plain.spec.ts"],
+         {**NOTHING_CHANGED, "e2e": True, "home_film": True}),
+        ("another end-to-end test sets e2e alone",
+         ["e2e/tests/workflow/smoke.spec.ts"],
+         {**NOTHING_CHANGED, "e2e": True}),
         ("shared_config and an unrelated area can both be true from one diff",
          [".jscpd.json", "backend/src/main/java/com/finora/entity/Account.java"],
          {**NOTHING_CHANGED, "backend": True, "shared_config": True}),
@@ -231,13 +326,34 @@ def self_test():
 
     failed = False
     for description, paths, expected in cases:
-        actual = classify(paths)
+        actual = classify(paths, page_files={"frontend/src/components/OnThePage.tsx"})
         if actual != expected:
             failed = True
             print(f"FAILED: {description}", file=sys.stderr)
             print(f"  paths:    {paths}", file=sys.stderr)
             print(f"  expected: {expected}", file=sys.stderr)
             print(f"  actual:   {actual}", file=sys.stderr)
+
+    # The import walk, on the real tree: a pattern that stopped matching would shrink the page to
+    # its root file and quietly stop the browser checks running for the rest of it. One file
+    # per way of reaching it: a section, a stylesheet, a shared component, a script loaded with
+    # import(), and the app around the page.
+    page_files = home_film_files()
+    for needed in ("frontend/src/pages/landing/home/FilmSection.tsx",
+                   "frontend/src/pages/landing/home/home.css",
+                   "frontend/src/components/BrandMark.tsx",
+                   "frontend/src/pages/landing/home/motion/film.ts",
+                   "frontend/src/index.css",
+                   "frontend/src/context/ThemeContext.tsx"):
+        if needed not in page_files:
+            failed = True
+            print(f"FAILED: the new home page's files do not include {needed}. If it was moved or "
+                  "is no longer used, change this list; otherwise the import walk is broken.",
+                  file=sys.stderr)
+    for unrelated in ("frontend/src/pages/Billing.tsx", *HOME_FILM_IGNORED):
+        if unrelated in page_files:
+            failed = True
+            print(f"FAILED: the new home page's files include {unrelated}", file=sys.stderr)
 
     if failed:
         print("detect-changed-areas self-test FAILED", file=sys.stderr)
@@ -263,10 +379,17 @@ def main():
             "treating every area as changed rather than guessing.",
             file=sys.stderr,
         )
-        write_github_output({area: True for area in (*AREAS, "shared_config")})
+        write_github_output({area: True for area in ALL_AREAS})
         return 0
 
-    write_github_output(classify(changed))
+    areas = classify(changed)
+    try:
+        areas = classify(changed, home_film_files())
+    except (OSError, UnicodeDecodeError) as error:
+        print(f"Could not follow the new home page's imports ({error}) -- treating it as changed.",
+              file=sys.stderr)
+        areas["home_film"] = True
+    write_github_output(areas)
     return 0
 
 
