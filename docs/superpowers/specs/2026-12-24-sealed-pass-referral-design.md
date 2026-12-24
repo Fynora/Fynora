@@ -157,12 +157,12 @@ sits on the left and the choices on the right. The phone picture that promises P
 **Data, one migration.** V387 is next as of today; check again before adding it.
 
 - `sealed_passes`: id, sender_user_id, code (unique), question, friend_days, sender_days, created_at,
-  expires_at, claimed_by (unique, nullable), claimed_at, used_at, statement_import_id, content_hash, and
-  refused_reason for a used pass that earned nothing. The friend's name is not stored.
+  expires_at, opened_at, not_ready_at, claimed_by (unique, nullable), claimed_at, used_at, statement_import_id,
+  content_hash, friend_rewarded_at and sender_rewarded_at. The friend's name is not stored.
 - `referral_grants` gains `days` (default 30) and allows `SEALED_PASS` as a source.
   `ReferralGrantSweepService` uses `days` in place of its fixed 30.
-- The sender's yearly limit is counted from their own `SEALED_PASS` grants, not from friends' rows. A friend
-  who deletes and rejoins cannot reset it.
+- The sender's yearly limit is counted from sender_rewarded_at on the passes they sent. Those rows stay when a
+  friend deletes their account, so deleting and rejoining cannot reset it.
 - Pass grants leave `earned_from_referral_id` empty. That column deletes the grant when its referral row goes,
   and a friend deleting their account removes that row.
 
