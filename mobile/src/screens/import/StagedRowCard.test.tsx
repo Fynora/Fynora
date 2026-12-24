@@ -1,3 +1,4 @@
+import { Dimensions, StyleSheet } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { StagedRowCard } from './StagedRowCard';
 import type { DuplicateMatch, StagedRow } from '../../types';
@@ -67,7 +68,59 @@ function renderCard(props: Partial<React.ComponentProps<typeof StagedRowCard>> =
   return { onDecide, onApplyToSimilar };
 }
 
+// React Native's test window has fontScale 2, which is the large-text layout; these are about the
+// ordinary one unless a test says otherwise.
+const testWindow = Dimensions.get('window');
+beforeEach(() => Dimensions.set({ window: { ...testWindow, fontScale: 1 } }));
+afterAll(() => Dimensions.set({ window: testWindow }));
+
 describe('StagedRowCard — duplicate review', () => {
+  /** The lowest opacity between the element and the root: what it is actually drawn at. */
+  function drawnOpacity(el: ReturnType<typeof screen.getByText>) {
+    let lowest = 1;
+    for (let at: typeof el | null = el; at; at = at.parent) {
+      lowest = Math.min(lowest, Number(StyleSheet.flatten(at.props.style)?.opacity ?? 1));
+    }
+    return lowest;
+  }
+
+  it('shows a row that still needs an answer at full strength, not as switched off', () => {
+    renderCard();
+
+    expect(drawnOpacity(screen.getByText('Possible duplicate'))).toBe(1);
+    expect(drawnOpacity(screen.getByText('Import anyway'))).toBe(1);
+    expect(drawnOpacity(screen.getByText('Skip this transaction'))).toBe(1);
+  });
+
+  it('fades a row once it is left out, but not the action it still offers', () => {
+    renderCard({ decision: 'skip', similarUnresolved: 2 });
+
+    expect(drawnOpacity(screen.getByText('METRO FARE'))).toBeLessThan(1);
+    expect(drawnOpacity(screen.getByText('Apply to 2 matching transactions'))).toBe(1);
+  });
+
+  it('puts the answers one under the other, and cuts no name, at large text', () => {
+    const before = Dimensions.get('window');
+    Dimensions.set({ window: { ...before, fontScale: 2 } });
+    try {
+      renderCard();
+      for (const name of screen.getAllByText('METRO FARE')) expect(name.props.numberOfLines).toBeUndefined();
+      const buttons = screen.getByRole('button', { name: /^Skip this transaction/ }).parent;
+      let row = buttons;
+      while (row && !StyleSheet.flatten(row.props.style)?.flexDirection) row = row.parent;
+      expect(StyleSheet.flatten(row?.props.style).flexDirection).toBe('column');
+    } finally {
+      Dimensions.set({ window: before });
+    }
+  });
+
+  it('writes dates in words', () => {
+    renderCard();
+
+    expect(screen.getAllByText('10 Jul 2026')).toHaveLength(2);
+    expect(screen.queryByText('2026-07-10')).toBeNull();
+  });
+
   it('puts the question and its evidence in front of the user', () => {
     renderCard();
 

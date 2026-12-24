@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { QUERIES, layoutMode } from '../../frontend/src/pages/landing/home/motion/mode';
 import { FILM } from '../../frontend/src/pages/landing/home/motion/timeline';
 import { filmFaults, inPage, scrollsSideways, sectionFaults } from './geometry';
-import { ROOT, motionSwitch, open } from './open';
+import { FONT_DRIFT, ROOT, motionSwitch, open } from './open';
 import { SIZES, layoutOf } from './sizes';
 
 /**
@@ -451,7 +451,7 @@ for (const [width, height] of [
       });
     const places = (page: Page) => page.evaluate(() => (window as unknown as { placesSeen: string[] }).placesSeen.join(' | '));
 
-    test('a reload with the film on returns to the months, on the plain page, and so does a second reload', async ({ page }) => {
+    test('a reload with the film on returns to the months, on the plain page, and so does a second reload', async ({ page, browserName }) => {
       await recordPlaces(page);
       await open(page);
       await expect(page.locator(FILM_ON)).toHaveCount(1);
@@ -478,7 +478,55 @@ for (const [width, height] of [
       await page.waitForSelector(MONTHS);
       await page.waitForTimeout(900);
       await expect(page.locator(ANY_FILM)).toHaveCount(0);
-      expect(Math.abs((await headingTop(page)) - before), `after a second reload the months heading is ${await headingTop(page)}px down: ${await places(page)}`).toBeLessThanOrEqual(3);
+      // After the first reload the film put the visitor at their place itself, from its note. A
+      // plain page leaves no note: where this one ends is the browser's doing alone, and WebKit
+      // on a slow machine ends a little out (see FONT_DRIFT; seen here on the CI machine: 54px).
+      expect(
+        Math.abs((await headingTop(page)) - before),
+        `after a second reload the months heading, left ${before}px down the screen, is ${await headingTop(page)}px down: ${await places(page)}`,
+      ).toBeLessThanOrEqual(browserName === 'chromium' ? 3 : FONT_DRIFT);
+    });
+
+    // Seen in WebKit at 1440x860 with the fonts 250ms and 400ms late, each time it was tried: the
+    // film's code arrived while the reloaded page still stood at the top (WebKit puts a page back
+    // only once it has loaded), the film switched on there, and a visitor who had been reading
+    // the months was left at the top of the film, 5014px from their place.
+    test('a reload of the plain page at the months stays there, and plain, when the page takes long to load', async ({ page, browserName }) => {
+      await recordPlaces(page);
+      let late = false;
+      let heldBack = 0;
+      await page.route(/\.(woff2?|ttf|otf)(\?|$)/, async (route) => {
+        if (late) {
+          heldBack += 1;
+          await new Promise((done) => setTimeout(done, 400));
+        }
+        await route.continue().catch(() => {});
+      });
+      await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      await page.evaluate((heading) => {
+        const h = document.querySelector(heading)!;
+        window.scrollTo({ top: h.getBoundingClientRect().top + window.scrollY - 200, behavior: 'instant' });
+      }, MONTHS);
+      await page.waitForTimeout(1500);
+      const before = await headingTop(page);
+      // The first reload makes the page the plain one, at the months.
+      await page.reload();
+      await page.waitForSelector(MONTHS);
+      await page.waitForTimeout(1200);
+      await expect(page.locator(ANY_FILM)).toHaveCount(0);
+
+      late = true;
+      await page.reload();
+      await page.waitForSelector(MONTHS);
+      await page.waitForTimeout(1700);
+      expect(heldBack, 'fonts asked for again on this reload, and held back').toBeGreaterThan(0);
+      const record = await places(page);
+      await expect(page.locator(ANY_FILM), `the film is on: ${record}`).toHaveCount(0);
+      expect(
+        Math.abs((await headingTop(page)) - before),
+        `the months heading, left ${before}px down the screen, is now ${await headingTop(page)}px down: ${record}`,
+      ).toBeLessThanOrEqual(browserName === 'chromium' ? 3 : FONT_DRIFT);
     });
 
     // The film page is taller than the plain one by more than the plain page's last screens: from

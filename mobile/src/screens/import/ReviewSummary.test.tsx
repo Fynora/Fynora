@@ -27,7 +27,7 @@ describe('ReviewSummary', () => {
     );
     expect(screen.getByText('Sample Bank Savings')).toBeOnTheScreen();
     expect(screen.getByText('••0001')).toBeOnTheScreen();
-    expect(screen.getByText('2026-09-01 to 2026-09-30 · 4 transactions')).toBeOnTheScreen();
+    expect(screen.getByText('1 Sep 2026 to 30 Sep 2026 · 4 transactions')).toBeOnTheScreen();
     expect(screen.getByText('PDF')).toBeOnTheScreen();
   });
 

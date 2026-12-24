@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { fmtCurrency, fmtForeignAmount } from '../../lib/format';
+import { fmtCurrency, fmtDate, fmtForeignAmount } from '../../lib/format';
+import { useLargeFontScale } from '../../lib/useLargeFontScale';
 import type { DuplicateDecision } from '../../lib/importReview';
 import { isUnconfirmedGuess, isUnderReview } from '../../lib/importReview';
 import { radius, spacing, useTheme } from '../../theme';
@@ -84,14 +85,31 @@ function StagedRowCardInner({
   onApplyToSimilar,
 }: Props) {
   const c = useTheme();
+  // Large text: one thing under another. Side by side, a name was cut to a few letters and the two
+  // answers broke mid-word.
+  const largeText = useLargeFontScale();
   // Glass fill/edge via the hook so the duplicate-warning border can override the edge colour.
   const glass = useGlassSurfaceStyle();
   const underReview = isUnderReview(row);
   const match = row.duplicateMatch;
+  // Faded means "left out". A row still waiting for an answer is left out only until then, and it is
+  // the one thing on the screen to act on, so it stays at full strength; so do an answered row's
+  // own actions, which sit outside the two faded parts.
+  const faded = !included && decision !== 'unresolved';
   // Mutually exclusive with isUnconfirmedGuess below by construction -- categorySource is one
   // value, so a row is never both an unconfirmed guess and a confidently-sourced one.
   const provenance = confidentSourceLabel(row.categorySource);
   const foreign = fmtForeignAmount(row.foreignCurrency, row.foreignAmount);
+
+  const amount = (
+    <View style={[styles.amountColumn, largeText && styles.amountUnder]}>
+      <Text style={[styles.amount, { color: row.type === 'INCOME' ? c.successInk : c.dangerInk }]}>
+        {row.type === 'INCOME' ? '+' : '-'}
+        {fmtCurrency(Math.abs(row.amount))}
+      </Text>
+      {foreign ? <Text style={[styles.foreignAmount, { color: c.mutedInk }]}>{foreign}</Text> : null}
+    </View>
+  );
 
   return (
     <View
@@ -101,10 +119,9 @@ function StagedRowCardInner({
         styles.card,
         glass,
         { borderColor: row.likelyDuplicate ? c.warning : glass.borderColor },
-        !included && styles.excluded,
       ]}
     >
-      <View style={styles.topRow}>
+      <View style={[styles.topRow, faded && styles.excluded]}>
         <Pressable
           onPress={onToggleIncluded}
           // 24x24 checkbox + hitSlop 10 on every side = 44x44 effective touch target (WCAG
@@ -122,22 +139,17 @@ function StagedRowCardInner({
         </Pressable>
 
         <View style={styles.main}>
-          <Text style={[styles.description, { color: c.ink }]} numberOfLines={descriptionFlagged ? undefined : 2}>
+          <Text style={[styles.description, { color: c.ink }]} numberOfLines={descriptionFlagged || largeText ? undefined : 2}>
             {row.description || 'Transaction'}
           </Text>
-          <Text style={[styles.date, { color: c.mutedInk }]}>{row.date}</Text>
+          <Text style={[styles.date, { color: c.mutedInk }]}>{fmtDate(row.date) ?? row.date}</Text>
+          {largeText ? amount : null}
         </View>
 
-        <View style={styles.amountColumn}>
-          <Text style={[styles.amount, { color: row.type === 'INCOME' ? c.successInk : c.dangerInk }]}>
-            {row.type === 'INCOME' ? '+' : '-'}
-            {fmtCurrency(Math.abs(row.amount))}
-          </Text>
-          {foreign ? <Text style={[styles.foreignAmount, { color: c.mutedInk }]}>{foreign}</Text> : null}
-        </View>
+        {largeText ? null : amount}
       </View>
 
-      <View style={styles.bottomRow}>
+      <View style={[styles.bottomRow, faded && styles.excluded]}>
         <Pressable
           onPress={onPressCategory}
           accessibilityRole="button"
@@ -214,8 +226,8 @@ function StagedRowCardInner({
                 ? `Matches a transaction you already have (${match.matchCount} matches)`
                 : 'Matches a transaction you already have'}
             </Text>
-            <View style={styles.matchLine}>
-              <Text style={[styles.matchText, { color: c.ink }]} numberOfLines={1}>
+            <View style={[styles.matchLine, largeText && styles.stacked]}>
+              <Text style={[styles.matchText, largeText && styles.ownHeight, { color: c.ink }]} numberOfLines={largeText ? undefined : 2}>
                 {match.existingDescription || 'Transaction'}
               </Text>
               <Text style={[styles.matchAmount, { color: c.ink }]}>
@@ -223,15 +235,15 @@ function StagedRowCardInner({
                 {fmtCurrency(Math.abs(match.existingAmount))}
               </Text>
             </View>
-            <Text style={[styles.matchMeta, { color: c.mutedInk }]}>{match.existingDate}</Text>
+            <Text style={[styles.matchMeta, { color: c.mutedInk }]}>{fmtDate(match.existingDate) ?? match.existingDate}</Text>
           </View>
 
-          <View style={styles.reviewActions}>
+          <View style={[styles.reviewActions, largeText && styles.stacked]}>
             <Pressable
               onPress={() => onDecide('import')}
               accessibilityRole="button"
               accessibilityLabel={`Import anyway: ${row.description || 'this transaction'}`}
-              style={[styles.reviewButton, { borderColor: c.primary }]}
+              style={[styles.reviewButton, largeText && styles.ownHeight, { borderColor: c.primary }]}
             >
               <Text style={[styles.reviewButtonText, { color: c.primary }]}>Import anyway</Text>
             </Pressable>
@@ -239,9 +251,9 @@ function StagedRowCardInner({
               onPress={() => onDecide('skip')}
               accessibilityRole="button"
               accessibilityLabel={`Skip this transaction: ${row.description || 'this transaction'}`}
-              style={[styles.reviewButton, { borderColor: c.border }]}
+              style={[styles.reviewButton, largeText && styles.ownHeight, { borderColor: c.primary }]}
             >
-              <Text style={[styles.reviewButtonText, { color: c.muted }]}>Skip this transaction</Text>
+              <Text style={[styles.reviewButtonText, { color: c.primary }]}>Skip this transaction</Text>
             </Pressable>
           </View>
         </View>
@@ -338,7 +350,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  reviewButtonText: { fontSize: 13, fontWeight: '600' },
+  reviewButtonText: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
+  // Large text (see largeText above).
+  amountUnder: { alignItems: 'flex-start', marginTop: 2 },
+  stacked: { flexDirection: 'column', alignItems: 'stretch' },
+  ownHeight: { flex: 0 },
   applySimilar: {
     marginTop: 10,
     paddingTop: 10,

@@ -144,6 +144,8 @@ describe('startHomeMotion', () => {
   let contrast: ReturnType<typeof fakeQuery>;
 
   const env = (): MotionEnv => ({
+    // An ordinary visit, unless a test says the page was reloaded or come back to.
+    arrival: () => null,
     clock,
     measure,
     supported,
@@ -1236,6 +1238,133 @@ describe('startHomeMotion', () => {
     });
   });
 
+  // After a reload, or Back to the site from another one, the browser puts the page at the height
+  // it was left at, and it does so just after the page has finished loading: measured in WebKit
+  // and Chromium at 1440x860, the page was not there yet in the load event and was there by the
+  // next frame. The film's code can arrive before that. Seen in WebKit with fonts 250ms late: the
+  // page still stood at the top, the film switched on under a visitor who had been reading the
+  // months, and they were left at the top of the film.
+  describe('a page the browser has still to put back where it was left', () => {
+    const reload = { type: 'reload', loadEnd: 0 };
+    const startAs = (arrival: MotionEnv['arrival']) => {
+      const motion = startHomeMotion(root, (s) => states.push(s), { ...env(), arrival });
+      started.push(motion);
+      return motion;
+    };
+    /** The page finishes loading, and the browser puts it at `y` a moment after the load event. */
+    const loads = (loading: { mockReturnValue(state: DocumentReadyState): unknown }, y: number, at: number) => {
+      loading.mockReturnValue('complete');
+      window.dispatchEvent(new Event('load'));
+      clock.y = y;
+      clock.fire(at);
+    };
+
+    it('is not looked at before it has loaded: the film does not start under a visitor who is about to be put further down', () => {
+      const loading = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+      const motion = startAs(() => reload);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(states).toEqual([]);
+      // Neither a late font, a change of size nor the passing of time starts it.
+      window.dispatchEvent(new Event('resize'));
+      for (let t = 0; t < 2000; t += 16) clock.fire(t);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(states).toEqual([]);
+
+      loads(loading, 3037, 2016);
+      // One frame after the load event is where the browser was seen to be done; one more is kept.
+      expect(states).toEqual([]);
+      clock.fire(2032);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(last()).toEqual({ film: false, canRun: true, reason: 'scrolled', step: 0 });
+      expect(clock.y).toBe(3037);
+      expect(scrolls).toBe(0);
+      motion.stop();
+    });
+
+    it('gets the film once it has loaded, when it was reloaded at the top', () => {
+      const loading = vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+      const motion = startAs(() => ({ type: 'back_forward', loadEnd: 0 }));
+      expect(root).not.toHaveAttribute('data-film');
+      loads(loading, 0, 16);
+      clock.fire(32);
+      expect(root).toHaveAttribute('data-film', 'on');
+      expect(last()).toEqual({ film: true, canRun: true, reason: null, step: 0 });
+      motion.stop();
+    });
+
+    it('is waited for two frames when it has only just loaded: the browser may not have put it back yet', () => {
+      // Loading ended 4ms ago on the film's clock.
+      clock.now = () => 1000;
+      const motion = startAs(() => ({ type: 'reload', loadEnd: 996 }));
+      expect(root).not.toHaveAttribute('data-film');
+      expect(states).toEqual([]);
+      clock.y = 3037;
+      clock.fire(1016);
+      clock.fire(1032);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(last()).toEqual({ film: false, canRun: true, reason: 'scrolled', step: 0 });
+      motion.stop();
+    });
+
+    it('is looked at at once when it loaded a while ago: a visitor back from another page of the app', () => {
+      clock.now = () => 5000;
+      const motion = startAs(() => ({ type: 'reload', loadEnd: 4900 }));
+      expect(root).toHaveAttribute('data-film', 'on');
+      motion.stop();
+    });
+
+    it('is waited for at 99ms after its loading ended, and not at 100ms', () => {
+      clock.now = () => 5000;
+      const waited = startAs(() => ({ type: 'reload', loadEnd: 4901 }));
+      expect(root).not.toHaveAttribute('data-film');
+      waited.stop();
+      const looked = startAs(() => ({ type: 'reload', loadEnd: 4900 }));
+      expect(root).toHaveAttribute('data-film', 'on');
+      looked.stop();
+    });
+
+    it('is looked at at once on an ordinary visit, loaded or not: no browser moves a page it is opening for the first time', () => {
+      vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+      for (const arrival of [() => ({ type: 'navigate', loadEnd: 0 }), () => ({ type: 'prerender', loadEnd: 0 }), () => null]) {
+        const motion = startAs(arrival);
+        expect(root).toHaveAttribute('data-film', 'on');
+        motion.stop();
+      }
+    });
+
+    it('is looked at at once where asking how the page was arrived at throws', () => {
+      vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+      const motion = startAs(() => {
+        throw new Error('not telling');
+      });
+      expect(root).toHaveAttribute('data-film', 'on');
+      motion.stop();
+    });
+
+    it('leaves nothing listening or waiting when the page is left before it has loaded', () => {
+      vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+      const before = windowListeners;
+      const motion = startAs(() => reload);
+      motion.stop();
+      expect(windowListeners).toBe(before);
+      expect(clock.pending()).toBe(0);
+      window.dispatchEvent(new Event('load'));
+      clock.fire(16);
+      clock.fire(32);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(states).toEqual([]);
+    });
+
+    it('still gives a visitor who presses the motion switch what they asked for, before it has loaded', () => {
+      vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+      const motion = startAs(() => reload);
+      setMotionOff(true);
+      setMotionOff(false);
+      expect(root).toHaveAttribute('data-film', 'on');
+      motion.stop();
+    });
+  });
+
   describe('a visitor who reloads the page with the film showing', () => {
     // A reload puts the page at the height it was left at, as Back does, and the page that loads
     // is the plain one. Nothing in memory outlives a reload, so the place is noted in the page's
@@ -1442,6 +1571,31 @@ describe('startHomeMotion', () => {
       settle();
       expect(clock.y).toBe(BELOW);
       expect(scrolls).toBe(1);
+      motion.stop();
+    });
+
+    // Seen in WebKit with fonts 250ms late: the film's code arrived while the page still stood at
+    // the top, the film switched on there, and the note was thrown away with that.
+    it('is brought to their place too when the film’s code arrives before the browser has put the page back', () => {
+      const first = leftAt(BELOW);
+      reloaded(first);
+      const loading = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+      clock.y = 0;
+      const motion = startHomeMotion(root, (s) => states.push(s), { ...env(), arrival: () => ({ type: 'reload', loadEnd: 0 }) });
+      started.push(motion);
+      for (let t = 0; t < 400; t += 16) clock.fire(t);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(scrolls).toBe(0);
+
+      loading.mockReturnValue('complete');
+      window.dispatchEvent(new Event('load'));
+      clock.y = BELOW;
+      clock.fire(416);
+      clock.fire(432);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(clock.y).toBe(PLAIN_FILM + 700);
+      expect(scrolls).toBe(1);
+      expect(noted()).toBeUndefined();
       motion.stop();
     });
 
