@@ -12,7 +12,7 @@ import {
   underHeader,
 } from './geometry';
 import { QUERIES, layoutMode } from '../../frontend/src/pages/landing/home/motion/mode';
-import { FONT_DRIFT, ROOT, open } from './open';
+import { FONT_DRIFT, FONT_NUDGE, ROOT, open } from './open';
 import { SIZES, layoutOf } from './sizes';
 
 /**
@@ -168,7 +168,11 @@ for (const [width, height] of [
       // by itself: Chromium holds the page as far down as a half-arrived page allows (3611 of a
       // 6826px page, in this check's record) and goes to 5000 as the page finishes loading.
       if (browserName === 'chromium') {
-        expect(y, `where the page was after the reload: ${record}`).toBe(5000);
+        // Exact until the page's file carried its first rules. Now the page is laid out, and put
+        // back, before its fonts are in, and the browser holds what is on the screen where it is
+        // as they come (FONT_NUDGE says what was seen). The faults this check caught in Chromium
+        // were 28px and 2530px.
+        expect(Math.abs(y - 5000), `how far from 5000 the page ended, more than fonts can move it: ${record}`).toBeLessThanOrEqual(FONT_NUDGE);
       } else {
         // WebKit puts the page back as soon as it is tall enough, which on a slow machine is
         // before the fonts have arrived: the page is then laid out in the fallback font, taller,
