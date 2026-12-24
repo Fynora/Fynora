@@ -136,8 +136,8 @@ at a time, so one left most of the machine idle. Private runners (2 CPUs, 8 GB) 
 - **Test step per shard:** medians of 512 to 548s over 25 runs with one process, against 362 to
   433s in one run with two. All 563 classes ran, with no failure.
 - **Also tried: splitting each shard into two halves by Spring context.** It was slower (430 to
-  509s per job, against 374 to 446s), because the halves finish at different times. With
-  `forkCount`, a free process takes the next class.
+  509s per job, against 374 to 446s), so it was dropped. Why was not established: in only one of
+  the three shards did the halves finish far apart.
 
 ### The Home page film job
 
