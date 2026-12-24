@@ -425,7 +425,8 @@ describe('Billing', () => {
       await vi.advanceTimersByTimeAsync(33_000);
       expect(await screen.findByText(/You don’t need to pay again/)).toBeInTheDocument();
       expect(screen.queryByText(/isn’t finished/)).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /^Get Plus for|payment/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Get Plus for/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /payment/ })).not.toBeInTheDocument();
 
       vi.mocked(billingApi.mySubscription).mockResolvedValue(plus());
       const invalidated = vi.spyOn(client, 'invalidateQueries');
