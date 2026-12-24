@@ -69,6 +69,8 @@ public class BillingCheckoutService {
     private final TransactionTemplate transactionTemplate;
     private final BillingOfferService billingOfferService;
     private final com.finora.repository.ReferralGrantRepository referralGrantRepository;
+    private final SubscriptionCancellationDispatchSweepService cancellationDispatch;
+    private final UnpaidSubscriptionEnder unpaidSubscriptionEnder;
 
     public BillingCheckoutService(PlanRepository planRepository, BillingPriceRepository billingPriceRepository,
                                    SubscriptionOrderRepository subscriptionOrderRepository,
@@ -77,7 +79,11 @@ public class BillingCheckoutService {
                                    RazorpaySubscriptionGateway gateway, RazorpayProperties properties,
                                    TransactionTemplate transactionTemplate,
                                    BillingOfferService billingOfferService,
-                                   com.finora.repository.ReferralGrantRepository referralGrantRepository) {
+                                   com.finora.repository.ReferralGrantRepository referralGrantRepository,
+                                   SubscriptionCancellationDispatchSweepService cancellationDispatch,
+                                   UnpaidSubscriptionEnder unpaidSubscriptionEnder) {
+        this.unpaidSubscriptionEnder = unpaidSubscriptionEnder;
+        this.cancellationDispatch = cancellationDispatch;
         this.billingOfferService = billingOfferService;
         this.referralGrantRepository = referralGrantRepository;
         this.planRepository = planRepository;
@@ -196,21 +202,87 @@ public class BillingCheckoutService {
         return offer.getLabel() + (BillingPrice.CYCLE_YEARLY.equals(billingCycle) ? " - first year" : " - first month");
     }
 
-    /** Deliberately does NOT call the Razorpay gateway -- design spec at docs/superpowers/specs/
+    /** Does not normally call Razorpay -- design spec at docs/superpowers/specs/
      *  2026-09-08-billing-auto-renew-resume-design.md. Razorpay has no API to undo a dispatched
      *  cancel_at_cycle_end=true call, so calling it here would make resume() impossible. The real
      *  Razorpay call is deferred to {@link SubscriptionCancellationDispatchSweepService}, which
      *  fires it once the subscription is close enough to its renewal date that resume no longer
-     *  needs to remain possible. */
-    @Transactional
+     *  needs to remain possible.
+     *
+     *  <p>The exception is a cancellation made so late that the hourly sweep could run after the
+     *  renewal: that one is sent straight away, once it is saved.
+     *
+     *  <p>A subscription whose renewal payment failed ends at once instead, see
+     *  {@link #cancelUnpaid}: there is no paid period left to keep. */
     public void cancel(UUID userId) {
-        Subscription subscription = subscriptionRepository.findActiveOrTrial(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "You don't have an active subscription."));
-        if (subscription.getRazorpaySubscriptionId() == null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "You don't have a paid subscription to cancel.");
+        Subscription unpaid = subscriptionRepository.findActiveOrTrial(userId).isPresent() ? null
+                : subscriptionRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, Subscription.STATUS_PAST_DUE)
+                        .orElse(null);
+        if (unpaid != null) {
+            cancelUnpaid(unpaid);
+            return;
         }
-        subscription.setAutoRenew(false);
-        subscriptionRepository.save(subscription);
+        Subscription cancelled = transactionTemplate.execute(status -> {
+            Subscription subscription = subscriptionRepository.findActiveOrTrial(userId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "You don't have an active subscription."));
+            if (subscription.getRazorpaySubscriptionId() == null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "You don't have a paid subscription to cancel.");
+            }
+            subscription.setAutoRenew(false);
+            subscriptionRepository.save(subscription);
+            return subscription;
+        });
+        cancellationDispatch.dispatchNowIfRenewalIsClose(cancelled.getId(), cancelled.getRenewalDate());
+    }
+
+    /** Razorpay's states for a subscription that can take no further payment. */
+    private static final java.util.Set<String> ENDED_STATES = java.util.Set.of("cancelled", "completed", "expired");
+
+    /**
+     * Product decision (2026-12-24): a customer whose renewal payment failed may cancel. Razorpay
+     * stops trying and the customer moves to Free straight away.
+     *
+     * <p>Razorpay goes first, and nothing changes here unless it agrees: telling someone they are
+     * cancelled while it keeps charging them is the one outcome this must never have. If the local
+     * change then fails, Razorpay's own subscription.cancelled webhook still ends the plan.
+     */
+    private void cancelUnpaid(Subscription unpaid) {
+        UUID subscriptionId = unpaid.getId();
+        String razorpayId = unpaid.getRazorpaySubscriptionId();
+        if (razorpayId == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This subscription can't be cancelled here.");
+        }
+        String state;
+        try {
+            RazorpaySubscriptionDto current = gateway.fetchSubscription(razorpayId);
+            state = current == null ? null : current.status();
+            // "active" means a retry has just been paid and its webhook is on the way. Cancelling now
+            // would take away the period the customer has that moment paid for.
+            if (!"active".equals(state) && (state == null || !ENDED_STATES.contains(state))) {
+                gateway.cancelSubscription(razorpayId, false);
+            }
+        } catch (RuntimeException e) {
+            log.error("Could not cancel past-due subscription {} with Razorpay, so it was left as it is.", subscriptionId, e);
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "We couldn't confirm the cancellation with Razorpay. Please try again in a minute.");
+        }
+        if ("active".equals(state)) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "Your payment has just gone through, so nothing was cancelled. Please wait a few minutes, then cancel if you still want to.");
+        }
+        try {
+            moveToFree(subscriptionId, razorpayId);
+        } catch (org.springframework.dao.OptimisticLockingFailureException e) {
+            // Razorpay's webhook for this same cancellation saved the row first. Read it again.
+            moveToFree(subscriptionId, razorpayId);
+        }
+    }
+
+    private void moveToFree(UUID subscriptionId, String razorpayId) {
+        transactionTemplate.executeWithoutResult(status -> subscriptionRepository.findById(subscriptionId)
+                // A webhook may have ended it already, during the calls above.
+                .filter(fresh -> razorpayId.equals(fresh.getRazorpaySubscriptionId()))
+                .ifPresent(fresh -> unpaidSubscriptionEnder.moveToFree(fresh, "USER_INITIATED")));
     }
 
     /** Product decision (2026-09-08): pause halts billing AND premium access immediately -- the

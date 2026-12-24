@@ -39,6 +39,9 @@ declare global {
 
 const SCRIPT_SRC = 'https://checkout.razorpay.com/v1/checkout.js';
 
+/** Razorpay's own window could not be loaded: nothing was refused, and no payment was made. */
+export class CheckoutLoadError extends Error {}
+
 let scriptPromise: Promise<RazorpayConstructor> | null = null;
 
 /**
@@ -58,9 +61,16 @@ export function loadRazorpayCheckout(): Promise<RazorpayConstructor> {
       const script = existing ?? document.createElement('script');
       script.addEventListener('load', () => {
         if (window.Razorpay) resolve(window.Razorpay);
-        else reject(new Error("We couldn't open the payment page. Please try again."));
+        else {
+          script.remove();
+          reject(new CheckoutLoadError("We couldn't open the payment page. Please try again."));
+        }
       });
-      script.addEventListener('error', () => reject(new Error("We couldn't load the payment page. Please try again.")));
+      script.addEventListener('error', () => {
+        // A tag that failed never fires again, so the next try needs a new one or it waits forever.
+        script.remove();
+        reject(new CheckoutLoadError("We couldn't load the payment page. Please try again."));
+      });
       if (!existing) {
         script.src = SCRIPT_SRC;
         script.async = true;

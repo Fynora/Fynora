@@ -49,6 +49,22 @@ describe('loadRazorpayCheckout', () => {
 
     await expect(promise).rejects.toThrow("We couldn't load the payment page. Please try again.");
   });
+
+  it('loads the script afresh on the next try: a failed script tag never fires again', async () => {
+    const loadRazorpayCheckout = await freshLoadRazorpayCheckout();
+    const tag = () => document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]')!;
+    const first = loadRazorpayCheckout();
+    const failed = tag();
+    failed.dispatchEvent(new Event('error'));
+    await expect(first).rejects.toThrow();
+
+    const second = loadRazorpayCheckout();
+    expect(tag()).not.toBe(failed);
+    const Ctor = vi.fn();
+    (window as any).Razorpay = Ctor;
+    tag().dispatchEvent(new Event('load'));
+    await expect(second).resolves.toBe(Ctor);
+  });
 });
 
 describe('openRazorpayCheckout', () => {
