@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { NavigationType, useNavigationType } from 'react-router-dom';
 import { OfferBanner } from './landing/OfferBanner';
 import { AskFynSection } from './landing/home/AskFynSection';
@@ -11,8 +11,12 @@ import { HomeHeader } from './landing/home/HomeHeader';
 import { NeverSection } from './landing/home/NeverSection';
 import { PricingSection } from './landing/home/PricingSection';
 import { RemembersSection } from './landing/home/RemembersSection';
+import { MotionSwitch } from './landing/home/controls';
+import { setFilmStep } from './landing/home/filmStep';
 import { homeCopy } from './landing/home/homeCopy';
-import type { HomeMotion } from './landing/home/motion';
+import type { HomeMotion, MotionState } from './landing/home/motion';
+import { setMotionOff } from './landing/home/motionChoice';
+import { useTopShiftGuard } from './landing/home/useTopShiftGuard';
 import { useCanonical } from '../hooks/useCanonical';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { usePageDescription } from '../hooks/usePageDescription';
@@ -22,6 +26,9 @@ import './landing/home/home.css';
 
 /** For `useSyncExternalStore`: whether this is a browser never changes, so nothing to listen to. */
 const neverChanges = () => () => {};
+
+/** What the page knows before the film has looked at the screen: plain, and no film to offer. */
+const NO_FILM: MotionState = { film: false, canRun: false, reason: null, step: 0 };
 
 /**
  * The new home page. Bundled only when the build switch is on (scripts/homeFilmSwitch.mjs).
@@ -49,6 +56,13 @@ export default function HomeFilm() {
   // measured in Chromium, switching anchoring off there too left a reload 28px out, because the
   // browser could no longer keep the reader's place while the fonts arrived.
   const inBrowser = useSyncExternalStore(neverChanges, () => true, () => false);
+
+  // A strip above this page that opens or closes after the visitor has scrolled (the app shell's
+  // "Get the app" strip) keeps its place at the top, and what they are reading keeps its place
+  // on the screen. The offer strip is inside this page, and there the browser keeps the place.
+  // The same for a visitor who scrolled the server's page before this one took its place with
+  // the strip above it: the server's page is found by the mark both carry.
+  useTopShiftGuard(root, '[data-home-film]');
 
   useCanonical('/');
   useDocumentTitle(HOME_TITLE);
@@ -91,6 +105,13 @@ export default function HomeFilm() {
   // the visitor was, for when they come back with Back, and the app scrolls the next page to its
   // top in a layout effect of its own (ScrollToTop). Seen in Chromium: ended from this effect's
   // cleanup, the film read a page already scrolled to 0.
+  //
+  // What the film says about itself is kept here for the controls that depend on it: the motion
+  // switch, which is offered only where the film can run, and the rail and Skip, which are drawn
+  // only while the film is on. The step the film is at changes as the visitor scrolls, and only
+  // the rail reads it: it goes to filmStep, which the rail listens to, so a change of step alone
+  // draws the rail again and not the page.
+  const [motion, setMotion] = useState<MotionState>(NO_FILM);
   const running = useRef<HomeMotion | undefined>(undefined);
   // How the visitor came to this page, noted once: only after Back or Forward does the browser
   // put them at the height they left at, and the film is told so.
@@ -107,10 +128,15 @@ export default function HomeFilm() {
     if (!page) return;
     let gone = false;
 
+    const told = (next: MotionState) => {
+      if (gone) return;
+      setFilmStep(next.film ? next.step : 0);
+      setMotion((was) => (was.film === next.film && was.canRun === next.canRun && was.reason === next.reason ? was : next));
+    };
     const frame = requestAnimationFrame(() => {
       import('./landing/home/motion')
-        .then((motion) => {
-          if (!gone) running.current = motion.startHomeMotion(page, () => {}, { back: back.current });
+        .then((film) => {
+          if (!gone) running.current = film.startHomeMotion(page, told, { back: back.current });
         })
         .catch(() => {});
     });
@@ -118,6 +144,20 @@ export default function HomeFilm() {
     const follow = (event: MouseEvent) => {
       const film = running.current;
       if (!film || event.defaultPrevented || event.button !== 0) return;
+      // A step of the rail. Its buttons do nothing by themselves: only the film knows where a
+      // step is. The address is left alone, since a step of the film has no address of its own.
+      const part = event.target instanceof Element ? event.target.closest('[data-rail]') : null;
+      if (part) {
+        const step = Number(part.getAttribute('data-rail'));
+        const y = film.yForStep(step);
+        if (y === null) return;
+        window.scrollTo({ top: y });
+        // At the first step the rail is not on the screen, and a button left holding the
+        // keyboard's focus would be a hidden one: the next Tab would start from wherever the
+        // browser then chose. So the keyboard goes to what that step shows, the headline.
+        if (step === 0) page.querySelector<HTMLElement>('[data-scene="hero"] h1')?.focus({ preventScroll: true });
+        return;
+      }
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="#"]') : null;
       const href = link?.getAttribute('href');
@@ -134,11 +174,15 @@ export default function HomeFilm() {
       // What the browser would have done with the address, so Back and a copied link still work.
       if (window.location.hash !== href) window.history.pushState(window.history.state, '', href);
       window.scrollTo({ top: y });
+      // And the other thing the browser would have done: the keyboard goes where the link went.
+      // The link itself is about to leave the screen with its step.
+      document.getElementById(id)?.querySelector<HTMLElement>('h1, h2')?.focus({ preventScroll: true });
     };
     page.addEventListener('click', follow);
 
     return () => {
       gone = true;
+      setFilmStep(0);
       cancelAnimationFrame(frame);
       page.removeEventListener('click', follow);
       running.current?.stop();
@@ -155,14 +199,17 @@ export default function HomeFilm() {
       <aside className="hf-strips">
         <OfferBanner />
       </aside>
-      <HomeHeader top={top} />
+      {/* The switch is offered only where the film can run. Where it cannot, the header is given
+          nothing: its bar keeps the switch's place empty (so the links never move), and its menu
+          gets no row for it. */}
+      <HomeHeader top={top} controls={motion.canRun ? <MotionSwitch state={motion} onChange={setMotionOff} /> : undefined} />
       <main id="main-content">
         {/* Inside main so that nothing at the top level is outside a landmark. It is placed
             against the page root, not main, so it still marks the very top of the page. */}
         <span ref={top} className="hf-top-sentinel" aria-hidden="true" />
-        <FilmSection />
+        <FilmSection film={motion.film} />
         <CategoriesSection />
-        <RemembersSection />
+        <RemembersSection film={motion.film} />
         <AskFynSection />
         <NeverSection />
         <PricingSection />

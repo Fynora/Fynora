@@ -3,7 +3,10 @@ import { createFilm } from './film';
 import { filmPose, type FilmLayout } from './filmPose';
 import { createLoop, type Clock, type Frame } from './loop';
 import { clearLayout, measureFilm, readMode, settleLayout, supported } from './measure';
+import { takeNote, writeNote, type NotedReading } from './reloadNote';
+import { createSections, type Sections } from './sections';
 import { FILM } from './timeline';
+import { motionOff, onMotionChoice } from '../motionChoice';
 
 /**
  * Switches the home page's film on and off, and runs it.
@@ -39,6 +42,12 @@ export interface HomeMotion {
    * for it is right (always, while the page is plain).
    */
   yFor(id: string): number | null;
+  /**
+   * Where to scroll to for a step of the film (0 Upload, 1 Check, 2 Sort, 3 See): just inside it.
+   * Null while the page is plain, where the steps are one under another and there is no rail, and
+   * for a number that is not a step.
+   */
+  yForStep(step: number): number | null;
 }
 
 /** What the movement needs from the browser. A test hands in its own. */
@@ -70,8 +79,37 @@ const browserClock = (): Clock => ({
   scrollY: () => window.scrollY,
 });
 
-/** Where the visitor is, in a way that means the same on the plain page and in the film. */
-type Place = { at: 'above' } | { at: 'film'; u: number; step: Step } | { at: 'below'; past: number };
+/**
+ * The part of the page a visitor below the film is reading: how far down the screen its top is
+ * (above the screen is less than nothing) and how tall it is, in px. The id finds it again on a
+ * page drawn afresh, where the element is another one.
+ */
+interface Reading extends NotedReading {
+  /** The element itself. Null for a part read from a note another page left (see reloadNote.ts). */
+  el: Element | null;
+  id: string;
+  /** Its place among the parts that follow the film, and what kind of element it is. */
+  n: number;
+  tag: string;
+  top: number;
+  height: number;
+  /**
+   * How far down the screen the part's heading is, when the heading is on the screen. A pinned
+   * part stands its heading in the middle of the screen and the plain one has it under the part's
+   * top, so it is the heading that is put back where it was, not the part. Null with no heading
+   * on the screen.
+   */
+  head: number | null;
+}
+
+/**
+ * Where the visitor is, in a way that means the same on the plain page and in the film.
+ *
+ * Below the film that is the part being read (`by`). A distance from the film's end (`past`) is
+ * only the fallback: the rows of category names are one line each with the film and wrap without
+ * it, so the same distance is a different place in the two.
+ */
+type Place = { at: 'above' } | { at: 'film'; u: number; step: Step } | { at: 'below'; past: number; by: Reading | null };
 
 /**
  * Where the visitor was when the home page was last left with the film showing: how far the page
@@ -88,6 +126,20 @@ type Place = { at: 'above' } | { at: 'film'; u: number; step: Step } | { at: 'be
 let left: { y: number; place: Place } | null = null;
 /** How close the browser's height must be to the one that was left, in px. */
 const SAME_HEIGHT = 2;
+/**
+ * The same after a reload, where the page is loaded afresh and its fonts with it. Seen in WebKit
+ * on a slow machine: the browser put the page back before the fonts had arrived, and the fonts
+ * then moved it 54px at 1440x860 and 104px at 390x800.
+ */
+const SAME_HEIGHT_RELOADED = 150;
+/**
+ * How long after the page has finished loading the browser is still waited for, in ms of frames.
+ * Seen in Chromium and WebKit, at 1440x860 and 390x800: the page arrives at the height it was
+ * left at as it finishes loading, in that same moment.
+ */
+const RELOAD_GRACE = 300;
+/** How long the page must have stood at one height before the place is noted for a reload, in ms. */
+const NOTE_AFTER = 400;
 
 /**
  * Says an error out loud, so that whatever watches the page for errors hears of it. Never thrown
@@ -117,6 +169,8 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
   const scenes = ['hero', 'check', 'sort', 'see'].map((name) => root.querySelector<HTMLElement>(`[data-scene="${name}"]`));
 
   const film = createFilm(root);
+  /** What moves in the sections after the film. There only while the film is on. */
+  let sections: Sections | null = null;
   let alive = true;
   let on = false;
   let layout: FilmLayout | null = null;
@@ -148,6 +202,39 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
    * only a move on a screen of the size last looked at is taken for the visitor's.
    */
   let kept: { y: number; place: Place } | null = null;
+  /**
+   * Where the visitor was when the page this one replaced was hidden with the film showing (a
+   * reload: see reloadNote.ts), while the browser has not yet put this page at the height that
+   * one was left at.
+   *
+   * The browser does that as the page finishes loading, and the film can be started before then.
+   * Seen until then, for a page left at 5020: in WebKit the page stood at the top; in Chromium
+   * it stood at 1906, or already at 5020, and in that last case a visitor scrolled to their
+   * place at once was put back at 5020 by the browser as loading ended. So nothing is done
+   * before the page has loaded. From then the loop looks once a frame for the page standing at
+   * that height, for a moment (`waited` counts it), and then the note is given up.
+   */
+  let awaited: { y: number; place: Place; waited: number } | null = null;
+  /**
+   * How long the film has stood at one height, in ms of frames. Once that is `NOTE_AFTER` the
+   * place is noted for a reload, once for each rest. Seen in Chromium: a note written as the
+   * page goes is not in the history entry after the reload (in WebKit it is), so the one written
+   * here, while the visitor reads, is the one Chromium has.
+   */
+  let rested = 0;
+  let restedAt = Number.NaN;
+  /**
+   * Where the page really is, as the loop read it for this frame. The loop reads the scroll
+   * position once a frame and hands on only the trailing one: this is that same reading, so
+   * that rest is judged without asking the browser a second time.
+   */
+  let readAt = Number.NaN;
+  const loopClock: Clock = {
+    now: () => clock.now(),
+    raf: (cb) => clock.raf(cb),
+    caf: (id) => clock.caf(id),
+    scrollY: () => (readAt = clock.scrollY()),
+  };
   /** Set once the film has failed on this page. It is not tried again here: the page stays plain. */
   let failed = false;
   /**
@@ -183,17 +270,41 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     if (state && pose.step !== state.step) report({ ...state, step: pose.step });
   };
 
-  const loop = createLoop(clock, (frame: Frame) => {
-    if (!on && kept) {
-      // The film was taken away part-way. Has the visitor moved on since? (See `kept`.)
-      if (readSize() === size && Math.abs(clock.scrollY() - kept.y) > SAME_HEIGHT) {
-        kept = null;
-        loop.stop();
+  const loop = createLoop(loopClock, (frame: Frame) => {
+    if (!on && (kept || awaited)) {
+      // A page loaded afresh: has the browser put it where the last one was left? (See `awaited`.)
+      if (awaited) {
+        try {
+          arrived(frame.dt);
+        } catch (error) {
+          awaited = null;
+          tell(error);
+        }
       }
+      // The film was taken away part-way. Has the visitor moved on since? (See `kept`.)
+      if (kept && readSize() === size && Math.abs(clock.scrollY() - kept.y) > SAME_HEIGHT) kept = null;
+      if (!kept && !awaited) loop.stop();
       return;
     }
     if (!on || !layout || !(screen > 0)) return;
+    // The sections after the film move on every frame: some of them by the clock, with the page
+    // standing still.
+    try {
+      sections?.frame(frame);
+    } catch (error) {
+      giveUp(error);
+      return;
+    }
     const next = (frame.y - filmTop) / screen;
+    // Rest is judged from where the page really is: the film's own place trails it, and takes
+    // most of a second to come to rest after a long jump.
+    if (readAt !== restedAt) {
+      restedAt = readAt;
+      rested = 0;
+    } else if (rested < NOTE_AFTER) {
+      rested += frame.dt;
+      if (rested >= NOTE_AFTER) noteForReload();
+    }
     const ease = 1 - Math.exp(-frame.dt / LEAN_EASE);
     const leanX = Math.abs(pointer.x - lean.x) < 0.001 ? pointer.x : lean.x + (pointer.x - lean.x) * ease;
     const leanY = Math.abs(pointer.y - lean.y) < 0.001 ? pointer.y : lean.y + (pointer.y - lean.y) * ease;
@@ -208,18 +319,74 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     } catch (error) {
       giveUp(error);
     }
+  }, () => {
+    // Where the film starts on the page, read afresh on every frame it is on: a strip that opens
+    // or closes above it moves it, and the frame that follows must already know (see loop.ts).
+    if (on && section) filmTop = section.getBoundingClientRect().top + clock.scrollY();
+    return filmTop;
   });
+
+  /**
+   * The part of the page after the film that the visitor is reading: the first whose top is on
+   * the screen; if none starts on the screen, the one the top of the screen is inside; or the last
+   * of them for a visitor who is past them all.
+   */
+  const following = (): Element[] => {
+    const all: Element[] = [];
+    // Everything that follows the film on the page: after it in its parent, and after each parent.
+    for (let el: Element | null = section; el && el !== root; el = el.parentElement) {
+      for (let next = el.nextElementSibling; next; next = next.nextElementSibling) all.push(next);
+    }
+    return all;
+  };
+  const reading = (): Reading | null => {
+    const tall = window.innerHeight;
+    let covering: Reading | null = null;
+    let last: Reading | null = null;
+    const all = following();
+    for (let n = 0; n < all.length; n += 1) {
+      const box = all[n].getBoundingClientRect();
+      if (!(box.height > 0)) continue;
+      const head = all[n].querySelector('h2')?.getBoundingClientRect();
+      last = {
+        el: all[n],
+        id: all[n].id,
+        n,
+        tag: all[n].tagName,
+        top: box.top,
+        height: box.height,
+        head: head && head.height > 0 && head.top >= 0 && head.top < tall ? head.top : null,
+      };
+      if (!(box.bottom > 0)) continue;
+      // A part whose top is on the screen is kept to the pixel, so it is the one to go by. The
+      // part the top of the screen is inside is used only when no part starts on the screen.
+      if (box.top >= 0) return box.top < tall || !covering ? last : covering;
+      covering ??= last;
+    }
+    return covering ?? last;
+  };
+  /**
+   * Where that part is now: the same element, or on a page drawn afresh the one with its id, or
+   * (the footer has no id) the one standing where it stood among the parts.
+   */
+  const found = (by: Reading): Element | null => {
+    if (by.el && by.el.isConnected && root.contains(by.el)) return by.el;
+    const named = by.id ? root.ownerDocument.getElementById(by.id) : null;
+    if (named && root.contains(named)) return named;
+    const placed = following()[by.n];
+    return placed && placed.tagName === by.tag && placed.id === by.id ? placed : null;
+  };
 
   /** Where the visitor is now, read before anything is changed. */
   const place = (): Place => {
     const y = clock.scrollY();
     if (!section || y <= filmTop) return { at: 'above' };
     if (on) {
-      if (u > FILM.end) return { at: 'below', past: y - (filmTop + (FILM.end + 1) * screen) };
+      if (u > FILM.end) return { at: 'below', past: y - (filmTop + (FILM.end + 1) * screen), by: reading() };
       return { at: 'film', u, step: stepAt(u) };
     }
     const bottom = filmTop + section.getBoundingClientRect().height;
-    if (y >= bottom - HEADER) return { at: 'below', past: y - bottom };
+    if (y >= bottom - HEADER) return { at: 'below', past: y - bottom, by: reading() };
     let step: Step = 0;
     scenes.forEach((scene, i) => {
       if (scene && scene.getBoundingClientRect().top <= HEADER + 1) step = i as Step;
@@ -231,7 +398,20 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
   const restore = (was: Place, wasOn: boolean): void => {
     if (!section || was.at === 'above' || (!wasOn && !on)) return;
     let y: number;
-    if (on) {
+    const part = was.at === 'below' && was.by ? found(was.by) : null;
+    if (was.at === 'below' && was.by && part) {
+      // The part they were reading, as far down the screen as it was. If the top of the screen
+      // was inside it and it has changed height (the rows of names), the screen is put as far
+      // through it as it was: a visitor at its last line is reading what follows it.
+      const box = part.getBoundingClientRect();
+      const head = was.by.head === null ? undefined : part.querySelector('h2')?.getBoundingClientRect();
+      const through = -was.by.top;
+      const resized = through > 0 && was.by.height > 0 && Math.abs(box.height - was.by.height) >= 0.5;
+      // The heading they could see goes back where it was: a part that is pinned with the film
+      // has its heading somewhere else in it than the same part on the plain page.
+      if (head && head.height > 0 && was.by.head !== null) y = clock.scrollY() + head.top - was.by.head;
+      else y = clock.scrollY() + box.top + (resized ? (through / was.by.height) * box.height : through);
+    } else if (on) {
       if (was.at === 'below') y = filmTop + (FILM.end + 1) * screen + was.past;
       else if (wasOn) y = filmTop + was.u * screen;
       else y = filmTop + (was.step === 0 ? was.u : FILM.readFrom[was.step]) * screen;
@@ -242,6 +422,64 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       y = was.step === 0 || !scene ? filmTop + Math.min(was.u, 0.9) * screen : scene.getBoundingClientRect().top + clock.scrollY() - HEADER;
     }
     if (Math.abs(y - clock.scrollY()) >= 1) window.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
+  };
+
+  /**
+   * Whether the browser has put a page loaded afresh at the height the last one was left at. If
+   * it has, the visitor is scrolled to the place that was (see `awaited`).
+   */
+  const arrived = (dt: number): void => {
+    // Nothing is done before the page has loaded: see `awaited`.
+    if (!awaited || document.readyState !== 'complete') return;
+    const y = clock.scrollY();
+    // A page too short to be scrolled as far as it was left at is scrolled to its end.
+    const most = document.documentElement.scrollHeight - window.innerHeight;
+    const there = Math.abs(y - awaited.y) <= SAME_HEIGHT_RELOADED || (awaited.y > most && Math.abs(y - most) <= SAME_HEIGHT);
+    // The note is not given up on the first time: should the browser put the page at that
+    // height once more in the moment that follows, the visitor is put at their place once more.
+    if (there) restore(awaited.place, true);
+    awaited.waited += dt;
+    if (awaited.waited > RELOAD_GRACE) awaited = null;
+  };
+
+  /**
+   * Where the visitor is in the film or below it, for a page that will have to find the place
+   * again: from the page's real height, which the film's own trails by a few frames. Null with
+   * the page plain, or at its top, where there is nothing to come back to.
+   */
+  const leaving = (): { y: number; place: Exclude<Place, { at: 'above' }> } | null => {
+    const y = clock.scrollY();
+    if (!on || !(screen > 0) || !(y > filmTop)) return null;
+    const at = (y - filmTop) / screen;
+    return { y, place: at > FILM.end ? { at: 'below', past: y - (filmTop + (FILM.end + 1) * screen), by: reading() } : { at: 'film', u: at, step: stepAt(at) } };
+  };
+  /**
+   * The page is being hidden: it may be loaded afresh before it is seen again (a reload, or a
+   * phone's browser dropping a tab that is not on the screen). The place is noted for the page
+   * that loads then (reloadNote.ts), and an older note is taken out where there is none to
+   * write: a plain page reloaded comes back where it was by itself.
+   */
+  const noteForReload = (): void => {
+    if (!alive) return;
+    try {
+      const now = leaving();
+      if (!now) {
+        writeNote(null);
+        return;
+      }
+      const { place } = now;
+      if (place.at === 'film') {
+        writeNote({ y: now.y, place });
+        return;
+      }
+      const by = place.by;
+      writeNote({ y: now.y, place: { at: 'below', past: place.past, by: by ? { id: by.id, n: by.n, tag: by.tag, top: by.top, height: by.height, head: by.head } : null } });
+    } catch {
+      // No note, and the page is plain when it loads again: the film costs nothing else.
+    }
+  };
+  const hidden = (): void => {
+    if (document.visibilityState === 'hidden') noteForReload();
   };
 
   /** The page's own first look waits at 'scrolled' until the visitor is back at the very top. */
@@ -282,19 +520,26 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     on = false;
     layout = null;
     kept = null;
+    awaited = null;
     loop.stop();
+    try {
+      sections?.stop();
+    } catch {
+      // Whatever could not be taken off is left: there is nothing else to try.
+    }
+    sections = null;
     try {
       film.clear();
       clearLayout(root);
     } catch {
-      // Whatever could not be taken off is left: there is nothing else to try.
+      // The same.
     }
     root.removeAttribute('data-film');
     watchTop(false);
     report({ film: false, canRun: false, reason: 'unsupported', step: 0 });
   }
 
-  function evaluate(asked: 'auto' | 'resize'): void {
+  function evaluate(asked: 'auto' | 'visitor' | 'resize'): void {
     if (!alive) return;
     try {
       look(asked);
@@ -303,7 +548,7 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     }
   }
 
-  function look(asked: 'auto' | 'resize'): void {
+  function look(asked: 'auto' | 'visitor' | 'resize'): void {
     const wasOn = on;
     // A visitor the film was taken from, who has not scrolled since, is still where the film was.
     const still = !wasOn && kept !== null;
@@ -312,12 +557,14 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     const calm = reducedMotion.matches || printing;
 
     // Measuring wants a stage the film has not drawn on, and a browser that lacks what the film
-    // needs is not measured at all.
+    // needs is not measured at all. A visitor who switched movement off is still measured for:
+    // whether the film would fit is what says whether they are shown the switch to bring it back.
     film.clear();
-    const measured = can && !calm ? measure(root, readMode()) : { scale: 0, layout: null };
+    const mode = can && !calm ? readMode() : null;
+    const measured = mode ? measure(root, mode) : { scale: 0, layout: null };
     const decision: Decision = decide({
       reducedMotion: calm,
-      motionOff: false,
+      motionOff: motionOff(),
       // Where nothing was measured, the size is not what keeps the page plain.
       scale: can && !calm ? measured.scale : 1,
       scrollY: clock.scrollY(),
@@ -327,26 +574,47 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       smallTouchScreen: false,
     });
 
-    on = decision.film && measured.layout !== null;
+    on = decision.film && measured.layout !== null && mode !== null;
     layout = on ? measured.layout : null;
     if (on) {
       root.setAttribute('data-film', 'on');
       settleLayout(root);
     } else {
+      // The sections after the film stand still on the plain page, and are the plain page's own
+      // height before the visitor is put back at their place on it.
+      const moving = sections;
+      sections = null;
+      moving?.stop();
       clearLayout(root);
       root.removeAttribute('data-film');
     }
     size = readSize();
     readGeometry();
     restore(was, wasOn || still);
+    // Started once the visitor is at their place: which headings are still to come is judged
+    // from where they are on the screen.
+    if (on && mode) {
+      if (sections) sections.resize(mode);
+      else sections = createSections(root, mode, { leans });
+      // The months and the ending take their pinned height only now, and everything below them
+      // moves with that: the visitor is put back at their place once more.
+      restore(was, wasOn || still);
+    }
     // Nothing is kept at the top of the page, where there is nothing to come back to, or for a
     // film that will not come back.
     kept = !on && !failed && (wasOn || still) && was.at !== 'above' ? { y: clock.scrollY(), place: was } : null;
+    // With the film on, the page is the one the visitor left: the browser's height is the place.
+    if (on) awaited = null;
+    // And a plain page reloaded comes back where it was by itself: a note from when the film was
+    // showing would be about another page.
+    else writeNote(null);
+    rested = 0;
 
     loop.stop();
     drawnAt = Number.NaN;
-    // While a place is kept the loop only watches for the visitor moving on.
-    if (kept) loop.start();
+    // While a place is kept the loop only watches for the visitor moving on, and while the
+    // browser is waited for, for the page arriving where it was left.
+    if (kept || awaited) loop.start();
     if (on) {
       u = screen > 0 ? (clock.scrollY() - filmTop) / screen : 0;
       loop.start();
@@ -388,6 +656,14 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
   const again = (): void => {
     if (alive) evaluate(kept ? 'resize' : 'auto');
   };
+  /**
+   * The visitor pressed the motion switch. Off is the plain page, at once, at the step they were
+   * at; on is the film, at once, from wherever they are: the press changes the whole screen
+   * anyway, so the film does not wait for the top of the page as its own first look does.
+   */
+  const chosen = (): void => {
+    if (alive) evaluate('visitor');
+  };
   const toPaper = (): void => {
     printing = true;
     again();
@@ -407,6 +683,9 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
   window.addEventListener('beforeprint', toPaper);
   window.addEventListener('afterprint', fromPaper);
   reducedMotion.addEventListener('change', again);
+  window.addEventListener('pagehide', noteForReload);
+  document.addEventListener('visibilitychange', hidden);
+  const unchoose = onMotionChoice(chosen);
   // The statement leans towards a mouse, never towards a finger.
   const leans = typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   if (leans) window.addEventListener('pointermove', moved, { passive: true });
@@ -430,20 +709,20 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       window.removeEventListener('beforeprint', toPaper);
       window.removeEventListener('afterprint', fromPaper);
       reducedMotion.removeEventListener('change', again);
+      window.removeEventListener('pagehide', noteForReload);
+      document.removeEventListener('visibilitychange', hidden);
+      unchoose();
       if (leans) window.removeEventListener('pointermove', moved);
       // No scrolling here: the page is being left, and where the next one opens is not the
-      // film's to say. Where the visitor was is noted, for when they come back (see `left`):
-      // from the page's real height, which the film's own trails by a few frames. The page ends
-      // the film before the app scrolls for the next page (HomeFilm.tsx), so the height is still
-      // the visitor's.
-      left = null;
-      const y = clock.scrollY();
-      if (on && screen > 0 && y > filmTop) {
-        const at = (y - filmTop) / screen;
-        left = { y, place: at > FILM.end ? { at: 'below', past: y - (filmTop + (FILM.end + 1) * screen) } : { at: 'film', u: at, step: stepAt(at) } };
-      }
+      // film's to say. Where the visitor was is noted, for when they come back (see `left`).
+      // The page ends the film before the app scrolls for the next page (HomeFilm.tsx), so the
+      // height is still the visitor's.
+      left = leaving();
+      awaited = null;
       on = false;
       layout = null;
+      sections?.stop();
+      sections = null;
       film.clear();
       clearLayout(root);
       root.removeAttribute('data-film');
@@ -451,8 +730,12 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     },
 
     yFor(id) {
-      if (!alive || !on || !(id in STEP_OF_ID)) return null;
-      return filmTop + FILM.jumpTo[STEP_OF_ID[id]] * screen;
+      return id in STEP_OF_ID ? motion.yForStep(STEP_OF_ID[id]) : null;
+    },
+
+    yForStep(step) {
+      if (!alive || !on || !(step in FILM.jumpTo)) return null;
+      return filmTop + FILM.jumpTo[step as Step] * screen;
     },
   };
   running.set(root, motion);
@@ -460,6 +743,8 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
   // The note is used once, by this start or by none.
   const before = left;
   left = null;
+  // And so is the note a page before this one left in the history entry (a reload).
+  const noted = takeNote();
   evaluate('auto');
   // A link can land at that same height by chance (the last section of the page, say).
   if (before && !on && env.back === true) {
@@ -468,6 +753,17 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     const most = document.documentElement.scrollHeight - window.innerHeight;
     const sameHeight = Math.abs(y - before.y) <= SAME_HEIGHT || (before.y > most && Math.abs(y - most) <= SAME_HEIGHT);
     if (sameHeight) restore(before.place, true);
+  } else if (!before && noted && !on && env.back === true) {
+    // What the film itself remembers comes first: it is from this visit to this page.
+    const place: Place = noted.place.at === 'below' ? { at: 'below', past: noted.place.past, by: noted.place.by ? { ...noted.place.by, el: null } : null } : noted.place;
+    awaited = { y: noted.y, place, waited: 0 };
+    try {
+      arrived(0);
+    } catch (error) {
+      awaited = null;
+      tell(error);
+    }
+    if (awaited) loop.start();
   }
   return motion;
 }

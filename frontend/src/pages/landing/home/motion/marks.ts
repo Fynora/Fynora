@@ -11,6 +11,8 @@ export interface Marks {
   /** `null` takes the attribute off. */
   attr(el: Element, name: string, value: string | null): void;
   text(el: Element, value: string): void;
+  /** Takes off what was written on one element: its styles go, its attributes are as first found. */
+  forget(el: Element): void;
   /** Takes off every style, and puts back every attribute and text as it was first found. */
   clear(): void;
 }
@@ -26,6 +28,18 @@ export function createMarks(): Marks {
     const node = el.firstChild;
     if (node && node.nodeType === 3 && !node.nextSibling) node.nodeValue = value;
     else el.textContent = value;
+  };
+
+  const unstyle = (el: HTMLElement, mine: Map<string, string>): void => {
+    for (const prop of mine.keys()) el.style.removeProperty(prop);
+    // An element that had no style attribute is left without one, not with an empty one.
+    if (el.getAttribute('style') === '') el.removeAttribute('style');
+  };
+  const unname = (el: Element, mine: Map<string, { was: string | null; now: string | null }>): void => {
+    for (const [name, entry] of mine) {
+      if (entry.was === null) el.removeAttribute(name);
+      else el.setAttribute(name, entry.was);
+    }
   };
 
   return {
@@ -56,19 +70,23 @@ export function createMarks(): Marks {
       write(el, value);
     },
 
+    forget(el) {
+      const mine = styles.get(el as HTMLElement);
+      if (mine) {
+        unstyle(el as HTMLElement, mine);
+        styles.delete(el as HTMLElement);
+      }
+      const named = attrs.get(el);
+      if (named) {
+        unname(el, named);
+        attrs.delete(el);
+      }
+    },
+
     clear() {
-      for (const [el, mine] of styles) {
-        for (const prop of mine.keys()) el.style.removeProperty(prop);
-        // An element that had no style attribute is left without one, not with an empty one.
-        if (el.getAttribute('style') === '') el.removeAttribute('style');
-      }
+      for (const [el, mine] of styles) unstyle(el, mine);
       styles.clear();
-      for (const [el, mine] of attrs) {
-        for (const [name, entry] of mine) {
-          if (entry.was === null) el.removeAttribute(name);
-          else el.setAttribute(name, entry.was);
-        }
-      }
+      for (const [el, mine] of attrs) unname(el, mine);
       attrs.clear();
       for (const [el, entry] of texts) write(el, entry.was);
       texts.clear();

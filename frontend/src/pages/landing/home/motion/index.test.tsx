@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { FilmSection } from '../FilmSection';
+import { setMotionOff } from '../motionChoice';
 import type { FilmLayout } from './filmPose';
 import type { Clock } from './loop';
 import { startHomeMotion, type MotionEnv, type MotionState } from './index';
+import { NOTE_KEY } from './reloadNote';
 import { FILM } from './timeline';
 
 /** A clock whose frames the test fires by hand. */
@@ -198,6 +200,7 @@ describe('startHomeMotion', () => {
   afterEach(() => {
     for (const motion of started) motion.stop();
     started = [];
+    setMotionOff(false);
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -208,6 +211,270 @@ describe('startHomeMotion', () => {
     const motion = start();
     expect(root).toHaveAttribute('data-film', 'on');
     expect(last()).toEqual({ film: true, canRun: true, reason: null, step: 0 });
+    motion.stop();
+  });
+
+  describe('the sections after the film', () => {
+    /** A "never" line as React would draw it, a fifth of the way up the screen. */
+    const neverLine = (): HTMLElement => {
+      root.querySelector('main')!.insertAdjacentHTML('beforeend', '<section id="trust"><ul><li data-never="0"><span>A line</span></li></ul></section>');
+      const line = root.querySelector<HTMLElement>('[data-never]')!;
+      line.getBoundingClientRect = () => ({ height: 80, width: 600, top: 160, left: 0, right: 600, bottom: 240, x: 0, y: 160, toJSON: () => ({}) });
+      return line;
+    };
+
+    it('move with the film: on every frame while it is on, and as React drew them once it is off', () => {
+      const line = neverLine();
+      const motion = start();
+      expect(line).not.toHaveAttribute('style');
+      clock.fire(16);
+      expect(line.style.transform).toBe('translateX(0vw)');
+      expect(line.querySelector('span')!.style.getPropertyValue('--hf-struck')).toBe('1');
+      // A frame on which the film itself has nothing to draw still moves them: some run on time.
+      line.getBoundingClientRect = () => ({ height: 80, width: 600, top: 840, left: 0, right: 600, bottom: 920, x: 0, y: 840, toJSON: () => ({}) });
+      clock.fire(32);
+      expect(line.style.transform).toBe('translateX(-12vw)');
+
+      reduced.set(true);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(line).not.toHaveAttribute('style');
+      expect(line.querySelector('span')).not.toHaveAttribute('style');
+      clock.fire(48);
+      expect(line).not.toHaveAttribute('style');
+
+      reduced.set(false);
+      clock.fire(64);
+      expect(line.style.transform).toBe('translateX(-12vw)');
+      motion.stop();
+      expect(line).not.toHaveAttribute('style');
+    });
+
+    it('stand still on a plain page', () => {
+      reduced.matches = true;
+      const line = neverLine();
+      const motion = start();
+      clock.fire(16);
+      clock.fire(32);
+      expect(line).not.toHaveAttribute('style');
+      motion.stop();
+    });
+
+    it('are plain again, with the film, when their movement fails', () => {
+      const line = neverLine();
+      const motion = start();
+      clock.fire(16);
+      expect(line.style.transform).toBe('translateX(0vw)');
+      const told = vi.fn();
+      vi.stubGlobal('reportError', told);
+      line.getBoundingClientRect = () => {
+        throw new Error('no place');
+      };
+      expect(() => clock.fire(32)).not.toThrow();
+      expect(told).toHaveBeenCalledTimes(1);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(line).not.toHaveAttribute('style');
+      motion.stop();
+    });
+
+    // The sections are not the same height in the two versions (the rows of names are one line
+    // each in the film and wrap on the plain page), so a height counted from the film's end is
+    // a different place once the version changes. The section being read is held instead.
+    it('keep a visitor who is reading one of them at that section when the version changes', () => {
+      root.querySelector('main')!.insertAdjacentHTML('beforeend', '<section id="categories"></section><section id="pricing"></section>');
+      const band = root.querySelector<HTMLElement>('#categories')!;
+      const pricing = root.querySelector<HTMLElement>('#pricing')!;
+      // With the film the band is 300px tall and starts 4800px down; plain, 500px tall from 2000px.
+      const bandTop = () => (root.hasAttribute('data-film') ? 4800 : 2000);
+      const bandHeight = () => (root.hasAttribute('data-film') ? 300 : 500);
+      const box = (top: number, height: number) => ({ height, width: 600, top, left: 0, right: 600, bottom: top + height, x: 0, y: top, toJSON: () => ({}) });
+      band.getBoundingClientRect = () => box(bandTop() - clock.y, bandHeight());
+      pricing.getBoundingClientRect = () => box(bandTop() + bandHeight() - clock.y, 900);
+
+      const motion = start();
+      // 250px into pricing: its top is 250px above the top of the screen.
+      clock.y = 4800 + 300 + 250;
+      settle();
+      scrolls = 0;
+
+      reduced.set(true);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(pricing.getBoundingClientRect().top).toBe(-250);
+      expect(clock.y).toBe(2000 + 500 + 250);
+      expect(scrolls).toBe(1);
+
+      reduced.set(false);
+      expect(root).toHaveAttribute('data-film', 'on');
+      expect(pricing.getBoundingClientRect().top).toBe(-250);
+      expect(clock.y).toBe(4800 + 300 + 250);
+      motion.stop();
+    });
+  });
+
+  // The months take three screens once the sections after the film are started, which is after
+  // the visitor has been put back at their place. They are put back again, or everything below
+  // the months would be two screens further down than they left it.
+  it('keeps a visitor below the months at their place when the months take their pinned height', () => {
+    root.querySelector('main')!.insertAdjacentHTML(
+      'beforeend',
+      '<section id="features"><div class="hf-pin"><div class="hf-wrap"></div><div data-months=""><article data-month="0"></article></div></div></section><section id="pricing"></section>',
+    );
+    const months = root.querySelector<HTMLElement>('#features')!;
+    const pricing = root.querySelector<HTMLElement>('#pricing')!;
+    const sized = (el: Element, sizes: Record<string, number>) => {
+      for (const [name, value] of Object.entries(sizes)) Object.defineProperty(el, name, { configurable: true, value });
+    };
+    sized(months.querySelector('.hf-pin')!, { clientHeight: SCREEN, clientWidth: 1440 });
+    sized(months.querySelector('.hf-wrap')!, { offsetHeight: 100 });
+    sized(months.querySelector('[data-months]')!, { offsetHeight: 300, scrollWidth: 3000 });
+    const monthsTop = () => (root.hasAttribute('data-film') ? 4800 : 2000);
+    const monthsHeight = () => (months.hasAttribute('data-pinned') ? SCREEN * 3 : 900);
+    const box = (top: number, height: number) => ({ height, width: 600, top, left: 0, right: 600, bottom: top + height, x: 0, y: top, toJSON: () => ({}) });
+    months.getBoundingClientRect = () => box(monthsTop() - clock.y, monthsHeight());
+    pricing.getBoundingClientRect = () => box(monthsTop() + monthsHeight() - clock.y, 900);
+
+    const motion = start();
+    expect(months).toHaveAttribute('data-pinned');
+    // 250px into pricing.
+    clock.y = 4800 + SCREEN * 3 + 250;
+    settle();
+    expect(pricing.getBoundingClientRect().top).toBe(-250);
+
+    reduced.set(true);
+    expect(root).not.toHaveAttribute('data-film');
+    expect(months).not.toHaveAttribute('data-pinned');
+    expect(pricing.getBoundingClientRect().top).toBe(-250);
+
+    reduced.set(false);
+    expect(root).toHaveAttribute('data-film', 'on');
+    expect(months).toHaveAttribute('data-pinned');
+    expect(pricing.getBoundingClientRect().top).toBe(-250);
+    motion.stop();
+  });
+
+  // A pinned part stands its heading in the middle of the screen; the same part on the plain page
+  // has it under the part's top. Seen in Chromium: a months heading left 200px down the screen
+  // came back 218px down at 1440x860 and 102px down at 390x800.
+  it('keeps the heading a visitor is reading where it was, when its part is laid out another way', () => {
+    root.querySelector('main')!.insertAdjacentHTML(
+      'beforeend',
+      '<section id="features"><div class="hf-pin"><div class="hf-wrap"><h2>Months</h2></div><div data-months=""><article data-month="0"></article></div></div></section><section id="pricing"></section>',
+    );
+    const months = root.querySelector<HTMLElement>('#features')!;
+    const heading = months.querySelector<HTMLElement>('h2')!;
+    const sized = (el: Element, sizes: Record<string, number>) => {
+      for (const [name, value] of Object.entries(sizes)) Object.defineProperty(el, name, { configurable: true, value });
+    };
+    sized(months.querySelector('.hf-pin')!, { clientHeight: SCREEN, clientWidth: 1440 });
+    sized(months.querySelector('.hf-wrap')!, { offsetHeight: 100 });
+    sized(months.querySelector('[data-months]')!, { offsetHeight: 300, scrollWidth: 3000 });
+    const pinned = () => months.hasAttribute('data-pinned');
+    const monthsTop = () => (root.hasAttribute('data-film') ? 4800 : 2000);
+    const box = (top: number, height: number) => ({ height, width: 600, top, left: 0, right: 600, bottom: top + height, x: 0, y: top, toJSON: () => ({}) });
+    months.getBoundingClientRect = () => box(monthsTop() - clock.y, pinned() ? SCREEN * 3 : 900);
+    // 182px under the part's top while pinned (and not yet stuck), 100px on the plain page.
+    heading.getBoundingClientRect = () => box(monthsTop() - clock.y + (pinned() ? 182 : 100), 60);
+
+    const motion = start();
+    expect(months).toHaveAttribute('data-pinned');
+    clock.y = 4800 - 18;
+    settle();
+    expect(heading.getBoundingClientRect().top).toBe(200);
+
+    reduced.set(true);
+    expect(months).not.toHaveAttribute('data-pinned');
+    expect(heading.getBoundingClientRect().top).toBe(200);
+
+    reduced.set(false);
+    expect(months).toHaveAttribute('data-pinned');
+    expect(heading.getBoundingClientRect().top).toBe(200);
+    motion.stop();
+  });
+
+  // The part at the top of the screen can be the very one that changes height. A visitor at its
+  // last pixel is reading what comes after it, and that is what must stay where it was. Seen in
+  // Chromium at 1440x860: a heading left 200px down the screen came back 271px down.
+  it('keeps what follows a part that changes height in place, for a visitor at the end of that part', () => {
+    root.querySelector('main')!.insertAdjacentHTML('beforeend', '<section id="categories"></section><section id="pricing"></section>');
+    const band = root.querySelector<HTMLElement>('#categories')!;
+    const pricing = root.querySelector<HTMLElement>('#pricing')!;
+    const bandTop = () => (root.hasAttribute('data-film') ? 4800 : 2000);
+    const bandHeight = () => (root.hasAttribute('data-film') ? 300 : 500);
+    const box = (top: number, height: number) => ({ height, width: 600, top, left: 0, right: 600, bottom: top + height, x: 0, y: top, toJSON: () => ({}) });
+    band.getBoundingClientRect = () => box(bandTop() - clock.y, bandHeight());
+    pricing.getBoundingClientRect = () => box(bandTop() + bandHeight() - clock.y, 900);
+
+    const motion = start();
+    // The last pixel of the band is at the top of the screen: pricing starts 1px down it.
+    clock.y = 4800 + 300 - 1;
+    settle();
+    expect(pricing.getBoundingClientRect().top).toBe(1);
+
+    reduced.set(true);
+    expect(root).not.toHaveAttribute('data-film');
+    expect(Math.abs(pricing.getBoundingClientRect().top - 1)).toBeLessThan(2);
+
+    reduced.set(false);
+    expect(root).toHaveAttribute('data-film', 'on');
+    expect(Math.abs(pricing.getBoundingClientRect().top - 1)).toBeLessThan(2);
+
+    // Half-way through the band, with the next part's top on the screen: that part is what is
+    // kept, to the pixel, and the band above it takes up the difference. Seen at 390x800 in both
+    // engines: a heading left 200px down the screen came back 253px down.
+    clock.y = 4800 + 150;
+    settle();
+    expect(pricing.getBoundingClientRect().top).toBe(150);
+    reduced.set(true);
+    expect(root).not.toHaveAttribute('data-film');
+    expect(Math.abs(pricing.getBoundingClientRect().top - 150)).toBeLessThan(1);
+    motion.stop();
+  });
+
+  it('keeps a visitor as far through a part that fills the whole screen and changes height', () => {
+    root.querySelector('main')!.insertAdjacentHTML('beforeend', '<section id="categories"></section><section id="pricing"></section>');
+    const band = root.querySelector<HTMLElement>('#categories')!;
+    const pricing = root.querySelector<HTMLElement>('#pricing')!;
+    const film = () => root.hasAttribute('data-film');
+    const box = (top: number, height: number) => ({ height, width: 600, top, left: 0, right: 600, bottom: top + height, x: 0, y: top, toJSON: () => ({}) });
+    band.getBoundingClientRect = () => box((film() ? 4800 : 2000) - clock.y, film() ? 4000 : 6000);
+    pricing.getBoundingClientRect = () => box((film() ? 8800 : 8000) - clock.y, 900);
+
+    const motion = start();
+    clock.y = 4800 + 1000;
+    settle();
+    reduced.set(true);
+    expect(root).not.toHaveAttribute('data-film');
+    // A quarter of the way through it before, a quarter of the way through it now.
+    expect(Math.abs(band.getBoundingClientRect().top + 1500)).toBeLessThan(2);
+    motion.stop();
+  });
+
+  // The footer has no id. A visitor who leaves from there and comes Back gets a page drawn afresh,
+  // on which the part they were reading is another element: it is found by where it stands.
+  it('finds a part with no id again on a page drawn afresh, by its place among the parts', () => {
+    const main = root.querySelector('main')!;
+    const film = () => root.hasAttribute('data-film');
+    const box = (top: number, height: number) => ({ height, width: 600, top, left: 0, right: 600, bottom: top + height, x: 0, y: top, toJSON: () => ({}) });
+    const draw = () => {
+      const band = document.createElement('section');
+      const foot = document.createElement('footer');
+      band.getBoundingClientRect = () => box((film() ? 4800 : 2000) - clock.y, film() ? 300 : 500);
+      foot.getBoundingClientRect = () => box((film() ? 5100 : 2500) - clock.y, 900);
+      main.append(band, foot);
+      return { band, foot };
+    };
+    const before = draw();
+    const first = start();
+    clock.y = 5100 - 100;
+    settle();
+    expect(before.foot.getBoundingClientRect().top).toBe(100);
+    first.stop();
+
+    before.band.remove();
+    before.foot.remove();
+    const after = draw();
+    const motion = start();
+    expect(root).not.toHaveAttribute('data-film');
+    expect(after.foot.getBoundingClientRect().top).toBe(100);
     motion.stop();
   });
 
@@ -282,6 +549,22 @@ describe('startHomeMotion', () => {
     expect(motion.yFor('how')).toBeNull();
   });
 
+  it('knows where each step of the rail goes while the film shows, and nowhere while the page is plain', () => {
+    clock.y = 300;
+    const motion = start();
+    expect(motion.yForStep(2)).toBeNull();
+    clock.y = 0;
+    observers.topSeen();
+    expect(motion.yForStep(0)).toBe(0);
+    expect(motion.yForStep(1)).toBeCloseTo(1.03 * SCREEN, 5);
+    expect(motion.yForStep(2)).toBeCloseTo(2.15 * SCREEN, 5);
+    expect(motion.yForStep(3)).toBeCloseTo(3.03 * SCREEN, 5);
+    // A step the film does not have.
+    for (const none of [-1, 4, 1.5, Number.NaN]) expect(motion.yForStep(none)).toBeNull();
+    motion.stop();
+    expect(motion.yForStep(2)).toBeNull();
+  });
+
   it('keeps the visitor at the same moment of the film when the screen changes size', () => {
     const motion = start();
     clock.y = 2.5 * SCREEN;
@@ -293,6 +576,30 @@ describe('startHomeMotion', () => {
     expect(measure).toHaveBeenCalledTimes(2);
     expect(clock.y).toBeCloseTo(2.5 * 400, 5);
     expect(last()).toEqual({ film: true, canRun: true, reason: null, step: 2 });
+    motion.stop();
+  });
+
+  it('draws the same moment on every frame while a strip opens above the film and the browser keeps the visitor’s place', () => {
+    const motion = start();
+    // Between Upload and Check, where the statement is on the move with every pixel scrolled.
+    clock.y = 0.75 * SCREEN;
+    settle();
+    const sheet = root.querySelector<HTMLElement>('[data-sheet]')!;
+    const before = sheet.style.transform;
+    expect(before).not.toBe('');
+
+    // A strip 40px tall opens above the film. The film's section is 40px further down the page,
+    // and the browser has scrolled the page by the same 40px, so nothing on the screen has moved.
+    const section = root.querySelector<HTMLElement>('.hf-film')!;
+    section.getBoundingClientRect = () => ({ height: 0, width: 0, top: 40 - clock.y, left: 0, right: 0, bottom: 40 - clock.y, x: 0, y: 40 - clock.y, toJSON: () => ({}) });
+    clock.y += 40;
+    const seen = new Set<string>();
+    for (let t = 5000; t < 6000; t += 16) {
+      clock.fire(t);
+      seen.add(sheet.style.transform);
+    }
+    expect([...seen]).toEqual([before]);
+    expect(scrolls, 'times the film scrolled the page').toBe(0);
     motion.stop();
   });
 
@@ -553,6 +860,334 @@ describe('startHomeMotion', () => {
     });
   });
 
+  describe('a visitor who reloads the page with the film showing', () => {
+    // A reload puts the page at the height it was left at, as Back does, and the page that loads
+    // is the plain one. Nothing in memory outlives a reload, so the place is noted in the page's
+    // own history entry as the page is hidden.
+    const HEADER = 72;
+    const PLAIN_FILM = 3000;
+    const BELOW = (FILM.end + 1) * SCREEN + 700;
+    const box = (top: number, height: number) => () => ({ height, width: 0, top: top - clock.y, left: 0, right: 0, bottom: top - clock.y + height, x: 0, y: top - clock.y, toJSON: () => ({}) });
+    const noted = () => (window.history.state as Record<string, unknown> | null)?.[NOTE_KEY] as { from: number; y: number; place: Record<string, unknown> } | undefined;
+    /**
+     * What a reload does, as far as this test's page can show it: the film that was running is
+     * gone and so is everything it remembered, and the note it wrote is now another page's.
+     */
+    const reloaded = (first: ReturnType<typeof startHomeMotion>, anotherPage = true) => {
+      const note = noted();
+      first.stop();
+      // A start at the top uses up what the film remembers for Back, and takes the note out.
+      const y = clock.y;
+      clock.y = 0;
+      start().stop();
+      clock.y = y;
+      if (note) window.history.replaceState({ [NOTE_KEY]: { ...note, from: anotherPage ? note.from - 1000 : note.from } }, '');
+      scrolls = 0;
+    };
+    const hide = () => window.dispatchEvent(new Event('pagehide'));
+    /** The film showing, the page scrolled to `y`, and hidden at once: before it has rested there. */
+    const leftAt = (y: number) => {
+      const first = start();
+      clock.y = y;
+      clock.fire(16);
+      expect(noted()).toBeUndefined();
+      hide();
+      return first;
+    };
+
+    beforeEach(() => {
+      root.querySelector<HTMLElement>('.hf-film')!.getBoundingClientRect = box(0, PLAIN_FILM);
+      root.querySelector<HTMLElement>('[data-scene="sort"]')!.getBoundingClientRect = box(1900, 600);
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(document.documentElement, 'scrollHeight');
+      window.history.replaceState(null, '');
+    });
+
+    it('notes the place as the page is hidden, and the page that loads at that height is brought to it', () => {
+      const first = leftAt(BELOW);
+      expect(noted()).toMatchObject({ from: performance.timeOrigin, y: BELOW, place: { at: 'below', by: null } });
+      expect(noted()!.place.past).toBeCloseTo(700, 6);
+      expect(scrolls).toBe(0);
+      reloaded(first);
+
+      const motion = start();
+      expect(root).not.toHaveAttribute('data-film');
+      expect(last()).toEqual({ film: false, canRun: true, reason: 'scrolled', step: 0 });
+      expect(clock.y).toBe(PLAIN_FILM + 700);
+      expect(scrolls).toBe(1);
+      // The note is used once: it is out of the entry, and the page is not moved again.
+      expect(noted()).toBeUndefined();
+      motion.stop();
+      const again = start();
+      expect(scrolls).toBe(1);
+      again.stop();
+    });
+
+    it('brings them to the step of the film they left', () => {
+      const first = leftAt(2.5 * SCREEN);
+      expect(noted()).toMatchObject({ y: 2.5 * SCREEN, place: { at: 'film', u: 2.5, step: 2 } });
+      reloaded(first);
+
+      const motion = start();
+      expect(root).not.toHaveAttribute('data-film');
+      expect(clock.y).toBe(1900 - HEADER);
+      motion.stop();
+    });
+
+    // A phone's browser can drop a tab that is not on the screen and load it again when the
+    // visitor comes back to it. That page is never told it is going: being hidden is the last
+    // it hears.
+    it('notes the place when the tab is hidden, and not when it is shown again', () => {
+      const first = start();
+      clock.y = BELOW;
+      clock.fire(16);
+      const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(noted()).toBeUndefined();
+      state.mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(noted()).toMatchObject({ y: BELOW });
+      first.stop();
+    });
+
+    // Seen in Chromium: what is written into the history entry as the page goes is not there
+    // after the reload. WebKit keeps it. So the place is also noted while the visitor reads.
+    it('notes the place once the page has rested there a moment, without being hidden, and once for each rest', () => {
+      const replace = vi.spyOn(window.history, 'replaceState');
+      const first = start();
+      clock.y = BELOW;
+      // Still on its way there, and then not yet at rest for long.
+      for (let t = 0; t < 4000 && noted() === undefined; t += 16) clock.fire(t);
+      expect(noted()).toMatchObject({ y: BELOW, place: { at: 'below' } });
+      expect(replace).toHaveBeenCalledTimes(1);
+      for (let t = 4000; t < 8000; t += 16) clock.fire(t);
+      expect(replace).toHaveBeenCalledTimes(1);
+
+      clock.y = 2.5 * SCREEN;
+      for (let t = 8000; t < 12000; t += 16) clock.fire(t);
+      expect(noted()).toMatchObject({ y: 2.5 * SCREEN, place: { at: 'film', step: 2 } });
+      expect(replace).toHaveBeenCalledTimes(2);
+      first.stop();
+    });
+
+    it('does not note a place the page is only passing', () => {
+      const first = start();
+      // A long scroll: never two frames at one height.
+      for (let t = 0; t < 2000; t += 16) {
+        clock.y += 40;
+        clock.fire(t);
+      }
+      expect(noted()).toBeUndefined();
+      first.stop();
+    });
+
+    it('takes the note out when the film is switched off, and the page is the plain one', () => {
+      const first = leftAt(BELOW);
+      expect(noted()).toBeDefined();
+      setMotionOff(true);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(noted()).toBeUndefined();
+      first.stop();
+    });
+
+    it('takes the note out again when the page is hidden at the top, where there is nothing to come back to', () => {
+      const first = leftAt(BELOW);
+      expect(noted()).toBeDefined();
+      clock.y = 0;
+      settle();
+      hide();
+      expect(noted()).toBeUndefined();
+      first.stop();
+    });
+
+    it('notes nothing for a plain page, which a reload leaves where it is', () => {
+      clock.y = 2000;
+      const first = start();
+      expect(root).not.toHaveAttribute('data-film');
+      hide();
+      expect(noted()).toBeUndefined();
+      first.stop();
+    });
+
+    it('notes nothing once the film has been ended', () => {
+      const first = start();
+      clock.y = BELOW;
+      clock.fire(16);
+      first.stop();
+      hide();
+      expect(noted()).toBeUndefined();
+    });
+
+    // Seen on a slow machine in WebKit: the browser put the page back before the fonts had
+    // arrived, and the fonts then moved it 54px and 104px.
+    it('brings them there too when late fonts have moved the page a little from that height', () => {
+      const first = leftAt(BELOW);
+      reloaded(first);
+      clock.y = BELOW - 104;
+      const motion = start();
+      expect(clock.y).toBe(PLAIN_FILM + 700);
+      motion.stop();
+    });
+
+    it('brings them there too when the browser could not scroll the shorter page as far as it was left', () => {
+      const first = leftAt(BELOW + 1300);
+      reloaded(first);
+      Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: 5500 + window.innerHeight });
+      clock.y = 5500;
+      const motion = start();
+      expect(clock.y).toBe(PLAIN_FILM + 2000);
+      motion.stop();
+    });
+
+    // Seen in Chromium and WebKit: the browser puts the page at the height it was left at only
+    // as the page finishes loading, and the film can be started before that (in Chromium with
+    // the page at some other height in the meantime).
+    it('waits for the browser to put the page back while the page is still loading', () => {
+      const first = leftAt(BELOW);
+      reloaded(first);
+      const loading = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+      clock.y = 1906;
+      const motion = start();
+      expect(scrolls).toBe(0);
+      for (let t = 0; t < 2000; t += 16) clock.fire(t);
+      expect(scrolls).toBe(0);
+      expect(clock.y).toBe(1906);
+
+      loading.mockReturnValue('complete');
+      clock.y = BELOW;
+      clock.fire(2016);
+      expect(clock.y).toBe(PLAIN_FILM + 700);
+      expect(scrolls).toBe(1);
+      // And is done with it a moment later: a visitor who then scrolls to that height is left there.
+      for (let t = 2032; t < 3000; t += 16) clock.fire(t);
+      expect(clock.pending()).toBe(0);
+      clock.y = BELOW;
+      settle();
+      expect(clock.y).toBe(BELOW);
+      expect(scrolls).toBe(1);
+      motion.stop();
+    });
+
+    // Seen in Chromium, once in 64 reloads: the page stood at the height it was left at before
+    // it had loaded, the visitor was scrolled to their place, and the browser put the page back
+    // at that height as loading ended.
+    it('does nothing before the page has loaded, even with the page already at that height', () => {
+      const first = leftAt(BELOW);
+      reloaded(first);
+      const loading = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+      const motion = start();
+      for (let t = 0; t < 2000; t += 16) clock.fire(t);
+      expect(clock.y).toBe(BELOW);
+      expect(scrolls).toBe(0);
+
+      loading.mockReturnValue('complete');
+      clock.fire(2016);
+      expect(clock.y).toBe(PLAIN_FILM + 700);
+      expect(scrolls).toBe(1);
+      motion.stop();
+    });
+
+    it('puts them at their place once more when the browser moves the page to that height again in the moment after', () => {
+      const first = leftAt(BELOW);
+      reloaded(first);
+      const motion = start();
+      expect(clock.y).toBe(PLAIN_FILM + 700);
+      clock.fire(0);
+      clock.fire(16);
+      // The browser, a frame or two late.
+      clock.y = BELOW;
+      clock.fire(32);
+      expect(clock.y).toBe(PLAIN_FILM + 700);
+      expect(scrolls).toBe(2);
+      motion.stop();
+    });
+
+    it('goes on waiting through a second look at the page (the fonts arriving, the window changing)', () => {
+      const first = leftAt(BELOW);
+      reloaded(first);
+      const loading = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+      clock.y = 1906;
+      const motion = start();
+      // The device's setting flips and flips back: each is a new look at the page.
+      reduced.set(true);
+      reduced.set(false);
+      loading.mockReturnValue('complete');
+      clock.y = BELOW;
+      clock.fire(16);
+      expect(clock.y).toBe(PLAIN_FILM + 700);
+      motion.stop();
+    });
+
+    it('gives up a moment after the page has loaded, and leaves a visitor who then scrolls to that height alone', () => {
+      const first = leftAt(BELOW);
+      reloaded(first);
+      clock.y = 1906;
+      const motion = start();
+      // Loaded, and the browser has not put the page there: it is not going to.
+      for (let t = 0; t < 1000; t += 16) clock.fire(t);
+      expect(clock.pending()).toBe(0);
+      clock.y = BELOW;
+      settle();
+      expect(clock.y).toBe(BELOW);
+      expect(scrolls).toBe(0);
+      motion.stop();
+    });
+
+    it('is left alone at the top, where the film comes on, however the page is scrolled afterwards', () => {
+      const first = leftAt(BELOW);
+      reloaded(first);
+      clock.y = 0;
+      const motion = start();
+      expect(root).toHaveAttribute('data-film', 'on');
+      clock.y = BELOW;
+      settle();
+      expect(clock.y).toBe(BELOW);
+      expect(scrolls).toBe(0);
+      motion.stop();
+    });
+
+    it('is left alone when the note is this same page’s own, from a visit that is still going on', () => {
+      const first = leftAt(BELOW);
+      reloaded(first, false);
+      const motion = start();
+      expect(clock.y).toBe(BELOW);
+      expect(scrolls).toBe(0);
+      expect(noted()).toBeUndefined();
+      motion.stop();
+    });
+
+    it('is left alone when they arrive by a link, even at that same height', () => {
+      const first = leftAt(BELOW);
+      reloaded(first);
+      const motion = startHomeMotion(root, (s) => states.push(s), { ...env(), back: false });
+      started.push(motion);
+      expect(clock.y).toBe(BELOW);
+      for (let t = 0; t < 1000; t += 16) clock.fire(t);
+      expect(scrolls).toBe(0);
+      motion.stop();
+    });
+
+    it('goes by what the film remembers, not by the entry’s note, when they come back with Back', () => {
+      // Hidden at one place (the tab was switched away from and back), then left at another.
+      const first = leftAt(BELOW);
+      const note = noted()!;
+      clock.y = 2.5 * SCREEN;
+      settle();
+      first.stop();
+      window.history.replaceState({ [NOTE_KEY]: { ...note, from: note.from - 1000 } }, '');
+
+      const motion = start();
+      expect(clock.y).toBe(1900 - HEADER);
+      expect(noted()).toBeUndefined();
+      // The entry's note is not waited for either.
+      clock.y = BELOW;
+      settle();
+      expect(clock.y).toBe(BELOW);
+      motion.stop();
+    });
+  });
+
   describe('a film that is taken away and comes back (a phone turned on its side and back)', () => {
     const box = (top: number, height: number) => () => ({ height, width: 0, top, left: 0, right: 0, bottom: top + height, x: 0, y: top, toJSON: () => ({}) });
     /** Gives the screen a new height and lets the film look at it. */
@@ -707,6 +1342,114 @@ describe('startHomeMotion', () => {
       expect(root).toHaveAttribute('data-film', 'on');
       expect(clock.y).toBeCloseTo(2.5 * SCREEN, 5);
       motion.stop();
+    });
+  });
+
+  describe('the foot row, where Skip is', () => {
+    const foot = () => root.querySelector<HTMLElement>('[data-foot]')!;
+
+    it('is out of reach on the first screen and comes once the headline has left', () => {
+      const motion = start();
+      settle();
+      expect(foot()).toHaveAttribute('data-away');
+      expect(foot().style.opacity).toBe('0');
+      clock.y = 0.6 * SCREEN;
+      settle();
+      expect(foot()).not.toHaveAttribute('data-away');
+      expect(foot().style.opacity).toBe('1');
+      motion.stop();
+    });
+
+    it('waits for the statement to lie flat where the statement takes the foot of the screen', () => {
+      measure.mockReturnValue({ scale: 1, layout: { ...LAYOUT, oneColumn: true } });
+      const motion = start();
+      clock.y = 0.6 * SCREEN;
+      settle();
+      expect(foot()).toHaveAttribute('data-away');
+      clock.y = 1.5 * SCREEN;
+      settle();
+      expect(foot()).not.toHaveAttribute('data-away');
+      motion.stop();
+    });
+
+    it('is left as the page drew it once the film is gone', () => {
+      const motion = start();
+      clock.y = 1.5 * SCREEN;
+      settle();
+      motion.stop();
+      expect(foot()).not.toHaveAttribute('data-away');
+      expect(foot().getAttribute('style') ?? '').toBe('');
+    });
+  });
+
+  describe('the visitor’s motion switch', () => {
+    it('applies a choice made on an earlier visit to this page before the film can start', () => {
+      setMotionOff(true);
+      const motion = start();
+      expect(root).not.toHaveAttribute('data-film');
+      // Plain from the first word: the film was never on, not even for a frame.
+      expect(states).toEqual([{ film: false, canRun: true, reason: 'motion-off', step: 0 }]);
+      expect(clock.pending()).toBe(0);
+      motion.stop();
+    });
+
+    it('gives the plain page at once when switched off, and the film at the same moment when switched on', () => {
+      const motion = start();
+      clock.y = 2.5 * SCREEN;
+      settle();
+      setMotionOff(true);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(last()).toEqual({ film: false, canRun: true, reason: 'motion-off', step: 0 });
+      setMotionOff(false);
+      expect(root).toHaveAttribute('data-film', 'on');
+      expect(clock.y).toBeCloseTo(2.5 * SCREEN, 5);
+      expect(last()).toEqual({ film: true, canRun: true, reason: null, step: 2 });
+      motion.stop();
+    });
+
+    it('stays off through a change of the screen’s size', () => {
+      const motion = start();
+      setMotionOff(true);
+      window.dispatchEvent(new Event('resize'));
+      root.querySelector<HTMLElement>('[data-screen]')!.getBoundingClientRect = () => ({ height: 700, width: 0, top: 0, left: 0, right: 0, bottom: 700, x: 0, y: 0, toJSON: () => ({}) });
+      clock.fire(9000);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(last().reason).toBe('motion-off');
+      motion.stop();
+    });
+
+    // The page's own first look waits for the top. A press of the switch changes the whole screen
+    // anyway, so the film may start from wherever the visitor is.
+    it('gives the film to a visitor part-way down who switches motion off and on again', () => {
+      clock.y = 300;
+      const motion = start();
+      expect(last().reason).toBe('scrolled');
+      setMotionOff(true);
+      expect(last().reason).toBe('motion-off');
+      setMotionOff(false);
+      expect(root).toHaveAttribute('data-film', 'on');
+      expect(last().film).toBe(true);
+      motion.stop();
+    });
+
+    it('does not bring the film to a device that asks for less movement', () => {
+      reduced.matches = true;
+      const motion = start();
+      setMotionOff(true);
+      setMotionOff(false);
+      expect(root).not.toHaveAttribute('data-film');
+      expect(last()).toEqual({ film: false, canRun: false, reason: 'reduced-motion', step: 0 });
+      motion.stop();
+    });
+
+    it('hears nothing of the switch after stop', () => {
+      const motion = start();
+      motion.stop();
+      const before = states.length;
+      setMotionOff(true);
+      setMotionOff(false);
+      expect(states).toHaveLength(before);
+      expect(root).not.toHaveAttribute('data-film');
     });
   });
 

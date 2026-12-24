@@ -33,6 +33,14 @@ export interface FilmLayout {
    * changes nothing on the first screen. Beside the words the two are the same.
    */
   rest: { sheetH: number; rowH: number; headH: number };
+  /**
+   * Where the plain page's layout has the statement (on the stage), the box its rows are in (on
+   * the statement), and each row (in that box), before any transform. Given only beside the
+   * words. The drawing code leaves each of them there and adds only the film's movement, because
+   * a browser counts a thing whose place in the layout changes as having moved, even when a
+   * tilt put on it in the same frame leaves it exactly where it was (see film.ts).
+   */
+  anchor?: { x: number; y: number; rowsY: number; rows: number[] };
   /** The middle of the statement on the first screen, and its scale there. */
   hero: { x: number; y: number; s: number };
   /** The middle of the statement once it lies flat. */
@@ -94,7 +102,8 @@ export interface FilmPose {
   /** Opacity of the paper behind the rows, and how far it is pushed back. */
   paper: number;
   paperZ: number;
-  scenes: { hero: Box; check: Box; sort: Box; see: Box; rail: Box };
+  /** `foot` is the row at the foot of the stage: Skip and, beside the words, the rail. */
+  scenes: { hero: Box; check: Box; sort: Box; see: Box; rail: Box; foot: Box };
   /** 0 reading, 1 one line held back, 2 everything matches. */
   checkState: 0 | 1 | 2;
   held: boolean;
@@ -182,6 +191,10 @@ export function filmPose(uRaw: number, layout: FilmLayout, pointer?: { x: number
   const o2 = seg(u, WORDS.sortOut[0], WORDS.sortOut[1]);
   const f1 = easeOut(seg(u, WORDS.seeIn[0], WORDS.seeIn[1]));
   const ro = seg(u, WORDS.rail[0], WORDS.rail[1]);
+  // The foot row. On a wide screen its room is under the words, where nothing else ever is, so
+  // it comes with the rail. In one column and on a short wide screen its room is under the
+  // statement, and until the statement lies flat the statement is on its way through there.
+  const fo = one || layout.compact ? seg(u, FILM.flatten[1], FILM.check[0]) : ro;
 
   // The statement: tilted, thrown open, then flat. One column never tilts or scales it.
   //
@@ -334,6 +347,9 @@ export function filmPose(uRaw: number, layout: FilmLayout, pointer?: { x: number
       sort: box(o1 * (1 - o2), -o2 * 80, 0, (1 - o1) * -160),
       see: box(f1, 0, (1 - f1) * 70, 0),
       rail: box(ro, 0, (1 - ro) * 14, 0),
+      // Beside the words on a wide screen it rises with the rail. Elsewhere it stands at the very
+      // foot of the screen, with nothing under it to rise out of.
+      foot: box(fo, 0, one || layout.compact ? 0 : (1 - fo) * 14, 0),
     },
     checkState,
     held,

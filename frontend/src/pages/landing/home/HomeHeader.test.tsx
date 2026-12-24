@@ -57,9 +57,15 @@ describe('HomeHeader', () => {
     expect(within(menu).getAllByRole('button', { name: 'probe', hidden: true })).toHaveLength(1);
   });
 
-  it('renders no empty slot when there are no controls', () => {
+  // The controls arrive a moment after the page is drawn. The bar keeps their place from the
+  // start, so its links stand still when they come; the menu gets no empty row.
+  it('keeps the controls’ place in the bar, empty, and gives the menu no empty row, when there are no controls', () => {
     show();
-    expect(document.querySelector('.hf-header-controls')).toBeNull();
+    const slot = document.querySelector('.hf-header-bar > .hf-header-controls');
+    expect(slot).not.toBeNull();
+    expect(slot).toBeEmptyDOMElement();
+    expect(slot!.previousElementSibling).toHaveClass('hf-header-nav');
+    expect(document.querySelector('.hf-menu-controls')).toBeNull();
   });
 
   it('closes the phone menu when one of its links is followed', () => {

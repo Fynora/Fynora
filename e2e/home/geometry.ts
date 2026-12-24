@@ -220,6 +220,10 @@ export interface FilmQuestions {
   minStatementText: number;
   /** True at the film's last moment, when the bar must be whole and pressable. */
   atEnd: boolean;
+  /** How far into the film the page is scrolled, in screens. Skip's place depends on it. */
+  u: number;
+  /** The step the film is at there: 0 Upload, 1 Check, 2 Sort, 3 See. The rail marks it. */
+  step: number;
 }
 
 /**
@@ -405,6 +409,295 @@ export function filmFaults(q: FilmQuestions): string[] {
       const r = el.getBoundingClientRect();
       if (r.width < 43.5 && r.height < 43.5) out.push(`too small to press: ${label(el)}`);
     }
+  }
+
+  // 7. Skip. On a wide screen it comes with the foot row once the headline has left (from 0.2 of
+  // a screen, whole by 0.5). On a smaller one the first screen's words and the statement use the
+  // foot of the screen, and it comes once the statement lies flat (from 0.95, whole by 1). Before
+  // that it is out of reach altogether; once whole it is on the screen, large enough to press, and
+  // reachable. That it lies on no word and not on the statement or the bar is asked above, with
+  // every other button. (The page comes to rest within a pixel of the moment asked for, so the
+  // very moment it starts to come in is neither before nor after.)
+  const skips = Array.from(stage.querySelectorAll<HTMLElement>('[data-foot] .hf-skip-part'));
+  if (skips.length !== 1) out.push(`${skips.length} Skip buttons on the stage`);
+  for (const skip of skips) {
+    const [from, whole] = q.layout === 'wide' ? [0.2, 0.5] : [0.95, 1];
+    const reachable = getComputedStyle(skip).visibility === 'visible' && getComputedStyle(skip).pointerEvents !== 'none';
+    if (q.u < from - 0.005) {
+      if (reachable) out.push('Skip is within reach before its place is clear');
+    } else if (q.u >= whole) {
+      const r = skip.getBoundingClientRect();
+      if (!clear(skip) || strength(skip) < 0.99) out.push('Skip is not drawn');
+      if (!reachable) out.push('Skip cannot be reached');
+      if (r.width < 43.5 || r.height < 43.5) out.push(`Skip is too small to press: ${r.width.toFixed(1)} by ${r.height.toFixed(1)}`);
+      if (r.left < -0.5 || r.right > width + 0.5 || r.bottom > height + 0.5 || r.top < bar.bottom) out.push(`Skip is not on the screen: ${[r.left, r.top, r.right, r.bottom].map((n) => n.toFixed(1)).join(' ')}`);
+      // A press on its middle reaches it: nothing is drawn over it.
+      if (document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('button') !== skip) out.push(`Skip is under ${label(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) ?? stage)}`);
+    }
+  }
+
+  // 8. The rail: four buttons, Upload, Check, Sort, See. Only beside the words on a wide screen:
+  // on a short wide screen and in one column it is not drawn at all, and what is not drawn is not
+  // there for a keyboard or a screen reader either. Where it shows it comes with the foot row,
+  // once the headline has left (from 0.2 of a screen, whole by 0.5), and from then on each button
+  // is on the screen, tall enough to press, reachable, left to right in order, and one of them is
+  // the current step: the one the film is at. The line of a step that has run is full, and of
+  // one not yet begun is empty. That no word touches a button is asked above, with every other
+  // button.
+  const rail = Array.from(stage.querySelectorAll<HTMLElement>('[data-foot] [data-rail]'));
+  if (rail.length !== 4) out.push(`${rail.length} rail buttons on the stage`);
+  if (q.layout !== 'wide') {
+    for (const el of rail) if (el.getClientRects().length > 0) out.push(`the rail is drawn in a layout that has none: ${label(el)}`);
+  } else {
+    const reachable = (el: Element): boolean => getComputedStyle(el).visibility === 'visible' && getComputedStyle(el).pointerEvents !== 'none';
+    if (q.u < 0.2 - 0.005) {
+      for (const el of rail) if (reachable(el)) out.push(`within reach before the headline has left: ${label(el)}`);
+    } else if (q.u >= 0.5) {
+      rail.forEach((el, i) => {
+        const r = el.getBoundingClientRect();
+        if (!clear(el) || strength(el) < 0.99) out.push(`not drawn: rail ${label(el)}`);
+        if (!reachable(el)) out.push(`cannot be reached: rail ${label(el)}`);
+        if (r.width < 43.5 || r.height < 43.5) out.push(`too small to press: rail ${label(el)}, ${r.width.toFixed(1)} by ${r.height.toFixed(1)}`);
+        if (r.left < -0.5 || r.right > width + 0.5 || r.bottom > height + 0.5 || r.top < bar.bottom) out.push(`not on the screen: rail ${label(el)}`);
+        if (document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('button') !== el) out.push(`rail ${label(el)} is under ${label(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) ?? stage)}`);
+        const next = rail[i + 1]?.getBoundingClientRect();
+        if (next && next.left < r.right - 0.5) out.push(`rail ${label(el)} is not to the left of the next step`);
+        // The line: full for a step that has run, empty for one not begun.
+        const line = el.querySelector('i');
+        const run = line ? new DOMMatrixReadOnly(getComputedStyle(line).transform).a : Number.NaN;
+        if (i < q.step && Math.abs(run - 1) > 0.01) out.push(`rail ${label(el)} has run, and its line is ${run.toFixed(2)} full`);
+        if (i > q.step && Math.abs(run) > 0.01) out.push(`rail ${label(el)} has not begun, and its line is ${run.toFixed(2)} full`);
+      });
+      const current = rail.map((el) => el.getAttribute('aria-current'));
+      const want = rail.map((_, i) => (i === q.step ? 'step' : null));
+      if (current.join() !== want.join()) out.push(`the rail's current step is [${current.join()}], and the film is at step ${q.step}`);
+    }
+  }
+  return out;
+}
+
+/**
+ * The sections after the film, with the film on and one of them brought onto the screen: what
+ * their own movement must never leave a visitor looking at. Runs in the page.
+ *
+ * - categories: each row of names is one line, covers the screen from edge to edge, and is moving.
+ * - any section: a heading that is on the screen is not held down out of sight.
+ * - trust: a line that has crossed the screen is in place and struck; no word of the reason is
+ *   too faint to read, and all are lit once the paragraph is high on the screen.
+ * - pricing: a card that is well onto the screen is there to be read.
+ * - features (the months), `at` of the way through their pin: no card is cut off or under the
+ *   header, the heading is on no card, Skip is there and on no card; the pin starts with the first
+ *   card whole and ends with the last whole and every category filled in. Where the months are
+ *   not pinned they are the plain grid.
+ * - final (the ending), at the end of its pin: the paper is whole, the heading is up, the button
+ *   is on the screen and can be pressed.
+ * - ask-fyn, with question `at` brought to the middle of the screen: the phone is whole, on the
+ *   screen and clear of the header, and shows that question and its whole answer and no other.
+ *   Where the questions are a list, every answer is shown under its own question.
+ */
+export function sectionFaults(id: 'categories' | 'trust' | 'pricing' | 'features' | 'final' | 'ask-fyn', at = 0): string[] {
+  const out: string[] = [];
+  const section = document.getElementById(id);
+  if (!section) return [`there is no #${id}`];
+  const vw = document.documentElement.clientWidth;
+  const vh = window.innerHeight;
+
+  if (id === 'categories') {
+    const rows = [...section.querySelectorAll<HTMLElement>('[data-drift]')];
+    if (rows.length !== 2) out.push(`${rows.length} rows of names, not 2`);
+    rows.forEach((row, i) => {
+      const names = [...row.children] as HTMLElement[];
+      if (names.some((name) => name.getClientRects().length === 0)) out.push(`row ${i}: a name is not drawn`);
+      const lines = new Set(names.filter((name) => name.getClientRects().length > 0).map((name) => Math.round(name.getBoundingClientRect().top)));
+      if (lines.size !== 1) out.push(`row ${i} of names is on ${lines.size} lines`);
+      const box = row.getBoundingClientRect();
+      if (box.left > 0.5 || box.right < vw - 0.5) out.push(`row ${i} leaves the screen bare: it runs from ${box.left.toFixed(0)} to ${box.right.toFixed(0)} of ${vw}`);
+      if (!row.style.transform) out.push(`row ${i} of names is not moving`);
+    });
+    if (rows.length === 2 && rows[0].getBoundingClientRect().bottom > rows[1].getBoundingClientRect().top + 1) out.push('the two rows of names overlap');
+  }
+
+  for (const heading of document.querySelectorAll<HTMLElement>('[data-home-film] h2[data-split]')) {
+    const box = heading.getBoundingClientRect();
+    const seen = Math.min(box.bottom, vh) - Math.max(box.top, 0);
+    if (box.height > 0 && seen >= box.height * 0.5 && heading.getAttribute('data-rise') === 'wait') {
+      out.push(`"${heading.getAttribute('aria-label')}" is on the screen and held down`);
+    }
+  }
+
+  if (id === 'trust') {
+    for (const line of section.querySelectorAll<HTMLElement>('[data-never]')) {
+      const box = line.getBoundingClientRect();
+      if (box.top > vh * 0.44 || box.bottom < 0) continue;
+      const name = (line.textContent ?? '').trim().slice(0, 24);
+      if (Math.abs(new DOMMatrixReadOnly(getComputedStyle(line).transform).e) > 0.5) out.push(`"${name}" has crossed the screen and is not in place`);
+      const struck = getComputedStyle(line.querySelector('span')!).getPropertyValue('--hf-struck').trim();
+      if (struck !== '' && Number(struck) < 0.999) out.push(`"${name}" has crossed the screen and is struck only ${struck}`);
+      if (box.left < -0.5 || box.right > vw + 0.5) out.push(`"${name}" reaches off the screen`);
+    }
+    // The reason: no word is ever too faint to read, and once the paragraph is a quarter of the
+    // way down the screen or higher, every word is lit.
+    const reason = section.querySelector<HTMLElement>('.hf-why');
+    if (reason) {
+      const high = reason.getBoundingClientRect().top <= vh * 0.25;
+      const strengths = [...reason.querySelectorAll(':scope > span')].map((word) => Number(getComputedStyle(word).opacity));
+      if (strengths.length === 0) out.push('the reason is not drawn word by word');
+      if (strengths.some((s) => s < 0.25)) out.push(`a word of the reason is too faint to read (${Math.min(...strengths)})`);
+      if (high && strengths.some((s) => s < 0.999)) out.push(`the reason is high on the screen and not all lit (${Math.min(...strengths)})`);
+    }
+  }
+
+  if (id === 'pricing') {
+    const plans = section.querySelector('.hf-plans');
+    const cards = [...section.querySelectorAll<HTMLElement>('.hf-plan')];
+    if (!plans || cards.length === 0) return [...out, 'there are no plan cards'];
+    const top = plans.getBoundingClientRect().top;
+    if (top > vh * 0.4) out.push(`the cards start ${top.toFixed(0)}px down a screen ${vh}px tall: they were not brought far enough to judge`);
+    else {
+      // One above the other, a card comes in as it reaches the screen itself, so one lower down
+      // may still be on its way. A card whose top is in the upper two fifths of the screen is in.
+      for (const card of cards) {
+        const box = card.getBoundingClientRect();
+        if (box.top > vh * 0.4 || box.bottom < 0) continue;
+        const opacity = Number(getComputedStyle(card).opacity);
+        if (opacity < 0.999) out.push(`the ${card.getAttribute('data-plan')} card is on the screen at ${opacity} of its strength`);
+      }
+    }
+  }
+
+  if (id === 'features') {
+    const cards = [...section.querySelectorAll<HTMLElement>('[data-month]')];
+    const head = section.querySelector('.hf-pin > .hf-wrap');
+    const track = section.querySelector<HTMLElement>('[data-months]');
+    const skip = section.querySelector<HTMLElement>('.hf-skip-part');
+    if (cards.length !== 6 || !head || !track) return [...out, `${cards.length} month cards, not 6, or no heading over them`];
+    const header = document.querySelector('[data-home-film] header')?.getBoundingClientRect().bottom ?? 0;
+    const name = (card: Element) => `month ${card.getAttribute('data-month')}`;
+
+    if (!section.hasAttribute('data-pinned')) {
+      // Flat: the plain page's grid, every category filled in, and nothing to skip.
+      for (const card of cards) {
+        const box = card.getBoundingClientRect();
+        if (card.hasAttribute('data-off')) out.push(`${name(card)} is not filled in, though the months are not pinned`);
+        if (box.left < -0.5 || box.right > vw + 0.5) out.push(`${name(card)} runs off the side of the screen`);
+      }
+      if (getComputedStyle(track).transform !== 'none') out.push('the row of months is moved, though the months are not pinned');
+      if (skip && getComputedStyle(skip).display !== 'none') out.push('Skip is shown, though nothing is pinned');
+      return out;
+    }
+
+    const pinTop = section.querySelector('.hf-pin')!.getBoundingClientRect().top;
+    if (Math.abs(pinTop) > 1) out.push(`the pinned months are ${pinTop.toFixed(0)}px from the top of the screen`);
+    const headBox = head.getBoundingClientRect();
+    if (headBox.top < header - 0.5) out.push(`the heading is under the header by ${(header - headBox.top).toFixed(0)}px`);
+    const size = new DOMMatrixReadOnly(getComputedStyle(track).transform).a;
+    if (size < 0.84 - 0.001 || size > 1.001) out.push(`the months are drawn at ${size.toFixed(3)} of full size`);
+    if (Number(getComputedStyle(track).opacity) < 0.999) out.push('the pinned months are not at full strength');
+    const skipBox = skip && getComputedStyle(skip).display !== 'none' ? skip.getBoundingClientRect() : null;
+    if (!skipBox || skipBox.width < 43.5 || skipBox.height < 43.5) out.push('Skip is missing from the pinned months, or smaller than 44px');
+    else if (skipBox.left < -0.5 || skipBox.right > vw + 0.5 || skipBox.bottom > vh + 0.5) out.push('Skip is off the screen');
+    for (const card of cards) {
+      const box = card.getBoundingClientRect();
+      if (box.top < header - 0.5) out.push(`${name(card)} is under the header by ${(header - box.top).toFixed(0)}px`);
+      if (box.bottom > vh + 0.5) out.push(`${name(card)} is cut off at the foot of the screen by ${(box.bottom - vh).toFixed(0)}px`);
+      if (box.top < headBox.bottom - 0.5) out.push(`the heading is on ${name(card)}`);
+      if (skipBox && box.bottom > skipBox.top + 0.5 && box.right > skipBox.left + 0.5 && box.left < skipBox.right - 0.5) out.push(`Skip is on ${name(card)}`);
+    }
+    // The pin starts with the first card whole and nothing filled in, and ends with the last
+    // card whole and everything filled in.
+    const whole = (card: HTMLElement) => card.getBoundingClientRect().left >= -0.5 && card.getBoundingClientRect().right <= vw + 0.5;
+    const blank = cards.filter((card) => card.hasAttribute('data-off')).length;
+    if (at === 0) {
+      if (!whole(cards[0])) out.push('the first month is not whole on the screen at the start of the pin');
+      if (blank !== 6) out.push(`${6 - blank} categories are filled in at the start of the pin`);
+    }
+    if (at === 1) {
+      if (!whole(cards[5])) out.push('the last month is not whole on the screen at the end of the pin');
+      if (blank !== 0) out.push(`${blank} categories are still empty at the end of the pin`);
+      for (const card of cards) {
+        const category = card.querySelector('.hf-month-category')!;
+        if (category.getBoundingClientRect().height < 30) out.push(`the category of ${name(card)} is not facing the visitor at the end of the pin`);
+        if (Number(getComputedStyle(card.querySelector('.hf-month-note')!).opacity) < 0.999) out.push(`the note of ${name(card)} is faint at the end of the pin`);
+      }
+    }
+  }
+
+  if (id === 'final') {
+    const flood = section.querySelector<HTMLElement>('[data-flood]');
+    const button = flood?.querySelector('a');
+    const heading = flood?.querySelector('h2');
+    if (!flood || !button || !heading) return [...out, 'the ending has no paper, heading or button'];
+    const header = document.querySelector('[data-home-film] header')?.getBoundingClientRect().bottom ?? 0;
+    // Judged at the end of the pin, or with the button brought onto the screen where nothing is pinned.
+    if (heading.getAttribute('data-rise') === 'wait') out.push('the last heading is still held down');
+    const clip = getComputedStyle(flood).clipPath;
+    if (clip !== 'none') out.push(`the paper is not whole: ${clip}`);
+    const box = button.getBoundingClientRect();
+    if (box.top < header - 0.5 || box.bottom > vh + 0.5 || box.left < -0.5 || box.right > vw + 0.5) {
+      out.push(`the last button is not whole on the screen: ${box.left.toFixed(0)},${box.top.toFixed(0)} to ${box.right.toFixed(0)},${box.bottom.toFixed(0)}`);
+    } else {
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      if (!hit || !button.contains(hit)) out.push('the last button is covered');
+    }
+    const headBox = heading.getBoundingClientRect();
+    if (section.hasAttribute('data-pinned') && (headBox.top < header - 0.5 || headBox.bottom > box.top + 0.5)) out.push('the last heading is under the header or on the button');
+  }
+
+  if (id === 'ask-fyn') {
+    const list = section.querySelector<HTMLElement>('.hf-questions');
+    const questions = [...section.querySelectorAll<HTMLElement>('.hf-question')];
+    const frame = list?.querySelector<HTMLElement>('.hf-phone');
+    if (!list || !frame || questions.length !== 4) return [...out, 'there are not four questions and a phone frame'];
+    const header = document.querySelector('[data-home-film] header')?.getBoundingClientRect().bottom ?? 0;
+    const drawn = (el: Element | null) => !!el && getComputedStyle(el).display !== 'none';
+    const strength = (el: Element) => Number(getComputedStyle(el).opacity);
+    const turns = questions.map((question, i) => (question.hasAttribute('data-turn') ? i : -1)).filter((i) => i >= 0);
+
+    if (!list.hasAttribute('data-phone')) {
+      // The plain page's list: no phone, and every answer under its own question.
+      if (drawn(frame)) out.push('the phone frame is drawn, though the questions are a list');
+      if (turns.length > 0) out.push('a question is marked as the phone’s, though there is no phone');
+      questions.forEach((question, i) => {
+        const button = question.querySelector('button')!.getBoundingClientRect();
+        const reply = question.querySelector<HTMLElement>('.hf-fyn')!;
+        const box = reply.getBoundingClientRect();
+        if (!drawn(reply) || strength(reply) < 0.999 || box.height < 20) out.push(`answer ${i} is not shown in the list`);
+        if (drawn(question.querySelector('.hf-me'))) out.push(`question ${i} is said twice in the list`);
+        if (box.top < button.bottom - 0.5) out.push(`answer ${i} is on its question`);
+        if (box.left < -0.5 || box.right > vw + 0.5) out.push(`answer ${i} runs off the side of the screen`);
+      });
+      return out;
+    }
+
+    // The phone: `at` is the question that was brought to the middle of the screen.
+    const phone = frame.getBoundingClientRect();
+    if (!drawn(frame) || phone.height < 300) out.push('the phone frame is not drawn');
+    if (phone.top < header - 0.5) out.push(`the phone is under the header by ${(header - phone.top).toFixed(0)}px`);
+    if (phone.bottom > vh + 0.5) out.push(`the phone is cut off at the foot of the screen by ${(phone.bottom - vh).toFixed(0)}px`);
+    if (phone.left < -0.5 || phone.right > vw + 0.5) out.push('the phone runs off the side of the screen');
+    if (turns.length !== 1 || turns[0] !== at) out.push(`the phone shows question ${turns.join(' and ') || 'none'}, not ${at}`);
+    questions.forEach((question, i) => {
+      const said = question.querySelector<HTMLElement>('.hf-me')!;
+      const reply = question.querySelector<HTMLElement>('.hf-fyn')!;
+      if (i !== at) {
+        if (strength(said) > 0.001 || strength(reply) > 0.001) out.push(`answer ${i} shows in the phone with answer ${at}`);
+        return;
+      }
+      if (strength(said) < 0.999 || strength(reply) < 0.999) out.push(`answer ${i} is faint in the phone`);
+      for (const [name, el] of [['the question', said], ['the answer', reply]] as const) {
+        const box = el.getBoundingClientRect();
+        if (box.height < 20) out.push(`${name} ${i} is not drawn in the phone`);
+        if (box.top < phone.top + 40 || box.bottom > phone.bottom - 8 || box.left < phone.left + 8 || box.right > phone.right - 8) {
+          out.push(`${name} ${i} is not inside the phone: ${box.left.toFixed(0)},${box.top.toFixed(0)} to ${box.right.toFixed(0)},${box.bottom.toFixed(0)}`);
+        }
+        // Every line of it is inside its bubble.
+        if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) out.push(`${name} ${i} is cut off in its bubble`);
+      }
+      if (said.getBoundingClientRect().bottom > reply.getBoundingClientRect().top + 0.5) out.push(`question ${i} is on its answer in the phone`);
+      const button = question.querySelector('button')!.getBoundingClientRect();
+      if (button.right > phone.left + 0.5) out.push(`question ${i} runs under the phone`);
+      if (button.left < -0.5) out.push(`question ${i} runs off the side of the screen`);
+    });
   }
   return out;
 }

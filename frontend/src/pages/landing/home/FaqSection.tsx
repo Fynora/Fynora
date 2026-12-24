@@ -1,4 +1,5 @@
 import { faq } from '../landing-config';
+import { SplitHeading } from './SplitHeading';
 
 /**
  * The nine questions, each one a `details` element that is open in the markup: every answer is on
@@ -9,7 +10,7 @@ export function FaqSection() {
   return (
     <section id="faq" className="hf-section hf-faq">
       <div className="hf-wrap">
-        <h2>{faq.title}</h2>
+        <SplitHeading>{faq.title}</SplitHeading>
         <div className="hf-faq-list">
           {faq.items.map(([question, answer]) => (
             <details key={question} open>

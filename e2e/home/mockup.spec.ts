@@ -35,16 +35,24 @@ interface Allowance {
 const fixtures = path.join(__dirname, 'fixtures');
 const recorded = JSON.parse(readFileSync(path.join(fixtures, 'mockup-poses.json'), 'utf8')) as Recorded[];
 
-/** Table rows of the form `| 390x800 | 0.5 | rows | 2.5 | why |`; `all` stands for every moment. */
+/**
+ * Table rows of the form `| 390x800 | 0.5 | rows | 2.5 | why |`. The moment is one moment, a run
+ * of them with both ends counted (`0.95-4.35`), or `all`.
+ */
 const allowances: Allowance[] = readFileSync(path.join(fixtures, 'mockup-differences.md'), 'utf8')
   .split('\n')
-  .map((line) => /^\| (\d+x\d+) \| ([\d.]+|all) \| (statement|rows|all) \| ([\d.]+) \| .+ \|$/.exec(line.trim()))
+  .map((line) => /^\| (\d+x\d+) \| ([\d.]+(?:-[\d.]+)?|all) \| (statement|rows|all) \| ([\d.]+) \| .+ \|$/.exec(line.trim()))
   .filter((found): found is RegExpExecArray => found !== null)
   .map(([, size, moment, what, px]) => ({ size, moment, what: what as Allowance['what'], px: Number(px) }));
 
 const EXACT = 1;
+function covers(written: string, moment: number): boolean {
+  if (written === 'all') return true;
+  const [from, to = from] = written.split('-').map(Number);
+  return moment >= from && moment <= to;
+}
 function allowed(size: string, moment: number, what: 'statement' | 'rows'): number {
-  const rows = allowances.filter((a) => a.size === size && (a.moment === 'all' || Number(a.moment) === moment) && (a.what === 'all' || a.what === what));
+  const rows = allowances.filter((a) => a.size === size && covers(a.moment, moment) && (a.what === 'all' || a.what === what));
   return Math.max(EXACT, ...rows.map((a) => a.px));
 }
 

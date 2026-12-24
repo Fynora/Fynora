@@ -7,6 +7,7 @@ import {
   INTENDED_BILLING_CYCLE_KEY, PRICING_CARDS, priceForCycle, yearlySavingsPct, type BillingCycle,
 } from '../plans';
 import { homeCopy } from './homeCopy';
+import { SplitHeading } from './SplitHeading';
 
 const CYCLES: { code: BillingCycle; label: string }[] = [
   { code: 'monthly', label: homeCopy.billing.monthly },
@@ -17,6 +18,10 @@ const CYCLES: { code: BillingCycle; label: string }[] = [
  * A live offer where the price goes: the offer price, the regular price struck through, and what
  * it costs after the first period. The figures come from the server (offers.ts), the same rows the
  * checkout charges from, so the card cannot advertise an offer the checkout will not honour.
+ *
+ * Its price is marked `data-price="offer"`. With the film on, a plain price (`data-price=""`)
+ * counts from one cycle's figure to the other's; an offer's never does, and neither does the
+ * change between an offer and a plain price: the whole block is swapped at once.
  */
 function OfferPrice({ offer, includesGst }: { offer: BillingOffer; includesGst: boolean }) {
   const shown = offerDisplay(offer);
@@ -26,7 +31,7 @@ function OfferPrice({ offer, includesGst }: { offer: BillingOffer; includesGst: 
         {shown.badge}
       </p>
       <p className="hf-price">
-        <span data-price="">{shown.amount}</span> <s>{shown.regular}</s>
+        <span data-price="offer">{shown.amount}</span> <s>{shown.regular}</s>
         <small>{shown.cadence}</small>
       </p>
       <p className="hf-price-note">{shown.note}</p>
@@ -64,7 +69,7 @@ export function PricingSection() {
   return (
     <section id="pricing" className="hf-section">
       <div className="hf-wrap">
-        <h2>{homeCopy.pricingHeading}</h2>
+        <SplitHeading>{homeCopy.pricingHeading}</SplitHeading>
         <div className="hf-cycle" role="group" aria-label={homeCopy.billing.name}>
           {CYCLES.map((c) => (
             <button key={c.code} type="button" aria-pressed={cycle === c.code} onClick={() => setCycle(c.code)}>

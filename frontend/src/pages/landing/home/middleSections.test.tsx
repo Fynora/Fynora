@@ -22,6 +22,22 @@ describe('CategoriesSection', () => {
     });
   });
 
+  // The film runs each row sideways without an end. The second set of names is what comes into
+  // view as the first leaves; React draws it, and it is nothing to a screen reader.
+  it('draws each row’s names a second time, hidden from screen readers and marked as the copy', () => {
+    const { container } = render(<CategoriesSection />);
+    all(container, '[data-drift]').forEach((list, row) => {
+      const items = all(list, 'li');
+      expect(items.map((li) => li.textContent)).toEqual([...CATEGORY_ROWS[row], ...CATEGORY_ROWS[row]]);
+      const copies = all(list, 'li[data-copy]');
+      expect(copies).toEqual(items.slice(CATEGORY_ROWS[row].length));
+      copies.forEach((li) => expect(li).toHaveAttribute('aria-hidden', 'true'));
+      items.slice(0, CATEGORY_ROWS[row].length).forEach((li) => expect(li).not.toHaveAttribute('aria-hidden'));
+      // Every second name is drawn as an outline: the copy must carry the pattern on unbroken.
+      expect(CATEGORY_ROWS[row].length % 2).toBe(0);
+    });
+  });
+
   it('has one h2, read by screen readers and not drawn', () => {
     render(<CategoriesSection />);
     const headings = screen.getAllByRole('heading', { level: 2 });
@@ -62,6 +78,20 @@ describe('RemembersSection', () => {
     const first = document.querySelector('[data-month="0"]') as HTMLElement;
     expect(within(first).getByText('Changed by you, once')).toBeInTheDocument();
   });
+
+  // The months are pinned only by the film, so only then is there a part to skip.
+  it('offers Skip past the months only while the film is on, as the last control of the part', () => {
+    const plain = render(<RemembersSection />);
+    expect(screen.queryByRole('button', { name: 'Skip this part' })).toBeNull();
+    plain.unmount();
+
+    const { container } = render(<RemembersSection film />);
+    const skip = screen.getByRole('button', { name: 'Skip this part' });
+    const pin = container.querySelector('.hf-pin') as HTMLElement;
+    expect(pin.lastElementChild).toBe(skip);
+    expect(pin.querySelector('[data-months]')).not.toBeNull();
+    expect(pin.querySelector('h2')).not.toBeNull();
+  });
 });
 
 describe('AskFynSection', () => {
@@ -92,6 +122,26 @@ describe('AskFynSection', () => {
     });
     expect(answers[2]).toHaveTextContent('Two payments: Swiggy and a family dinner.');
     expect(answers[3]).toHaveTextContent('Dining is at ₹4,100 of ₹6,000 for August.');
+  });
+
+  // The film shows the same elements as a chat in a phone. What that needs besides them is drawn
+  // here, by React, and is nothing to a screen reader: the phone's frame, and each question said
+  // again above its answer.
+  it('draws a phone frame and each question again in its answer, both hidden from screen readers', () => {
+    const { container } = render(<AskFynSection />);
+    const frame = container.querySelector('.hf-questions')!.firstElementChild!;
+    expect(frame).toHaveClass('hf-phone');
+    expect(frame).toHaveAttribute('aria-hidden', 'true');
+    expect(frame).toBeEmptyDOMElement();
+    all(container, '[data-answer]').forEach((answer, i) => {
+      const said = answer.querySelector('.hf-me')!;
+      expect(said).toHaveAttribute('aria-hidden', 'true');
+      expect(said).toHaveTextContent(askFyn.examples[i]);
+      const reply = answer.querySelector('.hf-fyn')!;
+      expect(reply).not.toHaveAttribute('aria-hidden');
+      expect(reply.querySelector('b')).not.toBeNull();
+      expect(answer.children).toHaveLength(2);
+    });
   });
 
   it('marks the pressed question and repeats its answer for screen readers', async () => {
@@ -144,10 +194,17 @@ describe('NeverSection', () => {
     expect(lines.map((l) => l.textContent)).toEqual([...trust.never]);
   });
 
-  it('gives the reason in full', () => {
-    render(<NeverSection />);
-    expect(screen.getByText(trust.whyLead, { exact: false })).toBeInTheDocument();
-    expect(screen.getByText(trust.whyBody, { exact: false })).toBeInTheDocument();
+  it('gives the reason in full, as one paragraph of ordinary text with each word in a box of its own', () => {
+    const { container } = render(<NeverSection />);
+    const reason = container.querySelector('.hf-why')!;
+    const sentence = `${trust.whyLead} ${trust.whyBody}`;
+    expect(reason.tagName).toBe('P');
+    expect(reason.textContent).toBe(sentence);
+    // The boxes are what the film lights one by one. Nothing is hidden from a screen reader, and
+    // the spaces between words are real ones, so the paragraph reads and wraps as it always did.
+    expect(all(reason, ':scope > span').map((word) => word.textContent)).toEqual(sentence.split(' '));
+    expect(reason.querySelectorAll('[aria-hidden], [aria-label], [style]')).toHaveLength(0);
+    expect(reason).not.toHaveAttribute('aria-label');
   });
 
   it('keeps three of the promises, each one word for word', () => {

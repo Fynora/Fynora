@@ -2,8 +2,9 @@
 
 `mockup.spec.ts` compares the statement and its twelve rows on the real page with the boxes
 recorded from the approved mock-up (`mockup-poses.json`), and allows 1px. A row of the table
-below raises that allowance for one screen size, one moment of the film (or `all`), and the
-statement, the rows, or both (`all`).
+below raises that allowance for one screen size, one moment of the film (or a run of moments,
+`0.95-4.35`, both ends counted, or `all`), and the statement, the rows, or both (`all`). Where
+more than one row applies, the largest allowance holds.
 
 A row belongs here only with a measured cause: what is different on the real page, and the
 number that shows it. A difference nobody has explained is a fault in the page, to be fixed, not
@@ -21,14 +22,32 @@ a row to add.
 | 1280x720 | 1.5 | rows | 9.4 | The same held row: 609.68px wide against 600.35px, 9.33px. |
 | 1024x768 | 1.5 | rows | 7.7 | The same held row on a narrower statement: 499.94px wide against 492.29px, 7.65px. |
 | 768x1024 | 1.5 | rows | 2.1 | The same held row in one column, where it is not brought nearer, only moved to the left: 2.04px. |
+| 768x1024 | 0.5 | all | 18.2 | Room for Skip (see "Room for Skip in one column" below), half way there: the statement and its rows are 18.13px higher. |
+| 768x1024 | 0.95-4.35 | statement | 34.1 | Room for Skip. The flat statement ends 46px above the foot of the screen (978px), the mock-up's 12px above it (1012px): 34.00px higher, and the same size. |
+| 768x1024 | 0.95-3.5 | rows | 34.1 | Room for Skip: the rows are on that statement, 34.02px higher, until they are in the bar. |
+| 390x800 | 0.5 | statement | 29.5 | Room for Skip, half way there: the statement is 484.5px tall against 514px, 29.45px. |
+| 390x800 | 0.95-4.35 | statement | 54.6 | Room for Skip, on top of the longer sentences above. The flat statement ends at 754px against the mock-up's 788px and starts 20.6px lower: 459.41px tall against 514px, 54.59px. |
+| 390x800 | 0.95-2.92 | rows | 29.5 | Room for Skip: rows of 29.5px against 34.02px, so the last row is 29.47px higher. |
+| 360x640 | 0.95-4.35 | statement | 56.3 | Room for Skip, on top of the longer sentences above: the flat statement is 304.72px tall against 361px, 56.28px. |
+| 360x640 | 0.95-2.92 | rows | 25.2 | Room for Skip: rows of 18.4px against 21.26px, so the last row is 25.16px higher. |
+| 360x640 | 3.5-4.35 | rows | 28.9 | Room for Skip under the last picture: the list a pressed part of the bar opens must end above Skip, and on this screen that comes out of the bar's height. Its parts are 48.1px tall against 76.89px, 28.82px. |
 
 At 390x800 the same lifted rows are 1.68px off at the first moment, inside that size's
-allowance. From the moment the rows are in the bar (4.1) the rows at 390x800 and 360x640 are
-where the mock-up drew them, to 0.02px: the bar's place does not depend on the statement's
-height.
+allowance. From the moment the rows are in the bar (4.1) the rows at 390x800 and 768x1024 are
+within their size's allowance without a row of their own for it: the bar's place does not depend
+on the statement's height. At 360x640 the bar is shorter than the mock-up's, as its row says.
 
-The other four sizes (1440x860, 1280x720, 1024x768 and, after its first moment, 768x1024) are
-within half a pixel of the mock-up at every moment but one, 1.5, and there in every row but one.
+The other three sizes beside the words (1440x860, 1280x720, 1024x768) are within half a pixel of
+the mock-up at every moment but one, 1.5, and there in every row but one.
+
+## Room for Skip in one column
+
+The mock-up was recorded before Skip was added to the film. In one column Skip stands at the
+foot of the screen, at the right, from the moment the statement lies flat, and 46px are kept
+free for it there (`SKIP_ROOM` in `measure.ts`): the statement, the bar and the words are laid
+out above that line. Where the screen has room to spare the statement only stands higher
+(768x1024); on a phone it is also shorter. Beside the words Skip stands under the words and on a
+short wide screen under the words at the left, and the statement is where the mock-up had it.
 
 ## The held row at 1.5
 

@@ -1,0 +1,650 @@
+import type { Frame } from './loop';
+import { createMarks } from './marks';
+import type { LayoutMode } from './mode';
+
+/**
+ * What moves in the sections after the film, while the film is on: the two rows of category
+ * names, the section headings, the "never" lines, the plan cards and the price.
+ *
+ * Each has a plain state, which is the page as React drew it and the stylesheet styles it with no
+ * film: the names stand still and wrap, the headings are simply there, the lines are struck, the
+ * cards are in place, and the price changes at once. Everything written here is taken off again
+ * by `stop`.
+ *
+ * React draws every element and every word. Nothing here makes an element or writes a sentence.
+ * The one text it changes is the price, a number whose final value React has already drawn: it
+ * writes the whole numbers on the way there, and ends on React's own text.
+ *
+ * It listens for no scrolling. `frame` is called by the film's loop once a frame, and reads where
+ * a few elements are on the screen.
+ */
+
+/** How long the price takes to count from one cycle's to the other's, in ms. */
+export const COUNT_MS = 700;
+/** How long after the word before it each word of a heading starts to rise, in ms. */
+const WORD_GAP_MS = 55;
+/** The rows of names: px moved per px scrolled and per second, and the second row's share. */
+const DRIFT = { perPx: 0.45, perSecond: 24, second: 0.8 };
+/** A "never" line starts this far to the left of its place, in hundredths of the screen's width. */
+const SLIDE_VW = 12;
+/** How strongly a word of the reason is drawn before it is lit: faint, and still readable. */
+const FAINT = 0.28;
+/** The most a plan card turns towards the pointer, in degrees: side to side, and up and down. */
+const LEAN = { across: 7, up: 6 };
+
+const clamp = (x: number): number => Math.min(1, Math.max(0, x));
+/** 0.56 and 1 - 0.44 are not the same number to a computer. This makes them so. */
+const tidy = (x: number): number => Math.round(x * 1e9) / 1e9;
+const part = (x: number, from: number, to: number): number => clamp((x - from) / (to - from));
+const smooth = (x: number): number => x * x * (3 - 2 * x);
+const easeOut = (x: number): number => 1 - (1 - x) ** 4;
+const rounded = (x: number, places: number): number => Math.round(x * 10 ** places) / 10 ** places;
+
+/**
+ * How far along a row of names is drawn, in px: never past its own start, never a whole set of
+ * names (`rowWidth`) before it. The row holds its names twice, so within that range the screen is
+ * always covered, and one `rowWidth` on the picture is the same again.
+ *
+ * The first row runs left as the page scrolls down and as time passes, the second right.
+ */
+export function driftOffset(scrollY: number, time: number, rowWidth: number, row: 0 | 1): number {
+  if (!(rowWidth > 0) || !Number.isFinite(rowWidth) || !Number.isFinite(scrollY) || !Number.isFinite(time)) return 0;
+  const moved = (scrollY * DRIFT.perPx + time * DRIFT.perSecond) * (row === 0 ? 1 : DRIFT.second);
+  let along = (Math.round(moved * 1e6) / 1e6) % rowWidth;
+  if (along < 0) along += rowWidth;
+  if (row === 1) return along - rowWidth;
+  return along === 0 ? 0 : -along;
+}
+
+/**
+ * A "never" line whose top is `top` px down a screen `screenH` tall: how far it has slid into
+ * place and how much of its strike is drawn, each 0 to 1. Nothing while it is below the screen;
+ * in place by 35% of the way up it; struck through between 28% and 56%.
+ */
+export function neverReveal(top: number, screenH: number): { slide: number; fill: number } {
+  if (!(screenH > 0) || !Number.isFinite(screenH) || !Number.isFinite(top)) return { slide: 1, fill: 1 };
+  const up = tidy(1 - top / screenH);
+  return { slide: easeOut(part(up, -0.05, 0.35)), fill: smooth(part(up, 0.28, 0.56)) };
+}
+
+/**
+ * How strongly word `index` of the `count` words of the reason is drawn, when the paragraph's top
+ * is `top` px down the screen: faint (`FAINT`, still readable) until the paragraph is 15% of the
+ * way up, then lit word by word in reading order, every one fully lit by 72%.
+ */
+export function reasonReveal(top: number, screenH: number, index: number, count: number): number {
+  if (!(screenH > 0) || !Number.isFinite(screenH) || !Number.isFinite(top)) return 1;
+  if (!(count > 0) || !Number.isFinite(count) || !Number.isFinite(index)) return 1;
+  const along = part(tidy(1 - top / screenH), 0.15, 0.72) * (count + 1);
+  return tidy(FAINT + (1 - FAINT) * part(along, index, index + 2));
+}
+
+/**
+ * How far in a plan card is, 0 to 1, when the cards' top is `top` px down the screen. The first
+ * starts as the cards reach the screen and is in half-way up it; each later one (`index`) a tenth
+ * of a screen after the one before.
+ */
+export function planEnter(top: number, screenH: number, index: number): number {
+  if (!(screenH > 0) || !Number.isFinite(screenH) || !Number.isFinite(top) || !Number.isFinite(index)) return 1;
+  const up = tidy(1 - top / screenH);
+  const later = Math.max(0, index) * 0.1;
+  return easeOut(part(up, tidy(0.04 + later), tidy(0.5 + later)));
+}
+
+/** The months lie flat as a grid rather than be drawn smaller than this share of full size. */
+const MONTHS_SMALLEST = 0.84;
+/** The ending stays a plain section rather than have its words drawn smaller than this. */
+const ENDING_SMALLEST = 0.7;
+/** How far the paper's circle reaches when whole, as a share of the screen's corner-to-corner. */
+const FLOOD_REACH = 0.62;
+/** What the Ask Fyn phone leaves of the screen's height: the header and its air, and air below. */
+const PHONE_CLEAR = 112;
+/** How far down the screen a question has to come to be asked, as a share of its height. */
+const ASK_LINE = 0.5;
+
+/**
+ * The pinned months, `p` (0 to 1) of the way through their pin: how far the row of cards has slid
+ * (`x`, in px, from 0 to minus `pan`), and how far each card's category is filled in (`flip`, 0 to
+ * 1). The cards stand still while the first category is filled in and while the last is; card `j`
+ * is half-way filled at `p = 0.1 + j * 0.15`.
+ */
+export function monthsPose(p: number, pan: number, cards: number): { x: number; flip: number[] } {
+  const at = Number.isFinite(p) ? clamp(p) : 1;
+  const far = Number.isFinite(pan) && pan > 0 ? pan : 0;
+  const count = Number.isFinite(cards) && cards > 0 ? Math.floor(cards) : 0;
+  const x = -far * part(at, 0.14, 0.86);
+  return {
+    x: x === 0 ? 0 : tidy(x),
+    flip: Array.from({ length: count }, (_, j) => part(at, tidy(0.04 + j * 0.15), tidy(0.16 + j * 0.15))),
+  };
+}
+
+/**
+ * The pinned ending, `p` (0 to 1) of the way through its pin: how far the paper's circle has
+ * opened (`circle`, 0 to 1, over the middle three fifths of the pin) and the size its words are
+ * drawn at (`scale`, from 0.7 to 1 with the circle).
+ */
+export function endingPose(p: number): { circle: number; scale: number } {
+  const circle = Number.isFinite(p) ? smooth(part(clamp(p), 0.2, 0.8)) : 1;
+  return { circle, scale: tidy(0.7 + 0.3 * circle) };
+}
+
+const px = (value: string): number => Number.parseFloat(value) || 0;
+
+/** The whole number shown `t` of the way (0 to 1) through a count from `from` to `to`. */
+export function countTo(from: number, to: number, t: number): number {
+  if (Number.isNaN(t)) return to;
+  return Math.round(from + (to - from) * easeOut(clamp(t)));
+}
+
+/** 1999 as 1,999 and 123456 as 1,23,456: the way prices are grouped here. */
+const grouped = (n: number): string => {
+  const digits = String(n);
+  if (digits.length <= 3) return digits;
+  return `${digits.slice(0, -3).replace(/\B(?=(\d{2})+$)/g, ',')},${digits.slice(-3)}`;
+};
+const priceText = (lead: string, value: number): string => `${lead}${grouped(value)}`;
+/**
+ * A price as a number, when it is one this code can write back exactly as React wrote it: a sign
+ * and a whole number. Anything else is left to React.
+ */
+const readPrice = (text: string): { lead: string; value: number } | null => {
+  const found = /^(\D*)(\d[\d,]*)$/.exec(text);
+  if (!found) return null;
+  const value = Number(found[2].replace(/,/g, ''));
+  return Number.isSafeInteger(value) && priceText(found[1], value) === text ? { lead: found[1], value } : null;
+};
+
+interface Price {
+  /** The element the price was last seen in. */
+  el: Element;
+  /** The text on the page now, and the text React last wrote. They differ only during a count. */
+  shown: string;
+  react: string;
+  count: { from: number; to: number; lead: string; t0: number | null } | null;
+}
+
+export interface Sections {
+  /** One frame of the film's loop. */
+  frame(f: Frame): void;
+  /** The screen or the words changed size. `mode` is the new layout, when that changed too. */
+  resize(mode?: LayoutMode): void;
+  /** Ends it, and leaves these sections exactly as React drew them. */
+  stop(): void;
+}
+
+export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans?: boolean } = {}): Sections {
+  const marks = createMarks();
+  const doc = root.ownerDocument;
+  const view = doc.defaultView ?? window;
+  let alive = true;
+  let oneColumn = mode.sectionsOneColumn;
+
+  const band = root.querySelector<HTMLElement>('#categories');
+  const rows = [...root.querySelectorAll<HTMLElement>('[data-drift]')];
+  const lines = [...root.querySelectorAll<HTMLElement>('[data-never]')].map((line) => ({ line, words: line.querySelector<HTMLElement>('span') }));
+  const reason = root.querySelector<HTMLElement>('.hf-why');
+  const said = reason ? [...reason.querySelectorAll<HTMLElement>(':scope > span')] : [];
+  const plans = root.querySelector<HTMLElement>('.hf-plans');
+  const cards = plans ? [...plans.querySelectorAll<HTMLElement>('.hf-plan')] : [];
+
+  /** One set of names in each row, in px: 0 for a row that is not run. */
+  let widths: number[] = [];
+  /** The rows that have been moved. */
+  const running = new Set<HTMLElement>();
+  /** In one column, how far below the first card each card starts, in px. */
+  let drops: number[] = [];
+
+  // ---- The months. Pinned where the heading and the cards fit on one screen, the cards in a row
+  // that slides as the pin goes by. Where they do not fit, the part is left as the plain page has
+  // it: a grid, every category filled in.
+  const remembers = root.querySelector<HTMLElement>('#features');
+  const pin = remembers?.querySelector<HTMLElement>('.hf-pin') ?? null;
+  const monthsHead = pin?.querySelector<HTMLElement>(':scope > .hf-wrap') ?? null;
+  const track = pin?.querySelector<HTMLElement>('[data-months]') ?? null;
+  const months = track ? [...track.querySelectorAll<HTMLElement>('[data-month]')] : [];
+  /** How far the row of cards slides, in px. Null while the months lie flat. */
+  let pan: number | null = null;
+
+  const fitMonths = (): void => {
+    pan = null;
+    if (!remembers || !pin || !monthsHead || !track || months.length === 0) return;
+    // Measured as pinned: the stylesheet lays the part out for the pin, and the sizes are read.
+    marks.attr(remembers, 'data-pinned', '');
+    marks.attr(remembers, 'data-fit', null);
+    const room = (): number => {
+      const css = view.getComputedStyle(pin);
+      return (pin.clientHeight - px(css.paddingTop) - px(css.paddingBottom) - monthsHead.offsetHeight - px(css.rowGap)) / track.offsetHeight;
+    };
+    // Too tall for the screen: each card gives up a line, then the sentence under the heading
+    // steps aside, and only then are the cards drawn smaller.
+    let k = room();
+    for (const tier of ['1', '2']) {
+      if (k >= 1) break;
+      marks.attr(remembers, 'data-fit', tier);
+      k = room();
+    }
+    if (!Number.isFinite(k) || k < MONTHS_SMALLEST) {
+      marks.forget(remembers);
+      marks.forget(track);
+      for (const card of months) marks.forget(card);
+      return;
+    }
+    k = Math.min(1, k);
+    marks.style(track, '--hf-months-k', String(rounded(k, 4)));
+    marks.style(track, '--hf-months-h', `${rounded(track.offsetHeight, 1)}px`);
+    pan = Math.max(0, track.scrollWidth * k - pin.clientWidth);
+  };
+
+  const moveMonths = (tall: number): void => {
+    if (pan === null || !remembers || !track) return;
+    const box = remembers.getBoundingClientRect();
+    if (!(box.top < tall && box.bottom > 0)) return;
+    const travel = box.height - tall;
+    const pose = monthsPose(travel > 0 ? -box.top / travel : 1, pan, months.length);
+    marks.style(track, '--hf-months-x', `${rounded(pose.x, 1)}px`);
+    marks.style(track, '--hf-months-in', String(rounded(easeOut(part(tidy(1 - box.top / tall), 0.15, 0.95)), 3)));
+    months.forEach((card, j) => {
+      marks.style(card, '--hf-flip', String(rounded(pose.flip[j], 3)));
+      marks.attr(card, 'data-off', pose.flip[j] < 0.5 ? '' : null);
+    });
+  };
+
+  // ---- The ending. Pinned where its words fit on one screen: the paper opens from a circle over
+  // the dark page. Where they do not fit, it is the plain page's paper-coloured section.
+  const final = root.querySelector<HTMLElement>('#final');
+  const flood = final?.querySelector<HTMLElement>('[data-flood]') ?? null;
+  const lastWords = flood?.querySelector<HTMLElement>(':scope > .hf-wrap') ?? null;
+  const lastHeading = flood?.querySelector<HTMLElement>('h2[data-split="late"]') ?? null;
+  /** How far the circle reaches when whole, in px. Null while the ending is not pinned. */
+  let reach: number | null = null;
+  /** The last heading is held down, under the paper. */
+  let lastHeld = false;
+  const letLastGo = (): void => {
+    if (!lastHeld || !lastHeading) return;
+    lastHeld = false;
+    marks.attr(lastHeading, 'data-rise', 'go');
+  };
+
+  /** The ending has been measured once: its heading is held, or it never will be. */
+  let endingSeen = false;
+
+  const fitEnding = (): void => {
+    reach = null;
+    if (!final || !flood || !lastWords) return;
+    const first = !endingSeen;
+    endingSeen = true;
+    marks.attr(final, 'data-pinned', '');
+    // The heading is held before the words are measured: WebKit lays a held heading out taller
+    // than one that is not, and what is measured has to be what will be shown. Held only if it is
+    // still below the screen, and only this once.
+    const words = lastHeading ? [...lastHeading.querySelectorAll<HTMLElement>('.hf-w > span')] : [];
+    if (first && lastHeading && lastHeading.getBoundingClientRect().top >= view.innerHeight) {
+      words.forEach((word, n) => marks.style(word, 'transition-delay', `${n * WORD_GAP_MS}ms`));
+      marks.attr(lastHeading, 'data-rise', 'wait');
+      lastHeld = true;
+    }
+    const css = view.getComputedStyle(flood);
+    const k = (flood.clientHeight - px(css.paddingTop) - px(css.paddingBottom)) / lastWords.offsetHeight;
+    if (!Number.isFinite(k) || k < ENDING_SMALLEST) {
+      marks.forget(final);
+      marks.forget(flood);
+      marks.forget(lastWords);
+      if (first && lastHeld && lastHeading) {
+        // Never pinned: the heading is the plain page's, as if it had not been touched.
+        lastHeld = false;
+        marks.forget(lastHeading);
+        for (const word of words) marks.forget(word);
+      }
+      // A heading held under paper that is no longer there would never be seen.
+      else letLastGo();
+      return;
+    }
+    marks.style(lastWords, '--hf-end-fit', String(rounded(Math.min(1, k), 4)));
+    reach = Math.hypot(flood.clientWidth, flood.clientHeight) * FLOOD_REACH;
+  };
+
+  const moveEnding = (tall: number): void => {
+    if (reach === null || !final || !flood || !lastWords) return;
+    const box = final.getBoundingClientRect();
+    if (!(box.top < tall * 1.2 && box.bottom > 0)) return;
+    const travel = box.height - tall;
+    const pose = endingPose(travel > 0 ? -box.top / travel : 1);
+    marks.style(flood, '--hf-flood-clip', pose.circle >= 1 ? 'none' : `circle(${rounded(pose.circle * reach, 1)}px at 50% 46%)`);
+    marks.style(lastWords, '--hf-end-k', String(rounded(pose.scale, 4)));
+    if (pose.circle > 0.2) letLastGo();
+  };
+
+  // ---- The Ask Fyn phone. Where the questions stand beside it and it fits on the screen, the
+  // stylesheet shows the same questions and answers as a chat in a phone, one answer at a time:
+  // that of the question marked data-turn. Scrolling asks them in turn until the visitor presses
+  // one; from then on only presses change it. Elsewhere the list is left as the plain page has it.
+  const asking = root.querySelector<HTMLElement>('#ask-fyn .hf-questions');
+  const handset = asking?.querySelector<HTMLElement>('.hf-phone') ?? null;
+  const questions = asking ? [...asking.querySelectorAll<HTMLElement>('.hf-question')] : [];
+  const askers = questions.map((question) => question.querySelector<HTMLElement>('button'));
+  const replies = questions.map((question) => question.querySelector<HTMLElement>('[data-answer]'));
+  /** The question React has marked as pressed, or -1. */
+  const askedNow = (): number => questions.findIndex((question) => question.hasAttribute('data-asked'));
+  /** The questions are shown beside a phone. */
+  let phone = false;
+  /** The question whose answer the phone shows. */
+  let shown = Math.max(0, askedNow());
+  /** The visitor has pressed a question: scrolling asks nothing from now on. */
+  let pressed = askedNow() >= 0;
+  const show = (i: number): void => {
+    shown = i;
+    questions.forEach((question, n) => marks.attr(question, 'data-turn', n === i ? '' : null));
+  };
+
+  const fitPhone = (): void => {
+    phone = false;
+    if (!asking || !handset || questions.length === 0) return;
+    if (!oneColumn) {
+      // Measured as a phone: the stylesheet lays it out, and the sizes are read.
+      marks.attr(asking, 'data-phone', '');
+      const room = view.innerHeight - PHONE_CLEAR;
+      phone = handset.offsetHeight > 0 && handset.offsetHeight <= room && replies.every((reply) => reply !== null && reply.scrollHeight <= reply.clientHeight);
+    }
+    if (!phone) {
+      marks.forget(asking);
+      for (const question of questions) marks.forget(question);
+      return;
+    }
+    show(shown);
+  };
+
+  const askInTurn = (tall: number): void => {
+    if (!phone || pressed || !asking) return;
+    const box = asking.getBoundingClientRect();
+    if (!(box.top < tall && box.bottom > 0)) return;
+    // The last question to have reached the middle of the screen. Before the first one has, it is
+    // the first: the phone is never empty.
+    let turn = 0;
+    askers.forEach((asker, i) => {
+      if (asker && asker.getBoundingClientRect().top <= tall * ASK_LINE) turn = i;
+    });
+    if (turn !== shown) show(turn);
+  };
+
+  // React marks the pressed question (data-asked). Un-pressing it leaves the phone on its answer.
+  const askWatch =
+    asking && typeof MutationObserver !== 'undefined'
+      ? new MutationObserver(() => {
+          if (!alive) return;
+          pressed = true;
+          const now = askedNow();
+          if (now >= 0) shown = now;
+          if (phone) show(shown);
+        })
+      : null;
+  if (asking) askWatch?.observe(asking, { attributes: true, subtree: true, attributeFilter: ['data-asked'] });
+
+  const measure = (): void => {
+    fitMonths();
+    fitEnding();
+    fitPhone();
+    const across = doc.documentElement.clientWidth;
+    widths = rows.map((row) => row.scrollWidth / 2);
+    // A set of names narrower than the screen would leave the end of its row showing as it ran.
+    // Then no row runs (one running beside one standing would look broken): two sets side by
+    // side still cover the screen.
+    if (!widths.every((one) => one > 0 && one >= across)) widths = rows.map(() => 0);
+    const gap = plans ? Number.parseFloat(view.getComputedStyle(plans).rowGap) || 0 : 0;
+    let down = 0;
+    drops = cards.map((card) => {
+      const at = down;
+      down += card.offsetHeight + gap;
+      return oneColumn ? at : 0;
+    });
+  };
+
+  // ---- The plan cards lean towards a mouse (never a finger), where they stand side by side.
+  const leaning = new Set<HTMLElement>();
+  const straighten = (card: HTMLElement): void => {
+    if (!leaning.delete(card)) return;
+    marks.style(card, '--hf-ry', '0deg');
+    marks.style(card, '--hf-rx', '0deg');
+  };
+  const lean = (event: PointerEvent): void => {
+    // A laptop with a touch screen has a mouse and fingers both.
+    if (!alive || oneColumn || !plans || event.pointerType === 'touch') return;
+    const over = event.target instanceof Element ? event.target.closest<HTMLElement>('.hf-plan') : null;
+    if (!over || !plans.contains(over)) return;
+    const box = over.getBoundingClientRect();
+    if (!(box.width > 0) || !(box.height > 0)) return;
+    const x = clamp((event.clientX - box.left) / box.width);
+    const y = clamp((event.clientY - box.top) / box.height);
+    if (Number.isNaN(x) || Number.isNaN(y)) return;
+    leaning.add(over);
+    marks.style(over, '--hf-ry', `${rounded((x - 0.5) * LEAN.across, 2)}deg`);
+    marks.style(over, '--hf-rx', `${rounded((0.5 - y) * LEAN.up, 2)}deg`);
+  };
+  // Leaving is not passed up the page, so it is heard on the way down; and it is said of every
+  // part of a card the pointer leaves, of which only the card itself counts.
+  const left = (event: PointerEvent): void => {
+    if (alive && event.target instanceof HTMLElement && event.target.matches('.hf-plan')) straighten(event.target);
+  };
+  const leans = env.leans === true && plans !== null;
+  if (leans && plans) {
+    plans.addEventListener('pointermove', lean, { passive: true });
+    plans.addEventListener('pointerleave', left, true);
+  }
+
+  // ---- Headings. One that is still below the screen is held down, and let go when it is seen.
+  // One already on the screen, or passed, is left as it is: taking it away to bring it back
+  // would be a blink.
+  const waiting = new Set<Element>();
+  let seen: IntersectionObserver | null = null;
+  if (typeof IntersectionObserver !== 'undefined') {
+    const tall = view.innerHeight;
+    // Not the ending's: that one is under the paper, and is let go by the paper opening (below).
+    const below = [...root.querySelectorAll<HTMLElement>('h2[data-split]:not([data-split="late"])')].filter((heading) => heading.getBoundingClientRect().top >= tall);
+    if (below.length > 0) {
+      const watch = new IntersectionObserver(
+        (entries) => {
+          if (!alive) return;
+          for (const entry of entries) {
+            const heading = entry.target;
+            if (!entry.isIntersecting || !heading || !waiting.delete(heading)) continue;
+            marks.attr(heading, 'data-rise', 'go');
+            watch.unobserve(heading);
+          }
+        },
+        // Seen: its box has come 20px onto the screen. Not "so much of it is showing", which a
+        // heading taller than the screen could never meet, and a held heading is out of sight.
+        { rootMargin: '0px 0px -20px 0px', threshold: 0 },
+      );
+      seen = watch;
+      for (const heading of below) {
+        heading.querySelectorAll<HTMLElement>('.hf-w > span').forEach((word, n) => marks.style(word, 'transition-delay', `${n * WORD_GAP_MS}ms`));
+        marks.attr(heading, 'data-rise', 'wait');
+        waiting.add(heading);
+        watch.observe(heading);
+      }
+    }
+  }
+
+  // ---- The price. React writes the new price when the cycle changes. That is seen here before
+  // the browser paints: the number that was showing is put back, and counted to React's from the
+  // next frame on.
+  const prices = new Map<HTMLElement, Price>();
+  /** A card's price, when it is a plain one. A live offer's is not counted to or from. */
+  const plainPrice = (card: HTMLElement): Element | null => card.querySelector('[data-price=""]');
+  // Written into the element found at the time of writing, never into a text node kept from
+  // before: the browser, or a translator working on the page, may have put another in its place.
+  const put = (el: Element, text: string): void => {
+    el.textContent = text;
+  };
+  /** Takes up what React has done to the prices. `touched` holds every node React changed. */
+  const sync = (touched: Node[] | null): void => {
+    for (const card of cards) {
+      const el = plainPrice(card);
+      const price = prices.get(card);
+      if (!el) {
+        prices.delete(card);
+        continue;
+      }
+      const text = el.textContent ?? '';
+      if (!price) {
+        prices.set(card, { el, shown: text, react: text, count: null });
+        continue;
+      }
+      if (price.el === el && touched !== null && !touched.some((node) => el.contains(node))) continue;
+      // React writes a price as plain text. The number that was showing, now inside an element,
+      // is a translator's or an extension's doing, not the page changing its price: the count
+      // goes on to the price React last wrote.
+      if (price.el === el && price.count && text === price.shown && el.childElementCount > 0) continue;
+      price.el = el;
+      price.react = text;
+      const from = readPrice(price.shown);
+      const to = readPrice(text);
+      if (text === price.shown || !from || !to || from.lead !== to.lead || from.value === to.value) {
+        price.shown = text;
+        price.count = null;
+        marks.attr(el, 'aria-hidden', null);
+        continue;
+      }
+      price.count = { from: from.value, to: to.value, lead: to.lead, t0: null };
+      put(el, price.shown);
+      // A number part-way through a count is not read out: a screen reader gets the price once
+      // it is the real one.
+      marks.attr(el, 'aria-hidden', 'true');
+    }
+  };
+  let priceWatch: MutationObserver | null = null;
+  if (plans && typeof MutationObserver !== 'undefined') {
+    sync(null);
+    const watch = new MutationObserver((records) => {
+      if (!alive) return;
+      sync(records.map((record) => record.target));
+      // What was just written here is not news.
+      watch.takeRecords();
+    });
+    watch.observe(plans, { childList: true, characterData: true, subtree: true });
+    priceWatch = watch;
+  }
+  const count = (t: number): void => {
+    if (!priceWatch) return;
+    const news = priceWatch.takeRecords();
+    if (news.length > 0) sync(news.map((record) => record.target));
+    let wrote = false;
+    for (const [card, price] of prices) {
+      const counting = price.count;
+      if (!counting) continue;
+      const el = plainPrice(card);
+      if (el !== price.el || !el) {
+        price.count = null;
+        continue;
+      }
+      counting.t0 ??= t;
+      const through = (t - counting.t0) / COUNT_MS;
+      const value = countTo(counting.from, counting.to, through);
+      const done = !(through < 1) || value === counting.to;
+      const text = done ? price.react : priceText(counting.lead, value);
+      if (done) {
+        price.count = null;
+        marks.attr(el, 'aria-hidden', null);
+      }
+      if (text !== price.shown) {
+        put(el, text);
+        price.shown = text;
+        wrote = true;
+      }
+    }
+    if (wrote) priceWatch.takeRecords();
+  };
+
+  measure();
+
+  return {
+    frame(f) {
+      if (!alive) return;
+      const tall = view.innerHeight;
+
+      moveMonths(tall);
+      moveEnding(tall);
+      askInTurn(tall);
+
+      if (band && rows.length > 0) {
+        const box = band.getBoundingClientRect();
+        if (box.top < tall && box.bottom > 0) {
+          rows.forEach((row, i) => {
+            if (widths[i] > 0) {
+              running.add(row);
+              marks.style(row, 'transform', `translate3d(${rounded(driftOffset(f.y, f.t / 1000, widths[i], i === 0 ? 0 : 1), 2)}px, 0px, 0px)`);
+            } else if (running.delete(row)) {
+              // It ran until the screen grew wider than its names: back to where it stands.
+              marks.style(row, 'transform', 'none');
+            }
+          });
+        }
+      }
+
+      for (const { line, words } of lines) {
+        const top = line.getBoundingClientRect().top;
+        // The lines stand one under another: below this one, all are further below the screen.
+        if (!(top < tall * 1.1)) break;
+        const { slide, fill } = neverReveal(top, tall);
+        marks.style(line, 'transform', `translateX(${rounded((1 - slide) * -SLIDE_VW, 3)}vw)`);
+        if (words) marks.style(words, '--hf-struck', String(rounded(fill, 4)));
+      }
+
+      if (reason && said.length > 0) {
+        const top = reason.getBoundingClientRect().top;
+        if (top < tall * 1.1) {
+          said.forEach((word, i) => marks.style(word, '--hf-said', String(rounded(reasonReveal(top, tall, i, said.length), 3))));
+        }
+      }
+
+      if (plans && cards.length > 0) {
+        const top = plans.getBoundingClientRect().top;
+        if (top < tall * 1.1) {
+          // Side by side the cards come in turn. One above the other, each comes as it reaches
+          // the screen itself.
+          cards.forEach((card, i) => marks.style(card, '--hf-in', String(rounded(planEnter(top + drops[i], tall, oneColumn ? 0 : i), 4))));
+        }
+      }
+
+      count(f.t);
+    },
+
+    resize(next) {
+      if (!alive) return;
+      if (next) oneColumn = next.sectionsOneColumn;
+      if (oneColumn) for (const card of [...leaning]) straighten(card);
+      measure();
+    },
+
+    stop() {
+      if (!alive) return;
+      if (priceWatch) {
+        // The page is left with React's own prices, the very latest of them.
+        const news = priceWatch.takeRecords();
+        if (news.length > 0) sync(news.map((record) => record.target));
+        priceWatch.disconnect();
+        for (const [card, price] of prices) {
+          const el = plainPrice(card);
+          if (el && el === price.el && price.shown !== price.react) put(el, price.react);
+        }
+      }
+      alive = false;
+      prices.clear();
+      seen?.disconnect();
+      seen = null;
+      waiting.clear();
+      if (leans && plans) {
+        plans.removeEventListener('pointermove', lean);
+        plans.removeEventListener('pointerleave', left, true);
+      }
+      leaning.clear();
+      pan = null;
+      reach = null;
+      lastHeld = false;
+      endingSeen = false;
+      askWatch?.disconnect();
+      phone = false;
+      marks.clear();
+    },
+  };
+}

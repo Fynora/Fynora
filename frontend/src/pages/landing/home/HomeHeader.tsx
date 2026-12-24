@@ -25,6 +25,7 @@ const SECTIONS: readonly [label: string, href: string][] = [
  * this component renders the `header` and nothing beside it. Without a mark the bar keeps its backing.
  *
  * `controls` is the slot for the motion switch. It shows in the wide bar and inside the phone menu.
+ * The bar keeps its place even while there is nothing to put in it; the menu has no empty row.
  */
 export function HomeHeader({ controls, top }: { controls?: ReactNode; top?: RefObject<Element | null> }) {
   const header = useRef<HTMLElement>(null);
@@ -61,7 +62,9 @@ export function HomeHeader({ controls, top }: { controls?: ReactNode; top?: RefO
             </a>
           ))}
         </nav>
-        {controls ? <div className="hf-header-controls">{controls}</div> : null}
+        {/* Always there, and as wide as the switch whether or not it holds it (home.css): the
+            switch comes a moment after the page is drawn, and the links must not move when it does. */}
+        <div className="hf-header-controls">{controls}</div>
         <Link to="/auth" className="hf-header-signin">
           {homeCopy.nav.signIn}
         </Link>

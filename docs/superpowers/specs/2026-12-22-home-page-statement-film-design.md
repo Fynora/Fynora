@@ -734,6 +734,10 @@ the prerender tests all pass, rewritten where they pinned the old page and never
 - Skip lands on the next section. The motion choice is applied before the film can start, holds
   when the visitor leaves the home page and comes back without a full page load, and writes
   nothing to the browser's storage.
+- A reload with the film on: the visitor comes back at the same section or step, on the plain
+  page (the film does not start under a visitor who is not at the top). The place is noted in
+  the page's own history entry, which a reload keeps; nothing is written to the browser's
+  storage and no cookie is set. A reload of the plain page at its foot comes back at its foot.
 - The switch: the two output tests in "How it ships".
 - A strip that arrives late: with the page scrolled, what is on the screen does not move.
 

@@ -208,6 +208,32 @@ describe('filmPose', () => {
     expect(filmPose(1.5, layout()).scenes.check).toEqual({ opacity: 1, x: 0, y: 0, z: 0 });
   });
 
+  // The foot row holds Skip (and, beside the words, the rail). Beside the words its room is under
+  // the words, where nothing else ever is, so it comes as soon as the headline goes.
+  it('brings the foot row in with the rail on a wide screen', () => {
+    for (const u of [0, 0.2, 0.35, 0.5, 1.5, 4.35]) expect(filmPose(u, layout()).scenes.foot).toEqual(filmPose(u, layout()).scenes.rail);
+    expect(filmPose(0, layout()).scenes.foot.opacity).toBe(0);
+    expect(filmPose(0.5, layout()).scenes.foot).toEqual({ opacity: 1, x: 0, y: 0, z: 0 });
+  });
+
+  // Where the statement takes the foot of the screen, the room for Skip is under the statement
+  // once it lies flat. Until then the statement is on its way through that corner.
+  it('holds the foot row back until the statement lies flat, in one column and on a short wide screen', () => {
+    const shortWide: FilmLayout = { ...layout(), compact: true };
+    for (const small of [phone(), shortPhone(), shortWide]) {
+      for (const u of [0, 0.5, 0.9, FILM.flatten[1]]) expect(filmPose(u, small).scenes.foot.opacity).toBe(0);
+      expect(filmPose(FILM.check[0], small).scenes.foot).toEqual({ opacity: 1, x: 0, y: 0, z: 0 });
+      expect(filmPose(FILM.end, small).scenes.foot.opacity).toBe(1);
+      const way = [0.95, 0.96, 0.97, 0.98, 0.99, 1].map((u) => filmPose(u, small).scenes.foot.opacity);
+      way.slice(1).forEach((o, i) => expect(o).toBeGreaterThan(way[i]));
+      // The row stands at the very foot of the screen there. It only becomes clear; it does not
+      // rise into place, which would start it under the screen's edge.
+      for (const u of [0, 0.95, 0.97, 0.99, 1, 2]) expect(filmPose(u, small).scenes.foot.y).toBe(0);
+    }
+    // Beside the words on a wide screen it has room under it, and rises with the rail.
+    expect(filmPose(0.35, layout()).scenes.foot.y).toBeGreaterThan(0);
+  });
+
   it('fills the rail part by part and names the part the film is in', () => {
     expect(filmPose(0.5, layout()).railFill).toEqual([0.5, 0, 0, 0]);
     expect(filmPose(4.35, layout()).railFill).toEqual([1, 1, 1, 1]);

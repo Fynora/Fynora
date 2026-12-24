@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { FilmSection } from './FilmSection';
+import { setFilmStep } from './filmStep';
 import { hero, importSection } from '../landing-config';
 import { BAR_PARTS, PART_OF_ROW, SAMPLE_ROWS } from './sampleMonth';
 
@@ -278,5 +279,63 @@ describe('FilmSection, plain', () => {
     expect(document.getElementById('how')?.getAttribute('data-scene')).toBe('check');
     expect(document.getElementById('film')?.tagName).toBe('SECTION');
     expect(document.querySelectorAll('[data-stage]')).toHaveLength(1);
+  });
+
+  it('has no rail: nothing is pinned, so there is no step to jump to', () => {
+    expect(screen.queryByRole('list', { name: 'Jump to a step' })).toBeNull();
+    expect(document.querySelectorAll('[data-rail]')).toHaveLength(0);
+    expect(q('[data-foot]')).toBeEmptyDOMElement();
+  });
+
+  it('lets a script put keyboard focus on the headline and on the Check heading, without putting them in the tab order', () => {
+    expect(q('h1')).toHaveAttribute('tabindex', '-1');
+    expect(q('#how h2')).toHaveAttribute('tabindex', '-1');
+    expect(document.querySelectorAll('#film [tabindex]')).toHaveLength(2);
+  });
+});
+
+describe('FilmSection, with the film on', () => {
+  const rail = () => screen.getByRole('list', { name: 'Jump to a step' });
+  const steps = () => within(rail()).getAllByRole('button');
+
+  beforeEach(() => {
+    render(
+      <MemoryRouter>
+        <FilmSection film />
+      </MemoryRouter>,
+    );
+  });
+  afterEach(() => act(() => setFilmStep(0)));
+
+  it('has a rail of four buttons named Upload, Check, Sort, See, in a list named "Jump to a step"', () => {
+    expect(rail().tagName).toBe('OL');
+    expect(within(rail()).getAllByRole('listitem')).toHaveLength(4);
+    expect(steps().map((step) => step.textContent)).toEqual(['Upload', 'Check', 'Sort', 'See']);
+    expect(steps().map((step) => step.getAttribute('data-rail'))).toEqual(['0', '1', '2', '3']);
+    for (const step of steps()) expect(step).toHaveAttribute('type', 'button');
+  });
+
+  it('keeps the rail in the foot row, before Skip, which stays the last control of the film', () => {
+    expect(rail().parentElement).toBe(q('[data-foot]'));
+    const controls = [...document.querySelectorAll('#film :is(a[href], button)')];
+    expect(controls.slice(-5, -1)).toEqual(steps());
+    expect(controls[controls.length - 1]).toHaveAccessibleName('Skip this part');
+  });
+
+  it('marks the step the film is at as the current one, and follows it', () => {
+    const current = () => steps().map((step) => step.getAttribute('aria-current'));
+    expect(current()).toEqual(['step', null, null, null]);
+    act(() => setFilmStep(2));
+    expect(current()).toEqual([null, null, 'step', null]);
+    act(() => setFilmStep(3));
+    expect(current()).toEqual([null, null, null, 'step']);
+  });
+
+  it('draws each step’s run as a mark a screen reader does not meet', () => {
+    for (const step of steps()) {
+      const run = step.querySelector('i');
+      expect(run).toHaveAttribute('aria-hidden', 'true');
+      expect(run).toBeEmptyDOMElement();
+    }
   });
 });
