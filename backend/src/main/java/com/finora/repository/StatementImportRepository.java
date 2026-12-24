@@ -258,6 +258,37 @@ public interface StatementImportRepository extends JpaRepository<StatementImport
     List<PrintedPeriod> findPrintedPeriods(@Param("userId") UUID userId,
                                            @Param("accountIds") java.util.Collection<UUID> accountIds);
 
+    /**
+     * Whether one active statement of these accounts prints a period holding every day from {@code from}
+     * to {@code to}. Backs {@code StatementReachService.historyEdges}.
+     *
+     * <p>{@code heldSince}, when given, is the earliest moment the file can have been first imported and
+     * still count: a file downloaded on the 5th that prints "1 to 30" holds nothing after the 5th. The
+     * same bytes imported earlier rule it out too, however often they are uploaded or re-read later, and
+     * even when that earlier copy was deleted. That is why this is native: the entity hides deleted rows.
+     */
+    @Query(value = """
+           SELECT EXISTS (
+             SELECT 1 FROM statement_imports s
+              WHERE s.user_id = :userId
+                AND s.account_id IN (:accountIds)
+                AND s.superseded_by IS NULL
+                AND s.deleted_at IS NULL
+                AND s.statement_period_start <= :from
+                AND s.statement_period_end >= :to
+                AND (CAST(:heldSince AS timestamptz) IS NULL
+                     OR (s.imported_at >= CAST(:heldSince AS timestamptz)
+                         AND NOT EXISTS (
+                             SELECT 1 FROM statement_imports earlier
+                              WHERE earlier.user_id = s.user_id
+                                AND earlier.content_hash = s.content_hash
+                                AND earlier.imported_at < CAST(:heldSince AS timestamptz)))))
+           """, nativeQuery = true)
+    boolean existsPrintedPeriodCovering(@Param("userId") UUID userId,
+                                        @Param("accountIds") java.util.Collection<UUID> accountIds,
+                                        @Param("from") LocalDate from, @Param("to") LocalDate to,
+                                        @Param("heldSince") Instant heldSince);
+
     /** One row per account: where its active statements overlapping a month start and end. */
     interface PrintedSpan {
         UUID getAccountId();
