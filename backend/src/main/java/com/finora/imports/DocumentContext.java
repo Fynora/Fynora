@@ -48,7 +48,9 @@ public class DocumentContext {
     private UnparseableRowSummary unparseable;
 
     /**
-     * How many rows failed to become transaction anchors, per reason.
+     * How many rows failed to become transaction anchors, per reason: the lines the PDF locator
+     * abandoned, plus every located row (PDF) or data row (CSV) that could not be read as a
+     * transaction.
      *
      * <p>A histogram, not a set, and the distinction is the whole point. {@link #record} has set
      * semantics, so a single occurrence of a reason anywhere in a 2500-line document lights the

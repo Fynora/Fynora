@@ -19,7 +19,7 @@ import type {
   StatementAnalysisDto, StatementAnalysisSummaryDto, UnanchoredReasons,
 } from '../types';
 import {
-  GLOSSARY, describeBank, describeFailure, describeReason, describeRefusal, describeStatementType, isPasswordFailure,
+  GLOSSARY, canonicalFailureCode, describeBank, describeFailure, describeReason, describeRefusal, describeStatementType, isPasswordFailure,
 } from './layoutStudioTerms';
 import { describeClient } from '../lib/clientLabel';
 
@@ -202,6 +202,7 @@ function AnalysisDetailPanel({ reference }: { reference: string }) {
   const refused = analysis.outcome === 'REJECTED';
   const failure = failed ? describeFailure(analysis.failureCode)
     : refused ? describeRefusal(analysis.failureCode) : null;
+  const noTableFound = failed && canonicalFailureCode(analysis.failureCode) === 'IMPORT_NO_HEADER_DETECTED';
 
   return (
     <div className="space-y-4">
@@ -304,12 +305,16 @@ function AnalysisDetailPanel({ reference }: { reference: string }) {
           Why lines were not matched
         </h3>
         {/* Same rule as the row count: a file that failed before extraction has an empty
-            histogram because nothing was read, not because every line matched. */}
+            histogram because nothing was read, not because every line matched. An empty one is
+            never called "every line matched" either: PDFs read before the backend counted their
+            unread rows have an empty histogram whatever they failed to read. */}
         <ReasonHistogram
           reasons={analysis.unanchoredReasons}
           emptyLabel={analysis.rowCount == null
             ? 'Not measured — the file failed before its lines were read.'
-            : 'Every line was matched to a transaction — nothing was left over in this file.'}
+            : noTableFound
+              ? 'No transaction table was found, so there were no table lines to match.'
+              : 'No unmatched lines were recorded for this file.'}
         />
       </section>
 
@@ -781,7 +786,7 @@ function LayoutStudioContent() {
           </p>
           <ReasonHistogram
             reasons={summary.data.unanchoredReasons}
-            emptyLabel="Every line was matched to a transaction in every analysed upload."
+            emptyLabel="No unmatched lines were recorded in these uploads."
           />
         </section>
 

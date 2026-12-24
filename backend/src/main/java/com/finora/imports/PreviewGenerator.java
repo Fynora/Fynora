@@ -58,12 +58,14 @@ public class PreviewGenerator {
     // TransactionNormalizer.failureReasonKey gives for a row it could not normalise. Every
     // unparseable row records exactly one reason, so the histogram's total is the unparseable count.
     // Until these were recorded, only the PDF locator wrote to that histogram, and every CSV reported
-    // "0 unmatched lines" in Layout Studio however many of its rows failed to stage.
+    // "0 unmatched lines" in Layout Studio however many of its rows failed to stage. The PDF path
+    // records its own unparseable rows the same way -- see PdfPreviewGenerator.buildLedgerSection.
 
     /** No line of the file was recognised as a column header, so no line could be read. */
     static final String REASON_NO_HEADER_ROW = "UNANCHORED_NO_HEADER_ROW";
-    /** A value under a column this parser does not recognise, and no transactional amount. */
-    static final String REASON_UNRECOGNIZED_COLUMN_VALUE = "UNANCHORED_UNRECOGNIZED_COLUMN_VALUE";
+    /** A value under a column this parser does not recognise, and no transactional amount. Public so
+     *  the PDF path counts the same fault under the same key. */
+    public static final String REASON_UNRECOGNIZED_COLUMN_VALUE = "UNANCHORED_UNRECOGNIZED_COLUMN_VALUE";
 
     /** Same as {@link #generate}, but also returns the {@link DocumentContext} built while
      *  parsing -- the entry point {@code ImportService} uses when it needs to persist that
