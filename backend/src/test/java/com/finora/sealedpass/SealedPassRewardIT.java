@@ -225,6 +225,7 @@ class SealedPassRewardIT extends SealedPassTestBase {
 
     @Test
     void theHourlyCheckFindsAMissedOneEvenSwitchedOff() {
+        sweep.sweep(); // other tests share this database and may have left a missed reward behind
         SealedPass pass = claimedAndSaved(sender());
         flag(false);
 
