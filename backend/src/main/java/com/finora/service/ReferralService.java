@@ -28,6 +28,8 @@ import com.finora.repository.RefreshTokenRepository;
 import com.finora.repository.SubscriptionRepository;
 import com.finora.repository.UserRepository;
 import com.finora.repository.WalletLedgerRepository;
+import com.finora.sealedpass.SealedPassRepository;
+import com.finora.sealedpass.SealedPassService;
 import com.finora.util.LogSanitizer;
 import com.finora.util.PageBounds;
 import org.slf4j.Logger;
@@ -77,6 +79,7 @@ public class ReferralService {
     private final SubscriptionRepository subscriptionRepository;
     private final PlanRepository planRepository;
     private final ReferralChargeRepository referralChargeRepository;
+    private final SealedPassRepository sealedPassRepository;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public ReferralService(ReferralCodeRepository referralCodeRepository, ReferralRepository referralRepository,
@@ -84,7 +87,8 @@ public class ReferralService {
                             UserRepository userRepository, AuditService auditService,
                             ReferralGrantRepository referralGrantRepository, NotificationService notificationService,
                             SubscriptionRepository subscriptionRepository, PlanRepository planRepository,
-                            ReferralChargeRepository referralChargeRepository) {
+                            ReferralChargeRepository referralChargeRepository,
+                            SealedPassRepository sealedPassRepository) {
         this.referralCodeRepository = referralCodeRepository;
         this.referralRepository = referralRepository;
         this.walletLedgerRepository = walletLedgerRepository;
@@ -96,6 +100,7 @@ public class ReferralService {
         this.subscriptionRepository = subscriptionRepository;
         this.planRepository = planRepository;
         this.referralChargeRepository = referralChargeRepository;
+        this.sealedPassRepository = sealedPassRepository;
     }
 
     /**
@@ -195,6 +200,12 @@ public class ReferralService {
         if (normalized.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Enter a referral code.");
         }
+        // One offer per new person. The same lock SealedPassService.claim takes, so a code and a
+        // pass sent at the same moment cannot both be accepted.
+        sealedPassRepository.lock(SealedPassService.friendKey(userId));
+        if (sealedPassRepository.existsByClaimedBy(userId)) {
+            throw new ApiException(HttpStatus.CONFLICT, "You've already opened a pass from a friend.");
+        }
         if (referralRepository.findByReferredUserId(userId).isPresent()) {
             throw new ApiException(HttpStatus.CONFLICT, "You've already used a referral code.");
         }
@@ -222,16 +233,21 @@ public class ReferralService {
                 Map.of("referrerUserId", code.getUserId().toString(), "source", "applied_after_signup"));
     }
 
-    /** Whether "Enter a friend's code" should be offered: not already referred, never subscribed. */
+    /** Whether "Enter a friend's code" should be offered: not already referred, no sealed pass, never
+     *  subscribed. */
     @Transactional(readOnly = true)
     public boolean canApplyCode(UUID userId) {
-        return referralRepository.findByReferredUserId(userId).isEmpty() && !hasEverSubscribed(userId);
+        return !wasReferred(userId) && !sealedPassRepository.existsByClaimedBy(userId) && !hasEverSubscribed(userId);
+    }
+
+    public boolean wasReferred(UUID userId) {
+        return referralRepository.findByReferredUserId(userId).isPresent();
     }
 
     /** Any subscription, current or past (soft-deleted included), on a paid plan in any state but a
      *  free trial. A trial alone has charged nothing, so a code added during one still counts on the
      *  first real charge, exactly as a code given at signup would. */
-    private boolean hasEverSubscribed(UUID userId) {
+    public boolean hasEverSubscribed(UUID userId) {
         for (Subscription sub : subscriptionRepository.findByUserIdIncludingDeletedOrderByCreatedAtDesc(userId)) {
             if (Subscription.STATUS_TRIAL.equals(sub.getStatus())) continue;
             String planCode = planRepository.findById(sub.getPlanId()).map(Plan::getCode).orElse(null);

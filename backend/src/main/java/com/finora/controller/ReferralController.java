@@ -6,6 +6,8 @@ import com.finora.dto.ReferralDtos.MyReferralCodeDto;
 import com.finora.dto.ReferralDtos.MyReferralsDto;
 import com.finora.dto.ReferralDtos.RedeemMilestoneRequest;
 import com.finora.security.CurrentUser;
+import com.finora.sealedpass.SealedPassCodes;
+import com.finora.sealedpass.SealedPassService;
 import com.finora.service.ReferralService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,10 +22,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class ReferralController {
 
     private final ReferralService referralService;
+    private final SealedPassService sealedPassService;
     private final CurrentUser currentUser;
 
-    public ReferralController(ReferralService referralService, CurrentUser currentUser) {
+    public ReferralController(ReferralService referralService, SealedPassService sealedPassService,
+                              CurrentUser currentUser) {
         this.referralService = referralService;
+        this.sealedPassService = sealedPassService;
         this.currentUser = currentUser;
     }
 
@@ -37,9 +42,14 @@ public class ReferralController {
         return ApiResponse.ok(referralService.myReferrals(currentUser.id()));
     }
 
-    /** A friend's code, entered after signing up -- see ReferralService.applyCode for the rules. */
+    /** A friend's code, entered after signing up -- see ReferralService.applyCode for the rules. A
+     *  sealed pass typed here is claimed instead: to the person typing it, both are a friend's code. */
     @PostMapping("/apply-code")
     public ApiResponse<Void> applyCode(@Valid @RequestBody ApplyReferralCodeRequest request) {
+        if (SealedPassCodes.normalize(request.code()) != null) {
+            sealedPassService.claim(currentUser.id(), request.code());
+            return ApiResponse.ok(null, "Pass opened");
+        }
         referralService.applyCode(currentUser.id(), request.code());
         return ApiResponse.ok(null, "Referral code added");
     }

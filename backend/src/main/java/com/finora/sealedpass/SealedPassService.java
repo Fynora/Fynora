@@ -1,0 +1,224 @@
+package com.finora.sealedpass;
+
+import com.finora.activation.ReportingDay;
+import com.finora.entity.Plan;
+import com.finora.entity.ReferralGrant;
+import com.finora.entity.Subscription;
+import com.finora.entity.User;
+import com.finora.exception.ApiException;
+import com.finora.invite.InvitePromptRepository;
+import com.finora.repository.PlanRepository;
+import com.finora.repository.SubscriptionRepository;
+import com.finora.repository.UserRepository;
+import com.finora.sealedpass.SealedPassDto.CreatedPassDto;
+import com.finora.sealedpass.SealedPassDto.MyPassesDto;
+import com.finora.sealedpass.SealedPassDto.PassPreviewDto;
+import com.finora.sealedpass.SealedPassDto.PassSeenStep;
+import com.finora.sealedpass.SealedPassDto.ReceivedPassDto;
+import com.finora.service.FeatureFlagService;
+import com.finora.service.ReferralService;
+import com.finora.service.ResendRequestEmail;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.Locale;
+import java.util.UUID;
+
+/**
+ * Making, showing and claiming sealed passes. What happens when the friend's first statement is
+ * saved is {@link SealedPassRewardService}'s.
+ *
+ * <p>Never logs a code: whoever holds one can claim the pass.
+ */
+@Service
+public class SealedPassService {
+
+    public static final int PASSES_PER_MONTH = 3;
+    public static final int REWARDS_PER_YEAR = 3;
+    static final int LINK_DAYS = 30;
+    private static final int DAYS = 30;
+    private static final int FRIEND_DAYS_FROM_A_PAYING_SENDER = 60;
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH);
+    private static final String CLOSED = "This pass has already been used, or its last day has passed.";
+
+    private final SealedPassRepository passes;
+    private final UserRepository users;
+    private final InvitePromptRepository imports;
+    private final SubscriptionRepository subscriptions;
+    private final PlanRepository plans;
+    private final ReferralService referrals;
+    private final FeatureFlagService flags;
+    private final ReportingDay reportingDay;
+
+    public SealedPassService(SealedPassRepository passes, UserRepository users, InvitePromptRepository imports,
+                             SubscriptionRepository subscriptions, PlanRepository plans, ReferralService referrals,
+                             FeatureFlagService flags, ReportingDay reportingDay) {
+        this.passes = passes;
+        this.users = users;
+        this.imports = imports;
+        this.subscriptions = subscriptions;
+        this.plans = plans;
+        this.referrals = referrals;
+        this.flags = flags;
+        this.reportingDay = reportingDay;
+    }
+
+    /** One sender's passes and rewards are counted by one request at a time. */
+    static String senderKey(UUID senderId) { return "sealed-pass-sender:" + senderId; }
+
+    /** One new person takes one offer at a time: a pass or a referral code (ReferralService.applyCode). */
+    public static String friendKey(UUID friendId) { return "sealed-pass-friend:" + friendId; }
+
+    @Transactional
+    public CreatedPassDto create(UUID senderId, SealedPassQuestion question) {
+        if (!flags.isEnabled(SealedPass.FLAG)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Passes aren't available right now.");
+        }
+        User sender = users.findById(senderId).orElseThrow();
+        if (!sender.isPhoneVerified()) throw refused("Verify your phone number first.");
+        if (!hasSavedAStatement(senderId)) throw refused("Save a bank statement first, then send a pass.");
+
+        passes.lock(senderKey(senderId));
+        int sent = sentThisMonth(senderId);
+        if (sent >= PASSES_PER_MONTH) {
+            throw refused("You've sent your " + PASSES_PER_MONTH + " passes this month. New ones on "
+                    + nextMonth().format(DAY) + ".");
+        }
+        Instant now = reportingDay.now();
+        Terms terms = termsFor(senderId, now);
+        SealedPass pass = passes.save(new SealedPass(senderId, SealedPassCodes.next(), question, terms.friendDays(),
+                terms.senderDays(), now, now.plus(LINK_DAYS, ChronoUnit.DAYS)));
+        return new CreatedPassDto(pass.getCode(), question, terms.friendDays(), terms.senderDays(), lastDay(pass),
+                PASSES_PER_MONTH - sent - 1);
+    }
+
+    @Transactional(readOnly = true)
+    public MyPassesDto mine(UUID userId) {
+        boolean enabled = flags.isEnabled(SealedPass.FLAG);
+        Instant now = reportingDay.now();
+        int sent = sentThisMonth(userId);
+        int left = Math.max(0, PASSES_PER_MONTH - sent);
+        String blocked = null;
+        if (!users.findById(userId).orElseThrow().isPhoneVerified()) blocked = "PHONE";
+        else if (!hasSavedAStatement(userId)) blocked = "STATEMENT";
+        else if (left == 0) blocked = "NONE_LEFT";
+        Terms terms = termsFor(userId, now);
+        return new MyPassesDto(enabled, enabled && blocked == null, blocked, left, nextMonth(), sent,
+                passes.countBySenderUserIdAndCreatedAtGreaterThanEqualAndUsedAtIsNotNull(userId, monthStart()),
+                rewardsInTheLastYear(userId, now), REWARDS_PER_YEAR, terms.friendDays(), terms.senderDays(),
+                passes.findByClaimedBy(userId).map(this::received).orElse(null));
+    }
+
+    @Transactional(readOnly = true)
+    public PassPreviewDto preview(String rawCode) {
+        SealedPass pass = open(rawCode);
+        if (pass == null) return PassPreviewDto.CLOSED;
+        return new PassPreviewDto(true, senderFirstName(pass), pass.getQuestion(), pass.getFriendDays(),
+                pass.getSenderDays(), lastDay(pass));
+    }
+
+    /** For the admin totals: how many links were opened, and how many people said "I don't have it yet". */
+    @Transactional
+    public void seen(String rawCode, PassSeenStep step) {
+        SealedPass pass = open(rawCode);
+        if (pass == null) return;
+        if (step == PassSeenStep.OPENED) passes.markOpened(pass.getCode(), reportingDay.now());
+        else passes.markNotReady(pass.getCode(), reportingDay.now());
+    }
+
+    /** Claiming the same pass again answers with it: a retried request, or the link opened twice. */
+    @Transactional
+    public ReceivedPassDto claim(UUID userId, String rawCode) {
+        String code = SealedPassCodes.normalize(rawCode);
+        passes.lock(friendKey(userId));
+        SealedPass already = passes.findByClaimedBy(userId).orElse(null);
+        if (already != null) {
+            if (already.getCode().equals(code)) return received(already);
+            throw refused("You've already opened a pass.");
+        }
+        SealedPass pass = open(code);
+        if (pass == null) throw refused(CLOSED);
+        if (userId.equals(pass.getSenderUserId())) throw refused("You can't open your own pass.");
+        if (!users.findById(userId).orElseThrow().isPhoneVerified()) throw refused("Verify your phone number first.");
+        if (hasSavedAStatement(userId)) {
+            throw refused("Passes are for your first statement, and you've already saved one.");
+        }
+        if (referrals.hasEverSubscribed(userId)) throw refused("Passes are for people new to Plus.");
+        if (referrals.wasReferred(userId)) throw refused("You've already used a friend's code.");
+        if (passes.claim(pass.getId(), userId, reportingDay.now()) == 0) throw refused(CLOSED);
+        return received(pass);
+    }
+
+    /** The pass this code opens now, or null for every reason it cannot be claimed. */
+    private SealedPass open(String rawCode) {
+        String code = SealedPassCodes.normalize(rawCode);
+        if (code == null || !flags.isEnabled(SealedPass.FLAG)) return null;
+        SealedPass pass = passes.findByCode(code).orElse(null);
+        if (pass == null || pass.getClaimedAt() != null || !pass.getExpiresAt().isAfter(reportingDay.now())) return null;
+        boolean senderActive = pass.getSenderUserId() != null && users.findById(pass.getSenderUserId())
+                .filter(u -> User.STATUS_ACTIVE.equals(u.getStatus())).isPresent();
+        return senderActive ? pass : null;
+    }
+
+    private record Terms(int friendDays, int senderDays) {}
+
+    private Terms termsFor(UUID senderId, Instant now) {
+        if (paysForPlus(senderId)) return new Terms(FRIEND_DAYS_FROM_A_PAYING_SENDER, 0);
+        return new Terms(DAYS, rewardsInTheLastYear(senderId, now) >= REWARDS_PER_YEAR ? 0 : DAYS);
+    }
+
+    /** A paid plan now, its renewal being retried included. Not a trial, and not free Plus. */
+    private boolean paysForPlus(UUID userId) {
+        for (String status : new String[] {Subscription.STATUS_ACTIVE, Subscription.STATUS_PAST_DUE}) {
+            String plan = subscriptions.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, status)
+                    .flatMap(s -> plans.findById(s.getPlanId())).map(Plan::getCode).orElse(null);
+            if (ReferralGrant.tierRank(plan) > 0) return true;
+        }
+        return false;
+    }
+
+    int rewardsInTheLastYear(UUID senderId, Instant now) {
+        return passes.countBySenderUserIdAndSenderRewardedAtAfter(senderId, now.minus(365, ChronoUnit.DAYS));
+    }
+
+    boolean hasSavedAStatement(UUID userId) {
+        return !imports.successfulImportIds(userId).isEmpty();
+    }
+
+    private int sentThisMonth(UUID userId) {
+        return passes.countBySenderUserIdAndCreatedAtGreaterThanEqual(userId, monthStart());
+    }
+
+    private Instant monthStart() {
+        return reportingDay.today().withDayOfMonth(1).atStartOfDay(reportingDay.zone()).toInstant();
+    }
+
+    private LocalDate nextMonth() {
+        return reportingDay.today().withDayOfMonth(1).plusMonths(1);
+    }
+
+    private LocalDate lastDay(SealedPass pass) {
+        return pass.getExpiresAt().atZone(reportingDay.zone()).toLocalDate();
+    }
+
+    private ReceivedPassDto received(SealedPass pass) {
+        return new ReceivedPassDto(pass.getQuestion(), senderFirstName(pass), pass.getFriendDays(),
+                pass.getSenderDays(), pass.getUsedAt() != null);
+    }
+
+    private String senderFirstName(SealedPass pass) {
+        if (pass.getSenderUserId() == null) return null;
+        return users.findById(pass.getSenderUserId())
+                .filter(u -> User.STATUS_ACTIVE.equals(u.getStatus()))
+                .map(u -> ResendRequestEmail.firstNameOf(u.getFullName())).orElse(null);
+    }
+
+    private static ApiException refused(String message) {
+        return new ApiException(HttpStatus.CONFLICT, message);
+    }
+}
