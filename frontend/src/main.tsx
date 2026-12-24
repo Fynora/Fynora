@@ -8,6 +8,7 @@ import { stopFieldZoom } from './lib/noFieldZoom';
 import { dropNotFoundDocumentText } from './lib/notFoundDocument';
 import { captureSignupAttribution } from './lib/signupAttribution';
 import { replaceStoredEmails } from './lib/storedEmails';
+import { whenStylesAreIn } from './lib/stylesReady';
 // Before index.css, so the @font-face rules precede the stylesheet that names the families.
 import './fonts';
 import './index.css';
@@ -30,8 +31,12 @@ captureSignupAttribution(window);
 // Before render: components read these values as they first render.
 replaceStoredEmails();
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+// At once on every page but the new home page, whose file links the full stylesheet at its end.
+// See the file for why the app waits for that one.
+whenStylesAreIn(document, () => {
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>
+  );
+});

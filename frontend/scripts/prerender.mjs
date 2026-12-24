@@ -26,6 +26,7 @@ import {
   withStructuredData,
 } from './prerenderTitle.mjs';
 import { SPA_SHELL_FILE, spaShellHtml } from './spaShell.mjs';
+import { withFirstPaintCss } from './firstPaintCss.mjs';
 import { qrSvg } from './playQr.mjs';
 
 const frontendRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -33,6 +34,8 @@ const ssrOutDir = path.join(frontendRoot, '.prerender-ssr');
 const distDir = path.join(frontendRoot, 'dist');
 
 const ROOT_DIV = '<div id="root"></div>';
+/** The new home page's root attribute: in its markup when the build switch is on, and only then. */
+const HOME_FILM_MARK = 'data-home-film';
 
 // Where each route's rendered markup gets written. "/" overwrites the SPA's own index.html;
 // every other entry is a new file, which Cloudflare Pages serves for the extensionless path
@@ -235,7 +238,14 @@ async function main() {
     // dateModified (the policy pages); every other page passes null and gets none.
     const lastUpdated = route === '/' ? null : lastUpdatedFromMarkup(appHtml);
     pageTemplate = withStructuredData(pageTemplate, jsonLdScripts(structuredDataFor(route, heading, lastUpdated)));
-    const outHtml = pageTemplate.replace(ROOT_DIV, `<div id="root">${appHtml}</div>`);
+    let outHtml = pageTemplate.replace(ROOT_DIV, `<div id="root">${appHtml}</div>`);
+    // The new home page alone: its first paint does not wait for the app's whole stylesheet
+    // (firstPaintCss.mjs says why and how). Today's page and every other page are left as they are.
+    if (route === '/' && appHtml.includes(HOME_FILM_MARK)) {
+      const before = outHtml.length;
+      outHtml = withFirstPaintCss(outHtml, (href) => fs.readFileSync(path.join(distDir, href.replace(/^\//, '')), 'utf-8'));
+      console.log(`prerender: ${route} carries its first-paint rules (${outHtml.length - before} chars)`);
+    }
     fs.writeFileSync(path.join(distDir, fileName), outHtml);
     console.log(`prerender: ${route} -> dist/${fileName} (${appHtml.length} chars of markup)`);
     await writePlayQr(route, playQrPath, playQrLinkForFile, qrOwners);

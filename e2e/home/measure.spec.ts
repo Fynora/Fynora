@@ -66,6 +66,8 @@ interface Run {
   /** Every file of the site fetched by the end of the watch, first paint or not: gzip bytes, and how many. */
   all: number;
   allFiles: number;
+  /** Fetched after first paint: for the reader, no bar. */
+  later: { path: string; gzip: number }[];
   newPage: boolean;
   strip: boolean;
   refused: string[];
@@ -166,11 +168,16 @@ async function load(browser: Browser, url: string): Promise<Run> {
     if (size) files.push({ path: new URL(file).pathname, gzip: await size });
   }
   const every = await Promise.all(sizes.values());
+  const later: Run['later'] = [];
+  for (const [file, size] of sizes) {
+    if (!read.files.includes(file)) later.push({ path: new URL(file).pathname, gzip: await size });
+  }
   await context.close();
 
   return {
     all: every.reduce((sum, size) => sum + size, 0),
     allFiles: every.length,
+    later,
     headline: read.headline?.at ?? Number.NaN,
     headlineIs: read.headline?.what ?? 'nothing',
     firstPaint: read.firstPaint,
@@ -194,17 +201,17 @@ function table(before: Run[], after: Run[]): string {
   const row = (name: string, read: (runs: Run[]) => string) => `| ${name} | ${read(before)} | ${read(after)} |`;
   const each = (runs: Run[], value: (run: Run) => number, show: (n: number) => string) =>
     `${show(middle(runs.map(value)))} (${runs.map((run) => show(value(run))).join(', ')})`;
-  const files = (runs: Run[]) =>
-    runs[0].files
-      .map((file) => `- \`${file.path}\` ${kb(file.gzip)}`)
-      .join('\n');
+  const list = (files: Run['files']) => files.map((file) => `- \`${file.path}\` ${kb(file.gzip)}`).join('\n') || '- none';
+  const files = (runs: Run[]) => list(runs[0].files);
+  const later = (runs: Run[]) => list(runs[0].later);
   return [
     `| Middle of ${RUNS} runs (each run) | Today's page | New page |`,
     '| --- | --- | --- |',
     row('Time to the headline', (runs) => each(runs, (run) => run.headline, seconds)),
-    row('of which: the page itself arrived', (runs) => each(runs, (run) => run.page, seconds)),
-    row('of which: its stylesheet arrived', (runs) => each(runs, (run) => run.styles, seconds)),
-    row('of which: first paint', (runs) => each(runs, (run) => run.firstPaint, seconds)),
+    row('First paint', (runs) => each(runs, (run) => run.firstPaint, seconds)),
+    row('The page file arrived', (runs) => each(runs, (run) => run.page, seconds)),
+    // Today's page cannot paint before this. The new page carries its first rules and does not wait.
+    row('Its stylesheet arrived', (runs) => each(runs, (run) => run.styles, seconds)),
     row('Layout shift, app strip showing', (runs) => each(runs, (run) => run.shift, (n) => n.toFixed(4))),
     row('Fetched before first paint, gzip', (runs) => `${each(runs, weight, kb)} in ${runs[0].files.length} files`),
     row('Fetched in all, gzip (no bar: for the reader)', (runs) => `${each(runs, (run) => run.all, kb)} in ${runs[0].allFiles} files`),
@@ -214,6 +221,10 @@ function table(before: Run[], after: Run[]): string {
     `Today's page, files fetched before first paint (first run):\n${files(before)}`,
     '',
     `New page, files fetched before first paint (first run):\n${files(after)}`,
+    '',
+    `Today's page, files fetched after first paint (first run):\n${later(before)}`,
+    '',
+    `New page, files fetched after first paint (first run):\n${later(after)}`,
   ].join('\n');
 }
 
