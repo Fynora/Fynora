@@ -809,21 +809,25 @@ public class ResendEmailProvider implements EmailProvider {
     }
 
     @Override
-    public EmailResult sendFirstStatementEmail(String toEmail, String firstName) {
-        return send(buildFirstStatementMessage(toEmail, firstName));
+    public EmailResult sendFirstStatementEmail(String toEmail, String firstName, String sealedQuestion) {
+        return send(buildFirstStatementMessage(toEmail, firstName, sealedQuestion));
     }
 
     /** Never how a bank builds a statement password (owner decision, 2026-10-31), only that the
      *  customer enters the one they already have. */
-    EmailMessage buildFirstStatementMessage(String toEmail, String firstName) {
+    EmailMessage buildFirstStatementMessage(String toEmail, String firstName, String sealedQuestion) {
+        String opening = sealedQuestion == null
+                ? "Your Fynora account is set up, but it doesn't have a statement yet. Add one and Fynora\n"
+                        + "lists your transactions and sorts them into categories."
+                : "Your friend asked: " + HtmlUtils.htmlEscape(sealedQuestion)
+                        + " Add one statement to see your answer.";
         String baseUrl = emailProperties.resolveBaseUrl(null);
         // Not /app/import: the phone app opens links under /app/imports only, so that one would leave an
         // app customer in a browser, signed out. The web sends this path on to the Import page.
         String addStatementUrl = baseUrl + "/app/imports/new";
         String bodyHtml = """
                 <p>%s</p>
-                <p>Your Fynora account is set up, but it doesn't have a statement yet. Add one and Fynora
-                lists your transactions and sorts them into categories.</p>
+                <p>%s</p>
                 <ol>
                 <li>Download a recent statement as a PDF from your bank's app or website, or find one your
                 bank has emailed you. <a href="%s">See the steps for some banks</a>.</li>
@@ -834,8 +838,8 @@ public class ResendEmailProvider implements EmailProvider {
                 <p>Fynora never asks for your bank login.</p>
                 <p>Tried already and it didn't work? Reply and tell us which bank it's from. Please don't
                 send the statement or its password by email.</p>
-                """.formatted(HtmlUtils.htmlEscape(ResendRequestEmail.greeting(firstName)), baseUrl + "/banks");
-        String heading = "Add your first bank statement";
+                """.formatted(HtmlUtils.htmlEscape(ResendRequestEmail.greeting(firstName)), opening, baseUrl + "/banks");
+        String heading = sealedQuestion == null ? "Add your first bank statement" : "Your question is still sealed";
         String html = EmailLayout.wrap(heading, bodyHtml,
                 new EmailLayout.CtaButton("Add a statement", addStatementUrl),
                 EmailLayout.Footer.SUPPORT_REPLY, emailProperties.getSupportFromAddress(),

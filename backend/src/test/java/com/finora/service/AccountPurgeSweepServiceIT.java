@@ -252,6 +252,8 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
     @Autowired private com.finora.repository.SubscriptionExitSurveyStore subscriptionExitSurveyStore;
     @Autowired private com.finora.repository.QuickSortSkipRepository quickSortSkipRepository;
     @Autowired private com.finora.repository.InsightSavedRowRepository insightSavedRowRepository;
+    @Autowired private com.finora.sealedpass.SealedPassRepository sealedPassRepository;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired private com.finora.imports.StuckCustomerService stuckCustomerService;
     // Not passed to the service constructor -- fixture setup and assertions only, the same role
     // roleRepository already plays below.
@@ -330,6 +332,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
         built.setSubscriptionExitSurveyStore(subscriptionExitSurveyStore);
         built.setQuickSortSkipRepository(quickSortSkipRepository);
         built.setInsightSavedRowRepository(insightSavedRowRepository);
+        built.setSealedPassRepository(sealedPassRepository);
         built.setStuckCustomerService(stuckCustomerService);
         built.setUserKeyService(userKeyService);
         ReflectionTestUtils.setField(built, "sweepEnabled", true);
@@ -480,6 +483,71 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
 
         sweepAndAssertOwnUserPurged();
         assertThat(quickSortSkipRepository.findByUserIdOrderBySkippedAtAsc(userId)).isEmpty();
+    }
+
+    private UUID someoneElse() {
+        User other = new User();
+        other.setEmail("pass-other-" + UUID.randomUUID() + "@example.com");
+        other.setPasswordHash("irrelevant-for-this-test");
+        other.setFullName("Other Person");
+        return userRepository.saveAndFlush(other).getId();
+    }
+
+    /** {@code friend} null: nobody has claimed it. {@code used}: with a reward for the sender. */
+    private UUID sealedPass(UUID sender, UUID friend, boolean used) {
+        entityManager.flush(); // plain SQL below
+        String code = UUID.randomUUID().toString().substring(0, 8);
+        return jdbc.queryForObject("INSERT INTO sealed_passes (sender_user_id, code, question, friend_days, sender_days, "
+                        + "expires_at, claimed_by, claimed_at, used_at, content_hash, friend_rewarded_at, sender_rewarded_at) "
+                        + "VALUES (?, ?, 'EATING_OUT', 30, 30, now() + interval '30 days', ?, ?, ?, ?, ?, ?) RETURNING id",
+                UUID.class, sender, code, friend, friend == null ? null : java.sql.Timestamp.from(Instant.now()),
+                used ? java.sql.Timestamp.from(Instant.now()) : null, used ? "hash-" + code : null,
+                used ? java.sql.Timestamp.from(Instant.now()) : null, used ? java.sql.Timestamp.from(Instant.now()) : null);
+    }
+
+    /** V387: a pass nobody opened goes with its sender; one a friend already holds is still theirs. */
+    @Test
+    @Transactional
+    void purgeOfASealedPassSender_keepsOnlyThePassesAFriendHolds() {
+        UUID friend = someoneElse();
+        UUID unclaimed = sealedPass(userId, null, false);
+        UUID claimed = sealedPass(userId, friend, false);
+
+        sweepAndAssertOwnUserPurged();
+        entityManager.clear();
+
+        assertThat(sealedPassRepository.findById(unclaimed)).isEmpty();
+        com.finora.sealedpass.SealedPass kept = sealedPassRepository.findById(claimed).orElseThrow();
+        assertThat(kept.getSenderUserId()).isNull();
+        assertThat(kept.getClaimedBy()).isEqualTo(friend);
+        assertThat(kept.getFriendDays()).isEqualTo(30);
+    }
+
+    /** V387: nothing that leads back to the friend is kept, and the sender loses nothing they earned. */
+    @Test
+    @Transactional
+    void purgeOfASealedPassFriend_forgetsThem_andLeavesTheSendersMonth() {
+        UUID sender = someoneElse();
+        UUID pass = sealedPass(sender, userId, true);
+        com.finora.entity.ReferralGrant grant = new com.finora.entity.ReferralGrant();
+        grant.setUserId(sender);
+        grant.setTier(com.finora.entity.ReferralGrant.TIER_PLUS);
+        grant.setStatus(com.finora.entity.ReferralGrant.STATUS_PENDING);
+        grant.setSource(com.finora.entity.ReferralGrant.SOURCE_SEALED_PASS);
+        UUID grantId = referralGrantRepository.saveAndFlush(grant).getId();
+
+        sweepAndAssertOwnUserPurged();
+        entityManager.clear();
+
+        com.finora.sealedpass.SealedPass kept = sealedPassRepository.findById(pass).orElseThrow();
+        assertThat(kept.getClaimedBy()).isNull();
+        assertThat(kept.getContentHash()).isNull();
+        assertThat(kept.getStatementImportId()).isNull();
+        // Kept: the link can never be claimed again, and the sender's yearly limit still counts it.
+        assertThat(kept.getClaimedAt()).isNotNull();
+        assertThat(kept.getUsedAt()).isNotNull();
+        assertThat(kept.getSenderRewardedAt()).isNotNull();
+        assertThat(referralGrantRepository.findById(grantId)).isPresent();
     }
 
     @Test

@@ -351,6 +351,21 @@ public final class DataExportDto {
         }
     }
 
+    /** One {@code sealed_passes} row, from this user's side. {@code days} is the free Plus the pass
+     *  promised this user. On a SENT row {@code claimedAt} and {@code usedAt} are always null: when a
+     *  friend opened it or added a statement is the friend's activity. The code is never exported. */
+    public record SealedPassExportDto(String role, com.finora.sealedpass.SealedPassQuestion question, int days,
+                                      Instant createdAt, Instant claimedAt, Instant usedAt) {
+        public static SealedPassExportDto sent(com.finora.sealedpass.SealedPass p) {
+            return new SealedPassExportDto("SENT", p.getQuestion(), p.getSenderDays(), p.getCreatedAt(), null, null);
+        }
+
+        public static SealedPassExportDto received(com.finora.sealedpass.SealedPass p) {
+            return new SealedPassExportDto("RECEIVED", p.getQuestion(), p.getFriendDays(), p.getCreatedAt(),
+                    p.getClaimedAt(), p.getUsedAt());
+        }
+    }
+
     /** This user's own referral code and its milestone progress. */
     public record ReferralCodeExportDto(String code, int plusMilestoneCounter, int premiumMilestoneCounter,
                                         Instant createdAt) {

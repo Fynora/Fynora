@@ -100,7 +100,7 @@ public final class SentryScrubber {
      */
     public static String redactPath(String path) {
         if (path == null) return null;
-        String out = UUID.matcher(path).replaceAll("{id}");
+        String out = UUID.matcher(com.finora.sealedpass.SealedPassCodes.hideIn(path)).replaceAll("{id}");
         return LONG_DIGITS.matcher(out).replaceAll("{n}");
     }
 

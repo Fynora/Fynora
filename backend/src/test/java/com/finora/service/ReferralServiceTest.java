@@ -74,7 +74,8 @@ class ReferralServiceTest {
         referralChargeRepository = mock(ReferralChargeRepository.class);
         service = new ReferralService(referralCodeRepository, referralRepository, walletLedgerRepository,
                 refreshTokenRepository, userRepository, auditService, referralGrantRepository, notificationService,
-                subscriptionRepository, planRepository, referralChargeRepository);
+                subscriptionRepository, planRepository, referralChargeRepository,
+                mock(com.finora.sealedpass.SealedPassRepository.class));
         when(referralRepository.save(any(Referral.class))).thenAnswer(inv -> {
             Referral r = inv.getArgument(0);
             if (r.getId() == null) ReflectionTestUtils.setField(r, "id", UUID.randomUUID());

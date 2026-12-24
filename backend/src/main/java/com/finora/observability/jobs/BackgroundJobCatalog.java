@@ -40,6 +40,8 @@ public final class BackgroundJobCatalog {
                 "Deletes comments after 180 days and whole records after 12 months, keeping only yearly counts.");
         put("ReferralGrantSweepService.scheduledSweep", "Referral free months",
                 "Starts and ends free months customers earned by referring friends.");
+        put("SealedPassSweep.scheduledSweep", "Sealed pass rewards",
+                "Gives the free Plus from a used pass if it was missed when the statement was saved.");
         put("WebhookEventRecoverySweepService.scheduledSweep", "Payment webhook recovery",
                 "Retries payment webhooks that got stuck partway through.");
         put("NotificationDispatcher.poll", "Notification sender",

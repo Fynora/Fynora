@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { billingApi, accountsApi, userApi } from '../api/endpoints';
 import type { BillingHistoryEntry, MySubscription } from '../api/endpoints';
-import { openRazorpayCheckout } from '../lib/razorpayCheckout';
+import { CheckoutLoadError, openRazorpayCheckout } from '../lib/razorpayCheckout';
 import { downloadBlob } from '../lib/download';
 import { FinoraCard, Button, ConfirmDialog, Skeleton } from '../design-system';
 import { INTENDED_BILLING_CYCLE_KEY, PLANS, yearlySavingsPct, type BillingCycle } from './landing/plans';
@@ -21,6 +21,14 @@ import { PaymentHistory } from './billing/PaymentHistory';
 /** The server has no current plan to show: a cancelled plan has reached its end and the hourly job has
  *  not yet moved the account to Free. */
 const planEnded = (error: unknown) => (error as { response?: { status?: number } } | null)?.response?.status === 404;
+
+/** Why something failed, in the server's own words when it has any. A crash there says only
+ *  "Unexpected error", which tells a customer nothing. */
+function reasonFor(e: unknown, otherwise: string): string {
+  if (e instanceof CheckoutLoadError) return `${e.message} If you use an ad blocker, turn it off for this page.`;
+  const answer = (e as { response?: { data?: { message?: string; errorCode?: string } } } | null)?.response?.data;
+  return answer?.message && answer.errorCode !== 'INTERNAL_ERROR' ? answer.message : otherwise;
+}
 
 const TIER_RANK: Record<string, number> = { FREE: 0, PLUS: 1, PREMIUM: 2 };
 
@@ -213,9 +221,9 @@ export default function Billing() {
     onMutate: () => setError(null),
     mutationFn: () => billingApi.cancel(),
     onSuccess: () => refreshPlan().then(() => setConfirmingCancel(false)),
-    onError: (e: any) => {
+    onError: (e: unknown) => {
       setConfirmingCancel(false);
-      setError(e.response?.data?.message ?? "We couldn't cancel your subscription. Please try again.");
+      setError(reasonFor(e, "We couldn't cancel your subscription. Please try again."));
       return refreshPlan();
     },
   });
@@ -224,9 +232,9 @@ export default function Billing() {
     onMutate: () => setError(null),
     mutationFn: () => billingApi.pause(),
     onSuccess: () => refreshPlanAndFeatures().then(() => setConfirmingPause(false)),
-    onError: (e: any) => {
+    onError: (e: unknown) => {
       setConfirmingPause(false);
-      setError(e.response?.data?.message ?? "We couldn't pause your subscription. Please try again.");
+      setError(reasonFor(e, "We couldn't pause your subscription. Please try again."));
       return refreshPlan();
     },
   });
@@ -235,8 +243,8 @@ export default function Billing() {
     onMutate: () => setError(null),
     mutationFn: () => billingApi.resume(),
     onSuccess: refreshPlanAndFeatures,
-    onError: (e: any) => {
-      setError(e.response?.data?.message ?? "We couldn't resume your subscription. Please try again.");
+    onError: (e: unknown) => {
+      setError(reasonFor(e, "We couldn't resume your subscription. Please try again."));
       return refreshPlan();
     },
   });
@@ -250,8 +258,8 @@ export default function Billing() {
     onMutate: () => setError(null),
     mutationFn: () => billingApi.undoCancellation(),
     onSuccess: refreshPlan,
-    onError: (e: any) => {
-      setError(e.response?.data?.message ?? "We couldn't undo the cancellation. Please try again.");
+    onError: (e: unknown) => {
+      setError(reasonFor(e, "We couldn't undo the cancellation. Please try again."));
       return refreshPlan();
     },
   });
@@ -260,9 +268,9 @@ export default function Billing() {
     onMutate: () => setError(null),
     mutationFn: () => billingApi.cancelPendingOrder(),
     onSuccess: () => refreshPlan().then(() => setConfirmingCancelPendingOrder(false)),
-    onError: (e: any) => {
+    onError: (e: unknown) => {
       setConfirmingCancelPendingOrder(false);
-      setError(e.response?.data?.message ?? 'We couldn\'t cancel this payment. Please try again.');
+      setError(reasonFor(e, 'We couldn\'t cancel this payment. Please try again.'));
       return refreshPlan();
     },
   });
@@ -280,8 +288,8 @@ export default function Billing() {
         prefill: checkoutPrefill,
       });
       if (result) paid(subscription.pendingOrder.planCode);
-    } catch (e: any) {
-      setError(e.response?.data?.message ?? 'We couldn\'t continue this payment. Please try again.');
+    } catch (e: unknown) {
+      setError(reasonFor(e, 'We couldn\'t continue this payment. Please try again.'));
       void refreshPlan();
     } finally {
       setIsSubmitting(false);
@@ -318,8 +326,8 @@ export default function Billing() {
         setCardSentWhile(subscription.status);
         void refreshPlan();
       }
-    } catch (e: any) {
-      setError(e.response?.data?.message ?? "We couldn't update your payment method. Please try again.");
+    } catch (e: unknown) {
+      setError(reasonFor(e, "We couldn't update your payment method. Please try again."));
     } finally {
       setIsSubmitting(false);
     }
@@ -354,12 +362,10 @@ export default function Billing() {
         });
         if (result) paid(planCode);
       }
-    } catch (e: any) {
-      if (e.response?.status === 409) {
-        setError('You have an unfinished payment for another plan. Cancel it first to start a new one.');
-      } else {
-        setError(e.response?.data?.message ?? "We couldn't change your plan. Please try again.");
-      }
+    } catch (e: unknown) {
+      setError(reasonFor(e, subscription?.hasBillingSubscription
+        ? "We couldn't change your plan. Please try again."
+        : 'We couldn’t start the payment. Please try again in a few minutes.'));
     } finally {
       // Closed without paying, refused or changed: the server may now hold an unfinished payment.
       void refreshPlan();
@@ -388,9 +394,9 @@ export default function Billing() {
         // No tab allowed at all: the invoice still has to reach them.
         downloadBlob(blob, `fynora-invoice-${paymentId.slice(0, 8)}.pdf`);
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       tab?.close();
-      setError(e.response?.data?.message ?? "We couldn't open this invoice. Please try again.");
+      setError(reasonFor(e, "We couldn't open this invoice. Please try again."));
     } finally {
       setInvoiceBusyIds((prev) => {
         const next = new Set(prev);
@@ -407,8 +413,8 @@ export default function Billing() {
     try {
       const blob = await billingApi.invoicePdf(paymentId);
       downloadBlob(blob, `fynora-invoice-${paymentId.slice(0, 8)}.pdf`);
-    } catch (e: any) {
-      setError(e.response?.data?.message ?? "We couldn't download this invoice. Please try again.");
+    } catch (e: unknown) {
+      setError(reasonFor(e, "We couldn't download this invoice. Please try again."));
     } finally {
       setInvoiceBusyIds((prev) => {
         const next = new Set(prev);
@@ -470,7 +476,8 @@ export default function Billing() {
   });
   const { situation } = status;
   const cardNote = !cardSentWhile ? null
-    : cardSentWhile !== 'PAST_DUE' ? 'Razorpay has your new card. It shows here after your next payment.'
+    // A plan that is ending or paused has no next payment for it to show after.
+    : cardSentWhile !== 'PAST_DUE' ? (situation === 'active' ? 'Razorpay has your new card. It shows here after your next payment.' : null)
       : situation === 'past-due' ? 'Razorpay has your new card. This page updates by itself once the payment is confirmed.'
         : situation === 'active' ? 'Your payment went through.' : null;
 
@@ -481,6 +488,10 @@ export default function Billing() {
   // Neither store lets an app cancel or change a subscription bought there, so all of it is read-only.
   const manageable = !isStore(subscription) && (situation === 'active' || situation === 'ending');
   const until = subscription.renewalDate && isAhead(subscription.renewalDate) ? longDay(subscription.renewalDate) : null;
+  // A cancellation this close goes to Razorpay at once (BillingCheckoutService.cancel), which has no way back.
+  const daysAhead = (days: number) => { const d = new Date(); d.setDate(d.getDate() + days); return d; };
+  const renewsToday = !!until && !isAhead(subscription.renewalDate, daysAhead(1));
+  const cancelIsFinal = !!until && !isAhead(subscription.renewalDate, daysAhead(2));
   const card = cardName(subscription);
   // Razorpay only lets a card be replaced, and only while the subscription is active or being retried.
   const cardButton = (render: (onClick: () => void) => ReactNode) => (card ? render(() => void updatePaymentMethod()) : null);
@@ -503,7 +514,12 @@ export default function Billing() {
         <BandButton onClick={() => resumeMutation.mutate()} busy={resumeMutation.isPending}>Resume {name}</BandButton>
       ) : situation === 'ending' && subscription.autoRenewResumable ? (
         <BandButton onClick={() => undoCancellationMutation.mutate()} busy={undoCancellationMutation.isPending}>Keep {name}</BandButton>
-      ) : situation === 'past-due' ? cardButton((onClick) => <BandButton onClick={onClick} disabled={paying}>Update card</BandButton>)
+      ) : situation === 'past-due' ? (
+        <>
+          {cardButton((onClick) => <BandButton onClick={onClick} disabled={paying}>Update card</BandButton>)}
+          <BandButton quiet onClick={() => setConfirmingCancel(true)} disabled={paying}>Cancel {name}</BandButton>
+        </>
+      )
         : null;
 
   return (
@@ -641,7 +657,11 @@ export default function Billing() {
       {confirmingCancel && (
         <ConfirmDialog
           title={`Cancel ${name}?`}
-          message={`You keep ${name} until ${until ?? 'the end of the period you’ve paid for'}, then move to Free. You won’t be charged again.`}
+          message={situation === 'past-due'
+            ? `Your last payment didn’t go through, so you move to Free straight away and the payment won’t be tried again. Everything you’ve added stays. This can’t be undone, but you can get ${name} again any time.`
+            : `You keep ${name} until ${until ?? 'the end of the period you’ve paid for'}, then move to Free. ${renewsToday
+            ? 'Today’s payment may have started already. If it has, it can still go through.' : 'You won’t be charged again.'}${
+            cancelIsFinal ? ' This can’t be undone, because your renewal is so close.' : ''}`}
           confirmLabel={`Cancel ${name}`}
           cancelLabel={`Keep ${name}`}
           danger

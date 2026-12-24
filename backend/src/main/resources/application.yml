@@ -779,6 +779,14 @@ app:
     # needed only rarely. See RateLimitFilter's own comment on dataExportLimiter for why this is
     # 5, not the original 3 -- this filter runs before the controller and cannot tell a wrong
     # password from a right one, so the ceiling needs enough headroom for a mistyped retry.
+    # A sealed pass looked up by its code, with no sign-in: one mobile network can put hundreds
+    # of people behind one address, and no such number of tries guesses a 10-character code.
+    pass-preview:
+      max: ${RATE_LIMIT_PASS_PREVIEW_MAX:600}
+      window-seconds: ${RATE_LIMIT_PASS_PREVIEW_WINDOW_SECONDS:3600}
+    pass-claim:
+      max: ${RATE_LIMIT_PASS_CLAIM_MAX:60}
+      window-seconds: ${RATE_LIMIT_PASS_CLAIM_WINDOW_SECONDS:3600}
     data-export:
       max: ${RATE_LIMIT_DATA_EXPORT_MAX:5}
       window-seconds: ${RATE_LIMIT_DATA_EXPORT_WINDOW_SECONDS:86400}

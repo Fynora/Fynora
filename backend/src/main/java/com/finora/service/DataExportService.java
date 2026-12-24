@@ -894,7 +894,7 @@ public class DataExportService {
                 merchantCategoryVotes, statementRefreshRuns, activityDays, spendingTracking, importFunnelDays,
                 activationAnswers, insightAcknowledgements, signupSource, invitePrompt, aiInsights, sharedPayments,
                 termsAcceptances, notificationPreferenceHistory, suspensionOf(user), counterpartyAnswersOf(userId),
-                exitSurveysOf(userId), quickSortSkipsOf(userId), insightSavedRowsOf(userId));
+                exitSurveysOf(userId), quickSortSkipsOf(userId), insightSavedRowsOf(userId), sealedPassesOf(userId));
     }
 
     /** The customer's "who is this?" answers; setter-injected so the unit tests that build this
@@ -955,6 +955,24 @@ public class DataExportService {
         if (quickSortSkipRepository == null) return List.of();
         return quickSortSkipRepository.findByUserIdOrderBySkippedAtAsc(userId).stream()
                 .map(com.finora.dto.DataExportDto.QuickSortSkipExportDto::from).toList();
+    }
+
+    /** Sealed passes (V387); setter-injected for the same reason. Unset exports none. */
+    private com.finora.sealedpass.SealedPassRepository sealedPassRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setSealedPassRepository(com.finora.sealedpass.SealedPassRepository repository) {
+        this.sealedPassRepository = repository;
+    }
+
+    private List<com.finora.dto.DataExportDto.SealedPassExportDto> sealedPassesOf(UUID userId) {
+        if (sealedPassRepository == null) return List.of();
+        List<com.finora.dto.DataExportDto.SealedPassExportDto> out = new java.util.ArrayList<>();
+        sealedPassRepository.findBySenderUserIdOrderByCreatedAtAsc(userId)
+                .forEach(p -> out.add(com.finora.dto.DataExportDto.SealedPassExportDto.sent(p)));
+        sealedPassRepository.findByClaimedBy(userId)
+                .ifPresent(p -> out.add(com.finora.dto.DataExportDto.SealedPassExportDto.received(p)));
+        return out;
     }
 
     /** Privacy workstream 10: a suspended customer may download their data, and the suspension is
@@ -1027,6 +1045,7 @@ public class DataExportService {
             writeJsonEntry(zos, "referrals.json", bundle.referrals());
             writeJsonEntry(zos, "referral_code.json", bundle.referralCode());
             writeJsonEntry(zos, "referral_rewards.json", bundle.referralRewards());
+            writeJsonEntry(zos, "sealed_passes.json", bundle.sealedPasses());
             writeJsonEntry(zos, "wallet.json", bundle.wallet());
             writeJsonEntry(zos, "notifications.json", bundle.notifications());
             writeJsonEntry(zos, "notification_preferences.json", bundle.notificationPreferences());
@@ -1189,6 +1208,7 @@ public class DataExportService {
                 new ManifestEntry("referrals.json", "People you invited and, if someone invited you, that invitation. The other person's account ID is never included.", bundle.referrals().size()),
                 new ManifestEntry("referral_code.json", "Your referral code and your progress towards a reward.", bundle.referralCode().size()),
                 new ManifestEntry("referral_rewards.json", "Plan rewards you earned through referrals.", bundle.referralRewards().size()),
+                new ManifestEntry("sealed_passes.json", "Sealed passes you sent and, if you opened one, that pass. The other person is never named.", bundle.sealedPasses().size()),
                 new ManifestEntry("wallet.json", "Every credit and debit to your Fynora wallet.", bundle.wallet().size()),
                 new ManifestEntry("notifications.json", "Notifications Fynora sent you, and when you read them.", bundle.notifications().size()),
                 new ManifestEntry("notification_preferences.json", "Which push and email notifications you turned on or off.", bundle.notificationPreferences().size()),
@@ -1337,7 +1357,8 @@ public class DataExportService {
             List<com.finora.dto.DataExportDto.CounterpartyAnswerExportDto> counterpartyAnswers,
             List<com.finora.dto.DataExportDto.SubscriptionExitSurveyExportDto> subscriptionExitSurveys,
             List<com.finora.dto.DataExportDto.QuickSortSkipExportDto> quickSortSkips,
-            List<com.finora.dto.DataExportDto.InsightSavedRowExportDto> insightSavedRows
+            List<com.finora.dto.DataExportDto.InsightSavedRowExportDto> insightSavedRows,
+            List<com.finora.dto.DataExportDto.SealedPassExportDto> sealedPasses
     ) {}
 
     /** An {@code imports/} entry to write: just enough for {@link #writeZip} to re-fetch the row
