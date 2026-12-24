@@ -25,4 +25,21 @@ class SealedPassCodesTest {
         assertThat(SealedPassCodes.normalize("")).isNull();
         assertThat(SealedPassCodes.normalize(null)).isNull();
     }
+
+    /** Anyone who reads a code can open the pass, so a web address in a log or an error report hides it. */
+    @Test
+    void aCodeInAWebAddressIsHidden() {
+        assertThat(SealedPassCodes.hideIn("/api/v1/passes/K7MPXRT4WD")).isEqualTo("/api/v1/passes/{code}");
+        assertThat(SealedPassCodes.hideIn("https://api.example.test/api/v1/passes/k7mpxrt4wd/seen"))
+                .isEqualTo("https://api.example.test/api/v1/passes/{code}/seen");
+        assertThat(SealedPassCodes.hideIn("/api/v1/passes/mine")).isEqualTo("/api/v1/passes/mine");
+        assertThat(SealedPassCodes.hideIn("/api/v1/transactions")).isEqualTo("/api/v1/transactions");
+        assertThat(SealedPassCodes.hideIn(null)).isNull();
+    }
+
+    @Test
+    void errorReportsHideIt() {
+        assertThat(com.finora.observability.SentryScrubber.scrubUrl("https://api.example.test/api/v1/passes/K7MPXRT4WD"))
+                .doesNotContain("K7MPXRT4WD");
+    }
 }
