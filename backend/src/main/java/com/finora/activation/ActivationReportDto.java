@@ -42,8 +42,19 @@ public record ActivationReportDto(
         /** V303: release markers, oldest first, each with the signups either side of it compared. */
         List<ReleaseMarker> releaseMarkers,
         /** V315: the invite-a-friend card after an import, in people. */
-        InvitePrompt invitePrompt
+        InvitePrompt invitePrompt,
+        /** Where locked statements stop people, in people. */
+        LockedStatements lockedStatements
 ) {
+    /**
+     * Counted users asked for a statement's password, all time, from the upload records: how many
+     * were asked, how many of them gave a wrong one at least once, and how many had a statement
+     * opened after first being asked. A refused upload is recorded with nothing about its file, so
+     * the last is any later statement, not necessarily the locked one.
+     */
+    @Schema(name = "ActivationLockedStatements")
+    public record LockedStatements(long asked, long wrongPassword, long openedLater) {}
+
     /**
      * The invite-a-friend card after an import (V315), counted users only (USER scope, not
      * internal, not deleted): how many people were shown it, how many tapped Share, and how many

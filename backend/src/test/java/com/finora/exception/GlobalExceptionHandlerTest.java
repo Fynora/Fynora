@@ -240,6 +240,19 @@ class GlobalExceptionHandlerTest {
 
     // ---------------------------------------------------------------- userActionRequired (§1, Sprint 4 item 22)
 
+    /** Only a PDF sent without its password is given back by the upload limit; guesses count. */
+    @Test
+    void handleApiException_marksOnlyALockedFileSentWithoutItsPassword() {
+        GlobalExceptionHandler handler = new GlobalExceptionHandler(mock(Environment.class), mock(RefreshTokenCookie.class));
+        var locked = new org.springframework.mock.web.MockHttpServletRequest();
+        handler.handleApiException(new ApiException(ErrorCode.IMPORT_PDF_PASSWORD_REQUIRED), locked);
+        var wrong = new org.springframework.mock.web.MockHttpServletRequest();
+        handler.handleApiException(new ApiException(ErrorCode.IMPORT_PDF_PASSWORD_INVALID), wrong);
+
+        assertThat(locked.getAttribute(com.finora.config.RateLimitFilter.LOCKED_FILE_ATTRIBUTE)).isNotNull();
+        assertThat(wrong.getAttribute(com.finora.config.RateLimitFilter.LOCKED_FILE_ATTRIBUTE)).isNull();
+    }
+
     /**
      * Closes the drift risk Sprint 4 item 22 shipped with and flagged rather than fixed: the
      * frontend used to keep its own hardcoded copy of which codes are user-actionable. This

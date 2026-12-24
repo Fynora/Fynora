@@ -739,6 +739,39 @@ function InvitePrompt({ counts }: { counts: NonNullable<ActivationReport['invite
   );
 }
 
+/** People asked for a statement's password, and how many got past it. Not range-bound, like the invite card. */
+function LockedStatements({ counts }: { counts: NonNullable<ActivationReport['lockedStatements']> }) {
+  if (counts.asked === 0) return <p className="p-4 text-sm text-muted">Nobody has been asked for a statement password yet.</p>;
+  const stopped = counts.asked - counts.openedLater;
+  const share = (n: number) => `${n} (${percent(n, counts.asked)})`;
+  return (
+    <div className="p-4 space-y-2">
+      <table aria-label="Locked statements" className="w-full">
+        <thead>
+          <tr>
+            <th className={th}>Asked for a password</th>
+            <th className={th}>Gave a wrong one</th>
+            <th className={th}>Opened a statement later</th>
+            <th className={th}>Stopped there</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td className={`${td} tabular-nums`}>{counts.asked}</td>
+            <td className={`${td} tabular-nums`}>{share(counts.wrongPassword)}</td>
+            <td className={`${td} tabular-nums`}>{share(counts.openedLater)}</td>
+            <td className={`${td} tabular-nums`}>{share(stopped)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="text-xs text-muted">
+        All time: the dates picked above do not change these. People, not uploads. Opened later means
+        any statement after they were first asked, which may not be the locked one.
+      </p>
+    </div>
+  );
+}
+
 function ActivationContent() {
   const [range, setRange] = useState(defaultRange);
   const { data: fetched, isLoading, isError } = useQuery({
@@ -889,6 +922,12 @@ function ActivationContent() {
           <Section title="Month-start nudges">
             <MonthStartNudges months={data.monthStartNudges ?? []} />
           </Section>
+
+          {data.lockedStatements && (
+            <Section title="Locked statements, all time">
+              <LockedStatements counts={data.lockedStatements} />
+            </Section>
+          )}
 
           {data.invitePrompt && (
             <Section title="Invite card after an import, all time">

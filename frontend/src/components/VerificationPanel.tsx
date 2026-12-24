@@ -67,19 +67,20 @@ export function VerificationPanel({
                   : <ChevronRight size={15} className="text-muted flex-shrink-0" />}
         <span className="text-sm font-semibold text-ink">Statement checks</span>
         <span className="ml-auto inline-flex items-center gap-1.5 text-xs">
+          {/* About the reading, in the phone app's words: this shows before anything is imported. */}
           {verification.reliabilityStatus === 'CLEAN' ? (
             <span className="inline-flex items-center gap-1.5 text-success">
-              <CheckCircle2 size={14} /> Imported successfully
+              <CheckCircle2 size={14} /> No problems found
             </span>
           ) : verification.reliabilityStatus === 'NEEDS_ATTENTION' ? (
             <span className="inline-flex items-center gap-1.5 text-danger">
-              <AlertTriangle size={14} /> Import needs attention
+              <AlertTriangle size={14} /> Needs attention
             </span>
           ) : verification.reliabilityStatus === 'REVIEW_RECOMMENDED' ? (
             // Deliberately not "review recommended" -- reads as something went wrong. This status
             // fires on OCR alone as often as on an actual finding, and most OCR reads are fine.
             <span className="inline-flex items-center gap-1.5 text-warning">
-              <AlertTriangle size={14} /> Imported with notes
+              <AlertTriangle size={14} /> Read, with notes
             </span>
           ) : allClear ? (
             <span className="inline-flex items-center gap-1.5 text-success">

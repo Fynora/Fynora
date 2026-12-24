@@ -1064,6 +1064,9 @@ export interface ActivationReport {
   /** V315: the invite-a-friend card after an import, in people (counted users only). Optional:
    *  absent from a backend deployed before it. */
   invitePrompt?: { shown: number; shareTapped: number; notNow: number };
+  /** People asked for a statement's password (counted users only). Optional: absent from a backend
+   *  deployed before it. */
+  lockedStatements?: { asked: number; wrongPassword: number; openedLater: number };
 }
 
 /** Counted signups whose signup day (IST) is from `from` to `to`, by main-path step reached. */
