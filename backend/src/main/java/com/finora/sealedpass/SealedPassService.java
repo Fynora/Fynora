@@ -27,6 +27,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -220,5 +221,11 @@ public class SealedPassService {
 
     private static ApiException refused(String message) {
         return new ApiException(HttpStatus.CONFLICT, message);
+    }
+
+    /** The question on the pass this person has claimed and not used yet. */
+    @Transactional(readOnly = true)
+    public Optional<SealedPassQuestion> waitingQuestion(UUID userId) {
+        return passes.findByClaimedBy(userId).filter(p -> p.getUsedAt() == null).map(SealedPass::getQuestion);
     }
 }

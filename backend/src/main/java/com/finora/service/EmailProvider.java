@@ -160,8 +160,9 @@ public interface EmailProvider {
      *  how to get the file, that a locked PDF is fine, and a button to the Import page. support@
      *  sender, so a customer who got stuck can reply to a person.
      *
-     *  @param firstName the customer's first name, or null for "Hi there," */
-    EmailResult sendFirstStatementEmail(String toEmail, String firstName);
+     *  @param firstName the customer's first name, or null for "Hi there,"
+     *  @param sealedQuestion the question on the friend's sealed pass they have claimed, or null */
+    EmailResult sendFirstStatementEmail(String toEmail, String firstName, String sealedQuestion);
 
     /** Asks a customer stuck on an upload to send the statement again, through the app's "send for
      *  review" offer (StuckCustomerResendService). Words from {@link ResendRequestEmail}; support@

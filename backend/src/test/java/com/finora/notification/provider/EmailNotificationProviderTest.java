@@ -225,13 +225,42 @@ class EmailNotificationProviderTest {
         User user = activeUser();
         user.setFullName("ASHA RAO");
         when(userRepository.findById(any())).thenReturn(Optional.of(user));
-        when(emailProvider.sendFirstStatementEmail(any(), any()))
+        when(emailProvider.sendFirstStatementEmail(any(), any(), any()))
                 .thenReturn(EmailResult.success(ProviderType.RESEND, "id-1"));
 
         provider.send(notification(NotificationType.FIRST_STATEMENT_REMINDER));
 
-        verify(emailProvider).sendFirstStatementEmail("user@example.com", "Asha");
+        verify(emailProvider).sendFirstStatementEmail("user@example.com", "Asha", null);
         verify(emailProvider, never()).send(any());
+    }
+
+    /** Read when the email is sent, so a pass claimed or used since it was queued is not missed. */
+    @Test
+    void send_namesTheSealedQuestionOfSomeoneWithAWaitingPass() {
+        com.finora.sealedpass.SealedPassService passes = org.mockito.Mockito.mock(com.finora.sealedpass.SealedPassService.class);
+        provider.setSealedPasses(passes);
+        when(userRepository.findById(any())).thenReturn(Optional.of(activeUser()));
+        when(passes.waitingQuestion(any())).thenReturn(Optional.of(com.finora.sealedpass.SealedPassQuestion.EATING_OUT));
+        when(emailProvider.sendFirstStatementEmail(any(), any(), any()))
+                .thenReturn(EmailResult.success(ProviderType.RESEND, "id-1"));
+
+        provider.send(notification(NotificationType.FIRST_STATEMENT_REMINDER));
+
+        verify(emailProvider).sendFirstStatementEmail(any(), any(), eq("What did eating out really cost?"));
+    }
+
+    @Test
+    void send_aFailedPassLookupStillSendsTheUsualEmail() {
+        com.finora.sealedpass.SealedPassService passes = org.mockito.Mockito.mock(com.finora.sealedpass.SealedPassService.class);
+        provider.setSealedPasses(passes);
+        when(userRepository.findById(any())).thenReturn(Optional.of(activeUser()));
+        when(passes.waitingQuestion(any())).thenThrow(new IllegalStateException("lookup failed"));
+        when(emailProvider.sendFirstStatementEmail(any(), any(), any()))
+                .thenReturn(EmailResult.success(ProviderType.RESEND, "id-1"));
+
+        assertThat(provider.send(notification(NotificationType.FIRST_STATEMENT_REMINDER)).success()).isTrue();
+
+        verify(emailProvider).sendFirstStatementEmail(any(), any(), org.mockito.ArgumentMatchers.isNull());
     }
 
     /** A missing, unreadable or impossible count still sends the reminder, in its singular wording,
