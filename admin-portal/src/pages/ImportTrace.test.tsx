@@ -534,6 +534,23 @@ describe('Import Trace — the send-to-our-team offer', () => {
   });
 });
 
+describe('Import Trace: rows of a file that was never read', () => {
+  beforeEach(() => mockAuth());
+
+  it('says neither count was measured, not that zero rows were left over', async () => {
+    vi.mocked(adminImportTraceApi.byAnalysis).mockResolvedValue(trace({
+      analysis: {
+        ...trace().analysis!, outcome: 'FAILED', failureCode: 'IMPORT_PDF_PASSWORD_REQUIRED',
+        rowCount: null, unanchoredReasons: {}, unanchoredRowCount: 0,
+      },
+    }));
+    await traceFor();
+
+    expect(await screen.findByText('Unanchored rows')).toBeInTheDocument();
+    expect(screen.getAllByText('Not measured')).toHaveLength(2);
+  });
+});
+
 describe('ImportTrace column headers (V348)', () => {
   beforeEach(() => mockAuth());
 
