@@ -3387,14 +3387,20 @@ export interface StatementRefreshOutcome {
   runId: string | null;
 }
 
+// The server reads the stored file again and settles the account's rows before it answers, which can
+// take longer than client.ts's 30 seconds for one large statement.
+const STATEMENT_REREAD_TIMEOUT_MS = 120_000;
+
 export const statementRefreshApi = {
   overview: () => api.get<RefreshOverview>('/statement-refresh').then((r) => r.data),
   /** Updates up to ten statements; call again while `remaining > 0`. */
   applyAll: () =>
-    api.post<{ results: RefreshRunDetail[]; remaining: number }>('/statement-refresh/apply').then((r) => r.data),
+    api.post<{ results: RefreshRunDetail[]; remaining: number }>('/statement-refresh/apply', undefined,
+      { timeout: STATEMENT_REREAD_TIMEOUT_MS }).then((r) => r.data),
   run: (runId: string) => api.get<RefreshRunDetail>(`/statement-refresh/runs/${runId}`).then((r) => r.data),
   /** One statement. `savePassword` is the user's consent to keep `password`; the body, never the URL. */
   refreshOne: (statementImportId: string, password?: string, savePassword?: boolean) =>
     api.post<StatementRefreshOutcome>(`/statement-imports/${statementImportId}/refresh`,
-      password ? { password, savePassword: !!savePassword } : {}).then((r) => r.data),
+      password ? { password, savePassword: !!savePassword } : {},
+      { timeout: STATEMENT_REREAD_TIMEOUT_MS }).then((r) => r.data),
 };
