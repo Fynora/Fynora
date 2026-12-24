@@ -282,7 +282,7 @@ public interface FirstStatementPass {
     - "You've earned your 3 free months this year." (at the limit)
     - "Thank you for sharing Fynora." (same file, so nothing was earned)
   - The sweep runs hourly, copies `ReferralGrantSweepService`'s shape, is off in tests, and is listed in `BackgroundJobCatalog` as "Sealed pass rewards", "Gives the free Plus from a used pass if it was missed when the statement was saved."
-- [ ] **Step 5: Run both, then `ImportServiceTest`, every `Free*` test, `ReferralGrantSweepServiceTest` and `InvitePromptIT`.** Expected: PASS.
+- [ ] **Step 5: Run both, then every `ImportService*` and `Free*` test class, `ReferralGrantSweepServiceTest` and `InvitePromptIT`.** Expected: PASS.
 - [ ] **Step 6: Commit** `feat(backend): sealed pass rewards on the first saved statement`
 
 ### Task 6: The answer
