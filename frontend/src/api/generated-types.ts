@@ -14153,6 +14153,14 @@ export interface components {
             /** Format: int32 */
             senderDays?: number;
             received?: components["schemas"]["ReceivedPassDto"];
+            links?: components["schemas"]["PassLinkDto"][];
+        };
+        PassLinkDto: {
+            code?: string;
+            /** @enum {string} */
+            question?: "SMALL_PAYMENTS" | "WHERE_IT_WENT" | "EATING_OUT";
+            /** Format: date */
+            lastDay?: string;
         };
         ApiResponsePassAnswerDto: {
             success?: boolean;

@@ -35261,6 +35261,32 @@
                     },
                     "received": {
                         "$ref": "#/components/schemas/ReceivedPassDto"
+                    },
+                    "links": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PassLinkDto"
+                        }
+                    }
+                }
+            },
+            "PassLinkDto": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "question": {
+                        "type": "string",
+                        "enum": [
+                            "SMALL_PAYMENTS",
+                            "WHERE_IT_WENT",
+                            "EATING_OUT"
+                        ]
+                    },
+                    "lastDay": {
+                        "type": "string",
+                        "format": "date"
                     }
                 }
             },
