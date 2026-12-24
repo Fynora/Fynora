@@ -1,9 +1,9 @@
 import { AppAlert, dismissCurrentAppAlert, getCurrentAppAlert } from '../../lib/appAlert';
-import { IMPORT_FAILURE_MESSAGES, PDF_PASSWORD_HINT } from '../../api/importFailureMessages';
+import { IMPORT_FAILURE_MESSAGES } from '../../api/importFailureMessages';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
-import { AccessibilityInfo, AppState, Dimensions, Platform, StyleSheet } from 'react-native';
+import { AccessibilityInfo, AppState, Dimensions, FlatList, Platform, StyleSheet } from 'react-native';
 import { HELD_PASSWORD_BACKGROUND_MS, ImportScreen, STORE_REVIEW_DELAY_AFTER_IMPORT_MS } from './ImportScreen';
 import { TabBarSpaceContext } from '../../navigation/useTabBarSpace';
 import { accountsApi, activationApi, categoriesApi, importApi, importJobsApi, sendCodesApi, statementImportsApi } from '../../api/endpoints';
@@ -142,8 +142,10 @@ const mockNavigate = jest.fn();
 // listeners are kept so a test can fire that return. One stable object, as the real hook returns.
 const mockFocusListeners: (() => void)[] = [];
 const mockBlurListeners: (() => void)[] = [];
+const mockSetOptions = jest.fn();
 const mockNavigation = {
   navigate: mockNavigate,
+  setOptions: (options: object) => mockSetOptions(options),
   addListener: (event: string, listener: () => void) => {
     const listeners = event === 'focus' ? mockFocusListeners : event === 'blur' ? mockBlurListeners : null;
     listeners?.push(listener);
@@ -229,7 +231,19 @@ async function pressImport() {
 }
 
 /** The waiting PDF's password box. HeldPasswordPanel's own box has a different label. */
-const PASSWORD_LABEL = 'PDF password (if it has one)';
+const PASSWORD_LABEL = 'Statement password';
+
+/** Sends the waiting PDF once and has the server say it is locked, which is what opens the box. */
+async function findItLocked(path: 'submit' | 'stagePdf' = 'submit') {
+  const send = (path === 'submit' ? api.importJobs.submit : api.import.stagePdf) as unknown as jest.Mock;
+  send.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 422'), {
+    isAxiosError: true, response: { status: 422, data: { success: false, errorCode: 'IMPORT_008', message: 'server copy' } },
+  }));
+  fireEvent.press(screen.getByText('Upload statement'));
+  await settle();
+  // Only what the test itself sends is counted.
+  send.mockClear();
+}
 
 describe('ImportScreen — re-import confirm attempt key', () => {
   beforeEach(() => {
@@ -421,7 +435,7 @@ describe('ImportScreen — "View in Ledger" (Track C/C6)', () => {
       importDurationMs: 1, source: 'reimport',
     });
 
-    fireEvent.press(screen.getByText('View in Transactions'));
+    fireEvent.press(await screen.findByText('View transactions'));
 
     expect(mockNavigate).toHaveBeenCalledWith('Transactions', {
       filters: expect.objectContaining({
@@ -458,7 +472,7 @@ describe('ImportScreen — "View in Ledger" (Track C/C6)', () => {
 
       expect(screen.getByText('Imported 12 transactions')).toBeOnTheScreen();
       expect(screen.getByText('Imported into Sample Bank Savings')).toBeOnTheScreen();
-      expect(screen.getByText('1 skipped')).toBeOnTheScreen();
+      expect(screen.getByText('1 left out')).toBeOnTheScreen();
       expect(screen.getByText('In ₹62,400')).toBeOnTheScreen();
       expect(screen.getByText('Out ₹47,551')).toBeOnTheScreen();
       expect(screen.getByText('• One row had no date.')).toBeOnTheScreen();
@@ -469,7 +483,7 @@ describe('ImportScreen — "View in Ledger" (Track C/C6)', () => {
       await reachSummary(base);
 
       expect(await screen.findByText('Sort 3 questions')).toBeOnTheScreen();
-      expect(buttonLabels()).toEqual(['Sort 3 questions', 'See insights', 'Import another statement', 'View in Transactions']);
+      expect(buttonLabels()).toEqual(['Sort 3 questions', 'View transactions', 'Import another statement', 'See insights']);
     });
 
     it('holds the main button until Quick sort says how many are waiting', async () => {
@@ -478,10 +492,10 @@ describe('ImportScreen — "View in Ledger" (Track C/C6)', () => {
       await reachSummary(base);
 
       expect(screen.getByTestId('summary-main-loading')).toBeOnTheScreen();
-      expect(screen.queryByRole('button', { name: 'See insights' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'View transactions' })).toBeNull();
       // The other ways on never wait.
       expect(screen.getByRole('button', { name: 'Import another statement' })).toBeOnTheScreen();
-      expect(screen.getByRole('button', { name: 'View in Transactions' })).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'See insights' })).toBeOnTheScreen();
     });
 
     it('asks about money this import added that is not counted as income, above the buttons', async () => {
@@ -512,15 +526,12 @@ describe('ImportScreen — "View in Ledger" (Track C/C6)', () => {
       expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'CategoryReview', initial: false });
     });
 
-    it('makes See Insights the main button when nothing is waiting', async () => {
+    it('makes View transactions the main button when nothing is waiting', async () => {
       await reachSummary(base);
 
-      await screen.findByTestId('summary-see-insights-primary');
+      expect(await screen.findByTestId('summary-view-transactions-primary')).toBeOnTheScreen();
       expect(screen.queryByTestId('summary-main-loading')).toBeNull();
-      const seeInsights = screen.getByRole('button', { name: 'See insights' });
-      expect(within(seeInsights).getByText('See insights')).toBeOnTheScreen();
-      expect(buttonLabels()).toEqual(['See insights', 'Import another statement', 'View in Transactions']);
-      expect(screen.getByTestId('summary-see-insights-primary')).toBeOnTheScreen();
+      expect(buttonLabels()).toEqual(['View transactions', 'Import another statement', 'See insights']);
     });
 
     it('opens Insights on the statement month', async () => {
@@ -559,7 +570,7 @@ describe('ImportScreen — "View in Ledger" (Track C/C6)', () => {
       importDurationMs: 1, source: 'reimport',
     });
 
-    fireEvent.press(screen.getByText('View in Transactions'));
+    fireEvent.press(await screen.findByText('View transactions'));
 
     expect(mockNavigate).toHaveBeenCalledWith('Transactions', {
       filters: expect.objectContaining({
@@ -986,7 +997,7 @@ describe('ImportScreen — upload completion dwell', () => {
     render(tree());
 
     fireEvent.press(await screen.findByText('Choose a file'));
-    expect(await screen.findByText('No transactions are added until you confirm.', {}, { timeout: 3000 })).toBeOnTheScreen();
+    expect(await screen.findByText('Nothing is added until you tap Import.', {}, { timeout: 3000 })).toBeOnTheScreen();
   });
 
   it('flashes a Completed checkmark before advancing to the review step', async () => {
@@ -1215,7 +1226,7 @@ describe('ImportScreen — statement verification panel (Phase 5)', () => {
     await reachReview();
 
     expect(await screen.findByText('Statement checks')).toBeTruthy();
-    expect(screen.getByText('Imported successfully')).toBeTruthy();
+    expect(screen.getByText('No problems found')).toBeTruthy();
 
     fireEvent.press(screen.getByText('Statement checks'));
 
@@ -1538,6 +1549,78 @@ describe('ImportScreen — Free plan one-month limit', () => {
       expect(screen.queryByTestId('latest-month-opening')).toBeNull();
     });
 
+    describe('with possible duplicates in the statement', () => {
+      async function reachReviewWithQuestions() {
+        render(tree());
+        fireEvent.press(await screen.findByText('Choose a file'));
+        await settle();
+        await waitFor(() => expect(screen.queryByTestId('upload-completed')).not.toBeOnTheScreen(), { timeout: 8000 });
+        await screen.findByTestId('import-bar');
+      }
+      const match = {
+        existingTransactionId: 't-1', existingAccountId: null, existingDate: '2026-09-12', existingDescription: 'Known',
+        existingAmount: 45, existingType: 'EXPENSE' as const, existingImportedAt: '2026-10-01T00:00:00Z', matchCount: 1,
+        confidence: 'EXACT' as const, reason: 'Same date and amount.',
+      };
+      const duplicate = (description: string, date: string) =>
+        ({ ...stagedRow(description), date, likelyDuplicate: true, duplicateMatch: match });
+      const includes = () => api.import.confirm.mock.calls[0][0].rows
+        .map((r: { description: string; include: boolean }) => [r.description, r.include]);
+      const stageRows = (rows: StagedRow[]) => {
+        const base = stagingWithMonths(offer);
+        api.import.stageCsv.mockReset().mockResolvedValue({ ...base, staging: { ...base.staging, rows, totalParsed: rows.length } } as never);
+      };
+
+      it('asks nothing about a month that is not being imported', async () => {
+        stageRows([duplicate('SEPTEMBER ROW', '2026-09-12'), { ...stagedRow('OCTOBER ROW'), date: '2026-10-08' }]);
+        await reachReviewWithQuestions();
+        expect(screen.getByRole('button', { name: 'Check 1 possible duplicate' })).toBeTruthy();
+
+        fireEvent.press(screen.getByTestId('import-latest-month'));
+        expect(screen.queryByTestId('duplicate-question')).toBeNull();
+        await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Import 1 transaction' })); });
+        await waitFor(() => expect(api.import.confirm).toHaveBeenCalled());
+        expect(includes()).toEqual([['SEPTEMBER ROW', false], ['OCTOBER ROW', true]]);
+      });
+
+      it('Undo keeps an answer given meanwhile, and asks about the other months again', async () => {
+        stageRows([
+          duplicate('SEPTEMBER ROW', '2026-09-12'), duplicate('OCTOBER ROW', '2026-10-08'),
+          { ...stagedRow('SEPTEMBER OTHER'), date: '2026-09-20' },
+        ]);
+        await reachReviewWithQuestions();
+        fireEvent.press(screen.getByTestId('import-latest-month'));
+        fireEvent.press(screen.getByRole('button', { name: 'Different, import: OCTOBER ROW' }));
+        // The notice's own Undo, not the answered line's.
+        fireEvent.press(within(screen.getByTestId('free-plan-limit-notice')).getByRole('button', { name: 'Undo' }));
+
+        expect(screen.getByText('OCTOBER ROW: will be imported')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Same, skip it: SEPTEMBER ROW' })).toBeTruthy();
+        fireEvent.press(screen.getByRole('button', { name: 'Same, skip it: SEPTEMBER ROW' }));
+        fireEvent.press(screen.getByText("I've already upgraded"));
+        await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Import 2 transactions' })); });
+        await waitFor(() => expect(api.import.confirm).toHaveBeenCalled());
+        expect(includes()).toEqual([['SEPTEMBER ROW', false], ['OCTOBER ROW', true], ['SEPTEMBER OTHER', true]]);
+      });
+
+      it('"Apply to similar" and "skip all" leave the other months unanswered', async () => {
+        stageRows([
+          duplicate('SAME', '2026-09-12'), duplicate('SAME', '2026-10-08'), duplicate('SAME', '2026-10-09'),
+        ]);
+        await reachReviewWithQuestions();
+        fireEvent.press(screen.getByTestId('import-latest-month'));
+        // Two are open, not three.
+        expect(screen.getByRole('button', { name: 'Both the same, skip' })).toBeTruthy();
+        fireEvent.press(screen.getAllByRole('button', { name: 'Same, skip it: SAME' })[0]);
+        fireEvent.press(screen.getByRole('button', { name: 'Apply this answer to 1 matching transaction' }));
+        expect(screen.queryByTestId('duplicate-question')).toBeNull();
+
+        fireEvent.press(within(screen.getByTestId('free-plan-limit-notice')).getByRole('button', { name: 'Undo' }));
+        expect(screen.getAllByTestId('duplicate-question')).toHaveLength(1);
+        expect(screen.getAllByText('SAME: skipped')).toHaveLength(2);
+      });
+    });
+
     it('Undo puts back what was ticked, and the limit holds the button again', async () => {
       api.import.stageCsv.mockReset().mockResolvedValue(stagingWithMonths(offer) as never);
       await reachReview();
@@ -1801,7 +1884,10 @@ describe('ImportScreen — while a statement is waiting', () => {
 
     expect(screen.getByRole('header', { name: 'Statement ready to upload' })).toBeOnTheScreen();
     expect(screen.getByText('first.pdf')).toBeOnTheScreen();
-    expect(screen.getByText('Add its password if it has one, then upload.')).toBeOnTheScreen();
+    expect(screen.getByText('Nothing is added to your accounts until you check it.')).toBeOnTheScreen();
+    // Most files have no password, so nothing asks for one yet.
+    expect(screen.queryByLabelText(PASSWORD_LABEL)).toBeNull();
+    expect(screen.queryByTestId('pdf-save-password')).toBeNull();
     expect(screen.queryByTestId('first-ask')).not.toBeOnTheScreen();
     expect(screen.queryByTestId('free-limit-tip')).not.toBeOnTheScreen();
     expect(screen.queryByTestId('ready-to-review')).not.toBeOnTheScreen();
@@ -1845,6 +1931,7 @@ describe('ImportScreen — while a statement is waiting', () => {
     const ui = () => <QueryClientProvider client={queryClient}><ImportScreen /></QueryClientProvider>;
     const { rerender } = render(ui());
     await settle();
+    await findItLocked();
     fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
     fireEvent(screen.getByTestId('pdf-save-password'), 'valueChange', true);
     expect(screen.getByTestId('pdf-save-password').props.value).toBe(true);
@@ -1853,6 +1940,9 @@ describe('ImportScreen — while a statement is waiting', () => {
     rerender(ui());
     await settle();
 
+    // The next file has not been found locked, so it asks for nothing.
+    expect(screen.queryByLabelText(PASSWORD_LABEL)).toBeNull();
+    await findItLocked();
     expect(screen.getByTestId('pdf-save-password').props.value).toBe(false);
     expect(screen.getByLabelText(PASSWORD_LABEL).props.value).toBe('');
   });
@@ -1860,11 +1950,13 @@ describe('ImportScreen — while a statement is waiting', () => {
   it('does not upload from the keyboard, and uploads once however fast the button is tapped', async () => {
     render(tree());
     await settle();
+    await findItLocked('stagePdf');
+    fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
     fireEvent(screen.getByLabelText(PASSWORD_LABEL), 'submitEditing');
     await settle();
     expect(api.import.stagePdf).not.toHaveBeenCalled();
 
-    const button = screen.getByRole('button', { name: 'Upload statement' });
+    const button = screen.getByRole('button', { name: 'Open statement' });
     act(() => {
       fireEvent.press(button);
       fireEvent.press(button);
@@ -1893,15 +1985,17 @@ describe('ImportScreen — while a statement is waiting', () => {
 
   it('announces a wrong password every time', async () => {
     const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
-    const wrong = "That password didn't open this statement — check it and try again.";
+    const wrong = "That password didn't open this statement. Check it and try again.";
     api.import.stagePdf.mockImplementation(() => Promise.reject(
       Object.assign(new Error('bad'), { isAxiosError: true, response: { status: 400, data: { errorCode: 'IMPORT_009' } } }),
     ));
     try {
       render(tree());
       await settle();
+      await findItLocked('stagePdf');
+      fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
       for (let attempt = 1; attempt <= 2; attempt += 1) {
-        fireEvent.press(screen.getByText('Upload statement'));
+        fireEvent.press(screen.getByText('Open statement'));
         await settle();
         expect(screen.getByText(wrong)).toBeOnTheScreen();
         expect(announce.mock.calls.filter(([said]) => said === wrong)).toHaveLength(attempt);
@@ -1913,7 +2007,7 @@ describe('ImportScreen — while a statement is waiting', () => {
 
   it('blames the connection, not the password, when a retry fails to reach Fynora', async () => {
     const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
-    const wrong = "That password didn't open this statement — check it and try again.";
+    const wrong = "That password didn't open this statement. Check it and try again.";
     api.import.stagePdf
       .mockImplementationOnce(() => Promise.reject(
         Object.assign(new Error('bad'), { isAxiosError: true, response: { status: 400, data: { errorCode: 'IMPORT_009' } } }),
@@ -1925,7 +2019,8 @@ describe('ImportScreen — while a statement is waiting', () => {
       fireEvent.press(screen.getByText('Upload statement'));
       await settle();
       announce.mockClear();
-      fireEvent.press(screen.getByText('Upload statement'));
+      fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
+      fireEvent.press(screen.getByText('Open statement'));
       await settle();
 
       expect(screen.queryByText(wrong)).not.toBeOnTheScreen();
@@ -1933,6 +2028,8 @@ describe('ImportScreen — while a statement is waiting', () => {
       expect(announce).not.toHaveBeenCalledWith(wrong);
       expect(screen.getByText(announce.mock.calls[0][0])).toBeOnTheScreen();
       expect(screen.getByText('first.pdf')).toBeOnTheScreen();
+      // Still a locked file, with what was typed: nothing said the password was wrong this time.
+      expect(screen.getByLabelText(PASSWORD_LABEL).props.value).toBe('SYNTH1234');
     } finally {
       announce.mockRestore();
     }
@@ -2006,7 +2103,8 @@ describe('ImportScreen — while a statement is waiting', () => {
   it('comes back to the waiting file after a re-import is cancelled', async () => {
     const { rerender } = render(tree());
     await settle();
-    fireEvent.changeText(screen.getByLabelText('PDF password (if it has one)'), 'synthetic-pass');
+    await findItLocked('stagePdf');
+    fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'synthetic-pass');
     mockRouteParams = reimportParams('imp-1', 9);
     rerender(tree());
     await settle();
@@ -2018,7 +2116,7 @@ describe('ImportScreen — while a statement is waiting', () => {
     await settle();
 
     expect(screen.getByText('first.pdf')).toBeOnTheScreen();
-    expect(screen.getByLabelText('PDF password (if it has one)').props.value).toBe('synthetic-pass');
+    expect(screen.getByLabelText(PASSWORD_LABEL).props.value).toBe('synthetic-pass');
   });
 
   it('files a reopened review as itself, not as a re-import opened while it was loading', async () => {
@@ -2074,16 +2172,73 @@ describe('ImportScreen — while a statement is waiting', () => {
       const { rerender } = render(tree());
       await settle();
       expect(focus).toHaveBeenCalledTimes(1);
+      // Found locked: the title now says so, which is news.
+      await findItLocked('stagePdf');
+      expect(focus).toHaveBeenCalledTimes(2);
       fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'abc');
-      expect(focus).toHaveBeenCalledTimes(1);
+      expect(focus).toHaveBeenCalledTimes(2);
 
       mockRouteParams = pdf('second.pdf', 2);
       rerender(tree());
       await settle();
-      expect(focus).toHaveBeenCalledTimes(2);
+      expect(focus).toHaveBeenCalledTimes(3);
     } finally {
       focus.mockRestore();
     }
+  });
+});
+
+describe('ImportScreen — a locked statement', () => {
+  beforeEach(() => {
+    mockRouteParams = {
+      sharedFile: { file: { uri: 'file:///cache/locked.pdf', name: 'locked.pdf', type: 'application/pdf' }, format: 'PDF', nonce: 1 },
+    };
+    api.importJobs.availability.mockReset().mockResolvedValue({ asyncImportAvailable: false });
+    api.accounts.list.mockReset().mockResolvedValue([]);
+    api.categories.list.mockReset().mockResolvedValue([]);
+    api.import.listSessions.mockReset().mockResolvedValue([]);
+    api.import.stagePdf.mockReset().mockImplementation(() => new Promise(() => {}));
+  });
+
+  it('says it is locked and where its password is, keeping the file', async () => {
+    render(tree());
+    await settle();
+    await findItLocked('stagePdf');
+
+    expect(screen.getByRole('header', { name: 'This statement is locked' })).toBeOnTheScreen();
+    expect(screen.getByText('locked.pdf')).toBeOnTheScreen();
+    expect(screen.getByText(/^Look in the email this statement came in\./)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Open statement' })).toBeOnTheScreen();
+    expect(screen.queryByText('Upload statement')).toBeNull();
+  });
+
+  it('asks for the password instead of sending the file again without one', async () => {
+    render(tree());
+    await settle();
+    await findItLocked('stagePdf');
+    fireEvent.press(screen.getByText('Open statement'));
+    await settle();
+
+    expect(api.import.stagePdf).not.toHaveBeenCalled();
+    expect(screen.getByText('Enter the password to open this statement.')).toBeOnTheScreen();
+    fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'S');
+    expect(screen.queryByText('Enter the password to open this statement.')).toBeNull();
+  });
+
+  it('forgets it was locked once the file is removed', async () => {
+    const { rerender } = render(tree());
+    await settle();
+    await findItLocked('stagePdf');
+    fireEvent.press(screen.getByText('Remove file'));
+    await settle();
+    mockRouteParams = {
+      sharedFile: { file: { uri: 'file:///cache/open.pdf', name: 'open.pdf', type: 'application/pdf' }, format: 'PDF', nonce: 2 },
+    };
+    rerender(tree());
+    await settle();
+
+    expect(screen.getByRole('header', { name: 'Statement ready to upload' })).toBeOnTheScreen();
+    expect(screen.queryByLabelText(PASSWORD_LABEL)).toBeNull();
   });
 });
 
@@ -2110,7 +2265,7 @@ describe('ImportScreen — arriving via Android share sheet', () => {
     expect(screen.getByText('statement.pdf')).toBeTruthy();
   });
 
-  it('lets the user reveal the statement password they typed before uploading', async () => {
+  it('lets the user reveal the statement password they typed before opening it', async () => {
     // Same Show/Hide control TextField renders: a bank's statement password has no confirmation
     // field, and the only other feedback is the upload failing with "wrong password".
     mockRouteParams = {
@@ -2122,6 +2277,7 @@ describe('ImportScreen — arriving via Android share sheet', () => {
     };
     render(tree());
     await screen.findByTestId('pdf-password-panel');
+    await findItLocked('stagePdf');
 
     const field = screen.getByLabelText(PASSWORD_LABEL);
     fireEvent.changeText(field, 'AAAA1234');
@@ -2505,7 +2661,7 @@ describe('check step, idea B', () => {
     fireEvent.press(await screen.findByText('Choose a file'));
     await act(async () => {});
     await waitFor(() => expect(screen.queryByTestId('upload-completed')).not.toBeOnTheScreen(), { timeout: 8000 });
-    await screen.findByText(/^Import \d+ transaction/);
+    await screen.findByTestId('import-bar');
   }
 
   const rowCards = () => screen.queryAllByLabelText(/^Include /);
@@ -2524,61 +2680,149 @@ describe('check step, idea B', () => {
     } as never);
   });
 
-  it('"need you" holds only unresolved duplicates and flagged rows', async () => {
+  const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
+
+  it('asks about duplicates first, then rows to check, then shows a few of the rest', async () => {
     stage(
-      [stagedRow('Row A'), stagedRow('Row B'), stagedRow('Row C'), duplicate('Row D'), stagedRow('Row E')],
+      [stagedRow('Row A'), stagedRow('Row B'), stagedRow('Row C'), duplicate('Row D'), stagedRow('Row E'), stagedRow('Row F')],
       { verification: descriptionFlag(1) },
     );
     await reachReview();
 
-    expect(screen.getByText('2 need your review')).toBeOnTheScreen();
-    expect(rowCards()).toHaveLength(2);
-    expect(screen.getByText('Row B')).toBeOnTheScreen();
-    expect(screen.getByText('Row D')).toBeOnTheScreen();
-    expect(screen.queryByText('Row A')).toBeNull();
-    expect(screen.getByText('No issues found in 3 transactions')).toBeOnTheScreen();
+    const headings = screen.getAllByRole('header').map((h) => h.props.children);
+    expect(headings).toEqual([
+      'Check your statement', '1 possible duplicate', 'Is this the same payment?', '1 row to check', '4 ready to import',
+    ]);
+    // Only the row to check is a full card; the ready ones are three plain lines.
+    expect(rowCards()).toHaveLength(1);
+    expect(screen.getByLabelText('Include Row B')).toBeOnTheScreen();
+    const preview = within(screen.getByTestId('ready-preview'));
+    expect(preview.getByText('Check that the amounts match your statement.')).toBeOnTheScreen();
+    for (const name of ['Row A', 'Row C', 'Row E']) expect(preview.getByText(name)).toBeOnTheScreen();
+    expect(preview.queryByText('Row F')).toBeNull();
   });
 
-  it('answering a duplicate removes its card', async () => {
+  it('says what will be imported, following every answer', async () => {
+    stage([stagedRow('Row A'), duplicate('Row B')]);
+    await reachReview();
+    const summary = () => screen.getByTestId('review-summary');
+
+    expect(summary()).toHaveTextContent(/To be imported: 1 transactionIn ₹0.00Out ₹45.00/);
+    press('Different, import: Row B');
+    expect(summary()).toHaveTextContent(/To be imported: 2 transactionsIn ₹0.00Out ₹90.00/);
+    expect(screen.getByRole('button', { name: 'Import 2 transactions' })).not.toBeDisabled();
+  });
+
+  it('an answered duplicate becomes one line, and Undo asks again', async () => {
     stage([stagedRow('Row A'), duplicate('Row B'), duplicate('Row C')]);
     await reachReview();
 
-    expect(screen.getByText('2 need your review')).toBeOnTheScreen();
-    fireEvent.press(screen.getAllByText('Skip this transaction')[0]);
-    expect(screen.getByText('1 needs your review')).toBeOnTheScreen();
+    expect(screen.getByText('2 possible duplicates')).toBeOnTheScreen();
+    press('Same, skip it: Row B');
+    expect(screen.getByText('1 possible duplicate')).toBeOnTheScreen();
+    expect(screen.getByText('Row B: skipped')).toBeOnTheScreen();
+    expect(screen.getAllByTestId('duplicate-question')).toHaveLength(1);
+
+    press('Undo: Row B');
+    expect(screen.getByText('2 possible duplicates')).toBeOnTheScreen();
+    expect(screen.queryByText('Row B: skipped')).toBeNull();
   });
 
-  it('"Apply to similar" clears several cards in one press', async () => {
+  it('names the account the other payment is in', async () => {
+    api.accounts.list.mockResolvedValue([savingsAccount]);
+    stage([{ ...duplicate('Row A'), duplicateMatch: { ...match, existingAccountId: 'sav-1' } }]);
+    await reachReview();
+
+    expect(screen.getByText('10 Jul 2026, Sample Bank Savings')).toBeOnTheScreen();
+  });
+
+  it('skips every open question in one press, and leaves answers already given', async () => {
+    stage([duplicate('Row A'), duplicate('Row B'), duplicate('Row C'), stagedRow('Row D')]);
+    await reachReview();
+
+    expect(screen.getByRole('button', { name: 'All the same, skip' })).toBeOnTheScreen();
+    press('Different, import: Row A');
+    press('Both the same, skip');
+    expect(screen.getByText('Duplicates answered')).toBeOnTheScreen();
+    expect(screen.getByText('Row A: will be imported')).toBeOnTheScreen();
+    expect(screen.getByText('Row B: skipped')).toBeOnTheScreen();
+    expect(screen.getByText('Row C: skipped')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Import 2 transactions' })).not.toBeDisabled();
+  });
+
+  it('offers one question no "skip all"', async () => {
+    stage([duplicate('Row A'), stagedRow('Row B')]);
+    await reachReview();
+    expect(screen.queryByRole('button', { name: /the same, skip$/ })).toBeNull();
+  });
+
+  it('"Apply to similar" clears several questions in one press', async () => {
     stage([duplicate('Sample Tv'), duplicate('Sample Tv'), stagedRow('Row C')]);
     await reachReview();
 
-    expect(screen.getByText('2 need your review')).toBeOnTheScreen();
-    fireEvent.press(screen.getAllByText('Skip this transaction')[0]);
-    // The answered card stays while its identical row is open, so its bulk action stays in reach.
-    expect(screen.getByText('1 needs your review')).toBeOnTheScreen();
-    fireEvent.press(screen.getByRole('button', { name: 'Apply this answer to 1 matching transaction' }));
-    expect(screen.queryByText(/need you/)).toBeNull();
-    expect(rowCards()).toHaveLength(0);
+    fireEvent.press(screen.getAllByRole('button', { name: 'Different, import: Sample Tv' })[0]);
+    expect(screen.getByText('1 possible duplicate')).toBeOnTheScreen();
+    press('Apply this answer to 1 matching transaction');
+    expect(screen.queryByTestId('duplicate-question')).toBeNull();
+    expect(screen.getAllByText('Sample Tv: will be imported')).toHaveLength(2);
   });
 
-  it('"Looks right" hides a flagged row from "need you" only', async () => {
+  it('"Looks right" moves a marked row in with the ready ones', async () => {
     stage([stagedRow('Row A'), stagedRow('Row B')], { verification: descriptionFlag(1) });
     await reachReview();
 
-    fireEvent.press(screen.getByRole('button', { name: 'No issues found' }));
-    expect(screen.queryByText(/need you/)).toBeNull();
-    fireEvent.press(screen.getByRole('button', { name: 'See all' }));
+    expect(screen.getByText('1 ready to import')).toBeOnTheScreen();
+    press('Looks right');
+    expect(screen.queryByText(/to check$/)).toBeNull();
+    expect(screen.getByText('2 ready to import')).toBeOnTheScreen();
+  });
+
+  it('a marked duplicate is checked after its question is answered', async () => {
+    stage([stagedRow('Row A'), duplicate('Row B')], { verification: descriptionFlag(1) });
+    await reachReview();
+
     expect(screen.getByText('Check description')).toBeOnTheScreen();
+    expect(screen.queryByText('1 row to check')).toBeNull();
+    press('Different, import: Row B');
+    // Said by the list's heading and by the bar.
+    expect(screen.getAllByText('1 row to check')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Show me' })).toBeOnTheScreen();
   });
 
   // A statement uploaded again is all possible duplicates: those rows go through the list's own
   // windowing, never all at once (the screen's FlatList comment names the stall this avoids).
-  it('windows a long "need you" list instead of drawing every card at once', async () => {
-    stage(Array.from({ length: 60 }, (_, i) => duplicate(`Repeat ${i}`)));
+  it('windows a long list of questions, and folds the answers once all are given', async () => {
+    stage([...Array.from({ length: 60 }, (_, i) => duplicate(`Repeat ${i}`)), stagedRow('Row A')]);
     await reachReview();
 
-    expect(screen.getByText('60 need your review')).toBeOnTheScreen();
-    expect(rowCards().length).toBeLessThan(60);
+    expect(screen.getByText('60 possible duplicates')).toBeOnTheScreen();
+    expect(screen.getAllByTestId('duplicate-question').length).toBeLessThan(60);
+
+    press('All the same, skip');
+    // The statement's own new transaction is in reach, not sixty lines down.
+    expect(screen.getAllByTestId('duplicate-answered')).toHaveLength(3);
+    expect(screen.getByText('Row A')).toBeOnTheScreen();
+    press('View all 60 answers');
+    expect(screen.getAllByTestId('duplicate-answered').length).toBeGreaterThan(3);
+  });
+
+  it('hides the bottom tabs while checking, and only then', async () => {
+    mockSetOptions.mockClear();
+    stage([stagedRow('Row A')]);
+    await reachReview();
+    expect(mockSetOptions).toHaveBeenLastCalledWith({ tabBarStyle: { display: 'none' } });
+
+    fireEvent.press(screen.getByText('Finish later'));
+    await settle();
+    expect(mockSetOptions).toHaveBeenLastCalledWith({ tabBarStyle: undefined });
+  });
+
+  it('a re-import is cancelled, not finished later: nothing keeps it', async () => {
+    mockRouteParams = reimportParams('stmt-1', 1);
+    render(tree());
+    await screen.findByText(/^Import \d+ transaction/);
+    expect(screen.getByText('Cancel')).toBeOnTheScreen();
+    expect(screen.queryByText('Finish later')).toBeNull();
   });
 
   // Seen on the simulator at the largest text size: pinned, the bar covered half the screen.
@@ -2590,7 +2834,7 @@ describe('check step, idea B', () => {
     };
     const isPinned = () => StyleSheet.flatten(screen.getByTestId('import-bar').props.style).position === 'absolute';
 
-    it('is pinned above the tab bar up to the largest standard text size', async () => {
+    it('is pinned to the bottom up to the largest standard text size', async () => {
       atFontScale(1.35);
       stage([stagedRow('Row A')]);
       await reachReview();
@@ -2607,14 +2851,31 @@ describe('check step, idea B', () => {
     });
   });
 
-  it('See all shows every row', async () => {
-    stage([stagedRow('Row A'), stagedRow('Row B'), duplicate('Row C')]);
+  it('View all shows every ready row in full, and Show fewer folds it again', async () => {
+    stage([stagedRow('Row A'), stagedRow('Row B'), stagedRow('Row C'), stagedRow('Row D')]);
     await reachReview();
 
-    expect(rowCards()).toHaveLength(1);
-    fireEvent.press(screen.getByRole('button', { name: 'See all' }));
-    expect(rowCards().length).toBeGreaterThanOrEqual(3);
-    expect(screen.getByText('Row A')).toBeOnTheScreen();
+    expect(rowCards()).toHaveLength(0);
+    press('View all');
+    expect(rowCards()).toHaveLength(4);
+    fireEvent.press(screen.getByLabelText('Include Row A'));
+    expect(screen.getByText('3 ready to import')).toBeOnTheScreen();
+    press('Show fewer');
+    expect(screen.getByText('10 Jul 2026 · Left out')).toBeOnTheScreen();
+  });
+
+  it('shows amounts to the paisa, so they read as the statement prints them', async () => {
+    stage([{ ...stagedRow('Row A'), amount: 450.5 }]);
+    await reachReview();
+
+    expect(within(screen.getByTestId('ready-preview')).getByText('-₹450.50')).toBeOnTheScreen();
+    expect(screen.getByText('Out ₹450.50')).toBeOnTheScreen();
+  });
+
+  it('has no "View all" when everything is already in view', async () => {
+    stage([stagedRow('Row A'), stagedRow('Row B'), stagedRow('Row C')]);
+    await reachReview();
+    expect(screen.queryByRole('button', { name: 'View all' })).toBeNull();
   });
 
   it('counts category guesses on one line', async () => {
@@ -2638,7 +2899,7 @@ describe('check step, idea B', () => {
 
     expect(await screen.findByText('Import into: Sample Bank Savings')).toBeOnTheScreen();
     expect(screen.queryByText('An existing account')).toBeNull();
-    fireEvent.press(screen.getByRole('button', { name: 'Change' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Change account' }));
     expect(screen.getByText('An existing account')).toBeOnTheScreen();
   });
 
@@ -2667,7 +2928,7 @@ describe('check step, idea B', () => {
     await screen.findByText(/^Import \d+ transaction/);
 
     expect(screen.getByText('Import into: HDFC Savings')).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Change account' })).toBeNull();
     expect(screen.queryByText('Choose an account to import into')).toBeNull();
   });
 
@@ -2675,17 +2936,65 @@ describe('check step, idea B', () => {
     stage([duplicate('Row A'), duplicate('Row B')]);
     await reachReview();
 
-    for (const skip of screen.getAllByText('Skip this transaction')) fireEvent.press(skip);
+    press('Both the same, skip');
     expect(screen.getByText('Choose at least one transaction to import')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: /^Import 0 transactions/ })).toBeDisabled();
   });
 
-  it('the bar names the outstanding question', async () => {
-    stage([stagedRow('Row A'), duplicate('Row B')]);
-    await reachReview();
+  it('the button leads to the next question until all are answered', async () => {
+    const scrollToIndex = jest.spyOn(FlatList.prototype, 'scrollToIndex').mockImplementation(() => {});
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {});
+    try {
+      stage([stagedRow('Row A'), duplicate('Row B'), duplicate('Row C')]);
+      await reachReview();
+      focus.mockClear();
 
-    expect(screen.getByText('Answer 1 question to import')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: /^Import 1 transaction/ })).toBeDisabled();
+      press('Check 2 possible duplicates');
+      // The heading, then the first question.
+      expect(scrollToIndex).toHaveBeenLastCalledWith(expect.objectContaining({ index: 1 }));
+      expect(focus).toHaveBeenCalledTimes(1);
+
+      press('Same, skip it: Row B');
+      press('Check 1 possible duplicate');
+      expect(scrollToIndex).toHaveBeenLastCalledWith(expect.objectContaining({ index: 2 }));
+      expect(api.import.confirm).not.toHaveBeenCalled();
+
+      press('Same, skip it: Row C');
+      expect(screen.getByRole('button', { name: 'Import 1 transaction' })).not.toBeDisabled();
+    } finally {
+      scrollToIndex.mockRestore();
+      focus.mockRestore();
+    }
+  });
+
+  it('says how many were already in Fynora once done', async () => {
+    api.accounts.list.mockResolvedValue([savingsAccount]);
+    api.import.confirm.mockResolvedValue({
+      imported: 1, skipped: 2, duplicatesDetected: 0, transfersIdentified: 0, newMerchantsLearned: 0, accountsCreated: [],
+      productsCreated: {}, categoriesAssigned: {}, warnings: [], account: { id: 'sav-1', name: 'Sample Bank Savings' },
+      totalCredits: 0, totalDebits: 45, statementOpeningBalance: null, statementClosingBalance: null,
+      statementPeriodStart: null, statementPeriodEnd: null, importDurationMs: 1, source: 'upload',
+    } as never);
+    stage([stagedRow('Row A'), duplicate('Row B'), duplicate('Row C')], { detected: matchedDetected });
+    await reachReview();
+    press('Both the same, skip');
+    await pressImport();
+
+    expect(await screen.findByText('2 already in Fynora, skipped')).toBeOnTheScreen();
+  });
+
+  it('brings a refused import back to the top, where the reason is', async () => {
+    const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+    try {
+      api.accounts.list.mockResolvedValue([savingsAccount]);
+      api.import.confirm.mockRejectedValue(new Error('down'));
+      stage([stagedRow('Row A')], { detected: matchedDetected });
+      await reachReview();
+      await pressImport();
+      expect(scrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: true });
+    } finally {
+      scrollToOffset.mockRestore();
+    }
   });
 });
 
@@ -2744,8 +3053,8 @@ describe('ImportScreen — async import job (Phase 4)', () => {
   // Gate 2b PR 2 (spec §5.3): the review says nothing is saved until the user confirms, and says
   // "Approved." first when a reviewer released this session after an accuracy hold.
   it.each([
-    ['approvedHoldSaysNothingSaved', true, 'Our team has checked this statement. No transactions are added until you confirm.'],
-    ['rejectedHoldDoesNotSayApproved', false, 'No transactions are added until you confirm.'],
+    ['approvedHoldSaysNothingSaved', true, 'Our team has checked this statement. Nothing is added until you tap Import.'],
+    ['rejectedHoldDoesNotSayApproved', false, 'Nothing is added until you tap Import.'],
   ])('%s', async (_name, approvedAfterReview, expected) => {
     api.importJobs.progress.mockResolvedValueOnce(
       jobProgress({ status: 'COMPLETED', userStatus: 'COMPLETED', rowsTotal: 1, rowsProcessed: 1, importSessionId: 'session-1' })
@@ -2809,11 +3118,11 @@ describe('ImportScreen — async import job (Phase 4)', () => {
 
     fireEvent.press(await screen.findByText('Choose a file'));
     await settle();
-    // Nothing typed: the field is optional, which is exactly how a locked file reaches the queue.
     fireEvent.press(await screen.findByText('Upload statement'));
     await settle();
 
-    expect(await screen.findByText(/This statement is password protected\. Enter the password your bank uses for it\./)).toBeTruthy();
+    expect(await screen.findByText('This statement is locked')).toBeTruthy();
+    expect(screen.getByLabelText(PASSWORD_LABEL)).toBeTruthy();
     expect(screen.getByTestId('pdf-password-panel')).toBeTruthy();
     expect(screen.queryByText("We couldn't read that statement. Please try again.")).toBeNull();
   });
@@ -2852,12 +3161,16 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       render(treeSaveOffered());
       fireEvent.press(await screen.findByText('Choose a file'));
       await settle();
+      await findItLocked();
 
       const keep = screen.getByTestId('pdf-save-password');
       expect(keep.props.value).toBe(false);
+      // What keeping it means is one tap away, in full.
+      fireEvent.press(screen.getByRole('button', { name: 'Why keep it?' }));
+      expect(screen.getByText(/our team can check it if the import has a problem on our side\. It is stored encrypted, only for this statement\. Remove it any time in Settings → Data\./)).toBeTruthy();
       fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
       fireEvent(keep, 'valueChange', true);
-      fireEvent.press(screen.getByText('Upload statement'));
+      fireEvent.press(screen.getByText('Open statement'));
       await settle();
 
       await waitFor(() => expect(api.importJobs.submit).toHaveBeenCalledTimes(1));
@@ -2869,9 +3182,10 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       render(treeSaveOffered());
       fireEvent.press(await screen.findByText('Choose a file'));
       await settle();
+      await findItLocked();
 
       fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
-      fireEvent.press(screen.getByText('Upload statement'));
+      fireEvent.press(screen.getByText('Open statement'));
       await settle();
 
       await waitFor(() => expect(api.import.stagePdf).toHaveBeenCalledTimes(1));
@@ -2900,9 +3214,10 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       render(treeSaveOffered());
       fireEvent.press(await screen.findByText('Choose a file'));
       await settle();
+      await findItLocked();
 
       fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
-      fireEvent.press(screen.getByText('Upload statement'));
+      fireEvent.press(screen.getByText('Open statement'));
       await settle();
 
       await waitFor(() => expect(api.importJobs.progress).toHaveBeenCalledWith('job-held'), { timeout: 3000 });
@@ -2929,8 +3244,9 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       async function uploadWithPassword(password: string) {
         fireEvent.press(await screen.findByText('Choose a file'));
         await settle();
+        await findItLocked();
         fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), password);
-        fireEvent.press(screen.getByText('Upload statement'));
+        fireEvent.press(screen.getByText('Open statement'));
         await settle();
       }
       // Captures the screen's AppState listener, so a test can send the app to the background.
@@ -3117,10 +3433,11 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       render(treeSaveOffered());
       fireEvent.press(await screen.findByText('Choose a file'));
       await settle();
+      await findItLocked();
 
       fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
       fireEvent(screen.getByTestId('pdf-save-password'), 'valueChange', true);
-      fireEvent.press(screen.getByText('Upload statement'));
+      fireEvent.press(screen.getByText('Open statement'));
       await settle();
 
       await waitFor(() => expect(api.import.stagePdf).toHaveBeenCalledTimes(1));
@@ -3133,10 +3450,11 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       render(treeSaveOffered());
       fireEvent.press(await screen.findByText('Choose a file'));
       await settle();
+      await findItLocked();
 
       fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
       fireEvent(screen.getByTestId('pdf-save-password'), 'valueChange', true);
-      fireEvent.press(screen.getByText('Upload statement'));
+      fireEvent.press(screen.getByText('Open statement'));
       await settle();
 
       expect(await screen.findByTestId('password-not-kept')).toBeTruthy();
@@ -3147,10 +3465,11 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       render(treeSaveOffered());
       fireEvent.press(await screen.findByText('Choose a file'));
       await settle();
+      await findItLocked();
 
       fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
       fireEvent(screen.getByTestId('pdf-save-password'), 'valueChange', true);
-      fireEvent.press(screen.getByText('Upload statement'));
+      fireEvent.press(screen.getByText('Open statement'));
       await settle();
 
       await waitFor(() => expect(api.importJobs.submit).toHaveBeenCalledTimes(1));
@@ -3170,11 +3489,12 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       });
     }
 
-    async function uploadWithPasswordNotKept() {
+    async function uploadWithPasswordNotKept(path: 'submit' | 'stagePdf' = 'submit') {
       fireEvent.press(await screen.findByText('Choose a file'));
       await settle();
+      await findItLocked(path);
       fireEvent.changeText(screen.getByLabelText(PASSWORD_LABEL), 'SYNTH1234');
-      fireEvent.press(screen.getByText('Upload statement'));
+      fireEvent.press(screen.getByText('Open statement'));
       await settle();
     }
 
@@ -3224,7 +3544,8 @@ describe('ImportScreen — async import job (Phase 4)', () => {
           <ImportScreen />
         </QueryClientProvider>,
       );
-      await uploadWithPasswordNotKept();
+      // Not knowing whether uploads can be queued, the app uses the path that never queues them.
+      await uploadWithPasswordNotKept('stagePdf');
 
       expect(await screen.findByText(/Please try again in a moment\. If it still doesn't work, contact support/)).toBeTruthy();
       expect(screen.queryByTestId('unread-layout-review-offer')).toBeNull();
@@ -3237,8 +3558,9 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       render(treeSaveOffered(false));
       fireEvent.press(await screen.findByText('Choose a file'));
       await settle();
+      await findItLocked();
 
-      expect(screen.getByTestId('pdf-password-panel')).toBeTruthy();
+      expect(screen.getByLabelText(PASSWORD_LABEL)).toBeTruthy();
       expect(screen.queryByTestId('pdf-save-password')).toBeNull();
     });
   });
@@ -3686,7 +4008,7 @@ describe('ImportScreen — the summary under the floating tab pill', () => {
     const scroll = screen.getByTestId('import-summary');
     // 92 cover + 12 clearance; styles.padded has no bottom padding of its own.
     expect(StyleSheet.flatten(scroll.props.contentContainerStyle).paddingBottom).toBe(104);
-    expect(within(scroll).getByText('View in Transactions')).toBeTruthy();
+    expect(within(scroll).getByText('See insights')).toBeTruthy();
   });
 
   // Reported on an Android phone: with questions waiting, "Sort 2 questions" and "Import another"
@@ -3977,7 +4299,7 @@ describe('ImportScreen — what stopped you', () => {
     expect(screen.queryByText('Server words.')).not.toBeOnTheScreen();
   });
 
-  it('says what the PDF password is not, under the password field', async () => {
+  it('says what the statement password is not, under the password field', async () => {
     jest.mocked(DocumentPicker.getDocumentAsync).mockResolvedValue({
       canceled: false,
       assets: [{ uri: 'file:///statement.pdf', name: 'statement.pdf' } as never],
@@ -3986,9 +4308,9 @@ describe('ImportScreen — what stopped you', () => {
 
     fireEvent.press(await screen.findByText('Choose a file'));
     await settle();
+    await findItLocked('stagePdf');
 
-    expect(await screen.findByText(PDF_PASSWORD_HINT)).toBeOnTheScreen();
-    expect(PDF_PASSWORD_HINT).toContain('not your UPI PIN, card PIN or netbanking password');
+    expect(screen.getByText(/It is not your UPI PIN, card PIN or netbanking password\.$/)).toBeOnTheScreen();
   });
 
   // Spec §4.3: within 30 days of answering REFUSED (or after any answer today, from before a
@@ -4049,7 +4371,7 @@ describe('ImportScreen — what stopped you', () => {
     expect(screen.queryByText('What will you do now?')).not.toBeOnTheScreen();
   });
 
-  it('cancelImportAsksWhatMadeYouStop', async () => {
+  it('finishingLaterAsksWhatMadeYouStop', async () => {
     render(tree());
     fireEvent.press(await screen.findByText('Choose a file'));
     await settle();
@@ -4058,7 +4380,7 @@ describe('ImportScreen — what stopped you', () => {
     await screen.findByText(/^Import \d+ transaction/);
     expect(screen.queryByText('What made you stop?')).not.toBeOnTheScreen();
 
-    fireEvent.press(screen.getByText('Cancel'));
+    fireEvent.press(screen.getByText('Finish later'));
     await settle();
 
     expect(await screen.findByText('What made you stop?')).toBeOnTheScreen();

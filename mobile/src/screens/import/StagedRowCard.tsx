@@ -1,9 +1,9 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { fmtCurrency, fmtDate, fmtForeignAmount } from '../../lib/format';
+import { fmtDate, fmtForeignAmount, fmtStatementBalance } from '../../lib/format';
 import { useLargeFontScale } from '../../lib/useLargeFontScale';
 import type { DuplicateDecision } from '../../lib/importReview';
-import { isUnconfirmedGuess, isUnderReview } from '../../lib/importReview';
+import { isUnconfirmedGuess } from '../../lib/importReview';
 import { radius, spacing, useTheme } from '../../theme';
 import { useGlassSurfaceStyle } from '../../components/GlassSurface';
 import { ROW_FLAG_LABEL } from '../../components/verificationFlags';
@@ -60,14 +60,9 @@ interface Props {
   /** This row's balance disagreed only because same-day rows are listed out of the bank's order
    *  (spec 2026-11-09). Marked so the panel can point at it, but neutral: the row is right. */
   sameDayOrderFlagged?: boolean;
-  /** `'unresolved'` while the engine's question is outstanding. Rows never questioned are
-   *  `'import'` from the start and render no review block at all. */
+  /** What was answered for a possible duplicate, for its badge. The question itself is
+   *  DuplicateQuestion; rows never questioned are `'import'` from the start. */
   decision: DuplicateDecision;
-  onDecide: (decision: DuplicateDecision) => void;
-  /** How many OTHER unresolved rows share this description. Zero hides the bulk action, so it
-   *  never offers to resolve rows that do not exist. */
-  similarUnresolved: number;
-  onApplyToSimilar: () => void;
 }
 
 function StagedRowCardInner({
@@ -80,22 +75,14 @@ function StagedRowCardInner({
   descriptionFlagged = false,
   sameDayOrderFlagged = false,
   decision,
-  onDecide,
-  similarUnresolved,
-  onApplyToSimilar,
 }: Props) {
   const c = useTheme();
-  // Large text: one thing under another. Side by side, a name was cut to a few letters and the two
-  // answers broke mid-word.
+  // Large text: one thing under another. Side by side, a name was cut to a few letters.
   const largeText = useLargeFontScale();
   // Glass fill/edge via the hook so the duplicate-warning border can override the edge colour.
   const glass = useGlassSurfaceStyle();
-  const underReview = isUnderReview(row);
-  const match = row.duplicateMatch;
-  // Faded means "left out". A row still waiting for an answer is left out only until then, and it is
-  // the one thing on the screen to act on, so it stays at full strength; so do an answered row's
-  // own actions, which sit outside the two faded parts.
-  const faded = !included && decision !== 'unresolved';
+  // Faded means "left out".
+  const faded = !included;
   // Mutually exclusive with isUnconfirmedGuess below by construction -- categorySource is one
   // value, so a row is never both an unconfirmed guess and a confidently-sourced one.
   const provenance = confidentSourceLabel(row.categorySource);
@@ -105,7 +92,7 @@ function StagedRowCardInner({
     <View style={[styles.amountColumn, largeText && styles.amountUnder]}>
       <Text style={[styles.amount, { color: row.type === 'INCOME' ? c.successInk : c.dangerInk }]}>
         {row.type === 'INCOME' ? '+' : '-'}
-        {fmtCurrency(Math.abs(row.amount))}
+        {fmtStatementBalance(Math.abs(row.amount))}
       </Text>
       {foreign ? <Text style={[styles.foreignAmount, { color: c.mutedInk }]}>{foreign}</Text> : null}
     </View>
@@ -210,71 +197,6 @@ function StagedRowCardInner({
         ) : null}
       </View>
 
-      {/* The question, and the evidence for it, in the row it is about. The web app can afford a
-          side-by-side comparison; at phone width the answer has to sit where the row is, or the
-          user is comparing two things they cannot see at once.
-
-          Rendered only while unresolved: once answered, the badge above carries the outcome and
-          re-asking would suggest the answer had not registered. */}
-      {underReview && match && decision === 'unresolved' ? (
-        <View style={[styles.review, { borderTopColor: c.border }]}>
-          <Text style={[styles.reviewReason, { color: c.warningInk }]}>{match.reason}</Text>
-
-          <View style={[styles.matchBox, { backgroundColor: c.bg /* glass-exempt: badge/match box inside a glass card; opaque bg is its contrast against the card */, borderColor: c.border }]}>
-            <Text style={[styles.matchLabel, { color: c.muted }]}>
-              {match.matchCount > 1
-                ? `Matches a transaction you already have (${match.matchCount} matches)`
-                : 'Matches a transaction you already have'}
-            </Text>
-            <View style={[styles.matchLine, largeText && styles.stacked]}>
-              <Text style={[styles.matchText, largeText && styles.ownHeight, { color: c.ink }]} numberOfLines={largeText ? undefined : 2}>
-                {match.existingDescription || 'Transaction'}
-              </Text>
-              <Text style={[styles.matchAmount, { color: c.ink }]}>
-                {match.existingType === 'INCOME' ? '+' : '-'}
-                {fmtCurrency(Math.abs(match.existingAmount))}
-              </Text>
-            </View>
-            <Text style={[styles.matchMeta, { color: c.mutedInk }]}>{fmtDate(match.existingDate) ?? match.existingDate}</Text>
-          </View>
-
-          <View style={[styles.reviewActions, largeText && styles.stacked]}>
-            <Pressable
-              onPress={() => onDecide('import')}
-              accessibilityRole="button"
-              accessibilityLabel={`Import anyway: ${row.description || 'this transaction'}`}
-              style={[styles.reviewButton, largeText && styles.ownHeight, { borderColor: c.primary }]}
-            >
-              <Text style={[styles.reviewButtonText, { color: c.primary }]}>Import anyway</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => onDecide('skip')}
-              accessibilityRole="button"
-              accessibilityLabel={`Skip this transaction: ${row.description || 'this transaction'}`}
-              style={[styles.reviewButton, largeText && styles.ownHeight, { borderColor: c.primary }]}
-            >
-              <Text style={[styles.reviewButtonText, { color: c.primary }]}>Skip this transaction</Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : null}
-
-      {/* Offered only after this row is answered, and only while identical rows are still
-          outstanding -- it applies THIS answer to those, so it cannot exist before there is one.
-          Bounded to unresolved rows by applyDecisionToSimilar, so it never overwrites a choice
-          the user already made by hand. */}
-      {underReview && decision !== 'unresolved' && similarUnresolved > 0 ? (
-        <Pressable
-          onPress={onApplyToSimilar}
-          accessibilityRole="button"
-          accessibilityLabel={`Apply this answer to ${similarUnresolved} matching transaction${similarUnresolved === 1 ? '' : 's'}`}
-          style={[styles.applySimilar, { borderTopColor: c.border }]}
-        >
-          <Text style={[styles.applySimilarText, { color: c.primary }]}>
-            Apply to {similarUnresolved} matching transaction{similarUnresolved === 1 ? '' : 's'}
-          </Text>
-        </Pressable>
-      ) : null}
     </View>
   );
 }
@@ -331,36 +253,6 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     overflow: 'hidden',
   },
-  review: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, gap: 8 },
-  reviewReason: { fontSize: 12, fontWeight: '500' },
-  matchBox: { borderWidth: 1, borderRadius: radius.md, padding: 10, gap: 4 },
-  matchLabel: { fontSize: 10, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.4 },
-  matchLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  matchText: { fontSize: 13, fontWeight: '500', flex: 1 },
-  matchAmount: { fontSize: 13, fontWeight: '700' },
-  matchMeta: { fontSize: 11 },
-  reviewActions: { flexDirection: 'row', gap: 8 },
-  // 44pt is the Human Interface Guidelines minimum tap target, and these two decide whether a
-  // transaction enters someone's ledger -- not a control to make small.
-  reviewButton: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  reviewButtonText: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
   // Large text (see largeText above).
   amountUnder: { alignItems: 'flex-start', marginTop: 2 },
-  stacked: { flexDirection: 'column', alignItems: 'stretch' },
-  ownHeight: { flex: 0 },
-  applySimilar: {
-    marginTop: 10,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  applySimilarText: { fontSize: 12, fontWeight: '600' },
 });

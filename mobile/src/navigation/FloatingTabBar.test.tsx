@@ -24,13 +24,14 @@ jest.mock('../lib/useReduceTransparency', () => ({ useReduceTransparency: jest.f
 
 const ROUTES = ['Home', 'Transactions', 'Import', 'Insights', 'More'];
 
-function setup({ index = 0, defaultPrevented = false, bottom = 34 } = {}) {
+function setup({ index = 0, defaultPrevented = false, bottom = 34, importHides = false } = {}) {
   const routes = ROUTES.map((name) => ({ key: `${name}-k`, name, params: undefined }));
   const descriptors = Object.fromEntries(routes.map((r) => [r.key, {
     options: {
       tabBarActiveTintColor: '#111111',
       tabBarInactiveTintColor: '#999999',
       tabBarIcon: ({ color }: { color: string }) => <Text>{`icon ${r.name} ${color}`}</Text>,
+      ...(r.name === 'Import' && importHides ? { tabBarStyle: { display: 'none' } } : {}),
       ...(r.name === 'Import' ? { tabBarButton: () => <View accessible accessibilityLabel="Quick actions" accessibilityRole="button" /> } : {}),
     },
   }]));
@@ -170,6 +171,16 @@ describe('FloatingTabBar', () => {
     expect(pill.props.pointerEvents).toBe('none');
     expect(pill.props.accessibilityElementsHidden).toBe(true);
     expect(pill.props.importantForAccessibility).toBe('no-hide-descendants');
+  });
+
+  it('is out of the way while the open tab hides it, and there for every other tab', () => {
+    setup({ index: 2, importHides: true });
+    const pill = screen.getByTestId('tab-pill', { includeHiddenElements: true });
+    expect(pill.props.pointerEvents).toBe('none');
+    expect(pill.props.accessibilityElementsHidden).toBe(true);
+    screen.unmount();
+    setup({ index: 0, importHides: true });
+    expect(screen.getByTestId('tab-pill').props.pointerEvents).toBe('box-none');
   });
 
   it('pill comes back when the keyboard closes', () => {
