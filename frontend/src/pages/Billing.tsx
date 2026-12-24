@@ -569,10 +569,13 @@ export default function Billing() {
                 <ManageRow
                   title="Payment method"
                   desc={card
-                    ? `${card}, through Razorpay. Fynora doesn’t store your full card number.`
+                    // The small payment was seen in Razorpay's test mode on 24 December 2026: ₹5, refunded
+                    // within seconds. The amount is Razorpay's to change, so it is not named here.
+                    ? `${card}, through Razorpay. Fynora doesn’t store your full card number.${situation === 'active' ? ' To check a new card, Razorpay takes a small payment and refunds it.' : ''}`
                     : 'Paid through Razorpay without a card. It can’t be changed here.'}
                 >
-                  {cardButton((onClick) => <Button variant="secondary" className={ROW_BUTTON} disabled={paying} onClick={onClick}>Update card</Button>)}
+                  {/* A plan that is ending takes no more payments, so a new card would have nothing to pay for. */}
+                  {situation === 'active' && cardButton((onClick) => <Button variant="secondary" className={ROW_BUTTON} disabled={paying} onClick={onClick}>Update card</Button>)}
                 </ManageRow>
                 {higherPlans.map((p) => (
                   <ManageRow

@@ -467,6 +467,7 @@ describe('Billing', () => {
       renderPage();
       expect(await band()).toHaveTextContent(/Plus renews on 1.November.2099 for ₹249\./);
       expect(buttons()).toEqual(['Update card', 'Pause', 'Cancel Plus']);
+      expect(screen.getByText(/takes a small payment and refunds it/)).toBeInTheDocument();
       expect(screen.getByText('Want to pay yearly?')).toBeInTheDocument();
     });
 
@@ -522,7 +523,7 @@ describe('Billing', () => {
       const user = userEvent.setup();
       renderPage();
       expect(await band()).toHaveTextContent('You won’t be charged again.');
-      expect(buttons()).toEqual(['Keep Plus', 'Update card']);
+      expect(buttons()).toEqual(['Keep Plus']);
       await user.click(screen.getByRole('button', { name: 'Keep Plus' }));
       await waitFor(() => expect(billingApi.undoCancellation).toHaveBeenCalled());
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
@@ -532,7 +533,8 @@ describe('Billing', () => {
       vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ autoRenew: false }));
       renderPage();
       expect(await band()).toHaveTextContent('too late to undo this');
-      expect(buttons()).toEqual(['Update card']);
+      expect(buttons()).toEqual([]);
+      expect(screen.queryByText(/takes a small payment and refunds it/)).not.toBeInTheDocument();
     });
 
     it('paused has one button, and it resumes directly', async () => {

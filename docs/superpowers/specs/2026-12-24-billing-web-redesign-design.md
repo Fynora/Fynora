@@ -72,3 +72,10 @@ It also offered things that did not work or were not true:
 - **The page catches up by itself** after an unfinished payment, a slow payment row, a late renewal, a new card on a failed renewal, or a plan that has ended.
 - **A plan that has ended** but is not yet on Free gets a 404 from `GET /billing/subscription`. The page says the plan has ended instead of "couldn't load".
 - **No amount or period is shown** when it cannot be supported: payments not loaded, payment refunded, or a payment from before a pause.
+
+## Tried against Razorpay's test mode (24 December)
+
+Bought Plus monthly with a first attempt that failed and a second that worked, changed the card, paused, resumed, cancelled, kept the plan, opened the invoice and sent a cancellation to Razorpay. Razorpay's own records were read back for the purchase, the card change, the pause and the resume. Webhooks were signed and sent by hand, from Razorpay's real records, because Razorpay cannot reach a local machine.
+
+- Changing the card costs a small payment that Razorpay refunds within seconds (₹5 in test mode). The page says so, without the amount.
+- **Update card** is not offered on a plan that is ending, because no more payments are taken.
