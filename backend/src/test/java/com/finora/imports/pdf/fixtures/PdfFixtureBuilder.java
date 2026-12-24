@@ -599,6 +599,40 @@ public final class PdfFixtureBuilder {
     }
 
     /**
+     * The same ledger opening with a one-line charge, so what shows the layout -- a dated row that
+     * starts with the reference its neighbours start with -- comes only on the second day; and a dated
+     * payment cut by the page break before its payee. Synthetic values throughout.
+     */
+    public static byte[] buildLateEvidenceAmountOnLastLineSample() throws IOException {
+        float[] col = {LEFT_MARGIN, 120f, 330f, 410f, 490f};
+
+        PageBuilder first = new PageBuilder();
+        first.line("Statement of Accounts")
+                .blankLine()
+                .row(col, "Date", "Transaction Details", "Deposits", "Withdrawals", "Balance")
+                .row(col, "29AUG2026", "BALANCE BROUGHT FORWARD", "", "", "8,000.00")
+                .row(col, "31AUG2026", "SAMPLE CHARGE", "", "100.00", "7,900.00")
+                .row(col, "", "UPI20260831000000001", "", "", "")
+                .row(col, "", "100000000001", "", "", "")
+                .row(col, "", "SAMPLE PAYEE ONE", "", "900.00", "7,000.00")
+                .row(col, "", "UPI20260831000000002", "", "", "")
+                .row(col, "", "SAMPLE PAYEE TWO", "", "500.00", "6,500.00")
+                .row(col, "01SEP2026", "UPI20260901000000003", "", "", "")
+                .row(col, "", "100000000003", "", "", "")
+                .row(col, "", "Balance Carried Forward", "", "", "6,500.00");
+
+        PageBuilder second = new PageBuilder();
+        second.line("Statement of Accounts")
+                .blankLine()
+                .row(col, "Date", "Transaction Details", "Deposits", "Withdrawals", "Balance")
+                .row(col, "", "Balance Brought Forward", "", "", "6,500.00")
+                .row(col, "", "SAMPLE PAYEE THREE", "", "400.00", "6,100.00")
+                .row(col, "", "CLOSING BALANCE", "", "", "6,100.00");
+
+        return render(List.of(first, second));
+    }
+
+    /**
      * Narration printed UNDER the figures that happens to look like an opening reference, on a ledger
      * that dates every transaction: the line under the figures is the transaction's own tail.
      */

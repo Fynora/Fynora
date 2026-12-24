@@ -173,6 +173,20 @@ class AmountOnLastLinePdfPreviewGeneratorTest {
         assertThat(rows).extracting(StagedRow::date).containsOnly(LocalDate.of(2026, 8, 31));
     }
 
+    /** The layout shows itself only on the second day here, and still holds from the first payment on. */
+    @Test
+    void paymentsAboveTheFirstSignOfTheLayoutKeepTheirOwnLinesToo() throws Exception {
+        List<StagedRow> rows = generate(PdfFixtureBuilder.buildLateEvidenceAmountOnLastLineSample()).rows();
+
+        assertThat(rows).extracting(r -> flat(r.description())).containsExactly(
+                "SAMPLE CHARGE",
+                "UPI20260831000000001 100000000001 SAMPLE PAYEE ONE",
+                "UPI20260831000000002 SAMPLE PAYEE TWO",
+                "UPI20260901000000003 100000000003 SAMPLE PAYEE THREE");
+        assertThat(rows).extracting(StagedRow::date).containsExactly(LocalDate.of(2026, 8, 31),
+                LocalDate.of(2026, 8, 31), LocalDate.of(2026, 8, 31), LocalDate.of(2026, 9, 1));
+    }
+
     @Test
     void aReferenceUnderTheFiguresStaysWithItsTransactionWhenEveryTransactionIsDated() throws Exception {
         List<StagedRow> rows = generate(PdfFixtureBuilder.buildReferenceUnderFiguresSample()).rows();

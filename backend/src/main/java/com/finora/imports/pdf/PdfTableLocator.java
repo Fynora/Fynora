@@ -1429,11 +1429,8 @@ public class PdfTableLocator {
         // complete -- see the trailing branch.
         boolean amountClosesTransactions = false;
         boolean openTransactionClosed = false;
-        // The other way a table shows it: see startsTheNextTransactionUnderItsFigures. The shapes
-        // of the first narration lines of its dated rows that carried no figure, and the row that
-        // last completed a transaction with its figures. Same lifetime as amountClosesTransactions.
-        Set<String> transactionOpeningShapes = new HashSet<>();
-        int lastCompletedByFiguresRowIndex = -1;
+        // The other way a table shows it is read ahead, when its header opens: see
+        // aTransactionOpensUnderAnothersFigures.
         // NARRATION_CARRIED_OVER_PAGE_BREAK: on a table that closes a transaction with its figures,
         // the lines of the transaction a page break cut in two, held from the page's "Balance Carried
         // Forward" line to the next page's "Balance Brought Forward" one -- see
@@ -1730,8 +1727,6 @@ public class PdfTableLocator {
                 trailingCountSinceLastAnchor = 0;
                 amountClosesTransactions = false;
                 openTransactionClosed = false;
-                transactionOpeningShapes.clear();
-                lastCompletedByFiguresRowIndex = -1;
                 narrationCarriedOver = null;
                 pendingLeading = null;
                 pendingLeadingFromProximity = false;
@@ -2120,10 +2115,10 @@ public class PdfTableLocator {
                 blockSeparation = null;
                 blockNarrationLeftX = null;
                 trailingCountSinceLastAnchor = 0;
-                amountClosesTransactions = false;
+                amountClosesTransactions = aTransactionOpensUnderAnothersFigures(rows, thisHeaderRowIndex + 1,
+                        currentHeaderSignature, headerNames, headerAnchors, headerEnds, yearsByPage);
+                if (amountClosesTransactions && ctx != null) ctx.record("NEXT_TRANSACTION_OPENS_UNDER_FIGURES");
                 openTransactionClosed = false;
-                transactionOpeningShapes.clear();
-                lastCompletedByFiguresRowIndex = -1;
                 narrationCarriedOver = null;
                 pendingLeading = null;
                 pendingLeadingFromProximity = false;
@@ -2499,14 +2494,6 @@ public class PdfTableLocator {
                 // its last line, nothing trails a transaction those figures already completed --
                 // not even the aligned-narration extension above, whose left edge the next
                 // transaction's narration shares exactly.
-                if (!amountClosesTransactions && samePage && lastCompletedByFiguresRowIndex >= 0
-                        && lastCompletedByFiguresRowIndex == rowIndex - 1
-                        && startsTheNextTransactionUnderItsFigures(rows, rowIndex, bucketed,
-                                transactionOpeningShapes, headerNames, headerAnchors, headerEnds, yearsByPage)) {
-                    amountClosesTransactions = true;
-                    openTransactionClosed = true;
-                    if (ctx != null) ctx.record("NEXT_TRANSACTION_OPENS_UNDER_FIGURES");
-                }
                 if (openTransactionClosed) trailingShape = false;
                 // Copied, not moved: the marker row below still takes the text exactly as it always
                 // has, and is dropped later as a balance marker. Only the copy travels.
@@ -2623,7 +2610,6 @@ public class PdfTableLocator {
                     // transaction with them, its narration was the buffer merged above, and nothing
                     // below it is its own.
                     openTransactionClosed = amountClosesTransactions;
-                    if (closesOnBalance) lastCompletedByFiguresRowIndex = rowIndex;
                     noteTextStarts(narrationStarts, resolvedRow);
                     if (ctx != null) ctx.record(closesOnBalance ? "SAME_DAY_CONTINUATION_TRANSACTION" : "DATELESS_AMOUNT_ROW_SPLIT");
                     anchorCarriedItsOwnNarration = hasNarrationOfItsOwn(bucketed, headerNames);
@@ -2725,8 +2711,6 @@ public class PdfTableLocator {
                     // transaction printed its own narration on its own date row, which merging a
                     // buffered leading line would otherwise disguise.
                     anchorCarriedItsOwnNarration = hasNarrationOfItsOwn(bucketed, headerNames);
-                    String openingShape = carriesAFigure(bucketed, headerNames)
-                            ? null : referenceShape(bucketed, headerNames);
                     // A new transaction anchor. Any leading narration buffered since the last
                     // anchor belongs to THIS one -- claim it first (prepended, so it reads in the
                     // order it actually appeared), then this row becomes the new anchor, open to
@@ -2751,7 +2735,6 @@ public class PdfTableLocator {
                     // AND the table closes transactions with them; otherwise its narration and
                     // figures are still to come.
                     openTransactionClosed = amountClosesTransactions && carriesAFigure(bucketed, headerNames);
-                    if (openingShape != null) transactionOpeningShapes.add(openingShape);
                     noteTextStarts(narrationStarts, resolvedRow);
                     // How far this anchor sits below whatever preceded it -- the document's own
                     // evidence of how it separates one transaction's block from the next, and the
@@ -2883,10 +2866,9 @@ public class PdfTableLocator {
                     // transaction is now closed. Not on its own evidence: a completion within the cap
                     // is just as true of a table that prints more narration under the figures (see
                     // AMOUNTLESS_ANCHOR_COMPLETED's own trailingShape guard).
-                    if (!anchorHadAFigure
+                    if (amountClosesTransactions && !anchorHadAFigure
                             && carriesAFigure(currentRows.get(currentRows.size() - 1), headerNames)) {
-                        lastCompletedByFiguresRowIndex = rowIndex;
-                        if (amountClosesTransactions) openTransactionClosed = true;
+                        openTransactionClosed = true;
                     }
                     if (ctx != null) {
                         ctx.record("WRAPPED_DESCRIPTION");
@@ -6907,43 +6889,83 @@ public class PdfTableLocator {
     }
 
     /**
-     * AMOUNT_CLOSES_THE_TRANSACTION shown by a table whose transactions are all short enough for the
+     * AMOUNT_CLOSES_THE_TRANSACTION shown by a table whose transactions are short enough for the
      * trailing cap, so AMOUNTLESS_ANCHOR_COMPLETED never fires. A real HSBC savings statement prints
      * a day's payments under one date, each as a reference, a second number and then the payee beside
      * the figures; with no evidence, every payment's reference lines were kept by the payment above
      * it, and every description on the statement was one transaction off with every amount right.
      *
-     * <p>Two things must hold for the narration line directly under a transaction's figures. It has
-     * the same reference shape a dated row of this table OPENED its narration with, so it reads as a
-     * transaction's first line and not as a tail. And a further dateless row carrying both an amount
-     * and a balance follows on this page before any date, so there is a transaction for it to open.
+     * <p>Two things must hold for a narration line directly under a transaction's figures. It has
+     * the same reference shape some dated row of this table OPENED its narration with, so it reads as
+     * a transaction's first line and not as a tail. And a further dateless row carrying both an amount
+     * and a balance follows on its page before any date, so there is a transaction for it to open.
      * A table that prints narration under its figures meets neither: its tail is not the opening
      * reference, and its next figures come under their own date (see buildFiguresMidBlockSample).
+     *
+     * <p>Read over the whole table before its first row is placed. The evidence can come late -- a
+     * table that opens with a one-line charge, or a payment of another kind, shows it only further
+     * down -- and found on the way, every payment above it had already lost its lines. The table ends
+     * at the next header of another shape.
      */
-    private boolean startsTheNextTransactionUnderItsFigures(List<List<PositionedText>> rows, int rowIndex,
-            Map<String, String> bucketed, Set<String> openingShapes, List<String> headerNames,
-            List<Float> headerAnchors, List<Float> headerEnds, Map<Integer, PageDateEvidence> yearsByPage) {
-        if (openingShapes.isEmpty() || !isNarrationOnly(bucketed)) return false;
-        String shape = referenceShape(bucketed, headerNames);
-        if (shape == null || !openingShapes.contains(shape)) return false;
-        int page = rows.get(rowIndex).get(0).pageIndex();
-        PageDateEvidence years = yearsByPage.getOrDefault(page, PageDateEvidence.NONE);
-        int scanLimit = Math.min(rows.size(), rowIndex + 1 + MAX_LEADING_CONTINUATION_ROWS);
-        for (int i = rowIndex + 1; i < scanLimit; i++) {
+    private boolean aTransactionOpensUnderAnothersFigures(List<List<PositionedText>> rows, int fromIndex,
+            Set<String> signature, List<String> headerNames, List<Float> headerAnchors, List<Float> headerEnds,
+            Map<Integer, PageDateEvidence> yearsByPage) {
+        if (headerNames.stream().noneMatch(this::isDateColumn)) return false;
+        Set<String> openingShapes = new HashSet<>();
+        Set<String> shapesUnderFigures = new HashSet<>();
+        int figuresRowIndex = -1;
+        int figuresPage = -1;
+        for (int i = fromIndex; i < rows.size(); i++) {
+            List<PositionedText> row = rows.get(i);
+            if (row.isEmpty() || carriesStructuralMeaning(row)) continue;
+            if (looksLikeHeaderRow(row)) {
+                if (headerSignature(row).equals(signature)) continue;
+                break;
+            }
+            int page = row.get(0).pageIndex();
+            PageDateEvidence years = yearsByPage.getOrDefault(page, PageDateEvidence.NONE);
+            Map<String, String> bucketed = bucketRow(row, headerNames, headerAnchors, headerEnds, null, years);
+            long figures = figuresIn(bucketed, headerNames);
+            if (figures >= 2) {
+                figuresRowIndex = i;
+                figuresPage = page;
+            } else if (figures == 0 && isNarrationOnly(bucketed)) {
+                String shape = referenceShape(bucketed, headerNames);
+                if (shape == null) continue;
+                if (hasDateValue(bucketed, years)) {
+                    openingShapes.add(shape);
+                } else if (figuresRowIndex == i - 1 && figuresPage == page
+                        && figuresFollowBeforeADate(rows, i + 1, page, headerNames, headerAnchors, headerEnds, years)) {
+                    shapesUnderFigures.add(shape);
+                }
+            }
+        }
+        return shapesUnderFigures.stream().anyMatch(openingShapes::contains);
+    }
+
+    /** True when the next row with figures on {@code page}, within the leading cap, carries an amount
+     *  AND a balance and no date comes before it. A balance alone is a marker (carried forward,
+     *  closing), not a transaction. */
+    private boolean figuresFollowBeforeADate(List<List<PositionedText>> rows, int fromIndex, int page,
+            List<String> headerNames, List<Float> headerAnchors, List<Float> headerEnds, PageDateEvidence years) {
+        int scanLimit = Math.min(rows.size(), fromIndex + MAX_LEADING_CONTINUATION_ROWS);
+        for (int i = fromIndex; i < scanLimit; i++) {
             List<PositionedText> row = rows.get(i);
             if (row.isEmpty()) continue;
             if (row.get(0).pageIndex() != page || carriesStructuralMeaning(row)) return false;
-            Map<String, String> below = bucketRow(row, headerNames, headerAnchors, headerEnds, null, years);
-            if (hasDateValue(below, years)) return false;
-            long figures = headerNames.stream()
-                    .filter(column -> !isDateColumn(column) && isAmountColumn(column))
-                    .filter(column -> looksLikeAGenuineBalanceValue(below.get(column)))
-                    .count();
-            if (figures >= 2) return true;
-            // A balance alone is a marker (carried forward, closing), not a transaction.
-            if (figures == 1) return false;
+            Map<String, String> bucketed = bucketRow(row, headerNames, headerAnchors, headerEnds, null, years);
+            if (hasDateValue(bucketed, years)) return false;
+            long figures = figuresIn(bucketed, headerNames);
+            if (figures > 0) return figures >= 2;
         }
         return false;
+    }
+
+    private long figuresIn(Map<String, String> bucketed, List<String> headerNames) {
+        return headerNames.stream()
+                .filter(column -> !isDateColumn(column) && isAmountColumn(column))
+                .filter(column -> looksLikeAGenuineBalanceValue(bucketed.get(column)))
+                .count();
     }
 
     private static final Pattern BALANCE_CARRIED_FORWARD = Pattern.compile("(?i)balance\\s+carried\\s+forward");

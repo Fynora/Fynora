@@ -76,7 +76,7 @@ public class CapabilityCoverageService {
             // The same layout shown by short transactions: a line with the reference shape that opened
             // a dated row prints directly under another transaction's figures. And the lines of a
             // transaction cut by a page break, carried past the page's balance markers (a real HSBC
-            // savings statement). See startsTheNextTransactionUnderItsFigures and
+            // savings statement). See aTransactionOpensUnderAnothersFigures and
             // narrationAwaitingItsFigures in PdfTableLocator.
             "NEXT_TRANSACTION_OPENS_UNDER_FIGURES", "NARRATION_CARRIED_OVER_PAGE_BREAK",
             // A blank posting-Date cell beside a printed Value Date inherits the Date of the row
