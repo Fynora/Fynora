@@ -137,8 +137,8 @@ const WORDS = {
   glint: [3.95, 4.3],
 } as const;
 
-// How many px the reading light sits above the line it reads.
-const BEAM_ABOVE = 90;
+/** How many px the reading light (`FilmPose.beam.y`) sits above the line it reads. */
+export const BEAM_ABOVE = 90;
 
 const mix = (a: number, b: number, p: number): number => a + (b - a) * p;
 /** `-0` is a different number from `0` to a test, and means nothing here. */

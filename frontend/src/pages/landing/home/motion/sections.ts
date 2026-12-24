@@ -1,6 +1,7 @@
 import type { Frame } from './loop';
 import { createMarks } from './marks';
 import type { LayoutMode } from './mode';
+import { ENDING_LIGHT } from './timeline';
 
 /**
  * What moves in the sections after the film, while the film is on: the two rows of category
@@ -172,6 +173,13 @@ export interface Sections {
    * behind the page can be seen then, so the background canvas is not drawn.
    */
   covered(): boolean;
+  /**
+   * How near the pinned ending is, as of the last frame. Below 0, its top edge is that many
+   * heights of its paper under the top of the screen; from 0 to 1, it is that far through its pin.
+   * Negative infinity where the ending is not pinned, or not yet known. The dots close into their
+   * rupee sign by this (dust.ts).
+   */
+  ending(): number;
   /** The screen or the words changed size. `mode` is the new layout, when that changed too. */
   resize(mode?: LayoutMode): void;
   /** Ends it, and leaves these sections exactly as React drew them. */
@@ -267,6 +275,8 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
   let paperTall = 0;
   /** The paper is whole and fills the screen, as of the last frame: see `covered`. */
   let papered = false;
+  /** How near the ending is, as of the last frame: see `ending`. */
+  let near = Number.NEGATIVE_INFINITY;
   /** The last heading is held down, under the paper. */
   let lastHeld = false;
   const letLastGo = (): void => {
@@ -281,6 +291,7 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
   const fitEnding = (): void => {
     reach = null;
     papered = false;
+    near = Number.NEGATIVE_INFINITY;
     if (!final || !flood || !lastWords) return;
     const first = !endingSeen;
     endingSeen = true;
@@ -317,14 +328,17 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
 
   const moveEnding = (tall: number): void => {
     papered = false;
+    near = Number.NEGATIVE_INFINITY;
     if (reach === null || !final || !flood || !lastWords) return;
     const box = final.getBoundingClientRect();
-    if (!(box.top < tall * 1.2 && box.bottom > 0)) return;
     const travel = box.height - tall;
+    // The way to it is in heights of the paper, which is what will stand at the top of the screen.
+    near = (box.top > 0 ? -box.top / paperTall : travel > 0 ? Math.min(1, -box.top / travel) : 1) + 0;
+    if (!(box.top < tall * 1.2 && box.bottom > 0)) return;
     const pose = endingPose(travel > 0 ? -box.top / travel : 1);
     // The paper stands at the top of the screen for as long as its section reaches the foot of it.
     papered = pose.circle >= 1 && paperTall >= tall && box.top <= 0 && box.bottom >= tall;
-    marks.style(flood, '--hf-flood-clip', pose.circle >= 1 ? 'none' : `circle(${rounded(pose.circle * reach, 1)}px at 50% 46%)`);
+    marks.style(flood, '--hf-flood-clip', pose.circle >= 1 ? 'none' : `circle(${rounded(pose.circle * reach, 1)}px at ${ENDING_LIGHT.x}% ${ENDING_LIGHT.y}%)`);
     marks.style(lastWords, '--hf-end-k', String(rounded(pose.scale, 4)));
     if (pose.circle > 0.2) letLastGo();
   };
@@ -624,6 +638,8 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
     },
 
     covered: () => alive && papered,
+
+    ending: () => (alive ? near : Number.NEGATIVE_INFINITY),
 
     resize(next) {
       if (!alive) return;

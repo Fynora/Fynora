@@ -2,16 +2,17 @@ import { chromium, expect, test, type Page } from '@playwright/test';
 import { ROOT, motionSwitch, open } from './open';
 
 /**
- * The background canvas of the film: the slow silk shade behind the page.
+ * The film's two canvases: the slow silk shade behind the page, and the dots over the film.
  *
- * It is optional at every step. It is there only with the film on and only where the browser
- * has WebGL; without it the film's background is a still gradient, and nothing else changes.
- * Whether a browser has WebGL is asked of the browser itself here, never told from its name: a
- * test machine's browser may have none.
+ * They are optional at every step. They are there only with the film on and only where the
+ * browser has WebGL; without them the film's background is a still gradient, and nothing else
+ * changes. Whether a browser has WebGL is asked of the browser itself here, never told from its
+ * name: a test machine's browser may have none.
  */
 const FILM_ON = `${ROOT}[data-film="on"]`;
 const ANY_FILM = `${ROOT}[data-film]`;
 const SILK = `${ROOT} canvas.hf-silk`;
+const DUST = `${ROOT} canvas.hf-dust`;
 
 /**
  * Makes every frame look `ms` long to the page, however long this machine took over it. The film
@@ -140,6 +141,404 @@ const drawn = (page: Page) =>
     SILK,
   );
 
+interface CardWatch {
+  /** How many dots the page last drew, and how many times it has drawn them. */
+  dotsDrawn: number;
+  dotDraws: number;
+  /** What the graphics card called an error after a draw, and shader values it gave no place. */
+  cardErrors: string[];
+  noPlace: string[];
+}
+/**
+ * Watches what the page asks of the graphics card. A picture made of points is the dots'. The
+ * card's errors throw nothing and a value with no place is dropped without a word, so both are
+ * asked after here: the error flag after every draw, and the place of every value as it is found.
+ */
+const countDots = (page: Page) =>
+  page.addInitScript(() => {
+    const seen = window as unknown as CardWatch;
+    seen.dotsDrawn = 0;
+    seen.dotDraws = 0;
+    seen.cardErrors = [];
+    seen.noPlace = [];
+    if (typeof WebGLRenderingContext === 'undefined') return;
+    // A canvas is given its class only once its picture is built.
+    const of = (gl: WebGLRenderingContext): string => (gl.canvas instanceof HTMLCanvasElement && gl.canvas.className) || 'a canvas being built';
+    const draw = WebGLRenderingContext.prototype.drawArrays;
+    WebGLRenderingContext.prototype.drawArrays = function (mode, first, n) {
+      if (mode === WebGLRenderingContext.POINTS) {
+        seen.dotsDrawn = n;
+        seen.dotDraws += 1;
+      }
+      draw.call(this, mode, first, n);
+      const error = this.getError();
+      if (error !== WebGLRenderingContext.NO_ERROR && !this.isContextLost()) seen.cardErrors.push(`${of(this)}: 0x${error.toString(16)}`);
+    };
+    const value = WebGLRenderingContext.prototype.getUniformLocation;
+    WebGLRenderingContext.prototype.getUniformLocation = function (program, name) {
+      const at = value.call(this, program, name);
+      if (at === null) seen.noPlace.push(`${of(this)}: ${name}`);
+      return at;
+    };
+    const list = WebGLRenderingContext.prototype.getAttribLocation;
+    WebGLRenderingContext.prototype.getAttribLocation = function (program, name) {
+      const at = list.call(this, program, name);
+      if (at < 0) seen.noPlace.push(`${of(this)}: ${name}`);
+      return at;
+    };
+  });
+const cardSaw = (page: Page) =>
+  page.evaluate(() => {
+    const { dotsDrawn, dotDraws, cardErrors, noPlace } = window as unknown as CardWatch;
+    return { dotsDrawn, dotDraws, cardErrors: [...new Set(cardErrors)], noPlace: [...new Set(noPlace)] };
+  });
+const dotsDrawn = async (page: Page) => (await cardSaw(page)).dotsDrawn;
+/** How many times the dots were drawn in the next quarter of a second. */
+const dotDrawsNow = async (page: Page) => {
+  const before = (await cardSaw(page)).dotDraws;
+  await page.waitForTimeout(250);
+  return (await cardSaw(page)).dotDraws - before;
+};
+type Lit = { count: number; box: [number, number, number, number] | null };
+/** Waits for the dots canvas to show what `wanted` asks, and hands back the reading that did. */
+const litWhen = async (page: Page, message: string, wanted: (seen: Lit) => boolean): Promise<Lit> => {
+  let last: Lit = { count: -1, box: null };
+  await expect
+    .poll(
+      async () => {
+        last = await lit(page);
+        return wanted(last);
+      },
+      { message },
+    )
+    .toBe(true);
+  return last;
+};
+
+/**
+ * Where the dots canvas has light on it, read in the frame it was drawn in (see `drawn`): how
+ * many of its places are lit, and the box round them in px of the screen. Null where there is no
+ * dots canvas.
+ */
+const lit = (page: Page) =>
+  page.evaluate(
+    (selector) =>
+      new Promise<{ count: number; box: [number, number, number, number] | null }>((done) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            const canvas = document.querySelector<HTMLCanvasElement>(selector);
+            const gl = canvas?.getContext('webgl');
+            if (!canvas || !gl) return done({ count: -1, box: null });
+            const { width, height } = canvas;
+            const px = new Uint8Array(width * height * 4);
+            gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            const shown = canvas.getBoundingClientRect();
+            let count = 0;
+            let [left, top, right, bottom] = [width, height, -1, -1];
+            for (let y = 0; y < height; y += 1) {
+              for (let x = 0; x < width; x += 1) {
+                // A speck's faint rim is not counted: only light a visitor would see.
+                if (px[(y * width + x) * 4 + 3] < 24) continue;
+                count += 1;
+                // The graphics card counts rows from the foot of the picture.
+                const down = height - 1 - y;
+                left = Math.min(left, x);
+                right = Math.max(right, x);
+                top = Math.min(top, down);
+                bottom = Math.max(bottom, down);
+              }
+            }
+            const kx = shown.width / width;
+            const ky = shown.height / height;
+            done({ count, box: count ? [left * kx, top * ky, (right + 1) * kx, (bottom + 1) * ky] : null });
+          }),
+        ),
+      ),
+    DUST,
+  );
+
+for (const [width, height] of [
+  [1440, 860],
+  [390, 800],
+] as const) {
+  test.describe(`the dots canvas at ${width}x${height}`, () => {
+    test.use({ viewport: { width, height }, contextOptions: { reducedMotion: 'no-preference' } });
+
+    test('with the film on there is one, over the film and under what follows it, out of the way of screen readers and the pointer', async ({ page }) => {
+      await softwareAllowed(page);
+      await countDots(page);
+      await framesOf(page, 16);
+      const { problems } = await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      if (!(await hasWebgl(page))) {
+        await expect(page.locator('canvas')).toHaveCount(0);
+        expect(problems).toEqual([]);
+        return;
+      }
+      const canvas = page.locator(DUST);
+      await expect(canvas).toHaveCount(1);
+      await expect(canvas).toHaveAttribute('aria-hidden', 'true');
+      const seen = await canvas.evaluate((el: HTMLCanvasElement) => {
+        const css = getComputedStyle(el);
+        const box = el.getBoundingClientRect();
+        const root = el.closest('[data-home-film]')!;
+        const layer = (selector: string) => Number(getComputedStyle(root.querySelector(selector)!).zIndex);
+        return {
+          position: css.position,
+          layer: Number(css.zIndex),
+          pointer: css.pointerEvents,
+          tabbable: el.tabIndex,
+          box: [box.left, box.top, Math.round(box.width), Math.round(box.height)],
+          screen: [document.documentElement.clientWidth, window.innerHeight],
+          drawn: [el.width, el.height],
+          above: [layer('header'), layer('#final'), layer('footer')],
+        };
+      });
+      expect(seen.position).toBe('fixed');
+      expect(seen.pointer).toBe('none');
+      expect(seen.tabbable).toBe(-1);
+      expect(seen.box.slice(0, 2)).toEqual([0, 0]);
+      expect(seen.box[2]).toBeGreaterThanOrEqual(seen.screen[0]);
+      // As tall as the screen at its tallest: on a phone that is taller than the window.
+      expect(seen.box[3]).toBeGreaterThanOrEqual(seen.screen[1]);
+      // Never drawn sharper than twice the screen's own px.
+      expect(seen.drawn[0]).toBeGreaterThan(0);
+      expect(seen.drawn[0]).toBeLessThanOrEqual(seen.box[2] * 2);
+      expect(seen.drawn[1]).toBeLessThanOrEqual(seen.box[3] * 2);
+      // The header and everything after the film stand over the dots.
+      for (const layer of seen.above) expect(layer).toBeGreaterThan(seen.layer);
+
+      // 2,400 dots below 1000px wide, 9,000 from there up.
+      await expect.poll(() => dotsDrawn(page)).toBe(width >= 1000 ? 9000 : 2400);
+      // They come into the air over the film's first two seconds, all over the screen.
+      await litWhen(
+        page,
+        'the dots in the air are spread over most of the screen',
+        ({ count, box }) => count > 50 && box !== null && box[2] - box[0] > width * 0.6 && box[3] - box[1] > height * 0.6,
+      );
+
+      // A press anywhere lands on the page under them.
+      const hits = await page.evaluate(() => [0.2, 0.5, 0.8].map((x) => document.elementFromPoint(window.innerWidth * x, window.innerHeight * 0.6)?.tagName));
+      for (const hit of hits) expect(hit).not.toBe('CANVAS');
+      expect(problems).toEqual([]);
+    });
+
+    test('the graphics card calls nothing an error, and every value of both pictures has its place', async ({ page }) => {
+      await softwareAllowed(page);
+      await countDots(page);
+      await framesOf(page, 16);
+      const { problems } = await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      test.skip(!(await hasWebgl(page)), 'this browser has no WebGL on this machine');
+      await expect(page.locator(DUST)).toHaveCount(1);
+
+      const to = async (top: number) => {
+        await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), Math.round(top));
+        await page.waitForTimeout(250);
+      };
+      // Through the film: the air, the check's line and its alarm, the sorting, rows on their way.
+      for (const screens of [0.3, 1.4, 1.7, 2.7, 3.3, 3.8, 4.3, 4.7]) await to(screens * height);
+      // Through the ending, where it is pinned: the sign closing, standing and bursting.
+      const ending = await page.evaluate(() => {
+        const final = document.querySelector('#final')!;
+        const box = final.getBoundingClientRect();
+        return { top: box.top + window.scrollY, travel: box.height - window.innerHeight };
+      });
+      for (const part of [-0.5, 0, 0.3, 0.6, 1]) await to(ending.top + part * Math.max(ending.travel, height));
+      // The other number of dots, and back. The page is put where rows are on their way each time
+      // it is asked: a window that changes size keeps the visitor where the film had got to, which
+      // after the long jump back from the ending may be a place where no dot shows.
+      const flying = async (): Promise<number> => {
+        await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), Math.round(3.4 * height));
+        await page.waitForTimeout(150);
+        return dotsDrawn(page);
+      };
+      await page.setViewportSize({ width: width >= 1000 ? 800 : 1200, height });
+      await expect.poll(flying, { message: 'dots drawn on the other width' }).toBe(width >= 1000 ? 2400 : 9000);
+      await page.setViewportSize({ width, height });
+      await expect.poll(flying, { message: 'dots drawn back on this width' }).toBe(width >= 1000 ? 9000 : 2400);
+
+      const seen = await cardSaw(page);
+      expect(seen.dotDraws, 'times the dots were drawn').toBeGreaterThan(20);
+      expect(seen.cardErrors, 'what the graphics card called an error').toEqual([]);
+      expect(seen.noPlace, 'shader values the graphics card gave no place').toEqual([]);
+      await expect(page.locator(`${ROOT} canvas`)).toHaveCount(2);
+      expect(problems).toEqual([]);
+    });
+
+    test('they are gone into the statement when the sorting ends, and fly with the rows to the bar', async ({ page }) => {
+      await softwareAllowed(page);
+      await countDots(page);
+      await framesOf(page, 16);
+      const { problems } = await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      test.skip(!(await hasWebgl(page)), 'this browser has no WebGL on this machine');
+      await expect(page.locator(DUST)).toHaveCount(1);
+      await litWhen(page, 'dots are in the air', ({ count }) => count > 50);
+      expect(await dotDrawsNow(page), 'times the dots are drawn while some are in the air').toBeGreaterThan(0);
+
+      // Just before the last step: every dot is in its row, and nothing is in the air. With no dot
+      // to show, the page stops drawing them. (An empty reading alone would not say so: a canvas
+      // reads empty between frames too.)
+      await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), Math.round(2.99 * height));
+      await expect.poll(() => dotDrawsNow(page), { message: 'times the dots are drawn with every dot in its row' }).toBe(0);
+      expect((await lit(page)).count, 'light left on the dots canvas').toBe(0);
+      // Part-way through it: rows are on their way to the bar, and their dots with them.
+      await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), Math.round(3.4 * height));
+      await litWhen(page, 'dots are on their way with the rows', ({ count }) => count > 20);
+      expect(await dotDrawsNow(page), 'times the dots are drawn with rows on their way').toBeGreaterThan(0);
+      await expect(page.locator(DUST)).toHaveCount(1);
+      expect(problems).toEqual([]);
+    });
+
+    test('they close into the rupee sign where the ending’s paper opens from', async ({ page }) => {
+      await softwareAllowed(page);
+      await countDots(page);
+      await framesOf(page, 16);
+      const { problems } = await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      test.skip(!(await hasWebgl(page)), 'this browser has no WebGL on this machine');
+      await expect(page.locator(DUST)).toHaveCount(1);
+
+      // The ending's top edge at the top of the screen: the sign is closed, and the paper has not opened.
+      const pinned = await page.evaluate(() => {
+        const final = document.querySelector('#final');
+        if (!final?.hasAttribute('data-pinned')) return false;
+        window.scrollTo({ top: Math.round(window.scrollY + final.getBoundingClientRect().top), behavior: 'instant' });
+        return true;
+      });
+      if (width >= 1000) expect(pinned, 'the ending is pinned on a wide screen').toBe(true);
+      test.skip(!pinned, 'the ending’s words do not fit on this screen, so it is not pinned');
+      const paper = await page.locator(`${ROOT} #final [data-flood]`).evaluate((el: HTMLElement) => {
+        const box = el.getBoundingClientRect();
+        return { left: box.left, top: box.top, width: box.width, height: box.height };
+      });
+      // The sign is 0.56 of the paper's height tall, or 0.74 of its width where that is less, and
+      // stands round the point the paper's circle opens from: half-way across, 46% of the way down.
+      const tall = Math.min(0.56 * paper.height, 0.74 * paper.width);
+      const middle = [paper.left + paper.width / 2, paper.top + paper.height * 0.46];
+      // Every dot is in the sign: nothing is lit further from its middle than the sign reaches.
+      // Its strokes are drawn round lines that reach its edges, so half a stroke stands outside
+      // them (measured: 0.055 of its height), and each dot is a few px across.
+      const slack = tall * 0.06 + 16;
+      const { box } = await litWhen(
+        page,
+        'every dot stands in the rupee sign, round the point the paper opens from',
+        ({ count, box: at }) =>
+          count > 200 &&
+          at !== null &&
+          at[3] - at[1] > tall * 0.85 &&
+          at[0] > middle[0] - tall / 2 - slack &&
+          at[2] < middle[0] + tall / 2 + slack &&
+          at[1] > middle[1] - tall / 2 - slack &&
+          at[3] < middle[1] + tall / 2 + slack,
+      );
+      const sign = box!;
+      expect(Math.abs((sign[1] + sign[3]) / 2 - middle[1]), 'how far the sign’s middle is from the point the paper opens from').toBeLessThan(tall * 0.08);
+      expect(Math.abs((sign[0] + sign[2]) / 2 - middle[0]), 'how far the sign’s middle is from the middle of the paper').toBeLessThan(tall * 0.12);
+
+      // The sign is gone before the paper is whole, and under the whole paper nothing is drawn.
+      await page.evaluate(() => {
+        const final = document.querySelector('#final')!;
+        window.scrollTo({ top: Math.floor(window.scrollY + final.getBoundingClientRect().bottom - window.innerHeight) - 2, behavior: 'instant' });
+      });
+      await expect.poll(() => page.locator(`${ROOT} #final [data-flood]`).evaluate((el: HTMLElement) => el.style.getPropertyValue('--hf-flood-clip'))).toBe('none');
+      await expect.poll(() => dotDrawsNow(page), { message: 'times the dots are drawn under the whole paper' }).toBe(0);
+      await expect(page.locator(DUST)).toHaveCount(1);
+      expect(problems).toEqual([]);
+    });
+
+    test('their context being lost takes both canvases away for the visit, and the film goes on', async ({ page }) => {
+      await softwareAllowed(page);
+      await framesOf(page, 16);
+      const { problems } = await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      test.skip(!(await hasWebgl(page)), 'this browser has no WebGL on this machine');
+      await expect(page.locator(DUST)).toHaveCount(1);
+
+      await page.locator(DUST).evaluate((el: HTMLCanvasElement) => el.getContext('webgl')!.getExtension('WEBGL_lose_context')!.loseContext());
+      await expect(page.locator('canvas')).toHaveCount(0);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      expect(await gradient(page)).toContain('radial-gradient');
+
+      const toggle = await motionSwitch(page);
+      await toggle.click();
+      await expect(page.locator(ANY_FILM)).toHaveCount(0);
+      await toggle.click();
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      await page.waitForTimeout(300);
+      await expect(page.locator('canvas')).toHaveCount(0);
+      expect(problems).toEqual([]);
+    });
+  });
+}
+
+// The design doc, "The canvases are optional at every step": a canvas that makes frames late goes.
+for (const rate of [4, 20] as const) {
+  test.describe(`a phone whose processor is ${rate} times slower`, () => {
+    test.use({ viewport: { width: 390, height: 800 }, contextOptions: { reducedMotion: 'no-preference' } });
+
+    // Measured on the machine this was written on, with the canvases drawn by its processor: four
+    // times slower held at most 16 late frames in its worst 120 and kept its canvases. Twenty times
+    // slower reached the thirty and lost them in five runs of six; in the sixth it held ten and
+    // kept them (why that run was fast was not found out). So what is checked is what must hold
+    // either way: canvases never stay through more late frames than the rule allows, never come
+    // back, and the film is on. That thirty late frames take them away is checked above, with
+    // frame times handed to the page.
+    test('never holds late frames for its canvases, and keeps the film', async ({ page, browserName }) => {
+      test.skip(browserName !== 'chromium', 'slowing the processor is Chromium’s own switch');
+      test.setTimeout(180_000);
+      await softwareAllowed(page);
+      // Every frame the page is shown: how long it took, and whether a canvas was in the page.
+      await page.addInitScript(() => {
+        const seen = window as unknown as { frames: [number, number][] };
+        seen.frames = [];
+        let last = Number.NaN;
+        const tick = (t: number) => {
+          if (!Number.isNaN(last)) seen.frames.push([t - last, document.querySelectorAll('canvas').length]);
+          last = t;
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      const { problems } = await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      test.skip(!(await hasWebgl(page)), 'this browser has no WebGL on this machine');
+      // Slowed once the page is up: this is about the frames of the film, not about loading.
+      const session = await page.context().newCDPSession(page);
+      await session.send('Emulation.setCPUThrottlingRate', { rate });
+
+      for (const screens of [0.5, 1, 1.5, 2, 2.5, 3, 3.3, 3.6, 4, 4.5]) {
+        await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), Math.round(screens * 800));
+        await page.waitForTimeout(700);
+      }
+      const frames = await page.evaluate(() => (window as unknown as { frames: [number, number][] }).frames);
+      const canvases = await page.locator('canvas').count();
+      await session.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+
+      // The page gives its canvases up at thirty late frames in 120. No 120 frames in a row that
+      // all had a canvas in the page hold more than that, and the one that tipped it.
+      let worst = 0;
+      for (let from = 0; from < frames.length; from += 1) {
+        let late = 0;
+        for (let i = from; i < Math.min(frames.length, from + 120) && frames[i][1] > 0; i += 1) late += frames[i][0] > 50 ? 1 : 0;
+        worst = Math.max(worst, late);
+      }
+      test.info().annotations.push({ type: 'frames', description: `${frames.length} frames, worst 120 with a canvas held ${worst} late, canvases left ${canvases}` });
+      expect(worst, 'late frames among 120 in a row drawn with a canvas in the page').toBeLessThanOrEqual(31);
+      // Canvases that went stay away.
+      const gone = frames.findIndex((frame, i) => i > 0 && frame[1] === 0 && frames[i - 1][1] > 0);
+      if (gone >= 0) expect(frames.slice(gone).every((frame) => frame[1] === 0), 'no canvas came back once they were given up').toBe(true);
+
+      // The film is on, and still moves with the page.
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      await page.evaluate(() => window.scrollTo({ top: Math.round(2.5 * 800), behavior: 'instant' }));
+      await expect(page.locator(`${ROOT} [data-stage]`)).toHaveCount(1);
+      expect(problems).toEqual([]);
+    });
+  });
+}
+
 for (const [width, height] of [
   [1440, 860],
   [390, 800],
@@ -160,15 +559,18 @@ for (const [width, height] of [
         expect(problems).toEqual([]);
         return;
       }
-      await expect(page.locator(`${ROOT} canvas`)).toHaveCount(1);
+      await expect(page.locator(`${ROOT} canvas`)).toHaveCount(2);
       const canvas = page.locator(SILK);
+      await expect(canvas).toHaveCount(1);
       await expect(canvas).toHaveAttribute('aria-hidden', 'true');
       const seen = await canvas.evaluate((el: HTMLCanvasElement) => {
         const css = getComputedStyle(el);
         const box = el.getBoundingClientRect();
         const root = el.closest('[data-home-film]')!;
+        const parts = [...root.children];
         return {
-          first: root.firstElementChild === el,
+          // Only the other canvas may come before it.
+          first: parts.slice(0, parts.indexOf(el)).every((part) => part instanceof HTMLCanvasElement),
           position: css.position,
           layer: css.zIndex,
           pointer: css.pointerEvents,
@@ -181,7 +583,7 @@ for (const [width, height] of [
           comesIn: `${css.transitionProperty} ${css.transitionDuration}`,
         };
       });
-      expect(seen.first, 'the canvas is the first thing in the page, before everything the reader meets').toBe(true);
+      expect(seen.first, 'the canvases are the first things in the page, before everything the reader meets').toBe(true);
       expect(seen.position).toBe('fixed');
       expect(seen.layer).toBe('-1');
       expect(seen.isolated).toBe('isolate');
@@ -269,7 +671,7 @@ for (const [width, height] of [
       test.skip(!(await hasWebgl(page)), 'this browser has no WebGL on this machine');
 
       await expect(page.locator('canvas')).toHaveCount(0);
-      expect(await canvasesAdded(page), 'canvases the page added before it took them away').toBe(1);
+      expect(await canvasesAdded(page), 'canvases the page added before it took them away').toBe(2);
       await expect(page.locator(FILM_ON)).toHaveCount(1);
       expect(await gradient(page)).toContain('radial-gradient');
 
@@ -280,7 +682,7 @@ for (const [width, height] of [
       await toggle.click();
       await expect(page.locator(FILM_ON)).toHaveCount(1);
       await page.waitForTimeout(300);
-      expect(await canvasesAdded(page)).toBe(1);
+      expect(await canvasesAdded(page)).toBe(2);
       expect(problems).toEqual([]);
     });
 
@@ -374,8 +776,8 @@ test.describe('a browser that would draw the canvas with its processor', () => {
     const card = await hasGraphicsCard(page);
     test.info().annotations.push({ type: 'graphics card', description: String(card) });
     await page.waitForTimeout(300);
-    await expect(page.locator('canvas')).toHaveCount(card ? 1 : 0);
-    expect(await canvasesAdded(page)).toBe(card ? 1 : 0);
+    await expect(page.locator('canvas')).toHaveCount(card ? 2 : 0);
+    expect(await canvasesAdded(page)).toBe(card ? 2 : 0);
     expect(await gradient(page)).toContain('radial-gradient');
 
     // Not asked for again when the film goes and comes back.
@@ -384,7 +786,7 @@ test.describe('a browser that would draw the canvas with its processor', () => {
     await expect(page.locator(ANY_FILM)).toHaveCount(0);
     await toggle.click();
     await expect(page.locator(FILM_ON)).toHaveCount(1);
-    await expect(page.locator('canvas')).toHaveCount(card ? 1 : 0);
+    await expect(page.locator('canvas')).toHaveCount(card ? 2 : 0);
     expect(problems).toEqual([]);
   });
 });
@@ -470,12 +872,16 @@ test.describe('the canvas over many switches of the film', () => {
       await expect(page.locator('canvas')).toHaveCount(0);
       await toggle.click();
       await expect(page.locator(SILK)).toHaveCount(1);
+      await expect(page.locator(DUST)).toHaveCount(1);
     }
-    const lost = await page.locator(SILK).evaluate((el: HTMLCanvasElement) => el.getContext('webgl')!.isContextLost());
-    expect(lost).toBe(false);
+    for (const which of [SILK, DUST]) {
+      const lost = await page.locator(which).evaluate((el: HTMLCanvasElement) => el.getContext('webgl')!.isContextLost());
+      expect(lost, which).toBe(false);
+    }
     const pixels = await drawn(page);
     for (const [r, g, b] of pixels) expect(r + g + b).toBeGreaterThan(0);
-    await expect(page.locator(`${ROOT} canvas`)).toHaveCount(1);
+    await expect.poll(async () => (await lit(page)).count, { message: 'places of the dots canvas with light on them' }).toBeGreaterThan(0);
+    await expect(page.locator(`${ROOT} canvas`)).toHaveCount(2);
     expect(problems).toEqual([]);
   });
 });

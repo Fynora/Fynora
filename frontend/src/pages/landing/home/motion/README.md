@@ -2,10 +2,10 @@
 
 The home page (`../../../HomeFilm.tsx`) is a plain page: ordinary markup and CSS, complete
 without any of this folder. The code here lays a film over that markup after the page is drawn,
-where the screen and the visitor allow it. It creates one kind of element, a background canvas
-(see "The background canvas"), and no other. Apart from that it only writes styles and a few
-attributes onto elements React already drew, and takes every one of them off again when the film
-ends.
+where the screen and the visitor allow it. It creates two elements, both canvases (see "The
+background canvas" and "The dots"), and no other. Apart from that it only writes styles and a
+few attributes onto elements React already drew, and takes every one of them off again when the
+film ends.
 
 The design is `docs/superpowers/specs/2026-12-22-home-page-statement-film-design.md`.
 
@@ -24,7 +24,9 @@ The design is `docs/superpowers/specs/2026-12-22-home-page-statement-film-design
 | `loop.ts` | The one animation loop. Reads the scroll position once a frame and hands on a value that trails it. |
 | `sections.ts` | What moves in the sections after the film: the category names, the headings, the "never" lines, the plan cards and the price. Run by the same loop. |
 | `canvasGate.ts` | Whether the film may have a canvas: the one rule, and the count of late frames it goes by. |
+| `webgl.ts` | What both canvases share: asking the browser for a context a graphics card draws, building a program, and keeping one context per canvas for the page's whole life. |
 | `silk.ts` | The background canvas: slow folds of light drawn with WebGL, behind the page. |
+| `dust.ts` | The dots: specks of light over the film that go into the statement's rows, fly with them to the bar, and close into a rupee sign at the ending. |
 | `index.ts` | `startHomeMotion`: measures, decides, starts and stops the loop, and keeps the visitor's place when the page changes between plain and film. |
 
 Nothing here listens for scroll events. The loop asks the browser how far the page is scrolled
@@ -380,14 +382,15 @@ neither: it keeps its flat colour.
 The canvas is optional at every step. The film is whole without it, and nothing it does may cost
 the visitor the film.
 
-- **It is the one element the movement code creates.** `index.ts` puts it in as the film switches
-  on and takes it out as the film goes. There is one canvas with one context for as long as the
-  page's code lives: `silk.ts` keeps the one that was taken out (at one pixel, so it holds no
-  picture) and the next silk draws with it. A browser hands out only so many contexts and counts
-  one that was given back until it has cleared it away: with a context for each switch of the
-  film, WebKit complained at the seventeenth. A context that was lost, or whose frame the
-  graphics card refused, is not kept. It is the first child of the page's root, so nothing
-  that walks the parts after the film meets it. It carries `aria-hidden`, takes no pointer and no
+- **It is one of the two elements the movement code creates** (the other is the dots canvas,
+  below). `index.ts` puts it in as the film switches on and takes it out as the film goes. Each
+  of the two has one canvas with one context for as long as the page's code lives: `webgl.ts`
+  keeps the one that was taken out (at one pixel, so it holds no picture) and the next one draws
+  with it. A browser hands out only so many contexts and counts one that was given back until it
+  has cleared it away: with a context for each switch of the film, WebKit complained at the
+  seventeenth. A context that was lost, or whose frame the graphics card refused, is not kept.
+  The canvases are the first children of the page's root, so nothing that walks the parts after
+  the film meets them. It carries `aria-hidden`, takes no pointer and no
   focus, and has no `style` attribute: the stylesheet places it (`.hf-silk`), fixed to the screen
   at layer -1. The root is a layer of its own while the film is on (`isolation: isolate`), which
   is what puts -1 in front of the page's colour and behind everything else in the page. By the
@@ -409,7 +412,7 @@ the visitor the film.
   17ms without, and two quick presses on a button landing 471ms apart instead of 233. The
   late-frame count does not catch this, because few of those frames pass 50ms. So the context is
   asked for with `failIfMajorPerformanceCaveat`, and because the browser measured handed one out
-  all the same, the context is also asked what draws it (`drawnByProcessor` in `silk.ts`): the
+  all the same, the context is also asked what draws it (`drawnByProcessor` in `webgl.ts`): the
   names software drawers give themselves mean no canvas. A browser that will not say is taken to
   have a graphics card.
 - **Not over a visitor's high-contrast colours.** Under forced colours the browser repaints the
@@ -458,6 +461,68 @@ so that there is a canvas to check in Chromium too; one check leaves them in and
 canvas only where a graphics card draws. They hand the page its frame times (16ms, or 60ms to
 play a slow device), because a busy test machine draws real frames late and the canvas would
 switch itself off.
+
+## The dots
+
+`dust.ts` lays a second canvas over the film (`.hf-dust`, layer 5: over the film, under the
+header and every section after it). It is see-through but for specks of light, added to what is
+under them, so on the white statement they do not show. What they do:
+
+- **In the air.** A third of them drift over the whole screen from the film's first two seconds,
+  sliding as the page scrolls (the near ones faster), and tremble red with the check's alarm.
+  Others rise like sparks off the line the check is reading.
+- **Into the rows.** As the sorting ends every dot is drawn to a row of the statement and stops
+  showing. How many go to a row follows the row's money (`dustHomes`).
+- **To the bar.** In the last step each row's dots are thrown with it to its part of the bar, in
+  that part's colour, over an arc. The arc is as wide as a desktop's on a screen 1440px wide or
+  wider and narrower in step below that (`DUST.throwFull`, `throwLeast`): measured on a phone,
+  the whole throw covered the heading above the bar.
+- **The rupee sign.** As the pinned ending comes up the screen all of them close into a rupee
+  sign round the point its paper opens from (`ENDING_LIGHT` in `timeline.ts`, which
+  `sections.ts` uses for the circle too), and burst as the paper opens. The sign is drawn from
+  five strokes (`rupeeSign`), not read off a font: the same shape in every browser, and no font
+  to wait for. Where the ending is not pinned there is no sign.
+
+Rules it keeps:
+
+- **Every position is the film's own.** A row's place and its place in the bar are read from
+  `filmPose` at the start of the last step and at the film's end (`dustRects`); how far a row
+  has flown is the pose's own `toPart`; the line being read is the pose's `beam`. How near the
+  ending is comes from `sections.ts` (`ending()`). Nothing is measured from the page, and the
+  dots never take the pointer's place into account.
+- **Nothing is typed twice.** The number of rows and of bar parts go into the shader from
+  `sampleMonth.ts`. The four colours of its own are the page's `--m-*` variables, and each bar
+  part's colour is read off the page where `home.css` gives it (`--hf-part` on whatever carries
+  `data-part`). A colour that cannot be read means no dots.
+- **2,400 dots below 1000px wide, 9,000 from there up** (`dotCount`), drawn at the screen's own
+  sharpness up to twice, and at most 2600px wide.
+- **The same gates as the background canvas, shared.** `index.ts` asks for the dots only where
+  the silk was made. Late frames are counted once for both, and thirty in 120 take both away for
+  the stay; so does either context being lost, high contrast, and the film going. If the dots
+  alone cannot be made, or throw while being drawn, they alone go and the silk stays.
+- **Nothing is drawn that cannot be seen.** A frame on which no dot shows wipes the canvas once
+  and draws nothing until one does; under the ending's whole paper neither canvas is drawn.
+- **They are drawn after the film**, in the same frame, from the pose the film was just drawn
+  in, so a dot is never a frame behind its row.
+
+Measured with Chromium's processor slowed (`Emulation.setCPUThrottlingRate`) at 390x800, the
+canvases drawn by the processor: four times slower held at most 16 late frames in its worst 120
+and kept both canvases. Twenty times slower reached the thirty and gave both up in five runs of
+six (frames of 67ms with them, 17ms once they were gone); in the sixth it held ten late frames
+and kept them, and why that run was fast was not found out. The film was on throughout.
+`e2e/home/canvas.spec.ts` runs both rates and checks what must hold either way: canvases never
+stay through more late frames than the rule allows, and never come back.
+
+A graphics card's errors throw nothing, and a shader value whose name is misspelt is dropped
+without a word. So one browser check walks the film, the ending and a change of width while
+asking the card for its error flag after every draw and for the place of every value, in both
+canvases. An empty canvas proves little by itself (it reads empty between frames as well), so
+"no dot shows" is checked by the draws stopping, not by the picture being blank.
+
+Forcing the processor to draw (which the page itself refuses) showed one fault that is the
+browser's: half-way through the ending, headless Chromium painted a white bar at the foot of the
+screen while both canvases were in the page. It is in neither canvas's picture, is no element of
+the page, and was not there with a graphics card drawing.
 
 ## Nothing may move as the film switches on
 
@@ -562,9 +627,9 @@ browser no layout. These cost more, and each is kept on purpose:
 `marks.ts` writes a value only when it differs from the last one written, so a thing that is
 still costs nothing.
 
-The background canvas is the one thing drawn on every frame whether or not anything moved: it
-moves by the clock. It costs the graphics card one small picture a frame and the page no layout
-and no style (see "The background canvas").
+The two canvases are the only things drawn on every frame whether or not anything moved: they
+move by the clock. They cost the graphics card one small picture and one of dots a frame, and
+the page no layout and no style (see "The background canvas" and "The dots").
 
 In one column `--hf-fit` is used in two halves by the stylesheet: the type goes small over the
 first half, the columns narrow over the second. They must not change together. Chromium on Linux,

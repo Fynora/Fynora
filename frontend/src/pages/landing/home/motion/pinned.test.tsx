@@ -347,6 +347,62 @@ describe('createSections: the pinned months and the ending', () => {
     sections.stop();
   });
 
+  // The dots close into a rupee sign as the ending comes (index.ts hands this on to dust.ts).
+  it('says how near the pinned ending is: paper heights under the top, then how far through its pin', () => {
+    show();
+    const sections = createSections(root(), WIDE);
+    // Not known before the first frame.
+    expect(sections.ending()).toBe(Number.NEGATIVE_INFINITY);
+
+    const part = place(one('#final'), H * 2, LONG);
+    sections.frame(frame(16));
+    expect(sections.ending()).toBe(-2);
+    part.mockReturnValue(box(H * 0.5, LONG));
+    sections.frame(frame(32));
+    expect(sections.ending()).toBe(-0.5);
+    part.mockReturnValue(box(0, LONG));
+    sections.frame(frame(48));
+    expect(sections.ending()).toBe(0);
+    part.mockReturnValue(box(-H * 0.65, LONG));
+    sections.frame(frame(64));
+    expect(sections.ending()).toBeCloseTo(0.5, 9);
+    part.mockReturnValue(box(-H * 1.3, LONG));
+    sections.frame(frame(80));
+    expect(sections.ending()).toBeCloseTo(1, 9);
+    // Past it, and gone from the screen: it stays done.
+    part.mockReturnValue(box(-H * 3, LONG));
+    sections.frame(frame(96));
+    expect(sections.ending()).toBe(1);
+
+    // Not known again until the next frame, once the screen has changed.
+    sections.resize();
+    expect(sections.ending()).toBe(Number.NEGATIVE_INFINITY);
+    sections.frame(frame(112));
+    expect(sections.ending()).toBe(1);
+    sections.stop();
+    expect(sections.ending()).toBe(Number.NEGATIVE_INFINITY);
+  });
+
+  it('measures the way to the ending in heights of its paper, not of the window', () => {
+    show();
+    // A phone whose address bar has gone: the window is taller than the paper.
+    sized(one('[data-flood]'), { clientHeight: H - 60, clientWidth: W });
+    const sections = createSections(root(), WIDE);
+    place(one('#final'), (H - 60) / 2, LONG);
+    sections.frame(frame(16));
+    expect(sections.ending()).toBe(-0.5);
+    sections.stop();
+  });
+
+  it('says an ending that is not pinned is nowhere near', () => {
+    show({ words: 1300 });
+    const sections = createSections(root(), WIDE);
+    place(one('#final'), -50, 2000);
+    sections.frame(frame(16));
+    expect(sections.ending()).toBe(Number.NEGATIVE_INFINITY);
+    sections.stop();
+  });
+
   it('shrinks the last words to the screen where they are a little too tall for it', () => {
     show({ words: 1000 });
     const sections = createSections(root(), WIDE);

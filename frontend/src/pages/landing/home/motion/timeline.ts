@@ -37,6 +37,48 @@ export const CHECK = { heldFrom: 0.44, heldTo: 0.7, countDoneAt: 0.95, matchedFr
  */
 export const SILK = { greenFrom: [2.2, 3.3], green: [0.25, 0.5, 0.9], greenEase: 325, alarmEase: 130 } as const;
 
+/**
+ * The dots canvas (dust.ts).
+ *
+ * `few` dots on a screen narrower than `narrowBelow` px, `many` from there up. They come into the
+ * air over `arrive` (ms of the film's own time). In screens of the film: they are drawn into the
+ * statement's rows over `gather` and are gone from the air over `airGone`; after the film they
+ * are back in the air within `airBack` screens.
+ *
+ * At the ending, in the measure `Sections.ending` gives (below 0 its top edge is that many
+ * screens under the top of the screen; from 0 to 1 it is that far through its pin): they close
+ * into the rupee sign over `signIn`, the air round it clears over `airOut`, the sign bursts over
+ * `burst` and is gone over `signOut`, before the paper that opens from it is whole.
+ */
+export const DUST = {
+  narrowBelow: 1000,
+  few: 2400,
+  many: 9000,
+  arrive: [150, 1850],
+  gather: [2.5, 2.98],
+  airGone: [2.5, 2.95],
+  airBack: 0.45,
+  signIn: [-0.75, 0],
+  airOut: [0.12, 0.24],
+  burst: [0.18, 0.56],
+  signOut: [0.5, 0.6],
+  /** The sign is this share of the screen's height tall, or this share of its width where that is less. */
+  signTall: 0.56,
+  signWide: 0.74,
+  /**
+   * A row's dots are thrown their whole way on a screen this wide or wider, and less far in step
+   * with a narrower one, down to this share: on a phone the whole throw would cover the heading.
+   */
+  throwFull: 1440,
+  throwLeast: 0.4,
+} as const;
+
+/**
+ * Where on the ending's paper its circle opens from, in percent of the paper's width and height.
+ * The rupee sign the dots close into stands round the same point.
+ */
+export const ENDING_LIGHT = { x: 50, y: 46 } as const;
+
 /** How many screens of scrolling each pinned part of the page takes. */
 export const PINS = { film: 4.35, months: 2, ending: 1.3 } as const;
 

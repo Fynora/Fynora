@@ -1,14 +1,17 @@
 import { alarmAt } from './filmPose';
 import { SILK } from './timeline';
+import { createKeeper, readColour, release, type Loom, type LoomPlan } from './webgl';
+
+export { drawnByProcessor, readColour } from './webgl';
 
 /**
  * The film's background: slow folds of light, drawn by the graphics card on a canvas that stands
  * fixed behind the page.
  *
- * It is the one kind of element the movement code creates. It is hidden from screen readers and
- * from the pointer, and placed by the stylesheet (`.hf-silk` in home.css). It moves with the
- * scrolling and with time, and nothing else: it turns greener as the film goes on, and red for
- * the moment the check stops at the row it cannot match.
+ * It is one of the two kinds of element the movement code creates (the other is the dots,
+ * dust.ts). It is hidden from screen readers and from the pointer, and placed by the stylesheet
+ * (`.hf-silk` in home.css). It moves with the scrolling and with time, and nothing else: it turns
+ * greener as the film goes on, and red for the moment the check stops at the row it cannot match.
  *
  * It is optional. Where the browser makes no canvas, `createSilk` returns null having added
  * nothing, and the film keeps the still gradient it stands on (home.css).
@@ -72,13 +75,6 @@ void main() {
   gl_FragColor = vec4(c, 1.);
 }`;
 
-/** A six-digit colour as three parts from 0 to 1, or null for anything else. */
-export function readColour(value: string): [number, number, number] | null {
-  const hex = /^#([0-9a-f]{6})$/i.exec(value.trim())?.[1];
-  if (!hex) return null;
-  return [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255) as [number, number, number];
-}
-
 /** How green the silk's light is, a number of screens into the film. */
 export function greenAt(u: number): number {
   let green: number = SILK.green[0];
@@ -88,136 +84,18 @@ export function greenAt(u: number): number {
   return green;
 }
 
-/**
- * Whether what the browser says draws its WebGL is the processor and not a graphics card: the
- * software drawers browsers fall back to, by the names they give themselves.
- */
-export function drawnByProcessor(renderer: string): boolean {
-  return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(renderer);
-}
+const PLAN: LoomPlan = {
+  className: 'hf-silk',
+  alpha: false,
+  vertex: VERTEX,
+  fragment: FRAGMENT,
+  uniforms: ['size', 'time', 'scroll', 'greener', 'alarm', ...SILK_COLOURS],
+};
 
-/** What the browser says draws this context: its fuller answer where it gives one, and its plain one. */
-function rendererOf(gl: WebGLRenderingContext): string {
-  try {
-    const more = gl.getExtension('WEBGL_debug_renderer_info');
-    const full: unknown = more ? gl.getParameter(more.UNMASKED_RENDERER_WEBGL) : null;
-    const plain: unknown = gl.getParameter(gl.RENDERER);
-    return `${typeof full === 'string' ? full : ''} ${typeof plain === 'string' ? plain : ''}`;
-  } catch {
-    // A browser that will not say is taken to have a graphics card: the late-frame count is
-    // still there to take the canvas away.
-    return '';
-  }
-}
-
-function release(gl: WebGLRenderingContext): void {
-  try {
-    // A context that is already lost cannot be lost again: the browser calls that an error.
-    if (!gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext();
-  } catch {
-    // The browser takes it back by itself once nothing holds the canvas.
-  }
-}
-
-/** What is built once and drawn with: a canvas, its context, and where the shader's values go. */
-interface Loom {
-  canvas: HTMLCanvasElement;
-  context: WebGLRenderingContext;
-  uniforms: Record<string, WebGLUniformLocation | null>;
-}
-
-/**
- * The loom of the silk that was stopped last, out of the page and waiting for the next one.
- *
- * A browser hands out only so many contexts at a time, and counts one that was given back until
- * it has cleared it away in its own time. A visitor who switches the film off and on gets a silk
- * each time: with a context each, WebKit complained at the seventeenth and took the oldest away
- * (measured over twenty switches). So there is one context for as long as the page's code lives,
- * and it is handed from silk to silk. While it waits its canvas is one pixel, so it holds no
- * picture.
- */
-let spare: Loom | null = null;
-
-/** Builds the canvas, its context and the picture's program; null where the browser has none. */
-function build(doc: Document): Loom | null {
-  let canvas: HTMLCanvasElement;
-  let gl: WebGLRenderingContext | null;
-  try {
-    canvas = doc.createElement('canvas');
-    // `failIfMajorPerformanceCaveat`: a browser with no graphics card to draw with would draw the
-    // picture with the processor, every frame, and that takes the film's own frames from it. It
-    // is asked to answer with no context instead, and the page keeps its still gradient.
-    gl = canvas.getContext('webgl', {
-      alpha: false,
-      antialias: false,
-      depth: false,
-      stencil: false,
-      powerPreference: 'low-power',
-      failIfMajorPerformanceCaveat: true,
-    });
-  } catch {
-    return null;
-  }
-  if (!gl) return null;
-  if (gl.isContextLost()) return null;
-  const context = gl;
-  // Asked to refuse, some browsers hand a processor-drawn context out all the same.
-  if (drawnByProcessor(rendererOf(context))) {
-    release(context);
-    return null;
-  }
-
-  const shader = (kind: number, source: string): WebGLShader | null => {
-    const made = context.createShader(kind);
-    if (!made) return null;
-    context.shaderSource(made, source);
-    context.compileShader(made);
-    return context.getShaderParameter(made, context.COMPILE_STATUS) ? made : null;
-  };
-  const uniforms: Record<string, WebGLUniformLocation | null> = {};
-  try {
-    const vertex = shader(context.VERTEX_SHADER, VERTEX);
-    const fragment = shader(context.FRAGMENT_SHADER, FRAGMENT);
-    const program = context.createProgram();
-    if (!vertex || !fragment || !program) throw new Error('home film: the silk could not be compiled');
-    context.attachShader(program, vertex);
-    context.attachShader(program, fragment);
-    context.linkProgram(program);
-    if (!context.getProgramParameter(program, context.LINK_STATUS)) throw new Error('home film: the silk could not be linked');
-    context.useProgram(program);
-    // One triangle that covers the whole canvas.
-    context.bindBuffer(context.ARRAY_BUFFER, context.createBuffer());
-    context.bufferData(context.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), context.STATIC_DRAW);
-    const corner = context.getAttribLocation(program, 'corner');
-    context.enableVertexAttribArray(corner);
-    context.vertexAttribPointer(corner, 2, context.FLOAT, false, 0, 0);
-    for (const name of ['size', 'time', 'scroll', 'greener', 'alarm', ...SILK_COLOURS]) uniforms[name] = context.getUniformLocation(program, name);
-  } catch {
-    // A graphics card that cannot build the picture is a browser without one.
-    release(context);
-    return null;
-  }
-  canvas.className = 'hf-silk';
-  canvas.setAttribute('aria-hidden', 'true');
-  return { canvas, context, uniforms };
-}
-
-/** The loom that was kept, if it can still draw in this page; else a new one. */
-function loomFor(doc: Document): Loom | null {
-  const kept = spare;
-  spare = null;
-  if (kept) {
-    let usable = false;
-    try {
-      usable = kept.canvas.ownerDocument === doc && !kept.context.isContextLost();
-    } catch {
-      // Not usable.
-    }
-    if (usable) return kept;
-    release(kept.context);
-  }
-  return build(doc);
-}
+/** The one context the silk has, handed from silk to silk (see `createKeeper`). */
+const keeper = createKeeper(PLAN);
+/** The looms that already hold the silk's one triangle: a kept one is not given it twice. */
+const woven = new WeakSet<Loom>();
 
 /**
  * `colours` are the page's own, by the names in `SILK_COLOURS`, as the stylesheet declares them.
@@ -228,10 +106,19 @@ export function createSilk(host: HTMLElement, colours: Record<string, string>, l
   const parts = SILK_COLOURS.map((name) => readColour(colours[name] ?? ''));
   if (parts.some((part) => part === null)) return null;
 
-  const loom = loomFor(host.ownerDocument);
+  const loom = keeper.take(host.ownerDocument);
   if (!loom) return null;
-  const { canvas, context, uniforms } = loom;
+  const { canvas, context, program, uniforms } = loom;
   try {
+    if (!woven.has(loom)) {
+      // One triangle that covers the whole canvas.
+      context.bindBuffer(context.ARRAY_BUFFER, context.createBuffer());
+      context.bufferData(context.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), context.STATIC_DRAW);
+      const corner = context.getAttribLocation(program, 'corner');
+      context.enableVertexAttribArray(corner);
+      context.vertexAttribPointer(corner, 2, context.FLOAT, false, 0, 0);
+      woven.add(loom);
+    }
     SILK_COLOURS.forEach((name, i) => {
       const [r, g, b] = parts[i]!;
       context.uniform3f(uniforms[name], r, g, b);
@@ -309,24 +196,7 @@ export function createSilk(host: HTMLElement, colours: Record<string, string>, l
       stopped = true;
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.remove();
-      let keep = false;
-      try {
-        keep = !dead && !context.isContextLost();
-      } catch {
-        // Not kept.
-      }
-      if (!keep) {
-        release(context);
-        return;
-      }
-      try {
-        // No picture is held while it waits.
-        canvas.width = 1;
-        canvas.height = 1;
-      } catch {
-        // It waits at the size it had.
-      }
-      spare = loom;
+      keeper.give(loom, dead);
     },
   };
 }
