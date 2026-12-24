@@ -4,6 +4,10 @@ import com.finora.security.JwtService;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.auth.FirebaseAuth;
 import com.opencsv.CSVReader;
+import com.razorpay.RazorpayClient;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -16,6 +20,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.List;
@@ -240,6 +245,22 @@ public class RuntimeDependencyVerifier implements ApplicationRunner {
                 new Check("opencsv", () -> {
                     try (CSVReader reader = new CSVReader(new StringReader("date,amount\n01/07/2026,100.00\n"))) {
                         return "parsed " + reader.readAll().size() + " rows";
+                    }
+                }),
+
+                // razorpay-java brings okhttp in transitively and pom.xml overrides its version, so
+                // nothing at compile time or startup proves the two still fit. They did not from
+                // 2026-11-24 to 2026-12-24: every checkout, pause, resume and cancellation failed
+                // here with NoClassDefFoundError. Building the client loads okhttp and its logging
+                // interceptor; the call to a closed local port loads the request path. Neither
+                // contacts Razorpay, so made-up keys are enough.
+                new Check("razorpay", () -> {
+                    new RazorpayClient("rzp_test_runtime_check", "not-a-real-secret");
+                    Request request = new Request.Builder().url("http://127.0.0.1:1/").build();
+                    try (Response response = new OkHttpClient().newCall(request).execute()) {
+                        return "built the client, and a local call answered " + response.code();
+                    } catch (IOException e) {
+                        return "built the client, and a local call failed as expected";
                     }
                 })
         );

@@ -100,6 +100,12 @@ class RuntimeDependencyVerifierTest {
     }
 
     @Test
+    void theRazorpayClient_isAmongTheChecks() {
+        // An okhttp version with no classes in it broke every Razorpay call for a month, unseen by CI.
+        assertThat(verifier.checks()).extracting(Check::dependency).contains("razorpay");
+    }
+
+    @Test
     void firebaseReportsItselfVacuous_whenNoCredentialsAreConfigured() {
         // This verifier is constructed with Optional.empty(), i.e. the situation the CI smoke job
         // was in for four days. The firebase probe must say it proved nothing rather than pass.

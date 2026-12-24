@@ -43,6 +43,12 @@ updates:
     groups:
       maven-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # okhttp is here only because razorpay-java needs it. From 5.0 its `okhttp` artifact has no
+      # classes for Maven, so PR #2626 (4.12.0 -> 5.5.1) passed CI and broke every Razorpay call.
+      # Revisit when razorpay-java itself moves to okhttp 5.
+      - dependency-name: "com.squareup.okhttp3:*"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore(deps)"
 
