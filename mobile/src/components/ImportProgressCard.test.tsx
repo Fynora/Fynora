@@ -62,6 +62,13 @@ describe('ImportProgressCard', () => {
     expect(await screen.findByText('Reading your statement')).toBeTruthy();
   });
 
+  it('names the file it is about', async () => {
+    api.progress.mockResolvedValue(jobProgress({ status: 'PARSING' }));
+    renderCard();
+
+    expect(await screen.findByText('statement.csv')).toBeTruthy();
+  });
+
   it('calls onReady with the session once the job completes', async () => {
     api.progress.mockResolvedValue(
       jobProgress({ status: 'COMPLETED', userStatus: 'COMPLETED', rowsTotal: 3, rowsProcessed: 3, importSessionId: 'session-1' })

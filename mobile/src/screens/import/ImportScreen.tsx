@@ -1579,7 +1579,8 @@ export function ImportScreen() {
                     <TextInput
                       value={pdfPassword}
                       onChangeText={setPdfPassword}
-                      placeholder="Leave blank if the file isn't protected"
+                      // Short: the longer line was cut off on a 360-wide phone.
+                      placeholder="Leave blank if it has none"
                       placeholderTextColor={c.muted}
                       secureTextEntry={!passwordRevealed}
                       autoCapitalize="none"
@@ -1698,14 +1699,20 @@ export function ImportScreen() {
                   ? 'This statement has been read. Nothing is added to your accounts until you review it and tap Import.'
                   : 'These statements have been read. Nothing is added to your accounts until you review one and tap Import.'}
               </Text>
-              {unfinished.map((sess) => (
+              {unfinished.map((sess, i) => (
                 <View
                   key={sess.id}
                   testID={`ready-row-${sess.id}`}
-                  style={[styles.unfinishedRow, accessibilityText && styles.unfinishedRowStacked, { borderBottomColor: c.border }]}
+                  style={[
+                    styles.unfinishedRow,
+                    // "Finish on the web" and Discard leave a short name no room beside them.
+                    (accessibilityText || sess.multiAccount) && styles.unfinishedRowStacked,
+                    { borderBottomColor: c.border },
+                    i === unfinished.length - 1 && styles.unfinishedRowLast,
+                  ]}
                 >
                   <View style={styles.unfinishedMain}>
-                    <Text style={[styles.unfinishedName, { color: c.ink }]} numberOfLines={largeText ? undefined : 1}>
+                    <Text style={[styles.unfinishedName, { color: c.ink }]} numberOfLines={largeText ? undefined : 2}>
                       {sess.fileName}
                     </Text>
                     <Text style={[styles.unfinishedMeta, { color: c.mutedInk }]} numberOfLines={largeText ? undefined : 1}>
@@ -1800,27 +1807,31 @@ export function ImportScreen() {
           <YourStatements accounts={existingAccounts} today={toLocalDateString(new Date())} />
           <Card>
             <SectionHeading title="Import a statement" />
-            {!hasStatementAccounts && (
-              // Gate 2b (spec §4): a smaller first ask, shown only while nothing is being imported.
-              // Idea B: only for someone with no statement account yet -- "Your statements" above
-              // says which statement to add for everyone else.
-              <Text testID="first-ask" style={[styles.body, { color: c.ink }]}>
-                <Text style={{ fontWeight: '700' }}>Start with one statement:</Text> last month, from the account you use most.
+            <View style={styles.beforeChoosing}>
+              {!hasStatementAccounts && (
+                // Gate 2b (spec §4): a smaller first ask, shown only while nothing is being imported.
+                // Idea B: only for someone with no statement account yet -- "Your statements" above
+                // says which statement to add for everyone else.
+                <Text testID="first-ask" style={[styles.body, { color: c.ink }]}>
+                  <Text style={{ fontWeight: '700' }}>Start with one statement:</Text> last month, from the account you use most.
+                </Text>
+              )}
+              {!hasStatementAccounts && (
+                // Sid's choice (2026-10-24) after the corpus check: the generic line, no issuer named.
+                <Text style={[styles.helpText, { color: c.muted }]}>
+                  Don&apos;t have a bank statement? A credit card statement works too.
+                </Text>
+              )}
+              {/* Before the upload, as the website says it (Sid, 2026-11-17): a Free customer with a
+                  three-month download learns the limit now, not after the statement has been read. */}
+              <Text testID="free-limit-tip" style={[styles.helpText, { color: c.muted }]}>
+                On the Free plan, a statement can cover up to one month. Plus imports longer statements in one go.
               </Text>
-            )}
-            {!hasStatementAccounts && (
-              // Sid's choice (2026-10-24) after the corpus check: the generic line, no issuer named.
-              <Text style={[styles.helpText, { color: c.muted }]}>
-                Don&apos;t have a bank statement? A credit card statement works too.
-              </Text>
-            )}
-            {/* Before the upload, as the website says it (Sid, 2026-11-17): a Free customer with a
-                three-month download learns the limit now, not after the statement has been read. */}
-            <Text testID="free-limit-tip" style={[styles.helpText, { color: c.muted }]}>
-              On the Free plan, a statement can cover up to one month. Plus imports longer statements in one go.
-            </Text>
+            </View>
 
-            <Button label="Choose a file" onPress={handlePick} />
+            <View style={styles.chooseFile}>
+              <Button label="Choose a file" onPress={handlePick} />
+            </View>
             {/* Idea B: the other ways in, one tap each. Gate 2b (spec §3): most statements
                 arrive by email, and the share sheet is the shortest way in -- Android's intent
                 filters and the iOS Share Extension already accept one PDF or CSV
@@ -1883,13 +1894,18 @@ export function ImportScreen() {
               <Text style={[styles.body, { color: c.muted }]}>
                 These couldn&apos;t be completed. Nothing was added to your accounts.
               </Text>
-              {recentFailures.map((f) => (
+              {recentFailures.map((f, i) => (
                 <View
                   key={f.reference}
-                  style={[styles.unfinishedRow, accessibilityText && styles.unfinishedRowStacked, { borderBottomColor: c.border }]}
+                  style={[
+                    styles.unfinishedRow,
+                    accessibilityText && styles.unfinishedRowStacked,
+                    { borderBottomColor: c.border },
+                    i === recentFailures.length - 1 && styles.unfinishedRowLast,
+                  ]}
                 >
                   <View style={styles.unfinishedMain}>
-                    <Text style={[styles.unfinishedName, { color: c.ink }]} numberOfLines={largeText ? undefined : 1}>
+                    <Text style={[styles.unfinishedName, { color: c.ink }]} numberOfLines={largeText ? undefined : 2}>
                       {f.fileName}
                     </Text>
                     <Text style={[styles.unfinishedMeta, { color: c.mutedInk }]} numberOfLines={largeText ? undefined : 2}>
@@ -2042,7 +2058,7 @@ export function ImportScreen() {
                 variant="link"
                 onPress={() => {
                   const period = summary.statementPeriodStart && summary.statementPeriodEnd
-                    ? ` · ${summary.statementPeriodStart} to ${summary.statementPeriodEnd}`
+                    ? ` · ${fmtDate(summary.statementPeriodStart) ?? summary.statementPeriodStart} to ${fmtDate(summary.statementPeriodEnd) ?? summary.statementPeriodEnd}`
                     : '';
                   trackNavigation('transactions', 'contextual');
                   navigation.navigate('Transactions', {
@@ -2666,10 +2682,13 @@ const styles = StyleSheet.create({
   },
   // At accessibility text sizes (ACCESSIBILITY_TEXT_FONT_SCALE) the buttons go under the name.
   unfinishedRowStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: spacing.sm },
+  // Nothing follows it in the card, so no line under it.
+  unfinishedRowLast: { borderBottomWidth: 0, paddingBottom: 0 },
   unfinishedMain: { flex: 1, marginRight: spacing.sm },
   unfinishedName: { fontSize: 14, fontWeight: '600' },
   unfinishedMeta: { fontSize: 12, marginTop: 2 },
-  unfinishedActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  // Wraps: at the largest text sizes "Finish on the web" and "Discard" do not fit one line.
+  unfinishedActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.md, rowGap: spacing.sm },
   unfinishedAction: { fontSize: 13, fontWeight: '600' },
   flex: { flex: 1 },
   padded: { paddingHorizontal: spacing.md },
@@ -2680,8 +2699,11 @@ const styles = StyleSheet.create({
   errorCard: { marginBottom: spacing.sm },
   errorText: { fontSize: 13, lineHeight: 19 },
   fileWrap: { gap: spacing.ms },
+  // Separate facts, so a gap between them: together they read as one paragraph.
+  beforeChoosing: { gap: spacing.sm },
+  chooseFile: { marginTop: spacing.md },
   reviewOffer: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm },
-  savePasswordRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  savePasswordRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   savePasswordText: { flex: 1, gap: 2 },
   helpText: { fontSize: 12, lineHeight: 17 },
   otherWays: { marginTop: spacing.sm },

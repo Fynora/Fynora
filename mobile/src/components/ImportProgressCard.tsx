@@ -8,6 +8,7 @@ import {
   FAILED_IMPORT_FALLBACK, canAddHeldPassword, detail, isCancellable, isHeld, isSettled, label, percent,
 } from '../lib/importJob';
 import { HeldPasswordPanel } from './HeldPasswordPanel';
+import { Button } from './Button';
 import { Card } from './Card';
 import { radius, spacing, useTheme } from '../theme';
 
@@ -189,6 +190,10 @@ export function ImportProgressCard({
           <Text style={[styles.label, { color: c.ink }]}>
             {failed && failureTitle ? failureTitle : job ? label(job) : 'Uploading'}
           </Text>
+          {/* Which file this is about: the screen that named it has gone by now. */}
+          {job?.fileName ? (
+            <Text style={[styles.detail, { color: c.muted }]} numberOfLines={2}>{job.fileName}</Text>
+          ) : null}
           {job && detail(job) ? (
             <Text style={[styles.detail, { color: c.muted }]}>{detail(job)}</Text>
           ) : null}
@@ -257,11 +262,13 @@ export function ImportProgressCard({
           changes until one decides. Leaving it stops nothing -- the review goes on, and approving
           it notifies the user. The web page got the same fix on 2026-09-06. */}
       {failed || held ? (
-        <Pressable onPress={onDismiss} hitSlop={8} accessibilityRole="button">
-          <Text style={[styles.dismiss, { color: c.primary }]}>
-            {failed ? 'Choose a different file' : 'Import another statement'}
-          </Text>
-        </Pressable>
+        <View style={styles.next}>
+          <Button
+            label={failed ? 'Choose a different file' : 'Import another statement'}
+            variant="secondary"
+            onPress={onDismiss}
+          />
+        </View>
       ) : null}
     </Card>
   );
@@ -270,7 +277,8 @@ export function ImportProgressCard({
 const styles = StyleSheet.create({
   whatNext: { marginTop: spacing.md },
   card: { gap: spacing.sm },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // Top, not centre: the icon belongs to the title, and the text under it can run to many lines.
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   textBlock: { flex: 1 },
   label: { fontSize: 14, fontWeight: '600' },
   detail: { fontSize: 12, marginTop: 2 },
@@ -281,5 +289,5 @@ const styles = StyleSheet.create({
   fillIndeterminate: { height: 6, borderRadius: radius.md, width: '33%', opacity: 0.6 },
   hint: { fontSize: 11 },
   pollError: { fontSize: 12 },
-  dismiss: { fontSize: 13, fontWeight: '600' },
+  next: { marginTop: spacing.xs },
 });

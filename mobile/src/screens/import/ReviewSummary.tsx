@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { Card } from '../../components/Card';
-import { fmtCurrency } from '../../lib/format';
+import { fmtCurrency, fmtDate } from '../../lib/format';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import type { StagedRow } from '../../types';
 
@@ -29,7 +29,7 @@ export function ReviewSummary({
     else outTotal += Math.abs(row.amount);
   });
   const count = `${rows.length} transaction${rows.length === 1 ? '' : 's'}`;
-  const meta = periodStart && periodEnd ? `${periodStart} to ${periodEnd} · ${count}` : count;
+  const meta = periodStart && periodEnd ? `${fmtDate(periodStart) ?? periodStart} to ${fmtDate(periodEnd) ?? periodEnd} · ${count}` : count;
 
   return (
     <Card testID="review-summary">
