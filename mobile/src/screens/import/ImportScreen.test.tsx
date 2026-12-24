@@ -426,7 +426,7 @@ describe('ImportScreen — "View in Ledger" (Track C/C6)', () => {
     expect(mockNavigate).toHaveBeenCalledWith('Transactions', {
       filters: expect.objectContaining({
         accountId: 'acct-1', dateFrom: '2026-07-01', dateTo: '2026-07-31',
-        label: 'HDFC Savings · 2026-07-01 to 2026-07-31',
+        label: 'HDFC Savings · 1 Jul 2026 to 31 Jul 2026',
       }),
     });
   });
@@ -629,6 +629,32 @@ describe('ImportScreen — statements covering more than one account, and the Fr
     expect(screen.queryByLabelText('Review import of composite.pdf')).toBeNull();
     expect(screen.getByLabelText('Discard import of composite.pdf')).toBeTruthy();
     expect(screen.getByLabelText('Review import of one.csv')).toBeTruthy();
+  });
+
+  it('gives a statement to finish on the web the whole width, and lets its actions wrap', async () => {
+    const before = Dimensions.get('window');
+    Dimensions.set({ window: { ...before, fontScale: 1 } });
+    api.import.listSessions.mockResolvedValue([
+      { id: 'sess-m', fileName: 'composite.pdf', rowCount: 8, createdAt: '2026-09-01T00:00:00Z',
+        expiresAt: '2099-01-01T00:00:00Z', multiAccount: true },
+      { id: 'sess-1', fileName: 'one.csv', rowCount: 3, createdAt: '2026-09-01T00:00:00Z',
+        expiresAt: '2099-01-01T00:00:00Z', multiAccount: false },
+    ] as never);
+    try {
+      render(tree());
+
+      const style = async (id: string) => StyleSheet.flatten((await screen.findByTestId(id)).props.style);
+      expect((await style('ready-row-sess-m')).flexDirection).toBe('column');
+      expect((await style('ready-row-sess-1')).flexDirection).toBe('row');
+      // No line under the last one: nothing follows it in the card.
+      expect((await style('ready-row-sess-m')).borderBottomWidth).toBeGreaterThan(0);
+      expect((await style('ready-row-sess-1')).borderBottomWidth).toBe(0);
+      let actions = screen.getByTestId('finish-on-web-sess-m').parent;
+      while (actions && StyleSheet.flatten(actions.props.style)?.flexDirection !== 'row') actions = actions.parent;
+      expect(StyleSheet.flatten(actions?.props.style).flexWrap).toBe('wrap');
+    } finally {
+      Dimensions.set({ window: before });
+    }
   });
 
   it('tells a customer the one-month Free limit before they upload', async () => {

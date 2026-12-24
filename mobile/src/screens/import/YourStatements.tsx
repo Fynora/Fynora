@@ -27,7 +27,7 @@ export function YourStatements({ accounts, today }: { accounts: Account[]; today
 
   if (shown.length === 0) return null;
   return (
-    <Card testID="your-statements">
+    <Card testID="your-statements" style={styles.card}>
       <SectionHeading title="Your statements" />
       {shown.map((a, i) => {
         const q = coverage[i];
@@ -82,6 +82,7 @@ function Chip({ chip, c }: { chip: MonthChip; c: Palette }) {
 }
 
 const styles = StyleSheet.create({
+  card: { marginBottom: spacing.md },
   account: { paddingVertical: spacing.sm, gap: spacing.xs },
   nameRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: spacing.xs },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
