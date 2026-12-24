@@ -260,6 +260,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/insights/saved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["save"];
+        post?: never;
+        delete: operations["unsave"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/budgets": {
         parameters: {
             query?: never;
@@ -2046,7 +2062,7 @@ export interface paths {
         get: operations["acknowledgements"];
         put?: never;
         post: operations["acknowledge"];
-        delete?: never;
+        delete: operations["undoAcknowledgement"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5524,6 +5540,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/insights/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["insightsPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/insights/narration": {
         parameters: {
             query?: never;
@@ -8603,6 +8635,22 @@ export interface components {
             channel?: "EMAIL" | "SMS" | "PUSH";
             enabled?: boolean;
         };
+        InsightSavedRowDto: {
+            kind: string;
+            itemKey: string;
+        };
+        ApiResponseVoid: {
+            success?: boolean;
+            message?: string;
+            data?: unknown;
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
         UpsertRequest: {
             categoryName: string;
             monthlyLimit: number;
@@ -8868,18 +8916,6 @@ export interface components {
         ChangePlanRequest: {
             planCode: string;
             reason: string;
-        };
-        ApiResponseVoid: {
-            success?: boolean;
-            message?: string;
-            data?: unknown;
-            /** Format: date-time */
-            timestamp?: string;
-            errorCode?: string;
-            requestId?: string;
-            details?: {
-                [key: string]: unknown;
-            };
         };
         UpdatePlatformSettingsRequest: {
             registrationsEnabled?: boolean;
@@ -12477,7 +12513,7 @@ export interface components {
         };
         FunnelEventRequest: {
             /** @enum {string} */
-            event: "IMPORT_SCREEN_OPENED" | "FILE_CHOSEN" | "REVIEW_OPENED";
+            event: "IMPORT_SCREEN_OPENED" | "FILE_CHOSEN" | "REVIEW_OPENED" | "INSIGHTS_OPENED" | "INSIGHTS_CATEGORY_OPENED" | "INSIGHTS_PAYMENTS_OPENED" | "INSIGHTS_ROW_DONE" | "INSIGHTS_ROW_UNDONE" | "INSIGHTS_ROW_SAVED" | "INSIGHTS_QUESTION_TAPPED" | "INSIGHTS_IMPORT_TAPPED";
         };
         ActivationAnswerRequest: {
             /** @enum {string} */
@@ -14392,6 +14428,93 @@ export interface components {
             cardName?: string;
             cardLast4?: string;
         };
+        ApiResponseInsightsPageDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["InsightsPageDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        InsightsAmountRow: {
+            name?: string;
+            amount?: number;
+            /** Format: int32 */
+            count?: number;
+        };
+        InsightsAnswer: {
+            question?: string;
+            answer?: string;
+        };
+        InsightsComparison: {
+            months?: string[];
+            averageLabel?: string;
+            average?: number;
+            current?: number;
+            difference?: number;
+            cardBillsNote?: string;
+            steps?: components["schemas"]["InsightsStep"][];
+            everythingElse?: number;
+        };
+        InsightsMoneyBack: {
+            headline?: string;
+            dates?: string;
+            effect?: string;
+        };
+        InsightsPageDto: {
+            /** @enum {string} */
+            state?: "EMPTY" | "FIRST" | "UNFINISHED" | "COMPARE_ONE" | "COMPARE";
+            month?: string;
+            headline?: string;
+            headlineReason?: string;
+            total?: number;
+            fullMonth?: string;
+            fullMonthNote?: string;
+            /** Format: date */
+            coveredFrom?: string;
+            /** Format: date */
+            coveredThrough?: string;
+            comparison?: components["schemas"]["InsightsComparison"];
+            smallPayments?: components["schemas"]["InsightsSmallPayments"];
+            moneyBack?: components["schemas"]["InsightsMoneyBack"][];
+            stoodOut?: string[];
+            questions?: components["schemas"]["InsightsAnswer"][];
+        };
+        InsightsPaymentRow: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: date */
+            date?: string;
+            name?: string;
+            amount?: number;
+        };
+        InsightsSmallPayments: {
+            /** Format: int32 */
+            count?: number;
+            total?: number;
+            headline?: string;
+            detail?: string;
+            rows?: components["schemas"]["InsightsAmountRow"][];
+        };
+        InsightsStep: {
+            /** Format: uuid */
+            categoryId?: string;
+            category?: string;
+            change?: number;
+            current?: number;
+            average?: number;
+            newThisMonth?: boolean;
+            reason?: string;
+            figures?: string;
+            payees?: components["schemas"]["InsightsAmountRow"][];
+            /** Format: int32 */
+            paymentCount?: number;
+            payments?: components["schemas"]["InsightsPaymentRow"][];
+        };
         ApiResponseFynInsightsNarrationDto: {
             success?: boolean;
             message?: string;
@@ -14443,6 +14566,10 @@ export interface components {
             current?: number;
             priorAverage?: number;
             whyAvailable?: boolean;
+            title?: string;
+            detail?: string;
+            accountName?: string;
+            saved?: boolean;
         };
         ApiResponseListInsightAcknowledgementDto: {
             success?: boolean;
@@ -19407,6 +19534,54 @@ export interface operations {
             };
         };
     };
+    save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InsightSavedRowDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    unsave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InsightSavedRowDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     list_1: {
         parameters: {
             query?: never;
@@ -22639,6 +22814,30 @@ export interface operations {
         };
     };
     acknowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InsightAcknowledgementDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    undoAcknowledgement: {
         parameters: {
             query?: never;
             header?: never;
@@ -28450,6 +28649,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseInsightsDto"];
+                };
+            };
+        };
+    };
+    insightsPage: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseInsightsPageDto"];
                 };
             };
         };

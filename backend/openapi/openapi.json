@@ -975,6 +975,64 @@
                 }
             }
         },
+        "/api/v1/insights/saved": {
+            "put": {
+                "tags": [
+                    "insights-controller"
+                ],
+                "operationId": "save",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/InsightSavedRowDto"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "insights-controller"
+                ],
+                "operationId": "unsave",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/InsightSavedRowDto"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/budgets": {
             "get": {
                 "tags": [
@@ -5457,6 +5515,34 @@
                     "insights-controller"
                 ],
                 "operationId": "acknowledge",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/InsightAcknowledgementDto"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "insights-controller"
+                ],
+                "operationId": "undoAcknowledgement",
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -13457,6 +13543,36 @@
                 }
             }
         },
+        "/api/v1/insights/page": {
+            "get": {
+                "tags": [
+                    "insights-controller"
+                ],
+                "operationId": "insightsPage",
+                "parameters": [
+                    {
+                        "name": "month",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseInsightsPageDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/insights/narration": {
             "get": {
                 "tags": [
@@ -20199,6 +20315,50 @@
                     }
                 }
             },
+            "InsightSavedRowDto": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "pattern": "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK|REPAY_CHECK|SETTLE_OWED|PART_CHECK|REPEAT_CHECK|EQUAL_PAYMENTS|BANK_CHARGE|PRICE_CHANGE|NEW_RECURRING"
+                    },
+                    "itemKey": {
+                        "type": "string",
+                        "maxLength": 300,
+                        "minLength": 0
+                    }
+                },
+                "required": [
+                    "itemKey",
+                    "kind"
+                ]
+            },
+            "ApiResponseVoid": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {},
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
             "UpsertRequest": {
                 "type": "object",
                 "properties": {
@@ -20942,32 +21102,6 @@
                     "planCode",
                     "reason"
                 ]
-            },
-            "ApiResponseVoid": {
-                "type": "object",
-                "properties": {
-                    "success": {
-                        "type": "boolean"
-                    },
-                    "message": {
-                        "type": "string"
-                    },
-                    "data": {},
-                    "timestamp": {
-                        "type": "string",
-                        "format": "date-time"
-                    },
-                    "errorCode": {
-                        "type": "string"
-                    },
-                    "requestId": {
-                        "type": "string"
-                    },
-                    "details": {
-                        "type": "object",
-                        "additionalProperties": {}
-                    }
-                }
             },
             "UpdatePlatformSettingsRequest": {
                 "type": "object",
@@ -26009,7 +26143,7 @@
                 "properties": {
                     "kind": {
                         "type": "string",
-                        "pattern": "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK|REPAY_CHECK|SETTLE_OWED|PART_CHECK|REPEAT_CHECK|UPLOAD_NEWS"
+                        "pattern": "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK|REPAY_CHECK|SETTLE_OWED|PART_CHECK|REPEAT_CHECK|UPLOAD_NEWS|EQUAL_PAYMENTS|BANK_CHARGE|PRICE_CHANGE"
                     },
                     "itemKey": {
                         "type": "string",
@@ -30858,7 +30992,15 @@
                         "enum": [
                             "IMPORT_SCREEN_OPENED",
                             "FILE_CHOSEN",
-                            "REVIEW_OPENED"
+                            "REVIEW_OPENED",
+                            "INSIGHTS_OPENED",
+                            "INSIGHTS_CATEGORY_OPENED",
+                            "INSIGHTS_PAYMENTS_OPENED",
+                            "INSIGHTS_ROW_DONE",
+                            "INSIGHTS_ROW_UNDONE",
+                            "INSIGHTS_ROW_SAVED",
+                            "INSIGHTS_QUESTION_TAPPED",
+                            "INSIGHTS_IMPORT_TAPPED"
                         ]
                     }
                 },
@@ -35885,6 +36027,263 @@
                     }
                 }
             },
+            "ApiResponseInsightsPageDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/InsightsPageDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "InsightsAmountRow": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": "number"
+                    },
+                    "count": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
+            "InsightsAnswer": {
+                "type": "object",
+                "properties": {
+                    "question": {
+                        "type": "string"
+                    },
+                    "answer": {
+                        "type": "string"
+                    }
+                }
+            },
+            "InsightsComparison": {
+                "type": "object",
+                "properties": {
+                    "months": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "averageLabel": {
+                        "type": "string"
+                    },
+                    "average": {
+                        "type": "number"
+                    },
+                    "current": {
+                        "type": "number"
+                    },
+                    "difference": {
+                        "type": "number"
+                    },
+                    "cardBillsNote": {
+                        "type": "string"
+                    },
+                    "steps": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/InsightsStep"
+                        }
+                    },
+                    "everythingElse": {
+                        "type": "number"
+                    }
+                }
+            },
+            "InsightsMoneyBack": {
+                "type": "object",
+                "properties": {
+                    "headline": {
+                        "type": "string"
+                    },
+                    "dates": {
+                        "type": "string"
+                    },
+                    "effect": {
+                        "type": "string"
+                    }
+                }
+            },
+            "InsightsPageDto": {
+                "type": "object",
+                "properties": {
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "EMPTY",
+                            "FIRST",
+                            "UNFINISHED",
+                            "COMPARE_ONE",
+                            "COMPARE"
+                        ]
+                    },
+                    "month": {
+                        "type": "string"
+                    },
+                    "headline": {
+                        "type": "string"
+                    },
+                    "headlineReason": {
+                        "type": "string"
+                    },
+                    "total": {
+                        "type": "number"
+                    },
+                    "fullMonth": {
+                        "type": "string"
+                    },
+                    "fullMonthNote": {
+                        "type": "string"
+                    },
+                    "coveredFrom": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "coveredThrough": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "comparison": {
+                        "$ref": "#/components/schemas/InsightsComparison"
+                    },
+                    "smallPayments": {
+                        "$ref": "#/components/schemas/InsightsSmallPayments"
+                    },
+                    "moneyBack": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/InsightsMoneyBack"
+                        }
+                    },
+                    "stoodOut": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "questions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/InsightsAnswer"
+                        }
+                    }
+                }
+            },
+            "InsightsPaymentRow": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": "number"
+                    }
+                }
+            },
+            "InsightsSmallPayments": {
+                "type": "object",
+                "properties": {
+                    "count": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "total": {
+                        "type": "number"
+                    },
+                    "headline": {
+                        "type": "string"
+                    },
+                    "detail": {
+                        "type": "string"
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/InsightsAmountRow"
+                        }
+                    }
+                }
+            },
+            "InsightsStep": {
+                "type": "object",
+                "properties": {
+                    "categoryId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "category": {
+                        "type": "string"
+                    },
+                    "change": {
+                        "type": "number"
+                    },
+                    "current": {
+                        "type": "number"
+                    },
+                    "average": {
+                        "type": "number"
+                    },
+                    "newThisMonth": {
+                        "type": "boolean"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "figures": {
+                        "type": "string"
+                    },
+                    "payees": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/InsightsAmountRow"
+                        }
+                    },
+                    "paymentCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "payments": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/InsightsPaymentRow"
+                        }
+                    }
+                }
+            },
             "ApiResponseFynInsightsNarrationDto": {
                 "type": "object",
                 "properties": {
@@ -36019,6 +36418,18 @@
                         "type": "number"
                     },
                     "whyAvailable": {
+                        "type": "boolean"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "detail": {
+                        "type": "string"
+                    },
+                    "accountName": {
+                        "type": "string"
+                    },
+                    "saved": {
                         "type": "boolean"
                     }
                 }

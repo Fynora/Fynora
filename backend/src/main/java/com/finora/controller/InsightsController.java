@@ -54,7 +54,7 @@ public class InsightsController {
 
     /** The new page, whole: every figure and sentence but "Worth a look", which is /look-at. */
     @GetMapping("/page")
-    public ApiResponse<InsightsPageDto> page(@RequestParam(required = false) String month) {
+    public ApiResponse<InsightsPageDto> insightsPage(@RequestParam(required = false) String month) {
         String requested = month == null || month.isBlank() ? null : com.finora.util.MonthParam.parse(month).toString();
         return ApiResponse.ok(insightsPageService.page(currentUser.id(), requested));
     }
