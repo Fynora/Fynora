@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { billingApi, accountsApi, userApi } from '../api/endpoints';
-import type { MySubscription } from '../api/endpoints';
+import type { BillingHistoryEntry, MySubscription } from '../api/endpoints';
 import { openRazorpayCheckout } from '../lib/razorpayCheckout';
 import { downloadBlob } from '../lib/download';
 import { FinoraCard, Button, ConfirmDialog, Skeleton } from '../design-system';
@@ -17,6 +17,10 @@ import {
 import { BandButton, StatusBand } from './billing/StatusBand';
 import { PlusOffer } from './billing/PlusOffer';
 import { PaymentHistory } from './billing/PaymentHistory';
+
+/** The server has no current plan to show: a cancelled plan has reached its end and the hourly job has
+ *  not yet moved the account to Free. */
+const planEnded = (error: unknown) => (error as { response?: { status?: number } } | null)?.response?.status === 404;
 
 const TIER_RANK: Record<string, number> = { FREE: 0, PLUS: 1, PREMIUM: 2 };
 
@@ -114,24 +118,54 @@ export default function Billing() {
   // One guard for every flow that opens the Razorpay window, so two can never be open at once.
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Razorpay took a new card for this subscription: when it did, the subscription was in this status.
+  const [cardSentWhile, setCardSentWhile] = useState<string | null>(null);
+  // A payment was just made: how many rows the history had, and when to stop looking for the new one.
+  const [awaitedPayment, setAwaitedPayment] = useState<{ after: number; until: number } | null>(null);
+
   const offers = useBillingOffers();
-  const { data: subscription, isLoading: subLoading, isFetching: subFetching, refetch: refetchSubscription } = useQuery({
+  const {
+    data: subscription, error: subError, isLoading: subLoading, isFetching: subFetching, refetch: refetchSubscription,
+  } = useQuery({
     queryKey: ['my-subscription'],
     queryFn: () => billingApi.mySubscription(),
-    // Paid, but not confirmed in time: keep looking, more slowly, so the page catches up by itself.
-    refetchInterval: (query) => (slowPlanCode && query.state.data?.planCode !== slowPlanCode ? 15_000 : false),
+    // Whatever only the server will learn next, the page keeps looking for, so it catches up by itself.
+    refetchInterval: (query) => {
+      const s = query.state.data;
+      if (planEnded(query.state.error)) return 60_000;
+      if (!s) return false;
+      if (slowPlanCode && s.planCode !== slowPlanCode) return 15_000;
+      if (s.pendingOrder || (cardSentWhile === 'PAST_DUE' && s.status === 'PAST_DUE')) return 15_000;
+      const renewalDue = s.hasBillingSubscription && s.status === 'ACTIVE' && !!s.renewalDate && !isAhead(s.renewalDate);
+      return renewalDue ? 60_000 : false;
+    },
   });
   const planCode = subscription?.planCode;
+  // The subscription changed while the page was open, however that was found out.
+  const { status: subStatus, renewalDate } = subscription ?? {};
+  const seen = useRef<{ planCode: string; subStatus?: string; renewalDate?: string | null } | null>(null);
   useEffect(() => {
-    if (!slowPlanCode || planCode !== slowPlanCode) return;
-    setSlowPlanCode(null);
+    if (!planCode) return;
+    const before = seen.current;
+    seen.current = { planCode, subStatus, renewalDate };
+    if (!before) return;
+    const periodChanged = before.planCode !== planCode || before.renewalDate !== renewalDate;
+    if (!periodChanged && before.subStatus === subStatus) return;
+    setSlowPlanCode((slow) => (slow === planCode ? null : slow));
+    // Razorpay reports a plan and its payment separately, and the payment can arrive later.
+    if (periodChanged && planCode !== 'FREE') {
+      const after = queryClient.getQueryData<BillingHistoryEntry[]>(['billing-history'])?.length ?? 0;
+      setAwaitedPayment({ after, until: Date.now() + 90_000 });
+    }
     void queryClient.invalidateQueries({ queryKey: ['entitlements'] });
     void queryClient.invalidateQueries({ queryKey: ['billing-history'] });
-  }, [slowPlanCode, planCode, queryClient]);
+  }, [planCode, subStatus, renewalDate, queryClient]);
 
   const { data: entries, isLoading: historyLoading, isError: historyFailed, refetch: refetchHistory } = useQuery({
     queryKey: ['billing-history'],
     queryFn: () => billingApi.history(),
+    refetchInterval: (query) => (awaitedPayment && Date.now() < awaitedPayment.until
+      && (query.state.data?.length ?? 0) <= awaitedPayment.after ? 5_000 : false),
   });
   const { data: accounts, isLoading: accountsLoading } = useQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list() });
   // Bug found in review (pre-redesign): openRazorpayCheckout was never given a `prefill`, so
@@ -162,47 +196,49 @@ export default function Billing() {
     setActivatingPlanCode(null);
     setOpening((now) => (now === 'waiting' ? active : now));
     setSlowPlanCode(active ? null : activatingPlanCode);
+    // The plan is known to be on, so the page says so even if the next request fails.
+    if (active) queryClient.setQueryData(['my-subscription'], active);
     void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
-    void queryClient.invalidateQueries({ queryKey: ['entitlements'] });
-    // The payment just made belongs in the list below, and starts the period in the band.
-    void queryClient.invalidateQueries({ queryKey: ['billing-history'] });
   });
+
+  // Returned from each mutation below, so its button stays busy until the page shows the new state.
+  // After a refusal too: the server then knows something this page does not.
+  const refreshPlan = () => queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
+  const refreshPlanAndFeatures = () => {
+    void queryClient.invalidateQueries({ queryKey: ['entitlements'] });
+    return refreshPlan();
+  };
 
   const cancelMutation = useMutation({
     onMutate: () => setError(null),
     mutationFn: () => billingApi.cancel(),
-    onSuccess: () => {
-      setConfirmingCancel(false);
-      void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
-    },
+    onSuccess: () => refreshPlan().then(() => setConfirmingCancel(false)),
     onError: (e: any) => {
       setConfirmingCancel(false);
       setError(e.response?.data?.message ?? "We couldn't cancel your subscription. Please try again.");
+      return refreshPlan();
     },
   });
 
   const pauseMutation = useMutation({
     onMutate: () => setError(null),
     mutationFn: () => billingApi.pause(),
-    onSuccess: () => {
-      setConfirmingPause(false);
-      void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
-      void queryClient.invalidateQueries({ queryKey: ['entitlements'] });
-    },
+    onSuccess: () => refreshPlanAndFeatures().then(() => setConfirmingPause(false)),
     onError: (e: any) => {
       setConfirmingPause(false);
       setError(e.response?.data?.message ?? "We couldn't pause your subscription. Please try again.");
+      return refreshPlan();
     },
   });
 
   const resumeMutation = useMutation({
     onMutate: () => setError(null),
     mutationFn: () => billingApi.resume(),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
-      void queryClient.invalidateQueries({ queryKey: ['entitlements'] });
+    onSuccess: refreshPlanAndFeatures,
+    onError: (e: any) => {
+      setError(e.response?.data?.message ?? "We couldn't resume your subscription. Please try again.");
+      return refreshPlan();
     },
-    onError: (e: any) => setError(e.response?.data?.message ?? "We couldn't resume your subscription. Please try again."),
   });
 
   // design spec at docs/superpowers/specs/2026-09-08-billing-auto-renew-resume-design.md.
@@ -213,24 +249,21 @@ export default function Billing() {
   const undoCancellationMutation = useMutation({
     onMutate: () => setError(null),
     mutationFn: () => billingApi.undoCancellation(),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
-    },
+    onSuccess: refreshPlan,
     onError: (e: any) => {
       setError(e.response?.data?.message ?? "We couldn't undo the cancellation. Please try again.");
+      return refreshPlan();
     },
   });
 
   const cancelPendingOrderMutation = useMutation({
     onMutate: () => setError(null),
     mutationFn: () => billingApi.cancelPendingOrder(),
-    onSuccess: () => {
-      setConfirmingCancelPendingOrder(false);
-      void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
-    },
+    onSuccess: () => refreshPlan().then(() => setConfirmingCancelPendingOrder(false)),
     onError: (e: any) => {
       setConfirmingCancelPendingOrder(false);
       setError(e.response?.data?.message ?? 'We couldn\'t cancel this payment. Please try again.');
+      return refreshPlan();
     },
   });
 
@@ -249,6 +282,7 @@ export default function Billing() {
       if (result) paid(subscription.pendingOrder.planCode);
     } catch (e: any) {
       setError(e.response?.data?.message ?? 'We couldn\'t continue this payment. Please try again.');
+      void refreshPlan();
     } finally {
       setIsSubmitting(false);
     }
@@ -267,6 +301,7 @@ export default function Billing() {
   async function updatePaymentMethod() {
     if (!subscription?.paymentMethod || isSubmitting) return;
     setError(null);
+    setCardSentWhile(null);
     setIsSubmitting(true);
     try {
       const result = await openRazorpayCheckout({
@@ -274,12 +309,15 @@ export default function Billing() {
         subscription_id: subscription.paymentMethod.razorpaySubscriptionId,
         name: 'Fynora',
         description: 'Update payment method',
+        subscription_card_change: true,
         prefill: checkoutPrefill,
       });
-      // Matches subscribeToPlan/resumePendingOrder's own convention -- openRazorpayCheckout
-      // resolves `null` on a dismiss or a failed authentication, in which case nothing changed
-      // server-side and refetching would just be a wasted round-trip.
-      if (result) void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
+      // The server stores the new card with the next successful charge, so until then the page can
+      // only say that Razorpay has it. A dismissed window changed nothing.
+      if (result) {
+        setCardSentWhile(subscription.status);
+        void refreshPlan();
+      }
     } catch (e: any) {
       setError(e.response?.data?.message ?? "We couldn't update your payment method. Please try again.");
     } finally {
@@ -315,17 +353,16 @@ export default function Billing() {
           prefill: checkoutPrefill,
         });
         if (result) paid(planCode);
-      } else {
-        void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
       }
     } catch (e: any) {
       if (e.response?.status === 409) {
         setError('You have an unfinished payment for another plan. Cancel it first to start a new one.');
-        void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
       } else {
         setError(e.response?.data?.message ?? "We couldn't change your plan. Please try again.");
       }
     } finally {
+      // Closed without paying, refused or changed: the server may now hold an unfinished payment.
+      void refreshPlan();
       setIsSubmitting(false);
     }
   }
@@ -338,12 +375,21 @@ export default function Billing() {
     if (invoiceBusyIds.has(paymentId)) return;
     setError(null);
     setInvoiceBusyIds((prev) => new Set(prev).add(paymentId));
+    // Opened during the click itself: Safari and strict pop-up settings block a tab that is opened
+    // only after the PDF has arrived.
+    const tab = window.open('', '_blank');
     try {
       const blob = await billingApi.invoicePdf(paymentId);
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank');
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      if (tab) {
+        const url = URL.createObjectURL(blob);
+        tab.location.href = url;
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      } else {
+        // No tab allowed at all: the invoice still has to reach them.
+        downloadBlob(blob, `fynora-invoice-${paymentId.slice(0, 8)}.pdf`);
+      }
     } catch (e: any) {
+      tab?.close();
       setError(e.response?.data?.message ?? "We couldn't open this invoice. Please try again.");
     } finally {
       setInvoiceBusyIds((prev) => {
@@ -385,6 +431,19 @@ export default function Billing() {
   }
 
   const heading = <h1 className="text-2xl md:text-3xl font-bold text-ink font-display">Billing</h1>;
+  if (planEnded(subError)) {
+    return (
+      <div className="space-y-5 max-w-[57.5rem]">
+        {heading}
+        <FinoraCard padding="lg">
+          <p role="status" className="text-sm text-ink">
+            Your paid plan has ended and your account is moving to Free. This page updates by itself when that is done.
+            {' '}<Link to="/help" className="underline underline-offset-[3px]">Billing help</Link>
+          </p>
+        </FinoraCard>
+      </div>
+    );
+  }
   if (!subscription) {
     return (
       <div className="space-y-5 max-w-[57.5rem]">
@@ -403,13 +462,17 @@ export default function Billing() {
   const paying = isSubmitting || !!activatingPlanCode || stillTurningOn;
   const order = subscription.pendingOrder;
   const status = billingStatus({
-    subscription, payments, activatingPlanCode, slowActivation: stillTurningOn,
+    subscription, payments, paymentsKnown: !!entries, activatingPlanCode, slowActivation: stillTurningOn,
     // Investment holdings do not count towards the Free limit (AccountService.create).
     accountCount: accounts ? accounts.filter((a) => a.accountType !== 'INVESTMENT').length : null,
     pendingPrice: order && !offerFor(offers, order.planCode, order.billingCycle === 'YEARLY' ? 'yearly' : 'monthly')
       ? listPrice(order.planCode, order.billingCycle) : null,
   });
   const { situation } = status;
+  const cardNote = !cardSentWhile ? null
+    : cardSentWhile !== 'PAST_DUE' ? 'Razorpay has your new card. It shows here after your next payment.'
+      : situation === 'past-due' ? 'Razorpay has your new card. This page updates by itself once the payment is confirmed.'
+        : situation === 'active' ? 'Your payment went through.' : null;
 
   // While Premium is hidden, a Premium holder's plan NAME reads as Plus (planDisplay.ts). Every price
   // and billing decision reads subscription.planCode itself: swapping those once showed Plus's price
@@ -466,6 +529,8 @@ export default function Billing() {
             : 'We’re still turning on your plan. You don’t need to pay again. Check back here in a few minutes.'}
         </div>
       )}
+
+      {cardNote && <div role="status" className="text-sm text-ink bg-card border border-border rounded-lg px-4 py-2.5">{cardNote}</div>}
 
       <div className="space-y-9">
         <StatusBand status={status}>{bandActions}</StatusBand>

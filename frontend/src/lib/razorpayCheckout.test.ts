@@ -109,16 +109,13 @@ describe('openRazorpayCheckout', () => {
     await expect(promise).resolves.toBeNull();
   });
 
-  it('resolves null when the payment fails', async () => {
+  it('is not over after a failed attempt: the window lets the customer try again, and that can succeed', async () => {
     const openRazorpayCheckout = await freshOpenRazorpayCheckout();
-    let capturedFailureHandler: (() => void) | undefined;
-    const RazorpayCtor = vi.fn().mockImplementation(function () {
-      return {
-        open: vi.fn(),
-        on: vi.fn((event: string, handler: () => void) => {
-          if (event === 'payment.failed') capturedFailureHandler = handler;
-        }),
-      };
+    let options: any;
+    const listeners: Record<string, () => void> = {};
+    const RazorpayCtor = vi.fn().mockImplementation(function (given: any) {
+      options = given;
+      return { open: vi.fn(), on: (event: string, handler: () => void) => { listeners[event] = handler; } };
     });
     (window as any).Razorpay = RazorpayCtor;
 
@@ -126,8 +123,9 @@ describe('openRazorpayCheckout', () => {
       key: 'rzp_test', subscription_id: 'sub_123', name: 'Fynora', description: 'PLUS — MONTHLY',
     });
     await Promise.resolve();
-    capturedFailureHandler!();
+    listeners['payment.failed']?.();
+    options.handler({ razorpay_payment_id: 'pay_second_try' });
 
-    await expect(promise).resolves.toBeNull();
+    await expect(promise).resolves.toEqual({ paymentId: 'pay_second_try' });
   });
 });

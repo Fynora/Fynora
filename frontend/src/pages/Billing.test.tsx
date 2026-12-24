@@ -715,7 +715,8 @@ describe('Billing', () => {
       vi.mocked(billingApi.invoicePdf).mockResolvedValue(blob);
       const createObjectURL = vi.fn().mockReturnValue('blob:fake-url');
       vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL: vi.fn() });
-      const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+      const tab = { location: { href: '' }, close: vi.fn() };
+      const openSpy = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
       renderPage();
 
       await screen.findByText('₹499');
@@ -723,8 +724,35 @@ describe('Billing', () => {
 
       await waitFor(() => expect(billingApi.invoicePdf).toHaveBeenCalledWith('payment-1'));
       expect(createObjectURL).toHaveBeenCalledWith(blob);
-      expect(openSpy).toHaveBeenCalledWith('blob:fake-url', '_blank');
+      await waitFor(() => expect(tab.location.href).toBe('blob:fake-url'));
+      // Before the PDF was fetched, while the browser still counts it as the person's own click.
+      expect(openSpy.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(billingApi.invoicePdf).mock.invocationCallOrder[0]);
       vi.unstubAllGlobals();
+    });
+
+    it('downloads the invoice when the browser allows no new tab', async () => {
+      const { downloadBlob } = await import('../lib/download');
+      vi.mocked(downloadBlob).mockClear();
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.history).mockResolvedValue([entry()]);
+      const blob = new Blob(['%PDF-fake'], { type: 'application/pdf' });
+      vi.mocked(billingApi.invoicePdf).mockResolvedValue(blob);
+      vi.spyOn(window, 'open').mockReturnValue(null);
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: /^View invoice/ }));
+      await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(blob, 'fynora-invoice-payment-.pdf'));
+    });
+
+    it('closes the empty tab when the invoice cannot be fetched', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.history).mockResolvedValue([entry()]);
+      vi.mocked(billingApi.invoicePdf).mockRejectedValue(new Error('offline'));
+      const tab = { location: { href: '' }, close: vi.fn() };
+      vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: /^View invoice/ }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('We couldn\'t open this invoice.');
+      expect(tab.close).toHaveBeenCalled();
     });
 
     it('downloads the invoice PDF when Download is clicked on a successful payment', async () => {
@@ -741,6 +769,95 @@ describe('Billing', () => {
       await waitFor(() => expect(billingApi.invoicePdf).toHaveBeenCalledWith('payment-1'));
       expect(downloadBlob).toHaveBeenCalledWith(blob, 'fynora-invoice-payment-.pdf');
     });
+  });
+
+  describe('catches up by itself', () => {
+    beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+    afterEach(() => { vi.useRealTimers(); });
+    const plusOrder = { ...pendingPremium, planCode: 'PLUS', planName: 'Plus' };
+
+    it('when a cancelled plan has ended and the server has not yet moved it to Free', async () => {
+      vi.mocked(billingApi.mySubscription).mockRejectedValue({ response: { status: 404 } });
+      renderPage();
+      expect(await screen.findByText(/Your paid plan has ended/)).toBeInTheDocument();
+      expect(screen.queryByText(/Nothing about it has changed/)).not.toBeInTheDocument();
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      await vi.advanceTimersByTimeAsync(61_000);
+      expect(await band()).toHaveTextContent('You’re on Free.');
+    });
+
+    it('when an unfinished payment turns out to be paid', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({ pendingOrder: plusOrder }));
+      renderPage();
+      expect(await band()).toHaveTextContent('isn’t finished');
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription());
+      await vi.advanceTimersByTimeAsync(16_000);
+      await waitFor(async () => expect(await band()).toHaveTextContent('Plus renews on'));
+    });
+
+    it('when the payment is reported after the plan', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({ pendingOrder: plusOrder }));
+      renderPage();
+      await band();
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription());
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(await screen.findByText('Payments show here once Razorpay confirms them.')).toBeInTheDocument();
+      vi.mocked(billingApi.history).mockResolvedValue([entry()]);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(await screen.findByText('₹499')).toBeInTheDocument();
+    });
+
+    it('when a new card settles a failed renewal', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ status: 'PAST_DUE' }));
+      vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: 'Update card' }));
+      expect(await screen.findByText(/once the payment is confirmed/)).toBeInTheDocument();
+      expect(openRazorpayCheckout).toHaveBeenLastCalledWith(expect.objectContaining({
+        subscription_id: 'sub_existing', subscription_card_change: true,
+      }));
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription());
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(await screen.findByText('Your payment went through.')).toBeInTheDocument();
+    });
+
+    it('and never says a payment went through when the plan fell to Free instead', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ status: 'PAST_DUE' }));
+      vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: 'Update card' }));
+      await screen.findByText(/once the payment is confirmed/);
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      await vi.advanceTimersByTimeAsync(16_000);
+      await waitFor(async () => expect(await band()).toHaveTextContent('You’re on Free.'));
+      expect(screen.queryByText('Your payment went through.')).not.toBeInTheDocument();
+    });
+  });
+
+  it('after the payment window is closed unpaid, shows the unfinished payment the server now holds', async () => {
+    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+    vi.mocked(billingApi.checkout).mockImplementation(async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({ pendingOrder: { ...pendingPremium, planCode: 'PLUS', planName: 'Plus' } }));
+      return { razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' };
+    });
+    vi.mocked(openRazorpayCheckout).mockResolvedValue(null);
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /^Get Plus for/ }));
+    await waitFor(async () => expect(await band()).toHaveTextContent('Your Plus payment isn’t finished.'));
+  });
+
+  it('after a refusal, shows what the server knows', async () => {
+    vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ autoRenew: false, autoRenewResumable: true }));
+    vi.mocked(billingApi.undoCancellation).mockImplementation(async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ autoRenew: false }));
+      throw Object.assign(new Error('409'), { response: { status: 409, data: { message: 'Your subscription is set to end and can no longer be resumed.' } } });
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /^Keep/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('can no longer be resumed');
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Keep/ })).not.toBeInTheDocument());
   });
 
   it('says so when the plan cannot be loaded, and loads on the next try', async () => {

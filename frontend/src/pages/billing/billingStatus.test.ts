@@ -97,6 +97,17 @@ describe('a paid plan from the website', () => {
     expect(nextCharge(plus, [pay('2026-12-03T06:30:00Z', { amount: 125 })])).toBe('₹249');
   });
 
+  it('names no amount while the payments could not be loaded', () => {
+    expect(of(plus, { paymentsKnown: false }).say).toBe('Plus renews on 3 January.');
+  });
+
+  it('draws no period from a payment that did not pay for it', () => {
+    const november = pay('2026-11-03T06:30:00Z');
+    expect(of(plus, { payments: [pay('2026-12-03T06:30:00Z', { status: 'REFUNDED' }), november] }).period).toBeNull();
+    expect(of(plus, { payments: [november] }).period).toBeNull();
+    expect(of({ ...plus, billingCycle: 'YEARLY', renewalDate: '2027-11-03' }, { payments: [november] }).period).not.toBeNull();
+  });
+
   it('has no period without a payment, or once the date has passed', () => {
     expect(of(plus).period).toBeNull();
     const late = of({ ...plus, renewalDate: '2026-12-23' }, { payments: [december] });
@@ -125,7 +136,7 @@ describe('a paid plan from the website', () => {
     ];
     expect(of({ ...plus, status: 'PAST_DUE', renewalDate: '2026-12-23' }, { payments })).toMatchObject({
       situation: 'past-due', say: 'Your last payment didn’t go through.', period: null,
-      sub: 'You still have Plus, and the payment will be tried again. Check that Visa ending 4242 can be charged, or use another card.',
+      sub: 'You still have Plus, and the payment will be tried again. Check that Visa ending 4242 can be charged, or use another card. If it keeps failing, you move to Free.',
       facts: [{ value: '23 Dec 2026', note: 'Payment failed' }, { value: '23 Nov 2026', note: 'Last successful payment, ₹249' }],
     });
     expect(of({ ...plus, status: 'PAST_DUE', paymentMethod: { ...card, cardLast4: null } }).sub).toMatch(/bank account or UPI app/);
@@ -177,6 +188,11 @@ describe('payment rows', () => {
     expect(paymentStatus(failed, plus, recovered).text).toBe('Failed');
     // A later renewal is being retried, but this older attempt is not.
     expect(paymentStatus(failed, { ...plus, status: 'PAST_DUE' }, recovered).text).toBe('Failed');
+  });
+  it('of several tries, only the newest is still to be tried again', () => {
+    const first = pay('2026-12-22T06:30:00Z', { amount: 0, status: 'PENDING' });
+    const s = { ...plus, status: 'PAST_DUE' };
+    expect([failed, first].map((p) => paymentStatus(p, s, [failed, first, december]).text)).toEqual(['Failed, will be tried again', 'Failed']);
   });
   it('keeps paise when there are any', () => {
     expect([money(1999), money(249.5), money(10, 'USD')]).toEqual(['₹1,999', '₹249.50', 'USD 10']);

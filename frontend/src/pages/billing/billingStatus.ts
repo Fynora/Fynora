@@ -18,6 +18,8 @@ export type Situation =
 export interface StatusInput {
   subscription: MySubscription;
   payments: BillingHistoryEntry[];
+  /** False when the payments could not be loaded: an older, dearer price would then go unseen. */
+  paymentsKnown?: boolean;
   /** Accounts that count towards the Free limit; null while not known. */
   accountCount: number | null;
   /** The plan just paid for, until the server confirms it. */
@@ -145,6 +147,10 @@ function periodOf(input: StatusInput, endNote: string): Period | null {
   if (!paid || !s.renewalDate || isStore(s)) return null;
   const [start, end, today] = [dayOf(paid.createdAt), dayOf(s.renewalDate), startOfDay(now)];
   if (!start || !end || start >= end || today < start || today > end) return null;
+  // The payment that began this period was refunded, or this one is from before a pause.
+  if (payments.some((p) => p.status === 'REFUNDED' && p.createdAt > paid.createdAt)) return null;
+  const days = (end.getTime() - start.getTime()) / 86_400_000;
+  if (days > (s.billingCycle === 'MONTHLY' ? 35 : 370)) return null;
   return {
     start: longDay(paid.createdAt, now), startNote: `Paid ${money(paid.amount, paid.currency)}`,
     end: longDay(s.renewalDate, now), endNote,
@@ -215,7 +221,7 @@ export function billingStatus(input: StatusInput): BillingStatus {
         ...base, say: `${name} is paused. Nothing is being charged.`,
         sub: sentences(
           store ? `${name} features are off. Manage it in ${store}.`
-            : `${name} features are off until you resume. You won’t need to enter your payment details again.`,
+            : `${name} features are off until you resume. You won’t need to enter your payment details again. To cancel instead, resume first.`,
           alsoFree,
         ),
       };
@@ -228,7 +234,7 @@ export function billingStatus(input: StatusInput): BillingStatus {
           : 'Check that the bank account or UPI app you pay from can be charged.';
       return {
         ...base, say: 'Your last payment didn’t go through.',
-        sub: sentences(`You still have ${name}, and the payment will be tried again.`, check, alsoFree),
+        sub: sentences(`You still have ${name}, and the payment will be tried again.`, check, 'If it keeps failing, you move to Free.', alsoFree),
         facts: store ? [] : [
           ...(missed ? [{ value: formatDate(missed), note: 'Payment failed', warn: true }] : []),
           ...(paid ? [{ value: formatDate(paid.createdAt), note: `Last successful payment, ${money(paid.amount, paid.currency)}` }] : []),
@@ -260,7 +266,7 @@ export function billingStatus(input: StatusInput): BillingStatus {
           sub: sentences('Change or cancel it there. Your receipts are there too.', alsoFree),
         };
       }
-      const charge = nextCharge(s, payments);
+      const charge = input.paymentsKnown === false ? null : nextCharge(s, payments);
       const paid = lastPaid(payments);
       const changesTo = s.pendingChange && visiblePlanName(s.pendingChange.toPlanCode, s.pendingChange.toPlanName);
       return {
@@ -292,5 +298,7 @@ export function isRetrying(p: BillingHistoryEntry, s: MySubscription, payments: 
 export function paymentStatus(p: BillingHistoryEntry, s: MySubscription, payments: BillingHistoryEntry[]): { text: string; bad: boolean } {
   if (p.status === 'SUCCESS') return { text: 'Paid', bad: false };
   if (p.status === 'REFUNDED') return { text: 'Refunded', bad: false };
-  return { text: isRetrying(p, s, payments) ? 'Failed, will be tried again' : 'Failed', bad: true };
+  // Each try leaves its own row, and only the newest one is still to be tried again.
+  const newest = !payments.some((other) => other.status === 'PENDING' && other.createdAt > p.createdAt);
+  return { text: newest && isRetrying(p, s, payments) ? 'Failed, will be tried again' : 'Failed', bad: true };
 }

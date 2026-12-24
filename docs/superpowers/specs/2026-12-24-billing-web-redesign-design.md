@@ -64,3 +64,11 @@ It also offered things that did not work or were not true:
   the way that works: cancel, then choose yearly once the period ends.
 - Any server or phone app change.
 - Buying Plus while a free gift or reward of it is running. The offer returns when it ends.
+
+## Added after review (24 December)
+
+- **A failed attempt does not end the payment.** Razorpay's window stays open and lets the customer try again, so the page waits for success or for the window to close.
+- **Changing the card** needs Razorpay's `subscription_card_change` option; its default refuses the change. The server stores the new card only with the next successful charge, and the page says so.
+- **The page catches up by itself** after an unfinished payment, a slow payment row, a late renewal, a new card on a failed renewal, or a plan that has ended.
+- **A plan that has ended** but is not yet on Free gets a 404 from `GET /billing/subscription`. The page says the plan has ended instead of "couldn't load".
+- **No amount or period is shown** when it cannot be supported: payments not loaded, payment refunded, or a payment from before a pause.

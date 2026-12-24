@@ -23,7 +23,7 @@ export function PaymentHistory({ payments, subscription, failed, onRetry, busyId
             <Button variant="secondary" className="min-h-[44px] !text-sm" onClick={onRetry}>Try again</Button>
           </div>
         ) : payments.length === 0 ? (
-          <p className="text-sm text-muted px-4 md:px-5 py-4">No payments yet.</p>
+          <p className="text-sm text-muted px-4 md:px-5 py-4">Payments show here once Razorpay confirms them.</p>
         ) : (
           <ul className="divide-y divide-border">
             {payments.map((p) => {
