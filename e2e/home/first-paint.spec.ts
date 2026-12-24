@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { open, ROOT } from './open';
 
 /**
@@ -198,20 +198,38 @@ test.describe('before the full stylesheet is in, with scripts off', () => {
 test.describe('the page’s scripts', () => {
   // The rules in the page file are the ones the prerendered markup can use. A script that ran
   // before the full stylesheet could draw something those rules do not cover.
+  /** Whether the app has drawn the page: React has taken the prerendered root for its own. */
+  const taken = (page: Page) =>
+    page.evaluate((root) => {
+      const el = document.querySelector(root);
+      return !!el && Object.keys(el).some((key) => key.startsWith('__react'));
+    }, ROOT);
+
   test('do not run before the full stylesheet is in', async ({ page }) => {
     await page.route('**/api/v1/auth/refresh', (route) => route.fulfill({ status: 401, json: { success: false } }));
     await page.route('**/api/v1/billing/offers', (route) => route.fulfill({ json: { success: true, data: [] } }));
     const sheet = await holdStylesheet(page);
     await page.goto('/', { waitUntil: 'commit' });
-    const taken = () =>
-      page.evaluate((root) => {
-        const el = document.querySelector(root);
-        return !!el && Object.keys(el).some((key) => key.startsWith('__react'));
-      }, ROOT);
     await page.waitForTimeout(2500);
     expect(sheet.asked()).toBe(1);
-    expect(await taken()).toBe(false);
+    expect(await taken(page)).toBe(false);
     sheet.release();
-    await expect.poll(taken).toBe(true);
+    await expect.poll(() => taken(page)).toBe(true);
   });
+
+  // The wait must end when the stylesheet fails, not only when it arrives: a visitor whose
+  // stylesheet is refused still gets the app, and well inside the 10 s the wait gives one that
+  // reports nothing (src/lib/stylesReady.ts). Measured at about 1.5 s here, with or without it.
+  for (const [how, answer] of [
+    ['is refused', (route: Route) => route.abort()],
+    ['is not found', (route: Route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' })],
+  ] as const) {
+    test(`run without the full stylesheet when it ${how}`, async ({ page }) => {
+      await page.route('**/api/v1/auth/refresh', (route) => route.fulfill({ status: 401, json: { success: false } }));
+      await page.route('**/api/v1/billing/offers', (route) => route.fulfill({ json: { success: true, data: [] } }));
+      await page.route(FULL_STYLESHEET, answer);
+      await page.goto('/', { waitUntil: 'commit' });
+      await expect.poll(() => taken(page), { timeout: 7000 }).toBe(true);
+    });
+  }
 });
