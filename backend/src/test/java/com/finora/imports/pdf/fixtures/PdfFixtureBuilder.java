@@ -560,6 +560,66 @@ public final class PdfFixtureBuilder {
     }
 
     /**
+     * The same figures-on-the-last-line ledger with every payment short: a reference, a number and
+     * the payee beside the figures, so no transaction outruns the trailing cap. The page breaks inside
+     * the third payment, between "Balance Carried Forward" and "Balance Brought Forward". Modeled on a
+     * real HSBC savings statement, synthetic values throughout.
+     */
+    public static byte[] buildShortAmountOnLastLineAcrossPagesSample() throws IOException {
+        float[] col = {LEFT_MARGIN, 120f, 330f, 410f, 490f};
+
+        PageBuilder first = new PageBuilder();
+        first.line("Statement of Accounts")
+                .blankLine()
+                .row(col, "Date", "Transaction Details", "Deposits", "Withdrawals", "Balance")
+                .row(col, "29AUG2026", "BALANCE BROUGHT FORWARD", "", "", "8,000.00")
+                .row(col, "31AUG2026", "UPI20260831000000001", "", "", "")
+                .row(col, "", "100000000001", "", "", "")
+                .row(col, "", "SAMPLE PAYEE ONE", "", "1,000.00", "7,000.00")
+                .row(col, "", "UPI20260831000000002", "", "", "")
+                .row(col, "", "100000000002", "", "", "")
+                .row(col, "", "SAMPLE PAYEE TWO", "", "500.00", "6,500.00")
+                .row(col, "", "UPI20260831000000003", "", "", "")
+                .row(col, "", "100000000003", "", "", "")
+                .row(col, "", "SAMPLE PAYEE THREE", "", "", "")
+                .row(col, "", "Balance Carried Forward", "", "", "6,500.00");
+
+        PageBuilder second = new PageBuilder();
+        second.line("Statement of Accounts")
+                .blankLine()
+                .row(col, "Date", "Transaction Details", "Deposits", "Withdrawals", "Balance")
+                .row(col, "", "Balance Brought Forward", "", "", "6,500.00")
+                .row(col, "", "sample note three", "", "200.00", "6,300.00")
+                .row(col, "", "UPI20260831000000004", "", "", "")
+                .row(col, "", "100000000004", "", "", "")
+                .row(col, "", "SAMPLE PAYER FOUR", "50.00", "", "6,350.00")
+                .row(col, "", "CLOSING BALANCE", "", "", "6,350.00");
+
+        return render(List.of(first, second));
+    }
+
+    /**
+     * Narration printed UNDER the figures that happens to look like an opening reference, on a ledger
+     * that dates every transaction: the line under the figures is the transaction's own tail.
+     */
+    public static byte[] buildReferenceUnderFiguresSample() throws IOException {
+        float[] col = {LEFT_MARGIN, 120f, 330f, 410f, 490f};
+
+        PageBuilder page = new PageBuilder();
+        page.line("Statement of Accounts")
+                .blankLine()
+                .row(col, "Date", "Transaction Details", "Deposits", "Withdrawals", "Balance")
+                .row(col, "31AUG2026", "UPI20260831000000001", "", "", "")
+                .row(col, "", "SAMPLE PAYEE ONE", "", "1,000.00", "7,000.00")
+                .row(col, "", "UPI20260831000000091", "", "", "")
+                .row(col, "01SEP2026", "UPI20260901000000002", "", "", "")
+                .row(col, "", "SAMPLE PAYEE TWO", "", "500.00", "6,500.00")
+                .row(col, "", "UPI20260901000000092", "", "", "");
+
+        return render(List.of(page));
+    }
+
+    /**
      * The layout AMOUNTLESS_ANCHOR_COMPLETED must leave alone: date and the start of the narration,
      * then the reference and figures, then the value date and the narration's TAIL -- figures in the
      * middle of the block, more narration under them. Modeled on a real Indian Overseas Bank
