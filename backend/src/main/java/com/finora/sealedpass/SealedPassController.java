@@ -5,6 +5,7 @@ import com.finora.sealedpass.SealedPassDto.ClaimPassRequest;
 import com.finora.sealedpass.SealedPassDto.CreatePassRequest;
 import com.finora.sealedpass.SealedPassDto.CreatedPassDto;
 import com.finora.sealedpass.SealedPassDto.MyPassesDto;
+import com.finora.sealedpass.SealedPassDto.PassAnswerDto;
 import com.finora.sealedpass.SealedPassDto.PassPreviewDto;
 import com.finora.sealedpass.SealedPassDto.PassSeenRequest;
 import com.finora.sealedpass.SealedPassDto.ReceivedPassDto;
@@ -29,10 +30,12 @@ public class SealedPassController {
     private static final String CODE = "/{code:[A-Za-z0-9]{10}}";
 
     private final SealedPassService service;
+    private final SealedPassAnswerService answers;
     private final CurrentUser currentUser;
 
-    public SealedPassController(SealedPassService service, CurrentUser currentUser) {
+    public SealedPassController(SealedPassService service, SealedPassAnswerService answers, CurrentUser currentUser) {
         this.service = service;
+        this.answers = answers;
         this.currentUser = currentUser;
     }
 
@@ -49,6 +52,12 @@ public class SealedPassController {
     @PostMapping("/claim")
     public ApiResponse<ReceivedPassDto> claim(@Valid @RequestBody ClaimPassRequest request) {
         return ApiResponse.ok(service.claim(currentUser.id(), request.code()));
+    }
+
+    /** What this person's first statement says about their friend's question. */
+    @GetMapping("/answer")
+    public ApiResponse<PassAnswerDto> answer() {
+        return ApiResponse.ok(answers.answer(currentUser.id()));
     }
 
     @GetMapping(CODE)
