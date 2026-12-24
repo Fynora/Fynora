@@ -439,10 +439,7 @@ public class AdvancedReportService {
                                 && t.getReconciliationStatus() != Transaction.ReconciliationStatus.INVESTMENT_TRANSFER)
                         .map(refunds::reportableAmount).reduce(BigDecimal.ZERO, BigDecimal::add));
             }
-            // People Part 8: a merchant whose payments all went to one person the user renamed shows that name.
-            String given = com.finora.people.PersonNames.givenName(byMerchant.get(id), givenNames);
-            String name = given != null ? given : MerchantNames.forDisplay(storedNames.getOrDefault(id, "Unknown"),
-                    byMerchant.get(id).stream().map(Transaction::getDescription).toList());
+            String name = merchantName(storedNames.getOrDefault(id, "Unknown"), byMerchant.get(id), givenNames);
             boolean anyPerson = byMerchant.get(id).stream().anyMatch(t -> t.getCounterpartyType() == CounterpartyType.PERSON);
             return new AdvancedMerchant(id, name,
                     amount, pct(amount, expense), byMerchant.get(id).size(), prev,
@@ -451,6 +448,14 @@ public class AdvancedReportService {
         }).toList();
         return new AdvancedMerchants(rows, Math.min(100.0, pct(attributed, expense)), Math.min(100.0, pct(topFive, expense)),
                 ranked.size());
+    }
+
+    /** What a merchant is called, here and on the Insights page. People Part 8: one whose payments all went
+     *  to one person the user renamed shows that name. */
+    static String merchantName(String storedName, List<Transaction> payments, Map<String, String> givenNames) {
+        String given = com.finora.people.PersonNames.givenName(payments, givenNames);
+        return given != null ? given : MerchantNames.forDisplay(storedName,
+                payments.stream().map(Transaction::getDescription).toList());
     }
 
     /** Purchases (not refunds) that name a merchant, in the rows spending is read from. The bank's own

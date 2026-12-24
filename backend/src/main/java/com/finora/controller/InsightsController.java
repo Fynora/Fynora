@@ -5,10 +5,12 @@ import com.finora.dto.FynInsightsNarrationDto;
 import com.finora.dto.InsightAcknowledgementDto;
 import com.finora.dto.InsightSavedRowDto;
 import com.finora.dto.InsightsDto;
+import com.finora.dto.InsightsPageDto;
 import com.finora.exception.ApiException;
 import com.finora.security.CurrentUser;
 import com.finora.service.AiInsightService;
 import com.finora.service.InsightAcknowledgementService;
+import com.finora.service.InsightsPageService;
 import com.finora.service.InsightsService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -28,13 +30,15 @@ import java.util.List;
 public class InsightsController {
 
     private final InsightsService insightsService;
+    private final InsightsPageService insightsPageService;
     private final AiInsightService aiInsightService;
     private final InsightAcknowledgementService insightAcknowledgementService;
     private final CurrentUser currentUser;
 
-    public InsightsController(InsightsService insightsService, AiInsightService aiInsightService,
+    public InsightsController(InsightsService insightsService, InsightsPageService insightsPageService, AiInsightService aiInsightService,
                                InsightAcknowledgementService insightAcknowledgementService, CurrentUser currentUser) {
         this.insightsService = insightsService;
+        this.insightsPageService = insightsPageService;
         this.insightAcknowledgementService = insightAcknowledgementService;
         this.aiInsightService = aiInsightService;
         this.currentUser = currentUser;
@@ -46,6 +50,13 @@ public class InsightsController {
         // canonical form the service compares months in.
         String requested = month == null || month.isBlank() ? null : com.finora.util.MonthParam.parse(month).toString();
         return ApiResponse.ok(insightsService.build(currentUser.id(), requested));
+    }
+
+    /** The new page, whole: every figure and sentence but "Worth a look", which is /look-at. */
+    @GetMapping("/page")
+    public ApiResponse<InsightsPageDto> page(@RequestParam(required = false) String month) {
+        String requested = month == null || month.isBlank() ? null : com.finora.util.MonthParam.parse(month).toString();
+        return ApiResponse.ok(insightsPageService.page(currentUser.id(), requested));
     }
 
     /** The rows this user marked "Got it" (V277); the app hides them. */
