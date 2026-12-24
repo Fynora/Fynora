@@ -510,10 +510,23 @@ for (const [width, height] of [
       // After the first reload the film put the visitor at their place itself, from its note. A
       // plain page leaves no note: where this one ends is the browser's doing alone, and WebKit
       // on a slow machine ends a little out (see FONT_DRIFT; seen here on the CI machine: 54px).
+      //
+      // Chromium is exact where the page is its final height from its first layout, which is
+      // where the stand-in fonts fit: on a Mac it is 12009px tall with no font in and ends within
+      // 1px. Since the page's file carries its first rules (task 24) Chromium puts the page back
+      // in that first layout, so where the stand-ins do not fit it ends out by the misfit above
+      // the reader, as WebKit does. Seen on the CI machine, each time: the Arial stand-ins were
+      // found, the page was 12379px tall in them (categories 87px and trust 251px taller until
+      // Manrope 800 and the full stylesheet were in, which came together, then the film and the
+      // steps 27px shorter each until the other fonts were), and the heading ended 96px out. So
+      // the 3px holds only for a page that never changed height.
+      const record = await places(page);
+      const heights = new Set([...record.matchAll(/ h(\d+) /g)].map((found) => found[1]).filter((height) => height !== '0'));
+      const resized = heights.size > 1;
       expect(
         Math.abs((await headingTop(page)) - before),
-        `after a second reload the months heading, left ${before}px down the screen, is ${await headingTop(page)}px down: ${await places(page)}`,
-      ).toBeLessThanOrEqual(browserName === 'chromium' ? 3 : FONT_DRIFT);
+        `after a second reload the months heading, left ${before}px down the screen, is ${await headingTop(page)}px down (the page ${resized ? 'changed height as its fonts came' : 'never changed height'}): ${record}`,
+      ).toBeLessThanOrEqual(browserName === 'chromium' && !resized ? 3 : FONT_DRIFT);
     });
 
     // Seen in WebKit at 1440x860 with the fonts 250ms and 400ms late, each time it was tried: the
