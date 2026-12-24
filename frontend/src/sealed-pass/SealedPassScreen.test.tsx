@@ -187,6 +187,8 @@ describe('what the screen promises', () => {
     const user = person();
     show({ canSend: false, blockedReason: 'NONE_LEFT', passesLeft: 0, sentThisMonth: 3, usedThisMonth: 1, rewardsThisYear: 1, links: [MADE] });
     expect(await screen.findByText('Links you made')).toBeInTheDocument();
+    // The server keeps used links in this list, so it never tells the sender who joined.
+    expect(screen.getByText("Each one opens for one person. Used ones stay here, and we can't say which.")).toBeInTheDocument();
     expect(screen.getByText('1 of 3 free months this year')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Copy link.*small payments/i }));
     expect(copied).toHaveBeenCalledWith(`${window.location.origin}/pass?c=K7MPXRT4WD`);
@@ -196,6 +198,17 @@ describe('what the screen promises', () => {
   it('leads back to a pass a friend sent them', async () => {
     show({ received: { question: 'EATING_OUT', senderFirstName: 'Meera', friendDays: 30, senderDays: 30, used: true } });
     expect(await screen.findByRole('link', { name: 'See your answer' })).toHaveAttribute('href', '/app/pass');
+  });
+});
+
+describe('entering a code', () => {
+  it('asks for a pass code only from someone a pass can still help', async () => {
+    const first = show({ canSend: false, blockedReason: 'STATEMENT' }, { canApplyCode: true });
+    expect(await screen.findByText('Have a code from a friend?')).toBeInTheDocument();
+    first.unmount();
+    show({}, { canApplyCode: true });
+    expect(await screen.findByText('Were you invited by a friend?')).toBeInTheDocument();
+    expect(screen.queryByText(/code from their pass/)).toBeNull();
   });
 });
 

@@ -17,6 +17,8 @@ import {
 /** What a friend normally gets. More than this means the sender pays for Plus themselves. */
 const USUAL_DAYS = 30;
 
+const COLUMNS = 'grid gap-x-14 lg:grid-cols-[minmax(0,22.5rem)_minmax(0,1fr)] items-start';
+
 /** Refer and earn, while the sealed pass is switched on (spec 2026-12-24). */
 export function SealedPassScreen({ passes }: { passes: MyPasses }) {
   const { fullName } = useAuth();
@@ -28,7 +30,7 @@ export function SealedPassScreen({ passes }: { passes: MyPasses }) {
 
   return (
     <div className="max-w-5xl">
-      <div className="grid gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,22.5rem)_minmax(0,1fr)] items-start">
+      <div className={`gap-y-8 ${COLUMNS}`}>
         <div>
           <h1 className={PASS_HEADING}>Send a friend a question about their money</h1>
           <p className="text-muted mt-2 mb-6">Their own bank statement has the answer. Only they see it.</p>
@@ -42,10 +44,12 @@ export function SealedPassScreen({ passes }: { passes: MyPasses }) {
           <Terms passes={passes} />
         </div>
       </div>
-      <div className="mt-8 space-y-4 lg:max-w-xl lg:ml-auto">
-        <Received passes={passes} />
-        <Links passes={passes} current={made?.code} />
-        <EarlierReferrals passes={passes} />
+      <div className={`mt-8 ${COLUMNS}`}>
+        <div className="space-y-4 min-w-0 lg:col-start-2">
+          <Received passes={passes} />
+          <Links passes={passes} current={made?.code} />
+          <EarlierReferrals passes={passes} />
+        </div>
       </div>
     </div>
   );
@@ -170,7 +174,7 @@ function SendPass({ passes, question, onQuestion, made, onMade }: {
           {PASS_QUESTIONS.map((q) => (
             <label key={q} className="flex min-h-[3rem] cursor-pointer items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-2 text-ink has-[:checked]:border-ink has-[:checked]:font-semibold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary">
               <input type="radio" name="pass-question" value={q} checked={q === question} onChange={() => onQuestion(q)}
-                className="h-[1.1rem] w-[1.1rem] flex-none accent-primary" />
+                className="h-[1.2rem] w-[1.2rem] flex-none appearance-none rounded-full border-2 border-muted checked:border-[0.38rem] checked:border-primary focus:outline-none" />
               {questionText(q)}
             </label>
           ))}
@@ -252,7 +256,7 @@ function Links({ passes, current }: { passes: MyPasses; current?: string }) {
   return (
     <FinoraCard padding="lg">
       <h2 className="font-display font-bold text-ink">Links you made</h2>
-      <p className="text-xs text-muted mt-0.5">Each one opens for one person.</p>
+      <p className="text-xs text-muted mt-0.5">Each one opens for one person. Used ones stay here, and we can&apos;t say which.</p>
       <ul className="mt-3 divide-y divide-border">
         {links.map((l) => {
           const link = passLink(window.location.origin, l.code);
@@ -289,10 +293,11 @@ function EarlierReferrals({ passes }: { passes: MyPasses }) {
   return (
     <>
       <GrantsCard grants={mine.grants} />
-      {mine.canApplyCode && !passes.received && (
+      {/* A pass is for a first statement; an older referral code still works after it. */}
+      {mine.canApplyCode && !passes.received && (passes.blockedReason !== 'STATEMENT' ? <FriendCodeCard /> : (
         <FriendCodeCard title="Have a code from a friend?"
           text="Enter the code from their pass, or an older referral code. You can only use one." />
-      )}
+      ))}
       {any && (
         <section aria-labelledby="earlier-referrals" className="space-y-3">
           <h2 id="earlier-referrals" className="font-display font-bold text-ink pt-2">Earlier referrals</h2>
