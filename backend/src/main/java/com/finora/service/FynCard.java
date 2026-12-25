@@ -1,5 +1,7 @@
 package com.finora.service;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -22,6 +24,7 @@ public record FynCard(String kind, String title, String period, Shape shape, Lis
 
     /** Plain rows, rows with bars, or a column for each month. An app that does not know a shape leaves the
      *  card out: the sentence is a full answer on its own. */
+    @Schema(name = "FynCardShape")
     public enum Shape { ROWS, BARS, MONTHS }
 
     /**
@@ -31,6 +34,7 @@ public record FynCard(String kind, String title, String period, Shape shape, Lis
      * @param detail   more about the row, in words; null for none
      * @param partial  for a month: its statements do not hold all of it
      */
+    @Schema(name = "FynCardRow")
     public record Row(String label, BigDecimal amount, BigDecimal limit, Integer payments, String detail, boolean partial) {
 
         static Row of(String label, BigDecimal amount, Integer payments) {

@@ -1,5 +1,7 @@
 package com.finora.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonRawValue;
 import com.finora.entity.ChatConversation;
 import com.finora.entity.ChatMessage;
 import com.finora.entity.CounterpartyCategoryObservation;
@@ -207,11 +209,13 @@ public final class DataExportDto {
      *  returned, so it carries none of the Tier 2-4 concern the F-04 fix addressed elsewhere. */
     public record ChatMessageExportDto(
             UUID id, UUID conversationId, String role, String content,
-            Map<String, Object> toolCallsJson, String feedback, Instant createdAt
+            Map<String, Object> toolCallsJson, String feedback, Instant createdAt,
+            // The figures under a tapped answer, as they were kept.
+            @JsonInclude(JsonInclude.Include.NON_NULL) @JsonRawValue String answer
     ) {
         public static ChatMessageExportDto from(ChatMessage m) {
             return new ChatMessageExportDto(m.getId(), m.getConversationId(), m.getRole(), m.getContent(),
-                    m.getToolCallsJson(), m.getFeedback(), m.getCreatedAt());
+                    m.getToolCallsJson(), m.getFeedback(), m.getCreatedAt(), m.getAnswerJson());
         }
     }
 

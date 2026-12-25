@@ -1755,6 +1755,24 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
         assertThat(bundle.chatMessages().get(0).content()).isEqualTo("Am I overspending on dining?");
     }
 
+    /** A tapped Fyn answer's card is the person's own data; a typed message exports as it always has. */
+    @Test
+    void buildBundle_fynChat_includesTheCardOfATappedAnswer() throws Exception {
+        ChatMessage typed = new ChatMessage();
+        typed.setContent("typed");
+        ChatMessage tapped = new ChatMessage();
+        tapped.setContent("₹900 went to Transport.");
+        tapped.setAnswerJson("{\"sentence\":\"₹900 went to Transport.\",\"cards\":[{\"title\":\"Transport\"}]}");
+        when(chatMessageRepository.findByConversationIdInOrderByCreatedAtAsc(any())).thenReturn(List.of(typed, tapped));
+
+        var messages = service.buildBundle(userId, "correct-password", null, null).chatMessages();
+
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
+        var json = mapper.readTree(mapper.writeValueAsString(messages));
+        assertThat(json.get(0).has("answer")).isFalse();
+        assertThat(json.get(1).at("/answer/cards/0/title").asText()).isEqualTo("Transport");
+    }
+
     /** F-03 fix. health_score_history.json reads the FULL history via the export's own
      *  findByUserIdOrderByYearMonthAsc, not the dashboard's six-month window --
      *  this export owes the user everything stored, not just what the Health Score card shows. */

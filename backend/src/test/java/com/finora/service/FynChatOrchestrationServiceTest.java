@@ -1,6 +1,8 @@
 package com.finora.service;
 
 import com.finora.config.FynProperties;
+import com.finora.dto.FynAskDtos.FynTyped;
+import com.finora.dto.FynAskDtos.TypedState;
 import com.finora.dto.FynChatDtos;
 import com.finora.entity.AiAuditLog;
 import com.finora.entity.ChatConversation;
@@ -886,5 +888,71 @@ class FynChatOrchestrationServiceTest {
         verify(messageRepository, org.mockito.Mockito.atLeastOnce()).save(captor.capture());
         return captor.getAllValues().stream().filter(m -> ChatMessage.ROLE_ASSISTANT.equals(m.getRole()))
                 .map(ChatMessage::getContent).toList();
+    }
+
+    /** A tapped answer names shops from the person's records, which are never sent to the AI. */
+    @Test
+    void aTappedTurnIsNeverSentToTheAi() {
+        UUID conversationId = UUID.randomUUID();
+        ChatConversation conversation = new ChatConversation();
+        ReflectionTestUtils.setField(conversation, "id", conversationId);
+        conversation.setUserId(userId);
+        when(conversationRepository.findById(conversationId)).thenReturn(Optional.of(conversation));
+        when(messageRepository.findByConversationIdOrderByCreatedAtAsc(conversationId)).thenReturn(List.of(
+                turn(ChatMessage.ROLE_USER, "typed one", null), turn(ChatMessage.ROLE_ASSISTANT, "reply one", null),
+                turn(ChatMessage.ROLE_USER, "tapped", ChatMessage.OUTCOME_TAPPED),
+                turn(ChatMessage.ROLE_ASSISTANT, "₹900 went to Sample Metro", ChatMessage.OUTCOME_TAPPED),
+                turn(ChatMessage.ROLE_USER, "typed two", null)));
+        when(llmClient.complete(any())).thenReturn(textCompletion("fine"));
+
+        service.sendMessage(userId, conversationId, "typed two");
+
+        var sent = org.mockito.ArgumentCaptor.forClass(LlmClient.LlmRequest.class);
+        verify(llmClient).complete(sent.capture());
+        assertThat(sent.getValue().messages()).extracting(LlmClient.LlmMessage::content)
+                .containsExactly("typed one", "reply one", "typed two");
+    }
+
+    private static ChatMessage turn(String role, String content, String outcome) {
+        ChatMessage m = new ChatMessage();
+        m.setRole(role);
+        m.setContent(content);
+        m.setOutcome(outcome);
+        return m;
+    }
+
+    // -- what the opening screen says about typing a question: never an invitation to a refusal --
+
+    @Test
+    void typed_countsDownOnAFreePlan() {
+        when(entitlementService.planCodeFor(userId)).thenReturn("FREE");
+        when(messageRepository.countUserMessagesSince(eq(userId), any())).thenReturn(1L);
+
+        assertThat(service.typed(userId)).isEqualTo(new FynTyped(TypedState.READY, 2, 3));
+    }
+
+    @Test
+    void typed_hasNoCountWithoutADailyLimit() {
+        assertThat(service.typed(userId)).isEqualTo(new FynTyped(TypedState.READY, null, null));
+    }
+
+    @Test
+    void typed_limitReached_andNeverBelowZero() {
+        when(entitlementService.planCodeFor(userId)).thenReturn("FREE");
+        when(messageRepository.countUserMessagesSince(eq(userId), any())).thenReturn(4L);
+
+        assertThat(service.typed(userId)).isEqualTo(new FynTyped(TypedState.LIMIT_REACHED, 0, 3));
+    }
+
+    @Test
+    void typed_tryLater_aiOff_andUnavailable_inTheOrderAQuestionIsRefused() {
+        when(messageRepository.countUnansweredSince(eq(userId), any())).thenReturn(10L);
+        assertThat(service.typed(userId).state()).isEqualTo(TypedState.TRY_LATER);
+
+        when(availabilityGuard.chatAvailableFor(userId)).thenReturn(false);
+        assertThat(service.typed(userId).state()).isEqualTo(TypedState.UNAVAILABLE);
+
+        when(availabilityGuard.aiConsentGiven(userId)).thenReturn(false);
+        assertThat(service.typed(userId).state()).isEqualTo(TypedState.AI_OFF);
     }
 }
