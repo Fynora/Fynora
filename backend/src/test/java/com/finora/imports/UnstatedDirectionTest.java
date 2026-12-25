@@ -5,33 +5,25 @@ import com.finora.dto.ImportDto.StagedRow;
 import com.finora.dto.ImportDto.StagingResponse;
 import com.finora.dto.ImportDto.VerificationFinding;
 import com.finora.dto.ImportDto.VerificationReport;
-import com.finora.imports.pdf.PrintedBalanceExtractor;
 import com.finora.imports.pdf.fixtures.PdfFixtureBuilder;
 import com.finora.imports.pdf.fixtures.PdfFixtureBuilder.DirectionProof;
-import com.finora.imports.product.ProductDiscovery;
-import com.finora.imports.trust.HoldDecision;
 import com.finora.imports.trust.TrustPredicate;
-import com.finora.repository.TransactionRepository;
-import com.finora.service.CategorizationService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.finora.imports.CsvReadings.csv;
+import static com.finora.imports.CsvReadings.hold;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
@@ -44,29 +36,6 @@ class UnstatedDirectionTest {
     private static final String HEADER = "Date,Narration,Amount,Balance\n";
     private static final String LATER = "2026-03-14,B,50.00,850.00\n2026-03-15,C,50.00,800.00\n";
     private static final String LEDGER = HEADER + "2026-03-13,A,100.00,900.00\n" + LATER;
-
-    private static StagingResponse csv(String text) throws Exception {
-        CategorizationService cs = mock(CategorizationService.class);
-        var none = new CategorizationService.Suggestion("Uncategorized", "default", null, null, null);
-        when(cs.suggestReadOnly(any(), any(), any(), any())).thenReturn(none);
-        when(cs.suggestReadOnly(any(), any(), any(), any(), any())).thenReturn(none);
-        when(cs.suggestReadOnly(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(none);
-        TransactionRepository tr = mock(TransactionRepository.class);
-        when(tr.findPotentialDuplicatesByUserAndAccountIdIn(any(), any(), any(), any(), any())).thenReturn(List.of());
-        PreviewGenerator generator = new PreviewGenerator(new CsvParser(),
-                new TransactionNormalizer(cs, new DuplicateDetector(tr, TestAccountRepositories.anyLive()), TestRuleEngines.empty()),
-                new StatementValidator(ProductDiscovery.standard()),
-                new ImportVerifier(new BalanceChainValidator(), new StatementTotalsValidator(), new SummaryTotalsValidator(),
-                        new ColumnAmbiguityValidator(), new RowAccountingValidator(), new CreditCardStatementTotalsValidator(),
-                        new CreditCardFlowReconciliationValidator(), new DescriptionCorruptionValidator()),
-                TestRuleEngines.empty());
-        return generator.generate(UUID.randomUUID(), "statement.csv",
-                new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
-    }
-
-    private static HoldDecision hold(VerificationReport report) {
-        return TrustPredicate.evaluate(List.of(report), List.of(), LocalDate.of(2026, 12, 25));
-    }
 
     private static void assertHeldForDirection(VerificationReport report) {
         assertThat(hold(report).categories()).contains(TrustPredicate.Category.COLUMN_AMBIGUITY);
@@ -197,15 +166,12 @@ class UnstatedDirectionTest {
         assertThat(hold(result.verification()).hold()).isEqualTo(held);
     }
 
-    @Test
-    void twoOpeningBalancesThatDisagreeProveNothing() {
-        List<String[]> lines = new ArrayList<>();
-        lines.add(new String[] {"Opening Balance", "1000.00"});
-        assertThat(PrintedBalanceExtractor.openingAbove(lines)).isEqualByComparingTo("1000.00");
-        lines.add(new String[] {"Opening Balance", "1000"});
-        assertThat(PrintedBalanceExtractor.openingAbove(lines)).isEqualByComparingTo("1000.00");
-        lines.add(new String[] {"Opening Balance", "2000.00"});
-        assertThat(PrintedBalanceExtractor.openingAbove(lines)).isNull();
+    @ParameterizedTest
+    @CsvSource({"1000, false", "2000.00, true"})
+    void twoOpeningBalancesThatDifferProveNothing(String second, boolean held) throws Exception {
+        String text = "Opening Balance,1000.00\nOpening Balance," + second + "\n" + LEDGER;
+
+        assertThat(hold(csv(text).verification()).hold()).isEqualTo(held);
     }
 
     // ------------------------------------------------------------------ evidence against evidence
@@ -223,8 +189,8 @@ class UnstatedDirectionTest {
     @ParameterizedTest
     @CsvSource(nullValues = "-", value = {
             "-, NOT_APPLICABLE, DIRECTION_NOT_PROVEN", "-, FAILED, DIRECTION_NOT_PROVEN", "-, VERIFIED, -",
-            "800, NOT_APPLICABLE, DIRECTION_CONTRADICTED", "800, FAILED, DIRECTION_CONTRADICTED",
-            "800, VERIFIED, DIRECTION_CONTRADICTED",
+            "800, NOT_APPLICABLE, OPENING_BALANCE_DISAGREES", "800, FAILED, OPENING_BALANCE_DISAGREES",
+            "800, VERIFIED, OPENING_BALANCE_DISAGREES",
             "1000, NOT_APPLICABLE, -", "1000, FAILED, -", "1000, VERIFIED, -"})
     void whatThePrintedFiguresSettle(String opening, String totals, String left) {
         VerificationFinding settled = ColumnAmbiguityValidator.settledByPrintedTotals(finding(opening),

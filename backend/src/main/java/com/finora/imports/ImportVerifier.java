@@ -142,12 +142,12 @@ public class ImportVerifier {
                                                    CsvDateOrder.Decision dateOrder,
                                                    int unreadableAmountRows) {
         return verifyCsv(rows, openingBalance, closingBalance, locatedRows, unparseableRows,
-                displayedPositionOfLocatedRow, dateOrder, unreadableAmountRows, null);
+                displayedPositionOfLocatedRow, dateOrder, unreadableAmountRows, CsvOpeningBalance.NONE);
     }
 
     /**
-     * @param printedOpeningBalance the opening balance the file prints above its table, or null.
-     *                              Read only by the column-ambiguity rule.
+     * @param printedOpening the opening balance the file prints. Read only by the column-ambiguity
+     *                       rule, which reports the oldest payment when it does not follow from this.
      */
     public ImportDto.VerificationReport verifyCsv(List<StagedRow> rows, BigDecimal openingBalance,
                                                    BigDecimal closingBalance,
@@ -156,11 +156,20 @@ public class ImportVerifier {
                                                    int[] displayedPositionOfLocatedRow,
                                                    CsvDateOrder.Decision dateOrder,
                                                    int unreadableAmountRows,
-                                                   BigDecimal printedOpeningBalance) {
+                                                   CsvOpeningBalance printedOpening) {
         ImportDto.VerificationReport report = verify(rows, openingBalance, closingBalance);
         ImportDto.VerificationFinding ambiguity = columnAmbiguityValidator.check(
                 locatedRows, unparseableRows, displayedPositionOfLocatedRow, dateOrder, null,
-                printedOpeningBalance);
+                printedOpening.balance());
+        // With an unreadable amount the first payment read need not be the oldest, and the file is held for
+        // that already.
+        Integer disagreeing = unreadableAmountRows > 0 ? null
+                : printedOpening.oldestPaymentDisagreeing(rows, openingBalance);
+        if (disagreeing != null) {
+            BigDecimal balance = rows.get(disagreeing).balanceAfter();
+            ambiguity = ColumnAmbiguityValidator.withOpeningBalanceDisagreeing(ambiguity, disagreeing,
+                    balance == null ? "" : balance.toPlainString());
+        }
         // No dropped candidates: a CSV row is either a data row under the header (located) or blank.
         ImportDto.VerificationFinding rowAccounting = RowAccountingValidator.withUnreadableAmounts(
                 rowAccountingValidator.check(rows, unparseableRows, List.of(), locatedRows == null ? 0 : locatedRows.size()),

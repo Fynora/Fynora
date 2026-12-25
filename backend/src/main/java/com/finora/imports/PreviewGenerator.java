@@ -245,12 +245,12 @@ public class PreviewGenerator {
         ctx.recordUnparseable(unparseable);
         // Cross-checks the parsed rows against the statement's own running balance. Reported, never
         // enforced -- see BalanceChainValidator for why refusing an import would be the wrong trade.
+        int[] shownAt = stagedIndexOfLocatedRow.stream().mapToInt(Integer::intValue).toArray();
         var verification = importVerifier.verifyCsv(staged,
                 detected == null ? null : detected.openingBalance(),
                 detected == null ? null : detected.closingBalance(),
-                located, unparseable, stagedIndexOfLocatedRow.stream().mapToInt(Integer::intValue).toArray(),
-                dateOrder, unreadableAmountRows,
-                com.finora.imports.pdf.PrintedBalanceExtractor.openingAbove(allRows.subList(0, headerIdx)));
+                located, unparseable, shownAt, dateOrder, unreadableAmountRows,
+                CsvOpeningBalance.printedIn(allRows.subList(0, headerIdx), located, shownAt));
         return new CsvGenerationResult(
                 new StagingResponse(staged, staged.size(), dupCount, detected, unparseable, verification), ctx);
     }

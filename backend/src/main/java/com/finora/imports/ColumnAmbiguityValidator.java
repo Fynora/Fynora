@@ -68,8 +68,8 @@ public class ColumnAmbiguityValidator {
      *  {@link #settledByPrintedTotals}. */
     public static final String DIRECTION_NOT_PROVEN = "DIRECTION_NOT_PROVEN";
 
-    /** The same, where the statement prints an opening balance the reading does not follow from. */
-    public static final String DIRECTION_CONTRADICTED = "DIRECTION_CONTRADICTED";
+    /** The oldest payment, where the statement prints an opening balance it does not follow from. */
+    public static final String OPENING_BALANCE_DISAGREES = "OPENING_BALANCE_DISAGREES";
 
     /** A located row that did not become one of the rows the client is shown. */
     public static final int NOT_SHOWN = -1;
@@ -313,6 +313,30 @@ public class ColumnAmbiguityValidator {
         return finding(details, left, finding.details().containsKey(ROW_INDEX_BASIS));
     }
 
+    /**
+     * {@code finding} with the oldest payment added, when the opening balance a file prints does not lead
+     * to it -- see {@link CsvOpeningBalance}. Unchanged when that payment is already in it for this.
+     *
+     * @param rowIndex the payment's place among the rows shown
+     */
+    static ImportDto.VerificationFinding withOpeningBalanceDisagreeing(ImportDto.VerificationFinding finding,
+                                                                       int rowIndex, String balance) {
+        List<Map<String, Object>> found = new ArrayList<>();
+        found.add(new Ambiguity(rowIndex, OPENING_BALANCE_DISAGREES, "Balance", balance).toDetails());
+        Object before = finding.details() == null ? null : finding.details().get("ambiguities");
+        for (Object entry : before instanceof List<?> list ? list : List.of()) {
+            if (!(entry instanceof Map<?, ?> a)) continue;
+            if (OPENING_BALANCE_DISAGREES.equals(a.get("kind"))) return finding;
+            Map<String, Object> copy = new LinkedHashMap<>();
+            a.forEach((key, value) -> copy.put(String.valueOf(key), value));
+            found.add(copy);
+        }
+        found.sort(Comparator.comparing(m -> (Integer) m.get("rowIndex"), Comparator.nullsLast(Comparator.naturalOrder())));
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("rowsChecked", finding.details() == null ? null : finding.details().get("rowsChecked"));
+        return finding(details, found, true);
+    }
+
     /** The finding for these ambiguous rows, or for none. */
     private static ImportDto.VerificationFinding finding(Map<String, Object> details,
                                                          List<Map<String, Object>> found, boolean numbersRowsShown) {
@@ -548,7 +572,7 @@ public class ColumnAmbiguityValidator {
             if (!together.isEmpty()) {
                 BigDecimal from = balance.add(out);
                 if (before.stream().noneMatch(printed -> printed.compareTo(from) == 0)) {
-                    String kind = oldest && printedOpeningBalance != null ? DIRECTION_CONTRADICTED : DIRECTION_NOT_PROVEN;
+                    String kind = oldest && printedOpeningBalance != null ? OPENING_BALANCE_DISAGREES : DIRECTION_NOT_PROVEN;
                     for (int payment : together) unproven.put(payment, new Unsettled(amountColumn, kind));
                 }
                 oldest = false;

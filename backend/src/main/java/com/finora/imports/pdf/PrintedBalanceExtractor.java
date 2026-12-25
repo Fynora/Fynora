@@ -181,40 +181,6 @@ public final class PrintedBalanceExtractor {
         return opening == null && closing == null ? PrintedBalances.NONE : new PrintedBalances(opening, closing);
     }
 
-    /** "Opening Balance: 10,000.00" in one cell of a CSV line. */
-    private static final Pattern OPENING_LABEL_AND_VALUE = Pattern.compile(
-            "(?i)^((?:opening\\s+bal(?:ance|\\.)?|balance\\s+(?:brought\\s+forward|b/f)))\\s*[:=]?\\s*(.+)$");
-    private static final Pattern FIGURE = Pattern.compile("[-+]?\\d[\\d,]*(?:\\.\\d{1,2})?");
-
-    /**
-     * The opening balance a CSV prints on the lines above its table: the label and the figure in two
-     * cells next to each other, or in one. Null when there is none, or when two lines disagree. A whole
-     * number is read here, unlike in {@link #amountOf}: a cell of its own beside this label is the
-     * balance, not a reference number that happened to be printed near it.
-     */
-    public static BigDecimal openingAbove(List<String[]> lines) {
-        BigDecimal opening = null;
-        for (String[] cells : lines) {
-            List<String> printed = java.util.Arrays.stream(cells)
-                    .filter(c -> c != null && !c.isBlank()).map(String::trim).toList();
-            for (int c = 0; c < printed.size(); c++) {
-                String figure = null;
-                java.util.regex.Matcher both = OPENING_LABEL_AND_VALUE.matcher(printed.get(c));
-                if (both.matches()) figure = both.group(2);
-                else if (c + 1 < printed.size()
-                        && OPENING_LABEL.matcher(printed.get(c).replaceAll("\\s*:$", "")).matches()) figure = printed.get(c + 1);
-                if (figure == null) continue;
-                String bare = CURRENCY_DECORATION.matcher(figure).replaceAll("").trim();
-                BigDecimal value = FIGURE.matcher(bare).matches() ? CsvParser.parseNumeric(bare) : null;
-                if (value == null) continue;
-                if (DEBIT_SUFFIX.matcher(figure).find()) value = value.negate();
-                if (opening != null && opening.compareTo(value) != 0) return null;
-                opening = value;
-            }
-        }
-        return opening;
-    }
-
     private static final Pattern EXPLICIT_OPENING_LABEL = Pattern.compile("(?i)^(?:opening\\s+balance|opening\\s+bal\\.?)$");
 
     private static boolean isATransactionTableHeader(List<PositionedText> row) {
