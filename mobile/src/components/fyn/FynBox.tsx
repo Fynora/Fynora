@@ -71,14 +71,15 @@ export function FynBox({ typed, busy, onSend, onSettings, onPlans }: {
           // The words stay, and the keyboard with them, when Send is pressed before the last answer is in.
           submitBehavior={canSend ? 'blurAndSubmit' : 'submit'}
           placeholder={image ? 'Add a question (optional)' : 'Ask about your money'} placeholderTextColor={c.mutedInk}
-          accessibilityLabel="Ask about your money" style={[typography.bodyM, styles.input, { color: c.ink }]}
+          accessibilityLabel="Ask about your money" style={[styles.input, { color: c.ink }]}
         />
         <Pressable onPress={send} disabled={!canSend} accessibilityRole="button" accessibilityLabel="Send" accessibilityState={{ disabled: !canSend }}
           style={[styles.send, { backgroundColor: c.primary }, !canSend && styles.off]}>
           <Ionicons name="arrow-up" size={20} color={c.onPrimary} />
         </Pressable>
       </GlassSurface>
-      <Text style={[typography.bodyS, styles.under, { color: c.mutedInk }]}>{line}</Text>
+      {/* Held back at the largest text sizes, where it would take a third of the screen from the answer. */}
+      <Text maxFontSizeMultiplier={1.5} style={[typography.bodyS, styles.under, { color: c.mutedInk }]}>{line}</Text>
     </View>
   );
 }
@@ -90,8 +91,9 @@ const styles = StyleSheet.create({
   name: { flex: 1 },
   box: { flexDirection: 'row', alignItems: 'center', borderRadius: 28, padding: spacing.xs },
   button: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  // Without the line height: a single-line field with one sits its words low on iOS.
-  input: { flex: 1, minHeight: 44, fontSize: 16, lineHeight: undefined, paddingVertical: 0 },
+  // iOS can hand this field one used before by Home's counting amount, whose line height stays on it and sits
+  // the words low (measured on iOS 27). A line height of its own, about the font's natural one, replaces that.
+  input: { flex: 1, fontFamily: typography.bodyM.fontFamily, fontWeight: typography.bodyM.fontWeight, fontSize: 16, lineHeight: 20, paddingVertical: spacing.ms },
   send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   off: { opacity: 0.4 },
   under: { textAlign: 'center', paddingTop: spacing.sm, paddingHorizontal: spacing.sm },
