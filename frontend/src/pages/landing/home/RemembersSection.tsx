@@ -1,6 +1,5 @@
-import { learning } from '../landing-config';
+import { home, learning } from '../landing-config';
 import { SkipButton } from './controls';
-import { homeCopy } from './homeCopy';
 import { MONTH_CARDS, RECURRING_CATEGORY, RECURRING_PAYEE, signedRupees } from './sampleMonth';
 import { SplitHeading } from './SplitHeading';
 
@@ -18,7 +17,7 @@ export function RemembersSection({ film = false }: { film?: boolean }) {
     <section id="features" className="hf-section hf-remembers">
       <div className="hf-pin">
         <div className="hf-wrap">
-          <SplitHeading>{homeCopy.remembers.heading}</SplitHeading>
+          <SplitHeading>{home.remembers.heading}</SplitHeading>
           <p className="hf-lead">{learning.blurb}</p>
         </div>
         <div className="hf-months" data-months="">
@@ -31,7 +30,7 @@ export function RemembersSection({ film = false }: { film?: boolean }) {
                   <b>{signedRupees(-card.teaStall)}</b>
                 </p>
                 <p className="hf-month-category">{RECURRING_CATEGORY}</p>
-                <p className="hf-month-note">{i === 0 ? homeCopy.remembers.changed : homeCopy.remembers.filled}</p>
+                <p className="hf-month-note">{i === 0 ? home.remembers.changed : home.remembers.filled}</p>
               </div>
               <ul>
                 {card.others.map(([name, amount]) => (

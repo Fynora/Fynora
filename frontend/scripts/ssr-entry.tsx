@@ -22,8 +22,7 @@ import { STATEMENT_CODES, STATEMENT_CODE_ROUTE, statementCodePath } from '../src
 import CookiePolicy from '../src/pages/CookiePolicy';
 import TrustSecurity from '../src/pages/TrustSecurity';
 import DataPromise from '../src/pages/DataPromise';
-// Through homePrerender.ts so the build switch (scripts/homeFilmSwitch.mjs) can choose the page.
-import HomePrerender from '../src/pages/homePrerender';
+import Landing from '../src/pages/Landing';
 import NotFound from '../src/pages/NotFound';
 import Pass from '../src/pages/Pass';
 
@@ -48,7 +47,8 @@ function page(path: string, Component: ComponentType): () => string {
 }
 
 export const routes: Record<string, () => string> = {
-  '/': page('/', HomePrerender),
+  // The home page itself, as a plain page: the app replaces it when it starts.
+  '/': page('/', Landing),
   '/privacy': page('/privacy', Privacy),
   '/terms': page('/terms', Terms),
   '/about': page('/about', About),

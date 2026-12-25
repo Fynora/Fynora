@@ -1228,6 +1228,12 @@ app:
       # unlock the plan -- App Review buys in sandbox). Set true only on a test environment.
       count-sandbox-referrals: ${REVENUECAT_COUNT_SANDBOX_REFERRALS:false}
 
+  # The sealed pass while its switch (feature flag SEALED_PASS) is off: ids of our own accounts that have it
+  # anyway, comma separated. For a store's reviewer. Each must also be marked internal on the admin user
+  # page. Not needed once the switch is on (SealedPassAccess).
+  sealed-pass:
+    test-account-ids: ${SEALED_PASS_TEST_ACCOUNT_IDS:}
+
   # Gate 2b spec §6: the month-start statement nudge (StatementMonthStartNudge). Hourly; it sends
   # nothing before 10:00 India time, the no-data case only from the 3rd to the 9th, and at most one
   # nudge per user per month (the outbox key), so a rerun or a second instance sends nothing twice.

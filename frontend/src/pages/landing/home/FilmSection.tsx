@@ -1,9 +1,8 @@
 import { useState, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
-import { hero, importSection, trustStrip } from '../landing-config';
+import { hero, home, importSection, trustStrip } from '../landing-config';
 import { SkipButton, StepRail } from './controls';
-import { homeCopy } from './homeCopy';
 import {
   BAR_PARTS,
   DISTINCT_CATEGORIES,
@@ -26,13 +25,13 @@ import {
 const ASSURANCES = [trustStrip[0], hero.assurances[2]];
 
 /** The three Check states, each standing for one reviewed sentence, shown whole. */
-const CHECK_STATES = [homeCopy.check.reading, homeCopy.check.held, homeCopy.check.matched].map((title, i) => ({
+const CHECK_STATES = [home.check.reading, home.check.held, home.check.matched].map((title, i) => ({
   title,
   body: importSection.proofs[i].body,
 }));
 
 /** How many lines a bar part's list of payments takes: its rows, and under Kept what was spent. */
-const listLines = (part: number) => BAR_PARTS[part].rows.length + (BAR_PARTS[part].name === homeCopy.see.keptLabel ? 1 : 0);
+const listLines = (part: number) => BAR_PARTS[part].rows.length + (BAR_PARTS[part].name === home.see.keptLabel ? 1 : 0);
 /** The bar part with the longest list. */
 const LONGEST_LIST = BAR_PARTS.reduce((longest, _, part) => (listLines(part) > listLines(longest) ? part : longest), 0);
 
@@ -46,9 +45,9 @@ function PartPayments({ part }: { part: number }) {
           <b>{signedRupees(SAMPLE_ROWS[row].amount)}</b>
         </li>
       ))}
-      {BAR_PARTS[part].name === homeCopy.see.keptLabel ? (
+      {BAR_PARTS[part].name === home.see.keptLabel ? (
         <li>
-          {homeCopy.see.spent}
+          {home.see.spent}
           <b>{signedRupees(-TOTALS.spent)}</b>
         </li>
       ) : null}
@@ -57,7 +56,7 @@ function PartPayments({ part }: { part: number }) {
 }
 
 const ROW_COUNT = String(SAMPLE_ROWS.length);
-const ALL_ROWS = homeCopy.counters.outOf(ROW_COUNT, ROW_COUNT);
+const ALL_ROWS = home.counters.outOf(ROW_COUNT, ROW_COUNT);
 
 /**
  * The statement's story: upload, check, sort, see. This is the plain version, and it is the whole
@@ -103,7 +102,7 @@ export function FilmSection({ film = false }: { film?: boolean }) {
   };
 
   const keptAmount = rupees(TOTALS.kept);
-  const keptSentence = homeCopy.see.kept(keptAmount, rupees(TOTALS.moneyIn));
+  const keptSentence = home.see.kept(keptAmount, rupees(TOTALS.moneyIn));
   const keptAt = keptSentence.indexOf(keptAmount);
 
   return (
@@ -111,14 +110,14 @@ export function FilmSection({ film = false }: { film?: boolean }) {
       <div className="hf-stage" data-stage="">
         <div className="hf-scene hf-hero" data-scene="hero">
           {/* It can be given keyboard focus by script, and is not in the tab order: a press on the
-              rail's first step, or on a link to the film, leaves the keyboard here (HomeFilm.tsx). */}
+              rail's first step, or on a link to the film, leaves the keyboard here (Landing.tsx). */}
           <h1 tabIndex={-1}>
             <span>{hero.headline}</span> <span>{hero.headlineAccent}</span>
           </h1>
           <p className="hf-lead">{hero.blurb}</p>
           <div className="hf-ctas">
             <Link to="/auth" className="hf-btn">
-              {homeCopy.cta}
+              {hero.primaryCta}
             </Link>
             <a href="#how" className="hf-btn hf-btn-quiet">
               {hero.secondaryCta}
@@ -136,7 +135,7 @@ export function FilmSection({ film = false }: { film?: boolean }) {
 
         <div className="hf-sheet" data-sheet="">
           <div className="hf-sheet-head">
-            <b>{homeCopy.sample.statement}</b>
+            <b>{home.sample.statement}</b>
             <span>{SAMPLE_PERIOD}</span>
           </div>
           <div className="hf-sheet-line">
@@ -145,7 +144,7 @@ export function FilmSection({ film = false }: { film?: boolean }) {
           </div>
           {/* A table to a screen reader, so each amount and balance is read under its column's
               name. The statement draws no header row, so the names are for screen readers only. */}
-          <div className="hf-rows" role="table" aria-label={homeCopy.sample.statement} onClick={pickFromRows}>
+          <div className="hf-rows" role="table" aria-label={home.sample.statement} onClick={pickFromRows}>
             <div className="hf-sr" role="row">
               {STATEMENT_LABELS.columns.map((name) => (
                 <span key={name} role="columnheader">
@@ -188,7 +187,7 @@ export function FilmSection({ film = false }: { film?: boolean }) {
                 {i === HELD_ROW ? (
                   // Only the film shows this, while the row is held; until then nobody should hear it.
                   <span className="hf-miss" aria-hidden="true">
-                    {homeCopy.check.notRead}
+                    {home.check.notRead}
                   </span>
                 ) : null}
               </div>
@@ -215,25 +214,25 @@ export function FilmSection({ film = false }: { film?: boolean }) {
           </div>
           <dl className="hf-meter">
             <div>
-              <dt>{homeCopy.counters.rows}</dt>
+              <dt>{home.counters.rows}</dt>
               <dd data-counter="rows">{ALL_ROWS}</dd>
             </div>
             <div>
-              <dt>{homeCopy.counters.balance}</dt>
+              <dt>{home.counters.balance}</dt>
               <dd data-counter="balance">{rupees(TOTALS.closing)}</dd>
             </div>
           </dl>
         </div>
 
         <div className="hf-scene hf-step" data-scene="sort">
-          <h2>{homeCopy.sortHeading}</h2>
+          <h2>{home.sortHeading}</h2>
           <dl className="hf-meter">
             <div>
-              <dt>{homeCopy.counters.sorted}</dt>
+              <dt>{home.counters.sorted}</dt>
               <dd data-counter="sorted">{ALL_ROWS}</dd>
             </div>
             <div>
-              <dt>{homeCopy.counters.categories}</dt>
+              <dt>{home.counters.categories}</dt>
               <dd data-counter="categories">{DISTINCT_CATEGORIES}</dd>
             </div>
           </dl>
@@ -245,7 +244,7 @@ export function FilmSection({ film = false }: { film?: boolean }) {
             <span data-counter="kept">{keptAmount}</span>
             {keptSentence.slice(keptAt + keptAmount.length)}
           </h2>
-          <div className="hf-bar" data-bar="" role="group" aria-label={homeCopy.names.bar}>
+          <div className="hf-bar" data-bar="" role="group" aria-label={home.names.bar}>
             {/* The strip is the picture; the buttons under it are the controls, each at least 44px
                 tall however thin its stretch of the strip is. A click on the strip picks too. */}
             <div
@@ -280,7 +279,7 @@ export function FilmSection({ film = false }: { film?: boolean }) {
             </div>
           </div>
           <div className="hf-detail" data-detail="" aria-live="polite">
-            {picked === null ? <p>{homeCopy.see.hint}</p> : <PartPayments part={picked} />}
+            {picked === null ? <p>{home.see.hint}</p> : <PartPayments part={picked} />}
           </div>
           {/* The film keeps room under the bar for whichever list is pressed. It cannot draw a
               list to measure it, so the longest one is here: never seen, never read out. */}

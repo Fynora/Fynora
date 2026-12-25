@@ -89,7 +89,7 @@ AREAS = {
     "e2e": ("e2e/",),
 }
 
-# home_film: the browser checks of the new home page (ci.yml's home-film job), which open one page at
+# home_film: the browser checks of the home page (ci.yml's home-film job), which open one page at
 # every screen size in two engines. They took a third of all CI minutes (measured 2026-12-24: 1,341
 # of 4,101) while most changes to the web app cannot affect that page, so this area is not the whole
 # of frontend/. It is not a hand-kept list either, which would go stale the first time the page
@@ -104,10 +104,7 @@ HOME_FILM_PREFIXES = (
     "e2e/playwright.home.config.ts",
     "frontend/src/pages/landing/",
 )
-HOME_FILM_ROOT = "frontend/src/pages/HomeFilm.tsx"
-# The two modules the build switch replaces with the page above (frontend/scripts/homeFilmSwitch.mjs).
-# Not followed: what they import is today's page.
-HOME_FILM_SWITCHED = ("frontend/src/pages/homePage.ts", "frontend/src/pages/homePrerender.ts")
+HOME_FILM_ROOT = "frontend/src/pages/Landing.tsx"
 # The app around the page: these two and what they import directly, not what those import in turn.
 # Followed all the way they reach the signed-in app's menus and dialogs, none of which "/" shows.
 # Their import() calls are left out too: those are the app's other pages, each loaded when opened.
@@ -168,7 +165,7 @@ def imported_files(path, root, with_lazy):
 
 
 def home_film_files(root=REPO_ROOT):
-    """Every file the new home page is made of. Raises OSError if one of the named files is missing."""
+    """Every file the home page is made of. Raises OSError if one of the named files is missing."""
     found, queue = set(), [HOME_FILM_ROOT]
     while queue:
         path = queue.pop()
@@ -177,7 +174,7 @@ def home_film_files(root=REPO_ROOT):
             queue.extend(imported_files(path, root, with_lazy=True))
     for path in HOME_FILM_SHELL:
         found |= {path} | imported_files(path, root, with_lazy=False)
-    return (found | set(HOME_FILM_SWITCHED)) - set(HOME_FILM_IGNORED)
+    return found - set(HOME_FILM_IGNORED)
 
 
 def touches_home_film(path, page_files):
@@ -301,10 +298,10 @@ def self_test():
         ("a shared script both admin-portal and mobile call sets shared_config",
          ["scripts/check-dependency-advisories.py"],
          {**NOTHING_CHANGED, "shared_config": True}),
-        ("a signed-in page the new home page does not import leaves home_film alone",
+        ("a signed-in page the home page does not import leaves home_film alone",
          ["frontend/src/pages/Billing.tsx"],
          {**NOTHING_CHANGED, "frontend": True}),
-        ("a file the new home page imports sets home_film as well as frontend",
+        ("a file the home page imports sets home_film as well as frontend",
          ["frontend/src/components/OnThePage.tsx"],
          {**NOTHING_CHANGED, "frontend": True, "home_film": True}),
         ("a new file in the page's own folder sets home_film before anything imports it",
@@ -347,13 +344,13 @@ def self_test():
                    "frontend/src/context/ThemeContext.tsx"):
         if needed not in page_files:
             failed = True
-            print(f"FAILED: the new home page's files do not include {needed}. If it was moved or "
+            print(f"FAILED: the home page's files do not include {needed}. If it was moved or "
                   "is no longer used, change this list; otherwise the import walk is broken.",
                   file=sys.stderr)
     for unrelated in ("frontend/src/pages/Billing.tsx", *HOME_FILM_IGNORED):
         if unrelated in page_files:
             failed = True
-            print(f"FAILED: the new home page's files include {unrelated}", file=sys.stderr)
+            print(f"FAILED: the home page's files include {unrelated}", file=sys.stderr)
 
     if failed:
         print("detect-changed-areas self-test FAILED", file=sys.stderr)
@@ -386,7 +383,7 @@ def main():
     try:
         areas = classify(changed, home_film_files())
     except (OSError, UnicodeDecodeError) as error:
-        print(f"Could not follow the new home page's imports ({error}) -- treating it as changed.",
+        print(f"Could not follow the home page's imports ({error}) -- treating it as changed.",
               file=sys.stderr)
         areas["home_film"] = True
     write_github_output(areas)

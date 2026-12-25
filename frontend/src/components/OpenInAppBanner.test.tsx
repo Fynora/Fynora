@@ -64,7 +64,7 @@ describe('OpenInAppBanner', () => {
     view.unmount();
   });
 
-  it('sits in the flow at the top of the homepage, where the landing bar is fixed to the bottom', () => {
+  it('sits in the flow at the top of the homepage, not fixed to the bottom of the screen', () => {
     useUserAgent(ANDROID_CHROME);
     renderAt('/');
     expect(screen.getByRole('region', { name: 'Get the Fynora app' })).not.toHaveClass('fixed');

@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
-import { finalCta } from '../landing-config';
-import { homeCopy } from './homeCopy';
+import { finalCta, hero } from '../landing-config';
 import { SplitHeading } from './SplitHeading';
 
 /**
@@ -16,7 +15,7 @@ export function EndingSection() {
           <SplitHeading late>{`${finalCta.title} ${finalCta.titleLine2}`}</SplitHeading>
           <p>{finalCta.footnote}</p>
           <Link to="/auth" className="hf-btn hf-btn-ink">
-            {homeCopy.cta}
+            {hero.primaryCta}
           </Link>
         </div>
       </div>

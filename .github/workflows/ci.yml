@@ -43,9 +43,8 @@ on:
   # PR's `full-ci` run, so two PRs that each pass alone but break together would go unnoticed.
   # Monday 04:30 UTC (10:00 IST), so a red run lands at the start of the week; offset from the
   # 03:xx nightlies and CodeQL's Monday 04:00. It also runs while the repository is public, where it
-  # is free and repeats what every push to main already ran, plus the home-film job, which a push to
-  # main runs only when that page changed. GitHub notifies the account
-  # that last changed this cron line when a scheduled run fails.
+  # is free and repeats what every push to main already ran. GitHub notifies the account that last
+  # changed this cron line when a scheduled run fails.
   schedule:
     - cron: '30 4 * * 1'
 
@@ -190,8 +189,7 @@ jobs:
   # signal, not a fast-feedback loop, and a change that only touched mobile/ still deserves
   # backend/frontend/admin-portal all having run against the code that's about to sit on main.
   # Path filtering exists purely to keep an in-review PR's feedback fast, never to narrow what
-  # runs once code lands. One job is excepted, home-film: it tests a page production does not ship
-  # yet. Its own comment has the reasons.
+  # runs once code lands.
   #
   # The SECOND clause matters for the PR path: GitHub Actions' default is that a job with
   # `needs: changes` only runs if `changes` SUCCEEDED, so without `always()` a failure in this job
@@ -1243,22 +1241,12 @@ jobs:
         working-directory: frontend
         run: npm run build
 
-      # The new home page is behind a build switch (see the home-film job below), and the build above
-      # has it off, as production does. This checks no file and no sentence of the new page is in it.
-      # Here and not in home-film, which runs only when the new page itself may have changed: any
-      # change to the web app could let the page into the build, for example by importing from it.
-      - name: Today's home page is untouched
-        working-directory: frontend
-        run: HOME_FILM_BUILD_CHECK=off npm test -- scripts/homeFilmBuild.test.ts
-
-  # The new home page is being built behind a build-time switch (frontend/scripts/
-  # homeFilmSwitch.mjs; docs/superpowers/plans/2026-12-22-home-page-statement-film.md). This job
-  # builds the web app with the switch on, which is what the branch previews show, and checks that
-  # the new page is what the prerender wrote for "/", as a plain page, and that the browser's
-  # scripts carry it too (frontend/scripts/homeFilmBuild.test.ts). The other half of that check, that
-  # a build with the switch off has nothing of the new page in it, is in the "User frontend" job.
+  # The home page (frontend/src/pages/Landing.tsx; docs/superpowers/plans/
+  # 2026-12-22-home-page-statement-film.md). This job builds the web app and checks that the page
+  # is what the prerender wrote for "/", as a plain page that carries its own first-paint rules,
+  # and that the browser's scripts carry it too (frontend/scripts/homeFilmBuild.test.ts).
   #
-  # Then the switched-on build is opened in two browser engines at every size in
+  # Then the build is opened in two browser engines at every size in
   # e2e/home/sizes.ts (e2e/home/plain.spec.ts): nothing off the side, no text on text, the
   # headline and the first button on the first screen, text and touch sizes, the same words with
   # JavaScript off. The build is served by `wrangler pages dev`, so frontend/public/_headers and
@@ -1270,11 +1258,12 @@ jobs:
   # build and dependencies (scripts/detect-changed-areas.py). Of the 146 merges to main from
   # 2026-12-10 to 12-24, 42 touched it.
   #
-  # Unlike every other job here, the area also applies to a push to main. Main runs everything
-  # because it is about to ship, and production does not ship this page: the switch is off. On
-  # 2026-12-24 this job was a third of all CI minutes, held three of the 20 jobs the account may run
-  # at once, and was the last to finish on almost every merge. The weekly run of main still includes
-  # it whatever changed. When the page goes live, decide again whether main should always run it.
+  # The area applies to pull requests only. A push to main runs this job whatever changed, as it
+  # runs every other job: the page is the live home page, and main is about to ship. While the page
+  # was behind a build switch, pushes to main followed the area too, because of what the job costs
+  # (on 2026-12-24 a third of all CI minutes, three of the 20 jobs the account may run at once, and
+  # the last to finish on almost every merge). The owner ended that exception on 2026-12-25, when
+  # the page went live.
   home-film:
     name: Home page film (part ${{ matrix.part }}/3)
     needs: changes
@@ -1282,7 +1271,7 @@ jobs:
       always() && (
         github.event_name != 'pull_request' || github.event.pull_request.draft == false
       ) && (
-        github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' ||
+        github.event_name != 'pull_request' ||
         needs.changes.result != 'success' ||
         needs.changes.outputs.home_film == 'true'
       ) && (
@@ -1319,11 +1308,11 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      - name: Build with the switch on
+      - name: Build
         working-directory: frontend
-        run: FINORA_HOME_FILM=true npm run build
+        run: npm run build
 
-      - name: The new plain page is prerendered
+      - name: The plain page is prerendered
         working-directory: frontend
         run: HOME_FILM_BUILD_CHECK=on npm test -- scripts/homeFilmBuild.test.ts
 
@@ -1339,9 +1328,9 @@ jobs:
           npx playwright install chromium
           npx playwright install --with-deps webkit
 
-      # Tests the build left by "Build with the switch on" above (frontend/dist), which the suite
-      # serves itself (e2e/playwright.home.config.ts).
-      - name: The new page at every size, in two engines
+      # Tests the build left by "Build" above (frontend/dist), which the suite serves itself
+      # (e2e/playwright.home.config.ts).
+      - name: The page at every size, in two engines
         working-directory: e2e
         run: npm run test:home -- --shard=${{ matrix.part }}/3
 

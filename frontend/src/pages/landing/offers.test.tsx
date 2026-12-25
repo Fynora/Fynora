@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { billingApi, type BillingOffer } from '../../api/endpoints';
-import { Pricing } from './Pricing';
+import { PricingSection } from './home/PricingSection';
 import { offerDisplay, offerFor, offerHeadline, offerLastDay, resetBillingOffersCache } from './offers';
 import { OfferBanner } from './OfferBanner';
 
@@ -101,7 +101,7 @@ describe('Pricing with a live offer', () => {
   });
 
   function renderPricing() {
-    return render(<MemoryRouter><Pricing /></MemoryRouter>);
+    return render(<MemoryRouter><PricingSection /></MemoryRouter>);
   }
 
   it('shows the offer price on Plus, with the regular price struck through', async () => {

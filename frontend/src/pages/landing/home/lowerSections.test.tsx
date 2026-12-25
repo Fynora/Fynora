@@ -6,10 +6,11 @@ import { billingApi, type BillingOffer } from '../../../api/endpoints';
 import { everywhere, faq, finalCta, footer } from '../landing-config';
 import { resetBillingOffersCache } from '../offers';
 import { INTENDED_BILLING_CYCLE_KEY, PRICING_CARDS, priceForCycle, yearlySavingsPct } from '../plans';
-import { SiteFooter } from '../SiteFooter';
+import { COLUMNS, SiteFooter } from '../SiteFooter';
+import { APP_STORE_URL } from '../../../lib/openInApp';
+import { playQrPath, playStoreLink } from '../../../lib/playStoreLink';
 import { EndingSection } from './EndingSection';
 import { FaqSection } from './FaqSection';
-import { HomeFooter } from './HomeFooter';
 import { PricingSection } from './PricingSection';
 
 const all = (root: ParentNode, selector: string) => [...root.querySelectorAll<HTMLElement>(selector)];
@@ -201,35 +202,37 @@ describe('EndingSection', () => {
   });
 });
 
-describe('HomeFooter', () => {
-  const hrefs = (root: HTMLElement) => all(root, 'a').map((a) => a.getAttribute('href')!).sort();
-  const renderBoth = () => {
-    const before = inRouter(<SiteFooter />).container;
-    const after = inRouter(<HomeFooter />).container;
-    return { before, after };
-  };
+describe('SiteFooter', () => {
+  const footerRoot = () => inRouter(<SiteFooter />).container;
 
-  it('links to everything the old footer links to, with Security going to #trust', () => {
-    const { before, after } = renderBoth();
-    expect(hrefs(before)).toContain('#security');
-    expect(hrefs(after)).toEqual(hrefs(before).map((href) => (href === '#security' ? '#trust' : href)).sort());
-    const security = within(after).getByRole('link', { name: 'Security' });
-    expect(security).toHaveAttribute('href', '#trust');
+  it('links to every address in its columns, with Security going to the trust section', () => {
+    const root = footerRoot();
+    const links = COLUMNS.flatMap((column) => column.links);
+    expect(links).toHaveLength(18);
+    for (const [label, href] of links) {
+      expect(within(root).getByRole('link', { name: label }), label).toHaveAttribute('href', href);
+    }
+    // The page has one section for trust and security.
+    expect(within(root).getByRole('link', { name: 'Security' })).toHaveAttribute('href', '#trust');
+    expect(all(root, 'a').map((a) => a.getAttribute('href'))).not.toContain('#security');
+    // The mark at the top of the footer goes home.
+    expect(within(root).getByRole('link', { name: 'Fynora' })).toHaveAttribute('href', '/');
   });
 
-  it('names its links as the old footer does', () => {
-    const { before, after } = renderBoth();
-    const names = (root: HTMLElement) =>
-      all(root, 'a').map((a) => a.getAttribute('aria-label') || a.textContent || a.querySelector('img')?.alt).sort();
-    expect(names(after)).toEqual(names(before));
-    for (const link of all(after, 'a[target="_blank"]')) {
-      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    }
+  it('names its outside links, and opens each without handing the new tab this one', () => {
+    const root = footerRoot();
+    const instagram = `${footer.instagramHandle}: Fynora on Instagram (opens in a new tab)`;
+    expect(within(root).getByRole('link', { name: instagram })).toHaveAttribute('href', footer.instagram);
+    expect(within(root).getByRole('link', { name: footer.playStoreCta })).toHaveAttribute('href', playStoreLink('/', 'footer'));
+    expect(within(root).getByRole('link', { name: footer.appStoreCta })).toHaveAttribute('href', APP_STORE_URL);
+    const outside = all(root, 'a[target="_blank"]');
+    expect(outside).toHaveLength(3);
+    for (const link of outside) expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   // The footer is the last thing on a long page, and a phone does not draw its QR codes at all.
   it('leaves its pictures to load when the visitor gets near them', () => {
-    const pictures = all(inRouter(<HomeFooter />).container, 'img');
+    const pictures = all(footerRoot(), 'img');
     expect(pictures.length).toBeGreaterThanOrEqual(4);
     for (const picture of pictures) {
       expect(picture, picture.getAttribute('alt')!).toHaveAttribute('loading', 'lazy');
@@ -239,36 +242,34 @@ describe('HomeFooter', () => {
     }
   });
 
-  it('says everything the old footer says', () => {
-    const { before, after } = renderBoth();
-    const said = all(before, 'p').map((p) => p.textContent!);
-    expect(said).toContain(footer.mission);
-    expect(said).toContain(footer.tagline);
-    expect(said).toContain(footer.trademark);
-    expect(said.some((line) => line.startsWith('©'))).toBe(true);
-    for (const line of said) expect(within(after).getByText(line)).toBeInTheDocument();
-    expect(within(after).getByText('Logos provided by Logo.dev')).toBeInTheDocument();
+  it('says the mission, the principles, the credit lines and the tagline', () => {
+    const root = footerRoot();
+    const said = all(root, 'p').map((p) => p.textContent!);
+    for (const line of [footer.mission, ...footer.principles, footer.appLabel, footer.trademark, footer.tagline]) {
+      expect(said, line).toContain(line);
+    }
+    expect(said).toContain(`© ${new Date().getFullYear()} Fynora Technovation LLP. All rights reserved.`);
+    expect(within(root).getByText('Logos provided by Logo.dev')).toBeInTheDocument();
   });
 
-  it('shows both store badges and both codes, as the old footer does', () => {
-    const { before, after } = renderBoth();
-    const pictures = (root: HTMLElement) =>
-      all(root, 'img').map((img) => [img.getAttribute('alt'), img.getAttribute('src'), img.getAttribute('width')]);
-    expect(pictures(after)).toEqual(pictures(before));
-    for (const alt of [footer.playStoreCta, footer.appStoreCta, footer.playQrAlt, footer.appStoreQrAlt]) {
-      expect(within(after).getByAltText(alt)).toBeInTheDocument();
-    }
-    expect(within(after).getByAltText(footer.playStoreCta).closest('a')).toHaveAttribute(
-      'href',
-      within(before).getByAltText(footer.playStoreCta).closest('a')!.getAttribute('href'),
-    );
+  // The sizes are the ones the stores' rules and a scanner need; SiteFooter.tsx says why.
+  it('shows both store badges and both codes at their sizes', () => {
+    const root = footerRoot();
+    const pictures = all(root, 'img').map((img) => [img.getAttribute('alt'), img.getAttribute('width'), img.getAttribute('height')]);
+    expect(pictures).toEqual([
+      [footer.playQrAlt, '128', '128'],
+      [footer.playStoreCta, '154', '60'],
+      [footer.appStoreQrAlt, '128', '128'],
+      [footer.appStoreCta, '120', '40'],
+    ]);
+    expect(within(root).getByAltText(footer.playQrAlt)).toHaveAttribute('src', playQrPath('/'));
   });
 
   it('says where the app is, above the badges', () => {
-    const { after } = renderBoth();
-    const note = within(after).getByText(everywhere.nativeNote);
-    const badge = within(after).getByAltText(footer.playStoreCta);
+    const root = footerRoot();
+    const note = within(root).getByText(everywhere.nativeNote);
+    const badge = within(root).getByAltText(footer.playStoreCta);
     expect(note.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(after.querySelector('footer')).not.toBeNull();
+    expect(root.querySelector('footer')).not.toBeNull();
   });
 });

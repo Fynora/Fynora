@@ -1,4 +1,4 @@
-// The new home page's first paint used to wait for the app's whole stylesheet: every rule of every
+// The home page's first paint used to wait for the app's whole stylesheet: every rule of every
 // screen of the product, for a page that uses a fraction of them. Measured on a slow phone and line
 // (e2e/home/measure.spec.ts), that wait was most of the time to the headline. So the prerender puts
 // the rules this one page can use into the page file itself, and moves the link to the full

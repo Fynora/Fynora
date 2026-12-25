@@ -76,10 +76,6 @@ export default {
         'premium-fixed': token('premium-fixed'),
         'on-premium-fixed': token('on-premium-fixed'),
         'warning-fixed': token('warning-fixed'),
-        // Shared dark-surface pair for SiteFooter and the marketing surface's own dark
-        // sections — see index.css's comment on these.
-        'deep-surface': token('deep-surface'),
-        'deep-ink': token('deep-ink'),
         // Decorative icon-chip accents — see index.css's comment on these
         'accent-blue': token('accent-blue'),
         'accent-blue-bg': token('accent-blue-bg'),
@@ -96,10 +92,8 @@ export default {
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
-        // Same pair the marketing page already loads (see index.css's `.m-display`/`.m-h2`
-        // classes and index.html's Google Fonts link) -- this just makes it available as a
-        // Tailwind utility for product-UI headings outside the marketing surface, starting with
-        // the auth screens.
+        // The home page's heading face (pages/landing/home/home.css), as a Tailwind utility for
+        // product-UI headings outside that page, starting with the auth screens.
         display: ['Manrope', 'Inter', 'system-ui', 'sans-serif'],
       },
       fontSize: {
