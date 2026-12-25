@@ -43,9 +43,8 @@ on:
   # PR's `full-ci` run, so two PRs that each pass alone but break together would go unnoticed.
   # Monday 04:30 UTC (10:00 IST), so a red run lands at the start of the week; offset from the
   # 03:xx nightlies and CodeQL's Monday 04:00. It also runs while the repository is public, where it
-  # is free and repeats what every push to main already ran, plus the home-film job, which a push to
-  # main runs only when that page changed. GitHub notifies the account
-  # that last changed this cron line when a scheduled run fails.
+  # is free and repeats what every push to main already ran. GitHub notifies the account that last
+  # changed this cron line when a scheduled run fails.
   schedule:
     - cron: '30 4 * * 1'
 
@@ -190,8 +189,7 @@ jobs:
   # signal, not a fast-feedback loop, and a change that only touched mobile/ still deserves
   # backend/frontend/admin-portal all having run against the code that's about to sit on main.
   # Path filtering exists purely to keep an in-review PR's feedback fast, never to narrow what
-  # runs once code lands. One job is excepted, home-film: it tests a page production does not ship
-  # yet. Its own comment has the reasons.
+  # runs once code lands.
   #
   # The SECOND clause matters for the PR path: GitHub Actions' default is that a job with
   # `needs: changes` only runs if `changes` SUCCEEDED, so without `always()` a failure in this job
@@ -1260,13 +1258,12 @@ jobs:
   # build and dependencies (scripts/detect-changed-areas.py). Of the 146 merges to main from
   # 2026-12-10 to 12-24, 42 touched it.
   #
-  # Unlike every other job here, the area also applies to a push to main. Main runs everything
-  # else because it is about to ship; this job is the exception because of what it costs. On
-  # 2026-12-24 it was a third of all CI minutes, held three of the 20 jobs the account may run at
-  # once, and was the last to finish on almost every merge. The area is the page's own files, so a
-  # merge that leaves it out changed none of them (scripts/detect-changed-areas.py says what the
-  # area takes in and what it leaves out). The weekly run of main still includes it whatever
-  # changed.
+  # The area applies to pull requests only. A push to main runs this job whatever changed, as it
+  # runs every other job: the page is the live home page, and main is about to ship. While the page
+  # was behind a build switch, pushes to main followed the area too, because of what the job costs
+  # (on 2026-12-24 a third of all CI minutes, three of the 20 jobs the account may run at once, and
+  # the last to finish on almost every merge). The owner ended that exception on 2026-12-25, when
+  # the page went live.
   home-film:
     name: Home page film (part ${{ matrix.part }}/3)
     needs: changes
@@ -1274,7 +1271,7 @@ jobs:
       always() && (
         github.event_name != 'pull_request' || github.event.pull_request.draft == false
       ) && (
-        github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' ||
+        github.event_name != 'pull_request' ||
         needs.changes.result != 'success' ||
         needs.changes.outputs.home_film == 'true'
       ) && (

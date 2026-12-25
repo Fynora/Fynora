@@ -383,7 +383,7 @@ def main():
     try:
         areas = classify(changed, home_film_files())
     except (OSError, UnicodeDecodeError) as error:
-        print(f"Could not follow the new home page's imports ({error}) -- treating it as changed.",
+        print(f"Could not follow the home page's imports ({error}) -- treating it as changed.",
               file=sys.stderr)
         areas["home_film"] = True
     write_github_output(areas)
