@@ -322,8 +322,8 @@ class FynChatOrchestrationServiceTest {
 
         verify(llmClient, times(5)).complete(any()); // MAX_TOOL_ROUNDS, not unbounded
         var captor = org.mockito.ArgumentCaptor.forClass(ChatMessage.class);
-        verify(messageRepository, times(2)).save(captor.capture()); // user turn + fallback assistant reply
-        assertThat(captor.getAllValues().get(1).getRole()).isEqualTo(ChatMessage.ROLE_ASSISTANT);
+        verify(messageRepository, times(3)).save(captor.capture()); // user turn, its FAILED mark, fallback reply
+        assertThat(captor.getAllValues().get(2).getRole()).isEqualTo(ChatMessage.ROLE_ASSISTANT);
     }
 
     @Test
@@ -333,11 +333,12 @@ class FynChatOrchestrationServiceTest {
         assertThatThrownBy(() -> service.sendMessage(userId, null, "hi")).isInstanceOf(ApiException.class);
 
         verify(aiAuditLogRepository).save(any());
-        // user turn + a fallback assistant reply -- without the fallback, this conversation's next
-        // message would send two consecutive user-role turns to Anthropic and get rejected outright.
+        // user turn, its FAILED mark, then a fallback assistant reply -- without the fallback, this
+        // conversation's next message would send two consecutive user-role turns to Anthropic and get
+        // rejected outright.
         var captor = org.mockito.ArgumentCaptor.forClass(ChatMessage.class);
-        verify(messageRepository, times(2)).save(captor.capture());
-        ChatMessage fallback = captor.getAllValues().get(1);
+        verify(messageRepository, times(3)).save(captor.capture());
+        ChatMessage fallback = captor.getAllValues().get(2);
         assertThat(fallback.getRole()).isEqualTo(ChatMessage.ROLE_ASSISTANT);
         assertThat(fallback.getContent()).isNotBlank();
     }
@@ -351,8 +352,8 @@ class FynChatOrchestrationServiceTest {
                 .hasMessageContaining("empty");
 
         var captor = org.mockito.ArgumentCaptor.forClass(ChatMessage.class);
-        verify(messageRepository, times(2)).save(captor.capture());
-        ChatMessage fallback = captor.getAllValues().get(1);
+        verify(messageRepository, times(3)).save(captor.capture());
+        ChatMessage fallback = captor.getAllValues().get(2);
         assertThat(fallback.getRole()).isEqualTo(ChatMessage.ROLE_ASSISTANT);
         assertThat(fallback.getContent()).isNotBlank();
     }
@@ -761,5 +762,93 @@ class FynChatOrchestrationServiceTest {
                 .startsWith("You are Fyn")
                 .contains("Today's date for the user is " + today)
                 .contains(java.time.YearMonth.from(today) + " is the current calendar month");
+    }
+
+    // -- A question that gets no answer does not use up the daily limit --
+
+    private ChatMessage savedQuestion() {
+        var captor = org.mockito.ArgumentCaptor.forClass(ChatMessage.class);
+        verify(messageRepository, org.mockito.Mockito.atLeastOnce()).save(captor.capture());
+        return captor.getAllValues().stream().filter(m -> ChatMessage.ROLE_USER.equals(m.getRole()))
+                .reduce((a, b) -> b).orElseThrow();
+    }
+
+    @Test
+    void aFailedQuestionIsMarkedSoItDoesNotCount() {
+        when(llmClient.complete(any())).thenThrow(new IllegalStateException("down"));
+
+        assertThatThrownBy(() -> service.sendMessage(userId, null, "hi")).isInstanceOf(ApiException.class);
+
+        assertThat(savedQuestion().getOutcome()).isEqualTo(ChatMessage.OUTCOME_FAILED);
+    }
+
+    @Test
+    void anAnsweredQuestionKeepsNoOutcome() {
+        when(llmClient.complete(any())).thenReturn(textCompletion("ok"));
+
+        service.sendMessage(userId, null, "hi");
+
+        assertThat(savedQuestion().getOutcome()).isNull();
+    }
+
+    @Test
+    void ifMarkingFailsTheFirstErrorIsStillTheOneThrown() {
+        when(llmClient.complete(any())).thenThrow(new IllegalStateException("down"));
+        List<String> savedRoles = new java.util.ArrayList<>();
+        when(messageRepository.save(any())).thenAnswer(inv -> {
+            ChatMessage m = inv.getArgument(0);
+            if (m.getOutcome() != null) throw new IllegalStateException("database hiccup");
+            savedRoles.add(m.getRole());
+            return m;
+        });
+
+        assertThatThrownBy(() -> service.sendMessage(userId, null, "hi"))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.BAD_GATEWAY);
+
+        // The fallback reply still lands, so the conversation stays usable.
+        assertThat(savedRoles).containsExactly(ChatMessage.ROLE_USER, ChatMessage.ROLE_ASSISTANT);
+    }
+
+    @Test
+    void ifTheFallbackReplyCannotBeSavedTheFirstErrorIsStillTheOneThrown() {
+        when(llmClient.complete(any())).thenThrow(new IllegalStateException("down"));
+        when(messageRepository.save(any())).thenAnswer(inv -> {
+            ChatMessage m = inv.getArgument(0);
+            if (ChatMessage.ROLE_ASSISTANT.equals(m.getRole())) throw new IllegalStateException("database hiccup");
+            return m;
+        });
+
+        assertThatThrownBy(() -> service.sendMessage(userId, null, "hi"))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.BAD_GATEWAY);
+    }
+
+    @Test
+    void tenUnansweredQuestionsAskThePersonToComeBackLater() {
+        when(messageRepository.countUnansweredSince(any(), any())).thenReturn(10L);
+
+        for (String plan : List.of("FREE", "PLUS")) {
+            when(entitlementService.planCodeFor(userId)).thenReturn(plan);
+            assertThatThrownBy(() -> service.sendMessage(userId, null, "hi"))
+                    .as(plan)
+                    .isInstanceOf(ApiException.class)
+                    .satisfies(e -> {
+                        assertThat(((ApiException) e).getCode()).isEqualTo(com.finora.exception.ErrorCode.FYN_TRY_LATER);
+                        assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+                    });
+        }
+        verify(llmClient, never()).complete(any());
+        verify(messageRepository, never()).save(any());
+    }
+
+    @Test
+    void nineUnansweredQuestionsStillGoThrough() {
+        when(messageRepository.countUnansweredSince(any(), any())).thenReturn(9L);
+        when(llmClient.complete(any())).thenReturn(textCompletion("ok"));
+
+        assertThat(service.sendMessage(userId, null, "hi").reply()).isEqualTo("ok");
     }
 }

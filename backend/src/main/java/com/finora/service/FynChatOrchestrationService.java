@@ -109,6 +109,10 @@ public class FynChatOrchestrationService {
     // fail-toward-restrictive direction EntitlementService.planCodeFor's own doc comment calls for.
     private static final Set<String> UNCAPPED_PLANS = Set.of("PLUS", "PREMIUM");
 
+    /** Questions without an answer in a rolling 24 hours, on any plan, before Fyn asks the person to
+     *  come back later. They do not use up the daily limit, but each one still costs an AI call. */
+    static final int MAX_UNANSWERED_A_DAY = 10;
+
     private final FynAvailabilityGuard availabilityGuard;
     private final EntitlementService entitlementService;
     private final ChatConversationRepository conversationRepository;
@@ -226,6 +230,9 @@ public class FynChatOrchestrationService {
                     "Fyn chat is not available right now -- it may be disabled, unconfigured, or "
                             + "over its cost budget.");
         }
+        if (messageRepository.countUnansweredSince(userId, Instant.now().minusSeconds(86_400)) >= MAX_UNANSWERED_A_DAY) {
+            throw new ApiException(ErrorCode.FYN_TRY_LATER);
+        }
         if (freeDailyQuestionLimitReached(userId)) {
             throw new ApiException(ErrorCode.FYN_FREE_DAILY_LIMIT_REACHED);
         }
@@ -295,8 +302,22 @@ public class FynChatOrchestrationService {
             throw new ApiException(HttpStatus.BAD_GATEWAY,
                     "Fyn could not finish answering this -- it needed too many tool calls.");
         } catch (RuntimeException e) {
-            persistFailureReply(conversation);
+            // Each on its own: neither may hide the error the person should see, and a question that
+            // could not be marked must still get its fallback reply.
+            saveAfterFailure("mark the question as failed", () -> {
+                userRow.setOutcome(ChatMessage.OUTCOME_FAILED);
+                messageRepository.save(userRow);
+            });
+            saveAfterFailure("save the fallback reply", () -> persistFailureReply(conversation));
             throw e;
+        }
+    }
+
+    private static void saveAfterFailure(String what, Runnable save) {
+        try {
+            save.run();
+        } catch (RuntimeException e) {
+            log.warn("Fyn chat: could not {}: {}", what, e.getClass().getSimpleName());
         }
     }
 
