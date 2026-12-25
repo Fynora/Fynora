@@ -20,6 +20,7 @@ describe('TrustSecurity', () => {
       </MemoryRouter>
     );
     const t = (document.body.textContent ?? '').replace(/\s+/g, ' ');
+    expect(t).toMatch(/Questions you tap are answered without AI and have no daily limit/);
     expect(t).toMatch(/Plus has no daily limit, within fair use/);
     expect(t).toMatch(/what it was asked for, the figures it returned, and how the call performed/);
     expect(t).not.toMatch(/instantly/);

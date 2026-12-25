@@ -399,7 +399,7 @@ describe('Privacy policy matches what the product does', () => {
       expect(section).toMatch(/^AI Features: Your Choice/);
       expect(section).toMatch(/they are off unless you turn them on/);
       expect(section).toMatch(/Settings → Data → AI features/);
-      expect(section).toMatch(/nothing about you is sent to Anthropic: Ask Fyn does not answer/);
+      expect(section).toMatch(/nothing about you is sent to Anthropic: Ask Fyn answers only the questions\s+you tap, which Fynora works out itself without AI/);
     });
 
     it('says what turning AI off deletes and what it keeps', () => {
@@ -442,6 +442,16 @@ describe('Privacy policy matches what the product does', () => {
       expect(t).not.toMatch(/anonymi[sz]ed placeholder/i);
       expect(t).toMatch(/stay linked to\s+your account's internal ID/i);
       expect(t).toMatch(/the ID itself is not anonymous/i);
+    });
+
+    // FynAskService makes no AI call; FynTypedAnswerService.answer: context(), mayTell(), past(); the older path
+    // (screenshots, older apps): FynChatOrchestrationService.MAX_HISTORY_TURNS.
+    it('tells tapped, typed and screenshot questions to Fyn apart, and what each sends', () => {
+      const t = policyText().replace(/\s+/g, ' ');
+      expect(t).toContain('A question you tap is answered by Fynora itself: no AI is used');
+      expect(t).toContain('any category you made yourself whose name is in your question');
+      expect(t).toContain('If you attach a screenshot, or use an older version of the app, more is sent');
+      expect(t).toContain('up to ten earlier questions and answers of the same kind from that chat. An older version of the app also sends the example questions you tap');
     });
 
     it('says what happens to Ask Fyn conversations while AI is off, and that one cannot be deleted alone', () => {

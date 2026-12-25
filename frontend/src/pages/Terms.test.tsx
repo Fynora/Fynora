@@ -27,7 +27,7 @@ describe('Terms', () => {
     const text = document.body.textContent ?? '';
     expect(text).not.toMatch(/does not use third-party AI\s+services/i);
     // AI insights (the month story and "Why?") replaced the Insights summary (AI insights spec §8.4).
-    expect(text).toMatch(/Anthropic's Claude: Ask Fyn, AI insights on the Insights page, and category suggestions/i);
+    expect(text).toMatch(/Anthropic's Claude: Ask Fyn, when you type a question or attach a screenshot, AI insights on the Insights page, and category suggestions/i);
   });
 
   // The numbers are SealedPassService's: 3 passes a month, 30 days to open, 3 rewards a year, 60 days from a payer.
