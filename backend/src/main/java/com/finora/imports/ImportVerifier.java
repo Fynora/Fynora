@@ -287,6 +287,28 @@ public class ImportVerifier {
                                                 com.finora.imports.pdf.ContentDamage contentDamage,
                                                 int[] displayedPositionOf,
                                                 int[] displayedPositionOfRawRow) {
+        return verify(rows, openingBalance, closingBalance, printedSummary, rawRows, unparseableRows,
+                droppedTransactionCandidates, printedCreditCardSummary, headerReconstructionFindings, textSource,
+                contentDamage, displayedPositionOf, displayedPositionOfRawRow, null);
+    }
+
+    /**
+     * @param tableColumns the headings the table printed, or null when only the rows' own keys are
+     *                     known. Read only by the column-ambiguity rule, to tell a table with a Dr/Cr
+     *                     column whose markers were not read from one that never had such a column.
+     */
+    public ImportDto.VerificationReport verify(List<StagedRow> rows, BigDecimal openingBalance,
+                                                BigDecimal closingBalance, PrintedSummary printedSummary,
+                                                List<java.util.Map<String, String>> rawRows,
+                                                List<UnparseableRow> unparseableRows,
+                                                List<DroppedCandidateRow> droppedTransactionCandidates,
+                                                CreditCardSummaryEvidence printedCreditCardSummary,
+                                                List<HeaderReconstructionFinding> headerReconstructionFindings,
+                                                TextSource textSource,
+                                                com.finora.imports.pdf.ContentDamage contentDamage,
+                                                int[] displayedPositionOf,
+                                                int[] displayedPositionOfRawRow,
+                                                java.util.Collection<String> tableColumns) {
         List<ImportDto.VerificationFinding> findings = new ArrayList<>();
         findings.addAll(balanceChainValidator.report(rows, openingBalance, displayedPositionOf).findings());
         findings.add(statementTotalsValidator.check(rows, openingBalance, closingBalance));
@@ -298,7 +320,8 @@ public class ImportVerifier {
         // The rows BEFORE normalization, which is the only point at which an ambiguous cell is
         // still ambiguous -- every other rule here sees values whose reading is already settled.
         // unparseableRows too: a row nothing was read from has no reading to be ambiguous about.
-        findings.add(columnAmbiguityValidator.check(rawRows, unparseableRows, displayedPositionOfRawRow));
+        findings.add(columnAmbiguityValidator.check(rawRows, unparseableRows, displayedPositionOfRawRow, null,
+                tableColumns));
         findings.add(rowAccountingValidator.check(rows, unparseableRows, droppedTransactionCandidates, locatedRowCount));
         // Reads BOTH rows and the summary panel, deliberately unlike the summary-only rule below --
         // see its own doc comment for what that lets it prove (transaction classification

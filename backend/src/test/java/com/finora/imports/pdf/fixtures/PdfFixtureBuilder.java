@@ -3272,6 +3272,92 @@ public final class PdfFixtureBuilder {
         return render(List.of(first, second));
     }
 
+    /** How the figures of {@link #buildDirectionColumnLedgerSample} are printed. */
+    public enum Figures { WHOLE, WHOLE_AMOUNTS_DECIMAL_BALANCES, DECIMAL }
+
+    /**
+     * A ledger with one Amount column and a Dr/Cr column beside it, whose oldest payment is a receipt.
+     * Five payments: three sharing 4 March, one before and one after. Printed in whole rupees, no
+     * figure has a decimal point to be known by.
+     *
+     * @param onePrintedDate a day's date is printed on its first payment only
+     * @param wrapped        each narration has a second line
+     */
+    public static byte[] buildDirectionColumnLedgerSample(Figures figures, boolean newestFirst, boolean onePrintedDate,
+                                                          boolean wrapped) throws IOException {
+        float[] col = {LEFT_MARGIN, 120f, 330f, 410f, 480f};
+        String[][] payments = {
+                {"03/03/2026", "SYNTHETIC RECEIPT", "908", "CR", "10,908"},
+                {"04/03/2026", "SYNTHETIC RENT", "1,000", "DR", "9,908"},
+                {"04/03/2026", "SYNTHETIC REFUND", "250", "CR", "10,158"},
+                {"04/03/2026", "SYNTHETIC FUEL", "75", "DR", "10,083"},
+                {"06/03/2026", "SYNTHETIC BOOKS", "300", "DR", "9,783"}};
+        List<String[]> printed = new ArrayList<>(List.of(payments));
+        if (newestFirst) java.util.Collections.reverse(printed);
+
+        PageBuilder page = new PageBuilder();
+        page.row(col, "Date", "Narration", "Amount", "Dr/Cr", "Balance");
+        String dateAbove = null;
+        for (String[] p : printed) {
+            String amount = figures == Figures.DECIMAL ? p[2] + ".00" : p[2];
+            String balance = figures == Figures.WHOLE ? p[4] : p[4] + ".00";
+            page.row(col, onePrintedDate && p[0].equals(dateAbove) ? "" : p[0], p[1], amount, p[3], balance);
+            if (wrapped) page.row(col, "", "NEAR MARKET");
+            dateAbove = p[0];
+        }
+
+        return render(List.of(page));
+    }
+
+    /** A whole-rupee ledger whose first text column is an instrument number most payments do not have,
+     *  and whose narration comes last, after the figures. The oldest payment is a receipt. */
+    public static byte[] buildWholeRupeeLedgerWithNarrationLastSample() throws IOException {
+        float[] col = {LEFT_MARGIN, 115f, 200f, 280f, 370f, 440f};
+
+        PageBuilder page = new PageBuilder();
+        page.row(col, "Date", "Instrument ID", "Amount(INR)", "Type (DR/CR)", "Balance", "Remarks")
+                .row(col, "06/03/2026", "", "300", "DR", "9,783", "SYNTHETIC BOOKS")
+                .row(col, "05/03/2026", "", "75", "DR", "10,083", "SYNTHETIC FUEL")
+                .row(col, "04/03/2026", "", "1,000", "DR", "10,158", "SYNTHETIC RENT")
+                .row(col, "03/03/2026", "", "250", "CR", "11,158", "SYNTHETIC RECEIPT");
+
+        return render(List.of(page));
+    }
+
+    /** A whole-rupee ledger with a column of digit-only references before the amount. */
+    public static byte[] buildWholeRupeeLedgerWithReferencesSample() throws IOException {
+        float[] col = {LEFT_MARGIN, 110f, 250f, 340f, 420f, 490f};
+
+        PageBuilder page = new PageBuilder();
+        page.row(col, "Date", "Narration", "Chq/Ref No", "Amount", "Dr/Cr", "Balance")
+                .row(col, "03/03/2026", "SYNTHETIC RECEIPT", "900000001", "908", "CR", "10,908")
+                .row(col, "04/03/2026", "SYNTHETIC RENT", "900000002", "1,000", "DR", "9,908")
+                .row(col, "05/03/2026", "SYNTHETIC FUEL", "900000003", "75", "DR", "9,833")
+                .row(col, "06/03/2026", "SYNTHETIC BOOKS", "", "300", "DR", "9,533");
+
+        return render(List.of(page));
+    }
+
+    /** A ledger with a Dr/Cr column in which no marker, or none on the oldest payment, can be read. Only
+     *  the oldest payment's direction is then in doubt: the balance shows the others went out. */
+    public static byte[] buildDirectionColumnWithUnreadMarkersSample(String directionHeading, boolean onlyTheOldest,
+                                                                     boolean newestFirst) throws IOException {
+        float[] col = {LEFT_MARGIN, 120f, 330f, 410f, 480f};
+        String marker = onlyTheOldest ? "DR" : "";
+        List<String[]> payments = new ArrayList<>(List.of(
+                new String[] {"03/03/2026", "SYNTHETIC RECEIPT", "908.00", "", "10908.00"},
+                new String[] {"04/03/2026", "SYNTHETIC RENT", "1000.00", marker, "9908.00"},
+                new String[] {"05/03/2026", "SYNTHETIC FUEL", "75.00", marker, "9833.00"},
+                new String[] {"06/03/2026", "SYNTHETIC BOOKS", "300.00", marker, "9533.00"}));
+        if (newestFirst) java.util.Collections.reverse(payments);
+
+        PageBuilder page = new PageBuilder();
+        page.row(col, "Date", "Narration", "Amount", directionHeading, "Balance");
+        for (String[] p : payments) page.row(col, p);
+
+        return render(List.of(page));
+    }
+
     // ==================== SYNTHETIC GROUND TRUTH ====================
 
     /**

@@ -941,7 +941,7 @@ public class PdfPreviewGenerator {
                 printedSummary, sectionRows, unparseable, section.evidence().droppedTransactionCandidates(),
                 sectionCardSummary,
                 section.evidence().headerReconstructionFindings(), ctx.textSource(), ctx.contentDamage(),
-                displayedPositionOf, displayedPositionOfLocatedRow);
+                displayedPositionOf, displayedPositionOfLocatedRow, tableColumns);
         // Held when a row whose amount could not be read left the opening or closing balance not
         // established and the statement printed none to fill it (Sid, 2026-10-25). Then nothing
         // confirms the statement's amounts: the totals check cannot run, and before the balance was
