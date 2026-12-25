@@ -36,6 +36,8 @@ export type AuthStackParamList = {
   // Same rule as ResetPassword's token: it lives in these params and nowhere else, and AuthStack is
   // not navigation-persisted, so it is never written to disk.
   SuspendedAccount: { token: string };
+  // A friend's sealed pass, opened from its link before signing in (usePassDeepLink).
+  Pass: { passCode: string };
 };
 
 /**
@@ -121,6 +123,10 @@ export type MoreStackParamList = {
   SupportTicketDetail: { ticketId: string };
   // Refer & Earn MVP. Reached from this menu (MoreScreen), same pattern as Budgets/Goals/etc.
   Referrals: undefined;
+  // The sealed pass (sealed-pass/): a friend's link opened while signed in, and the answer to their
+  // question, from Refer and earn. The code is the pass itself: listed in lib/observe.ts.
+  Pass: { passCode: string };
+  PassAnswer: undefined;
   // Fyn Phase 5 (mobile chat UI) -- web's counterpart is frontend/src/pages/Fyn.tsx, reached from
   // the sidebar there. Mobile has no equivalent top-level tab slot free, so this lives in the More
   // menu like every other FYN_CHAT-adjacent screen (AdvancedReports, Budgets) already does.

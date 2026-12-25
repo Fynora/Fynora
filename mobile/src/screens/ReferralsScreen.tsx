@@ -1,27 +1,30 @@
 import { useEffect, useState } from 'react';
 import {
   AccessibilityInfo, Animated, Image, Linking, Platform, Pressable, ScrollView,
-  Share, StyleSheet, Text, TextInput, View,
+  Share, StyleSheet, Text, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Card } from '../components/Card';
+import {
+  FriendCodeCard, GrantsCard, MilestoneRow, REFERRAL_MILESTONE, ReferralList, useRedeem,
+} from '../components/referralParts';
 import { MetricTile } from '../components/AccountUI';
-import { referralsApi, type MyReferralEntry } from '../api/endpoints';
+import { passApi, referralsApi } from '../api/endpoints';
 import { useTransientFlag } from '../lib/useTransientFlag';
-import { fmtCurrency, fmtDate } from '../lib/format';
+import { fmtCurrency } from '../lib/format';
 import { safeStorage } from '../lib/safeStorage';
-import { toUserMessage } from '../lib/apiError';
-import { hapticError, hapticSuccess } from '../lib/haptics';
-import { reportTransportFailure } from '../lib/monitoring';
+import { hapticSuccess } from '../lib/haptics';
 import { useLargeFontScale } from '../lib/useLargeFontScale';
 import { visiblePlanCode } from '../lib/planDisplay';
 import { linkToShare } from '../lib/webUrl';
 import { radius, spacing, useTheme } from '../theme';
 import { useGlassSurfaceStyle } from '../components/GlassSurface';
 import { GlassScreen } from '../components/GlassScreen';
+import { LoadFailed } from '../components/LoadFailed';
+import { SealedPassScreen } from '../sealed-pass/SealedPassScreen';
 import { ReferralsSkeleton } from '../components/skeletons/ScreenSkeletons';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
 
@@ -39,9 +42,6 @@ const STEPS: { icon: keyof typeof Ionicons.glyphMap; label: string; caption: str
 function shareMessage(code: string) {
   return `Join me on Fynora. Use my referral code ${code} when you sign up: ${linkToShare(`/register?ref=${encodeURIComponent(code)}`)}`;
 }
-
-/** Mirrors ReferralService.MILESTONE_REFERRALS on the backend. */
-const REFERRAL_MILESTONE = 7;
 
 const HERO_ILLUSTRATION = require('../../assets/illustrations/refer-earn-hero.png');
 export const HERO_ASPECT_RATIO = 1300 / 620;
@@ -78,63 +78,12 @@ const CHANNELS: {
     url: (code) => `mailto:?subject=${encodeURIComponent('Join me on Fynora')}&body=${encodeURIComponent(shareMessage(code))}` },
 ];
 
-function statusLabel(status: string): { text: string; color: (c: ReturnType<typeof useTheme>) => string } {
-  switch (status) {
-    case 'REWARDED': return { text: 'Rewarded', color: (c) => c.successInk };
-    case 'SUBSCRIBED': return { text: 'Subscribed', color: (c) => c.primary };
-    default: return { text: 'Registered', color: (c) => c.muted };
-  }
-}
-
 // A grant activates asynchronously via the backend's nightly sweep (design spec section 6.4:
 // "fires ... at the moment a grant activates ... not at redemption"), so there's no synchronous
 // "just redeemed" moment to hang the animation off of -- this screen has to notice an ACTIVE grant
 // it hasn't shown the celebration for yet, whenever it happens to load. Same key/shape as web
 // Referrals.tsx's own copy of this mechanism, just backed by SecureStore instead of localStorage.
 const SEEN_ACTIVE_GRANTS_KEY = 'finora_seen_active_referral_grants';
-
-/** The referral reward row -- either a progress readout (below threshold) or a redeem card
- *  (at/above threshold). There is one milestone: 7 referrals earn a free month of Plus
- *  (ReferralService.MILESTONE_REFERRALS). Mirrors web's own MilestoneRow. */
-function MilestoneRow({
-  c, label, counter, threshold, owed, onRedeem, redeeming, error,
-}: {
-  c: ReturnType<typeof useTheme>; label: string; counter: number; threshold: number; owed: number;
-  onRedeem: () => void; redeeming: boolean; error?: string | null;
-}) {
-  if (counter >= threshold) {
-    return (
-      <Card style={styles.codeCard}>
-        <Text style={[styles.cardLabel, { color: c.ink }]}>Your reward is ready.</Text>
-        <Text style={[styles.emptyDesc, { color: c.muted }]}>Redeem one free month of {label}.</Text>
-        <Pressable
-          onPress={onRedeem}
-          disabled={redeeming}
-          style={[styles.shareButton, { backgroundColor: c.primary, opacity: redeeming ? 0.5 : 1 }]}
-          accessibilityRole="button"
-        >
-          <Text style={[styles.shareButtonText, { color: c.onPrimary }]}>Redeem {label}</Text>
-        </Pressable>
-        {error && <Text style={[styles.redeemErrorText, { color: c.dangerInk }]}>{error}</Text>}
-      </Card>
-    );
-  }
-  return (
-    <Card style={styles.codeCard}>
-      <Text style={[styles.cardLabel, { color: c.ink }]}>
-        {counter} / {threshold} referrals — 1 month of {label} free
-      </Text>
-      {/* A friend was refunded after the reward they helped earn was redeemed: the month is
-          kept, the next referrals repay the refunded ones first (API referralsOwed; the counter
-          itself never goes below 0). Mirrors web's owedText. */}
-      {owed > 0 && (
-        <Text style={[styles.emptyDesc, { color: c.muted }]}>
-          {owed} refunded {owed === 1 ? 'payment' : 'payments'} to make up before your count goes up again.
-        </Text>
-      )}
-    </Card>
-  );
-}
 
 /**
  * Mobile equivalent of web's UpgradeCelebration (design spec section 6.4) -- same three beats
@@ -251,67 +200,7 @@ function MobileUpgradeCelebration({
  * bonus for someone who already has it, not a replacement for the code a friend can always type
  * into their own Register screen's "Referral code (optional)" field.
  */
-/**
- * "Enter a friend's code" -- for someone who signed up without one (the Google/Apple sign-up screens
- * never had the field, and the one-time ReferralCodePrompt can be skipped). Rendered only while the
- * server says canApplyCode: not already referred, never subscribed. Once a code is added the
- * refetched canApplyCode is false and this card is gone -- one code per person, ever.
- */
-function FriendCodeCard({ c }: { c: ReturnType<typeof useTheme> }) {
-  const queryClient = useQueryClient();
-  const [code, setCode] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const apply = useMutation({
-    mutationFn: (value: string) => referralsApi.applyCode(value),
-    onMutate: () => setError(null),
-    onSuccess: () => {
-      hapticSuccess();
-      return queryClient.invalidateQueries({ queryKey: ['referrals-mine'] });
-    },
-    onError: (err) => {
-      hapticError();
-      reportTransportFailure(err, 'referrals:apply-code');
-      setError(toUserMessage(err, "We couldn't add this code. Please try again."));
-    },
-  });
-  const trimmed = code.trim();
-  const canSubmit = trimmed.length > 0 && !apply.isPending;
-
-  return (
-    <Card style={styles.codeCard} testID="friend-code-card">
-      <Text style={[styles.cardLabel, { color: c.ink }]}>Were you invited by a friend?</Text>
-      <Text style={[styles.emptyDesc, { color: c.muted }]}>
-        Enter your friend&apos;s referral code so they get credit. You can only use one code, and only before you first pay for a plan.
-      </Text>
-      <View style={[styles.codeRow, { backgroundColor: c.bg /* glass-exempt: code row / step icon / channel icon inside a glass card; opaque bg is its contrast */, borderColor: error ? c.danger : c.border }]}>
-        <TextInput
-          value={code}
-          onChangeText={(v) => setCode(v.toUpperCase())}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          placeholder="Friend's referral code"
-          placeholderTextColor={c.muted}
-          style={[styles.friendCodeInput, { color: c.ink }]}
-          accessibilityLabel="Friend's referral code"
-          onSubmitEditing={() => { if (canSubmit) apply.mutate(trimmed); }}
-          returnKeyType="done"
-        />
-      </View>
-      {error ? <Text style={[styles.redeemErrorText, { color: c.dangerInk }]}>{error}</Text> : null}
-      <Pressable
-        onPress={() => { if (canSubmit) apply.mutate(trimmed); }}
-        disabled={!canSubmit}
-        style={[styles.shareButton, { backgroundColor: c.primary, opacity: canSubmit ? 1 : 0.5 }]}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: !canSubmit, busy: apply.isPending }}
-      >
-        <Text style={[styles.shareButtonText, { color: c.onPrimary }]}>{apply.isPending ? 'Adding…' : 'Add code'}</Text>
-      </Pressable>
-    </Card>
-  );
-}
-
-export function ReferralsScreen() {
+function ReferralCodeScreen() {
   const c = useTheme();
   const tabBar = useTabBarSpace();
   // Pressable copy button: glass fill/edge via the hook (a GlassSurface View has no onPress).
@@ -325,23 +214,7 @@ export function ReferralsScreen() {
     queryFn: () => referralsApi.mine(),
   });
 
-  const queryClient = useQueryClient();
-  const [redeemError, setRedeemError] = useState<{ tier: 'PLUS' | 'PREMIUM'; message: string } | null>(null);
-  const redeemMutation = useMutation({
-    mutationFn: (tier: 'PLUS' | 'PREMIUM') => referralsApi.redeem(tier),
-    onMutate: () => setRedeemError(null),
-    onSuccess: () => {
-      hapticSuccess();
-      return queryClient.invalidateQueries({ queryKey: ['referrals-mine'] });
-    },
-    onError: (err, tier) => {
-      hapticError();
-      // No startedAt -- react-query owns this mutation's lifecycle, same reasoning as
-      // TransactionSourceModal/TransactionExplanationModal's identical query-error reporting.
-      reportTransportFailure(err, 'referrals:redeem');
-      setRedeemError({ tier, message: toUserMessage(err, "We couldn't redeem this reward. Please try again.") });
-    },
-  });
+  const redeem = useRedeem();
 
   const [celebratingTier, setCelebratingTier] = useState<'PLUS' | 'PREMIUM' | null>(null);
   useEffect(() => {
@@ -402,18 +275,7 @@ export function ReferralsScreen() {
     }
   }
 
-  if (isLoading) {
-    return (
-      <GlassScreen style={styles.glassRoot}>
-        <ScrollView
-          contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md }], tabBar)}
-          scrollIndicatorInsets={{ bottom: tabBar }}
-        >
-          <ReferralsSkeleton heroAspectRatio={HERO_ASPECT_RATIO} />
-        </ScrollView>
-      </GlassScreen>
-    );
-  }
+  if (isLoading) return <Loading />;
 
   // Only when there is nothing to show: a refetch that fails after a good load keeps the content
   // already on screen (React Query keeps its data) instead of hiding it behind this message.
@@ -540,7 +402,7 @@ export function ReferralsScreen() {
         </View>
       </Card>
 
-      {data.canApplyCode ? <FriendCodeCard c={c} /> : null}
+      {data.canApplyCode ? <FriendCodeCard /> : null}
 
       {/* MetricTile's 45% minWidth is for a wrapping 2-column grid; three of them in this
           non-wrapping row came to 135% of the width and pushed Earned off-screen. So they share
@@ -558,37 +420,11 @@ export function ReferralsScreen() {
           render: redemption is self-service and the backend's "Open Fynora to redeem it now"
           push at the 7th referral points here. */}
       <MilestoneRow
-        c={c} label="Plus" counter={data.premiumMilestoneCounter} threshold={REFERRAL_MILESTONE}
-        owed={data.referralsOwed ?? 0}
-        onRedeem={() => redeemMutation.mutate('PLUS')} redeeming={redeemMutation.isPending}
-        error={redeemError?.message ?? null}
+        label="Plus" counter={data.premiumMilestoneCounter} threshold={REFERRAL_MILESTONE}
+        owed={data.referralsOwed ?? 0} {...redeem}
       />
 
-      {data.grants.some((g) => g.status === 'ACTIVE' || g.status === 'PENDING') && (
-        <Card style={styles.codeCard}>
-          <Text style={[styles.cardLabel, { color: c.ink }]}>Your rewards</Text>
-          {data.grants.filter((g) => g.status === 'ACTIVE').map((g) => (
-            <View key={g.id} style={styles.rewardRow}>
-              <Text style={[styles.rewardLabel, { color: c.ink }]}>{visiblePlanCode(g.tier) === 'PREMIUM' ? 'Premium' : 'Plus'} active</Text>
-              {g.expiresAt && <Text style={[styles.rewardMeta, { color: c.muted }]}>until {fmtDate(g.expiresAt)}</Text>}
-            </View>
-          ))}
-          {/* Oldest-first among PENDING grants -- data.grants comes back newest-first, but the
-              sweep activates queued grants FIFO (oldest first), so this order matches which one
-              actually activates next. */}
-          {[...data.grants].filter((g) => g.status === 'PENDING').reverse().map((g) => (
-            <View key={g.id} style={styles.rewardRow}>
-              <Text style={[styles.rewardLabel, { color: c.ink }]}>{visiblePlanCode(g.tier) === 'PREMIUM' ? 'Premium' : 'Plus'} queued</Text>
-              {/* A grant queues while the user is already on that plan -- paying for it, or on
-                  another free month -- and the hourly sweep starts it once they are not. For a
-                  paying subscriber that can be never, so "activates automatically" misled. */}
-              <Text style={[styles.rewardMeta, { color: c.muted }]}>
-                starts once you&apos;re no longer on {visiblePlanCode(g.tier) === 'PREMIUM' ? 'Premium' : 'Plus'}
-              </Text>
-            </View>
-          ))}
-        </Card>
-      )}
+      <GrantsCard grants={data.grants} />
 
       {data.referrals.length === 0 ? (
         <Card>
@@ -598,29 +434,37 @@ export function ReferralsScreen() {
           </Text>
         </Card>
       ) : (
-        <Card style={styles.referralListCard}>
-          {data.referrals.map((r: MyReferralEntry, i: number) => {
-            const status = statusLabel(r.status);
-            return (
-              <View
-                key={r.referralId}
-                style={[styles.referralRow, i > 0 && { borderTopWidth: 1, borderTopColor: c.border }]}
-              >
-                <View style={styles.referralInfo}>
-                  <Text style={[styles.referralName, { color: c.ink }]} numberOfLines={largeText ? 2 : 1}>
-                    {r.referredUserFullName ?? 'A new user'}
-                  </Text>
-                  <Text style={[styles.referralMeta, { color: c.muted }]}>
-                    Joined {fmtDate(r.createdAt)}{r.reward != null ? ` · Earned ${fmtCurrency(r.reward)}` : ''}
-                  </Text>
-                </View>
-                <Text style={[styles.referralStatus, { color: status.color(c) }]}>{status.text}</Text>
-              </View>
-            );
-          })}
-        </Card>
+        <ReferralList referrals={data.referrals} />
       )}
     </ScrollView>
+    </GlassScreen>
+  );
+}
+
+function Loading() {
+  const tabBar = useTabBarSpace();
+  const insets = useSafeAreaInsets();
+  return (
+    <GlassScreen style={styles.glassRoot}>
+      <ScrollView
+        contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md }], tabBar)}
+        scrollIndicatorInsets={{ bottom: tabBar }}
+      >
+        <ReferralsSkeleton heroAspectRatio={HERO_ASPECT_RATIO} />
+      </ScrollView>
+    </GlassScreen>
+  );
+}
+
+/** The sealed pass while its switch is on, the referral code while it is off. */
+export function ReferralsScreen() {
+  const { data: passes, isError, refetch } = useQuery({ queryKey: ['passes-mine'], queryFn: () => passApi.mine() });
+  if (passes) return passes.enabled ? <SealedPassScreen passes={passes} /> : <ReferralCodeScreen />;
+  if (!isError) return <Loading />;
+  // Not a guess at either screen: the old one would offer a rule new people no longer get.
+  return (
+    <GlassScreen style={styles.centered}>
+      <LoadFailed variant="screen" message="We couldn't load this page. Please try again." onRetry={() => void refetch()} />
     </GlassScreen>
   );
 }
@@ -658,7 +502,6 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderRadius: radius.md, paddingLeft: spacing.md, paddingRight: spacing.xs, minHeight: 52,
   },
   code: { fontSize: 18, fontWeight: '700', fontFamily: 'monospace', letterSpacing: 1 },
-  friendCodeInput: { flex: 1, fontSize: 16, letterSpacing: 1, minHeight: 48 },
   // Design review (Apple HIG / touch-target guidance): was 40x40, 4pt short of the 44pt minimum
   // this same file already applies to channelIcon below.
   iconButton: {
@@ -678,15 +521,6 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 14, fontWeight: '600', marginBottom: 2 },
   emptyDesc: { fontSize: 12.5, lineHeight: 17 },
 
-  referralListCard: { padding: 0 },
-  referralRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm,
-    paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
-  },
-  referralInfo: { flex: 1, minWidth: 0 },
-  referralName: { fontSize: 13.5, fontWeight: '600' },
-  referralMeta: { fontSize: 11.5, marginTop: 2 },
-  referralStatus: { fontSize: 10.5, fontWeight: '700', textTransform: 'uppercase' },
 
   channelRow: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: spacing.xs },
   channelGrid: { flexWrap: 'wrap', rowGap: spacing.md },
@@ -695,11 +529,7 @@ const styles = StyleSheet.create({
   channelIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   channelLabel: { fontSize: 10.5 },
 
-  redeemErrorText: { fontSize: 12, marginTop: 4 },
 
-  rewardRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 },
-  rewardLabel: { fontSize: 13, fontWeight: '600' },
-  rewardMeta: { fontSize: 11.5 },
 
   celebrationStage: { alignItems: 'center', justifyContent: 'center', paddingVertical: 12, position: 'relative' },
   confettiDot: { position: 'absolute', width: 5, height: 5, borderRadius: 2.5 },

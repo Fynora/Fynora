@@ -38,6 +38,8 @@ jest.mock('../lib/useLargeFontScale', () => ({
 
 jest.mock('../api/endpoints', () => ({
   referralsApi: { myCode: jest.fn(), mine: jest.fn(), redeem: jest.fn(), applyCode: jest.fn() },
+  // The sealed pass is switched off here; sealed-pass/SealedPassScreen.test.tsx covers it on.
+  passApi: { mine: jest.fn(async () => ({ enabled: false })) },
 }));
 
 jest.mock('expo-clipboard', () => ({
