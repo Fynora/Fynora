@@ -165,14 +165,106 @@ class FynCoverageReaderIT extends AbstractIntegrationTest {
         pay(other, theirs, OCT.atDay(4));
 
         assertThat(reader.forMonths(userId, OCT, OCT, true).status()).isEqualTo(CoverageStatus.NO_STATEMENT);
-        assertThat(reader.balanceAsOf(userId)).isNull();
+        assertThat(reader.balanceDates(userId, accountRepository.findByUserId(userId))).isEmpty();
     }
 
     @Test
-    void balanceAsOf_isTheDayEveryAccountReaches() {
-        accountWithABillBehind();
+    void balanceDates_areEachAccountsOwn_andATypedBalanceIsFromTheDayItWasTyped() {
+        UUID card = accountWithABillBehind();
+        Account typed = accountRepository.findById(account(userId, "Sample Wallet", Account.Type.WALLET)).orElseThrow();
+        typed.setBalanceTypedAt(Instant.parse("2025-11-20T06:00:00Z"));
+        accountRepository.save(typed);
 
-        assertThat(reader.balanceAsOf(userId)).isEqualTo(OCT.atDay(11));
+        assertThat(reader.balanceDates(userId, accountRepository.findByUserId(userId))).containsOnly(
+                java.util.Map.entry(bank, OCT.atEndOfMonth()), java.util.Map.entry(card, OCT.atDay(11)),
+                java.util.Map.entry(typed.getId(), NOV.atDay(20)));
+    }
+
+    /** A file with no printed period says nothing about the days between two of its payments. */
+    @Test
+    void aMonthOnlyPaymentsSpeakForIsNeverCalledComplete() {
+        pay(bank, SEP.atDay(4));
+        pay(bank, OCT.atDay(4));
+        pay(bank, NOV.atDay(4));
+
+        assertThat(reader.forMonths(userId, OCT, OCT, true)).isEqualTo(new FynCoverage(CoverageStatus.NOT_KNOWN, null, null, false));
+    }
+
+    @Test
+    void oneAccountWithNoPrintedPeriodKeepsAMonthFromBeingCalledComplete() {
+        statement(bank, SEP.atDay(1), NOV.atEndOfMonth());
+        pay(bank, SEP.atDay(4));
+        pay(bank, NOV.atDay(4));
+        pay(account(userId, "Sample Wallet", Account.Type.WALLET), OCT.atDay(9));
+
+        assertThat(reader.forMonths(userId, OCT, OCT, true).status()).isEqualTo(CoverageStatus.NOT_KNOWN);
+    }
+
+    @Test
+    void monthsMissing_inTheMiddleWithNoPrintedPeriods() {
+        pay(bank, SEP.atDay(4));
+        pay(bank, NOV.atDay(4));
+        pay(bank, NOV.plusMonths(1).atDay(4));
+
+        assertThat(reader.forMonths(userId, SEP, NOV, true)).isEqualTo(new FynCoverage(CoverageStatus.MONTHS_MISSING,
+                "Nothing from October 2025 is in yet, so the real figures may be higher.", null, true));
+    }
+
+    @Test
+    void monthsMissing_beforeAndAfterTheRecords() {
+        statement(bank, SEP.atDay(1), OCT.atEndOfMonth());
+        pay(bank, SEP.atDay(4));
+        pay(bank, OCT.atDay(28));
+
+        assertThat(reader.forMonths(userId, YearMonth.of(2025, 6), YearMonth.of(2025, 12), true).note()).isEqualTo(
+                "Nothing from June to August 2025 or November to December 2025 is in yet, so the real figures may be higher.");
+    }
+
+    @Test
+    void monthsMissing_keepsTheGapInAnotherMonth_butDoesNotRepeatItsOwn() {
+        statement(bank, SEP.atDay(1), SEP.atDay(20));
+        statement(bank, SEP.atDay(25), SEP.atEndOfMonth());
+        statement(bank, NOV.atDay(1), NOV.atEndOfMonth());
+        pay(bank, SEP.atDay(4));
+        pay(bank, NOV.atDay(4));
+
+        assertThat(reader.forMonths(userId, SEP, NOV, true).note()).isEqualTo(
+                "Nothing from October 2025 is in yet, so the real figures may be higher. "
+                        + "21 to 24 September 2025 is missing for your Sample Savings.");
+        assertThat(reader.forMonths(userId, OCT, NOV, true).note())
+                .isEqualTo("Nothing from October 2025 is in yet, so the real figures may be higher.");
+    }
+
+    @Test
+    void startsLate_whenTheFirstStatementBeginsInsideTheMonth() {
+        statement(bank, SEP.atDay(15), OCT.atEndOfMonth());
+        pay(bank, SEP.atDay(18));
+        pay(bank, OCT.atDay(28));
+
+        assertThat(reader.forMonths(userId, SEP, OCT, true)).isEqualTo(new FynCoverage(CoverageStatus.STARTS_LATE,
+                "Your statements start on 15 September 2025, so the real figures may be higher.", null, true));
+        assertThat(reader.forMonths(userId, OCT, OCT, true).status()).isEqualTo(CoverageStatus.COMPLETE);
+    }
+
+    /** There is no statement to add for a month that has not begun. */
+    @Test
+    void aMonthAheadOffersNoStatement_andIsNotCalledMissing() {
+        pay(bank, OCT.atDay(4));
+        YearMonth now = YearMonth.now();
+        pay(bank, now.atDay(1));
+
+        assertThat(reader.forMonths(userId, now.plusYears(1), now.plusYears(1), true).offerStatement()).isFalse();
+        assertThat(reader.forMonths(userId, now, now.plusMonths(2), true).status()).isEqualTo(CoverageStatus.NOT_KNOWN);
+    }
+
+    @Test
+    void hasNothing_isTrueOnlyWithNoPaymentAndNoStatement() {
+        statement(bank, OCT.atDay(1), OCT.atEndOfMonth());
+        pay(bank, SEP.atDay(4));
+
+        var nothing = reader.monthsWithNothing(userId, SEP, NOV);
+
+        assertThat(nothing).containsExactly(NOV);
     }
 
     /** The bank account holds September and October in full; the card's statement stops on 11 October. */

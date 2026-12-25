@@ -160,15 +160,24 @@ public class FynSpendingLookup {
     }
 
     /** One entry a month. Months before the first with anything in it are left out: they are from before the
-     *  person's records begin, not months without spending. */
+     *  person's records begin, not months without spending. So are months still to come. A month with no
+     *  payment and no statement has no amount. */
     private List<Row> monthRows(UUID userId, List<MonthSpend> spend, List<String> chosen) {
         Predicate<YearMonth> whole = coverageReader.wholeMonths(userId);
+        List<YearMonth> nothing = coverageReader.monthsWithNothing(userId, spend.get(0).month(),
+                spend.get(spend.size() - 1).month());
+        YearMonth now = YearMonth.from(coverageReader.today(userId));
         return spend.stream()
+                .filter(m -> !m.month().isAfter(now) || !m.categories().isEmpty())
                 .dropWhile(m -> m.categories().isEmpty() && !whole.test(m.month()))
-                .map(m -> new Row(FynDates.months(m.month(), m.month()),
-                        chosen.isEmpty() ? m.spending() : sum(m.categories().stream()
-                                .filter(c -> chosen.contains(c.category())).map(CategoryLine::amount).toList()),
-                        null, null, null, !whole.test(m.month())))
+                .map(m -> {
+                    // Spending the People ledger made can be in a month no account has anything for.
+                    boolean unknown = nothing.contains(m.month()) && m.categories().isEmpty();
+                    BigDecimal amount = chosen.isEmpty() ? m.spending() : sum(m.categories().stream()
+                            .filter(c -> chosen.contains(c.category())).map(CategoryLine::amount).toList());
+                    return new Row(FynDates.months(m.month(), m.month()), unknown ? null : amount, null, null, null,
+                            nothing.contains(m.month()) || !whole.test(m.month()));
+                })
                 .toList();
     }
 

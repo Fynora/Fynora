@@ -25,6 +25,7 @@ public record FynCard(String kind, String title, String period, Shape shape, Lis
     public enum Shape { ROWS, BARS, MONTHS }
 
     /**
+     * @param amount   null only for a month with no payment and no statement: unknown, never ₹0
      * @param limit    a budget's limit; null for anything else
      * @param payments how many payments make the amount; null where that says nothing
      * @param detail   more about the row, in words; null for none

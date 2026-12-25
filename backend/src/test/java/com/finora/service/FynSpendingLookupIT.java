@@ -268,6 +268,34 @@ class FynSpendingLookupIT extends AbstractIntegrationTest {
         assertThat(lookup.answer(userId, List.of(), OCT, OCT).card().total().amount()).isEqualByComparingTo("80");
     }
 
+    /** A month nobody has a statement for has no figure: ₹0 would say nothing was spent. */
+    @Test
+    void aMonthWithNothingInItHasNoFigure_andTheTotalSaysItIsMissing() {
+        buy("100", AUG.atDay(4), "Transport", "Sample Metro");
+        buy("250", OCT.atDay(4), "Transport", "Sample Metro");
+
+        for (List<String> asked : List.of(List.of("Transport"), List.<String>of())) {
+            FynCard card = lookup.answer(userId, asked, AUG, OCT).card();
+            assertThat(card.months()).extracting(Row::label).containsExactly("August 2025", "September 2025", "October 2025");
+            assertThat(card.months().get(1).amount()).isNull();
+            assertThat(card.months().get(1).partial()).isTrue();
+            assertThat(card.months().get(2).amount()).isEqualByComparingTo("250");
+            assertThat(card.coverage().note())
+                    .isEqualTo("Nothing from September 2025 is in yet, so the real figures may be higher.");
+        }
+    }
+
+    /** Payments are in, just none in this category: that is a real zero. */
+    @Test
+    void aMonthWithOtherPaymentsKeepsItsZero() {
+        buy("100", AUG.atDay(4), "Transport", "Sample Metro");
+        buy("40", SEP.atDay(4), "Groceries", "Sample Grocer");
+        buy("250", OCT.atDay(4), "Transport", "Sample Metro");
+
+        assertThat(lookup.answer(userId, List.of("Transport"), AUG, OCT).card().months().get(1).amount())
+                .isEqualByComparingTo("0");
+    }
+
     private ReportDto reports(YearMonth month) {
         return reportService.forMonth(userId, month.toString());
     }
