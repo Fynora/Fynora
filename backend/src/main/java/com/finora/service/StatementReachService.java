@@ -107,6 +107,49 @@ public class StatementReachService {
         return new HistoryEdges(earliest, latest);
     }
 
+    /**
+     * Which of a user's months their statements hold in full: the one test behind Reports' trend flag
+     * ({@code ReportTrendPoint.complete}) and the Insights page's comparison months. A month is whole when
+     * it is inside the user's history and not its ragged first or last month, shares no day with a missing
+     * statement, and no active account's statements stop short of it.
+     */
+    public final class WholeMonths {
+        private final UUID userId;
+        private final HistoryEdges edges;
+        private final List<AccountCoverageService.DateRange> gaps;
+        private final Map<UUID, LocalDate> statementEnds;
+
+        private WholeMonths(UUID userId, HistoryEdges edges, List<AccountCoverageService.DateRange> gaps,
+                            Map<UUID, LocalDate> statementEnds) {
+            this.userId = userId;
+            this.edges = edges;
+            this.gaps = gaps;
+            this.statementEnds = statementEnds;
+        }
+
+        public HistoryEdges edges() { return edges; }
+
+        public boolean isWhole(YearMonth month) {
+            if (edges.earliest() == null || edges.latest() == null) return false;
+            YearMonth newest = YearMonth.from(edges.latest());
+            return !month.isAfter(newest) && !month.isBefore(YearMonth.from(edges.earliest()))
+                    && !MonthComparisonGate.isPartialBoundaryMonth(month.toString(), edges.earliest(), edges.latest())
+                    && !MonthComparisonGate.overlapsGap(month, gaps)
+                    && behindFor(userId, month, newest, statementEnds).isEmpty();
+        }
+    }
+
+    /** {@code through}: the latest date the caller's figures count ({@code ReportRows.latestDate}). */
+    @Transactional(readOnly = true)
+    public WholeMonths wholeMonths(UUID userId, java.util.Collection<UUID> accountIds, LocalDate through) {
+        HistoryEdges edges = accountIds.isEmpty() ? new HistoryEdges(null, null) : historyEdges(userId, accountIds,
+                transactionRepository.findEarliestTxnDate(userId, accountIds, through),
+                transactionRepository.findLatestTxnDate(userId, accountIds, through));
+        if (edges.earliest() == null || edges.latest() == null) return new WholeMonths(userId, edges, List.of(), Map.of());
+        return new WholeMonths(userId, edges, accountCoverageService.gapsForUser(userId),
+                accountCoverageService.latestCoverageEnds(userId));
+    }
+
     /** The first and last day of a month its figures cover: the dashboard's "20–30 Nov". */
     public record CoveredDays(LocalDate from, LocalDate through) {}
 
@@ -130,6 +173,20 @@ public class StatementReachService {
         });
         return new CoveredDays(firstCoveredDay(month, earliestRowByAccount, starts),
                 lastCoveredDay(month, latestRowByAccount, ends, today));
+    }
+
+    /** {@link #coveredDays(UUID, YearMonth, Map, Map, LocalDate)} from the month's own rows. */
+    @Transactional(readOnly = true)
+    public CoveredDays coveredDays(UUID userId, YearMonth month, java.util.Collection<com.finora.entity.Transaction> monthRows,
+                                   LocalDate today) {
+        Map<UUID, LocalDate> earliestRow = new java.util.HashMap<>();
+        Map<UUID, LocalDate> latestRow = new java.util.HashMap<>();
+        for (com.finora.entity.Transaction t : monthRows) {
+            if (t.getAccountId() == null) continue;
+            earliestRow.merge(t.getAccountId(), t.getTxnDate(), (x, y) -> x.isBefore(y) ? x : y);
+            latestRow.merge(t.getAccountId(), t.getTxnDate(), (x, y) -> x.isAfter(y) ? x : y);
+        }
+        return coveredDays(userId, month, earliestRow, latestRow, today);
     }
 
     /**

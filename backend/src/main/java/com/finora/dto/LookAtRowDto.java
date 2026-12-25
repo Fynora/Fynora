@@ -1,5 +1,6 @@
 package com.finora.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.finora.people.PeopleSuggestions;
 
 import java.math.BigDecimal;
@@ -14,6 +15,10 @@ import java.math.BigDecimal;
  * marked "Got it", {@code NEW_RECURRING|<payee, lower-cased>} for a new repeating payment (it is
  * answered, never dismissed). {@code whyAvailable} is true on a running-high row whose usual month
  * holds at least 2 months of history.
+ *
+ * <p>{@code equal-payments}, {@code bank-charge} and {@code price-change} (the new Insights page, V388) arrive
+ * already worded, in {@code title} and {@code detail}. Those fields and {@code saved} are left out of the JSON when
+ * empty, so an installed app's rows are exactly what they were.
  */
 public record LookAtRowDto(
         String kind,
@@ -39,8 +44,34 @@ public record LookAtRowDto(
         // running-high (category above too)
         BigDecimal current,
         BigDecimal priorAverage,
-        Boolean whyAvailable
+        Boolean whyAvailable,
+        // equal-payments, bank-charge and price-change (merchant and total above too)
+        @JsonInclude(JsonInclude.Include.NON_NULL) String title,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String detail,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String accountName,
+        // true on a row kept with "Check later"
+        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean saved
 ) {
+    private LookAtRowDto(String kind, String key, String ackKind, String ackItemKey, String month, BigDecimal total,
+                         Integer count, String cardName, String cardLast4, PeopleSuggestions.Suggestion people,
+                         RecurringDto recurring, String merchant, String category, BigDecimal latestAmount,
+                         String latestDate, BigDecimal current, BigDecimal priorAverage, Boolean whyAvailable) {
+        this(kind, key, ackKind, ackItemKey, month, total, count, cardName, cardLast4, people, recurring, merchant,
+                category, latestAmount, latestDate, current, priorAverage, whyAvailable, null, null, null, null);
+    }
+
+    public static LookAtRowDto finding(String kind, String ackKind, String ackItemKey, String merchant, BigDecimal amount,
+                                       String title, String detail, String accountName) {
+        return new LookAtRowDto(kind, ackKind + "|" + ackItemKey, ackKind, ackItemKey, null, amount, null, null, null,
+                null, null, merchant, null, null, null, null, null, null, title, detail, accountName, null);
+    }
+
+    public LookAtRowDto keptForLater() {
+        return new LookAtRowDto(kind, key, ackKind, ackItemKey, month, total, count, cardName, cardLast4, people, recurring,
+                merchant, category, latestAmount, latestDate, current, priorAverage, whyAvailable, title, detail,
+                accountName, true);
+    }
+
     public static LookAtRowDto cardStatement(InsightsDto.UnlinkedCardBills b, String ackItemKey) {
         return new LookAtRowDto("card-statement", "CARD_STATEMENT_MISSING|" + ackItemKey, "CARD_STATEMENT_MISSING",
                 ackItemKey, b.month(), b.total(), b.count(), b.cardName(), b.cardLast4(),

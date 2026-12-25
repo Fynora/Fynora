@@ -314,12 +314,9 @@ public class RecurringService {
             if (group.size() < MIN_OCCURRENCES_FOR_A_PATTERN) continue;
             group.sort(Comparator.comparing(Transaction::getTxnDate));
 
-            List<Long> gaps = new ArrayList<>();
-            for (int i = 1; i < group.size(); i++) {
-                gaps.add(ChronoUnit.DAYS.between(group.get(i - 1).getTxnDate(), group.get(i).getTxnDate()));
-            }
-            double avgGap = gaps.stream().mapToLong(Long::longValue).average().orElse(0);
-            boolean gapRegular = gaps.stream().allMatch(g -> Math.abs(g - avgGap) <= Math.max(5, avgGap * 0.35));
+            Rhythm rhythm = Rhythm.of(group.stream().map(Transaction::getTxnDate).toList());
+            double avgGap = rhythm.averageGap();
+            boolean gapRegular = rhythm.regular();
 
             BigDecimal avgAmount = group.stream().map(Transaction::getAmount)
                     .reduce(BigDecimal.ZERO, BigDecimal::add)
@@ -338,7 +335,7 @@ public class RecurringService {
                 // saw. Collapsed to the 4 labels this method can actually produce; widening
                 // intervalIsRegular's own upper bound to make a 5th tier reachable is a product
                 // decision about what counts as "regular," not something this fix should invent.
-                String label = avgGap < 10 ? "Weekly" : avgGap < 20 ? "Biweekly" : avgGap < 40 ? "Monthly" : "Quarterly";
+                String label = avgGap < 10 ? "Weekly" : avgGap < MONTHLY_FROM_DAYS ? "Biweekly" : avgGap < MONTHLY_BELOW_DAYS ? "Monthly" : "Quarterly";
                 LocalDate lastDate = group.get(group.size() - 1).getTxnDate();
                 LocalDate latestOnItsAccounts = group.stream().map(t -> latestByAccount.get(t.getAccountId()))
                         .filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
@@ -445,5 +442,29 @@ public class RecurringService {
         }
 
         return results;
+    }
+
+    private static final int MONTHLY_FROM_DAYS = 20;
+    private static final int MONTHLY_BELOW_DAYS = 40;
+
+    /** How far apart payments come, and whether they come evenly. {@code dates} oldest first. */
+    private record Rhythm(double averageGap, boolean regular) {
+        static Rhythm of(List<LocalDate> dates) {
+            List<Long> gaps = new ArrayList<>();
+            for (int i = 1; i < dates.size(); i++) gaps.add(ChronoUnit.DAYS.between(dates.get(i - 1), dates.get(i)));
+            double average = gaps.stream().mapToLong(Long::longValue).average().orElse(0);
+            return new Rhythm(average, gaps.stream().allMatch(g -> Math.abs(g - average) <= Math.max(5, average * 0.35)));
+        }
+    }
+
+    /**
+     * Whether payments on {@code dates} (oldest first) are what {@link #detectForUser} would call Monthly, whatever
+     * their amounts: that method also needs every amount near the average, so a payee whose price has just gone up by
+     * a quarter is dropped there, and that rise is what the Insights page's price finding is for.
+     */
+    static boolean isMonthly(List<LocalDate> dates) {
+        Rhythm rhythm = Rhythm.of(dates);
+        return dates.size() >= MIN_OCCURRENCES_FOR_A_PATTERN && rhythm.regular()
+                && rhythm.averageGap() >= MONTHLY_FROM_DAYS && rhythm.averageGap() < MONTHLY_BELOW_DAYS;
     }
 }

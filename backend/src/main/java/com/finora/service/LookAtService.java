@@ -5,13 +5,18 @@ import com.finora.dto.InsightAcknowledgementDto;
 import com.finora.dto.InsightsDto;
 import com.finora.dto.LookAtRowDto;
 import com.finora.dto.RecurringDto;
+import com.finora.entity.Account;
+import com.finora.entity.Merchant;
 import com.finora.people.PeopleService;
 import com.finora.people.PeopleSuggestions;
+import com.finora.people.PersonNames;
+import com.finora.repository.MerchantRepository;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,20 +45,34 @@ public class LookAtService {
     /** "Why?" compares with the usual month only when it holds at least this many months (§4.3). */
     static final int WHY_MIN_BASELINE_MONTHS = 2;
 
+    /** What an app adds to {@code also} for the new Insights page's list: its order, no running-high rows
+     *  (the page's comparison covers them), and the rows kept with "Check later" last. */
+    public static final String PAGE_V2 = "PAGE_V2";
+    /** The findings an app must ask for by name: an older one has no screen for them. */
+    public static final Set<String> FINDINGS = Set.of("EQUAL_PAYMENTS", "BANK_CHARGE", "PRICE_CHANGE");
+    private static final List<String> FINDINGS_ORDER = List.of("EQUAL_PAYMENTS", "BANK_CHARGE", "PRICE_CHANGE");
+
     private final InsightsService insightsService;
     private final RecurringService recurringService;
     private final RecurringAnswerService recurringAnswerService;
     private final PeopleService peopleService;
     private final InsightAcknowledgementService acknowledgementService;
+    private final FeatureFlagService featureFlags;
+    private final MerchantRepository merchantRepository;
+    private final PersonNames personNames;
 
     public LookAtService(InsightsService insightsService, RecurringService recurringService,
                          RecurringAnswerService recurringAnswerService, PeopleService peopleService,
-                         InsightAcknowledgementService acknowledgementService) {
+                         InsightAcknowledgementService acknowledgementService, FeatureFlagService featureFlags,
+                         MerchantRepository merchantRepository, PersonNames personNames) {
         this.insightsService = insightsService;
         this.recurringService = recurringService;
         this.recurringAnswerService = recurringAnswerService;
         this.peopleService = peopleService;
         this.acknowledgementService = acknowledgementService;
+        this.featureFlags = featureFlags;
+        this.merchantRepository = merchantRepository;
+        this.personNames = personNames;
     }
 
     /** The rows for {@code month} ({@code yyyy-MM}, or null for the newest reporting month), in rules order. */
@@ -66,10 +85,12 @@ public class LookAtService {
         return rows(userId, built, Set.of());
     }
 
-    /** {@code also}: the people kinds from {@link PeopleSuggestions#ASKED_FOR} the app can show (an older
-     *  app has no screen for them, and one it does not know breaks its Insights page). */
+    /** {@code also}: what the app can show beyond the first list -- people kinds from
+     *  {@link PeopleSuggestions#ASKED_FOR}, {@link #FINDINGS} and {@link #PAGE_V2} (an older app has no screen
+     *  for them, and one it does not know breaks its Insights page). */
     public List<LookAtRowDto> rows(UUID userId, InsightsService.Built built, Set<String> also) {
-        return rowsWithAll(userId, built, also).shown();
+        List<LookAtRowDto> rows = rowsWithAll(userId, built, also).shown();
+        return also.contains(PAGE_V2) ? savedLast(rows, acknowledgementService.savedKeys(userId)) : rows;
     }
 
     /** {@code shown}: the rows the user sees. {@code all}: the same rows before "Got it" took any away
@@ -89,8 +110,34 @@ public class LookAtService {
         // The groups just detected, not a second detection run: it would read every row again.
         List<ChangedAmountDto> changed = recurringAnswerService.changedAmounts(userId, recurring);
         List<PeopleSuggestions.Suggestion> people = peopleService.suggestions(userId, also).items();
-        return new Rows(build(built.dto(), recurring, changed, acks, people, built.baselineMonths()),
+        return new Rows(build(built.dto(), recurring, changed, acks, people, built.baselineMonths(),
+                        findings(userId, built.pipeline(), also), also.contains(PAGE_V2)),
                 build(built.dto(), recurring, changed, Set.of(), people, built.baselineMonths()));
+    }
+
+    /** The findings {@code also} names, from the rows the month's insights were built from. */
+    private List<LookAtRowDto> findings(UUID userId, InsightsService.Pipeline p, Set<String> also) {
+        boolean equal = also.contains("EQUAL_PAYMENTS") && featureFlags.isEnabled("INSIGHT_EQUAL_PAYMENTS");
+        boolean charges = also.contains("BANK_CHARGE") && featureFlags.isEnabled("INSIGHT_BANK_CHARGES");
+        boolean prices = also.contains("PRICE_CHANGE");
+        if (p == null || !(equal || charges || prices)) return List.of();
+        Map<UUID, Account> accounts = p.accounts().stream().collect(Collectors.toMap(Account::getId, a -> a));
+        Map<UUID, String> merchantNames = new HashMap<>();
+        for (Merchant m : merchantRepository.findByUserId(userId)) merchantNames.put(m.getId(), m.getCanonicalName());
+        InsightFindings.Input in = new InsightFindings.Input(java.time.YearMonth.parse(p.currentMonth()), p.txns(), p.all(),
+                p.refunds(), accounts, merchantNames, personNames.namesFor(userId));
+        List<LookAtRowDto> out = new ArrayList<>();
+        if (equal) out.addAll(InsightFindings.equalPayments(in));
+        if (charges) out.addAll(InsightFindings.bankCharges(in));
+        if (prices) out.addAll(InsightFindings.priceChanges(in));
+        return out;
+    }
+
+    /** Rows kept with "Check later" go to the end, marked, each part in its own order. */
+    static List<LookAtRowDto> savedLast(List<LookAtRowDto> rows, Set<String> savedKeys) {
+        List<LookAtRowDto> out = new ArrayList<>(rows.stream().filter(r -> !savedKeys.contains(r.key())).toList());
+        rows.stream().filter(r -> savedKeys.contains(r.key())).map(LookAtRowDto::keptForLater).forEach(out::add);
+        return out;
     }
 
     private static String ackEntry(InsightAcknowledgementDto a) {
@@ -105,6 +152,14 @@ public class LookAtService {
     static List<LookAtRowDto> build(InsightsDto insights, List<RecurringDto> recurring, List<ChangedAmountDto> changed,
                                     Set<String> acks, List<PeopleSuggestions.Suggestion> people,
                                     Map<String, Integer> baselineMonths) {
+        return build(insights, recurring, changed, acks, people, baselineMonths, List.of(), false);
+    }
+
+    /** The same list with the new page's findings after the card statement. A payee with a "regular payment
+     *  changed" row, answered or not, gets no price row: that row already says it, and asks a question. */
+    static List<LookAtRowDto> build(InsightsDto insights, List<RecurringDto> recurring, List<ChangedAmountDto> changed,
+                                    Set<String> acks, List<PeopleSuggestions.Suggestion> people,
+                                    Map<String, Integer> baselineMonths, List<LookAtRowDto> findings, boolean newPage) {
         List<LookAtRowDto> rows = new ArrayList<>();
 
         InsightsDto.UnlinkedCardBills bills = insights == null ? null : insights.unlinkedCardBills();
@@ -114,6 +169,16 @@ public class LookAtService {
                 rows.add(LookAtRowDto.cardStatement(bills, itemKey));
             }
         }
+
+        Set<String> changedPayees = new HashSet<>();
+        recurring.stream().filter(r -> r.state() == RecurringDto.QuestionState.AMOUNT_CHANGED)
+                .forEach(r -> changedPayees.add(normalizeMerchant(r.merchant())));
+        changed.forEach(c -> changedPayees.add(normalizeMerchant(c.merchant())));
+        findings.stream()
+                .filter(f -> !acks.contains(f.key()))
+                .filter(f -> !"PRICE_CHANGE".equals(f.ackKind()) || !changedPayees.contains(normalizeMerchant(f.merchant())))
+                .sorted(Comparator.comparingInt(f -> FINDINGS_ORDER.indexOf(f.ackKind())))
+                .forEach(rows::add);
 
         // The server already leaves out what was marked "Got it"; this also hides one the moment it is tapped.
         for (PeopleSuggestions.Suggestion s : people) {
@@ -151,7 +216,7 @@ public class LookAtService {
         }
 
         String month = insights == null ? null : insights.reportingMonth();
-        if (month != null) {
+        if (month != null && !newPage) {
             insights.movers().stream()
                     .filter(m -> m.pctChange() != null && m.pctChange() >= RUNNING_HIGH_MIN_PCT
                             && m.current().subtract(m.priorAverage()).compareTo(RUNNING_HIGH_MIN_RUPEES) >= 0)

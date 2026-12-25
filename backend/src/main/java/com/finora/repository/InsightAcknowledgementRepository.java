@@ -28,6 +28,12 @@ public interface InsightAcknowledgementRepository extends JpaRepository<InsightA
            """, nativeQuery = true)
     int insertIfAbsent(@Param("userId") UUID userId, @Param("kind") String kind, @Param("itemKey") String itemKey);
 
+    /** Undo of "Got it". Deleting a row that is not there is no error. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM InsightAcknowledgement a WHERE a.userId = :userId AND a.kind = :kind AND a.itemKey = :itemKey")
+    int deleteOne(@Param("userId") UUID userId, @Param("kind") String kind, @Param("itemKey") String itemKey);
+
     /** AccountPurgeSweepService -- the ON DELETE CASCADE never fires there, since the purge
      *  anonymizes the {@code users} row rather than deleting it (same trap as recurring_dismissals). */
     @Modifying(clearAutomatically = true, flushAutomatically = true)

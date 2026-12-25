@@ -251,6 +251,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
     @Autowired private com.finora.repository.UserCounterpartyAnswerRepository userCounterpartyAnswerRepository;
     @Autowired private com.finora.repository.SubscriptionExitSurveyStore subscriptionExitSurveyStore;
     @Autowired private com.finora.repository.QuickSortSkipRepository quickSortSkipRepository;
+    @Autowired private com.finora.repository.InsightSavedRowRepository insightSavedRowRepository;
     @Autowired private com.finora.sealedpass.SealedPassRepository sealedPassRepository;
     @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired private com.finora.imports.StuckCustomerService stuckCustomerService;
@@ -330,6 +331,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
         built.setCounterpartyAnswerRepository(userCounterpartyAnswerRepository);
         built.setSubscriptionExitSurveyStore(subscriptionExitSurveyStore);
         built.setQuickSortSkipRepository(quickSortSkipRepository);
+        built.setInsightSavedRowRepository(insightSavedRowRepository);
         built.setSealedPassRepository(sealedPassRepository);
         built.setStuckCustomerService(stuckCustomerService);
         built.setUserKeyService(userKeyService);
@@ -1862,5 +1864,17 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
     @Test
     void theApplicationsPurgeService_hasTheSharedRecount() {
         assertThat(ReflectionTestUtils.getField(wiredPurgeService, "sharedCorpusService")).isSameAs(sharedCorpusService);
+    }
+
+    /** V388: the Insights rows kept for later are the customer's own list, so they go with the account. */
+    @Test
+    @Transactional
+    void purgeDeletesInsightsRowsKeptForLater() {
+        entityManager.flush();
+        insightSavedRowRepository.insertIfAbsent(userId, "BANK_CHARGE", "a|2026-11|590");
+        assertThat(insightSavedRowRepository.findByUserIdOrderBySavedAtAsc(userId)).hasSize(1);
+
+        sweepAndAssertOwnUserPurged();
+        assertThat(insightSavedRowRepository.findByUserIdOrderBySavedAtAsc(userId)).isEmpty();
     }
 }

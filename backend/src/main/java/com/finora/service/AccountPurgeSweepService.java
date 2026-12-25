@@ -389,6 +389,14 @@ public class AccountPurgeSweepService {
         this.subscriptionExitSurveyStore = repository;
     }
 
+    /** Insights rows kept for later (V388); setter-injected for the same reason. */
+    private com.finora.repository.InsightSavedRowRepository insightSavedRowRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setInsightSavedRowRepository(com.finora.repository.InsightSavedRowRepository repository) {
+        this.insightSavedRowRepository = repository;
+    }
+
     /** Skipped Quick sort questions (V385); setter-injected for the same reason. */
     private com.finora.repository.QuickSortSkipRepository quickSortSkipRepository;
 
@@ -1148,6 +1156,8 @@ public class AccountPurgeSweepService {
             aiSortRunRepository.deleteByUserId(userId);
             // V385: skipped Quick sort questions, same anonymize-not-delete trap.
             if (quickSortSkipRepository != null) quickSortSkipRepository.deleteByUserId(userId);
+            // V388: Insights rows kept for later, same anonymize-not-delete trap.
+            if (insightSavedRowRepository != null) insightSavedRowRepository.deleteByUserId(userId);
             // V281: shared payments and loans, same anonymize-not-delete trap.
             peopleData.deleteByUserId(userId);
             recurringDismissalRepository.deleteByUserId(userId);

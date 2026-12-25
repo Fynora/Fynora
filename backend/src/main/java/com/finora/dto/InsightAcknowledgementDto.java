@@ -9,5 +9,6 @@ import jakarta.validation.constraints.Size;
 public record InsightAcknowledgementDto(
         @NotNull @Pattern(regexp = "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING"
                 + "|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK"
-                + "|REPAY_CHECK|SETTLE_OWED|PART_CHECK|REPEAT_CHECK|UPLOAD_NEWS") String kind,
+                + "|REPAY_CHECK|SETTLE_OWED|PART_CHECK|REPEAT_CHECK|UPLOAD_NEWS"
+                + "|EQUAL_PAYMENTS|BANK_CHARGE|PRICE_CHANGE") String kind,
         @NotBlank @Size(max = 300) String itemKey) {}

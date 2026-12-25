@@ -497,8 +497,8 @@ public class InsightsService {
         // itself framed as "spending", and an Investments-tagged SIP appearing as "your biggest
         // category" or a spend-trend mover would contradict the very point of this exclusion. See
         // RefundNetting.excludingInvestmentTransfers's own comment on the narrower, budget-safe cut.
-        List<Transaction> reportable = RefundNetting.excludingInvestmentTransfers(
-                reportRows.reportable(userId, all, com.finora.people.ReportRows.Window.ALL));
+        List<Transaction> active = reportRows.reportable(userId, all, com.finora.people.ReportRows.Window.ALL);
+        List<Transaction> reportable = RefundNetting.excludingInvestmentTransfers(active);
         // Spend rows: every purchase plus the refunds and card adjustments reconciliation could
         // not link to one, which give spend back in their own month and category -- the same rule
         // the dashboard and reports use (RefundNetting.withUnlinkedOffsets). Price with
@@ -553,7 +553,7 @@ public class InsightsService {
         List<StatementCoverageAnalyzer.CoverageGap> gaps = coverageGapsAcross(userId, liveAccountIds);
 
         return Optional.of(new Pipeline(currentMonth, reportingMonthIsCurrent, priorMonths, txns, categoriesById,
-                spend, gaps));
+                spend, gaps, accounts, all, active));
     }
 
     /**
@@ -626,8 +626,10 @@ public class InsightsService {
     }
 
     /** See {@link #pipeline}. {@code gaps} (Phase 3, §8) is every coverage gap across the user's
-     *  live accounts -- {@link #build} decides how to use it; this record only carries it. */
+     *  live accounts -- {@link #build} decides how to use it; this record only carries it. {@code all}: every
+     *  row read, refunds included; {@code active}: the ones a report counts, investments included. */
     record Pipeline(String currentMonth, boolean reportingMonthIsCurrent, List<String> priorMonths,
                      List<Transaction> txns, Map<UUID, Category> categoriesById, RefundNetting refunds,
-                     List<StatementCoverageAnalyzer.CoverageGap> gaps) {}
+                     List<StatementCoverageAnalyzer.CoverageGap> gaps, List<com.finora.entity.Account> accounts,
+                     List<Transaction> all, List<Transaction> active) {}
 }

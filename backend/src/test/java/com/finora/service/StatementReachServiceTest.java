@@ -329,4 +329,50 @@ class StatementReachServiceTest {
     void historyEdges_areEmpty_withNoPayments() {
         assertThat(edges(null, null)).isEqualTo(new StatementReachService.HistoryEdges(null, null));
     }
+
+    // ---- which months are whole
+
+    private static final YearMonth JUL = YearMonth.of(2026, 7);
+    private static final YearMonth AUG = YearMonth.of(2026, 8);
+
+    private StatementReachService.WholeMonths whole(String earliest, String latest, AccountCoverageService.DateRange... gaps) {
+        when(transactions.findEarliestTxnDate(eq(userId), any(), any())).thenReturn(earliest == null ? null : LocalDate.parse(earliest));
+        when(transactions.findLatestTxnDate(eq(userId), any(), any())).thenReturn(latest == null ? null : LocalDate.parse(latest));
+        when(coverage.gapsForUser(userId)).thenReturn(List.of(gaps));
+        return service.wholeMonths(userId, List.of(hdfc.getId(), axis.getId()), LocalDate.of(2026, 12, 1));
+    }
+
+    @Test
+    void aMonthInsideTheHistoryIsWhole_itsRaggedEndsAreNot() {
+        var w = whole("2026-07-04", "2026-09-28");
+        assertThat(w.isWhole(JUL)).isFalse();
+        assertThat(w.isWhole(AUG)).isTrue();
+        assertThat(w.isWhole(SEP)).isFalse();
+        var full = whole("2026-07-01", "2026-09-30");
+        assertThat(full.isWhole(JUL)).isTrue();
+        assertThat(full.isWhole(SEP)).isTrue();
+    }
+
+    @Test
+    void aMonthOutsideTheHistoryIsNeverWhole() {
+        var w = whole("2026-07-01", "2026-09-30");
+        assertThat(w.isWhole(YearMonth.of(2026, 6))).isFalse();
+        assertThat(w.isWhole(YearMonth.of(2026, 10))).isFalse();
+        assertThat(whole(null, null).isWhole(AUG)).isFalse();
+        assertThat(service.wholeMonths(userId, List.of(), LocalDate.of(2026, 12, 1)).isWhole(AUG)).isFalse();
+    }
+
+    @Test
+    void aMissingStatementOrAnAccountThatStopsEarlyMakesAMonthPartial() {
+        var gap = whole("2026-07-01", "2026-09-30",
+                new AccountCoverageService.DateRange(LocalDate.of(2026, 8, 20), LocalDate.of(2026, 8, 25)));
+        assertThat(gap.isWhole(AUG)).isFalse();
+        assertThat(gap.isWhole(JUL)).isTrue();
+
+        when(coverage.latestCoverageEnds(userId)).thenReturn(Map.of(hdfc.getId(), LocalDate.of(2026, 9, 11)));
+        activeInWindow(hdfc);
+        var behind = whole("2026-07-01", "2026-09-30");
+        assertThat(behind.isWhole(SEP)).isFalse();
+        assertThat(behind.isWhole(AUG)).isTrue();
+    }
 }

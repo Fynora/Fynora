@@ -1288,7 +1288,7 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
                 b.notifications(), b.notificationPreferences(), b.timeline(), b.transactionLinks(),
                 b.statementExcludedRows(), b.merchantCategoryVotes(), b.statementRefreshRuns(), b.activityDays(),
                 b.spendingTracking(), b.importFunnelDays(), b.activationAnswers(), b.insightAcknowledgements(), b.signupSource(), b.invitePrompt(), b.aiInsights(), b.sharedPayments(), b.termsAcceptances(), b.notificationPreferenceHistory(), b.suspension(), b.counterpartyAnswers(), b.subscriptionExitSurveys(),
-                b.quickSortSkips(), List.of());
+                b.quickSortSkips(), b.insightSavedRows(), List.of());
     }
 
     private ImportJob job(String fileName, String contentHash, String objectKey) {
@@ -2073,6 +2073,7 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
                 Map.entry("counterpartyAnswerRepository.hardDeleteByUserId", "counterparty_answers.json"),
                 Map.entry("subscriptionExitSurveyStore.deleteByUserId", "subscription_exit_feedback.json"),
                 Map.entry("quickSortSkipRepository.deleteByUserId", "quick_sort_skipped_questions.json"),
+                Map.entry("insightSavedRowRepository.deleteByUserId", "insight_saved_rows.json"),
                 Map.entry("inflowKindRepository.hardDeleteByUserId", "money_kinds.json"),
                 Map.entry("transactionRelationshipRepository.deleteByUserId", "transaction_links.json"),
                 Map.entry("statementImportRepository.deleteExcludedRowsOfUser", "statement_excluded_rows.json"),

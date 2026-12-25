@@ -103,6 +103,8 @@
  "com.finora.controller.ImportStageIdempotencyIT": 4.3,
  "com.finora.controller.InsightAcknowledgementsIT": 0.3,
  "com.finora.controller.InsightsControllerIT": 0.1,
+ "com.finora.controller.InsightsFindingsIT": 1.1,
+ "com.finora.controller.InsightsPageIT": 1.1,
  "com.finora.controller.LatestMonthImportIT": 2.4,
  "com.finora.controller.LoginHistoryIT": 0.1,
  "com.finora.controller.MeAccessControllerIT": 0.1,

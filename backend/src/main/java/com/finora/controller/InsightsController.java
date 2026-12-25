@@ -3,16 +3,21 @@ package com.finora.controller;
 import com.finora.dto.ApiResponse;
 import com.finora.dto.FynInsightsNarrationDto;
 import com.finora.dto.InsightAcknowledgementDto;
+import com.finora.dto.InsightSavedRowDto;
 import com.finora.dto.InsightsDto;
+import com.finora.dto.InsightsPageDto;
 import com.finora.exception.ApiException;
 import com.finora.security.CurrentUser;
 import com.finora.service.AiInsightService;
 import com.finora.service.InsightAcknowledgementService;
+import com.finora.service.InsightsPageService;
 import com.finora.service.InsightsService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -25,13 +30,15 @@ import java.util.List;
 public class InsightsController {
 
     private final InsightsService insightsService;
+    private final InsightsPageService insightsPageService;
     private final AiInsightService aiInsightService;
     private final InsightAcknowledgementService insightAcknowledgementService;
     private final CurrentUser currentUser;
 
-    public InsightsController(InsightsService insightsService, AiInsightService aiInsightService,
+    public InsightsController(InsightsService insightsService, InsightsPageService insightsPageService, AiInsightService aiInsightService,
                                InsightAcknowledgementService insightAcknowledgementService, CurrentUser currentUser) {
         this.insightsService = insightsService;
+        this.insightsPageService = insightsPageService;
         this.insightAcknowledgementService = insightAcknowledgementService;
         this.aiInsightService = aiInsightService;
         this.currentUser = currentUser;
@@ -45,6 +52,13 @@ public class InsightsController {
         return ApiResponse.ok(insightsService.build(currentUser.id(), requested));
     }
 
+    /** The new page, whole: every figure and sentence but "Worth a look", which is /look-at. */
+    @GetMapping("/page")
+    public ApiResponse<InsightsPageDto> insightsPage(@RequestParam(required = false) String month) {
+        String requested = month == null || month.isBlank() ? null : com.finora.util.MonthParam.parse(month).toString();
+        return ApiResponse.ok(insightsPageService.page(currentUser.id(), requested));
+    }
+
     /** The rows this user marked "Got it" (V277); the app hides them. */
     @GetMapping("/acknowledgements")
     public ApiResponse<List<InsightAcknowledgementDto>> acknowledgements() {
@@ -56,6 +70,26 @@ public class InsightsController {
     public ApiResponse<Void> acknowledge(@Valid @RequestBody InsightAcknowledgementDto request) {
         insightAcknowledgementService.acknowledge(currentUser.id(), request);
         return ApiResponse.ok(null, "Saved");
+    }
+
+    /** Undo of "Got it". The key names a payee, so it travels in the body, never in the address. */
+    @DeleteMapping("/acknowledgements")
+    public ApiResponse<Void> undoAcknowledgement(@Valid @RequestBody InsightAcknowledgementDto request) {
+        insightAcknowledgementService.undo(currentUser.id(), request);
+        return ApiResponse.ok(null, "Undone");
+    }
+
+    /** "Check later" on one row (V388). Repeating it changes nothing, as does removing a row not kept. */
+    @PutMapping("/saved")
+    public ApiResponse<Void> save(@Valid @RequestBody InsightSavedRowDto request) {
+        insightAcknowledgementService.save(currentUser.id(), request);
+        return ApiResponse.ok(null, "Saved");
+    }
+
+    @DeleteMapping("/saved")
+    public ApiResponse<Void> unsave(@Valid @RequestBody InsightSavedRowDto request) {
+        insightAcknowledgementService.unsave(currentUser.id(), request);
+        return ApiResponse.ok(null, "Removed");
     }
 
     /** The website's narration slot, served from the AI month story (AI insights foundation,

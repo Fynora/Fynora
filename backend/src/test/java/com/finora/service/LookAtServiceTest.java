@@ -271,7 +271,9 @@ class LookAtServiceTest {
                 .thenReturn(new com.finora.people.PeopleSuggestions.PeopleSuggestionsResult(List.of(), List.of()));
         org.mockito.Mockito.when(acks.list(userId)).thenReturn(List.of());
         LookAtService service = new LookAtService(org.mockito.Mockito.mock(InsightsService.class), recurringService,
-                answers, people, acks);
+                answers, people, acks, org.mockito.Mockito.mock(FeatureFlagService.class),
+                org.mockito.Mockito.mock(com.finora.repository.MerchantRepository.class),
+                org.mockito.Mockito.mock(com.finora.people.PersonNames.class));
 
         LookAtService.Rows rows = service.rowsWithAll(userId,
                 new InsightsService.Built(insights(), BASELINES, BigDecimal.ZERO, List.of(), null));
@@ -280,5 +282,78 @@ class LookAtServiceTest {
         org.mockito.Mockito.verify(recurringService, org.mockito.Mockito.times(1)).detectForUser(userId);
         org.mockito.Mockito.verify(answers).changedAmounts(userId, groups);
         org.mockito.Mockito.verify(answers, org.mockito.Mockito.never()).changedAmounts(userId);
+    }
+
+    // ---- the new page's list (Insights redesign, design section 8)
+
+    private static LookAtRowDto finding(String kind, String ackKind, String key, String merchant) {
+        return LookAtRowDto.finding(kind, ackKind, key, merchant, new BigDecimal("100"), "Sample.", "Sample detail.", null);
+    }
+
+    private static final List<LookAtRowDto> FINDINGS = List.of(
+            finding("price-change", "PRICE_CHANGE", "p", "StreamBox"),
+            finding("bank-charge", "BANK_CHARGE", "b", null),
+            finding("equal-payments", "EQUAL_PAYMENTS", "e", "Sample Gym"));
+
+    private static List<LookAtRowDto> newPage(List<RecurringDto> recurring, List<LookAtRowDto> findings, Set<String> acks, Set<String> saved) {
+        InsightsDto insights = insights(List.of(mover("Food", "9400", "6300", 49.0)), "2026-09",
+                new InsightsDto.UnlinkedCardBills("2026-09", new BigDecimal("4000"), 1, null, null));
+        List<LookAtRowDto> rows = LookAtService.build(insights, recurring, List.of(), acks,
+                List.of(suggestion("SHARE_CHECK", "s")), BASELINES, findings, true);
+        return LookAtService.savedLast(rows, saved);
+    }
+
+    private static final List<RecurringDto> TWO_PAYEES = List.of(
+            recurring("sample gym", RecurringDto.QuestionState.NEEDS_ANSWER, null, null, "2026-09-05"),
+            recurring("sample rent", RecurringDto.QuestionState.AMOUNT_CHANGED, "Rent", "9000", "2026-09-05"));
+
+    @Test
+    void theNewPagesOrder_andNoRunningHighRow() {
+        assertThat(newPage(TWO_PAYEES, FINDINGS, Set.of(), Set.of())).extracting(LookAtRowDto::kind).containsExactly(
+                "card-statement", "equal-payments", "bank-charge", "price-change", "people", "new-recurring", "amount-changed");
+    }
+
+    @Test
+    void aFindingMarkedDoneIsHidden() {
+        assertThat(newPage(List.of(), FINDINGS, Set.of("BANK_CHARGE|b"), Set.of())).extracting(LookAtRowDto::kind)
+                .containsExactly("card-statement", "equal-payments", "price-change", "people");
+    }
+
+    @Test
+    void aRowKeptForLaterGoesLast_marked() {
+        List<LookAtRowDto> rows = newPage(TWO_PAYEES, FINDINGS, Set.of(), Set.of("CARD_STATEMENT_MISSING|2026-09", "NEW_RECURRING|sample gym"));
+        assertThat(rows).extracting(LookAtRowDto::kind).containsExactly(
+                "equal-payments", "bank-charge", "price-change", "people", "amount-changed", "card-statement", "new-recurring");
+        assertThat(rows).extracting(LookAtRowDto::saved).containsExactly(null, null, null, null, null, true, true);
+    }
+
+    @Test
+    void aRegularPaymentsOwnRowReplacesThePriceRowForTheSamePayee_evenWhenDone() {
+        List<RecurringDto> changed = List.of(recurring("STREAMBOX ", RecurringDto.QuestionState.AMOUNT_CHANGED, "Fun", "649", "2026-09-05"));
+        assertThat(newPage(changed, FINDINGS, Set.of(), Set.of())).extracting(LookAtRowDto::kind)
+                .contains("amount-changed").doesNotContain("price-change");
+        assertThat(newPage(changed, FINDINGS, Set.of("AMOUNT_CHANGED|streambox|2026-09-05"), Set.of())).extracting(LookAtRowDto::kind)
+                .doesNotContain("amount-changed", "price-change");
+    }
+
+    @Test
+    void aChangedAmountFoundOutsideTheRegularListReplacesThePriceRowToo() {
+        ChangedAmountDto change = new ChangedAmountDto("StreamBox", "Fun", new BigDecimal("649"),
+                LocalDate.parse("2026-09-05"), new BigDecimal("499"), new BigDecimal("499"));
+        assertThat(LookAtService.build(insights(), List.of(), List.of(change), Set.of(), List.of(), BASELINES, FINDINGS, true))
+                .extracting(LookAtRowDto::kind).contains("amount-changed").doesNotContain("price-change");
+    }
+
+    /** An installed app reads this row with the fields it knows; it must not gain one. */
+    @Test
+    void aRowForAnInstalledAppGainsNoField() throws Exception {
+        List<LookAtRowDto> rows = build(insights(List.of(mover("Food", "9400", "6300", 49.0)), "2026-09", null),
+                TWO_PAYEES, List.of(), Set.of(), List.of());
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules().valueToTree(rows);
+        for (var row : json) {
+            assertThat(row.fieldNames()).toIterable().containsExactly("kind", "key", "ackKind", "ackItemKey", "month", "total",
+                    "count", "cardName", "cardLast4", "people", "recurring", "merchant", "category", "latestAmount", "latestDate",
+                    "current", "priorAverage", "whyAvailable");
+        }
     }
 }

@@ -49,9 +49,11 @@ public class AiInsightController {
     @GetMapping("/look-at")
     public ApiResponse<AiInsightDtos.LookAtDto> lookAt(@RequestParam(required = false) String month,
                                                        @RequestParam(required = false) java.util.Set<String> also) {
-        // Only the people kinds this server holds back from apps that do not ask (People Part 3).
+        // Only what this server holds back from apps that do not ask: people kinds (People Part 3), the new
+        // Insights page's findings, and that page's own order.
         java.util.Set<String> asked = new java.util.HashSet<>(also == null ? java.util.Set.of() : also);
-        asked.retainAll(com.finora.people.PeopleSuggestions.ASKED_FOR);
+        asked.removeIf(a -> !com.finora.people.PeopleSuggestions.ASKED_FOR.contains(a)
+                && !com.finora.service.LookAtService.FINDINGS.contains(a) && !com.finora.service.LookAtService.PAGE_V2.equals(a));
         AiInsightService.LookAt lookAt = aiInsightService.lookAt(currentUser.id(), validMonth(month), asked);
         return ApiResponse.ok(new AiInsightDtos.LookAtDto(lookAt.rows(), lookAt.orderedByAi()));
     }

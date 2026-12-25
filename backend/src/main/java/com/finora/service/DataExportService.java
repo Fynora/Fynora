@@ -894,7 +894,7 @@ public class DataExportService {
                 merchantCategoryVotes, statementRefreshRuns, activityDays, spendingTracking, importFunnelDays,
                 activationAnswers, insightAcknowledgements, signupSource, invitePrompt, aiInsights, sharedPayments,
                 termsAcceptances, notificationPreferenceHistory, suspensionOf(user), counterpartyAnswersOf(userId),
-                exitSurveysOf(userId), quickSortSkipsOf(userId), sealedPassesOf(userId));
+                exitSurveysOf(userId), quickSortSkipsOf(userId), insightSavedRowsOf(userId), sealedPassesOf(userId));
     }
 
     /** The customer's "who is this?" answers; setter-injected so the unit tests that build this
@@ -926,6 +926,21 @@ public class DataExportService {
         if (subscriptionExitSurveyStore == null) return List.of();
         return subscriptionExitSurveyStore.findByUserId(userId).stream()
                 .map(com.finora.dto.DataExportDto.SubscriptionExitSurveyExportDto::from).toList();
+    }
+
+    /** Insights rows kept for later (V388); setter-injected for the same reason. */
+    private com.finora.repository.InsightSavedRowRepository insightSavedRowRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setInsightSavedRowRepository(com.finora.repository.InsightSavedRowRepository repository) {
+        this.insightSavedRowRepository = repository;
+    }
+
+    private List<com.finora.dto.DataExportDto.InsightSavedRowExportDto> insightSavedRowsOf(UUID userId) {
+        if (insightSavedRowRepository == null) return List.of();
+        return insightSavedRowRepository.findByUserIdOrderBySavedAtAsc(userId).stream()
+                .map(r -> new com.finora.dto.DataExportDto.InsightSavedRowExportDto(r.getKind(), r.getItemKey(), r.getSavedAt()))
+                .toList();
     }
 
     /** Skipped Quick sort questions (V385); setter-injected for the same reason. Unset exports none. */
@@ -1044,6 +1059,7 @@ public class DataExportService {
             writeJsonEntry(zos, "import_funnel_days.json", bundle.importFunnelDays());
             writeJsonEntry(zos, "activation_answers.json", bundle.activationAnswers());
             writeJsonEntry(zos, "insight_acknowledgements.json", bundle.insightAcknowledgements());
+            writeJsonEntry(zos, "insight_saved_rows.json", bundle.insightSavedRows());
             writeJsonEntry(zos, "signup_source.json", bundle.signupSource());
             writeJsonEntry(zos, "invite_prompt.json", bundle.invitePrompt());
             writeJsonEntry(zos, "ai_insights.json", bundle.aiInsights());
@@ -1203,9 +1219,10 @@ public class DataExportService {
                 new ManifestEntry("statement_refresh_runs.json", "Every time Fynora read one of your statements again, and exactly what that changed, including any transactions it removed.", bundle.statementRefreshRuns().size()),
                 new ManifestEntry("activity_days.json", "The dates you used Fynora — only the dates, not the times or what you did.", bundle.activityDays().size()),
                 new ManifestEntry("spending_tracking.json", "How you told us you kept track of your spending before Fynora, and when.", bundle.spendingTracking().size()),
-                new ManifestEntry("import_funnel_days.json", "The dates you opened the import screen, chose a file to upload or opened a statement for review — only the dates, not the times, the file or anything in it.", bundle.importFunnelDays().size()),
+                new ManifestEntry("import_funnel_days.json", "The dates you opened the import screen, chose a file to upload, opened a statement for review or used the Insights page — only the dates, not the times, the file or anything you saw.", bundle.importFunnelDays().size()),
                 new ManifestEntry("activation_answers.json", "Your answers when Fynora asked what stopped you from going further, with the dates you answered.", bundle.activationAnswers().size()),
                 new ManifestEntry("insight_acknowledgements.json", "The Insights notes you marked \"Got it\", so the app stops showing them.", bundle.insightAcknowledgements().size()),
+                new ManifestEntry("insight_saved_rows.json", "The Insights notes you chose to check later, and when.", bundle.insightSavedRows().size()),
                 new ManifestEntry("signup_source.json", "How you reached Fynora before you signed up, if we know: the website that sent you, the campaign tags on the link, and the address of the first Fynora page you visited.", bundle.signupSource().size()),
                 new ManifestEntry("invite_prompt.json", "The invite-a-friend card shown after an import: how many times you saw it, the last date, and the date you tapped Share or Not now, if you did. Nothing about anyone you shared with.", bundle.invitePrompt().size()),
                 new ManifestEntry("ai_insights.json", "The monthly summaries and \"Why?\" answers AI wrote for your Insights, and the thumbs up or down you gave them.", bundle.aiInsights().size()),
@@ -1340,6 +1357,7 @@ public class DataExportService {
             List<com.finora.dto.DataExportDto.CounterpartyAnswerExportDto> counterpartyAnswers,
             List<com.finora.dto.DataExportDto.SubscriptionExitSurveyExportDto> subscriptionExitSurveys,
             List<com.finora.dto.DataExportDto.QuickSortSkipExportDto> quickSortSkips,
+            List<com.finora.dto.DataExportDto.InsightSavedRowExportDto> insightSavedRows,
             List<com.finora.dto.DataExportDto.SealedPassExportDto> sealedPasses
     ) {}
 

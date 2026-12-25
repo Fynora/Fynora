@@ -372,12 +372,10 @@ public class ReportService {
         List<UUID> liveAccountIds = accountRepository.findByUserId(userId).stream()
                 .map(com.finora.entity.Account::getId).toList();
         if (liveAccountIds.isEmpty()) return List.of();
-        LocalDate through = reportRows.latestDate(userId);
-        StatementReachService.HistoryEdges edges = statementReach.historyEdges(userId, liveAccountIds,
-                transactionRepository.findEarliestTxnDate(userId, liveAccountIds, through),
-                transactionRepository.findLatestTxnDate(userId, liveAccountIds, through));
-        LocalDate earliest = edges.earliest();
-        LocalDate latest = edges.latest();
+        StatementReachService.WholeMonths wholeMonths =
+                statementReach.wholeMonths(userId, liveAccountIds, reportRows.latestDate(userId));
+        LocalDate earliest = wholeMonths.edges().earliest();
+        LocalDate latest = wholeMonths.edges().latest();
         if (earliest == null || latest == null) return List.of();
 
         int window = Math.max(1, Math.min(months, TREND_MAX_MONTHS));
@@ -388,8 +386,6 @@ public class ReportService {
         if (start.isBefore(first)) start = first;
         if (start.isAfter(end)) return List.of();
 
-        List<AccountCoverageService.DateRange> gaps = accountCoverageService.gapsForUser(userId);
-        Map<UUID, LocalDate> statementEnds = accountCoverageService.latestCoverageEnds(userId);
         // Everything but the month's own rows is the same for every point, so it is read once.
         RangeReader reader = readerFor(userId);
         MoneyFlowService.Context flowContext = moneyFlow == null ? null : moneyFlow.contextFor(userId);
@@ -399,9 +395,7 @@ public class ReportService {
             RangeTotals totals = totalsOf(reportable, reader.refunds(), reader.flow());
             com.finora.dto.MoneyFlowDto monthFlow = flowContext == null ? null
                     : moneyFlow.forMonth(flowContext, m, reportable, reader.refunds(), reader.flow(), reader.categoriesById());
-            boolean complete = !MonthComparisonGate.isPartialBoundaryMonth(m.toString(), earliest, latest)
-                    && !MonthComparisonGate.overlapsGap(m, gaps)
-                    && statementReach.behindFor(userId, m, newest, statementEnds).isEmpty();
+            boolean complete = wholeMonths.isWhole(m);
             points.add(new ReportTrendPoint(m.toString(), totals.income(), totals.expense(),
                     totals.transactionCount(), complete,
                     monthFlow == null ? null : monthFlow.result(),
