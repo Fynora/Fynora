@@ -36,7 +36,7 @@ public class FynSpendingLookup {
     /** How many months one category's month is shown with, itself included. */
     private static final int MONTHS_SHOWN = 6;
     private static final int MAX_PAYEES = 10;
-    private static final String UNCATEGORIZED = "Uncategorized";
+    static final String UNCATEGORIZED = "Uncategorized";
 
     private final ReportService reportService;
     private final AnalyticsService analyticsService;
@@ -154,7 +154,8 @@ public class FynSpendingLookup {
                 coverageReader.today(userId));
     }
 
-    private YearMonth reportingMonth(UUID userId) {
+    /** The month the dashboard reports on. */
+    YearMonth reportingMonth(UUID userId) {
         var period = analyticsService.reportingPeriod(userId);
         return YearMonth.parse(period.month() != null ? period.month() : period.calendarMonth());
     }
@@ -218,7 +219,7 @@ public class FynSpendingLookup {
     }
 
     /** "Transport", "Transport and Groceries", "Transport, Groceries and Rent". */
-    private static String joined(List<String> names) {
+    static String joined(List<String> names) {
         return names.size() == 1 ? names.get(0)
                 : String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.get(names.size() - 1);
     }

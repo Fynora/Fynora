@@ -31,6 +31,9 @@ public class ChatMessage {
     public static final String OUTCOME_NOT_ANSWERED = "NOT_ANSWERED";
     /** "Thank you", "hello": neither a question used up nor one that went unanswered. */
     public static final String OUTCOME_GREETING = "GREETING";
+    /** A tapped question, answered without AI. On both rows of the turn: the answer names shops from the
+     *  person's records, so neither row is ever sent to the AI. */
+    public static final String OUTCOME_TAPPED = "TAPPED";
 
     @Id
     @GeneratedValue
@@ -52,9 +55,15 @@ public class ChatMessage {
     @Column(length = 20)
     private String feedback;
 
-    /** USER rows only: one of the {@code OUTCOME_} values, or null while the question counts. */
+    /** One of the {@code OUTCOME_} values, or null while the question counts. USER rows only, but for
+     *  {@link #OUTCOME_TAPPED}. */
     @Column(length = 20)
     private String outcome;
+
+    /** A tapped answer's figures, as JSON text: mapped as a Map, the amounts would come back as doubles. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "answer_json", columnDefinition = "jsonb")
+    private String answerJson;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
@@ -72,5 +81,7 @@ public class ChatMessage {
     public void setFeedback(String feedback) { this.feedback = feedback; }
     public String getOutcome() { return outcome; }
     public void setOutcome(String outcome) { this.outcome = outcome; }
+    public String getAnswerJson() { return answerJson; }
+    public void setAnswerJson(String answerJson) { this.answerJson = answerJson; }
     public Instant getCreatedAt() { return createdAt; }
 }

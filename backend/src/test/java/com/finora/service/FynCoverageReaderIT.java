@@ -268,6 +268,16 @@ class FynCoverageReaderIT extends AbstractIntegrationTest {
     }
 
     /** The bank account holds September and October in full; the card's statement stops on 11 October. */
+    @Test
+    void covered_namesEachAccountAStatementSpeaksFor() {
+        assertThat(reader.covered(userId)).as("no statement yet").isNull();
+        accountWithABillBehind();
+        account(userId, "Sample Cash", Account.Type.WALLET);
+
+        assertThat(reader.covered(userId))
+                .isEqualTo("From your statements: Sample Card to 11 October 2025, Sample Savings to 31 October 2025.");
+    }
+
     private UUID accountWithABillBehind() {
         statement(bank, SEP.atDay(1), OCT.atEndOfMonth());
         pay(bank, SEP.atDay(4));

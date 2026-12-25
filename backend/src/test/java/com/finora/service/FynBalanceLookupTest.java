@@ -117,7 +117,7 @@ class FynBalanceLookupTest {
         a.setBalanceTypedAt(null);
         balance("-300");
 
-        assertThat(lookup.answer(userId).card().notes()).containsExactly(
+        assertThat(lookup.answer(userId).card().coverage().note()).isEqualTo(
                 "No statement gave a balance for your Sample Savings, so its figure is only its payments added up.");
     }
 
