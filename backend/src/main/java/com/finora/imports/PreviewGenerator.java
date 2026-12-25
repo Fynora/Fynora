@@ -107,7 +107,7 @@ public class PreviewGenerator {
         // Recorded as printed: the layout's fingerprint is made from the file's own headings.
         ctx.recordHeaders(List.of(allRows.get(headerIdx)));
         String[] headerRow = DrCrAmountColumns.headingsToRead(allRows, headerIdx);
-        allRows = DrCrAmountColumns.rowsToRead(allRows, headerIdx);
+        allRows = CommaMovedRows.putBack(headerRow, allRows, headerIdx);
         rejectIfSeveralAccounts(headerRow, allRows, headerIdx);
 
         // Whether the file's numeric dates are day-first or month-first, decided once from every
