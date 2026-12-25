@@ -226,7 +226,13 @@ for (const [width, height] of [
       await page.waitForTimeout(500);
       // Late fonts may move a page WebKit has already put back: see the check above.
       const record = await seen();
-      expect(await fromFoot(), `how far from its foot the page ended: ${record}`).toBeLessThanOrEqual(browserName === 'chromium' ? 0 : FONT_DRIFT);
+      // Chromium was exact here until the CI machine showed otherwise, in this check's own record:
+      // with the prerendered page still in place the page grew shorter three times as the fonts
+      // came (10533, 10457, then 10429.95px as their count went 3, 8, 26). It followed its foot
+      // the first two times and ended 1px above it the third, where the height is not a whole
+      // number. On a Mac it ends on the foot. Fonts moving the page is what FONT_NUDGE allows for
+      // in the check above; the fault this check is for was 2530px.
+      expect(await fromFoot(), `how far from its foot the page ended: ${record}`).toBeLessThanOrEqual(browserName === 'chromium' ? FONT_NUDGE : FONT_DRIFT);
     });
 
     for (const id of ['pricing', 'faq', 'how']) {
