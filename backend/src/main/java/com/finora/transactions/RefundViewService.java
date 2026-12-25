@@ -2,13 +2,10 @@ package com.finora.transactions;
 
 import com.finora.entity.Transaction;
 import com.finora.people.PeopleLedgerService;
-import com.finora.repository.AccountRepository;
 import com.finora.repository.BillSplitRepository;
-import com.finora.repository.CategoryRepository;
 import com.finora.repository.TransactionRepository;
-import com.finora.service.FlowTotals;
-import com.finora.service.InflowChoiceService;
 import com.finora.service.RefundNetting;
+import com.finora.service.ReportService;
 import com.finora.util.PayeeLabel;
 import org.springframework.stereotype.Service;
 
@@ -24,18 +21,14 @@ public class RefundViewService {
     private final TransactionRepository transactions;
     private final BillSplitRepository splits;
     private final PeopleLedgerService people;
-    private final InflowChoiceService inflowChoices;
-    private final AccountRepository accounts;
-    private final CategoryRepository categories;
+    private final ReportService reports;
 
     public RefundViewService(TransactionRepository transactions, BillSplitRepository splits, PeopleLedgerService people,
-                             InflowChoiceService inflowChoices, AccountRepository accounts, CategoryRepository categories) {
+                             ReportService reports) {
         this.transactions = transactions;
         this.splits = splits;
         this.people = people;
-        this.inflowChoices = inflowChoices;
-        this.accounts = accounts;
-        this.categories = categories;
+        this.reports = reports;
     }
 
     /**
@@ -47,7 +40,7 @@ public class RefundViewService {
         if (t.getTxnType() == Transaction.Type.EXPENSE) return ofPurchase(t);
         if (isRefundLeg(t)) return ofRefund(t, oldReason);
         return t.getRefundRejectedAt() == null ? null
-                : new RefundViewDto(null, List.of(), null, false, null, true, lowersSpending(t));
+                : new RefundViewDto(null, List.of(), null, false, null, true, reports.lowersSpending(t));
     }
 
     private RefundViewDto ofPurchase(Transaction purchase) {
@@ -90,14 +83,6 @@ public class RefundViewService {
             case "USER_CONFIRMED" -> "You told us this.";
             default -> oldReason;
         };
-    }
-
-    /** Asked of the spending totals' own rule and not of the wording: a tax refund, or a payment the user
-     *  called income, says "refund" and lowers nothing. */
-    private boolean lowersSpending(Transaction credit) {
-        UUID userId = credit.getUserId();
-        return !RefundNetting.reportable(List.of(credit)).isEmpty() && FlowTotals.offsetsSpend(credit,
-                inflowChoices.contextFor(userId, accounts.findByUserId(userId), categories.findByUserId(userId)));
     }
 
     private static boolean isRefundLeg(Transaction t) {

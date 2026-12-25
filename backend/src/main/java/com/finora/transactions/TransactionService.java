@@ -1476,8 +1476,9 @@ public class TransactionService {
      */
     @Transactional
     public TransactionDto linkRefund(UUID userId, UUID creditId, UUID purchaseId) {
-        // Held before anything is read, so two links at once cannot both see the same money left.
-        userRepository.lockById(userId);
+        // Held before anything is read, so two links at once, or a link and an import, cannot both see
+        // the same money left.
+        userRepository.lockAgainstReconciliation(userId);
         Transaction credit = getOwned(userId, creditId);
         Transaction purchase = getOwned(userId, purchaseId);
         String refusal = refundLinkRefusal(userId, credit, purchase);
@@ -1531,7 +1532,7 @@ public class TransactionService {
      */
     @Transactional
     public TransactionDto unlinkRefund(UUID userId, UUID creditId, boolean askAgain) {
-        userRepository.lockById(userId); // so a double tap, or a link at the same moment, takes its turn
+        userRepository.lockAgainstReconciliation(userId); // so a double tap, or a link or import at the same moment, takes its turn
         Transaction credit = getOwned(userId, creditId);
         String refusal = ReconciliationService.notARefundReason(credit);
         if (refusal != null) throw new ApiException(HttpStatus.BAD_REQUEST, refusal);

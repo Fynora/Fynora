@@ -187,6 +187,7 @@ public class ReconciliationService {
      *    routinely differs entirely from the original purchase's.
      */
     public void reconcileForUser(UUID userId) {
+        userRepository.holdForReconciliation(userId); // before the rows are read; see there
         // Deleted-account leak (see DashboardService.summarize for the original fix): a deleted
         // account's transactions deliberately keep deleted_at unset, so findByUserId alone would
         // keep re-matching them against a still-live account's rows forever, not just during
@@ -229,6 +230,7 @@ public class ReconciliationService {
             reconcileForUser(userId);
             return;
         }
+        userRepository.holdForReconciliation(userId);
         LocalDate from = earliestImported.minusDays(ReconciliationPolicy.CANDIDATE_WINDOW_DAYS);
         LocalDate to = latestImported.plusDays(ReconciliationPolicy.CANDIDATE_WINDOW_DAYS);
         // Deleted-account leak (see reconcileForUser above for the original fix): a deleted

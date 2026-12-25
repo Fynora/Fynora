@@ -1,5 +1,9 @@
 package com.finora.transactions;
 
+import com.finora.service.AccountCoverageService;
+import com.finora.service.ReportService;
+import com.finora.service.StatementReachService;
+import com.finora.service.TransactionGraphService;
 import com.finora.entity.Account;
 import com.finora.entity.BillSplit;
 import com.finora.entity.Transaction;
@@ -45,14 +49,21 @@ class RefundViewServiceTest {
     private final BillSplitRepository splits = mock(BillSplitRepository.class);
     private final PeopleLedgerService people = mock(PeopleLedgerService.class);
     private final InflowChoiceService answers = mock(InflowChoiceService.class);
-    private final RefundViewService service = new RefundViewService(transactions, splits, people, answers,
-            mock(AccountRepository.class), mock(CategoryRepository.class));
+    private final AccountRepository accounts = mock(AccountRepository.class);
+    // The real totals, so "it still lowers your spending" is what Reports and the dashboard do.
+    private final RefundViewService service = new RefundViewService(transactions, splits, people,
+            new ReportService(transactions, accounts, mock(CategoryRepository.class), mock(TransactionGraphService.class),
+                    answers, mock(AccountCoverageService.class), mock(StatementReachService.class)));
+    private final UUID shopping = UUID.randomUUID();
 
     @BeforeEach
     void nothingSharedNothingAnswered() {
         when(people.forUser(userId)).thenReturn(PeopleLedger.EMPTY);
         when(answers.contextFor(any(), any(), any())).thenReturn(new FlowTotals.Context(
                 Map.of(accountId, Account.Type.SAVINGS), java.util.Set.of(), InflowChoices.NONE));
+        Account account = new Account();
+        ReflectionTestUtils.setField(account, "id", accountId);
+        when(accounts.findByUserId(userId)).thenReturn(List.of(account));
     }
 
     private Transaction row(Transaction.Type type, LocalDate date, String amount, String description, String merchant) {
@@ -202,10 +213,30 @@ class RefundViewServiceTest {
         assertThat(viewWithRefunds(shared, "1205.00").splitBill()).isTrue();
     }
 
-    private RefundViewDto unlinked(String description) {
-        Transaction t = row(Transaction.Type.INCOME, BOUGHT, "300.00", description, "Order Desk");
+    /** The credit's view when {@code spent} are the month's other rows. */
+    private RefundViewDto unlinked(Transaction t, Transaction... spent) {
         t.setRefundRejectedAt(Instant.now());
+        List<Transaction> month = new ArrayList<>(List.of(spent));
+        month.add(t);
+        when(transactions.findByUserIdAndTxnDateBetweenAndAccountIdIn(userId, LocalDate.of(2026, 10, 1),
+                LocalDate.of(2026, 10, 31), List.of(accountId))).thenReturn(month);
         return service.viewOf(t, null);
+    }
+
+    private Transaction credit(String description) {
+        Transaction t = row(Transaction.Type.INCOME, BOUGHT, "300.00", description, "Order Desk");
+        t.setCategoryId(shopping);
+        return t;
+    }
+
+    private Transaction spent(String amount, UUID category) {
+        Transaction t = purchase(amount);
+        t.setCategoryId(category);
+        return t;
+    }
+
+    private RefundViewDto unlinked(String description) {
+        return unlinked(credit(description), spent("1000.00", shopping));
     }
 
     @Test
@@ -219,12 +250,23 @@ class RefundViewServiceTest {
         assertThat(unlinked("ITD TAX REFUND AY 2026").lowersSpending()).isFalse();
     }
 
+    /** Spending goes down category by category and never below zero, so there has to be some to lower. */
+    @Test
+    void anUnlinkedRefund_lowersNothing_whenNothingWasSpentThere() {
+        assertThat(unlinked(credit("REFUND ORDER DESK")).lowersSpending()).isFalse();
+        assertThat(unlinked(credit("REFUND ORDER DESK"), spent("1000.00", UUID.randomUUID())).lowersSpending()).isFalse();
+        assertThat(unlinked(credit("REFUND ORDER DESK"), spent("1.00", shopping)).lowersSpending()).isTrue();
+        // Another refund already took the whole of it.
+        assertThat(unlinked(credit("REFUND ORDER DESK"), spent("300.00", shopping), credit("REFUND ORDER DESK"))
+                .lowersSpending()).isFalse();
+    }
+
     @Test
     void anUnlinkedDuplicate_lowersNothing() {
         Transaction copy = row(Transaction.Type.INCOME, BOUGHT, "300.00", "REFUND ORDER DESK", "Order Desk");
-        copy.setRefundRejectedAt(Instant.now());
         copy.setIsDuplicateOf(UUID.randomUUID());
         copy.setReconciliationStatus(Transaction.ReconciliationStatus.DUPLICATE);
-        assertThat(service.viewOf(copy, null).lowersSpending()).isFalse();
+        copy.setCategoryId(shopping);
+        assertThat(unlinked(copy, spent("1000.00", shopping)).lowersSpending()).isFalse();
     }
 }

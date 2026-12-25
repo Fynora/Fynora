@@ -119,6 +119,24 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("SELECT u FROM User u WHERE u.id = :id")
     Optional<User> lockById(@Param("id") UUID id);
 
+    /**
+     * Held by every reconciliation until its transaction ends, so that a refund link by the user
+     * ({@link #lockAgainstReconciliation}) waits for it and it waits for the link: both decide how much
+     * of a purchase is left to refund. {@code FOR KEY SHARE} is what inserting any row of the user's
+     * takes already. It never waits for another reconciliation or for an ordinary update of the user, so
+     * two imports at once cannot block each other. Native, and the id alone, to load no entity.
+     */
+    @Query(value = "SELECT id FROM users WHERE id = :id FOR KEY SHARE", nativeQuery = true)
+    Optional<UUID> holdForReconciliation(@Param("id") UUID id);
+
+    /**
+     * Waits for every reconciliation and import of this user under way, and keeps new ones out until the
+     * transaction ends. Stronger than {@link #lockById}, whose lock does not stop an import. Take it
+     * before anything is read.
+     */
+    @Query(value = "SELECT id FROM users WHERE id = :id FOR UPDATE", nativeQuery = true)
+    Optional<UUID> lockAgainstReconciliation(@Param("id") UUID id);
+
     /** Every phone number on an account that has not been deleted, as stored (some rows predate
      *  E.164 normalisation). Read by PhoneIdentitySweepService to tell which of the phone provider's
      *  records still belong to someone.

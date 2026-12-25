@@ -46,6 +46,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** "Yes, this is the refund for that purchase" and "Not this purchase", against the real database. */
@@ -440,6 +441,73 @@ class RefundLinkIT extends AbstractIntegrationTest {
                 .extracting(Transaction::getId).containsExactly(first.getId());
     }
 
+    private Transaction alsoCameBack(String amount) {
+        return row(userId, accountId, Transaction.Type.INCOME, CAME_BACK, amount, "REFUND CLOTHES SHOP", "Clothes Shop");
+    }
+
+    /** Runs {@code second} while the transaction that did {@code first} is still open, and expects it to wait. */
+    private Future<?> waitsFor(ExecutorService pool, Runnable first, Runnable second) {
+        return new TransactionTemplate(transactionManager).execute(tx -> {
+            first.run();
+            Future<?> other = pool.submit(second);
+            assertThatThrownBy(() -> other.get(3, TimeUnit.SECONDS))
+                    .as("waits for the first to finish").isInstanceOf(TimeoutException.class);
+            return other;
+        });
+    }
+
+    /** An import can link a refund to the purchase the user is linking another one to. */
+    @Test
+    void aLinkDuringAnImport_neverTakesMoreThanThePurchase() throws Exception {
+        Transaction purchase = bought("500.00");
+        Transaction users = cameBack("300.00");
+        Transaction imported = alsoCameBack("300.00");
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> link = waitsFor(pool, () -> reconciliation.reconcileForImport(userId, CAME_BACK, CAME_BACK),
+                    () -> link(users, purchase));
+            assertThatThrownBy(() -> link.get(30, TimeUnit.SECONDS)).cause()
+                    .isInstanceOf(ApiException.class).hasMessage("This is more than what is left of that purchase.");
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(linkOf(imported)).isEqualTo(purchase.getId());
+        assertThat(linkOf(users)).isNull();
+    }
+
+    @Test
+    void anImportDuringALink_neverTakesMoreThanThePurchase() throws Exception {
+        Transaction purchase = bought("500.00");
+        Transaction users = cameBack("300.00");
+        Transaction imported = alsoCameBack("300.00");
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            waitsFor(pool, () -> link(users, purchase), () -> new TransactionTemplate(transactionManager)
+                    .executeWithoutResult(tx -> reconciliation.reconcileForUser(userId))).get(30, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(linkOf(users)).isEqualTo(purchase.getId());
+        assertThat(linkOf(imported)).as("only 200 of the 500 was left").isNull();
+    }
+
+    /** Two imports at once must not wait for each other: that is how they would come to block each other. */
+    @Test
+    void twoImportsAtOnce_doNotWait() throws Exception {
+        bought("500.00");
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+                reconciliation.reconcileForUser(userId);
+                Future<?> other = pool.submit(() -> new TransactionTemplate(transactionManager)
+                        .executeWithoutResult(inner -> reconciliation.reconcileForUser(userId)));
+                assertThatCode(() -> other.get(30, TimeUnit.SECONDS)).doesNotThrowAnyException();
+            });
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     /** The pass looks 180 days around an import; a link the user made can be older than that. */
     @Test
     void anImport_countsAConfirmedRefundTooLateForItToSee() {
@@ -543,6 +611,7 @@ class RefundLinkIT extends AbstractIntegrationTest {
 
     @Test
     void theDetails_nameThePurchase_andWhatItCost_untilUndone() throws Exception {
+        row(userId, accountId, Transaction.Type.EXPENSE, CAME_BACK, "900.00", "UPI PARCEL DESK", "Parcel Desk"); // spending to lower
         Transaction purchase = bought("500.00");
         Transaction credit = cameBack("300.00");
         assertThat(explained(purchase).get("refund").isNull()).isTrue();
