@@ -339,6 +339,13 @@ export const transactionsApi = {
   updateCategory: (id: string, category: string, applyTo?: CategoryScope) =>
     api.patch<Transaction>(`/transactions/${id}/category`, applyTo ? { category, applyTo } : { category })
       .then((r) => r.data),
+  /** "Yes": this money came back for that purchase. */
+  linkRefund: (id: string, purchaseTransactionId: string) =>
+    api.post<Transaction>(`/transactions/${id}/link-refund`, { purchaseTransactionId }).then((r) => r.data),
+  /** "Not this purchase", and "Not sure" on a payment with no link. `askAgain` is the Undo of a yes or
+   *  of "Not sure": it leaves no mark, so the question comes back. */
+  unlinkRefund: (id: string, askAgain = false) =>
+    api.post<Transaction>(`/transactions/${id}/unlink-refund`, null, { params: { askAgain } }).then((r) => r.data),
   similar: (id: string) =>
     api.get<SimilarSummary>(`/transactions/${id}/similar`).then((r) => r.data),
   // Quick sort -- see QuickSortService. The server leaves out the questions the user skipped (they are
@@ -3354,6 +3361,19 @@ export interface UnresolvedRow {
   amount: number;
   description: string | null;
   accountName: string | null;
+  /** The purchase to ask "Is this a refund for ...?" about. Absent from an older server. */
+  refundSuggestion?: RefundSuggestion | null;
+}
+
+/** A guess at the purchase a credit gives money back for; nothing is linked until the user says yes. */
+export interface RefundSuggestion {
+  purchaseTransactionId: string;
+  label: string;
+  date: string;
+  /** What the purchase cost when it was made. */
+  amount: number;
+  /** What it will have cost after this credit and any refund already linked to it. */
+  costAfter: number;
 }
 
 export interface UnresolvedSender {

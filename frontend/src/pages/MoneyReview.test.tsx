@@ -4,10 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import MoneyReview from './MoneyReview';
-import { inflowApi } from '../api/endpoints';
+import { inflowApi, transactionsApi } from '../api/endpoints';
 
 vi.mock('../api/endpoints', () => ({
   inflowApi: { unresolved: vi.fn(), kinds: vi.fn(), setChoice: vi.fn(), clearChoice: vi.fn(), createKind: vi.fn() },
+  transactionsApi: { linkRefund: vi.fn(), unlinkRefund: vi.fn() },
 }));
 
 /** These components refresh cached money figures after a change, so they need a QueryClient. */
@@ -66,5 +67,77 @@ describe('MoneyReview', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Just this one' }));
     await userEvent.click(screen.getByRole('button', { name: /2026-08-03/ }));
     await waitFor(() => expect(inflowApi.setChoice).toHaveBeenCalledWith('t0', 'k2', 'ROW'));
+  });
+
+  describe('a payment that may be a refund', () => {
+    const credit = {
+      id: 'c1', date: '2026-10-31', amount: 280, description: 'UPI TRAIN APP', accountName: 'Savings One',
+      refundSuggestion: { purchaseTransactionId: 'p1', label: 'Train App', date: '2026-10-27', amount: 421, costAfter: 141 },
+    };
+    const other = { id: 'c2', date: '2026-10-20', amount: 90, description: 'UPI TRAIN APP', accountName: 'Savings One', refundSuggestion: null };
+    const trainApp = {
+      sampleTransactionId: 'c1', label: 'Train App', senderKnown: true, count: 2, senderPaymentCount: 5, total: 370,
+      latestDate: '2026-10-31', accountName: 'Savings One', rows: [credit, other],
+    };
+    const left = { ...trainApp, sampleTransactionId: 'c2', count: 1, total: 90, latestDate: '2026-10-20', rows: [other] };
+    const url = '/app/money-review?start=2026-10-01&end=2026-10-31';
+
+    beforeEach(() => {
+      vi.mocked(transactionsApi.linkRefund).mockReset().mockResolvedValue({} as never);
+      vi.mocked(transactionsApi.unlinkRefund).mockReset().mockResolvedValue({} as never);
+    });
+
+    it('asks about it, keeps the rest of the sender, and keeps the answer on screen with its Undo', async () => {
+      vi.mocked(inflowApi.unresolved).mockResolvedValueOnce([trainApp]).mockResolvedValueOnce([left]).mockResolvedValue([trainApp]);
+      renderAt(url);
+      await userEvent.click(await screen.findByRole('button', { name: 'Yes, refund' }));
+      expect(await screen.findByText('Done. This now cost you ₹141.')).toBeInTheDocument();
+      await waitFor(() => expect(inflowApi.unresolved).toHaveBeenCalledTimes(2));
+      expect(screen.getByText('Done. This now cost you ₹141.')).toBeInTheDocument();
+      expect(screen.getByText('1 payment · latest 2026-10-20 · Savings One')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      await waitFor(() => expect(inflowApi.unresolved).toHaveBeenCalledTimes(3));
+      expect(await screen.findAllByRole('button', { name: 'Yes, refund' })).toHaveLength(1);
+      expect(screen.queryByText(/This now cost you/)).not.toBeInTheDocument();
+    });
+
+    it('does not say the list is empty while the last answer can still be undone', async () => {
+      vi.mocked(inflowApi.unresolved).mockResolvedValueOnce([{ ...trainApp, rows: [credit] }]).mockResolvedValue([]);
+      renderAt(url);
+      await userEvent.click(await screen.findByRole('button', { name: 'Yes, refund' }));
+      await waitFor(() => expect(inflowApi.unresolved).toHaveBeenCalledTimes(2));
+      expect(await screen.findByRole('button', { name: 'Undo' })).toBeInTheDocument();
+      expect(screen.queryByText('No payments waiting for review')).not.toBeInTheDocument();
+    });
+
+    it('Not sure lists the payment with its sender again', async () => {
+      const asked = { ...trainApp, rows: [{ ...credit, refundSuggestion: null }, other] };
+      vi.mocked(inflowApi.unresolved).mockResolvedValueOnce([trainApp]).mockResolvedValue([asked]);
+      renderAt(url);
+      await userEvent.click(await screen.findByRole('button', { name: 'No' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Not sure' }));
+      expect(await screen.findByText('It stays in this list.')).toBeInTheDocument();
+      expect(await screen.findByText('2 payments · latest 2026-10-31 · Savings One')).toBeInTheDocument();
+    });
+
+    it('More choices opens the full picker for that payment only, and closing it asks again', async () => {
+      vi.mocked(inflowApi.unresolved).mockResolvedValue([trainApp]);
+      vi.mocked(inflowApi.setChoice).mockReset().mockResolvedValue({} as never);
+      renderAt(url);
+      await userEvent.click(await screen.findByRole('button', { name: 'No' }));
+      await userEvent.click(screen.getByRole('button', { name: 'More choices' }));
+      const opened = screen.getByRole('button', { expanded: true });
+      expect(opened).toHaveTextContent('1 payment · latest 2026-10-31');
+      expect(opened).toHaveFocus();
+      await userEvent.click(opened);
+      expect(screen.getByRole('button', { name: 'Yes, refund' })).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'No' }));
+      await userEvent.click(screen.getByRole('button', { name: 'More choices' }));
+      await userEvent.click(screen.getByRole('button', { name: /Family support/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Just this one' }));
+      await waitFor(() => expect(inflowApi.setChoice).toHaveBeenCalledWith('c1', 'k2', 'ROW'));
+    });
   });
 });
