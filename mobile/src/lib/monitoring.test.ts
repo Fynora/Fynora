@@ -40,6 +40,13 @@ describe('redactPath', () => {
     expect(redactPath('/accounts/12345678901234')).toBe('/accounts/{n}'); // synthetic-ok: invented, and the assertion is that it gets redacted
   });
 
+  it('hides a sealed pass code, which is the pass itself to whoever reads it', () => {
+    expect(redactPath('/api/v1/passes/K7MPXRT4WD')).toBe('/api/v1/passes/{code}');
+    expect(redactPath('/api/v1/passes/k7mpxrt4wd/seen')).toBe('/api/v1/passes/{code}/seen');
+    expect(redactPath('/api/v1/passes/mine')).toBe('/api/v1/passes/mine');
+    expect(redactPath('/api/v1/passes/answer')).toBe('/api/v1/passes/answer');
+  });
+
   it('leaves the route shape intact so errors still group', () => {
     expect(redactPath('/api/v1/statement-imports/{id}/file')).toBe('/api/v1/statement-imports/{id}/file');
     expect(redactPath('/api/v1/dashboard/summary')).toBe('/api/v1/dashboard/summary');

@@ -129,11 +129,12 @@ function touchTarget(path: TouchedComponent[] | undefined): string {
   return typeof root.file === 'string' ? `${root.name} (${root.file})` : root.name;
 }
 
-/** Replaces UUIDs and long digit runs in a path, so error grouping still works but the specific
- *  account, transaction, or statement isn't identifiable. */
+/** Replaces UUIDs, long digit runs and sealed pass codes in a path, so error grouping still works but the
+ *  specific account, transaction, statement or pass isn't identifiable. */
 export function redactPath(path: string): string {
   return path
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '{id}')
+    .replace(/\/passes\/[A-Za-z0-9]{10}(?![A-Za-z0-9])/g, '/passes/{code}')
     .replace(/\b\d{4,}\b/g, '{n}');
 }
 
