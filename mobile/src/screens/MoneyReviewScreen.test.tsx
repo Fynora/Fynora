@@ -79,6 +79,7 @@ describe('MoneyReviewScreen', () => {
     fireEvent.press(screen.getByText('Every payment from ASHA VERMA (5)'));
     expect(await screen.findByText("We couldn't save this choice. Please try again.")).toBeOnTheScreen();
     expectHaptics({ selection: 1, error: 1 });
+    expect(screen.getByText('Every payment from ASHA VERMA (5)')).toBeOnTheScreen(); // still open, to try again
   });
 
   describe('a likely refund', () => {
@@ -115,6 +116,36 @@ describe('MoneyReviewScreen', () => {
       expect(screen.queryByText('No payments waiting for review')).not.toBeOnTheScreen();
       fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
       expect(await screen.findByText(QUESTION)).toBeOnTheScreen();
+    });
+
+    it('keeps "Not sure" with its Undo while the payment stays in the list', async () => {
+      const only = { ...trainApp, count: 1, rows: [trainApp.rows[0]] };
+      const marked = { ...only, rows: [{ ...only.rows[0], refundSuggestion: null }] };
+      inflow.unresolved.mockResolvedValueOnce([only]).mockResolvedValue([marked]);
+      renderScreen();
+      fireEvent.press(await screen.findByRole('button', { name: 'No' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Not sure' }));
+      expect(await screen.findByText('TRAIN APP')).toBeOnTheScreen(); // the list has loaded again
+      expect(screen.getByText('It stays in this list.')).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeOnTheScreen();
+    });
+
+    it('drops an undone question once the full picker answers it, though the reload after Undo failed', async () => {
+      const only = { ...trainApp, count: 1, rows: [trainApp.rows[0]] };
+      inflow.unresolved.mockResolvedValueOnce([only]).mockResolvedValueOnce([])
+        .mockRejectedValueOnce(new Error('offline')).mockResolvedValue([]);
+      inflow.setChoice.mockResolvedValue({} as never);
+      renderScreen();
+      fireEvent.press(await screen.findByRole('button', { name: 'Yes, refund' }));
+      fireEvent.press(await screen.findByRole('button', { name: 'Undo' }));
+      expect(await screen.findByText(QUESTION)).toBeOnTheScreen();
+      await waitFor(() => expect(inflow.unresolved).toHaveBeenCalledTimes(3));
+      fireEvent.press(screen.getByRole('button', { name: 'No' }));
+      fireEvent.press(screen.getByRole('button', { name: 'More choices' }));
+      fireEvent.press(await screen.findByText('Family support'));
+      fireEvent.press(screen.getByText('Just this one'));
+      expect(await screen.findByText('No payments waiting for review')).toBeOnTheScreen();
+      expect(screen.queryByText(QUESTION)).not.toBeOnTheScreen();
     });
 
     it('More choices opens the full picker for that payment alone', async () => {

@@ -76,5 +76,6 @@ describe('shownItems', () => {
   it('shows an answered question once when the list still has it', () => {
     const answered = items.filter((i) => i.kind === 'refund');
     expect(shownItems(items, answered).shown.filter((i) => i.key === 'refund-a')).toHaveLength(1);
+    expect(shownItems(items, answered, 3).more).toBe(false); // answered, so nothing more waits
   });
 });

@@ -1,8 +1,10 @@
+import { AccessibilityInfo } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TransactionDetailSheet } from './TransactionDetailSheet';
 import { MerchantLogo, logoDevUrl } from '../components/MerchantLogo';
 import { transactionsApi } from '../api/endpoints';
+import * as financialData from '../lib/invalidateFinancialData';
 import type { Transaction, TransactionExplanation } from '../types';
 
 /** The Logo.dev URL a rendered MerchantLogo would request with a token configured, or null. */
@@ -131,12 +133,30 @@ describe('a refund in the details', () => {
   it('undoes a link, tells the list, and reads the refund again', async () => {
     const unlink = jest.spyOn(transactionsApi, 'unlinkRefund').mockResolvedValue({ ...REFUND, reconciliationStatus: 'OK' });
     explain.mockResolvedValueOnce(answer(linked)).mockResolvedValue(answer({ unlinkedByYou: true, lowersSpending: true }));
+    const refreshed = jest.spyOn(financialData, 'invalidateFinancialData');
     const cb = renderSheet(REFUND);
     fireEvent.press(await screen.findByRole('button', { name: 'Not this purchase' }));
     expect(await screen.findByText('Not linked to a purchase')).toBeOnTheScreen();
     expect(screen.getByText('It still lowers your October spending.')).toBeOnTheScreen();
     expect(cb.onTransactionChanged).toHaveBeenCalledWith(expect.objectContaining({ id: 'r-1', reconciliationStatus: 'OK' }));
+    expect(refreshed).toHaveBeenCalledTimes(1); // totals and lists on other screens
+    refreshed.mockRestore();
     unlink.mockRestore();
+  });
+
+  it('says aloud which payment it shows when the purchase takes its place', () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    const client = new QueryClient();
+    const sheet = (t: Transaction) => (
+      <QueryClientProvider client={client}>
+        <TransactionDetailSheet transaction={t} unmarking={false} deleting={false} {...callbacks()} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(sheet(REFUND));
+    expect(announce).not.toHaveBeenCalled();
+    rerender(sheet({ ...TXN, id: 'p-1', merchant: 'Exampletrip' }));
+    expect(announce.mock.calls).toEqual([['Exampletrip']]);
+    announce.mockRestore();
   });
 
   it('locks the refund part while the payment is being deleted', async () => {
