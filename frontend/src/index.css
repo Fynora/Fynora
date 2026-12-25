@@ -384,6 +384,8 @@ input, textarea, select {
   --m-text-2:   #B9B6AE;
   --m-text-3:   #8A877F;
   --m-mint:     #8ED3AE;
+  /* A pale wash of the mint: the box behind the remembered row of a month card. */
+  --m-mint-wash: #E9F6EF;
   --m-green:    #3DA870;
   --m-red:      #F87171;
   /* Money out and money in on the white statement, where the two above are too light to read. */
