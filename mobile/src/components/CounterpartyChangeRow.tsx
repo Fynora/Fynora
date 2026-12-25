@@ -75,9 +75,9 @@ export function CounterpartyChangeRow({ transactionId, direction, counterpartyTy
 
   return (
     <View>
-      <View style={styles.row}>
+      <View style={styles.row} testID="counterparty-row">
         <Text style={[styles.label, { color: c.muted }]}>{direction === 'INCOME' ? 'Received from' : 'Paid to'}</Text>
-        <View style={styles.valueBox}>
+        <View style={styles.valueBox} testID="counterparty-value">
           <Text style={[styles.value, { color: c.ink }]}>{/* A tag shows while the payee reads as a person: a payment said to be theirs has bank details that
               name no one (UNKNOWN), and Change to Business takes the tag away. */}
             {relationship && (type === 'PERSON' || type === 'UNKNOWN')
@@ -104,9 +104,10 @@ export function CounterpartyChangeRow({ transactionId, direction, counterpartyTy
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
+  // Both wrap: at large text the value and Change need a line of their own.
+  row: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.sm, justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
   label: { fontSize: 13 },
-  valueBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 1 },
+  valueBox: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, flexShrink: 1 },
   value: { fontSize: 13, fontWeight: '600' },
   note: { fontSize: 12, marginTop: 2 },
   change: { fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },

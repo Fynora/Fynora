@@ -1,4 +1,7 @@
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { transactionsApi } from '../api/endpoints';
 import { AppModal } from '../components/AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -7,12 +10,14 @@ import { MerchantLogo } from '../components/MerchantLogo';
 import { PeopleTransactionSection } from '../components/people/PeopleTransactionSection';
 import { CounterpartyChangeRow } from '../components/CounterpartyChangeRow';
 import { PayeeJoinPicker } from '../components/people/PayeeJoinPicker';
+import { RefundDetails } from '../components/RefundDetails';
+import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { fmtDate, fmtForeignAmount, fmtStatementBalance } from '../lib/format';
 import { rowTitle } from '../lib/ledgerRows';
 import { reconciliationBadge } from '../lib/reconciliationBadge';
 import { CARD_INSTALMENT_LABEL, CARD_INSTALMENT_NOTE } from '../lib/cardInstalment';
 import { radius, spacing, useTheme } from '../theme';
-import type { Transaction } from '../types';
+import type { RefundPurchase, Transaction } from '../types';
 import { statusBadges } from './LedgerScreen';
 import { GlassSurface } from '../components/GlassSurface';
 
@@ -37,6 +42,12 @@ interface Props {
   onOpenPerson: (personKey: string) => void;
   /** A trip's screen (people spec Part 16), from the payment's event. The host closes this sheet first. */
   onOpenEvent: (eventId: string) => void;
+  /** A refund's purchase, opened in this same sheet. Rejects when it could not be read. */
+  onOpenPurchase: (purchase: RefundPurchase) => Promise<unknown>;
+  /** A refund link was made or undone: the payment as it is now. */
+  onTransactionChanged: (transaction: Transaction) => void;
+  /** What this money was, from the full "Counts as" picker. The host closes this sheet first. */
+  onPickKind: () => void;
 }
 
 /**
@@ -62,6 +73,7 @@ export function TransactionDetailSheet({
   transaction: t, onClose, onChangeCategory, onEdit, onViewSource, onExplainCategory,
   onMarkTransfer, onUnmarkTransfer, unmarking, onViewCorrection, onDelete, deleting,
   onShareOfABill, onSplit, onSplitBill, onOpenPerson, onOpenEvent,
+  onOpenPurchase, onTransactionChanged, onPickKind,
 }: Props) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
@@ -86,6 +98,30 @@ export function TransactionDetailSheet({
   const badges = statusBadges(t);
   const title = rowTitle(t);
   const bankText = (t.description ?? '').trim();
+
+  // Read after the sheet is open, never before it: without a connection, or from an older server, the
+  // details are simply shown without a refund part.
+  const queryClient = useQueryClient();
+  const explanationQ = useQuery({
+    queryKey: ['transaction-explanation', t.id],
+    queryFn: () => transactionsApi.explanation(t.id),
+    retry: false,
+  });
+  const refund = explanationQ.data?.refund;
+
+  async function refundChanged(now?: Transaction) {
+    if (now) onTransactionChanged(now);
+    invalidateFinancialData(queryClient);
+    await explanationQ.refetch();
+  }
+
+  // A refund's purchase takes the place of the refund in this sheet: say which payment this is now.
+  const shownId = useRef(t.id);
+  useEffect(() => {
+    if (shownId.current === t.id) return;
+    shownId.current = t.id;
+    AccessibilityInfo.announceForAccessibility(title);
+  }, [t.id, title]);
   const badgeToneColors = {
     primary: { bg: c.primaryLight, fg: c.primary },
     success: { bg: c.successBg, fg: c.successInk },
@@ -103,7 +139,8 @@ export function TransactionDetailSheet({
           accessibilityLabel="Close transaction details"
         />
         <GlassSurface style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]}>
-          <ScrollView style={styles.scroll}>
+          {/* Keyed by payment: opening a refund's purchase starts at the top, with nothing half done. */}
+          <ScrollView key={t.id} style={styles.scroll}>
             <View style={styles.headerRow}>
               <Text style={[styles.title, { color: c.ink }]}>Transaction Details</Text>
               <Pressable
@@ -168,6 +205,11 @@ export function TransactionDetailSheet({
               <Text testID={`card-instalment-note-${t.id}`} style={[styles.note, { color: c.mutedInk }]}>
                 {CARD_INSTALMENT_NOTE}
               </Text>
+            ) : null}
+
+            {refund ? (
+              <RefundDetails transactionId={t.id} date={t.date} refund={refund} disabled={busy}
+                onOpenPurchase={onOpenPurchase} onChanged={refundChanged} onMoreChoices={onPickKind} />
             ) : null}
 
             <View style={[styles.infoCard, { borderColor: c.border }]}>

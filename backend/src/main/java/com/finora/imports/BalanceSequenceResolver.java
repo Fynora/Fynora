@@ -152,6 +152,14 @@ public final class BalanceSequenceResolver {
         List<LocalDate> days = new ArrayList<>(byDate.keySet());
         days.sort(LocalDate::compareTo);
 
+        T openingRow = findExplicitOpeningRow(byDate.get(days.get(0)), observations);
+        // Only where a payment is listed: with none, the balance lines are all the section has.
+        if (observations.stream().anyMatch(obs -> !movedNothing(obs))) {
+            for (Map.Entry<LocalDate, List<T>> day : byDate.entrySet()) {
+                day.setValue(withoutRestatedBalances(day.getValue(), openingRow));
+            }
+        }
+
         boolean printOrderTrusted = isPrintOrderReliable(byDate);
 
         List<T> ordered = new ArrayList<>();
@@ -163,7 +171,7 @@ public final class BalanceSequenceResolver {
         for (int i = 0; i < days.size(); i++) {
             List<T> day = byDate.get(days.get(i));
             boolean isFirstDay = i == 0;
-            T explicitOpeningRow = isFirstDay ? findExplicitOpeningRow(day) : null;
+            T explicitOpeningRow = isFirstDay ? openingRow : null;
 
             DayResolution<T> dayResolved = resolveDay(day, explicitOpeningRow, runningAnchor, printOrderTrusted);
             if (dayResolved == null) {
@@ -385,15 +393,60 @@ public final class BalanceSequenceResolver {
     // real HSBC savings statement opens its ledger with "BALANCE BROUGHT FORWARD", and
     // ProductEvidenceCollector already treats the phrase as OPENING_BALANCE_FIELD vocabulary.
     // "carried forward" is the CLOSING counterpart and is deliberately not matched.
-    private static <T extends DatedLink> T findExplicitOpeningRow(List<T> day) {
+    // A "brought forward" printed among the payments is a page's carry-over, not that declaration.
+    private static <T extends DatedLink> T findExplicitOpeningRow(List<T> day, List<T> printed) {
         for (T obs : day) {
             if (obs.description() == null) continue;
             String description = obs.description().toLowerCase(Locale.ROOT);
-            if (description.contains("opening balance") || description.contains("brought forward")) {
+            if (description.contains("opening balance")
+                    || (description.contains("brought forward") && !isPageCarryOver(obs, printed))) {
                 return obs;
             }
         }
         return null;
+    }
+
+    /** Whether payments are already listed before {@code broughtForward}: above it, or below it on a
+     *  statement that lists its newest payment first. */
+    private static <T extends DatedLink> boolean isPageCarryOver(T broughtForward, List<T> printed) {
+        boolean above = false, below = false, passed = false;
+        for (T obs : printed) {
+            if (obs == broughtForward) passed = true;
+            else if (movedNothing(obs)) continue;
+            else if (passed) below = true;
+            else above = true;
+        }
+        if (!above) return false;
+        return below || !PrintedOrder.newestFirst(printed.stream().filter(obs -> !movedNothing(obs))
+                .map(obs -> new PrintedOrder.Row(obs.date(), obs.signedAmount(), obs.balanceAfter())).toList());
+    }
+
+    /**
+     * A day without the lines that only restate a balance another of its rows already shows: a page
+     * break's "Balance Carried Forward" and the next page's "Balance Brought Forward". They moved
+     * nothing, so they cannot say what order the day ran in. Left in, the two fit the chain either
+     * way round, which read as a tie and cost the whole statement its opening and closing balance.
+     *
+     * <p>A line whose balance no other row of the day starts from or ends on stays: it is evidence
+     * that a payment is missing. So does the statement's own opening-balance line.
+     */
+    private static <T extends DatedLink> List<T> withoutRestatedBalances(List<T> day, T openingRow) {
+        List<T> kept = new ArrayList<>(day);
+        for (int i = 0; i < kept.size(); ) {
+            T candidate = kept.get(i);
+            boolean restated = candidate != openingRow && movedNothing(candidate) && kept.stream()
+                    .anyMatch(other -> other != candidate
+                            && (other.balanceAfter().compareTo(candidate.balanceAfter()) == 0
+                                || other.balanceAfter().subtract(other.signedAmount())
+                                        .compareTo(candidate.balanceAfter()) == 0));
+            if (restated) kept.remove(i);
+            else i++;
+        }
+        return kept;
+    }
+
+    private static boolean movedNothing(DatedLink obs) {
+        return obs.signedAmount().signum() == 0;
     }
 
     /**
@@ -426,7 +479,8 @@ public final class BalanceSequenceResolver {
      * the opening balance, and it is reported as not established rather than derived from the next
      * row -- which would be the balance after the unread row, and would let the statement totals
      * agree around a missing transaction. A row on the same day as the first readable one may be
-     * first, so it counts too. A statement's own opening-balance line still settles it.
+     * first, so it counts too. A statement's own opening-balance line still settles it, unless it
+     * only restates the balance an unread row ended on.
      *
      * <p><b>Closing.</b> The closing balance is the balance after the last transaction, which does
      * not depend on what that transaction moved. So a single unread row dated after every readable
@@ -446,9 +500,13 @@ public final class BalanceSequenceResolver {
         LocalDate lastReadable = readable.stream().map(DatedLink::date)
                 .filter(java.util.Objects::nonNull).max(LocalDate::compareTo).orElse(null);
 
-        boolean unreadMayComeFirst = resolution.anchorSource() != AnchorSource.STATEMENT_OPENING_BALANCE
-                && unread.stream().anyMatch(u -> u.date() == null || firstReadable == null
-                        || !u.date().isAfter(firstReadable));
+        // An opening-balance line settles it, unless an unread row already ended on that balance: then
+        // the line is a page's "brought forward", restating it after the unread row.
+        boolean unreadMayComeFirst = unread.stream()
+                .filter(u -> u.date() == null || firstReadable == null || !u.date().isAfter(firstReadable))
+                .anyMatch(u -> resolution.anchorSource() != AnchorSource.STATEMENT_OPENING_BALANCE
+                        || (u.balanceAfter() != null
+                            && u.balanceAfter().compareTo(resolution.openingBalance()) == 0));
         BigDecimal opening = unreadMayComeFirst ? null : resolution.openingBalance();
         // The unread row is what left it open only when the readable rows gave one -- not when the
         // section printed no running balance, or its days could not be ordered.

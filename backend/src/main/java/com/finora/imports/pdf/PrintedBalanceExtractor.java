@@ -5,6 +5,7 @@ import com.finora.imports.CsvParser;
 import com.finora.imports.DocumentContext;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -25,10 +26,38 @@ import java.util.regex.Pattern;
 public final class PrintedBalanceExtractor {
     private PrintedBalanceExtractor() {}
 
-    public record PrintedBalances(BigDecimal opening, BigDecimal closing) {
+    public record PrintedBalances(BigDecimal opening, BigDecimal closing, List<BalanceLine> lines) {
         public static final PrintedBalances NONE = new PrintedBalances(null, null);
+
+        PrintedBalances(BigDecimal opening, BigDecimal closing) {
+            this(opening, closing, List.of());
+        }
+
         public boolean isEmpty() { return opening == null && closing == null; }
+
+        /**
+         * These balances once it is known where the payments are printed. A "brought forward" with
+         * payments listed before it, or a "carried forward" with payments listed after it, restates
+         * a page's running balance and is neither the opening nor the closing one.
+         *
+         * @param payments    the last printed line of each payment, readable or not
+         * @param newestFirst whether the statement lists its newest payment first
+         */
+        PrintedBalances around(List<RowLines.Line> payments, boolean newestFirst) {
+            if (lines.isEmpty() || payments.isEmpty()) return this;
+            return pick(lines.stream().filter(line -> {
+                if (!line.carryOver()) return true;
+                boolean noneAbove = payments.stream().noneMatch(p -> p.compareTo(line.at()) < 0);
+                boolean noneBelow = payments.stream().noneMatch(p -> p.compareTo(line.at()) > 0);
+                return line.opening() ? noneAbove || (newestFirst && noneBelow)
+                        : noneBelow || (newestFirst && noneAbove);
+            }).toList());
+        }
     }
+
+    /** One balance line a statement prints, and where. {@code carryOver}: worded as a balance brought
+     *  or carried forward, which a page break prints too. */
+    record BalanceLine(boolean opening, boolean carryOver, BigDecimal value, RowLines.Line at) {}
 
     private static final Pattern OPENING_LABEL = Pattern.compile(
             "(?i)^(?:opening\\s+balance|balance\\s+brought\\s+forward|balance\\s+b/f|opening\\s+bal\\.?)$");
@@ -52,22 +81,20 @@ public final class PrintedBalanceExtractor {
      * else the LAST "carried forward". A layout that prints "BALANCE CARRIED FORWARD" at the foot of
      * every page (a newer HSBC savings layout) and "CLOSING BALANCE" at the end used to give the
      * first page's carry-over as the statement's closing balance -- the first match won.
+     *
+     * <p>A carry-over is judged by its wording and its order alone here. The caller, which knows
+     * where the payments are, narrows it with {@link PrintedBalances#around}.
      */
     public static PrintedBalances extract(List<PositionedText> runs, DocumentContext ctx) {
         if (runs == null || runs.isEmpty()) return PrintedBalances.NONE;
         List<List<PositionedText>> rows = StatementSummaryExtractor.groupIntoRows(runs);
-        BigDecimal opening = null, closing = null;
-        boolean closingIsExplicit = false;
+        List<BalanceLine> lines = new ArrayList<>();
         for (int i = 0; i < rows.size(); i++) {
             if (isATransactionTableHeader(rows.get(i))) continue;
             for (PositionedText label : rows.get(i)) {
                 String text = label.text().trim().replaceAll(":$", "").trim();
-                boolean isOpening = opening == null && OPENING_LABEL.matcher(text).matches();
-                boolean explicitClosing = EXPLICIT_CLOSING_LABEL.matcher(text).matches();
-                // A carry-over never replaces an explicit closing balance; any later closing label
-                // replaces a carry-over, and a later explicit one replaces an earlier one.
-                boolean isClosing = CLOSING_LABEL.matcher(text).matches() && (explicitClosing || !closingIsExplicit);
-                if (!isOpening && !isClosing) continue;
+                boolean isOpening = OPENING_LABEL.matcher(text).matches();
+                if (!isOpening && !CLOSING_LABEL.matcher(text).matches()) continue;
                 // Inline first: a figure to the label's right on the same row is the value; only a
                 // label with nothing beside it is a grid heading. Measured on a real (scanned) HSBC
                 // statement: its "BALANCE BROUGHT FORWARD" row carries the figure beside the label,
@@ -75,17 +102,32 @@ public final class PrintedBalanceExtractor {
                 BigDecimal value = valueBeside(rows.get(i), label);
                 if (value == null) value = valueBelow(rows, i, label);
                 if (value == null) continue;
-                if (isOpening) {
-                    opening = value;
-                } else {
-                    closing = value;
-                    closingIsExplicit = explicitClosing;
-                }
+                Pattern explicit = isOpening ? EXPLICIT_OPENING_LABEL : EXPLICIT_CLOSING_LABEL;
+                RowLines at = RowLines.of(rows.get(i));
+                // A line at a position no page has cannot be placed among the payments, so it is
+                // kept as an explicit one: never judged by where it stands.
+                lines.add(new BalanceLine(isOpening, !explicit.matcher(text).matches() && !at.isEmpty(),
+                        value, at.isEmpty() ? null : at.lines().get(0)));
             }
         }
-        if (opening == null && closing == null) return PrintedBalances.NONE;
+        if (lines.isEmpty()) return PrintedBalances.NONE;
         if (ctx != null) ctx.record("PRINTED_OPENING_CLOSING_BALANCE");
-        return new PrintedBalances(opening, closing);
+        return pick(lines);
+    }
+
+    /** The first opening line; and the last explicit closing line, else the last carried forward. */
+    private static PrintedBalances pick(List<BalanceLine> lines) {
+        BigDecimal opening = null, closing = null;
+        boolean closingIsExplicit = false;
+        for (BalanceLine line : lines) {
+            if (line.opening()) {
+                if (opening == null) opening = line.value();
+            } else if (!line.carryOver() || !closingIsExplicit) {
+                closing = line.value();
+                closingIsExplicit = !line.carryOver();
+            }
+        }
+        return new PrintedBalances(opening, closing, lines);
     }
 
     /**

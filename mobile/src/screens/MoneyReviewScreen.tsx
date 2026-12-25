@@ -6,10 +6,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { inflowApi } from '../api/endpoints';
 import { Button } from '../components/Button';
 import { Card, EmptyState, SectionHeading } from '../components/Card';
-import { UnresolvedSenderRow } from '../components/inflow/UnresolvedSenderRow';
+import { ReviewItems } from '../components/inflow/ReviewItems';
+import { useAnsweredRefunds } from '../components/inflow/useAnsweredRefunds';
 import { toUserMessage } from '../lib/apiError';
 import { hapticError, hapticSuccess } from '../lib/haptics';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
+import { reviewItems, shownItems } from '../lib/refundQuestions';
 import type { MoreStackParamList } from '../navigation/types';
 import type { ChoiceScope } from '../types';
 import { spacing, useTheme } from '../theme';
@@ -31,30 +33,34 @@ export function MoneyReviewScreen({ route }: { route: RouteProp<MoreStackParamLi
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const { start, end } = route.params ?? monthBounds();
-  const [openId, setOpenId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [undo, setUndo] = useState<{ transactionId: string; scope: ChoiceScope; label: string } | null>(null);
   const sendersQ = useQuery({ queryKey: ['unresolved-inflows', start, end], queryFn: () => inflowApi.unresolved(start, end) });
   const kindsQ = useQuery({ queryKey: ['inflow-kinds'], queryFn: () => inflowApi.kinds() });
 
-  function refresh() {
-    void sendersQ.refetch();
+  const { answered, onAnswered, forget } = useAnsweredRefunds(refresh);
+  const { shown } = shownItems(reviewItems(sendersQ.data ?? []), answered);
+
+  async function refresh() {
     invalidateFinancialData(queryClient);
+    return (await sendersQ.refetch()).data ?? [];
   }
 
-  async function apply(transactionId: string, kindId: string, scope: ChoiceScope, label: string) {
+  async function apply(transactionId: string, kindId: string, scope: ChoiceScope, label: string): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
       await inflowApi.setChoice(transactionId, kindId, scope);
       hapticSuccess();
       setUndo({ transactionId, scope, label });
-      setOpenId(null);
-      refresh();
+      forget(transactionId);
+      void refresh();
+      return true;
     } catch (e) {
       hapticError();
       setError(toUserMessage(e, "We couldn't save this choice. Please try again."));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -66,7 +72,7 @@ export function MoneyReviewScreen({ route }: { route: RouteProp<MoreStackParamLi
       await inflowApi.clearChoice(undo.transactionId, undo.scope);
       hapticSuccess();
       setUndo(null);
-      refresh();
+      void refresh();
     } catch (e) {
       hapticError();
       setError(toUserMessage(e, "We couldn't undo that choice. Please try again."));
@@ -89,23 +95,21 @@ export function MoneyReviewScreen({ route }: { route: RouteProp<MoreStackParamLi
       ) : null}
       {error ? <Text style={[styles.small, { color: c.dangerInk }]}>{error}</Text> : null}
       {sendersQ.isError ? <EmptyState message={toUserMessage(sendersQ.error, "We couldn't load this list. Please try again.")} /> : null}
-      {sendersQ.data && sendersQ.data.length === 0 ? <EmptyState message="No payments waiting for review" /> : null}
-      {sendersQ.data?.map((s) => (
-        <UnresolvedSenderRow
-          key={s.sampleTransactionId}
-          sender={s}
+      {sendersQ.data && shown.length === 0 ? <EmptyState message="No payments waiting for review" /> : null}
+      {sendersQ.data ? (
+        <ReviewItems
+          items={shown}
           kinds={kindsQ.data}
-          open={openId === s.sampleTransactionId}
-          onToggle={() => setOpenId(openId === s.sampleTransactionId ? null : s.sampleTransactionId)}
           busy={busy}
           onApply={apply}
+          onAnswered={onAnswered}
           onCreateKind={async (name, countsAsIncome) => {
             const created = await inflowApi.createKind(name, countsAsIncome);
             queryClient.setQueryData(['inflow-kinds'], [...(kindsQ.data ?? []), created]);
             return created;
           }}
         />
-      ))}
+      ) : null}
     </ScrollView>
     </GlassScreen>
   );

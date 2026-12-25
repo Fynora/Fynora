@@ -6944,7 +6944,9 @@ public class PdfTableLocator {
      *
      *  <p>A ledger that prints whole rupees has no decimal point to show, and there every later payment
      *  of a day was merged into the first one. Its balances are taken on proof instead: see
-     *  {@link #oneAmountMovesOneBalanceToTheOther}. Loose footer digits do not add up to it.
+     *  {@link #oneAmountMovesOneBalanceToTheOther}. Loose footer digits do not add up to it. A page
+     *  break's own balance lines state no amount to add up, so their words are the proof: see
+     *  {@link #aCarriedBalanceStandsBetween}.
      *
      *  <p>Returns false with no balance column found -- a layout with no balance column at all
      *  gives this check nothing to work with, which leaves every document without one exactly as
@@ -6958,7 +6960,33 @@ public class PdfTableLocator {
         if (balanceColumn == null) return false;
         return (looksLikeAGenuineBalanceValue(bucketed.get(balanceColumn))
                         && looksLikeAGenuineBalanceValue(openAnchor.get(balanceColumn)))
-                || oneAmountMovesOneBalanceToTheOther(bucketed, openAnchor, headerNames, balanceColumn);
+                || oneAmountMovesOneBalanceToTheOther(bucketed, openAnchor, headerNames, balanceColumn)
+                || aCarriedBalanceStandsBetween(bucketed, openAnchor, headerNames, balanceColumn);
+    }
+
+    /** True when both rows state a balance and one of them is a page break's own line, "Balance Carried
+     *  Forward" or "Balance Brought Forward". Its words say its figure is a balance, so whole rupees
+     *  count too. Merged into a payment, the line gave that payment its figure as the running balance. */
+    private boolean aCarriedBalanceStandsBetween(Map<String, String> bucketed, Map<String, String> openAnchor,
+                                                 List<String> headerNames, String balanceColumn) {
+        if (CsvParser.parseNumeric(bucketed.get(balanceColumn)) == null
+                || CsvParser.parseNumeric(openAnchor.get(balanceColumn)) == null) return false;
+        return isCarriedBalanceLine(bucketed, headerNames, balanceColumn)
+                || (isCarriedBalanceLine(openAnchor, headerNames, balanceColumn)
+                    && onlyAmountIn(bucketed, headerNames) != null);
+    }
+
+    /** True when one of the row's cells opens with a carried balance's wording and none states an amount. */
+    private boolean isCarriedBalanceLine(Map<String, String> row, List<String> headerNames, String balanceColumn) {
+        boolean worded = false;
+        for (String column : headerNames) {
+            String value = row.get(column);
+            if (column.equals(balanceColumn) || value == null || value.isBlank()) continue;
+            if (!isDateColumn(column) && isAmountColumn(column) && CsvParser.parseNumeric(value) != null) return false;
+            worded |= BALANCE_CARRIED_FORWARD.matcher(value.trim()).lookingAt()
+                    || BALANCE_BROUGHT_FORWARD.matcher(value.trim()).lookingAt();
+        }
+        return worded;
     }
 
     /** True when the two rows' balances differ by exactly one of the two rows' own amounts: the lower

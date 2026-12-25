@@ -19,11 +19,11 @@ const unresolved: CountsAs = {
 };
 const family: InflowKind = { id: 'k2', name: 'Family support', countsAsIncome: true, builtIn: 'FAMILY_SUPPORT' };
 
-function renderSection() {
+function renderSection(startOpen = false) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <CountsAsSection transactionId="t1" />
+      <CountsAsSection transactionId="t1" startOpen={startOpen} />
     </QueryClientProvider>,
   );
 }
@@ -72,6 +72,20 @@ describe('CountsAsSection', () => {
     fireEvent.press(await screen.findByText('Family support'));
     expect(screen.queryByText(/Every payment from/)).not.toBeOnTheScreen();
     expect(screen.getByText('Just this one')).toBeOnTheScreen();
+  });
+
+  it('opens on the choices when the user asked for them elsewhere', async () => {
+    renderSection(true);
+    expect(await screen.findByText('Family support')).toBeOnTheScreen();
+    expect(screen.queryByText('Change')).not.toBeOnTheScreen();
+  });
+
+  it('shows no choices, even when asked for, when the row cannot take a kind', async () => {
+    inflow.countsAs.mockResolvedValue({ ...unresolved, choosable: false, notChoosableReason: 'Matched as a transfer.' });
+    renderSection(true);
+    expect(await screen.findByText('Matched as a transfer.')).toBeOnTheScreen();
+    await waitFor(() => expect(inflow.kinds).toHaveBeenCalled());
+    expect(screen.queryByText('Family support')).not.toBeOnTheScreen();
   });
 
   it('shows the reason and no Change button when the row cannot take a kind', async () => {
