@@ -35,6 +35,8 @@ import { FinancialMemoryScreen } from '../screens/FinancialMemoryScreen';
 import { JourneyScreen } from '../screens/JourneyScreen';
 import { WrappedScreen } from '../screens/WrappedScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
+import { PassAnswerScreen } from '../screens/PassAnswerScreen';
+import { PassScreen } from '../screens/PassScreen';
 import { ReferralsScreen } from '../screens/ReferralsScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { SettingsGeneralScreen } from '../screens/SettingsGeneralScreen';
@@ -122,6 +124,8 @@ export function MoreNavigator() {
           the screen renders its own large title to match the web/design-reference hero
           treatment. */}
       <MoreStack.Screen name="Referrals" component={ReferralsScreen} options={{ headerShown: false, title: 'Refer & Earn' }} />
+      <MoreStack.Screen name="Pass" component={PassScreen} getId={({ params }) => params.passCode} options={{ title: '' }} />
+      <MoreStack.Screen name="PassAnswer" component={PassAnswerScreen} options={{ title: '' }} />
       {/* Header hidden, same as MoreHome/Accounts/Statements above: this screen renders its own
           full-screen AuthScreenLayout card, and it's reached via a deep link rather than a normal
           in-app push, so there's no prior screen for a native back button to imply. */}

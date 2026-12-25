@@ -36,6 +36,8 @@ const APP_LINK_EXACT_PATHS = [
   '/verify-phone',
   '/register',
   '/reset-password',
+  // A friend's sealed pass (usePassDeepLink). Sent by people on WhatsApp, not by an email.
+  '/pass',
   '/app/settings',
 ];
 

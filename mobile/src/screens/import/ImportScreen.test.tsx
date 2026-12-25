@@ -6,7 +6,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { AccessibilityInfo, AppState, Dimensions, FlatList, ScrollView, Platform, StyleSheet } from 'react-native';
 import { HELD_PASSWORD_BACKGROUND_MS, ImportScreen, STORE_REVIEW_DELAY_AFTER_IMPORT_MS } from './ImportScreen';
 import { TabBarSpaceContext } from '../../navigation/useTabBarSpace';
-import { accountsApi, activationApi, categoriesApi, importApi, importJobsApi, sendCodesApi, statementImportsApi } from '../../api/endpoints';
+import { passApi, accountsApi, activationApi, categoriesApi, importApi, importJobsApi, sendCodesApi, statementImportsApi } from '../../api/endpoints';
 import type { Account, DetectedAccountInfo, ImportSummary, StagedRow } from '../../types';
 import { expectHaptics, resetHapticCalls } from '../../test/haptics';
 import { resetActivationAnsweredForTests } from '../../lib/activationQuestions';
@@ -29,6 +29,8 @@ jest.mock('../../api/endpoints', () => ({
     event: jest.fn().mockResolvedValue(undefined),
   },
   referralsApi: { myCode: jest.fn().mockResolvedValue({ code: 'AB12CD34' }) },
+  // The sealed pass: switched off, and none received, unless a test says so.
+  passApi: { mine: jest.fn().mockResolvedValue({ enabled: false, received: null }), answer: jest.fn() },
   // ImportMoneyInCard on the done step lists money not counted as income; nothing by default.
   inflowApi: {
     unresolvedForImport: jest.fn().mockResolvedValue([]),
@@ -4845,6 +4847,33 @@ describe('ImportScreen — store-rating ask after a successful import', () => {
     await pressImport();
     return view;
   }
+
+  it('puts the answer to a friend\'s question first, and keeps the rating sheet off it', async () => {
+    const received = { question: 'SMALL_PAYMENTS', senderFirstName: 'Asha', friendDays: 30, senderDays: 30, used: false };
+    jest.mocked(passApi.mine).mockResolvedValue({ enabled: true, received } as never);
+    jest.mocked(passApi.answer).mockResolvedValue({
+      state: 'READY', question: 'SMALL_PAYMENTS', from: '2026-11-01', to: '2026-11-30', plusUntil: null, plusWaiting: false, plusGiven: false,
+      statementImportIds: ['imp-1'], answer: {
+        certain: true, amount: 6240, categoryName: null, categoryId: null, count: 78, sharePct: 18, totalSpent: 34600, payments: 112,
+        largest: 18000, largestOn: '2026-11-03',
+      },
+    });
+    try {
+      api.import.confirm.mockResolvedValue({ ...summary(3, 'fresh'), statementImportId: 'imp-1' } as never);
+      const view = render(tree());
+      expect(await screen.findByText('Your question from Asha is still sealed')).toBeOnTheScreen();
+      view.unmount();
+      await importFreshStatement();
+      expect(await screen.findByText('₹6,240')).toBeOnTheScreen();
+      expect(screen.queryByTestId('import-summary')).toBeNull();
+      await waitPastDelay();
+      expect(askForReview).not.toHaveBeenCalled();
+      fireEvent.press(screen.getByText('See import details'));
+      expect(await screen.findByTestId('import-summary')).toBeOnTheScreen();
+    } finally {
+      jest.mocked(passApi.mine).mockResolvedValue({ enabled: false, received: null } as never);
+    }
+  });
 
   it('asks after a new statement lands with transactions, and only once the delay has passed', async () => {
     api.import.confirm.mockResolvedValue(summary(3, 'fresh') as never);

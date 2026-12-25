@@ -51,6 +51,9 @@ const NON_FINANCIAL_KEYS = new Set([
   'devices',
   // The auto-apply confidence threshold. A preference the user sets; no financial write moves it.
   'workspace-settings',
+  // What a friend's sealed pass link opens to: the question and the sender's first name. The pass is
+  // somebody else's, and no write here changes it.
+  'pass-preview',
   // Support, Help & Feedback v1, Phase 8. A support ticket's list/detail is data ABOUT the app,
   // not financial data in it -- no transaction, account, or import write can change a ticket's
   // subject, status, or attachments. SupportTicketsScreen refreshes 'support-tickets-mine' itself

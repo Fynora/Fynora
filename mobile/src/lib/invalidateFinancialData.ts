@@ -140,6 +140,10 @@ export const FINANCIAL_QUERY_KEYS = [
   // AI insights: the month story and the "To look at" rows are built from the same history and
   // answers, so a write anywhere moves them (a new statement, an answered repeating payment).
   'ai-insights',
+  // Sealed passes: a first statement lets a person send passes and uses the one they were sent, and
+  // its answer is worked out from that statement's payments.
+  'passes-mine',
+  'pass-answer',
 ] as const;
 
 /** Refreshes the financial queries and nothing else. */

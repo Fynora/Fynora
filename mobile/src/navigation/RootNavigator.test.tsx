@@ -63,6 +63,13 @@ jest.mock('./useReferralDeepLink', () => ({
   useReferralDeepLink: () => ({ onNavigationReady: jest.fn() }),
 }));
 
+jest.mock('./usePassDeepLink', () => ({
+  usePassDeepLink: () => {
+    mockHookOrder.push('deepLink');
+    return { onNavigationReady: jest.fn() };
+  },
+}));
+
 jest.mock('./useResetPasswordDeepLink', () => ({
   useResetPasswordDeepLink: jest.fn(() => ({ onNavigationReady: jest.fn() })),
 }));
@@ -196,6 +203,7 @@ jest.mock('../screens/ResetPasswordScreen', () => ({
   },
 }));
 jest.mock('../screens/VerifyPhoneScreen', () => ({ VerifyPhoneScreen: () => null }));
+jest.mock('../screens/PassScreen', () => ({ PassScreen: () => null }));
 
 const mockedUseAuth = useAuth as jest.MockedFunction<typeof useAuth>;
 const mockedUseChangePolling = useChangePolling as jest.MockedFunction<typeof useChangePolling>;
