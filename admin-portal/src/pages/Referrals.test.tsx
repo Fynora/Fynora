@@ -19,6 +19,7 @@ const notifyError = vi.fn();
 vi.mock('../context/NotificationContext', () => ({
   useNotify: () => ({ success: notifySuccess, error: notifyError }),
 }));
+vi.mock('../components/SealedPassTotals', () => ({ SealedPassTotals: () => null }));
 vi.mock('../api/endpoints', () => ({
   adminReferralsApi: { list: vi.fn(), creditReward: vi.fn() },
 }));

@@ -125,7 +125,43 @@ export default function Terms() {
         </p>
       </PublicSection>
 
-      <PublicSection title="12. Financial Advice Disclaimer">
+      <PublicSection title="12. Inviting Friends & Free Plus">
+        <p>
+          Fynora may let you invite friends and earn free Plus. Taking part is optional, and a screen in Fynora
+          shows what is on offer before you send or use anything.
+        </p>
+        <p>
+          <strong className="text-ink">Passes.</strong> A pass sends a friend one question that their own bank
+          statement answers. Where passes are available:
+        </p>
+        <ul className="list-disc list-inside space-y-1.5 ml-1">
+          <li>You can make up to 3 passes in a calendar month, once you have saved a statement of your own.</li>
+          <li>You and your friend each need a verified phone number.</li>
+          <li>Each link can be used by one person, within 30 days. A link nobody uses is not given back.</li>
+          <li>
+            A pass is for someone who has not saved a statement in Fynora before, has never paid for Plus, and has
+            not used another pass or a friend's referral code.
+          </li>
+          <li>Your friend gets 30 days of Plus free, starting when their first statement is saved.</li>
+          <li>When a pass is used, you get 30 days of Plus free too, for at most 3 passes in any 12 months.</li>
+          <li>If you already pay for Plus when you make the pass, your friend gets 60 days and you get none.</li>
+          <li>A statement file that has already earned free Plus through a pass does not earn it again.</li>
+        </ul>
+        <p>
+          <strong className="text-ink">Referral codes.</strong> If you shared a referral code, you can take one
+          free month of Plus each time 7 people you referred have paid for Plus. A payment that is refunded does
+          not count, and neither does an account that appears to share a network with yours.
+        </p>
+        <p>
+          Free Plus ends by itself. You are not charged when it ends, and it does not change or refund a
+          subscription you already pay for. If you have Plus already, free Plus waits until that ends. It has no cash
+          value and cannot be sold or passed on. We may change or stop these offers, but a pass your friend has
+          already joined with is still honoured. We may refuse or remove free Plus gained through false accounts,
+          made-up statements or other misuse. Only send a pass or a code to people you know.
+        </p>
+      </PublicSection>
+
+      <PublicSection title="13. Financial Advice Disclaimer">
         <p>
           Fynora is a personal finance organization tool, not a bank, financial advisor, broker, or investment
           adviser. Nothing in the Service — including budgets, insights, the Financial Health Score, or any
@@ -134,7 +170,7 @@ export default function Terms() {
         </p>
       </PublicSection>
 
-      <PublicSection title="13. Intellectual Property">
+      <PublicSection title="14. Intellectual Property">
         <p>
           The Fynora name, logo, and the Service's underlying software are the property of Fynora and its
           licensors. Your own financial data — transactions, accounts, budgets, goals, and anything else you
@@ -142,7 +178,7 @@ export default function Terms() {
         </p>
       </PublicSection>
 
-      <PublicSection title="14. Limitation of Liability">
+      <PublicSection title="15. Limitation of Liability">
         <p>
           Fynora is provided "as is," without warranty of any kind, and Fynora shall not be liable for any
           indirect, incidental, or consequential damages arising from your use of the Service, including any
@@ -151,7 +187,7 @@ export default function Terms() {
         </p>
       </PublicSection>
 
-      <PublicSection title="15. Account Termination">
+      <PublicSection title="16. Account Termination">
         <p>
           You may stop using the Service and request account deletion at any time. Fynora may suspend or
           terminate accounts that violate these terms, engage in fraudulent activity, or pose a security risk
@@ -159,7 +195,7 @@ export default function Terms() {
         </p>
       </PublicSection>
 
-      <PublicSection title="16. Governing Law & Jurisdiction">
+      <PublicSection title="17. Governing Law & Jurisdiction">
         <p>
           These terms are governed by the laws of India, without regard to conflict-of-law principles. Any
           disputes arising from these terms or your use of the Service shall be subject to the exclusive
@@ -167,7 +203,7 @@ export default function Terms() {
         </p>
       </PublicSection>
 
-      <PublicSection title="17. Contact Information">
+      <PublicSection title="18. Contact Information">
         <p>
           Questions about these terms can be sent to{' '}
           <a href={SUPPORT_MAILTO} className={INLINE_LINK}>{SUPPORT_EMAIL}</a>,

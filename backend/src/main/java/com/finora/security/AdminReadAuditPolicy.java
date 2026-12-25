@@ -116,6 +116,7 @@ public final class AdminReadAuditPolicy {
             entry(A + "/billing-offers", Rule.none()),
             entry(A + "/billing-offers/plans", Rule.none()),
             entry(A + "/blanked-copy/status", Rule.none()),
+            entry(A + "/referrals/sealed-passes", Rule.none()),          // totals only
             entry(A + "/dashboard/activation-funnel", Rule.none()),
             entry(A + "/audit-logs/recent-staff-actions", Rule.none()), // staff names only, no customer
             entry(A + "/dashboard/overview", Rule.none()),              // counts only since the PR 1 redesign

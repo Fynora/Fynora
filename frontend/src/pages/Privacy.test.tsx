@@ -330,6 +330,23 @@ describe('Privacy policy matches what the product does', () => {
     expect(t).toMatch(/This record is linked to your account and is deleted if you delete your account/i);
   });
 
+  // V387: sealed_passes, and what each side can see (SealedPassService, SealedPassRepository.forgetFriend).
+  it('discloses what a pass records, who sees what, and what stays after an account is deleted', () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    expect(t).toMatch(/friend's name is optional, is used only on your own device to write the message, and is never sent to Fynora/);
+    expect(t).toMatch(/Anyone with the link can see your first name and the question/);
+    expect(t).toMatch(/You never see your friend's answer, statement or spending, and Fynora does not tell you their name/);
+    expect(t).toMatch(/so they know you may guess it was them/);
+    expect(t).toMatch(/a pass you sent that nobody has joined with is deleted/);
+    expect(t).toMatch(/we keep the question and the dates, with no link to the person who deleted their account/);
+  });
+
+  // referralParts.tsx lists the friend by full name with their status.
+  it('discloses that a friend whose referral code you use sees your name and whether you paid', () => {
+    expect(policyText().replace(/\s+/g, ' ')).toMatch(
+      /If you join with a friend's referral code, that friend can see your name, the date you joined and whether you have paid for Plus/);
+  });
+
   // Gate 2a spec §8: the deletion reason is kept unlinked, so the page says it outlives the account.
   it('discloses that a deletion reason is kept with the month only and no link to the person', () => {
     expect(policyText()).toMatch(
@@ -438,7 +455,7 @@ describe('Privacy policy matches what the product does', () => {
       const table = document.querySelector('#purposes table');
       expect(table).not.toBeNull();
       const rows = Array.from(table!.querySelectorAll('tbody tr')).map((r) => r.textContent ?? '');
-      expect(rows).toHaveLength(9);
+      expect(rows).toHaveLength(10);
       expect(rows.find((r) => r.startsWith('AI features'))).toMatch(/Optional: off until you turn it on/);
       expect(rows.find((r) => r.startsWith('Offers and news'))).toMatch(/Optional: off until you turn it on/);
     });

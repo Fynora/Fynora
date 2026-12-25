@@ -15688,6 +15688,26 @@
                 }
             }
         },
+        "/api/v1/admin/referrals/sealed-passes": {
+            "get": {
+                "tags": [
+                    "admin-referral-controller"
+                ],
+                "operationId": "sealedPassTotals",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseSealedPassTotalsDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/reconciliation/stats": {
             "get": {
                 "tags": [
@@ -41111,6 +41131,98 @@
                     "totalPages": {
                         "type": "integer",
                         "format": "int32"
+                    }
+                }
+            },
+            "ApiResponseSealedPassTotalsDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/SealedPassTotalsDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "SealedPassTotalsDto": {
+                "type": "object",
+                "properties": {
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "made": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "opened": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "notReady": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "claimed": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "claimedAWeekAgo": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "savedWithinAWeek": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "saved": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "savedAMonthAgo": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "savedAgain": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "bought": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "othersJoined": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "othersSavedWithinAWeek": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "firstSaved": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "reviewBy": {
+                        "type": "string",
+                        "format": "date"
                     }
                 }
             },
