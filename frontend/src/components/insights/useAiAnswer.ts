@@ -9,9 +9,10 @@ import { aiInsightsApi, type InsightsAnswer } from '../../api/endpoints';
  * Asked for by a tap and not by the page opening, because it can use one of a Free customer's AI answers. A tap
  * is for the figures on screen: new figures give a new answer, which needs a new tap.
  */
-export function useAiAnswer(month: string, question: InsightsAnswer | undefined, offered: boolean) {
+export function useAiAnswer(month: string, question: InsightsAnswer | undefined, offered: boolean | undefined) {
   const [tapped, setTapped] = useState<string | null>(null);
-  const asked = offered && question !== undefined && tapped === question.answer;
+  // A saved page, or one from an older server, has no such field: undefined would tell useQuery to go ahead.
+  const asked = offered === true && question !== undefined && tapped === question.answer;
   const { data } = useQuery({
     // Not under 'insights': a refresh of the page must not ask again.
     queryKey: ['insight-answer', month, question?.id, question?.answer],

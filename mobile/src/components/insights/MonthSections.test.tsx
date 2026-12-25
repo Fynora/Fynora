@@ -93,6 +93,13 @@ describe('an answer in AI\'s words', () => {
     expect(screen.queryByText('Rent took ₹15,000.')).toBeNull();
   });
 
+  it('is not asked for without a tap when the page was read before answers could be', async () => {
+    const saved = {} as { aiAnswers: boolean }; // a page from a server or a saved copy that has no such field
+    render(<AskMonth month="2026-11" questions={questions} aiAnswers={saved.aiAnswers} track={jest.fn()} />);
+    await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
+    expect(answer).not.toHaveBeenCalled();
+  });
+
   it('is not asked for when this customer may not have one', () => {
     render(<AskMonth month="2026-11" questions={questions} aiAnswers={false} track={jest.fn()} />);
     tap('Where did most of it go?');
