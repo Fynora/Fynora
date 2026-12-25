@@ -7,6 +7,7 @@ import com.finora.dto.InsightsPageDto.State;
 import com.finora.entity.Account;
 import com.finora.entity.Category;
 import com.finora.entity.Transaction;
+import com.finora.imports.StatementCoverageAnalyzer;
 import com.finora.util.CounterpartyType;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -624,5 +625,36 @@ class InsightsPageMathTest {
         pay(food, "10", "2026-10-02");
         assertThat(page().comparison().steps()).flatExtracting(InsightsStep::payees)
                 .noneMatch(p -> p.toString().contains("UPI payment"));
+    }
+
+    // ---- missing statements
+
+    private static StatementCoverageAnalyzer.CoverageGap gap(String from, String to) {
+        return new StatementCoverageAnalyzer.CoverageGap(LocalDate.parse(from), LocalDate.parse(to), 0, null);
+    }
+
+    private static String missing(StatementCoverageAnalyzer.CoverageGap... gaps) {
+        return InsightsPageMath.missingStatements(YearMonth.of(2026, 11), List.of(gaps));
+    }
+
+    @Test
+    void namesTheDaysOfTheMonthWithNoStatement() {
+        assertThat(missing()).isNull();
+        assertThat(missing(gap("2026-10-01", "2026-10-31"), gap("2026-12-01", "2026-12-05"))).isNull();
+        assertThat(missing(gap("2026-11-10", "2026-11-19"))).isEqualTo("A statement is missing for 10 to 19 November.");
+        assertThat(missing(gap("2026-11-10", "2026-11-10"))).isEqualTo("A statement is missing for 10 November.");
+        assertThat(missing(gap("2026-10-20", "2026-12-04"))).as("cut to the month")
+                .isEqualTo("A statement is missing for 1 to 30 November.");
+        assertThat(missing(gap("2026-10-31", "2026-11-01"))).isEqualTo("A statement is missing for 1 November.");
+    }
+
+    @Test
+    void joinsMissingDaysThatTouch_andNamesTheRestApart() {
+        assertThat(missing(gap("2026-11-20", "2026-11-25"), gap("2026-11-03", "2026-11-09")))
+                .isEqualTo("Statements are missing for 3 to 9 and 20 to 25 November.");
+        assertThat(missing(gap("2026-11-03", "2026-11-09"), gap("2026-11-05", "2026-11-06"), gap("2026-11-10", "2026-11-12")))
+                .as("two accounts, overlapping and side by side").isEqualTo("A statement is missing for 3 to 12 November.");
+        assertThat(missing(gap("2026-11-01", "2026-11-02"), gap("2026-11-05", "2026-11-06"), gap("2026-11-10", "2026-11-10")))
+                .isEqualTo("Statements are missing for 1 to 2, 5 to 6 and 10 November.");
     }
 }

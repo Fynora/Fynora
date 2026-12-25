@@ -156,6 +156,7 @@ class InsightsFindingsIT extends AbstractIntegrationTest {
         JsonNode rows = rows(ASK);
         assertThat(kinds(rows)).containsExactly("equal-payments", "bank-charge", "price-change");
         assertThat(rows.get(0).get("title").asText()).isEqualTo("Two payments of ₹1,299 to Fit Sample Gym.");
+        assertThat(rows.get(0).get("payments")).hasSize(2);
         assertThat(rows.get(1).get("detail").asText()).isEqualTo("A low balance fee of ₹500, plus ₹90 GST, on 18 November.");
         assertThat(rows.get(1).get("accountName").asText()).isEqualTo("Sample Savings");
 
@@ -163,6 +164,7 @@ class InsightsFindingsIT extends AbstractIntegrationTest {
             for (JsonNode r : rows(old)) {
                 assertThat(r.get("kind").asText()).isNotIn("equal-payments", "bank-charge", "price-change");
                 assertThat(r.has("title")).isFalse();
+                assertThat(r.has("payments")).isFalse();
                 assertThat(r.has("saved")).isFalse();
             }
         }
