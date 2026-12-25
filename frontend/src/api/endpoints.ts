@@ -2120,8 +2120,12 @@ export const peopleApi = {
 export type FynFeedback = 'HELPFUL' | 'NOT_HELPFUL';
 export interface FynChatResponse {
   conversationId: string;
+  /** A full answer on its own. */
   reply: string;
   messageId: string;
+  /** The same answer with its figures. Missing from an answer in words alone, and from an older server. */
+  answer?: FynAnswer | null;
+  next?: FynQuestion[] | null;
 }
 export interface FynChatTurn {
   id: string;
@@ -2136,8 +2140,9 @@ export interface FynChatHistory {
 export const fynChatApi = {
   // conversationId omitted (not just null) starts a new conversation -- matches the backend's own
   // ChatRequest.conversationId, nullable to mean "new".
-  send: (message: string, conversationId?: string) =>
-    api.post<FynChatResponse>('/fyn/chat', { message, conversationId }).then((r) => r.data),
+  // cards: this app can draw the figures under an answer.
+  send: (message: string, conversationId?: string, cards?: true) =>
+    api.post<FynChatResponse>('/fyn/chat', { message, conversationId, cards }).then((r) => r.data),
   // The caller's most recently updated conversation, in full -- called on mount so navigating
   // away and back resumes it instead of starting blank every time.
   history: () => api.get<FynChatHistory>('/fyn/chat/history').then((r) => r.data),

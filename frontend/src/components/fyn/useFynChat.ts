@@ -17,7 +17,7 @@ export interface FynTurn {
   /** The answer's own id, which a rating is saved against. */
   messageId: string | null;
   reply: string;
-  /** Null for a typed answer, which is words alone. */
+  /** Null for an answer in words alone. */
   answer: FynAnswer | null;
   next: FynQuestion[];
   feedback: FynFeedback | null;
@@ -122,9 +122,9 @@ export function useFynChat() {
     if (!words && !image) return;
     run(words || 'What can you tell me about this screenshot?', 'Working on it…', image?.name, async (id) => {
       try {
-        const { conversationId, messageId, reply } = image
-          ? await fynChatApi.sendScreenshot(image, words, id) : await fynChatApi.send(words, id);
-        return { conversationId, messageId, reply };
+        const { conversationId, messageId, reply, answer, next } = image
+          ? await fynChatApi.sendScreenshot(image, words, id) : await fynChatApi.send(words, id, true);
+        return { conversationId, messageId, reply, answer: answer ?? null, next: next ?? [] };
       } finally {
         // Answered or not, how many are left and whether typing is possible may have changed.
         void client.invalidateQueries({ queryKey: FYN_HOME });

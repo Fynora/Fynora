@@ -192,10 +192,19 @@ describe('a typed question', () => {
     expect(await screen.findByText('2 of 3 free questions left today. Questions you tap are free.')).toBeInTheDocument();
     vi.mocked(fynApi.home).mockResolvedValue(home({ typed: { state: 'READY', left: 1, limit: 3 } }));
     await userEvent.type(await box(), '  How am I doing?  {Enter}');
-    expect(fynChatApi.send).toHaveBeenCalledWith('How am I doing?', undefined);
+    expect(fynChatApi.send).toHaveBeenCalledWith('How am I doing?', undefined, true);
     expect(await screen.findAllByText('Your typed answer.')).not.toHaveLength(0);
     expect(await screen.findByText(/^1 of 3 free questions left/)).toBeInTheDocument();
     expect(await box()).toHaveValue('');
+  });
+
+  it('is answered with figures when the server has them, and with what to ask next', async () => {
+    vi.mocked(fynChatApi.send).mockResolvedValue({ ...asked(), next: [RENT] });
+    show();
+    await userEvent.type(await box(), 'november?{Enter}');
+    expect(await screen.findByRole('heading', { name: 'Spending in November 2026' })).toBeInTheDocument();
+    await tap(RENT.text);
+    expect(fynApi.ask).toHaveBeenLastCalledWith(RENT, 'chat-1');
   });
 
   it('goes on in the same chat as a tapped one', async () => {
@@ -203,7 +212,7 @@ describe('a typed question', () => {
     await tap(NOVEMBER.text);
     await screen.findByRole('heading', { name: 'Spending in November 2026' });
     await userEvent.type(await box(), 'And before?{Enter}');
-    expect(fynChatApi.send).toHaveBeenCalledWith('And before?', 'chat-1');
+    expect(fynChatApi.send).toHaveBeenCalledWith('And before?', 'chat-1', true);
   });
 
   it('is not sent blank, or by the Enter that finishes composing a word', async () => {
@@ -277,7 +286,7 @@ describe('a past chat', () => {
     // Nothing new was said, so nothing is announced.
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
     await userEvent.type(await box(), 'More{Enter}');
-    expect(fynChatApi.send).toHaveBeenCalledWith('More', 'old');
+    expect(fynChatApi.send).toHaveBeenCalledWith('More', 'old', true);
   });
 
   it('that arrives after a new question was asked does not replace it', async () => {
