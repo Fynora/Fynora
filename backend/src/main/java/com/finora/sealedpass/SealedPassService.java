@@ -15,7 +15,6 @@ import com.finora.sealedpass.SealedPassDto.PassLinkDto;
 import com.finora.sealedpass.SealedPassDto.PassPreviewDto;
 import com.finora.sealedpass.SealedPassDto.PassSeenStep;
 import com.finora.sealedpass.SealedPassDto.ReceivedPassDto;
-import com.finora.service.FeatureFlagService;
 import com.finora.service.ReferralService;
 import com.finora.service.ResendRequestEmail;
 import org.springframework.http.HttpStatus;
@@ -53,18 +52,18 @@ public class SealedPassService {
     private final SubscriptionRepository subscriptions;
     private final PlanRepository plans;
     private final ReferralService referrals;
-    private final FeatureFlagService flags;
+    private final SealedPassAccess access;
     private final ReportingDay reportingDay;
 
     public SealedPassService(SealedPassRepository passes, UserRepository users,
                              SubscriptionRepository subscriptions, PlanRepository plans, ReferralService referrals,
-                             FeatureFlagService flags, ReportingDay reportingDay) {
+                             SealedPassAccess access, ReportingDay reportingDay) {
         this.passes = passes;
         this.users = users;
         this.subscriptions = subscriptions;
         this.plans = plans;
         this.referrals = referrals;
-        this.flags = flags;
+        this.access = access;
         this.reportingDay = reportingDay;
     }
 
@@ -76,10 +75,8 @@ public class SealedPassService {
 
     @Transactional
     public CreatedPassDto create(UUID senderId, SealedPassQuestion question) {
-        if (!flags.isEnabled(SealedPass.FLAG)) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "Passes aren't available right now.");
-        }
         User sender = users.findById(senderId).orElseThrow();
+        if (!access.onFor(sender)) throw new ApiException(HttpStatus.NOT_FOUND, "Passes aren't available right now.");
         if (!sender.isPhoneVerified()) throw refused("Verify your phone number first.");
         if (!hasSavedAStatement(senderId)) throw refused("Save a bank statement first, then send a pass.");
 
@@ -99,12 +96,13 @@ public class SealedPassService {
 
     @Transactional(readOnly = true)
     public MyPassesDto mine(UUID userId) {
-        boolean enabled = flags.isEnabled(SealedPass.FLAG);
+        User user = users.findById(userId).orElseThrow();
+        boolean enabled = access.onFor(user);
         Instant now = reportingDay.now();
         int sent = sentThisMonth(userId);
         int left = Math.max(0, PASSES_PER_MONTH - sent);
         String blocked = null;
-        if (!users.findById(userId).orElseThrow().isPhoneVerified()) blocked = "PHONE";
+        if (!user.isPhoneVerified()) blocked = "PHONE";
         else if (!hasSavedAStatement(userId)) blocked = "STATEMENT";
         else if (left == 0) blocked = "NONE_LEFT";
         Terms terms = termsFor(userId, now);
@@ -163,12 +161,13 @@ public class SealedPassService {
     /** The pass this code opens now, or null for every reason it cannot be claimed. */
     private SealedPass open(String rawCode) {
         String code = SealedPassCodes.normalize(rawCode);
-        if (code == null || !flags.isEnabled(SealedPass.FLAG)) return null;
+        if (code == null) return null;
         SealedPass pass = passes.findByCode(code).orElse(null);
         if (pass == null || pass.getClaimedAt() != null || !pass.getExpiresAt().isAfter(reportingDay.now())) return null;
-        boolean senderActive = pass.getSenderUserId() != null && users.findById(pass.getSenderUserId())
-                .filter(u -> User.STATUS_ACTIVE.equals(u.getStatus())).isPresent();
-        return senderActive ? pass : null;
+        // Judged by who sent it, so a test account's link also works for the new account it is tried with.
+        boolean senderHasIt = pass.getSenderUserId() != null && users.findById(pass.getSenderUserId())
+                .filter(u -> User.STATUS_ACTIVE.equals(u.getStatus())).filter(access::onFor).isPresent();
+        return senderHasIt ? pass : null;
     }
 
     private record Terms(int friendDays, int senderDays) {}
