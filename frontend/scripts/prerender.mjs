@@ -35,7 +35,7 @@ const ssrOutDir = path.join(frontendRoot, '.prerender-ssr');
 const distDir = path.join(frontendRoot, 'dist');
 
 const ROOT_DIV = '<div id="root"></div>';
-/** The new home page's root attribute: in its markup when the build switch is on, and only then. */
+/** The home page's root attribute (src/pages/Landing.tsx): the markup written for "/" must carry it. */
 const HOME_FILM_MARK = 'data-home-film';
 
 // Where each route's rendered markup gets written. "/" overwrites the SPA's own index.html;
@@ -244,9 +244,13 @@ async function main() {
     const lastUpdated = route === '/' ? null : lastUpdatedFromMarkup(appHtml);
     pageTemplate = withStructuredData(pageTemplate, jsonLdScripts(structuredDataFor(route, heading, lastUpdated)));
     let outHtml = pageTemplate.replace(ROOT_DIV, `<div id="root">${appHtml}</div>`);
-    // The new home page alone: its first paint does not wait for the app's whole stylesheet
-    // (firstPaintCss.mjs says why and how). Today's page and every other page are left as they are.
-    if (route === '/' && appHtml.includes(HOME_FILM_MARK)) {
+    // The home page alone: its first paint does not wait for the app's whole stylesheet
+    // (firstPaintCss.mjs says why and how). Every other page is left as it is.
+    if (route === '/') {
+      // The first-paint rules are picked for this page's markup, so anything else here is a fault.
+      if (!appHtml.includes(HOME_FILM_MARK)) {
+        throw new Error(`prerender: the markup for / is not the home page (no ${HOME_FILM_MARK}).`);
+      }
       const before = outHtml.length;
       outHtml = withFirstPaintCss(outHtml, (href) => fs.readFileSync(path.join(distDir, href.replace(/^\//, '')), 'utf-8'));
       console.log(`prerender: ${route} carries its first-paint rules (${outHtml.length - before} chars)`);

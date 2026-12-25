@@ -1,6 +1,6 @@
 import { test, type Page } from '@playwright/test';
 
-/** The new home page's own root element. */
+/** The home page's own root element. */
 export const ROOT = '[data-home-film]';
 /**
  * How far late fonts may move a page WebKit has put back after a reload, in px. Seen on the CI

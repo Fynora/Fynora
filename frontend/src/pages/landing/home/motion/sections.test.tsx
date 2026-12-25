@@ -2,10 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { billingApi, type BillingOffer } from '../../../../api/endpoints';
-import { trust } from '../../landing-config';
+import { home, trust } from '../../landing-config';
 import { resetBillingOffersCache } from '../../offers';
 import { CategoriesSection } from '../CategoriesSection';
-import { homeCopy } from '../homeCopy';
 import { NeverSection } from '../NeverSection';
 import { PricingSection } from '../PricingSection';
 import { layoutMode } from './mode';
@@ -501,8 +500,8 @@ describe('createSections', () => {
   it('holds each split heading down until it is seen, then lets its words rise one after another, once', () => {
     show();
     const headings = all('h2[data-split]');
-    expect(headings.map((h) => h.textContent)).toEqual([trust.title, homeCopy.pricingHeading]);
-    expect(homeCopy.pricingHeading.split(' ')).toHaveLength(4);
+    expect(headings.map((h) => h.textContent)).toEqual([trust.title, home.pricingHeading]);
+    expect(home.pricingHeading.split(' ')).toHaveLength(4);
     headings.forEach((heading) => place(heading, H * 2.5));
     const sections = createSections(root(), WIDE);
 

@@ -1,4 +1,4 @@
-/* The redesigned home page. Imported only by pages/HomeFilm.tsx, so no other page pays for it.
+/* The home page. Imported only by pages/Landing.tsx, so no other page pays for it.
 
    Rules of this file, checked by homeColours.test.ts:
    - every rule is scoped under .home-film, and every class of its own starts with hf-;
@@ -198,7 +198,7 @@
 
 /* The prerendered page is swapped for the running one when the app starts, and on that swap
    WebKit's scroll anchoring moved the reader 2530px down. The running page arrives marked
-   data-swap and drops the mark once it is in place (HomeFilm.tsx): while it is marked, nothing
+   data-swap and drops the mark once it is in place (Landing.tsx): while it is marked, nothing
    in it may be what the browser holds on to. Anchoring is left on everywhere else. It is what
    keeps a reader's place while fonts arrive or an offer strip appears above them. */
 .marketing.home-film[data-swap] {

@@ -6,12 +6,12 @@ import { offerDisplay, offerFor, useBillingOffers } from '../offers';
 import {
   INTENDED_BILLING_CYCLE_KEY, PRICING_CARDS, priceForCycle, yearlySavingsPct, type BillingCycle,
 } from '../plans';
-import { homeCopy } from './homeCopy';
+import { hero, home } from '../landing-config';
 import { SplitHeading } from './SplitHeading';
 
 const CYCLES: { code: BillingCycle; label: string }[] = [
-  { code: 'monthly', label: homeCopy.billing.monthly },
-  { code: 'yearly', label: homeCopy.billing.yearly },
+  { code: 'monthly', label: home.billing.monthly },
+  { code: 'yearly', label: home.billing.yearly },
 ];
 
 /**
@@ -35,7 +35,7 @@ function OfferPrice({ offer, includesGst }: { offer: BillingOffer; includesGst: 
         <small>{shown.cadence}</small>
       </p>
       <p className="hf-price-note">{shown.note}</p>
-      {includesGst && <p className="hf-price-note">{homeCopy.billing.inclGst}</p>}
+      {includesGst && <p className="hf-price-note">{home.billing.inclGst}</p>}
     </>
   );
 }
@@ -69,8 +69,8 @@ export function PricingSection() {
   return (
     <section id="pricing" className="hf-section">
       <div className="hf-wrap">
-        <SplitHeading>{homeCopy.pricingHeading}</SplitHeading>
-        <div className="hf-cycle" role="group" aria-label={homeCopy.billing.name}>
+        <SplitHeading>{home.pricingHeading}</SplitHeading>
+        <div className="hf-cycle" role="group" aria-label={home.billing.name}>
           {CYCLES.map((c) => (
             <button key={c.code} type="button" aria-pressed={cycle === c.code} onClick={() => setCycle(c.code)}>
               {c.label}
@@ -98,10 +98,10 @@ export function PricingSection() {
                       {(price.note || savings) && (
                         <p className="hf-price-note">
                           {price.note && <span>{price.note}</span>}
-                          {savings && <span className="hf-pill">{homeCopy.billing.save(savings)}</span>}
+                          {savings && <span className="hf-pill">{home.billing.save(savings)}</span>}
                         </p>
                       )}
-                      {plan.priceIncludesGst && <p className="hf-price-note">{homeCopy.billing.inclGst}</p>}
+                      {plan.priceIncludesGst && <p className="hf-price-note">{home.billing.inclGst}</p>}
                     </>
                   )
                 )}
@@ -115,7 +115,7 @@ export function PricingSection() {
                 </ul>
                 {available && (
                   <Link to="/auth" className="hf-btn">
-                    {homeCopy.cta}
+                    {hero.primaryCta}
                   </Link>
                 )}
               </article>

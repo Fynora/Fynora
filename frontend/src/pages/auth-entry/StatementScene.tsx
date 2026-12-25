@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-// Sample data, in the shape the home page's demo uses (landing/import-story/SampleTransactions.tsx).
+// Sample data of this scene's own. The home page's sample month is landing/home/sampleMonth.ts.
 // A row with a category is one of the payments that lift off the page; its line on the paper is left
 // empty. The categories are the app's own default names, "Food" shortened as it is there.
 const ROWS = [

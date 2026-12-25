@@ -2,7 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import { open, ROOT } from './open';
 
 /**
- * What the new home page asks a visitor's browser for before it shows anything, and what it
+ * What the home page asks a visitor's browser for before it shows anything, and what it
  * shows meanwhile. Two things measured on a slow phone and line (measure.spec.ts) are held here:
  * the rupee sign brings no wide font file with it, and the first paint does not wait for the app's
  * whole stylesheet. The page file carries the rules it can use (frontend/scripts/firstPaintCss.mjs)
@@ -40,7 +40,7 @@ test.describe('the rupee sign', () => {
     expect(fonts.filter((path) => path.includes('inter-rupee-')).length).toBeGreaterThan(0);
     expect(fonts.filter((path) => path.includes('manrope-rupee-')).length).toBeGreaterThan(0);
 
-    // The letters come from the files today's page already fetches, and one more: the 700 weight
+    // The letters come from the files the home page before this one fetched, and one more: the 700 weight
     // of the heading font. Each further weight is some 14 to 24 KB begun before first paint.
     const letters = fonts.filter((path) => !path.includes('-rupee-')).map((path) => /\/assets\/(\w+-latin-\d+)-normal-/.exec(path)?.[1] ?? path);
     expect([...new Set(letters)].sort()).toEqual(['inter-latin-400', 'inter-latin-600', 'inter-latin-700', 'manrope-latin-700', 'manrope-latin-800']);

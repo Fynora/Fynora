@@ -1,7 +1,7 @@
 /**
  * Which of its four steps the film is at: Upload (0), Check, Sort or See. 0 while the page is plain.
  *
- * The page hears the step from the film and puts it here (HomeFilm.tsx); the rail reads it. It is
+ * The page hears the step from the film and puts it here (Landing.tsx); the rail reads it. It is
  * kept apart from the rest of what the page knows about the film so that only the rail is drawn
  * again when the step changes, three times in a film, and not the whole page under a visitor who
  * is scrolling.

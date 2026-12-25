@@ -4,7 +4,7 @@ import { QUERIES } from './motion/mode';
 import { TAG_TEXT } from './sampleMonth';
 
 /**
- * The new home page's colours, measured from index.css itself with the WCAG contrast formula (the
+ * The home page's colours, measured from index.css itself with the WCAG contrast formula (the
  * same arithmetic as src/lib/glassContrast.test.ts). A grey that fails here gets changed; the
  * threshold does not.
  */
@@ -331,7 +331,7 @@ describe('home page stylesheet', () => {
     expect(button).not.toMatch(/height/);
   });
 
-  // See HomeFilm.test.tsx, "arrives marked as taking the prerendered page's place". Anchoring is
+  // See Landing.test.tsx, "arrives marked as taking the prerendered page's place". Anchoring is
   // switched off for the marked page only, and nowhere else: it is what keeps a reader's place
   // while fonts arrive, and when an offer strip appears above them.
   it('switches scroll anchoring off only while the page takes the prerendered one\'s place', () => {

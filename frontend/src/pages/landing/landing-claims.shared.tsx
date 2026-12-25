@@ -1,8 +1,8 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { AVAILABILITY_LABEL, LANDING_COMPARISON, PLANS, PRICING_CARDS } from './plans';
+import { AVAILABILITY_LABEL, PLANS, PRICING_CARDS } from './plans';
 import { SETTINGS_CATEGORIES } from '../settings/SettingsNav';
-import { askFyn, beforeAfter, capabilities, faq, footer, hero, importSection, security, trust } from './landing-config';
+import { askFyn, faq, footer, hero, importSection, trust } from './landing-config';
 import { APP_STORE_URL } from '../../lib/openInApp';
 import { playQrPath, playStoreLink } from '../../lib/playStoreLink';
 
@@ -17,20 +17,16 @@ import { playQrPath, playStoreLink } from '../../lib/playStoreLink';
  * Each assertion below corresponds to a real regression, not a hypothetical one. If one starts
  * failing, the fix is almost always the copy, not the test.
  *
- * The suite is shared: the home page shipping today (landing-claims.test.tsx) and the redesigned
- * one (home/home-claims.test.tsx) both run it, so a claim that may not be made on one cannot be
- * made on the other. Every rule that says some text must not appear runs for both. A rule about a
- * section only one page has runs where `opts.has` says the page has it.
+ * landing-claims.test.tsx runs the suite for the home page. The rules stay in this file, apart
+ * from the page they are run on, so another public page can be held to the same ones.
  */
 export interface LandingClaimsOptions {
   /** What a plan's sign-up control is called on this page. */
   purchaseLabel: RegExp;
-  /** The sections this page has, of the ones the two pages do not share. */
-  has: { beforeAfter: boolean; capabilities: boolean; security: boolean; comparison: boolean };
 }
 
 /** Owner decision: the page says "Indian banks", never a name. */
-export const BANK_NAMES =
+const BANK_NAMES =
   /\b(hdfc|icici|sbi|state bank|axis bank|kotak|yes bank|idfc|pnb|punjab national|canara|bank of baroda|indusind|federal bank|rbl|hsbc|citi)\b/i;
 
 function pageText(): string {
@@ -40,15 +36,13 @@ function pageText(): string {
 export function describeLandingClaims(name: string, renderPage: () => void, opts: LandingClaimsOptions) {
   /**
    * The page as rendered, plus the copy a layout may not show at once (an accordion, a screen
-   * size). Copy of a section the page does not have is left out.
+   * size).
    */
   const claimText = () => [
     pageText(),
     hero.assurances.join(' '),
-    ...(opts.has.security ? [security.blurb] : []),
     ...faq.items.flat(),
     ...importSection.proofs.flatMap((p) => [p.title, p.body]),
-    ...(opts.has.capabilities ? capabilities.items.flatMap((i) => [i.title, i.body]) : []),
     askFyn.blurb, ...askFyn.points,
     ...trust.never, ...trust.always,
   ].join(' ');
@@ -127,11 +121,9 @@ export function describeLandingClaims(name: string, renderPage: () => void, opts
      */
     it('never presents investment tracking as something a plan includes', () => {
       const planCopy = PLANS.flatMap((p) => [p.blurb, p.promise, p.stage.outcome, ...p.features]);
-      // The comparison table's rows only count on a page that shows the table.
-      const comparisonLabels = opts.has.comparison ? LANDING_COMPARISON.map((row) => row.label) : [];
       expect(
-        [...planCopy, ...comparisonLabels].filter((text) => /invest/i.test(text)),
-        'Investments are not a plan feature. Do not list them in a tier or the comparison table.'
+        planCopy.filter((text) => /invest/i.test(text)),
+        'Investments are not a plan feature. Do not list them in a tier.'
       ).toEqual([]);
 
       renderPage();
@@ -331,11 +323,6 @@ export function describeLandingClaims(name: string, renderPage: () => void, opts
       // One call to action per plan the page actually shows.
       expect(buyish).toHaveLength(PRICING_CARDS.filter((p) => p.availability === 'available').length);
     });
-
-    // The parallel structure IS the argument of that section; unequal columns break the comparison.
-    it.runIf(opts.has.beforeAfter)('keeps the before and after columns the same length', () => {
-      expect(beforeAfter.before).toHaveLength(beforeAfter.after.length);
-    });
   });
 
   /**
@@ -347,7 +334,7 @@ export function describeLandingClaims(name: string, renderPage: () => void, opts
    * discounts the whole page, and this page's only product is trust.
    *
    * FAQ answers are checked against the config rather than the rendered page, because the page
-   * shipping today shows only its first answer until a visitor opens the rest.
+   * shows no answer until a visitor opens its question.
    */
   describe(`${name} — no self-contradiction`, () => {
     it('makes no "no upsells" promise while a plan costs money', () => {
