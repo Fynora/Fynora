@@ -384,6 +384,8 @@ input, textarea, select {
   --m-text-2:   #B9B6AE;
   --m-text-3:   #8A877F;
   --m-mint:     #8ED3AE;
+  /* A pale wash of the mint: the box behind the remembered row of a month card. */
+  --m-mint-wash: #E9F6EF;
   --m-green:    #3DA870;
   --m-red:      #F87171;
   /* Money out and money in on the white statement, where the two above are too light to read. */
@@ -981,6 +983,9 @@ button.pass { cursor: pointer; border-radius: 1.375rem; }
 .fyn-send { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; background: rgb(var(--color-primary)); color: var(--color-on-primary); }
 .fyn-send:disabled { opacity: 0.45; }
 .fyn-line.glass-panel { background: var(--color-card); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 14px; padding: 10px 18px; font-size: 15px; color: rgb(var(--color-ink)); }
+.fyn-notice.glass-panel { background: var(--color-card); padding: 14px 18px; font-size: 14px; line-height: 1.45; color: rgb(var(--color-ink)); }
+.fyn-agree { min-height: 44px; padding: 8px 18px; border-radius: 22px; background: rgb(var(--color-primary)); color: var(--color-on-primary); font-size: 14px; font-weight: 600; }
+.fyn-agree:disabled { opacity: 0.45; }
 .fyn-panel { display: flex; flex-direction: column; background: var(--color-bg); }
 .fyn-panel.is-beside { position: sticky; top: 0; flex: none; width: 400px; height: 100vh; height: 100dvh; border-left: 1px solid rgb(var(--color-ink) / 0.12); }
 .fyn-panel.is-over { position: fixed; z-index: 40; inset: 0 0 0 auto; width: min(100%, 28rem); box-shadow: 0 0 40px #0f172933; }

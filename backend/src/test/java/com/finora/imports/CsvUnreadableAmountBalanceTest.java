@@ -140,8 +140,8 @@ class CsvUnreadableAmountBalanceTest {
     @Test
     void aFileWithEveryAmountReadIsUnchanged() throws Exception {
         StagingResponse r = stage(HEADER
-                + "13/07/2026,SYNTHETIC SHOP,300.00,9700.00\n"
-                + "14/07/2026,SYNTHETIC CAFE,1500.00,8200.00\n");
+                + "13/07/2026,SYNTHETIC SHOP,-300.00,9700.00\n"
+                + "14/07/2026,SYNTHETIC CAFE,-1500.00,8200.00\n");
 
         assertThat(r.detectedAccount().openingBalance()).isEqualByComparingTo(new BigDecimal("10000.00"));
         assertThat(r.detectedAccount().closingBalance()).isEqualByComparingTo(new BigDecimal("8200.00"));

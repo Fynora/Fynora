@@ -10,7 +10,7 @@ import { FynView } from './FynView';
 import { useFynChat, type FynChat } from './useFynChat';
 
 jest.mock('../../api/endpoints', () => ({
-  fynApi: { home: jest.fn(), ask: jest.fn(), chats: jest.fn(), chat: jest.fn() },
+  fynApi: { home: jest.fn(), ask: jest.fn(), chats: jest.fn(), chat: jest.fn(), agree: jest.fn() },
   fynChatApi: { send: jest.fn(), sendScreenshot: jest.fn(), setFeedback: jest.fn() },
   aiInsightsApi: { lookAt: jest.fn() },
   insightsApi: { acknowledgements: jest.fn(), acknowledge: jest.fn(), undoAcknowledge: jest.fn(), saveRow: jest.fn(), unsaveRow: jest.fn() },
@@ -216,6 +216,29 @@ describe('a tapped question', () => {
     act(() => chat.fresh());
     await tap(NOVEMBER.text);
     await waitFor(() => expect(StoreReview.requestReview).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('before the first typed question', () => {
+  it('waits until the person has read what typing sends and agreed', async () => {
+    jest.mocked(fynApi.home).mockResolvedValue(home({ typed: { state: 'AGREE_FIRST', left: 3, limit: 3 } }));
+    jest.mocked(fynApi.agree).mockRejectedValueOnce(refused(409, { errorCode: 'PRIVACY_005', message: 'This text has changed.' }));
+    show();
+    expect(await screen.findByRole('header', { name: 'Before you type a question' })).toBeOnTheScreen();
+    expect(screen.getByText(/any category of your own that you name/)).toBeOnTheScreen();
+    expect(screen.getByText(/Questions you tap are never sent\./)).toBeOnTheScreen();
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Ask about your money')).toBeNull();
+
+    await tap('Agree and type');
+    expect(await screen.findByRole('alert')).toHaveTextContent('This text has changed.');
+
+    jest.mocked(fynApi.agree).mockResolvedValue(undefined);
+    jest.mocked(fynApi.home).mockResolvedValue(home());
+    await tap('Agree and type');
+    expect(fynApi.agree).toHaveBeenLastCalledWith('2026-12');
+    expect(await box()).toBeOnTheScreen();
+    expect(screen.queryByText('Before you type a question')).toBeNull();
   });
 });
 

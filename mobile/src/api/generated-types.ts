@@ -2356,6 +2356,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fyn/agree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["agree"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/feedback": {
         parameters: {
             query?: never;
@@ -11231,6 +11247,9 @@ export interface components {
             answer?: components["schemas"]["FynAnswer"];
             next?: components["schemas"]["FynQuestion"][];
         };
+        FynAgreeRequest: {
+            version: string;
+        };
         FeedbackCreateRequest: {
             /** @enum {string} */
             type: "BUG" | "FEATURE_REQUEST" | "IMPROVEMENT" | "GENERAL";
@@ -15051,7 +15070,7 @@ export interface components {
         };
         FynTyped: {
             /** @enum {string} */
-            state?: "READY" | "AI_OFF" | "UNAVAILABLE" | "TRY_LATER" | "LIMIT_REACHED";
+            state?: "READY" | "AI_OFF" | "AGREE_FIRST" | "UNAVAILABLE" | "TRY_LATER" | "LIMIT_REACHED";
             /** Format: int32 */
             left?: number;
             /** Format: int32 */
@@ -23762,6 +23781,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseFynAskResponse"];
+                };
+            };
+        };
+    };
+    agree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FynAgreeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
                 };
             };
         };

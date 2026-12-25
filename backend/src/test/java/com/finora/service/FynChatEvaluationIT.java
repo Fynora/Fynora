@@ -80,6 +80,9 @@ class FynChatEvaluationIT extends AbstractIntegrationTest {
         user.setEmail("fyn-eval-" + UUID.randomUUID() + "@example.com");
         user.setPasswordHash("irrelevant-for-this-test");
         user.setFullName("Fyn Evaluation User");
+        // Without both, every question is refused before it reaches the model.
+        user.recordAiProcessingConsent(true, java.time.Instant.now());
+        user.recordFynNotice(FynNotice.CURRENT_VERSION, java.time.Instant.now());
         user = userRepository.save(user);
         userId = user.getId();
 
@@ -163,14 +166,12 @@ class FynChatEvaluationIT extends AbstractIntegrationTest {
             "GET_BUDGET_STATUS", FynLookupTools.BUDGETS, "GET_SPEND_BY_CATEGORY", FynLookupTools.SPENDING,
             "GET_RECENT_TRANSACTIONS_SUMMARY", FynLookupTools.SPENDING);
 
-    /** The same prompts through the answers with cards. Reports how often the right lookup was picked, and how often the
-     *  AI's own sentence could be proved. Every figure is the server's whatever it reports, so there is none to grade. */
+    /** The same prompts through the answers with cards. Reports how often the right lookup was picked. Every
+     *  figure is the server's whatever it reports, so there is none to grade. */
     @Test
     void runsTheBenchmarkForTypedAnswersWithCards() throws Exception {
         int correct = 0;
         int total = 0;
-        int worded = 0;
-        int spendingAnswers = 0;
         for (EvalPrompt p : loadPrompts()) {
             total++;
             ChatMessage reply;
@@ -186,13 +187,10 @@ class FynChatEvaluationIT extends AbstractIntegrationTest {
                     : p.expectedTool() == null || tools.contains(LOOKUPS.get(p.expectedTool()));
             if (ok) correct++;
             else log.warn("Fyn typed eval: \"{}\" used {}: {}", p.prompt(), tools, reply.getContent());
-            if (tools.equals(List.of(FynLookupTools.SPENDING))) {
-                spendingAnswers++;
-                if (!FynReplay.ANSWERED.equals(reply.getAiReplay().get("said"))) worded++;
-            }
+            // Whose words they are, the AI's or the server's, is not kept, so these are for a person to read.
+            if (tools.equals(List.of(FynLookupTools.SPENDING))) log.info("Fyn typed eval: \"{}\": {}", p.prompt(), reply.getContent());
         }
-        log.info("Fyn typed evaluation: {}/{} right lookup; {}/{} spending answers in the AI's words", correct, total,
-                worded, spendingAnswers);
+        log.info("Fyn typed evaluation: {}/{} right lookup", correct, total);
     }
 
     /** Structural checks only -- this cannot judge prose quality, only whether the model picked

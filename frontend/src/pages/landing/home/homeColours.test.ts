@@ -15,7 +15,7 @@ const homeCss = readFileSync('src/pages/landing/home/home.css', 'utf8').replace(
 const NEW = [
   '--m-graphite', '--m-paper', '--m-text', '--m-text-2', '--m-text-3', '--m-mint', '--m-green',
   '--m-red', '--m-part-2', '--m-part-3', '--m-part-4', '--m-part-5', '--m-red-ink', '--m-green-ink',
-  '--m-graphite-2',
+  '--m-graphite-2', '--m-mint-wash',
 ];
 /** Bar parts one to six, in order. */
 const BAR = ['--m-paper', '--m-part-2', '--m-part-3', '--m-part-4', '--m-part-5', '--m-green'];
@@ -82,12 +82,26 @@ describe('home page colours', () => {
     expect(colour('--m-graphite-2')).not.toBe(colour('--m-graphite'));
   });
 
-  // The month cards: a category chip in mint with ink text, on a paper-coloured box whose small
-  // print is the second ink.
+  // The month cards: a category chip in mint with ink text, on a box in a pale wash of the same
+  // mint, whose small print is the second ink and whose amount is the statement red.
   it('keeps the month cards readable', () => {
     expect(contrast(colour('--m-ink'), colour('--m-mint'))).toBeGreaterThanOrEqual(AA_TEXT);
-    expect(contrast(colour('--m-ink-2'), colour('--m-paper'))).toBeGreaterThanOrEqual(AA_TEXT);
-    expect(contrast(colour('--m-red-ink'), colour('--m-paper'))).toBeGreaterThanOrEqual(AA_TEXT);
+    for (const name of ['--m-ink', '--m-ink-2', '--m-red-ink']) {
+      expect(contrast(colour(name), colour('--m-mint-wash')), `${name} on the wash`).toBeGreaterThanOrEqual(AA_TEXT);
+    }
+  });
+
+  // The owner's decision, 2026-12-25, after seeing the cards on the live page: the box behind the
+  // remembered row is not the page's warm paper colour. It is a wash of the chip's green, light
+  // enough that the box is still a part of the white card, and the chip stands out from it no less
+  // than it did from paper.
+  it('draws the remembered row of a month card on a pale mint wash, not on paper', () => {
+    const box = /\.home-film \.hf-month-key \{([^}]*)\}/.exec(homeCss)?.[1] ?? '';
+    expect(box).toMatch(/background:\s*var\(--m-mint-wash\);/);
+    const [r, g, b] = rgb(colour('--m-mint-wash'));
+    expect(g, 'green leads in the wash').toBeGreaterThan(Math.max(r, b));
+    expect(contrast(colour('--m-mint-wash'), colour('--m-surface')), 'the wash against the card').toBeLessThan(1.2);
+    expect(contrast(colour('--m-mint'), colour('--m-mint-wash'))).toBeGreaterThanOrEqual(contrast(colour('--m-mint'), colour('--m-paper')));
   });
 
   it('keeps the not-read line readable: white on the statement red', () => {

@@ -19,6 +19,17 @@ export function spendingIn(month: string, category?: string): FynQuestion {
 export const monthOf = (month: string) => MONTHS[Number(month.slice(5, 7)) - 1];
 export const BUDGETS_QUESTION: FynQuestion = { text: 'Am I over any budget?', lookup: 'BUDGETS', categories: [], from: null, to: null };
 
+/**
+ * Read and agreed to before the first typed question: what typing sends to the AI. When what is sent changes, change the
+ * words and the version here, in the other app and in the server's FynNotice, together: everyone is then asked again.
+ */
+export const FYN_NOTICE = {
+  version: '2026-12',
+  title: 'Before you type a question',
+  sent: "What you type goes to Claude, an AI service by Anthropic. So do earlier questions you typed in this chat, the names of Fynora's standard categories, any category of your own that you name, and the account details needed to answer. If you attach a screenshot, its text goes too, with any earlier screenshots in this chat and their answers.",
+  kept: 'Names of people and account numbers Fynora recognises are hidden first. Anything else is sent as written. Questions you tap are never sent.',
+};
+
 /** The line under the question box, or in its place when nothing can be typed. */
 export function typedLine({ state, left, limit }: FynTyped): string {
   switch (state) {
