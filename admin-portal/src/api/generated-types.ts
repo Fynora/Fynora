@@ -2292,6 +2292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fyn/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/feedback": {
         parameters: {
             query?: never;
@@ -5708,6 +5724,54 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listFailures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fyn/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["home"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fyn/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["chats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fyn/chats/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["oneChat"];
         put?: never;
         post?: never;
         delete?: never;
@@ -11018,6 +11082,82 @@ export interface components {
             /** Format: uuid */
             messageId?: string;
         };
+        FynAskRequest: {
+            /** @enum {string} */
+            lookup: "SPENDING" | "BUDGETS" | "BALANCE";
+            categories?: string[];
+            from?: string;
+            to?: string;
+            /** Format: uuid */
+            conversationId?: string;
+        };
+        ApiResponseFynAskResponse: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["FynAskResponse"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        FynAnswer: {
+            sentence?: string;
+            note?: string;
+            offerStatement?: boolean;
+            cards?: components["schemas"]["FynCard"][];
+        };
+        FynAskResponse: {
+            /** Format: uuid */
+            conversationId?: string;
+            /** Format: uuid */
+            messageId?: string;
+            question?: string;
+            reply?: string;
+            answer?: components["schemas"]["FynAnswer"];
+            next?: components["schemas"]["FynQuestion"][];
+        };
+        FynCard: {
+            kind?: string;
+            title?: string;
+            period?: string;
+            /** @enum {string} */
+            shape?: "ROWS" | "BARS" | "MONTHS";
+            rows?: components["schemas"]["FynCardRow"][];
+            months?: components["schemas"]["FynCardRow"][];
+            total?: components["schemas"]["FynCardRow"];
+            notes?: string[];
+            coverage?: components["schemas"]["FynCoverage"];
+            /** Format: date */
+            asOf?: string;
+        };
+        FynCardRow: {
+            label?: string;
+            amount?: number;
+            limit?: number;
+            /** Format: int32 */
+            payments?: number;
+            detail?: string;
+            partial?: boolean;
+        };
+        FynCoverage: {
+            /** @enum {string} */
+            status?: "COMPLETE" | "STARTS_LATE" | "STOPS_EARLY" | "GAP" | "MONTHS_MISSING" | "NO_STATEMENT" | "NOT_KNOWN";
+            note?: string;
+            /** Format: date */
+            through?: string;
+            offerStatement?: boolean;
+        };
+        FynQuestion: {
+            text?: string;
+            /** @enum {string} */
+            lookup?: "SPENDING" | "BUDGETS" | "BALANCE";
+            categories?: string[];
+            from?: string;
+            to?: string;
+        };
         FeedbackCreateRequest: {
             /** @enum {string} */
             type: "BUG" | "FEATURE_REQUEST" | "IMPROVEMENT" | "GENERAL";
@@ -14777,6 +14917,86 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+        };
+        ApiResponseFynHome: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["FynHome"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        FynHome: {
+            hasRecords?: boolean;
+            checks?: components["schemas"]["LookAtRowDto"][];
+            /** Format: int32 */
+            checksTotal?: number;
+            covered?: string;
+            questions?: components["schemas"]["FynQuestion"][];
+            typed?: components["schemas"]["FynTyped"];
+        };
+        FynTyped: {
+            /** @enum {string} */
+            state?: "READY" | "AI_OFF" | "UNAVAILABLE" | "TRY_LATER" | "LIMIT_REACHED";
+            /** Format: int32 */
+            left?: number;
+            /** Format: int32 */
+            limit?: number;
+        };
+        ApiResponseFynChatList: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["FynChatList"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        FynChatItem: {
+            /** Format: uuid */
+            id?: string;
+            title?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        FynChatList: {
+            chats?: components["schemas"]["FynChatItem"][];
+            more?: boolean;
+        };
+        ApiResponseFynChat: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["FynChat"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        FynChat: {
+            /** Format: uuid */
+            id?: string;
+            title?: string;
+            turns?: components["schemas"]["FynTurn"][];
+        };
+        FynTurn: {
+            /** Format: uuid */
+            id?: string;
+            role?: string;
+            content?: string;
+            feedback?: string;
+            answer?: components["schemas"]["FynAnswer"];
+            /** Format: date-time */
+            createdAt?: string;
         };
         ApiResponseChatHistoryResponse: {
             success?: boolean;
@@ -23338,6 +23558,30 @@ export interface operations {
             };
         };
     };
+    ask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FynAskRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseFynAskResponse"];
+                };
+            };
+        };
+    };
     submit_1: {
         parameters: {
             query?: never;
@@ -28970,6 +29214,70 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseListImportFailureSummaryDto"];
+                };
+            };
+        };
+    };
+    home: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseFynHome"];
+                };
+            };
+        };
+    };
+    chats: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseFynChatList"];
+                };
+            };
+        };
+    };
+    oneChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseFynChat"];
                 };
             };
         };

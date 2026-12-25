@@ -6157,6 +6157,36 @@
                 }
             }
         },
+        "/api/v1/fyn/ask": {
+            "post": {
+                "tags": [
+                    "fyn-controller"
+                ],
+                "operationId": "ask",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FynAskRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseFynAskResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/feedback": {
             "post": {
                 "tags": [
@@ -13895,6 +13925,89 @@
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ApiResponseListImportFailureSummaryDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/fyn/home": {
+            "get": {
+                "tags": [
+                    "fyn-controller"
+                ],
+                "operationId": "home",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseFynHome"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/fyn/chats": {
+            "get": {
+                "tags": [
+                    "fyn-controller"
+                ],
+                "operationId": "chats",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 0
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseFynChatList"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/fyn/chats/{id}": {
+            "get": {
+                "tags": [
+                    "fyn-controller"
+                ],
+                "operationId": "oneChat",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseFynChat"
                                 }
                             }
                         }
@@ -26909,6 +27022,247 @@
                     }
                 }
             },
+            "FynAskRequest": {
+                "type": "object",
+                "properties": {
+                    "lookup": {
+                        "type": "string",
+                        "enum": [
+                            "SPENDING",
+                            "BUDGETS",
+                            "BALANCE"
+                        ]
+                    },
+                    "categories": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "maxLength": 100,
+                            "minLength": 0
+                        },
+                        "maxItems": 20,
+                        "minItems": 0
+                    },
+                    "from": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "string"
+                    },
+                    "conversationId": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                "required": [
+                    "lookup"
+                ]
+            },
+            "ApiResponseFynAskResponse": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/FynAskResponse"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "FynAnswer": {
+                "type": "object",
+                "properties": {
+                    "sentence": {
+                        "type": "string"
+                    },
+                    "note": {
+                        "type": "string"
+                    },
+                    "offerStatement": {
+                        "type": "boolean"
+                    },
+                    "cards": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FynCard"
+                        }
+                    }
+                }
+            },
+            "FynAskResponse": {
+                "type": "object",
+                "properties": {
+                    "conversationId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "messageId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "question": {
+                        "type": "string"
+                    },
+                    "reply": {
+                        "type": "string"
+                    },
+                    "answer": {
+                        "$ref": "#/components/schemas/FynAnswer"
+                    },
+                    "next": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FynQuestion"
+                        }
+                    }
+                }
+            },
+            "FynCard": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "period": {
+                        "type": "string"
+                    },
+                    "shape": {
+                        "type": "string",
+                        "enum": [
+                            "ROWS",
+                            "BARS",
+                            "MONTHS"
+                        ]
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FynCardRow"
+                        }
+                    },
+                    "months": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FynCardRow"
+                        }
+                    },
+                    "total": {
+                        "$ref": "#/components/schemas/FynCardRow"
+                    },
+                    "notes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "coverage": {
+                        "$ref": "#/components/schemas/FynCoverage"
+                    },
+                    "asOf": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                }
+            },
+            "FynCardRow": {
+                "type": "object",
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": "number"
+                    },
+                    "limit": {
+                        "type": "number"
+                    },
+                    "payments": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "detail": {
+                        "type": "string"
+                    },
+                    "partial": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "FynCoverage": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "COMPLETE",
+                            "STARTS_LATE",
+                            "STOPS_EARLY",
+                            "GAP",
+                            "MONTHS_MISSING",
+                            "NO_STATEMENT",
+                            "NOT_KNOWN"
+                        ]
+                    },
+                    "note": {
+                        "type": "string"
+                    },
+                    "through": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "offerStatement": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "FynQuestion": {
+                "type": "object",
+                "properties": {
+                    "text": {
+                        "type": "string"
+                    },
+                    "lookup": {
+                        "type": "string",
+                        "enum": [
+                            "SPENDING",
+                            "BUDGETS",
+                            "BALANCE"
+                        ]
+                    },
+                    "categories": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "from": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "string"
+                    }
+                }
+            },
             "FeedbackCreateRequest": {
                 "type": "object",
                 "properties": {
@@ -36939,6 +37293,216 @@
                     "details": {
                         "type": "object",
                         "additionalProperties": {}
+                    }
+                }
+            },
+            "ApiResponseFynHome": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/FynHome"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "FynHome": {
+                "type": "object",
+                "properties": {
+                    "hasRecords": {
+                        "type": "boolean"
+                    },
+                    "checks": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LookAtRowDto"
+                        }
+                    },
+                    "checksTotal": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "covered": {
+                        "type": "string"
+                    },
+                    "questions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FynQuestion"
+                        }
+                    },
+                    "typed": {
+                        "$ref": "#/components/schemas/FynTyped"
+                    }
+                }
+            },
+            "FynTyped": {
+                "type": "object",
+                "properties": {
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "READY",
+                            "AI_OFF",
+                            "UNAVAILABLE",
+                            "TRY_LATER",
+                            "LIMIT_REACHED"
+                        ]
+                    },
+                    "left": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
+            "ApiResponseFynChatList": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/FynChatList"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "FynChatItem": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "FynChatList": {
+                "type": "object",
+                "properties": {
+                    "chats": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FynChatItem"
+                        }
+                    },
+                    "more": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "ApiResponseFynChat": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/FynChat"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "FynChat": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "turns": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FynTurn"
+                        }
+                    }
+                }
+            },
+            "FynTurn": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "role": {
+                        "type": "string"
+                    },
+                    "content": {
+                        "type": "string"
+                    },
+                    "feedback": {
+                        "type": "string"
+                    },
+                    "answer": {
+                        "$ref": "#/components/schemas/FynAnswer"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
                     }
                 }
             },
