@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ImportMoneyInCard } from './ImportMoneyInCard';
-import { inflowApi } from '../../api/endpoints';
+import { inflowApi, transactionsApi } from '../../api/endpoints';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
 import type { InflowKind, UnresolvedSender } from '../../types';
 
@@ -9,6 +9,7 @@ jest.mock('../../api/endpoints', () => ({
   inflowApi: {
     unresolvedForImport: jest.fn(), kinds: jest.fn(), setChoice: jest.fn(), clearChoice: jest.fn(), createKind: jest.fn(),
   },
+  transactionsApi: { linkRefund: jest.fn(), unlinkRefund: jest.fn() },
 }));
 jest.mock('../../lib/invalidateFinancialData', () => ({ invalidateFinancialData: jest.fn() }));
 
@@ -157,6 +158,25 @@ describe('ImportMoneyInCard', () => {
     renderCard(['imp-1']);
 
     expect(await screen.findByText("We couldn't load the choices. See all on the Money not counted page.")).toBeOnTheScreen();
+  });
+
+  it('asks about a likely refund in one tap, and keeps the answer with its Undo', async () => {
+    const s = sender('t1', 'TRAIN APP', 280, '2026-10-31');
+    s.rows[0].refundSuggestion = { purchaseTransactionId: 'p1', label: 'Train App', date: '2026-10-27', amount: 421, costAfter: 141 };
+    inflow.unresolvedForImport.mockResolvedValueOnce([s]).mockResolvedValueOnce([]).mockResolvedValue([s]);
+    (transactionsApi.linkRefund as jest.Mock).mockResolvedValue({});
+    (transactionsApi.unlinkRefund as jest.Mock).mockResolvedValue({});
+    renderCard(['imp-1']);
+
+    expect(await screen.findByText('Is this a refund for your ₹421 payment on 27 Oct?')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Yes, refund' }));
+    expect(await screen.findByText('Done. This now cost you ₹141.')).toBeOnTheScreen();
+    expect(invalidateFinancialData).toHaveBeenCalled();
+    // The list is empty now; the answer and its Undo stay.
+    await waitFor(() => expect(screen.queryByText('Skip for now')).not.toBeOnTheScreen());
+    fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Is this a refund for your ₹421 payment on 27 Oct?')).toBeOnTheScreen();
+    expect(await screen.findByText('Skip for now')).toBeOnTheScreen();
   });
 
   it('merges several imports into one question', async () => {

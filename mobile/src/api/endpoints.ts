@@ -399,6 +399,13 @@ export const transactionsApi = {
     api.post<Transaction>(`/transactions/${id}/mark-transfer`, { pairedTransactionId }).then((r) => r.data),
   unmarkTransfer: (id: string) =>
     api.post<Transaction>(`/transactions/${id}/unmark-transfer`).then((r) => r.data),
+  /** "Yes": this money came back for that purchase. */
+  linkRefund: (id: string, purchaseTransactionId: string) =>
+    api.post<Transaction>(`/transactions/${id}/link-refund`, { purchaseTransactionId }).then((r) => r.data),
+  /** "Not this purchase", and "Not sure" on a payment with no link. `askAgain` is the Undo of a yes or
+   *  of "Not sure": it leaves no mark, so the question comes back. */
+  unlinkRefund: (id: string, askAgain = false) =>
+    api.post<Transaction>(`/transactions/${id}/unlink-refund`, null, { params: { askAgain } }).then((r) => r.data),
   // Plan 6, Track B mobile parity. See TransactionService.acknowledgeBankCorrection/
   // correctionHistory -- deliberately its own action, not folded into updateCategory's "an edit
   // resolves the review flag" pattern, since acknowledging a category isn't the same act as

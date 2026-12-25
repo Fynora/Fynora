@@ -15,10 +15,14 @@ import { SkeletonGroup, SkeletonText } from './skeletons/Skeletons';
 /** "Counts as" in a transaction's explanation: what this credit counts as, and the user's way to
  *  change or clear it (Plan 2). The caller hides it for debits. Mirrors
  *  frontend/src/components/inflow/CountsAsSection.tsx. */
-export function CountsAsSection({ transactionId }: { transactionId: string }) {
+export function CountsAsSection({ transactionId, startOpen = false }: {
+  transactionId: string;
+  /** Opens the picker as soon as the payment has loaded, when the user asked for it elsewhere. */
+  startOpen?: boolean;
+}) {
   const c = useTheme();
   const queryClient = useQueryClient();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(startOpen);
   const [picked, setPicked] = useState<InflowKind | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +62,7 @@ export function CountsAsSection({ transactionId }: { transactionId: string }) {
   }
   const countsAs = countsAsQ.data;
   const appliedBy = countsAs.appliedBy;
+  const picking = editing && countsAs.choosable;
 
   return (
     <View style={styles.wrap} testID="counts-as-section">
@@ -80,7 +85,7 @@ export function CountsAsSection({ transactionId }: { transactionId: string }) {
           ) : null}
         </View>
       ) : null}
-      {editing && kindsQ.data ? (
+      {picking && kindsQ.data ? (
         <View style={styles.wrap}>
           <InflowKindPicker
             kinds={kindsQ.data}
@@ -106,7 +111,7 @@ export function CountsAsSection({ transactionId }: { transactionId: string }) {
           <Button label="Cancel" variant="link" onPress={() => setEditing(false)} />
         </View>
       ) : null}
-      {editing && kindsQ.isError ? <Text style={[styles.small, { color: c.dangerInk }]}>We couldn't load your types of money in. Please try again.</Text> : null}
+      {picking && kindsQ.isError ? <Text style={[styles.small, { color: c.dangerInk }]}>We couldn't load your types of money in. Please try again.</Text> : null}
       {error ? <Text style={[styles.small, { color: c.dangerInk }]}>{error}</Text> : null}
     </View>
   );
