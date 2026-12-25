@@ -348,6 +348,21 @@ class StagingTrustHoldIT extends AbstractIntegrationTest {
         assertConfirmable(owner, sessionIdOf(staged));
     }
 
+    /** Axis Bank's account export heads its two amount columns only "DR" and "CR". See
+     *  DrCrAmountColumnsTest for the layout and where it is known from. */
+    @Test
+    void anAxisExportWithSeparateDrAndCrColumnsIsConfirmedRatherThanHeld() throws Exception {
+        User owner = user();
+        JsonNode staged = stageCsv(owner, ("Tran Date,CHQNO,PARTICULARS,DR,CR,BAL,SOL\n"
+                + "13-01-2026,-,SYNTHETIC RENT,         1000.00, ,         9000.00,001\n"
+                + "14-01-2026,-,SYNTHETIC REFUND, ,          250.00,         9250.00,001\n")
+                .getBytes(StandardCharsets.UTF_8));
+
+        assertThat(heldJobIdOf(staged)).isNull();
+        assertThat(jobsOf(owner)).isEmpty();
+        assertConfirmable(owner, sessionIdOf(staged));
+    }
+
     /** What can be spent is not what the account holds: the column is not read as the running balance,
      *  so nothing confirms the amounts and a person looks at the file. */
     @Test

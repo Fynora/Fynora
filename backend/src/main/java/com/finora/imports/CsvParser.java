@@ -267,21 +267,37 @@ public class CsvParser {
     }
 
     /** First row containing both a recognizable date column and a recognizable amount column,
-     *  or -1 if nothing in the file looks like a transaction table header. */
+     *  or -1 if nothing in the file looks like a transaction table header. A header whose only amount
+     *  columns are "DR" and "CR" is taken only when there is no other, because those two words are only
+     *  amount headings when the cells under them say so ({@link DrCrAmountColumns}) -- or when the other
+     *  is below it with no dated row of its own: a note under the table whose words happen to be headings. */
     public int findHeaderRowIndex(List<String[]> rows) {
-        for (int i = 0; i < rows.size(); i++) {
-            String[] r = rows.get(i);
-            if (r.length < 2) continue;
-            boolean hasDate = false, hasAmount = false;
-            for (String cell : r) {
-                if (cell == null) continue;
-                String norm = normalizeHeaderCell(cell);
-                if (!hasDate && DATE_HEADER_HINTS.contains(norm)) hasDate = true;
-                if (!hasAmount && AMOUNT_HEADER_HINTS.contains(norm)) hasAmount = true;
-            }
-            if (hasDate && hasAmount) return i;
+        int known = -1;
+        int drCr = -1;
+        for (int i = 0; i < rows.size() && known < 0; i++) {
+            if (rows.get(i).length >= 2 && hasDateHeading(rows.get(i)) && hasAmountHeading(rows.get(i))) known = i;
+            else if (drCr < 0 && DrCrAmountColumns.areAmountsIn(rows, i)) drCr = i;
         }
-        return -1;
+        if (known < 0 || drCr < 0) return Math.max(known, drCr);
+        return DrCrAmountColumns.hasDatedRowUnder(rows, known) ? known : drCr;
+    }
+
+    static boolean isDateHeading(String cell) {
+        return DATE_HEADER_HINTS.contains(normalizeHeaderCell(cell));
+    }
+
+    static boolean hasDateHeading(String[] headerRow) {
+        for (String cell : headerRow) {
+            if (isDateHeading(cell)) return true;
+        }
+        return false;
+    }
+
+    static boolean hasAmountHeading(String[] headerRow) {
+        for (String cell : headerRow) {
+            if (AMOUNT_HEADER_HINTS.contains(normalizeHeaderCell(cell))) return true;
+        }
+        return false;
     }
 
     /** Zips a header row and a data row into a header-keyed map, ignoring any cells beyond the
