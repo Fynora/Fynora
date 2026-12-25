@@ -317,10 +317,10 @@ export default function Privacy() {
 
       <PublicSection title="AI insights">
         <p>
-          On the Insights page in the app, Fynora can write a short story of your month and explain why spending in a category is higher than usual. For these, Fynora sends
+          On the Insights page, Fynora can put the answer to a question you tap in AI's words. In the app, it can also write a short story of your month and explain why spending in a category is higher than usual. For these, Fynora sends
           Anthropic's Claude only figures and category names from your own history: the month's amounts, counts and
-          percentages, and the names of Fynora's built-in categories. It never sends payee or people's names, the names of categories you create
-          (each is sent as a placeholder, and Fynora puts the name back before you see it), account details or
+          percentages, those of the months it is compared with, and the names of Fynora's built-in categories. It never sends payee or people's names, the names of categories you create
+          (each is sent as a placeholder, such as [payee-1], and Fynora puts the name back before you see it), account details or
           transaction descriptions.
         </p>
         <p>

@@ -70,6 +70,7 @@ class AiInsightServiceTest {
     private AiInsightRowSheetBuilder rowSheets;
     private LookAtService lookAtService;
     private InsightsService insightsService;
+    private InsightsPageService pageService;
     private AiInsightGenerator generator;
     private EntitlementService entitlements;
     private FynAvailabilityGuard guard;
@@ -117,6 +118,7 @@ class AiInsightServiceTest {
         rowSheets = mock(AiInsightRowSheetBuilder.class);
         lookAtService = mock(LookAtService.class);
         insightsService = mock(InsightsService.class);
+        pageService = mock(InsightsPageService.class);
         generator = mock(AiInsightGenerator.class);
         entitlements = mock(EntitlementService.class);
         guard = mock(FynAvailabilityGuard.class);
@@ -154,12 +156,112 @@ class AiInsightServiceTest {
 
         texts = fakeTexts();
         usage = fakeUsage();
-        service = new AiInsightService(monthSheets, rowSheets, lookAtService, insightsService, generator, texts, usage,
+        service = new AiInsightService(monthSheets, rowSheets, lookAtService, insightsService, pageService, generator, texts, usage,
                 entitlements, guard, cost, properties, users, clock);
     }
 
     private void plan(String code) {
         when(entitlements.planCodeFor(userId)).thenReturn(code);
+    }
+
+    // ---- the page's answers ----
+
+    private static final AiInsightTemplate ANSWER = new AiInsightTemplate(
+            List.of(new AiInsightTemplate.Sentence("OBSERVATION", "{gifts} was new, at {gifts.this_month}.")), List.of());
+
+    private static InsightAnswerFacts.Answer fresh(String amount) {
+        FactSheet sheet = new FactSheet("2026-09", List.of(AiInsightFacts.MONTH, new Subject("gifts", "Gifts", "Gifts")),
+                List.of(AiInsightFacts.fact("gifts", "this_month", Period.THIS_MONTH, Unit.RUPEES, new BigDecimal(amount), null)),
+                List.of(), List.of());
+        return new InsightAnswerFacts.Answer(InsightsQuestion.NEW, "What was new?", "Gifts, ₹" + amount + ".", sheet);
+    }
+
+    private void answers(AiInsightReason result, InsightAnswerFacts.Answer... onThePage) {
+        when(pageService.answers(eq(userId), any())).thenReturn(List.of(onThePage));
+        when(generator.generateAnswer(eq(userId), any(), any(), anyString())).thenReturn(new AiInsightGenerator.Result(result,
+                result == AiInsightReason.OK ? ANSWER : null, "claude-haiku-4-5-20251001"));
+    }
+
+    private AiInsightService.AnswerView ask() { return service.answer(userId, InsightsQuestion.NEW, "2026-09"); }
+
+    private void asked(int times) { verify(generator, times(times)).generateAnswer(any(), any(), any(), any()); }
+
+    private int used() { return usage.whyUsed(userId, "2026-09"); }
+
+    @Test
+    void anAnswerIsWrittenOnce_andSaysWhichAnswerItIsFor() {
+        plan("FREE");
+        answers(AiInsightReason.OK, fresh("800"));
+        AiInsightService.AnswerView made = ask();
+        assertThat(made).isEqualTo(new AiInsightService.AnswerView("ready", "Gifts was new, at ₹800.", true, "Gifts, ₹800."));
+        assertThat(used()).isEqualTo(1);
+        assertThat(ask()).isEqualTo(made);
+        asked(1);
+        assertThat(used()).isEqualTo(1);
+        answers(AiInsightReason.OK, fresh("900"));
+        assertThat(ask().text()).as("new figures, new words").isEqualTo("Gifts was new, at ₹900.");
+        assertThat(used()).isEqualTo(2);
+    }
+
+    @Test
+    void anAnswerSharesTheFiveWhyUses_andAStoredOneStaysReadable() {
+        plan("FREE");
+        answers(AiInsightReason.OK, fresh("800"));
+        ask();
+        for (int i = 0; i < 4; i++) usage.reserveWhy(userId, "2026-09", 5);
+        answers(AiInsightReason.OK, fresh("900"));
+        assertThat(ask().status()).isEqualTo("none");
+        asked(1);
+        assertThat(all()).as("no row left behind").hasSize(1);
+        answers(AiInsightReason.OK, fresh("800"));
+        when(cost.freeBudgetSpent()).thenReturn(true);
+        assertThat(ask().writtenByAi()).isTrue();
+        plan("PLUS");
+        answers(AiInsightReason.OK, fresh("900"));
+        assertThat(ask().writtenByAi()).as("Plus has no allowance and is not in the Free budget").isTrue();
+        assertThat(used()).isEqualTo(5);
+    }
+
+    @Test
+    void aRejectedAnswerGivesTheUseBack_andIsNotAskedForAgainAtOnce() {
+        plan("FREE");
+        answers(AiInsightReason.INCOMPLETE, fresh("800"));
+        assertThat(ask()).isEqualTo(new AiInsightService.AnswerView("none", null, false, null));
+        assertThat(used()).isZero();
+        assertThat(ask().status()).isEqualTo("none");
+        asked(1);
+        now.set(now.get().plusSeconds(601));
+        ask();
+        asked(2);
+    }
+
+    @Test
+    void noAnswerIsAskedForWithoutConsentPlanOrAudience_andAStoredOneIsHidden() {
+        answers(AiInsightReason.OK, fresh("800"));
+        ask();
+        assertThat(service.offersAnswers(userId)).isTrue();
+        when(guard.aiConsentGiven(userId)).thenReturn(false);
+        assertThat(service.offersAnswers(userId)).isFalse();
+        assertThat(ask().status()).isEqualTo("none");
+        when(guard.aiConsentGiven(userId)).thenReturn(true);
+        when(entitlements.hasEntitlement(userId, FeatureEntitlement.FYN_INSIGHTS)).thenReturn(false);
+        assertThat(ask().status()).isEqualTo("none");
+        when(entitlements.hasEntitlement(userId, FeatureEntitlement.FYN_INSIGHTS)).thenReturn(true);
+        user.setInternalAccount(false);
+        assertThat(ask().status()).isEqualTo("none");
+        asked(1);
+        verify(pageService, times(1)).answers(any(), any());
+    }
+
+    @Test
+    void aQuestionThePageNoLongerHas_andAnUnavailableModel_leaveTheRulesAnswer() {
+        answers(AiInsightReason.OK);
+        assertThat(ask().status()).isEqualTo("none");
+        answers(AiInsightReason.OK, fresh("800"));
+        when(guard.insightsAvailableFor(userId)).thenReturn(false);
+        assertThat(ask().status()).isEqualTo("none");
+        asked(0);
+        assertThat(all()).isEmpty();
     }
 
     // ---- read only ----

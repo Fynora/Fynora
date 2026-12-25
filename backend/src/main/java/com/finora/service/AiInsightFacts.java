@@ -37,7 +37,8 @@ public final class AiInsightFacts {
 
     public enum Unit { RUPEES, COUNT, PERCENT, DAY }
 
-    public enum Period { THIS_MONTH, USUAL }
+    /** {@code EARLIER}: the months the Insights page compares with (InsightAnswerFacts), which are not "a usual month". */
+    public enum Period { THIS_MONTH, USUAL, EARLIER }
 
     /** {@code id} is what a template uses ({@code {food}}); {@code modelName} is what the model is told
      *  the subject is called; {@code displayName} is what the user sees. They differ only for a
@@ -167,9 +168,11 @@ public final class AiInsightFacts {
         }
     }
 
-    /** A change between this month and the usual month ({@code change_pct}, {@code money_out_change_pct}). */
+    /** A change between this month and the usual month ({@code change_pct}, {@code money_out_change_pct}), or
+     *  one in rupees against the months the Insights page compares with ({@code change}). */
     static boolean isChange(Fact f) {
-        return f.unit() == Unit.PERCENT && f.metric().endsWith("change_pct");
+        return (f.unit() == Unit.PERCENT && f.metric().endsWith("change_pct"))
+                || (f.unit() == Unit.RUPEES && f.metric().equals(InsightAnswerFacts.CHANGE));
     }
 
     /** UP, DOWN or SAME, as the figure is shown: a change that rounds to "0%" is SAME, so the model is

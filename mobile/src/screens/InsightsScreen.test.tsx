@@ -19,7 +19,7 @@ jest.mock('../api/endpoints', () => ({
   insightsApi: {
     page: jest.fn(), acknowledgements: jest.fn(), acknowledge: jest.fn(), undoAcknowledge: jest.fn(), saveRow: jest.fn(), unsaveRow: jest.fn(),
   },
-  aiInsightsApi: { lookAt: jest.fn() },
+  aiInsightsApi: { lookAt: jest.fn(), answer: jest.fn() },
   recurringApi: { list: jest.fn(), dismiss: jest.fn(), categorize: jest.fn() },
   reportsApi: { availableMonths: jest.fn() },
   accountsApi: { list: jest.fn() },
@@ -51,7 +51,7 @@ function month(over: Partial<InsightsPage> = {}): InsightsPage {
     comparison: {
       months: ['2026-08'], averageLabel: 'August', average: 40000, current: 48000, difference: 8000, cardBillsNote: null, steps: [], everythingElse: 0,
     },
-    smallPayments: null, moneyBack: [], stoodOut: [], questions: [], ...over,
+    smallPayments: null, moneyBack: [], stoodOut: [], questions: [], aiAnswers: false, ...over,
   };
 }
 const AUGUST = month({ month: '2026-08', headline: 'August cost ₹2,000 less than usual.', coveredFrom: '2026-08-01', coveredThrough: '2026-08-31' });
@@ -102,7 +102,7 @@ describe('the sections', () => {
     insights.page.mockResolvedValue(month({
       stoodOut: ['Your biggest day was 12 Sep.'], smallPayments: small,
       moneyBack: [{ headline: 'Sample Shop sent back ₹500.', dates: 'Paid 2 Sep, back 9 Sep.', effect: 'It is taken off Shopping.' }],
-      questions: [{ question: 'Where did most go?', answer: 'Rent, ₹18,000.' }],
+      questions: [{ id: 'MOST_GO', question: 'Where did most go?', answer: 'Rent, ₹18,000.' }],
     }));
     people.uploadNews.mockResolvedValue({
       uploadKey: 'upload-1', uploadedAt: '2026-10-02T10:00:00Z', from: '2026-09-01', to: '2026-09-30',
@@ -121,6 +121,15 @@ describe('the sections', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Friend K owes you ₹500' }));
     // initial: false keeps the More menu underneath, so Back has somewhere to go.
     expect(navigate).toHaveBeenCalledWith('More', { screen: 'Person', params: { personKey: 'vpa:friend.k' }, initial: false });
+  });
+
+  it('lets a question be answered by AI when the page says so', async () => {
+    insights.page.mockResolvedValue(month({ questions: [{ id: 'MOST_GO', question: 'Where did most go?', answer: 'Rent.' }], aiAnswers: true }));
+    ai.answer.mockResolvedValue({ status: 'ready', text: 'Most went on rent.', writtenByAi: true, answer: 'Rent.' });
+    renderScreen();
+    fireEvent.press(await screen.findByRole('button', { name: 'Where did most go?' }));
+    expect(await screen.findByText('Most went on rent.')).toBeOnTheScreen();
+    expect(ai.answer).toHaveBeenCalledWith('2026-09', 'MOST_GO');
   });
 
   it('leaves out every section with nothing to say', async () => {

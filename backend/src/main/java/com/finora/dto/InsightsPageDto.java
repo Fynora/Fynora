@@ -21,16 +21,24 @@ import java.util.UUID;
  * @param comparison      only in {@code COMPARE_ONE} and {@code COMPARE}
  * @param smallPayments   null when there are too few to mention
  * @param stoodOut        only in {@code FIRST}
+ * @param aiAnswers       whether this customer may have a question's answer reworded by AI ({@code POST
+ *                        /insights/page/answer}); the answers here are always the rules' own
  */
 public record InsightsPageDto(State state, String month, String headline, String headlineReason, BigDecimal total,
                               String fullMonth, String fullMonthNote, LocalDate coveredFrom, LocalDate coveredThrough,
                               String missingStatements,
                               InsightsComparison comparison, InsightsSmallPayments smallPayments,
-                              List<InsightsMoneyBack> moneyBack, List<String> stoodOut, List<InsightsAnswer> questions) {
+                              List<InsightsMoneyBack> moneyBack, List<String> stoodOut, List<InsightsAnswer> questions,
+                              boolean aiAnswers) {
 
     public InsightsPageDto withMissingStatements(String sentence) {
         return new InsightsPageDto(state, month, headline, headlineReason, total, fullMonth, fullMonthNote, coveredFrom,
-                coveredThrough, sentence, comparison, smallPayments, moneyBack, stoodOut, questions);
+                coveredThrough, sentence, comparison, smallPayments, moneyBack, stoodOut, questions, aiAnswers);
+    }
+
+    public InsightsPageDto withAiAnswers(boolean offered) {
+        return new InsightsPageDto(state, month, headline, headlineReason, total, fullMonth, fullMonthNote, coveredFrom,
+                coveredThrough, missingStatements, comparison, smallPayments, moneyBack, stoodOut, questions, offered);
     }
 
     public enum State {
@@ -77,5 +85,6 @@ public record InsightsPageDto(State state, String month, String headline, String
 
     public record InsightsMoneyBack(String headline, String dates, String effect) {}
 
-    public record InsightsAnswer(String question, String answer) {}
+    /** @param id which question it is ({@code InsightsQuestion}), to ask for its answer in AI's words */
+    public record InsightsAnswer(String id, String question, String answer) {}
 }

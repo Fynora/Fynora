@@ -11,11 +11,13 @@ const get = userApi.get as jest.Mock;
 const consent = userApi.consent as jest.Mock;
 
 function renderSection() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <ThemeProvider><AiFeaturesSection /></ThemeProvider>
     </QueryClientProvider>
   );
+  return client;
 }
 
 /** The switch, once the setting has loaded (it is disabled until then). */
@@ -45,6 +47,21 @@ describe('AiFeaturesSection', () => {
     expect(consent).toHaveBeenCalledWith({ aiProcessing: true });
     expect(alert).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.getByLabelText('AI features').props.value).toBe(true));
+  });
+
+  it('makes Insights read again, and drops the AI answers it kept', async () => {
+    get.mockResolvedValue({ aiProcessingConsent: false });
+    consent.mockResolvedValue({ aiProcessingConsent: true });
+    const client = renderSection();
+    client.setQueryData(['insights', 'page', null], {});
+    client.setQueryData(['insight-answer', '2026-11', 'HIGHER', 'Food.'], {});
+
+    const toggle = await loadedSwitch();
+    await act(async () => { fireEvent(toggle, 'valueChange', true); });
+
+    expect(client.getQueryState(['insights', 'page', null])?.isInvalidated).toBe(true);
+    expect(client.getQueryData(['insight-answer', '2026-11', 'HIGHER', 'Food.'])).toBeUndefined();
+    client.clear();
   });
 
   it('shows never-asked as off', async () => {

@@ -1242,7 +1242,8 @@ export interface InsightsComparison {
 }
 export interface InsightsSmallPayments { count: number; total: number; headline: string; detail: string; rows: InsightsAmount[] }
 export interface InsightsMoneyBack { headline: string; dates: string; effect: string }
-export interface InsightsAnswer { question: string; answer: string }
+/** `id` names the question, to ask for its answer in AI's words. */
+export interface InsightsAnswer { id: string; question: string; answer: string }
 /** The Insights page (docs/superpowers/specs/2026-12-24-insights-redesign-design.md): the server's
  *  sentences and figures, drawn as sent. */
 export interface InsightsPage {
@@ -1263,7 +1264,11 @@ export interface InsightsPage {
   moneyBack: InsightsMoneyBack[];
   stoodOut: string[];
   questions: InsightsAnswer[];
+  /** Whether this customer may have an answer in AI's words. */
+  aiAnswers: boolean;
 }
+/** `text` only when `status` is "ready", and only in place of `answer`, the rules answer it was written from. */
+export interface InsightsAiAnswer { status: string; text: string | null; writtenByAi: boolean; answer: string | null }
 // A field renamed on the server fails the type check here (FieldsOf is defined with the people shapes).
 const _insightsPageShapesMatchTheServer: [
   FieldsOf<InsightsPage, GeneratedSchemas['InsightsPageDto']>,
@@ -1274,7 +1279,8 @@ const _insightsPageShapesMatchTheServer: [
   FieldsOf<InsightsSmallPayments, GeneratedSchemas['InsightsSmallPayments']>,
   FieldsOf<InsightsMoneyBack, GeneratedSchemas['InsightsMoneyBack']>,
   FieldsOf<InsightsAnswer, GeneratedSchemas['InsightsAnswer']>,
-] = [true, true, true, true, true, true, true, true];
+  FieldsOf<InsightsAiAnswer, GeneratedSchemas['AnswerDto']>,
+] = [true, true, true, true, true, true, true, true, true];
 void _insightsPageShapesMatchTheServer;
 
 export const insightsApi = {
@@ -1354,6 +1360,10 @@ export const aiInsightsApi = {
     // `also`: what this build has a screen for, held back from an app that does not ask.
     api.get<LookAtResponse>('/insights/look-at', { params: { ...(month ? { month } : {}), also: LOOK_AT_ALSO } })
       .then((r) => r.data),
+  /** One of the page's answers in AI's words. Asked for only when a question is tapped: it can use one of a
+   *  Free customer's AI answers. */
+  answer: (month: string, question: string) =>
+    api.post<InsightsAiAnswer>('/insights/page/answer', { month, question }).then((r) => r.data),
 };
 
 /** What an Insights "Got it" names (V277, V281); the people kinds carry their key from the server. */

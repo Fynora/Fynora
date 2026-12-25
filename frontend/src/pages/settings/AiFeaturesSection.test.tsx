@@ -18,7 +18,8 @@ function profile(aiProcessingConsent: boolean | null): UserSettings {
 
 function renderSection() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><AiFeaturesSection /></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><AiFeaturesSection /></QueryClientProvider>);
+  return client;
 }
 
 /** The switch, once the setting has loaded (it is disabled until then). */
@@ -45,6 +46,20 @@ describe('AiFeaturesSection', () => {
 
     expect(await screen.findByRole('switch', { checked: true })).toBeInTheDocument();
     expect(userApi.consent).toHaveBeenCalledWith({ aiProcessing: true });
+  });
+
+  it('makes Insights read again, and drops the AI answers it kept', async () => {
+    vi.mocked(userApi.get).mockResolvedValue(profile(false));
+    vi.mocked(userApi.consent).mockResolvedValue(profile(true));
+    const client = renderSection();
+    client.setQueryData(['insights', 'page', null], {});
+    client.setQueryData(['insight-answer', '2026-11', 'HIGHER', 'Food.'], {});
+
+    fireEvent.click(await loadedSwitch());
+    await screen.findByRole('switch', { checked: true });
+
+    expect(client.getQueryState(['insights', 'page', null])?.isInvalidated).toBe(true);
+    expect(client.getQueryData(['insight-answer', '2026-11', 'HIGHER', 'Food.'])).toBeUndefined();
   });
 
   it('shows never-asked as off', async () => {

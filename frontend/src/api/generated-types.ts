@@ -2068,6 +2068,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/insights/page/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["answer_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/insights/look-at/why": {
         parameters: {
             query?: never;
@@ -4285,7 +4301,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["answer_1"];
+        post: operations["answer_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5435,7 +5451,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["answer_2"];
+        get: operations["answer_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10806,6 +10822,24 @@ export interface components {
             rating?: string;
             ratingReason?: string;
         };
+        AnswerDto: {
+            status?: string;
+            text?: string;
+            writtenByAi?: boolean;
+            answer?: string;
+        };
+        ApiResponseAnswerDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["AnswerDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
         WhyRequest: {
             kind: string;
             itemKey: string;
@@ -14677,6 +14711,7 @@ export interface components {
             count?: number;
         };
         InsightsAnswer: {
+            id?: string;
             question?: string;
             answer?: string;
         };
@@ -14714,6 +14749,7 @@ export interface components {
             moneyBack?: components["schemas"]["InsightsMoneyBack"][];
             stoodOut?: string[];
             questions?: components["schemas"]["InsightsAnswer"][];
+            aiAnswers?: boolean;
         };
         InsightsPaymentRow: {
             /** Format: uuid */
@@ -23174,6 +23210,30 @@ export interface operations {
             };
         };
     };
+    answer_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAnswerDto"];
+                };
+            };
+        };
+    };
     why: {
         parameters: {
             query?: never;
@@ -27135,7 +27195,7 @@ export interface operations {
             };
         };
     };
-    answer_1: {
+    answer_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -28876,7 +28936,7 @@ export interface operations {
             };
         };
     };
-    answer_2: {
+    answer_3: {
         parameters: {
             query?: never;
             header?: never;

@@ -9,6 +9,7 @@ import { DashboardSectionHeader } from '../dashboard/DashboardSectionHeader';
 import { OutlineButton } from './OutlineButton';
 import { PaymentDots, hasDots } from './PaymentDots';
 import { cardLines } from './PaymentLines';
+import { AI_ANSWER_LABEL, useAiAnswer } from './useAiAnswer';
 import type { TrackInsights } from './useInsightsEvents';
 
 /** The shorter sections of Insights. Each draws the server's sentences, and nothing when there are none. */
@@ -52,17 +53,22 @@ export function MoneyBack({ refunds }: { refunds: InsightsMoneyBack[] }) {
   ));
 }
 
-/** Ready questions with ready answers. The first is open, so the card is never only buttons. */
-export function AskMonth({ month, questions, track }: { month: string; questions: InsightsAnswer[]; track: TrackInsights }) {
+/** Ready questions with ready answers. The first is open, so the card is never only buttons. A tapped answer may
+ *  come back in AI's words, and only then says so. */
+export function AskMonth({ month, questions, aiAnswers, track }: {
+  month: string; questions: InsightsAnswer[]; aiAnswers: boolean; track: TrackInsights;
+}) {
   const c = useTheme();
   const [picked, setPicked] = useState(0);
-  if (questions.length === 0) return null;
   // Fewer questions than before, after the figures were read again.
   const at = Math.min(picked, questions.length - 1);
+  const ai = useAiAnswer(month, questions[at], aiAnswers);
+  if (questions.length === 0) return null;
   function pick(i: number) {
     track('INSIGHTS_QUESTION_TAPPED');
     hapticSelectionIfChanged(at, i);
     setPicked(i);
+    ai.ask(questions[i]);
     AccessibilityInfo.announceForAccessibility(questions[i].answer);
   }
   return (
@@ -77,7 +83,8 @@ export function AskMonth({ month, questions, track }: { month: string; questions
           </Pressable>
         ))}
       </View>
-      <Words>{questions[at].answer}</Words>
+      <Words>{ai.text ?? questions[at].answer}</Words>
+      {ai.text ? <Text style={[typography.bodyS, styles.byAi, { color: c.mutedInk }]}>{AI_ANSWER_LABEL}</Text> : null}
     </Section>
   );
 }
@@ -98,6 +105,7 @@ export function AddAnotherMonth({ month, today, onImport }: { month: string; tod
 
 const styles = StyleSheet.create({
   words: { marginTop: spacing.sm },
+  byAi: { marginTop: spacing.xs },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.ms, marginBottom: spacing.xs },
   pill: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderWidth: 1, borderRadius: radius.xxl },
   action: { marginTop: spacing.ms },

@@ -46,6 +46,7 @@ class InsightsPageIT extends AbstractIntegrationTest {
     @Autowired private TransactionRepository transactionRepository;
     @Autowired private ShareLinkRepository shareLinkRepository;
     @Autowired private JwtService jwtService;
+    @Autowired private com.finora.service.SubscriptionService subscriptionService;
     @Autowired private RefreshTokenRepository refreshTokens;
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -172,6 +173,47 @@ class InsightsPageIT extends AbstractIntegrationTest {
                     .get("state").asText().equals("UNFINISHED");
             if (!point.get("month").asText().equals("2026-08")) assertThat(partial).isEqualTo(!point.get("complete").asBoolean());
         }
+    }
+
+    private ResponseEntity<String> ask(String body, User as) {
+        HttpHeaders headers = new HttpHeaders();
+        if (as != null) headers.setBearerAuth(TestSessions.accessTokenFor(jwtService, refreshTokens, as));
+        headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        return restTemplate.exchange("/api/v1/insights/page/answer", HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
+    }
+
+    @Test
+    void anAnswerInAisWords_isNotOfferedToACustomerOutsideTheAudience_andNeverAnError() throws Exception {
+        twoMonths();
+        user.recordAiProcessingConsent(true, java.time.Instant.now());
+        user = userRepository.save(user);
+        JsonNode page = data("/api/v1/insights/page?month=2026-09", user);
+        assertThat(page.get("questions").get(0).get("id").asText()).isEqualTo("HIGHER");
+        assertThat(page.get("aiAnswers").asBoolean()).isFalse();
+        ResponseEntity<String> answer = ask("{\"question\":\"HIGHER\",\"month\":\"2026-09\"}", user);
+        assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode view = mapper.readTree(answer.getBody()).get("data");
+        assertThat(view.get("status").asText()).isEqualTo("none");
+        assertThat(view.get("writtenByAi").asBoolean()).isFalse();
+
+        assertThat(ask("{\"question\":\"WHO\"}", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(ask("{\"month\":\"2026-09\"}", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(ask("{\"question\":\"HIGHER\",\"month\":\"2026-13\"}", user).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(ask("{\"question\":\"HIGHER\"}", null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void aPageForAnInternalAccountThatSaidYes_offersAiAnswers() throws Exception {
+        twoMonths();
+        user.setInternalAccount(true);
+        user = userRepository.save(user);
+        subscriptionService.provisionFreeSubscription(user.getId());
+        assertThat(data("/api/v1/insights/page?month=2026-09", user).get("aiAnswers").asBoolean()).as("no consent yet").isFalse();
+        user.recordAiProcessingConsent(true, java.time.Instant.now());
+        user = userRepository.save(user);
+        assertThat(data("/api/v1/insights/page?month=2026-09", user).get("aiAnswers").asBoolean()).isTrue();
+        // This server has no key for the model: the page keeps its own answer.
+        assertThat(ask("{\"question\":\"HIGHER\",\"month\":\"2026-09\"}", user).getBody()).contains("\"none\"");
     }
 
     @Test

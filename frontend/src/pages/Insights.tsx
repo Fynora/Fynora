@@ -193,7 +193,7 @@ export default function Insights() {
         <div>
           <UploadNewsCard />
           {page && <MoneyBack refunds={page.moneyBack} />}
-          {page?.month && <AskMonth key={page.month} month={page.month} questions={page.questions} track={track} />}
+          {page?.month && <AskMonth key={page.month} month={page.month} questions={page.questions} aiAnswers={page.aiAnswers} track={track} />}
           <StillToGoOut
             status={recurringQ.data ? 'ready' : recurringQ.isError ? 'error' : 'loading'}
             upcoming={upcoming} regular={regular} today={today} latestStatementEnd={latestStatementEnd} confirmed={confirmed}

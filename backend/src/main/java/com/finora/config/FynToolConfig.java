@@ -53,4 +53,15 @@ public class FynToolConfig {
                 FynDataTier.TIER_1_AGGREGATE,
                 true);
     }
+
+    /** An answer on the Insights page in AI's words. Same entitlement and tier: payees are sent as {@code [payee-1]}. */
+    @Bean
+    public FynToolDescriptor aiInsightAnswerTool() {
+        return new FynToolDescriptor(
+                "AI_INSIGHT_ANSWER",
+                "Rewords one answer of a user's Insights page from the server-computed facts behind it.",
+                FeatureEntitlement.FYN_INSIGHTS,
+                FynDataTier.TIER_1_AGGREGATE,
+                true);
+    }
 }

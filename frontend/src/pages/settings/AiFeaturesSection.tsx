@@ -28,6 +28,9 @@ export function AiFeaturesSection() {
     try {
       const updated = await userApi.consent({ aiProcessing: next });
       queryClient.setQueryData(queryKey, updated);
+      // Insights says whether an answer may come from AI, and turning it off deletes the ones written.
+      queryClient.removeQueries({ queryKey: ['insight-answer'] });
+      void queryClient.invalidateQueries({ queryKey: ['insights'] });
       setConfirmOff(false);
     } catch {
       setError("We couldn't save that. Please try again.");

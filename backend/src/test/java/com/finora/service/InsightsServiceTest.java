@@ -20,6 +20,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -112,6 +113,21 @@ class InsightsServiceTest {
         t.setAmount(amount);
         t.setTxnType(Transaction.Type.INCOME);
         return t;
+    }
+
+    /** The database may hand back the same rows in another order each time; ties are broken by that order. */
+    @Test
+    void theOrderTheDatabaseAnswersInChangesNothing() {
+        List<Transaction> rows = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            Transaction t = expense(LocalDate.of(2026, 7, 5 - i % 2), BigDecimal.valueOf(900), dining, "SHOP " + i);
+            ReflectionTestUtils.setField(t, "id", UUID.randomUUID());
+            rows.add(t);
+        }
+        givenTransactions(rows);
+        List<Transaction> one = insightsService.pipeline(userId, "2026-07").orElseThrow().txns();
+        givenTransactions(rows.reversed());
+        assertThat(insightsService.pipeline(userId, "2026-07").orElseThrow().txns()).containsExactlyElementsOf(one);
     }
 
     // --- Existing, previously-untested behavior ---------------------------------------------

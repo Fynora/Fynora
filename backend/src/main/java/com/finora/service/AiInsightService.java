@@ -81,6 +81,7 @@ public class AiInsightService {
     private final AiInsightRowSheetBuilder rowSheets;
     private final LookAtService lookAtService;
     private final InsightsService insightsService;
+    private final InsightsPageService insightsPageService;
     private final AiInsightGenerator generator;
     private final AiInsightTextRepository texts;
     private final AiInsightUsageRepository usage;
@@ -93,16 +94,18 @@ public class AiInsightService {
 
     @Autowired
     public AiInsightService(AiInsightMonthSheetBuilder monthSheets, AiInsightRowSheetBuilder rowSheets,
-                            LookAtService lookAtService, InsightsService insightsService, AiInsightGenerator generator,
+                            LookAtService lookAtService, InsightsService insightsService,
+                            InsightsPageService insightsPageService, AiInsightGenerator generator,
                             AiInsightTextRepository texts, AiInsightUsageRepository usage, EntitlementService entitlements,
                             FynAvailabilityGuard guard, FynCostGovernanceService costGovernance, FynProperties properties,
                             UserRepository users) {
-        this(monthSheets, rowSheets, lookAtService, insightsService, generator, texts, usage, entitlements, guard,
+        this(monthSheets, rowSheets, lookAtService, insightsService, insightsPageService, generator, texts, usage, entitlements, guard,
                 costGovernance, properties, users, Clock.systemUTC());
     }
 
     AiInsightService(AiInsightMonthSheetBuilder monthSheets, AiInsightRowSheetBuilder rowSheets,
-                     LookAtService lookAtService, InsightsService insightsService, AiInsightGenerator generator,
+                     LookAtService lookAtService, InsightsService insightsService,
+                     InsightsPageService insightsPageService, AiInsightGenerator generator,
                      AiInsightTextRepository texts, AiInsightUsageRepository usage, EntitlementService entitlements,
                      FynAvailabilityGuard guard, FynCostGovernanceService costGovernance, FynProperties properties,
                      UserRepository users, Clock clock) {
@@ -110,6 +113,7 @@ public class AiInsightService {
         this.rowSheets = rowSheets;
         this.lookAtService = lookAtService;
         this.insightsService = insightsService;
+        this.insightsPageService = insightsPageService;
         this.generator = generator;
         this.texts = texts;
         this.usage = usage;
@@ -268,6 +272,81 @@ public class AiInsightService {
         saved.setReasonCode(AiInsightReason.OK.name());
         saved.setUpdatedAt(now());
         return aiView(texts.save(saved), false, free ? left(userId, allowanceMonth) : null);
+    }
+
+    // ---------------------------------------------------------------- answers
+
+    /** {@code answer}: the rules answer {@code text} was written from. The page shows the text only beside that
+     *  answer, so figures that changed since it was drawn never get words about the new ones. Both are null
+     *  unless {@code status} is "ready". */
+    public record AnswerView(String status, String text, boolean writtenByAi, String answer) {}
+
+    private static final AnswerView NO_ANSWER = new AnswerView("none", null, false, null);
+
+    /** Whether the page may ask for its answers in AI's words: the plan, the rollout audience and the
+     *  customer's own yes. Budgets and limits are {@link #answer}'s, which then leaves the rules answer. */
+    public boolean offersAnswers(UUID userId) {
+        return guard.aiConsentGiven(userId) && entitlements.hasEntitlement(userId, FeatureEntitlement.FYN_INSIGHTS)
+                && inAudience(userId);
+    }
+
+    /** One question's answer on the Insights page, reworded. The page already shows the rules answer, so anything
+     *  but a checked AI text is "none". Uses the "Why?" allowance; the same figures again are free. */
+    public AnswerView answer(UUID userId, InsightsQuestion question, String month) {
+        if (!offersAnswers(userId)) return NO_ANSWER;
+        Optional<InsightAnswerFacts.Answer> asked = insightsPageService.answers(userId, month).stream()
+                .filter(a -> a.id() == question).findFirst();
+        if (asked.isEmpty()) return NO_ANSWER;
+        FactSheet sheet = asked.get().facts();
+        Key key = new Key(AiInsightText.KIND_ANSWER, question.name(), sheet.month(), sheet.hash(),
+                AiInsightGenerator.ANSWER_PROMPT_VERSION, properties.getModel(), AiInsightAnswerChecker.POLICY_VERSION);
+        Optional<AiInsightText> exact = findByKey(userId, key);
+        if (exact.isPresent() && AiInsightText.STATUS_READY.equals(exact.get().getStatus())) {
+            return ready(exact.get(), asked.get());
+        }
+        String plan = planOf(userId);
+        boolean free = !UNCAPPED_PLANS.contains(plan);
+        AiInsightReason refused = refusal(userId);
+        if (refused == null && free && costGovernance.freeBudgetSpent()) refused = AiInsightReason.FREE_BUDGET_SPENT;
+        if (refused != null) return notWritten(userId, refused);
+        if (exact.isPresent() && isFreshPending(exact.get())) return new AnswerView("generating", null, false, null);
+
+        boolean versionBump = texts.findLatestReady(userId, AiInsightText.KIND_ANSWER, question.name(), sheet.month())
+                .filter(t -> t.getFactsHash().equals(key.hash())).isPresent();
+        Optional<UUID> claimed = claim(userId, key, exact, plan);
+        if (claimed.isEmpty()) {
+            return exact.isPresent() && AiInsightText.STATUS_FAILED.equals(exact.get().getStatus()) ? NO_ANSWER
+                    : new AnswerView("generating", null, false, null);
+        }
+        UUID id = claimed.get();
+        String allowanceMonth = free && !versionBump ? localMonth(userId) : null;
+        if (allowanceMonth != null && usage.reserveWhy(userId, allowanceMonth, FREE_WHY_LIMIT) == 0) {
+            texts.deleteById(id);
+            return notWritten(userId, AiInsightReason.FREE_ALLOWANCE_USED);
+        }
+        AiInsightGenerator.Result result = generator.generateAnswer(userId, question, sheet, plan);
+        if (result.reason() != AiInsightReason.OK) {
+            fail(id, result.reason());
+            if (allowanceMonth != null) usage.releaseWhy(userId, allowanceMonth);
+            return NO_ANSWER;
+        }
+        AiInsightText saved = texts.findById(id).orElseThrow();
+        saved.setText(AiInsightRenderer.render(result.template(), sheet));
+        saved.setSheet(sheet.toMap());
+        saved.setRegeneratedForVersion(versionBump);
+        saved.setStatus(AiInsightText.STATUS_READY);
+        saved.setReasonCode(AiInsightReason.OK.name());
+        saved.setUpdatedAt(now());
+        return ready(texts.save(saved), asked.get());
+    }
+
+    private static AnswerView ready(AiInsightText t, InsightAnswerFacts.Answer asked) {
+        return new AnswerView("ready", t.getText(), true, asked.answer());
+    }
+
+    private static AnswerView notWritten(UUID userId, AiInsightReason reason) {
+        log.info("AI insight for user {} not written: {}", userId, reason);
+        return NO_ANSWER;
     }
 
     // ---------------------------------------------------------------- order

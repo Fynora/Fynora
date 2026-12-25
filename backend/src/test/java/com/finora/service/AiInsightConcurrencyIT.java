@@ -154,6 +154,39 @@ class AiInsightConcurrencyIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void parallelTapsOnOneQuestionMakeOneCall_andTheTextIsStored() throws Exception {
+        org.mockito.Mockito.reset(llmClient);
+        when(llmClient.complete(any())).thenAnswer(inv -> {
+            Thread.sleep(300);
+            LlmRequest request = inv.getArgument(0);
+            List<String> ids = new ArrayList<>();
+            Matcher m = SUBJECT.matcher(request.messages().get(0).content());
+            while (m.find()) if (!m.group(1).equals("month")) ids.add(m.group(1));
+            StringBuilder sentences = new StringBuilder();
+            for (int i = 0; i < ids.size(); i++) {
+                String id = ids.get(i);
+                sentences.append(i == 0 ? "" : ",").append("{\"type\":\"OBSERVATION\",\"template\":\"")
+                        .append(i == 0 ? "{" + id + "} took {" + id + ".this_month} of {month.total}." : "Then {" + id + "}, {" + id + ".this_month}.")
+                        .append("\"}");
+            }
+            return new LlmCompletion("{\"sentences\":[" + sentences + "]}", List.of(), "claude-haiku-4-5-20251001", 900, 60, "end_turn");
+        });
+        List<Callable<AiInsightService.AnswerView>> calls = new ArrayList<>();
+        for (int i = 0; i < 8; i++) calls.add(() -> aiInsightService.answer(userId, InsightsQuestion.MOST_GO, null));
+
+        List<AiInsightService.AnswerView> views = parallel(calls);
+
+        verify(llmClient, times(1)).complete(any());
+        assertThat(views).allSatisfy(v -> assertThat(v.status()).isIn("ready", "generating"))
+                .anySatisfy(v -> assertThat(v.text()).endsWith(", \u20b93,000.").contains(" took \u20b93,000 of \u20b99,000."));
+        assertThat(usageRepository.whyUsed(userId, YearMonth.now(UserZone.DEFAULT).toString())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT tool_name FROM ai_audit_log WHERE user_id = ?", String.class, userId))
+                .isEqualTo("AI_INSIGHT_ANSWER");
+        assertThat(aiInsightService.answer(userId, InsightsQuestion.MOST_GO, null).writtenByAi()).isTrue();
+        verify(llmClient, times(1)).complete(any());
+    }
+
+    @Test
     void parallelFreeWhyTapsNeverPassFive() throws Exception {
         String localMonth = YearMonth.now(UserZone.DEFAULT).toString();
         for (int i = 0; i < 3; i++) usageRepository.reserveWhy(userId, localMonth, 5);

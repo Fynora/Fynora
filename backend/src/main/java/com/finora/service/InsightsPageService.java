@@ -51,6 +51,17 @@ public class InsightsPageService {
         Optional<InsightsService.Pipeline> read = insightsService.pipeline(userId, month);
         if (read.isEmpty()) return InsightsPageMath.nothingYet();
         InsightsService.Pipeline p = read.get();
+        return InsightsPageMath.page(input(userId, p))
+                .withMissingStatements(InsightsPageMath.missingStatements(YearMonth.parse(p.currentMonth()), p.gaps()));
+    }
+
+    /** The page's questions with their answers and the facts behind them, for {@link AiInsightService#answer}. */
+    @Transactional(readOnly = true)
+    public List<InsightAnswerFacts.Answer> answers(UUID userId, String month) {
+        return insightsService.pipeline(userId, month).map(p -> InsightsPageMath.answers(input(userId, p))).orElse(List.of());
+    }
+
+    private InsightsPageMath.Input input(UUID userId, InsightsService.Pipeline p) {
         YearMonth shown = YearMonth.parse(p.currentMonth());
         LocalDate today = LocalDate.now(UserZone.forUser(userRepository, userId));
 
@@ -62,9 +73,8 @@ public class InsightsPageService {
         List<Transaction> monthRows = p.active().stream().filter(t -> YearMonth.from(t.getTxnDate()).equals(shown)).toList();
         StatementReachService.WholeMonths whole =
                 statementReach.wholeMonths(userId, accountTypes.keySet(), reportRows.latestDate(userId));
-        return InsightsPageMath.page(new InsightsPageMath.Input(shown, today, whole::isWhole, p.txns(), p.all(), p.refunds(),
+        return new InsightsPageMath.Input(shown, today, whole::isWhole, p.txns(), p.all(), p.refunds(),
                 p.categoriesById(), accountTypes, merchantNames, personNames.namesFor(userId),
-                statementReach.coveredDays(userId, shown, monthRows, today)))
-                .withMissingStatements(InsightsPageMath.missingStatements(shown, p.gaps()));
+                statementReach.coveredDays(userId, shown, monthRows, today));
     }
 }

@@ -252,7 +252,7 @@ export function InsightsScreen() {
           {page && page.state !== 'FIRST' ? <SmallPayments small={page.smallPayments} /> : null}
           <UploadNewsCard />
           {page ? <MoneyBack refunds={page.moneyBack} /> : null}
-          {page?.month ? <AskMonth key={page.month} month={page.month} questions={page.questions} track={track} /> : null}
+          {page?.month ? <AskMonth key={page.month} month={page.month} questions={page.questions} aiAnswers={page.aiAnswers} track={track} /> : null}
           <StillToGoOut
             status={recurringQ.data ? 'ready' : recurringQ.isError ? 'error' : 'loading'}
             upcoming={upcoming} regular={regular} today={today} latestStatementEnd={latestStatementEnd}

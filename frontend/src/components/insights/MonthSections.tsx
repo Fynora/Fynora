@@ -5,6 +5,7 @@ import { monthFrom, monthName } from '../../lib/insightsPage';
 import { trackNavigation } from '../../lib/trackNavigation';
 import { SectionCard } from '../../pages/dashboard/SectionCard';
 import { PaymentDots, hasDots } from './PaymentDots';
+import { AI_ANSWER_LABEL, useAiAnswer } from './useAiAnswer';
 import type { TrackInsights } from './useInsightsEvents';
 
 /** The shorter sections of the Insights page. Each draws the server's sentences, and nothing when there are none. */
@@ -41,25 +42,30 @@ export function MoneyBack({ refunds }: { refunds: InsightsMoneyBack[] }) {
   ));
 }
 
-/** Ready questions with ready answers. The first is open, so the card is never only buttons. */
-export function AskMonth({ month, questions, track }: { month: string; questions: InsightsAnswer[]; track: TrackInsights }) {
+/** Ready questions with ready answers. The first is open, so the card is never only buttons. A tapped answer may
+ *  come back in AI's words, and only then says so. */
+export function AskMonth({ month, questions, aiAnswers, track }: {
+  month: string; questions: InsightsAnswer[]; aiAnswers: boolean; track: TrackInsights;
+}) {
   const [picked, setPicked] = useState(0);
-  if (questions.length === 0) return null;
   // Fewer questions than before, after the figures were read again.
   const at = Math.min(picked, questions.length - 1);
+  const ai = useAiAnswer(month, questions[at], aiAnswers);
+  if (questions.length === 0) return null;
   return (
     <SectionCard title={`Ask about ${monthName(month)}`}>
       <div className="flex flex-wrap gap-2 pt-3.5">
         {questions.map((q, i) => (
           <button
             key={q.question} type="button" aria-pressed={i === at} className="ask-pill"
-            onClick={() => { track('INSIGHTS_QUESTION_TAPPED'); setPicked(i); }}
+            onClick={() => { track('INSIGHTS_QUESTION_TAPPED'); setPicked(i); ai.ask(q); }}
           >
             {q.question}
           </button>
         ))}
       </div>
-      <p aria-live="polite" className="pb-1 pt-4 text-base leading-[1.55] text-ink">{questions[at].answer}</p>
+      <p aria-live="polite" className="pb-1 pt-4 text-base leading-[1.55] text-ink">{ai.text ?? questions[at].answer}</p>
+      {ai.text && <p className="pb-1 pt-1 text-sm text-muted">{AI_ANSWER_LABEL}</p>}
     </SectionCard>
   );
 }

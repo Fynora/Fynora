@@ -460,6 +460,9 @@ public class InsightsService {
                         Collectors.reducing(BigDecimal.ZERO, refunds::spendAmount, BigDecimal::add))));
     }
 
+    private static final Comparator<Transaction> READ_ORDER = Comparator.comparing(Transaction::getTxnDate)
+            .thenComparing(Transaction::getId, Comparator.nullsLast(Comparator.naturalOrder()));
+
     /**
      * The part of {@link #build} that decides WHICH transactions count and for which month --
      * every downstream number is a reduction over exactly this set, so this is also the
@@ -488,8 +491,10 @@ public class InsightsService {
         // grace window.
         List<com.finora.entity.Account> accounts = accountRepository.findByUserId(userId);
         List<UUID> liveAccountIds = accounts.stream().map(com.finora.entity.Account::getId).toList();
+        // The query promises no order. Everything below breaks ties by the order it meets rows in, so a fixed one
+        // keeps two reads the same: "Worth a look" rows, the shop paid most often, the largest payment.
         List<Transaction> all = liveAccountIds.isEmpty() ? List.of()
-                : transactionRepository.findByUserIdAndAccountIdIn(userId, liveAccountIds);
+                : transactionRepository.findByUserIdAndAccountIdIn(userId, liveAccountIds).stream().sorted(READ_ORDER).toList();
         RefundNetting refunds = reportRows.netting(userId, all);
         // excludingInvestmentTransfers applies here (unlike DashboardService/ReportService, which
         // keep a separate category-breakdown list): every number this whole method produces --
