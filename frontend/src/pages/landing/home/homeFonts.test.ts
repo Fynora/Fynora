@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /**
- * The rupee sign on the new home page. It is the page's only character outside the fonts' "latin"
+ * The rupee sign on the home page. It is the page's only character outside the fonts' "latin"
  * files, and one sign was enough to make a browser fetch the whole "latin-ext" file of every weight
  * it is set in: five files, 121 KB, before first paint (measured, e2e/home/measure.spec.ts). So the
  * page carries the sign alone, cut out of those same files, in two families of its own that go
@@ -20,8 +20,8 @@ const faces = [...homeCss.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]
 const rupeeFaces = (family: string) => faces.filter((face) => face.includes(`'${family} Rupee'`));
 
 // Measured in task 24: with the 500 weight set on three small notes, the page began 23.7 KB more
-// before first paint than today's page does, for that one file, and missed its size bar by 11.9 KB.
-// The page sets its text in the weights today's page already fetches (400, 600, 700).
+// before first paint than the home page before it did, for that one file, and missed its size bar
+// by 11.9 KB. The page sets its text in the weights that page already fetched (400, 600, 700).
 describe('the page sets no text in a weight of its own', () => {
   it('uses no 500 weight', () => {
     const rules = homeCss.replace(/@font-face\s*\{[^}]*\}/g, '');

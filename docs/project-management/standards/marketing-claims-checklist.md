@@ -76,9 +76,9 @@ Check these before repeating them; they drift.
 
 ## The home page film: new wording, reviewed 2026-12-22
 
-The redesigned home page (`frontend/src/pages/landing/home/`) reuses the reviewed sentences in
-`landing-config.ts`, `plans.ts` and the FAQ whole. The strings below are the ones it adds, in
-`homeCopy.ts` and `sampleMonth.ts`. Each was taken through the four questions. Question 3 is "not
+The home page (`frontend/src/pages/landing/home/`) reuses the reviewed sentences in
+`landing-config.ts`, `plans.ts` and the FAQ whole. The strings below are the ones it added, in
+`landing-config.ts` (`home`) and `sampleMonth.ts`. Each was taken through the four questions. Question 3 is "not
 a future capability" for every row, so the table leaves it out.
 
 The sample statement, its amounts, the month cards and the sample answers are invented for
@@ -87,13 +87,13 @@ on the page is a measurement of the product.
 
 | String | 1. Implemented? | 2. Where | 4. Could it promise more than we deliver? |
 | --- | --- | --- | --- |
-| "Import a statement" (the one sign-up button label) | Yes | `ImportController`; the Free plan in `plans.ts` | No. The button opens sign-up, exactly as today's "Import your first statement" button does |
+| "Import a statement" (the one sign-up button label) | Yes | `ImportController`; the Free plan in `plans.ts` | No. The button opens sign-up, exactly as the "Import your first statement" button before it did. One label, `hero.primaryCta`, on the home page and on every bank page |
 | "Upload", "Check", "Sort", "See" (step names) | Yes | `ImportController`; `TrustPredicate` and the validators; Ledger and `TransactionExplanationService`; `Dashboard.tsx` and `dashboard/MoneyFlowHero.tsx` | No. Names of four things the product does, in order |
 | "Reading line by line" | Yes | `ImportController` stages the rows that were read, and the customer confirms them | No. It describes the sample being read, with no promise of speed or accuracy |
 | "One line doesn't add up. Held back." | Yes | `BalanceChainValidator`, `TrustPredicate`, `HeldStatementService` | A risk, handled. The film clears the hold in a second; a real hold is a check by hand that can take up to 48 hours, and it is the statement that waits, not one line. The reviewed card "It holds back what it can't verify", which says exactly that, is shown whole beside this line |
 | "Everything matches" | Yes | `BalanceChainValidator`, `StatementTotalsValidator`, the printed-against-read count check in `TrustPredicate` | A risk, handled. "Everything" is the sample's twelve rows and its closing balance, under the "Sample statement" label. The reviewed card beside it says the comparison happens when the statement prints counts or balances |
 | "This line was not read" | Yes | A confirmed dropped row is one of the hold conditions in `TrustPredicate` | No. A label on one sample row |
-| "Then it sorts the payments." | Yes | Ledger, `TransactionExplanationService` | Rewritten. The first draft said "Then it sorts every payment." That promised more than the product does: a payment Fynora is not sure about waits for the customer to sort (`learning.footnote` says so on the same page, and `StatementImportService` shows such a payment as "Uncategorized"). `homeCopy.test.ts` keeps "every payment" out |
+| "Then it sorts the payments." | Yes | Ledger, `TransactionExplanationService` | Rewritten. The first draft said "Then it sorts every payment." That promised more than the product does: a payment Fynora is not sure about waits for the customer to sort (`learning.footnote` says so on the same page, and `StatementImportService` shows such a payment as "Uncategorized"). `landing-config.test.ts` keeps "every payment" out |
 | "Rows checked", "Balance so far", "Payments sorted", "Categories found" (counter labels), and the count form "6 of 12" | Yes | The running balance check is `BalanceChainValidator`. The numbers come from `sampleMonth.ts` | No. They count the sample statement |
 | "You kept ... of the ... that came in." | Yes | `dashboard/MoneyFlowHero.tsx`, `MoneyFlowBuilder` | No. The two amounts are the sample's, worked out in `sampleMonth.ts` |
 | "Press a part of the bar to see its payments." | Yes | The bar on the page is a row of buttons. The product's own bar is `dashboard/FlowBar.tsx`, also a row of buttons | No. An instruction for the page's own bar |

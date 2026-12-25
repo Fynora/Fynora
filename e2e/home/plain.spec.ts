@@ -16,7 +16,7 @@ import { FONT_DRIFT, FONT_NUDGE, ROOT, open } from './open';
 import { SIZES, layoutOf } from './sizes';
 
 /**
- * The new home page as a plain page, at every screen size in sizes.ts.
+ * The home page as a plain page, at every screen size in sizes.ts.
  *
  * Reduced motion is asked for throughout, so the page stays plain once the film exists too. Each
  * rule is a soft expectation: one run names every rule a size breaks, not only the first.

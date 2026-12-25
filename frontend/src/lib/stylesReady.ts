@@ -4,7 +4,7 @@ export const STYLES_WAIT_MS = 10_000;
 /**
  * Calls `start` once every stylesheet linked from the page's body is in.
  *
- * Only the new home page's file has such a link: it carries the rules it can use before any
+ * Only the home page's file has such a link: it carries the rules it can use before any
  * script, and links the full stylesheet at its end so the first paint does not wait for it
  * (scripts/firstPaintCss.mjs). Chromium does not run the page's script while that link loads.
  * WebKit does (seen in e2e/home/first-paint.spec.ts): there the app could draw the film's states,

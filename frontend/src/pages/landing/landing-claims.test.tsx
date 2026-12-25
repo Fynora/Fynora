@@ -3,20 +3,15 @@ import { MemoryRouter } from 'react-router-dom';
 import Landing from '../Landing';
 import { describeLandingClaims } from './landing-claims.shared';
 
-// The rules themselves live in landing-claims.shared.tsx, so the redesigned home page
-// (home/home-claims.test.tsx) is held to the same ones. This file runs them for the page that
-// ships today, which has every section the rules know about.
+// The rules themselves live in landing-claims.shared.tsx. This file runs them for the home page.
 describeLandingClaims(
-  'landing page',
+  'home page',
   () => {
     render(
       <MemoryRouter>
         <Landing />
-      </MemoryRouter>
+      </MemoryRouter>,
     );
   },
-  {
-    purchaseLabel: /start free|get started|subscribe|buy|upgrade now/i,
-    has: { beforeAfter: true, capabilities: true, security: true, comparison: true },
-  }
+  { purchaseLabel: /import a statement/i },
 );

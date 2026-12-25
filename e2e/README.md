@@ -60,7 +60,7 @@ there, rather than letting the specs discover it as a wall of "element not found
 ## The home page's own checks
 
 `npm run test:home` is a third, separate run with its own settings file
-(`playwright.home.config.ts`) and its own folder (`home/`). It opens the new home page at every
+(`playwright.home.config.ts`) and its own folder (`home/`). It opens the home page at every
 screen size in `home/sizes.ts`, in Chromium and WebKit, and checks its layout: nothing off the
 side, no text on text, the headline and the first button on the first screen, text and touch
 sizes, the same words with JavaScript off.
@@ -87,15 +87,15 @@ the way Cloudflare Pages does (headers and content security policy included), an
 two API calls itself, and fails if the page asks any other host for anything.
 
 ```bash
-# in frontend/: the build it tests, with the new page switched on
-FINORA_HOME_FILM=true npm run build
+# in frontend/: the build it tests
+npm run build
 # in e2e/
 npx playwright install chromium webkit   # once
 npm run test:home
 ```
 
 While fixing a layout, `HOME_FILM_URL=http://localhost:5173 npm run test:home` checks a dev
-server instead (start it with `FINORA_HOME_FILM=true npm run dev`). The checks that need the
+server instead (start it with `npm run dev`). The checks that need the
 build (the page with JavaScript off) fail there, and a dev server sends no content security
 policy, so the run against the build is the one that counts. In CI it runs in the "Home page
 film" job.

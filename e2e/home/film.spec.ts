@@ -8,7 +8,7 @@ import { FONT_DRIFT, ROOT, motionSwitch, open } from './open';
 import { SIZES, layoutOf } from './sizes';
 
 /**
- * The film on the new home page, at every screen size in sizes.ts.
+ * The film on the home page, at every screen size in sizes.ts.
  *
  * baseline.json says, for each size, whether a visitor gets the film or the plain page. It is a
  * record of a decision, not of whatever the page happens to do: a size that changes sides fails

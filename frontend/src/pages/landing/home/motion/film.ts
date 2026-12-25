@@ -1,4 +1,4 @@
-import { homeCopy } from '../homeCopy';
+import { home } from '../../landing-config';
 import { SAMPLE_ROWS, rupees } from '../sampleMonth';
 import type { Box, FilmLayout, FilmPose } from './filmPose';
 import { createMarks } from './marks';
@@ -210,9 +210,9 @@ export function createFilm(root: HTMLElement): Film {
         marks.text(counters[name], value);
         marks.attr(counters[name], 'aria-hidden', value === parts?.whole[name] ? null : 'true');
       };
-      count('rows', homeCopy.counters.outOf(String(pose.rowsRead), TOTAL));
+      count('rows', home.counters.outOf(String(pose.rowsRead), TOTAL));
       count('balance', rupees(pose.balance));
-      count('sorted', homeCopy.counters.outOf(String(pose.sorted), TOTAL));
+      count('sorted', home.counters.outOf(String(pose.sorted), TOTAL));
       count('categories', String(pose.categories));
       count('kept', rupees(pose.keptShown));
       if (parts.keptHeading) marks.attr(parts.keptHeading, 'aria-label', parts.keptSentence);

@@ -41,7 +41,7 @@ be increased", 2026-08-07). See [self-hosted-runner.md](self-hosted-runner.md).
 | Workflow / job | Public (full) | Private (lean) |
 |---|---|---|
 | `ci.yml` — Repository hygiene | every PR event and push | push to main (plus the merge alarm, below), `full-ci` PRs, by hand, weekly |
-| `ci.yml` — Home page film | PRs and pushes to main that touch the new home page, plus the weekly run (see [below](#the-home-page-film-job)) | `full-ci` PRs that touch it, by hand, and the weekly run of main |
+| `ci.yml` — Home page film | PRs and pushes to main that touch the home page, plus the weekly run (see [below](#the-home-page-film-job)) | `full-ci` PRs that touch it, by hand, and the weekly run of main |
 | `ci.yml` — every other job | as before, plus the weekly run | `full-ci` PRs, by hand, and the weekly run of main (Monday 04:30 UTC) |
 | `migration-order.yml` — both jobs | only when migrations (or the checker) change | same |
 | `codeql.yml` | as before | skipped (code scanning needs GitHub Code Security on private repos) |
@@ -146,18 +146,18 @@ at a time, so one left most of the machine idle. Private runners (2 CPUs, 8 GB) 
 
 ### The Home page film job
 
-It checks the new home page in two browsers at every screen size. That page is behind a build switch
-and production doesn't ship it yet. On 2026-12-24 the job was the largest single use of CI: 1,341 of
-4,101 runner minutes (33%) over the last 150 runs of all workflows. It ran for any change to the
-web app and on every push to main, so mostly for changes that could not affect the page.
+It checks the home page in two browsers at every screen size. On 2026-12-24, while the page was
+still behind a build switch, the job was the largest single use of CI: 1,341 of 4,101 runner
+minutes (33%) over the last 150 runs of all workflows. It ran for any change to the web app and on
+every push to main, so mostly for changes that could not affect the page.
 
 Since then it runs only when something the page is made of changed. `scripts/detect-changed-areas.py`
 finds those files by following the page's imports, so the list can't go stale. Replayed over the 146
 merges to main from 2026-12-10 to 12-24, 42 would have run it.
 - **Pushes to main follow the same rule,** the only job where they do. The weekly run always
-  includes it. **When the page goes live, decide again** whether every push to main should run it.
-- **"Production's build has nothing of the new page in it"** is checked by the User frontend job, on
-  every change to the web app.
+  includes it. The rule was kept when the page went live: a merge that leaves the job out changed
+  none of the page's files.
+- **It builds once.** The switch is gone, so the build it tests is the one production ships.
 - **It stays at two browsers at a time.** Four on the 4-CPU runner was tried on 2026-12-24 and made
   three of the checks that watch the page frame by frame fail.
 
