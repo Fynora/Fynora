@@ -71,9 +71,9 @@ class HeldImportReprocessOutcomeIT extends AbstractIntegrationTest {
 
     /** Synthetic: two rows of made-up merchants, the same shape ImportJobWorkerStageIT uses. */
     private static final byte[] GOOD_CSV = """
-            Date,Description,Amount,Type
-            2026-07-10,SWIGGY ORDER,486.00,DEBIT
-            2026-07-11,BLINKIT GROCERIES,1240.50,DEBIT
+            Date,Description,Amount,Type,Balance
+            2026-07-10,SWIGGY ORDER,486.00,DEBIT,99514.00
+            2026-07-11,BLINKIT GROCERIES,1240.50,DEBIT,98273.50
             """.getBytes(StandardCharsets.UTF_8);
 
     /** Starts like a PDF and is not one: fails FAIL_FAST as IMPORT_CORRUPT_PDF, which is never held. */

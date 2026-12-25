@@ -196,7 +196,7 @@ test.describe('Phase 2 — verification engine', () => {
   /** A rule that cannot apply reports NOT_APPLICABLE rather than passing, because "we did not
    *  check" and "we checked and it was fine" are different things and only one is reassuring. */
   test('a rule with nothing to check reports that, rather than a pass', async ({ api }) => {
-    const staged = await api.stage(FIVE_ROW_STATEMENT); // no balance column at all
+    const staged = await api.stage(FIVE_ROW_STATEMENT, 'statement.csv', { withBalance: false });
     const findings = staged.data!.staging.verification!.findings;
 
     const outcomes = new Set(findings.map((f) => f.outcome));
@@ -242,6 +242,18 @@ test.describe('Phase 2 — verification engine', () => {
     // And the statement that reconciles is NOT held: the hold must not be a blanket.
     const clean = await api.stage(CONSISTENT_BALANCE_STATEMENT);
     expect(clean.data!.heldForReviewJobId ?? null).toBeNull();
+  });
+
+  /** The same promise when there is nothing to disagree with: no balance, no totals, so no check can
+   *  vouch for the amounts and a person has to. */
+  test('a statement whose amounts nothing can confirm is held too', async ({ api }) => {
+    const staged = await api.stage(FIVE_ROW_STATEMENT, 'statement.csv', { withBalance: false });
+    expect(staged.success, `${staged.errorCode} ${staged.message}`).toBe(true);
+    expect(staged.data!.heldForReviewJobId, 'held: nothing in the file confirms its amounts').toBeTruthy();
+
+    // The same rows with a balance column are not.
+    const checked = await api.stage(FIVE_ROW_STATEMENT);
+    expect(checked.data!.heldForReviewJobId ?? null).toBeNull();
   });
 
   test('the user is told their statement is being checked, and is not offered the import',

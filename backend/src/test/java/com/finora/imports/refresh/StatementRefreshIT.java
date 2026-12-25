@@ -76,8 +76,16 @@ class StatementRefreshIT extends AbstractIntegrationTest {
     @Autowired private StatementRefreshNotifier notifier;
     @Autowired private com.finora.repository.StatementRefreshPreviewRepository previewRepository;
 
-    /** Four purchases, 950.00 in all. */
-    private static final byte[] FILE = ("Date,Description,Amount,Type\n"
+    /** Four purchases, 950.00 in all, from 1000.00 down to 50.00. */
+    private static final byte[] FILE = ("Date,Description,Amount,Type,Balance\n"
+            + "2026-07-01,SAMPLE GROCER,450.00,DEBIT,550.00\n"
+            + "2026-07-02,SAMPLE CAFE,120.00,DEBIT,430.00\n"
+            + "2026-07-03,SAMPLE BOOKSHOP,300.00,DEBIT,130.00\n"
+            + "2026-07-04,SAMPLE PHARMACY,80.00,DEBIT,50.00\n").getBytes(StandardCharsets.UTF_8);
+
+    /** The same purchases with nothing to confirm the amounts, as a statement imported before
+     *  2026-12-24 or approved by an operator can be. */
+    private static final byte[] FILE_WITHOUT_BALANCES = ("Date,Description,Amount,Type\n"
             + "2026-07-01,SAMPLE GROCER,450.00,DEBIT\n"
             + "2026-07-02,SAMPLE CAFE,120.00,DEBIT\n"
             + "2026-07-03,SAMPLE BOOKSHOP,300.00,DEBIT\n"
@@ -318,7 +326,7 @@ class StatementRefreshIT extends AbstractIntegrationTest {
 
     @Test
     void rowsTheUserDeletedOrLeftOut_neverComeBack() throws Exception {
-        Imported i = importStatement("SAMPLE BOOKSHOP");
+        Imported i = importFile(FILE_WITHOUT_BALANCES, null, null, null, "SAMPLE BOOKSHOP");
         transactionService.delete(i.userId(), row(i, "SAMPLE CAFE").getId(), i.userId());
         BigDecimal before = balance(i);
         jdbcTemplate.update("UPDATE statement_imports SET parser_version = 'oldbuild' WHERE id = ?", i.id());
@@ -426,10 +434,10 @@ class StatementRefreshIT extends AbstractIntegrationTest {
     @Test
     void aMissedRowThatAnotherStatementAlreadyHas_isLeftOut_notCountedTwice() throws Exception {
         Imported first = importStatement();
-        byte[] overlapping = ("Date,Description,Amount,Type\n"
-                + "2026-07-04,SAMPLE PHARMACY,80.00,DEBIT\n"
-                + "2026-07-05,SAMPLE BAKERY,60.00,DEBIT\n"
-                + "2026-07-06,SAMPLE TAXI,90.00,DEBIT\n").getBytes(StandardCharsets.UTF_8);
+        byte[] overlapping = ("Date,Description,Amount,Type,Balance\n"
+                + "2026-07-04,SAMPLE PHARMACY,80.00,DEBIT,99920.00\n"
+                + "2026-07-05,SAMPLE BAKERY,60.00,DEBIT,99860.00\n"
+                + "2026-07-06,SAMPLE TAXI,90.00,DEBIT,99770.00\n").getBytes(StandardCharsets.UTF_8);
         Imported second = importFile(overlapping, first, null, null, "SAMPLE PHARMACY");
         // An older parser never read the overlapping row at all: no transaction, no left-out record.
         jdbcTemplate.update("DELETE FROM statement_import_excluded_rows WHERE statement_import_id = ?", second.id());
@@ -451,10 +459,10 @@ class StatementRefreshIT extends AbstractIntegrationTest {
     /** An interest credit is labelled "interest" on import, and again after a corrected narration or direction. */
     @Test
     void aCorrectedInterestCredit_isLabelledAsACleanImportLabelsIt() throws Exception {
-        byte[] dailyInterest = ("Date,Description,Amount,Type\n"
-                + "2026-07-01,Interest Cr. for 30-Jun-2026,12.34,CREDIT\n"
-                + "2026-07-02,Interest Cr. for 01-Jul-2026,12.35,CREDIT\n"
-                + "2026-07-03,SAMPLE CAFE,120.00,DEBIT\n").getBytes(StandardCharsets.UTF_8);
+        byte[] dailyInterest = ("Date,Description,Amount,Type,Balance\n"
+                + "2026-07-01,Interest Cr. for 30-Jun-2026,12.34,CREDIT,100012.34\n"
+                + "2026-07-02,Interest Cr. for 01-Jul-2026,12.35,CREDIT,100024.69\n"
+                + "2026-07-03,SAMPLE CAFE,120.00,DEBIT,99904.69\n").getBytes(StandardCharsets.UTF_8);
         Imported i = importFile(dailyInterest, null, null, null);
         assertThat(transactionRepository.findByStatementImportId(i.id()))
                 .extracting(Transaction::getDescription, Transaction::getMerchant)
@@ -492,10 +500,10 @@ class StatementRefreshIT extends AbstractIntegrationTest {
 
     @Test
     void aSecondIdenticalRowOnTheSameStatement_isAdded_notMistakenForADuplicate() throws Exception {
-        byte[] twoFares = ("Date,Description,Amount,Type\n"
-                + "2026-07-01,SAMPLE METRO FARE,45.00,DEBIT\n"
-                + "2026-07-01,SAMPLE METRO FARE,45.00,DEBIT\n"
-                + "2026-07-02,SAMPLE CAFE,120.00,DEBIT\n").getBytes(StandardCharsets.UTF_8);
+        byte[] twoFares = ("Date,Description,Amount,Type,Balance\n"
+                + "2026-07-01,SAMPLE METRO FARE,45.00,DEBIT,99955.00\n"
+                + "2026-07-01,SAMPLE METRO FARE,45.00,DEBIT,99910.00\n"
+                + "2026-07-02,SAMPLE CAFE,120.00,DEBIT,99790.00\n").getBytes(StandardCharsets.UTF_8);
         Imported i = importFile(twoFares, null, null, null);
         assertThat(transactionRepository.findByStatementImportId(i.id())).hasSize(3);
         assertThat(balance(i)).isEqualByComparingTo("-210.00");
@@ -727,7 +735,7 @@ class StatementRefreshIT extends AbstractIntegrationTest {
 
         ReflectionTestUtils.setField(notifier, "enabled", true);
         try {
-            Imported clean = importStatement();
+            Imported clean = importFile(FILE_WITHOUT_BALANCES, null, null, null);
             dryRunService.check(clean.id(), buildVersionResolver.currentCommit());
             assertThat(refreshNotifications(clean)).as("nothing would change").isZero();
         } finally {
@@ -747,6 +755,22 @@ class StatementRefreshIT extends AbstractIntegrationTest {
             + "2026-07-02,SAMPLE CAFE,120.00,DEBIT,330.00\n"
             + "2026-07-03,SAMPLE BOOKSHOP,300.00,DEBIT,30.00\n"
             + "2026-07-04,SAMPLE PHARMACY,80.00,DEBIT,-150.00\n").getBytes(StandardCharsets.UTF_8);
+
+    /** Nothing in the file can confirm its amounts, so a changed reading of it is not written over
+     *  rows the user relies on. An unchanged one is still NO_CHANGES (rowsTheUserDeletedOrLeftOut...). */
+    @Test
+    void aChangedReadingWhoseAmountsNothingConfirms_isNotApplied() throws Exception {
+        Imported i = importFile(FILE_WITHOUT_BALANCES, null, null, null);
+        misreadGrocer(i);
+        BigDecimal before = balance(i);
+
+        StatementRefreshOutcome outcome = refreshService.refresh(i.userId(), i.id(), null);
+
+        assertThat(outcome.status()).isEqualTo(StatementRefreshRun.Status.NEEDS_REVIEW);
+        assertThat(lastRun(i).getDetail()).containsEntry("reason", "TRUST_HOLD")
+                .containsEntry("holdCategories", List.of("AMOUNTS_NOT_CONFIRMED"));
+        assertThat(balance(i)).isEqualByComparingTo(before);
+    }
 
     @Test
     void aReReadAnUploadWouldHold_isNotApplied_andTheCheckNeverOffersIt() throws Exception {

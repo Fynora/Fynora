@@ -3,10 +3,7 @@ package com.finora.imports.convert;
 import com.finora.dto.ImportDto.StagedAccountSection;
 import com.finora.dto.ImportDto.VerificationFinding;
 import com.finora.dto.ImportDto.VerificationReport;
-import com.finora.imports.BalanceChainValidator;
 import com.finora.imports.ContentIntegrityValidator;
-import com.finora.imports.CreditCardFlowReconciliationValidator;
-import com.finora.imports.StatementTotalsValidator;
 import com.finora.imports.trust.HoldDecision;
 import com.finora.imports.trust.TrustPredicate;
 
@@ -23,7 +20,7 @@ import java.util.Set;
  *
  * <p>Confirmed means, for the statement as a whole:
  * <ol>
- *   <li>{@link TrustPredicate} would not hold it (the same nine rules that hold an import), and</li>
+ *   <li>{@link TrustPredicate} would not hold it (the same rules that hold an import), and</li>
  *   <li>every section with rows has at least one check that proves its amounts {@code VERIFIED}:
  *       {@code STATEMENT_TOTALS} (opening plus transactions reaches the printed closing balance),
  *       {@code BALANCE_CHAIN} (every printed running balance agrees), or for a card
@@ -42,8 +39,7 @@ import java.util.Set;
 public final class AmountsConfirmed {
 
     /** The checks whose VERIFIED outcome proves a section's amounts. */
-    static final Set<String> AMOUNT_PROOFS = Set.of(
-            StatementTotalsValidator.RULE, BalanceChainValidator.RULE, CreditCardFlowReconciliationValidator.RULE);
+    static final Set<String> AMOUNT_PROOFS = TrustPredicate.AMOUNT_PROOFS;
 
     private AmountsConfirmed() {}
 

@@ -83,7 +83,7 @@ class RowMapNeverStoredIT extends AbstractIntegrationTest {
 
     @Test
     void noRowMapReachesAnyTableResponseOrLogLine(CapturedOutput output) throws Exception {
-        byte[] pdf = PdfFixtureBuilder.buildSingularDepositWithdrawalColumnsSample();
+        byte[] pdf = PdfFixtureBuilder.buildRepeatedHeaderNoteSample();
 
         Map<Integer, Map<Integer, RowLines>> rowMap = new LinkedHashMap<>();
         generator.generateSectionsFromAcquired(UUID.randomUUID(), "statement.pdf", generator.acquire(pdf, null),

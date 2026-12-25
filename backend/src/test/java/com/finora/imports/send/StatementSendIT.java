@@ -53,9 +53,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class StatementSendIT extends AbstractIntegrationTest {
 
     private static final String CSV = """
-            Date,Description,Amount,Type
-            2026-07-10,SWIGGY ORDER,486.00,DEBIT
-            2026-07-11,BLINKIT GROCERIES,1240.50,DEBIT
+            Date,Description,Amount,Type,Balance
+            2026-07-10,SWIGGY ORDER,486.00,DEBIT,99514.00
+            2026-07-11,BLINKIT GROCERIES,1240.50,DEBIT,98273.50
             """;
 
     @Autowired private TestRestTemplate restTemplate;
@@ -187,7 +187,7 @@ class StatementSendIT extends AbstractIntegrationTest {
         assertThat(sendCsv(code).getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
 
         ResponseEntity<String> again = send(code, "other.csv",
-                (CSV + "2026-07-12,ZEPTO,99.00,DEBIT\n").getBytes(StandardCharsets.UTF_8));
+                (CSV + "2026-07-12,ZEPTO,99.00,DEBIT,98174.50\n").getBytes(StandardCharsets.UTF_8));
 
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(jobsOf(user)).hasSize(1);
@@ -300,7 +300,7 @@ class StatementSendIT extends AbstractIntegrationTest {
         List<CompletableFuture<ResponseEntity<String>>> uploads = List.of(
                 CompletableFuture.supplyAsync(() -> { await(start); return sendCsv(code); }),
                 CompletableFuture.supplyAsync(() -> { await(start); return send(code, "b.csv",
-                        (CSV + "2026-07-13,UBER,210.00,DEBIT\n").getBytes(StandardCharsets.UTF_8)); }));
+                        (CSV + "2026-07-13,UBER,210.00,DEBIT,98063.50\n").getBytes(StandardCharsets.UTF_8)); }));
         start.countDown();
 
         List<HttpStatus> statuses = uploads.stream().map(f -> (HttpStatus) f.join().getStatusCode()).toList();

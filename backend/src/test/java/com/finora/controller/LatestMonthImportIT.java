@@ -48,7 +48,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @TestPropertySource(properties = {
         "app.rate-limit.import-stage.max=10000",
-        "app.import.queue.enabled=false"
+        "app.import.queue.enabled=false",
+        "app.statement-storage.provider=filesystem",
+        "app.statement-storage.filesystem.root=${java.io.tmpdir}/finora-it-statement-storage"
 })
 class LatestMonthImportIT extends AbstractIntegrationTest {
 
@@ -63,6 +65,8 @@ class LatestMonthImportIT extends AbstractIntegrationTest {
     @Autowired private StatementAnalysisSessionRepository analyses;
     @Autowired private com.finora.repository.StatementImportExcludedRowRepository excludedRows;
     @Autowired private com.finora.repository.AccountRepository accounts;
+    @Autowired private com.finora.repository.HeldStatementRepository heldStatements;
+    @Autowired private com.finora.service.HeldStatementService heldStatementService;
     private final ObjectMapper mapper = new ObjectMapper();
 
     /** 20 Aug to 10 Nov, opening 10,000.00: October (2 Oct, 18 Oct) is the last full month. */
@@ -124,6 +128,16 @@ class LatestMonthImportIT extends AbstractIntegrationTest {
                 new HttpEntity<>(body, headers), String.class);
         assertThat(response.getStatusCode()).as(response.getBody()).isEqualTo(HttpStatus.OK);
         return mapper.readTree(response.getBody()).get("data");
+    }
+
+    /** Stages a file whose amounts nothing confirms: held on upload, then released by an operator. */
+    private JsonNode stageHeldThenApproved(User user, String csv) throws Exception {
+        JsonNode staged = stage(user, csv);
+        assertThat(staged.get("heldForReviewJobId").isNull()).as("held for review").isFalse();
+        UUID jobId = UUID.fromString(staged.get("heldForReviewJobId").asText());
+        heldStatementService.approve(customer("FREE").getId(),
+                heldStatements.findByImportJobId(jobId).orElseThrow().getHeldId(), null, null);
+        return staged;
     }
 
     /** The apps' payload: every staged row, kept only on {@code keep} dates, into a new savings account. */
@@ -312,7 +326,7 @@ class LatestMonthImportIT extends AbstractIntegrationTest {
     @Test
     void aStatementWithoutRunningBalances_importsTheMonth_andClaimsNoBalance() throws Exception {
         User user = customer("FREE");
-        UUID sessionId = UUID.fromString(stage(user, AUG_TO_NOV_NO_BALANCE).get("sessionId").asText());
+        UUID sessionId = UUID.fromString(stageHeldThenApproved(user, AUG_TO_NOV_NO_BALANCE).get("sessionId").asText());
 
         ResponseEntity<String> response = confirm(user, sessionId, OCTOBER, true);
 
@@ -389,7 +403,7 @@ class LatestMonthImportIT extends AbstractIntegrationTest {
         assertThat(notice.get("latestMonthOpeningBalance").decimalValue()).isEqualByComparingTo("10400.00");
         assertThat(notice.get("latestMonthClosingBalance").decimalValue()).isEqualByComparingTo("11200.00");
 
-        JsonNode noBalance = stage(customer("FREE"), AUG_TO_NOV_NO_BALANCE).get("freePlanLimit");
+        JsonNode noBalance = stageHeldThenApproved(customer("FREE"), AUG_TO_NOV_NO_BALANCE).get("freePlanLimit");
         assertThat(noBalance.get("latestMonthFrom").asText()).isEqualTo("2026-10-01");
         assertThat(noBalance.get("latestMonthOpeningBalance").isNull()).isTrue();
         assertThat(noBalance.get("latestMonthClosingBalance").isNull()).isTrue();
@@ -400,7 +414,7 @@ class LatestMonthImportIT extends AbstractIntegrationTest {
         // Typed for the statement's start (20 Aug): 5,000 - 100 + 500 = 5,400 on 1 Oct; October
         // moves it -200 + 1,000. It used to be dropped, leaving the account at October's +800 alone.
         User user = customer("FREE");
-        UUID sessionId = UUID.fromString(stage(user, AUG_TO_NOV_NO_BALANCE).get("sessionId").asText());
+        UUID sessionId = UUID.fromString(stageHeldThenApproved(user, AUG_TO_NOV_NO_BALANCE).get("sessionId").asText());
 
         ResponseEntity<String> response = confirmAs(user, sessionId, inOctober(), true,
                 new java.math.BigDecimal("5000.00"), null);

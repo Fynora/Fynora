@@ -8,10 +8,12 @@ import com.finora.imports.TransactionNormalizer;
 import com.finora.imports.pdf.fixtures.PdfFixtureBuilder;
 import com.finora.repository.TransactionRepository;
 import com.finora.service.CategorizationService;
+import com.finora.imports.trust.TrustPredicate;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.UUID;
+import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -138,6 +140,17 @@ class TotalAmountDuePlumbingPdfPreviewGeneratorTest {
                 .map(com.finora.dto.ImportDto.VerificationFinding::outcome).findFirst().orElse(null);
     }
 
+    /** The card's summary must hold nothing: the savings ledger, whose balances confirm it, is clean on
+     *  its own, and the file is held only because nothing it prints confirms the other tables' amounts. */
+    private static void assertOnlyTheCardsUncheckedAmountsHold(PdfPreviewGenerator.PdfGenerationResult result) {
+        LocalDate today = LocalDate.of(2026, 9, 1);
+        assertThat(result.sections().get(0).detectedAccount().detectedProduct()).isEqualTo("SAVINGS");
+        assertThat(TrustPredicate.evaluate(List.of(result.sections().get(0).verification()), List.of(), today).hold())
+                .isFalse();
+        assertThat(TrustPredicate.evaluate(result.sections().stream().map(s -> s.verification()).toList(),
+                List.of(), today).categories()).containsExactly(TrustPredicate.Category.AMOUNTS_NOT_CONFIRMED);
+    }
+
     @Test
     void aSavingsLedgerBesideACard_isNeitherCheckedAgainstNorGivenTheCardsSummary() throws Exception {
         PdfPreviewGenerator.PdfGenerationResult result = realGenerator().generateSectionsWithContext(
@@ -154,13 +167,11 @@ class TotalAmountDuePlumbingPdfPreviewGeneratorTest {
                 .filter(s -> "UNKNOWN".equals(s.detectedAccount().detectedProduct())).findFirst().orElseThrow();
         assertThat(card.detectedAccount().totalAmountDue()).isEqualByComparingTo("3057.02");
 
-        assertThat(com.finora.imports.trust.TrustPredicate.evaluate(
-                result.sections().stream().map(s -> s.verification()).toList(), java.util.List.of(),
-                java.time.LocalDate.of(2026, 9, 1)).hold()).isFalse();
+        assertOnlyTheCardsUncheckedAmountsHold(result);
     }
 
     @Test
-    void theSameCompositeWithItsSummaryAboveTheSavingsBanner_holdsNothingAndGivesTheCardTheTotalDue() throws Exception {
+    void theSameCompositeWithItsSummaryAboveTheSavingsBanner_isNotHeldByItAndGivesTheCardTheTotalDue() throws Exception {
         // Printed above the first banner, the summary used to make the savings ledger the card: it
         // took the total due, was checked against the card's purchases and payments, and was held.
         PdfPreviewGenerator.PdfGenerationResult result = realGenerator().generateSectionsWithContext(
@@ -172,9 +183,7 @@ class TotalAmountDuePlumbingPdfPreviewGeneratorTest {
         assertThat(savings.detectedAccount().totalAmountDue()).isNull();
         assertThat(outcomeOf(savings, "CREDIT_CARD_FLOW_RECONCILIATION")).isEqualTo("NOT_APPLICABLE");
         assertThat(result.sections().get(1).detectedAccount().totalAmountDue()).isEqualByComparingTo("3057.02");
-        assertThat(com.finora.imports.trust.TrustPredicate.evaluate(
-                result.sections().stream().map(s -> s.verification()).toList(), java.util.List.of(),
-                java.time.LocalDate.of(2026, 9, 1)).hold()).isFalse();
+        assertOnlyTheCardsUncheckedAmountsHold(result);
     }
 
     @Test
@@ -191,13 +200,11 @@ class TotalAmountDuePlumbingPdfPreviewGeneratorTest {
                 .containsExactly("SAVINGS", "UNKNOWN");
         assertThat(result.sections().get(0).detectedAccount().totalAmountDue()).isNull();
         assertThat(result.sections().get(1).detectedAccount().totalAmountDue()).isEqualByComparingTo("2650.00");
-        assertThat(com.finora.imports.trust.TrustPredicate.evaluate(
-                result.sections().stream().map(s -> s.verification()).toList(), java.util.List.of(),
-                java.time.LocalDate.of(2026, 9, 1)).hold()).isFalse();
+        assertOnlyTheCardsUncheckedAmountsHold(result);
     }
 
     @Test
-    void aCompositeWhoseCardCannotBeTold_holdsNothingAndGivesNoSectionTheTotalDue() throws Exception {
+    void aCompositeWhoseCardCannotBeTold_isNotHeldByTheSummaryAndGivesNoSectionTheTotalDue() throws Exception {
         // Two tables either of which could be the card: the summary's total due belongs to neither
         // with any certainty, wherever the summary is printed.
         for (boolean summaryFirst : new boolean[] {true, false}) {
@@ -209,9 +216,7 @@ class TotalAmountDuePlumbingPdfPreviewGeneratorTest {
                     .extracting(s -> s.detectedAccount().detectedProduct())
                     .containsExactly("SAVINGS", "UNKNOWN", "UNKNOWN");
             assertThat(result.sections()).allSatisfy(s -> assertThat(s.detectedAccount().totalAmountDue()).isNull());
-            assertThat(com.finora.imports.trust.TrustPredicate.evaluate(
-                    result.sections().stream().map(s -> s.verification()).toList(), java.util.List.of(),
-                    java.time.LocalDate.of(2026, 9, 1)).hold()).isFalse();
+            assertOnlyTheCardsUncheckedAmountsHold(result);
         }
     }
 }

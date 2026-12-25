@@ -32,7 +32,7 @@ export const AFTER_UPLOAD_STEPS = [
   'Fynora reads the transactions and account details on your statement.',
   'Where the statement prints balances or totals, Fynora compares its reading with them.',
   'You see every row Fynora read, and no transaction is added until you confirm. Rows you may already have are marked for you to keep or skip.',
-  "If the amounts don't agree, or a transaction looks missing, we double-check the statement by hand before it can be imported. That can take up to 48 hours, and we'll notify you.",
+  "If the amounts don't agree, there is nothing to check them against, or a transaction looks missing, we double-check the statement by hand before it can be imported. That can take up to 48 hours, and we'll notify you.",
 ];
 
 /**

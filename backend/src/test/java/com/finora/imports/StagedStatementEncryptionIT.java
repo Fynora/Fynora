@@ -56,10 +56,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class StagedStatementEncryptionIT extends AbstractIntegrationTest {
 
     private static final String JULY = """
-            Date,Description,Amount,Type
-            2026-07-10,SYNTHETIC FOOD ORDER,486.00,DEBIT
-            2026-07-11,SYNTHETIC GROCERIES,1240.50,DEBIT
-            2026-07-14,SYNTHETIC SALARY CREDIT,52000.00,CREDIT
+            Date,Description,Amount,Type,Balance
+            2026-07-10,SYNTHETIC FOOD ORDER,486.00,DEBIT,99514.00
+            2026-07-11,SYNTHETIC GROCERIES,1240.50,DEBIT,98273.50
+            2026-07-14,SYNTHETIC SALARY CREDIT,52000.00,CREDIT,150273.50
             """;
 
     @Autowired private TestRestTemplate restTemplate;

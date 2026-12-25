@@ -341,11 +341,12 @@ public enum ErrorCode {
     // Thrown by StatementImportService.reimport/confirmReimport when TrustPredicate would hold the
     // re-read, as it holds an upload. Refused rather than routed into the held-statement review, by
     // Sid's decision (2026-10-16): a re-import has no session for that review to release, and
-    // nothing has been written. Wording follows IMPORT_015's: it names our reading, not the
-    // document. Never on a job, so not userActionRequired; both clients print the message.
+    // nothing has been written. The wording names our reading, not the document, and is also true
+    // when the reading may be right but nothing in the statement confirms its amounts. Never on a
+    // job, so not userActionRequired; both clients print the message.
     IMPORT_REIMPORT_UNTRUSTED("IMPORT_019", HttpStatus.UNPROCESSABLE_ENTITY,
-            "We read this statement again and could not read it accurately enough to re-import it. "
-                    + "Your existing transactions are unchanged."),
+            "We read this statement again but couldn't confirm that we read it correctly, so we didn't "
+                    + "re-import it. Your existing transactions are unchanged."),
 
     // Accounts
     ACCOUNT_NOT_FOUND("ACC_001", HttpStatus.NOT_FOUND, "Account not found"),

@@ -262,6 +262,62 @@ class StagingTrustHoldIT extends AbstractIntegrationTest {
         assertNotConfirmable(owner, sessionId);
     }
 
+    /** No balance column, no totals: nothing in the file can confirm its amounts. */
+    private static final byte[] UNCONFIRMED_AMOUNTS_CSV = ("Date,Description,Amount\n"
+            + "13/01/2026,Rent,-1000.00\n"
+            + "14/01/2026,Groceries,-75.00\n").getBytes(StandardCharsets.UTF_8);
+
+    /** The same two transactions, with the balance after each. */
+    private static final byte[] SAME_AMOUNTS_WITH_BALANCES_CSV = ("Date,Description,Amount,Balance\n"
+            + "13/01/2026,Rent,-1000.00,9000.00\n"
+            + "14/01/2026,Groceries,-75.00,8925.00\n").getBytes(StandardCharsets.UTF_8);
+
+    /** Sid's rule: a statement imports only once its amounts are confirmed. Re-running the parser can
+     *  never clear this one, so an operator must be able to approve it as it stands. */
+    @Test
+    void aCsvWhoseAmountsNothingConfirmsIsHeldUntilAnOperatorApprovesIt() throws Exception {
+        User owner = user();
+        JsonNode staged = stageCsv(owner, UNCONFIRMED_AMOUNTS_CSV);
+        UUID sessionId = sessionIdOf(staged);
+
+        assertNotConfirmable(owner, sessionId);
+        ImportJob job = onlyHeldJob(owner, sessionId);
+        assertThat(heldJobIdOf(staged)).isEqualTo(job.getId());
+        HeldStatement held = holdOf(job);
+        assertThat(held.getHoldReasonCategories()).containsExactly("AMOUNTS_NOT_CONFIRMED");
+        assertThat(held.getTriggerSummary()).contains("No check could confirm the transaction amounts");
+
+        var rerun = heldStatementService.rerunParser(user().getId(), held.getHeldId());
+        assertThat(rerun.stillHeld()).isTrue();
+
+        heldStatementService.approve(user().getId(), held.getHeldId(), null, null);
+        assertConfirmable(owner, sessionId);
+    }
+
+    /** One amount read wrong in a statement with no printed totals: the running balance disagrees once,
+     *  too little for the systematic-break rule, and the statement used to be offered for import. */
+    @Test
+    void aPdfWithOneMisreadAmountAndNothingElseToConfirmItIsHeld() throws Exception {
+        User owner = user();
+        ResponseEntity<String> response = stage(owner, "/api/v1/import/pdf/stage",
+                PdfFixtureBuilder.buildAmountOnLastLineSampleEveryAmountReadOneAmountMisread(), "statement.pdf", null);
+        assertThat(response.getStatusCode()).as(response.getBody()).isEqualTo(HttpStatus.OK);
+        UUID sessionId = sessionIdOf(mapper.readTree(response.getBody()).get("data"));
+
+        assertNotConfirmable(owner, sessionId);
+        assertThat(holdOf(onlyHeldJob(owner, sessionId)).getHoldReasonCategories())
+                .containsExactly("AMOUNTS_NOT_CONFIRMED");
+    }
+
+    @Test
+    void theSameTransactionsWithTheirBalancesAreNotHeld() throws Exception {
+        User owner = user();
+        JsonNode staged = stageCsv(owner, SAME_AMOUNTS_WITH_BALANCES_CSV);
+
+        assertThat(heldJobIdOf(staged)).isNull();
+        assertConfirmable(owner, sessionIdOf(staged));
+    }
+
     @Test
     void aTrustedStatementStagedDirectlyIsNotHeld() throws Exception {
         User owner = user();

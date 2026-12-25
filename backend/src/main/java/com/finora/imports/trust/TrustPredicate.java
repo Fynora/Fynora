@@ -20,9 +20,10 @@ import java.util.Set;
 /**
  * Decides whether an extraction is trustworthy enough to reach a user's ledger unreviewed.
  *
- * <p>Nine conditions. Each is a signal the pipeline already computes, chosen because it is
+ * <p>Ten conditions. Nine are signals the pipeline already computes, chosen because each is
  * evidence that a specific transaction is <em>wrong, missing, or corrupted</em> rather than
- * evidence that extraction was merely difficult:
+ * evidence that extraction was merely difficult. The tenth is the absence of evidence: nothing in
+ * the statement confirms its amounts.
  *
  * <ol>
  *   <li><b>Printed vs parsed count mismatch.</b> The document grades its own extraction -- the
@@ -72,6 +73,12 @@ import java.util.Set;
  *       {@link #statementTotalsDisagree}: opening balance plus transactions misses the printed
  *       closing balance, unless the opening figure is the suspect AND the balance chain verifies
  *       every row.</li>
+ *   <li><b>Nothing confirmed the amounts.</b> See {@link #amountsNotConfirmed}: a section has
+ *       transactions, and no check that reads their amounts passed. Sid's rule (2026-10-11): a
+ *       statement imports only once its amounts are confirmed; this is where it is enforced
+ *       (approved 2026-12-24, after measuring its cost). It holds correct statements too, by
+ *       design: a CSV with no balance column and a card whose summary could not be read carry
+ *       nothing to check them against.</li>
  * </ol>
  *
  * <h2>What is still deliberately excluded</h2>
@@ -112,8 +119,7 @@ import java.util.Set;
  *
  * <p>Pure, static and side-effect-free by design. It runs on the worker's success path, where an
  * exception would turn a merely-unverified import into a failed one, so every input is treated as
- * possibly null: a CSV import has no verification reports at all, and a section can carry no
- * period.
+ * possibly null: a section with no rows can have no report, and a section can carry no period.
  */
 public final class TrustPredicate {
 
@@ -153,6 +159,24 @@ public final class TrustPredicate {
     private static final String DROPPED_REASONS = "droppedTransactionCandidateReasons";
     private static final String SUSPECTED_CAUSE = "suspectedCause";
 
+    /** {@code ROW_ACCOUNTING}'s count of the section's transactions. {@code ImportVerifier} puts that
+     *  finding in every report it builds. */
+    private static final String STAGED_TRANSACTION_COUNT = "stagedTransactionCount";
+
+    /**
+     * The checks whose {@code VERIFIED} outcome proves a section's amounts on its own: opening plus
+     * transactions reaches the closing balance, the running balances agree, or a card's rows
+     * reach its own summary. The free converter ({@code AmountsConfirmed}) uses the same three.
+     */
+    public static final Set<String> AMOUNT_PROOFS = Set.of(StatementTotalsValidator.RULE,
+            BalanceChainValidator.RULE, CreditCardFlowReconciliationValidator.RULE);
+
+    /** The reasons that already say this section's amounts are wrong, so that "not confirmed" is not
+     *  added beside the specific defect an operator needs to look at. */
+    private static final Set<Category> AMOUNTS_DISAGREE = Set.of(Category.COUNT_MISMATCH,
+            Category.BALANCE_CHAIN_DISCREPANCY, Category.CARD_ROWS_DISAGREE_WITH_SUMMARY,
+            Category.STATEMENT_TOTALS_DISAGREE);
+
     private TrustPredicate() {}
 
     /** The machine-readable tag behind each of {@code evaluate}'s reason sentences -- see Plan 4's
@@ -161,7 +185,8 @@ public final class TrustPredicate {
     public enum Category {
         COUNT_MISMATCH, DROPPED_TRANSACTION, PERIOD_INTEGRITY,
         BALANCE_CHAIN_DISCREPANCY, COLUMN_AMBIGUITY, HEADER_RECONSTRUCTION_UNCERTAIN,
-        DESCRIPTION_CORRUPTION, CARD_ROWS_DISAGREE_WITH_SUMMARY, STATEMENT_TOTALS_DISAGREE
+        DESCRIPTION_CORRUPTION, CARD_ROWS_DISAGREE_WITH_SUMMARY, STATEMENT_TOTALS_DISAGREE,
+        AMOUNTS_NOT_CONFIRMED
     }
 
     /**
@@ -193,41 +218,49 @@ public final class TrustPredicate {
                 // vouches for them -- see statementTotalsDisagree.
                 boolean chainVerified = report.findings().stream().anyMatch(f -> f != null
                         && BalanceChainValidator.RULE.equals(f.rule()) && "VERIFIED".equals(f.outcome()));
+                Set<Category> sectionCategories = new LinkedHashSet<>();
                 for (ImportDto.VerificationFinding finding : report.findings()) {
                     if (finding == null) continue;
                     countMismatch(finding).ifPresent(r -> {
                         reasons.add(r);
-                        categories.add(Category.COUNT_MISMATCH);
+                        sectionCategories.add(Category.COUNT_MISMATCH);
                     });
                     droppedTransaction(finding).ifPresent(r -> {
                         reasons.add(r);
-                        categories.add(Category.DROPPED_TRANSACTION);
+                        sectionCategories.add(Category.DROPPED_TRANSACTION);
                     });
                     unreadableAmount(finding).ifPresent(r -> {
                         reasons.add(r);
-                        categories.add(Category.DROPPED_TRANSACTION);
+                        sectionCategories.add(Category.DROPPED_TRANSACTION);
                     });
                     balanceChainBroken(finding).ifPresent(r -> {
                         reasons.add(r);
-                        categories.add(Category.BALANCE_CHAIN_DISCREPANCY);
+                        sectionCategories.add(Category.BALANCE_CHAIN_DISCREPANCY);
                     });
                     columnAmbiguity(finding).ifPresent(r -> {
                         reasons.add(r);
-                        categories.add(Category.COLUMN_AMBIGUITY);
+                        sectionCategories.add(Category.COLUMN_AMBIGUITY);
                     });
                     descriptionCorruption(finding).ifPresent(r -> {
                         reasons.add(r);
-                        categories.add(Category.DESCRIPTION_CORRUPTION);
+                        sectionCategories.add(Category.DESCRIPTION_CORRUPTION);
                     });
                     cardRowsDisagreeWithSummary(finding).ifPresent(r -> {
                         reasons.add(r);
-                        categories.add(Category.CARD_ROWS_DISAGREE_WITH_SUMMARY);
+                        sectionCategories.add(Category.CARD_ROWS_DISAGREE_WITH_SUMMARY);
                     });
                     statementTotalsDisagree(finding, chainVerified).ifPresent(r -> {
                         reasons.add(r);
-                        categories.add(Category.STATEMENT_TOTALS_DISAGREE);
+                        sectionCategories.add(Category.STATEMENT_TOTALS_DISAGREE);
                     });
                 }
+                if (sectionCategories.stream().noneMatch(AMOUNTS_DISAGREE::contains)) {
+                    amountsNotConfirmed(report).ifPresent(r -> {
+                        reasons.add(r);
+                        sectionCategories.add(Category.AMOUNTS_NOT_CONFIRMED);
+                    });
+                }
+                categories.addAll(sectionCategories);
             }
         }
         if (periods != null) {
@@ -341,6 +374,33 @@ public final class TrustPredicate {
         Object cause = finding.details() == null ? null : finding.details().get(SUSPECTED_CAUSE);
         if ("OPENING_BALANCE".equals(cause) && chainVerified) return Optional.empty();
         return Optional.of("The transactions do not reach the statement's closing balance");
+    }
+
+    /**
+     * The section has transactions and no check confirmed their amounts, whether because none could
+     * run or because the one that ran disagreed without being grounds to hold by itself.
+     *
+     * <p>{@code SUMMARY_TOTALS} counts only when the statement printed the money total of both sides:
+     * that finding is also VERIFIED on printed counts alone, which cannot see a wrong amount, or on
+     * one side's total, which says nothing about the other.
+     */
+    private static Optional<String> amountsNotConfirmed(ImportDto.VerificationReport report) {
+        boolean hasTransactions = false;
+        for (ImportDto.VerificationFinding finding : report.findings()) {
+            if (finding == null) continue;
+            Map<String, Object> details = finding.details() == null ? Map.of() : finding.details();
+            if (RowAccountingValidator.RULE.equals(finding.rule())
+                    && details.get(STAGED_TRANSACTION_COUNT) instanceof Number n && n.intValue() > 0) {
+                hasTransactions = true;
+            }
+            if (!"VERIFIED".equals(finding.outcome())) continue;
+            if (AMOUNT_PROOFS.contains(finding.rule())) return Optional.empty();
+            if (SummaryTotalsValidator.RULE.equals(finding.rule())
+                    && details.get("printedDebitTotal") != null && details.get("printedCreditTotal") != null) {
+                return Optional.empty();
+            }
+        }
+        return hasTransactions ? Optional.of("No check could confirm the transaction amounts") : Optional.empty();
     }
 
     private static Optional<String> periodIntegrity(LocalDate[] period, LocalDate today) {

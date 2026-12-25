@@ -3082,6 +3082,21 @@ public final class PdfFixtureBuilder {
      * parser would make a failure ambiguous between the two.
      */
     public static byte[] render(SyntheticStatementDefinition definition) throws IOException {
+        return render(definition, false);
+    }
+
+    /**
+     * The same document with its Balance column filled in, for tests that upload it: without a
+     * balance nothing in it confirms its amounts, so an upload is held for review (TrustPredicate).
+     * Separate from {@link #render(SyntheticStatementDefinition)} because the recognition tests depend
+     * on that one's exact columns.
+     */
+    public static byte[] renderWithRunningBalance(SyntheticStatementDefinition definition) throws IOException {
+        return render(definition, true);
+    }
+
+    private static byte[] render(SyntheticStatementDefinition definition, boolean withRunningBalance)
+            throws IOException {
         float[] col = {LEFT_MARGIN, 130f, 300f, 380f, 460f};
 
         PageBuilder page = new PageBuilder();
@@ -3093,13 +3108,15 @@ public final class PdfFixtureBuilder {
             page.blankLine();
             page.line(bannerFor(entity));
             page.row(col, "Date", "Description", "Withdrawals", "Deposits", "Balance");
+            java.math.BigDecimal balance = new java.math.BigDecimal("10000.00");
             for (SyntheticStatementDefinition.Row row : entity.rows()) {
                 String amount = row.amount().toPlainString();
+                balance = row.credit() ? balance.add(row.amount()) : balance.subtract(row.amount());
                 page.row(col, row.date().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")),
                         row.description(),
                         row.credit() ? "" : amount,
                         row.credit() ? amount : "",
-                        "");
+                        withRunningBalance ? balance.toPlainString() : "");
             }
         }
         return render(List.of(page));

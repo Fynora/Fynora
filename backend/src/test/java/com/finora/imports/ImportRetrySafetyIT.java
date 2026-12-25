@@ -123,16 +123,16 @@ class ImportRetrySafetyIT extends AbstractIntegrationTest {
     @MockitoSpyBean private EmailNotificationProvider emailProvider;
     @MockitoSpyBean private TemplateRenderer templateRenderer;
 
-    /** Three ordinary rows, no running balance: stages and completes with nothing to review. */
+    /** Three ordinary rows whose balances add up: stages and completes with nothing to review. */
     private static final String JULY = """
-            Date,Description,Amount,Type
-            2026-07-10,SWIGGY ORDER,486.00,DEBIT
-            2026-07-11,BLINKIT GROCERIES,1240.50,DEBIT
-            2026-07-14,SALARY CREDIT TEST EMPLOYER,52000.00,CREDIT
+            Date,Description,Amount,Type,Balance
+            2026-07-10,SWIGGY ORDER,486.00,DEBIT,99514.00
+            2026-07-11,BLINKIT GROCERIES,1240.50,DEBIT,98273.50
+            2026-07-14,SALARY CREDIT TEST EMPLOYER,52000.00,CREDIT,150273.50
             """;
 
     /** The same three rows and one more -- a longer download of the same month. */
-    private static final String JULY_AND_ONE_MORE = JULY + "2026-07-20,TEST PHARMACY,315.00,DEBIT\n";
+    private static final String JULY_AND_ONE_MORE = JULY + "2026-07-20,TEST PHARMACY,315.00,DEBIT,149958.50\n";
 
     /** A statement period in 2030 is what makes the trust check hold it -- the trigger
      *  {@code HeldStatementReuploadIT} uses. A re-run still holds it: the check is anchored to the
@@ -266,7 +266,7 @@ class ImportRetrySafetyIT extends AbstractIntegrationTest {
     @Test
     void aPdfStatementUploadedAgainAndSkippedAddsNothing() throws Exception {
         User user = user();
-        byte[] pdf = PdfFixtureBuilder.buildSingularDepositWithdrawalColumnsSample();
+        byte[] pdf = PdfFixtureBuilder.buildRepeatedHeaderNoteSample();
         JsonNode first = stagePdf(user, pdf);
         assertThat(first.get("multiAccount").asBoolean()).isFalse();
         assertThat(first.get("previousImport").isNull()).isTrue();

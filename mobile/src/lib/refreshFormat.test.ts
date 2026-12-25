@@ -9,7 +9,7 @@ const run = (status: RefreshRunDetail['status'], reason: string | null): Refresh
 
 describe('outcomeLabel', () => {
   it('says why a refresh was held: a reading that fails the statement checks, or one removing too much', () => {
-    expect(outcomeLabel(run('NEEDS_REVIEW', 'TRUST_HOLD'))).toContain("didn't match the statement's own totals");
+    expect(outcomeLabel(run('NEEDS_REVIEW', 'TRUST_HOLD'))).toContain("couldn't confirm the new reading");
     expect(outcomeLabel(run('NEEDS_REVIEW', 'TRUST_HOLD'))).not.toContain('too many rows');
     expect(outcomeLabel(run('NEEDS_REVIEW', null))).toContain('would remove too many transactions');
   });

@@ -419,6 +419,99 @@ class TrustPredicateTest {
                 .isFalse();
     }
 
+    // ------------------------------------------------------ condition 10: amounts not confirmed
+
+    /** A section that staged {@code rows} transactions, as every real report records it. */
+    private static ImportDto.VerificationFinding staged(int rows) {
+        return new ImportDto.VerificationFinding(RowAccountingValidator.RULE, rows == 0 ? "NOT_APPLICABLE" : "VERIFIED",
+                Map.of("stagedTransactionCount", rows));
+    }
+
+    private static ImportDto.VerificationFinding finding(String rule, String outcome, Map<String, Object> details) {
+        return new ImportDto.VerificationFinding(rule, outcome, details);
+    }
+
+    private static HoldDecision decide(ImportDto.VerificationFinding... findings) {
+        return TrustPredicate.evaluate(List.of(report(findings)), List.of(), TODAY);
+    }
+
+    @Test
+    void holdsWhenNoCheckCouldRunOnTheAmounts() {
+        HoldDecision decision = decide(staged(3),
+                finding("BALANCE_CHAIN", "NOT_APPLICABLE", Map.of()),
+                finding("STATEMENT_TOTALS", "NOT_APPLICABLE", Map.of()),
+                finding("SUMMARY_TOTALS", "NOT_APPLICABLE", Map.of()),
+                finding("CREDIT_CARD_FLOW_RECONCILIATION", "NOT_APPLICABLE", Map.of()));
+
+        assertThat(decision.hold()).isTrue();
+        assertThat(decision.categories()).containsExactly(TrustPredicate.Category.AMOUNTS_NOT_CONFIRMED);
+        assertThat(decision.reasons()).containsExactly("No check could confirm the transaction amounts");
+    }
+
+    @Test
+    void anyOneCheckThatConfirmsTheAmountsIsEnough() {
+        for (String rule : TrustPredicate.AMOUNT_PROOFS) {
+            assertThat(decide(staged(1), finding(rule, "VERIFIED", Map.of())).hold()).as(rule).isFalse();
+        }
+    }
+
+    /** A card's summary panel agreeing with itself reads no transaction; the other rules say nothing
+     *  about amounts either. None of them may stand in for a proof. */
+    @Test
+    void checksThatDoNotReadTheAmountsDoNotConfirmThem() {
+        assertThat(decide(staged(3),
+                finding("CREDIT_CARD_STATEMENT_TOTALS", "VERIFIED", Map.of()),
+                finding("COLUMN_AMBIGUITY", "VERIFIED", Map.of()),
+                finding("DESCRIPTION_CORRUPTION", "VERIFIED", Map.of())).categories())
+                .containsExactly(TrustPredicate.Category.AMOUNTS_NOT_CONFIRMED);
+    }
+
+    /** Printed counts cannot see a wrong amount, and one side's total says nothing about the other. */
+    @Test
+    void printedSummaryConfirmsTheAmountsOnlyWithBothMoneyTotals() {
+        Map<String, Object> both = Map.of("printedDebitTotal", 10, "printedCreditTotal", 5);
+        assertThat(decide(staged(3), finding("SUMMARY_TOTALS", "VERIFIED", both)).hold()).isFalse();
+        for (Map<String, Object> partial : List.<Map<String, Object>>of(
+                Map.of(), Map.of("printedDebitTotal", 10), Map.of("printedCreditTotal", 5),
+                Map.of("printedDebitCount", 2, "printedCreditCount", 1))) {
+            assertThat(decide(staged(3), finding("SUMMARY_TOTALS", "VERIFIED", partial)).categories())
+                    .as(partial.toString()).containsExactly(TrustPredicate.Category.AMOUNTS_NOT_CONFIRMED);
+        }
+        assertThat(decide(staged(3), finding("SUMMARY_TOTALS", "FAILED", both)).hold()).isTrue();
+    }
+
+    /** One balance out of line does not hold on its own rule, but it confirms nothing: the rows need
+     *  another check that passes. */
+    @Test
+    void aCheckThatDisagreesIsNotAConfirmation() {
+        assertThat(decide(staged(9), finding("BALANCE_CHAIN", "WARNING", Map.of())).categories())
+                .containsExactly(TrustPredicate.Category.AMOUNTS_NOT_CONFIRMED);
+        assertThat(decide(staged(9), finding("BALANCE_CHAIN", "WARNING", Map.of()),
+                finding("STATEMENT_TOTALS", "VERIFIED", Map.of())).hold()).isFalse();
+    }
+
+    @Test
+    void aSectionWithNoTransactionsHasNoAmountsToConfirm() {
+        assertThat(decide(staged(0)).hold()).isFalse();
+    }
+
+    @Test
+    void oneConfirmedSectionDoesNotConfirmAnother() {
+        ImportDto.VerificationReport confirmed = report(staged(4), finding("BALANCE_CHAIN", "VERIFIED", Map.of()));
+        ImportDto.VerificationReport unconfirmed = report(staged(2));
+
+        assertThat(TrustPredicate.evaluate(List.of(confirmed, unconfirmed), List.of(), TODAY).categories())
+                .containsExactly(TrustPredicate.Category.AMOUNTS_NOT_CONFIRMED);
+        assertThat(TrustPredicate.evaluate(List.of(confirmed, report(staged(0))), List.of(), TODAY).hold()).isFalse();
+    }
+
+    /** A stronger reason is not joined by this one: the operator needs the specific defect. */
+    @Test
+    void aSpecificReasonForTheSameSectionIsNotRepeatedAsUnconfirmed() {
+        assertThat(decide(staged(3), finding("BALANCE_CHAIN", "FAILED", Map.of())).categories())
+                .containsExactly(TrustPredicate.Category.BALANCE_CHAIN_DISCREPANCY);
+    }
+
     // --------------------------------------------------------------------- structured categories
 
     @Test

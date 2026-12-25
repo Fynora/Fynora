@@ -85,12 +85,15 @@ class QueueOverheadMeasurementIT extends AbstractIntegrationTest {
     }
 
     private static String csv(int rows) {
-        StringBuilder out = new StringBuilder("Date,Description,Amount,Type\n");
+        java.math.BigDecimal balance = new java.math.BigDecimal("10000000.00");
+        StringBuilder out = new StringBuilder("Date,Description,Amount,Type,Balance\n");
         for (int i = 0; i < rows; i++) {
             // Distinct descriptions so merchant resolution does the work it does in a real
             // statement rather than hitting the same alias every row.
-            out.append("2026-07-%02d,MERCHANT %04d,%d.50,DEBIT%n"
-                    .formatted((i % 28) + 1, i, 100 + i));
+            // The running balance is what confirms the amounts: without it the file is held for review.
+            balance = balance.subtract(java.math.BigDecimal.valueOf(100 + i).add(new java.math.BigDecimal("0.50")));
+            out.append("2026-07-%02d,MERCHANT %04d,%d.50,DEBIT,%s%n"
+                    .formatted((i % 28) + 1, i, 100 + i, balance.toPlainString()));
         }
         return out.toString();
     }

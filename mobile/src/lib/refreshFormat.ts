@@ -60,7 +60,7 @@ export function outcomeLabel(r: RefreshRunDetail): string {
     case 'NEEDS_REVIEW':
       // TRUST_HOLD: the new reading fails the same checks that hold an upload for review.
       return r.reason === 'TRUST_HOLD'
-        ? "Not updated — the new reading didn't match the statement's own totals, so we left it as it was"
+        ? "Not updated — we couldn't confirm the new reading against the statement's own totals, so we left it as it was"
         : "Not updated — the new reading would remove too many transactions, so we left it as it was and we're looking into it";
     case 'NEEDS_PASSWORD': return 'Needs the statement password';
     case 'FAILED':
