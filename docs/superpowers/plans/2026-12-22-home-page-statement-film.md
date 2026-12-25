@@ -1749,6 +1749,17 @@ Branch `feature/home-film-numbers`. No page behaviour changes here unless a chec
 
 Branch `feature/home-film-live`. Starts only after Sid says the preview is ready to go live.
 
+**Carried from Task 25 (owner's decision, 2026-12-25).** Two checks could not be done when Task
+25 closed, and both are owed before the page goes live:
+
+- **A real Android phone.** The owner had none. Real Chrome was checked in the Android emulator
+  only. On the phone: the film runs smoothly to its last step, the app strip arriving does not
+  move what is being read, Ask Fyn is a chat in a phone, the questions at the foot are closed.
+- **Apple's Smart App Banner on the iPhone's first screen.** The preview carries no App Store id,
+  so no banner shows there. Check it on the first build that carries the id.
+
+Firefox was skipped by the owner's decision and is not owed.
+
 ### Task 26: Remove the switch and the old page
 
 **Files:**
