@@ -28,7 +28,8 @@ export const hero = {
   // "from Indian banks and credit cards" names no bank on purpose: the registry recognises many, but
   // recognised is not the same as "every layout parses", and per-bank coverage is not measured here.
   blurb: 'Fynora reads PDF and CSV statements from Indian banks and credit cards, checks its own work, and sorts your transactions.',
-  primaryCta: 'Import your first statement',
+  // The one sign-up label, on the home page and on every bank page.
+  primaryCta: 'Import a statement',
   secondaryCta: 'See how it works',
   // Each tick is checkable against code: the validators and TrustPredicate (imports/), the
   // confirm-before-save import session (ImportService.confirmSession), and the Free plan (plans.ts).
@@ -41,9 +42,10 @@ export const hero = {
 };
 
 /**
- * The strip directly under the hero. The biggest reason a visitor does not sign up is not price or
- * features, it is "I am about to upload my bank statement to a company I have never heard of", so
- * the answer to that sits above the fold rather than in section ten.
+ * The biggest reason a visitor does not sign up is not price or features, it is "I am about to
+ * upload my bank statement to a company I have never heard of", so the answer to that sits above
+ * the fold rather than in section ten: the home page shows the first line here under its hero
+ * (home/FilmSection.tsx), and the sign-in page repeats it (`signInAssurances`).
  */
 export const trustStrip = [
   // Fynora never requests net-banking credentials (see the FAQ); the import path stores none.
@@ -65,49 +67,6 @@ export const signInAssurances = [
 ];
 
 /**
- * Copy for the cinematic hero's score ring, intelligence-scan checklist, and floating data
- * badges. Same rule as the rest of this file: these are illustrative figures, kept internally
- * consistent with the numbers DashboardMock already shows elsewhere on the page (see
- * DashboardMock.tsx's own note on why that matters).
- */
-export const heroScore = {
-  label: 'Financial Health',
-  value: 84,
-  delta: '+6 this month',
-};
-
-export const heroIntelligence = {
-  heading: 'Analyzing your finances…',
-  steps: [
-    'Spending patterns detected',
-    'Subscription detected',
-    'Saving opportunity found',
-    'Financial health calculated',
-  ],
-};
-
-export const heroBadges = [
-  { label: '+₹1,24,500 Salary' },
-  { label: 'Budget on track' },
-  { label: 'Goal 72%' },
-  { label: 'AI Insight ✨' },
-  { label: 'Savings improved' },
-];
-
-export const problem = {
-  eyebrow: 'Why this is hard',
-  title: "Managing money shouldn't feel like work.",
-  chores: [
-    'Downloading statements. Every month.',
-    'Scrolling hundreds of rows for one charge.',
-    'Guessing where the money actually went.',
-    'A spreadsheet that is stale by Tuesday.',
-  ],
-  closer: 'The data already exists.',
-  closerMuted: 'Understanding it is the hard part.',
-};
-
-/**
  * "Read correctly" is the lead story, so this section carries the proof rather than just the list of
  * accepted files. Evidence for each card:
  *   - checks its own work: BalanceChainValidator (running balance), the printed-vs-parsed count check
@@ -123,12 +82,9 @@ export const problem = {
  * Scanned (image-only) PDFs are NOT claimed: OCR exists but its accuracy on real scans is unmeasured.
  */
 export const importSection = {
-  eyebrow: 'Read correctly',
-  title: 'Upload once.',
   titleLine2: 'We check it before you trust it.',
   blurb:
     'Fynora reads the statement, finds the accounts and sorts the transactions. Then, where the statement prints counts or balances, it compares its reading with them, so most reading problems are caught before they reach your numbers.',
-  supported: ['PDF', 'CSV', 'Password-protected', 'Multiple accounts', 'Combined statements'],
   proofs: [
     {
       title: 'It checks its own work',
@@ -152,105 +108,10 @@ export const importSection = {
   // exist (CreditCardSummaryExtractor, PaymentDueDateGridExtractor, CreditLimitGridExtractor).
 };
 
+// The section's heading is `home.remembers.heading`.
 export const learning = {
-  eyebrow: 'It learns from you',
-  title: 'Correct it once.',
-  titleLine2: 'It remembers.',
   blurb: 'Fix a category once and Fynora uses your choice for that merchant next time, unless you change only that one transaction.',
   footnote: "Anything Fynora isn't sure about waits for you to sort.",
-};
-
-export const beforeAfter = {
-  eyebrow: 'The difference',
-  title: 'Same statement. Different month.',
-  blurb: 'Nothing about your bank changes. What changes is how much of your Sunday it costs.',
-  before: [
-    'Download the statement',
-    'Scroll hundreds of rows',
-    'Categorize by hand',
-    'Paste into a spreadsheet',
-    'Still not certain',
-  ],
-  after: [
-    'Upload the statement',
-    'Organized automatically',
-    'Categorized, and it learns',
-    'A dashboard that updates as you import',
-    'You actually know',
-  ],
-  beforeVerdict: 'Confusion.',
-  afterVerdict: 'Confidence.',
-};
-
-/**
- * What Fynora does, as a grid. Each card is written from what the screen or service actually does;
- * the evidence is beside it. Only the plan-gated ones carry a plan tag (a "Free" tag on seven of
- * nine cards is noise). Not on this list on purpose: investment tracking, referrals, Journey and
- * Wrapped (both thin today), and any bank feed.
- *   - categorised, "Why this category?", custom categories: Ledger, TransactionExplanationService,
- *     CategoryCreateEditPanel.
- *   - dashboard: Dashboard.tsx headings "Financial Health Score" ("No change vs your last recorded
- *     score"), "Cash Flow Overview", "Accounts Overview", "Budget Progress", "Goals".
- *   - budgets and goals: Budgets.tsx ("Budgets on Track", "Days Left"), Goals.tsx.
- *   - recurring: RecurringController; Insights "Recurring Payments & Subscriptions"; the
- *     Dashboard's upcoming recurring payments; RecurringDto.nextEstimate.
- *   - reports: Reports.tsx "Where your money went", net cash flow, Income / Expenses.
- *   - deeper reports: AnalyticsController.requireAdvancedReports (ADVANCED_REPORTS, Plus).
- *   - what changed: Insights "Category Movers vs. Recent Average".
- *   - Financial Memory: FinancialMemory.tsx ("Merchants identified", "Rules learned", "Manual
- *     corrections", "Completeness").
- *   - Not on this list: Gmail receipts. Gmail sync is dropped for v1 (owner, 2026-09-21), so no
- *     public surface (this page, the plans, Help) may describe it; tests enforce that.
- */
-export const capabilities = {
-  eyebrow: 'What Fynora does',
-  title: 'Everything your statements',
-  titleLine2: 'can tell you.',
-  blurb:
-    'Import a statement and Fynora turns it into categories, budgets, goals, recurring payments and reports, all in one place.',
-  items: [
-    {
-      title: 'Transactions sorted for you',
-      body: 'Automatic categories that learn from your corrections. You can see why a category was chosen, and create your own.',
-      plan: null as string | null,
-    },
-    {
-      title: 'A dashboard that explains itself',
-      body: 'A Financial Health Score and how it changed, plus cash flow, accounts, budgets and goals on one page.',
-      plan: null,
-    },
-    {
-      title: 'Budgets and goals',
-      body: 'Set a monthly limit per category and see whether you are on track. Track your goals and what you put toward them.',
-      plan: null,
-    },
-    {
-      title: 'Recurring payments and subscriptions',
-      body: 'Fynora spots repeat charges and estimates when the next one is due.',
-      plan: null,
-    },
-    {
-      title: 'Reports',
-      body: 'See income, expenses and net, and where the money went by category.',
-      plan: null,
-    },
-    {
-      title: 'Deeper reports',
-      body: 'Spending trends, top merchants and categories, how your spending has grown, and a comparison across years.',
-      plan: 'Plus',
-    },
-    {
-      title: 'What changed',
-      body: 'Insights show which categories moved compared with your recent average.',
-      plan: null,
-    },
-    {
-      title: 'Financial Memory',
-      body: 'See what Fynora has learned: the merchants it recognises, the rules and corrections it remembers, and how complete your history is.',
-      plan: null,
-    },
-  ],
-  mockCaption: 'Sample data, for illustration.',
 };
 
 /**
@@ -264,7 +125,6 @@ export const capabilities = {
  * page says "small daily limit" rather than a number that could drift from production.
  */
 export const askFyn = {
-  eyebrow: 'Ask Fyn',
   title: 'Ask about your own money.',
   blurb:
     "Ask Fyn about your balance, recent spending, spending in a category, or how a budget is going. It can read your numbers. It can't change anything in your account, and it is not a financial advisor.",
@@ -281,7 +141,6 @@ export const askFyn = {
 };
 
 export const trust = {
-  eyebrow: 'Complete transparency',
   title: 'What Fynora Will Never Do.',
   never: [
     'Sell your financial data',
@@ -301,47 +160,23 @@ export const trust = {
     'Export your data or delete your account from Settings, any time',
     'Your transactions and statements are never shown to other users',
   ],
-  whyTitle: 'Why?',
   whyLead: "Because we don't make money selling financial products.",
   whyBody:
     'No commissions, no referral fees, no sponsored placements. Our success depends entirely on building software people trust, which only works if the advice was never for sale.',
 };
 
 /**
- * Deliberately plain-language. Every step was verified against the code before it was written --
- * see Security.tsx's own note for what is and is not claimed. "Private storage" is the honest
- * label: files are content-addressed and integrity-checked, which is a real property. Statement
- * files are also encrypted by the application (see Security.tsx), but the rest of the stored data
- * is not, so "encrypted storage" would claim more than is true.
+ * The one security sentence llms.txt carries (lib/llmsTxt.ts). Fynora never requests net-banking
+ * credentials, and the import path stores none. Nothing here says "encrypted storage": statement
+ * files are encrypted by the application, but the rest of the stored data is not, so that phrase
+ * would claim more than is true.
  */
 export const security = {
-  eyebrow: 'Security & privacy',
-  title: 'You never hand us your bank login.',
   blurb:
     'Uploading a statement is all Fynora needs. It never asks for your bank login.',
-  chain: [
-    { title: 'You', body: 'Your device, your statement.' },
-    { title: 'HTTPS', body: 'Encrypted the whole way across.' },
-    { title: 'Fynora', body: 'Checks your sign-in on every request.' },
-    { title: 'Private storage', body: 'Your files, checked for any change.' },
-    { title: 'Your data only', body: 'Every request limited to your account.' },
-  ],
-  // The sessions sentence: SecurityPane "Active Sessions" / "Sign out this device".
-  footnote:
-    'Your Fynora password is hashed and never stored in readable form. Not even we can see it. You can see where you are signed in and sign out any device.',
-  ownership: 'Your financial data belongs to you.',
-  ownershipAccent: 'Fynora exists to help you understand it, not to profit from it.',
 };
 
 export const everywhere = {
-  eyebrow: 'Anywhere',
-  title: 'One picture. Every device.',
-  blurb: 'The same account, the same numbers, wherever you happen to be looking.',
-  moments: [
-    { when: 'Morning', what: "Import last month's statement over coffee." },
-    { when: 'Afternoon', what: "Check what's left in the food budget before ordering lunch." },
-    { when: 'Evening', what: 'Nudge a goal after the salary lands. Same numbers, same account.' },
-  ],
   // The web app is responsive and runs anywhere. Both native apps are live. Android: checked
   // 2026-10-24, the Google Play listing answers 200 and is titled "Fynora - Apps on Google Play" (a
   // made-up package answers 404). iOS: checked 2026-11-09, an iTunes lookup for bundle id
@@ -349,27 +184,13 @@ export const everywhere = {
   // APP_STORE_ID in lib/openInApp.ts, version 1.2.0, released 2026-11-05), and its India listing
   // page answers 200. The
   // US-storefront page of the same listing answers 404, so the iOS app is India-only. Update this
-  // note, the badge and the section wording together, never just one, and re-check both stores
+  // note, the footer's badges and this sentence together, never just one, and re-check both stores
   // before changing any of it.
-  nativeStatus: 'Now on Android and iOS',
   nativeNote:
     'The Fynora app is live on Google Play and the App Store, and Fynora runs in any up-to-date browser.',
 };
 
-export const useCases = {
-  eyebrow: 'Made for everyone',
-  title: 'For every stage of your life.',
-  blurb: 'One platform. Endless clarity.',
-  audiences: [
-    { title: 'Working professionals', body: 'Salary in, spending out, savings visible, without keeping a spreadsheet alive.' },
-    { title: 'Families', body: 'Household money in one place, so it can be discussed instead of guessed at.' },
-    { title: 'Freelancers', body: 'Irregular income made legible, and the cash flow that follows it.' },
-    { title: 'Students', body: 'Build the habit early, while the numbers are still small enough to learn on.' },
-  ],
-};
-
 export const faq = {
-  eyebrow: 'Questions',
   title: 'Anything else?',
   items: [
     [
@@ -414,8 +235,6 @@ export const faq = {
 export const finalCta = {
   title: 'Your next bank statement',
   titleLine2: "doesn't have to be another PDF.",
-  blurb: 'Let Fynora turn it into clarity.',
-  primary: 'Start free',
   footnote: 'Start on the Free plan. No credit card required.',
 };
 
@@ -437,3 +256,74 @@ export const footer = {
   trademark:
     'Google Play and the Google Play logo are trademarks of Google LLC. App Store is a trademark of Apple Inc.',
 };
+
+/**
+ * The wording that belongs to the home page's film and its controls: step names, counters, the
+ * drawn phone, the names screen readers hear. Each string went through the four questions in
+ * docs/project-management/standards/marketing-claims-checklist.md (see "The home page film" there).
+ * The page's one sign-up label is `hero.primaryCta`, shared with the bank pages.
+ */
+export const home = {
+  nav: {
+    features: 'Features',
+    askFyn: 'Ask Fyn',
+    trust: 'Trust',
+    pricing: 'Pricing',
+    faq: 'FAQ',
+    signIn: 'Sign in',
+    menu: 'Menu',
+    main: 'Main',
+    skipToContent: 'Skip to content',
+  },
+  billing: {
+    name: 'Billing cycle',
+    monthly: 'Monthly',
+    yearly: 'Yearly',
+    /** The percentage comes from `yearlySavingsPct` in plans.ts, never typed in. */
+    save: (percent: number) => `Save ${percent}%`,
+    inclGst: 'Incl. GST',
+  },
+  /** The four steps of the film, in order. */
+  steps: ['Upload', 'Check', 'Sort', 'See'],
+  check: {
+    reading: 'Reading line by line',
+    held: "One line doesn't add up. Held back.",
+    matched: 'Everything matches',
+    notRead: 'This line was not read',
+  },
+  // Not "every payment": what Fynora is not sure about waits for the visitor to sort.
+  sortHeading: 'Then it sorts the payments.',
+  counters: {
+    rows: 'Rows checked',
+    balance: 'Balance so far',
+    sorted: 'Payments sorted',
+    categories: 'Categories found',
+    outOf: (count: string, total: string) => `${count} of ${total}`,
+  },
+  see: {
+    kept: (kept: string, moneyIn: string) => `You kept ${kept} of the ${moneyIn} that came in.`,
+    hint: 'Press a part of the bar to see its payments.',
+    rest: 'The rest',
+    keptLabel: 'Kept',
+    spent: 'Spent',
+  },
+  remembers: {
+    heading: 'Correct it once. It remembers.',
+    changed: 'Changed by you, once',
+    filled: 'Filled in by Fynora',
+  },
+  sample: { statement: 'Sample statement', answers: 'Sample answers', answersNote: 'Sample answers.' },
+  /** Drawn on the Ask Fyn phone's screen, for the look of a chat only: its name, and its box to type in. */
+  phone: { name: 'Ask Fyn', field: 'Ask about your money' },
+  pricingHeading: 'Simple pricing. GST included.',
+  skip: { label: 'Skip', name: 'Skip this part' },
+  motion: { on: 'Motion on', off: 'Motion off', name: 'Motion' },
+  /** Names read by screen readers for parts of the page that have no visible heading. */
+  names: {
+    rail: 'Jump to a step',
+    bar: 'Where the money went',
+    ask: 'Ask about your money',
+    examples: 'Example questions',
+    categories: 'Some of the categories',
+  },
+} as const;

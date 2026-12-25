@@ -62,8 +62,8 @@ describe('normalizeLocation', () => {
 
 describe('main.tsx', () => {
   it('imports the normaliser before anything else, so no module reads the raw path as it loads', () => {
-    // pages/landing/hero/firstFrame.ts asks whether the path is "/" while it is being imported.
-    // Run after App's import, the rewrite would be too late for it.
+    // A module that asks for the path while it is being imported would get the raw one: run after
+    // App's import, the rewrite would be too late for it.
     const here = path.dirname(fileURLToPath(import.meta.url));
     const main = fs.readFileSync(path.join(here, '../main.tsx'), 'utf-8');
     const imports = [...main.matchAll(/^import\s[^\n]*$/gm)].map((m) => m[0]);

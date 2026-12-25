@@ -13,9 +13,9 @@
  * fires. It is for the hosts that rule does not cover (PR previews, dev-app, the local servers)
  * and for the day the rule is gone.
  *
- * Imported FIRST in main.tsx, for its side effect. Modules evaluate in import order, and some read
- * the path as they load (pages/landing/hero/firstFrame.ts asks whether it is "/"), so this has to
- * have run before App is imported, not merely before it renders.
+ * Imported FIRST in main.tsx, for its side effect. Modules evaluate in import order, and one that
+ * reads the path as it loads would read the raw one, so this has to have run before App is
+ * imported, not merely before it renders.
  *
  * Only the path. A query string or fragment may hold a URL of its own (`?next=https://...`) and is
  * carried over untouched.

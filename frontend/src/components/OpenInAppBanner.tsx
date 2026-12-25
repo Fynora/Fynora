@@ -26,8 +26,9 @@ const FIXED_BAR_PADDING = '4.5rem';
  * listing carrying this page's install referrer (utm_term "banner").
  *
  * Where it sits:
- *  - On the homepage, a strip at the top of the page, in its flow: the landing page's own phone
- *    call-to-action is fixed to the bottom of the screen, and a fixed bar there covered it.
+ *  - On the homepage, a strip at the top of the page, in its flow. The home page lays itself out
+ *    under it (pages/landing/home/useTopShiftGuard.ts). It was put there when the home page had a
+ *    call-to-action of its own fixed to the bottom of the screen, which a fixed bar covered.
  *  - Everywhere else, fixed to the bottom of the screen. Those pages arrive as prerendered HTML,
  *    and this bar can only appear once the script has read the user agent. A strip in the flow
  *    above the page would push the text the visitor is already reading down the screen (layout

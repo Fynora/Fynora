@@ -64,13 +64,6 @@ export const AVAILABILITY_LABEL: Record<Availability, string> = {
   exploring: 'Exploring',
 };
 
-export const AVAILABILITY_STYLE: Record<Availability, { background: string; color: string }> = {
-  available: { background: '#DCFCE7', color: '#166534' },
-  'coming-soon': { background: 'var(--m-brand-wash)', color: 'var(--m-brand-deep)' },
-  planned: { background: '#F1F5F9', color: '#64748B' },
-  exploring: { background: '#F1F5F9', color: '#94A3B8' },
-};
-
 // Free/Plus/Premium — Product's Billing Plan Taxonomy Decision, 2026-08-12 (see
 // docs/proposals/billing-subscription-entitlements-proposal.md §3.1/§3.2). Family and Future
 // were dropped, not renamed; Plus and Premium's feature lists below follow that same decision's
