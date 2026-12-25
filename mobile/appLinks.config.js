@@ -18,7 +18,7 @@ const APP_LINK_HOSTS = {
  * AND has real handling in the app -- claiming a path with no handler would land the user on an app
  * screen that ignores the link. `/reset-password` is handled by ResetPasswordScreen (via
  * useResetPasswordDeepLink). One is deliberately absent:
- *  - `/app/billing`: the app itself sends people there in a browser (MySubscriptionScreen's
+ *  - `/app/billing`: the app itself sends people there in a browser (SubscriptionScreen's
  *    "Manage on web" -- the only way to change or cancel a web-purchased plan). On Android an app
  *    that opens a link it has verified for itself is answered by itself, so claiming it would make
  *    that button reopen the app instead of reaching the web page. Billing emails stay web too.

@@ -3229,6 +3229,14 @@ export interface MySubscription {
   renewalDate: string | null;
   autoRenew: boolean;
   hasBillingSubscription: boolean;
+  // Optional: older backends do not send these four.
+  pendingChange?: { toPlanCode: string; toPlanName: string; effectiveAt: string } | null;
+  /** A payment started on the website and not finished. It cannot be continued here. */
+  pendingOrder?: { planCode: string; planName: string; billingCycle: string } | null;
+  /** Razorpay plans only. The card is null until a payment names one, and always for UPI. */
+  paymentMethod?: { cardLast4: string | null; cardNetwork: string | null } | null;
+  /** A cancellation that can still be undone (on the website). */
+  autoRenewResumable?: boolean;
   paymentProvider: string | null;
   // 'IOS' or 'ANDROID' for an App Store / Google Play subscription (paymentProvider REVENUECAT),
   // null otherwise. Deleting the account cannot cancel a store subscription, so the delete
@@ -3260,12 +3268,10 @@ export interface FreePlanGrant {
   source: 'REFERRAL' | 'ADMIN_GIFT' | 'SEALED_PASS';
 }
 
-// Per-user, per-feature view counts (backend FeatureUsageController) -- same two calls as
-// frontend's usageApi. Insights is the only feature that records a view today.
+// Per-user, per-feature view counts (backend FeatureUsageController). Insights is the only feature
+// that records a view today.
 export const usageApi = {
   recordView: (feature: string) => api.post<void>(`/usage/${feature}/view`).then(() => undefined),
-  viewCount: (feature: string) =>
-    api.get<{ viewCount: number }>(`/usage/${feature}/view-count`).then((r) => r.data),
 };
 
 /** Mirrors backend BillingDtos.BillingHistoryEntryDto exactly (same as frontend's copy). Only a

@@ -1,9 +1,9 @@
 import { act, render, screen, waitFor, fireEvent } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
-import { BillingHistorySection } from './BillingHistorySection';
-import { billingApi } from '../api/endpoints';
+import { PaymentHistory } from './PaymentHistory';
+import { billingApi, type MySubscription } from '../../api/endpoints';
 
-jest.mock('../api/endpoints', () => ({
+jest.mock('../../api/endpoints', () => ({
   billingApi: { history: jest.fn(), downloadInvoice: jest.fn() },
 }));
 
@@ -16,17 +16,19 @@ function entry(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function renderSection(paymentProvider: string | null = 'RAZORPAY', hideWhenEmpty = false) {
+const plus = { planCode: 'PLUS', status: 'ACTIVE' } as MySubscription;
+
+function renderSection(expected = true, subscription = plus) {
   // gcTime: 0 -- see SubscriptionScreen.test.tsx's own comment on this exact line.
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <BillingHistorySection paymentProvider={paymentProvider} hideWhenEmpty={hideWhenEmpty} />
+      <PaymentHistory subscription={subscription} expected={expected} />
     </QueryClientProvider>
   );
 }
 
-describe('BillingHistorySection', () => {
+describe('PaymentHistory', () => {
   beforeEach(() => {
     mockedBillingApi.history.mockReset();
     mockedBillingApi.downloadInvoice.mockReset();
@@ -35,49 +37,47 @@ describe('BillingHistorySection', () => {
   it('renders nothing while the history is loading', () => {
     mockedBillingApi.history.mockReturnValue(new Promise(() => {}));
     renderSection();
-    expect(screen.queryByText('Billing history')).toBeNull();
-    expect(screen.queryByText(/No billing history/)).toBeNull();
+    expect(screen.queryByText('Payment history')).toBeNull();
+    expect(screen.queryByText(/Payments show here once/)).toBeNull();
   });
 
-  it('lists each payment with amount, date, reference and a status label', async () => {
+  it('lists each payment with its date, amount and status, and no amount for one that was not charged', async () => {
     mockedBillingApi.history.mockResolvedValue([
       entry(),
-      entry({ id: '11111111-0000-0000-0000-000000000000', amount: 799, status: 'FAILED' }),
+      entry({ id: '11111111-0000-0000-0000-000000000000', amount: 0, status: 'FAILED' }),
       entry({ id: '22222222-0000-0000-0000-000000000000', amount: 100, status: 'REFUNDED' }),
-      entry({ id: '33333333-0000-0000-0000-000000000000', amount: 50, status: 'PENDING' }),
     ]);
     renderSection();
 
     expect(await screen.findByText('₹399')).toBeTruthy();
-    expect(screen.getByText('₹799')).toBeTruthy();
-    expect(screen.getByText(/ABCDEF12/)).toBeTruthy();
-    expect(screen.getByText('Paid')).toBeTruthy();
-    expect(screen.getByText('Failed')).toBeTruthy();
-    expect(screen.getByText('Refunded')).toBeTruthy();
-    expect(screen.getByText('Pending')).toBeTruthy();
+    expect(screen.getByLabelText('1 Sep 2026, ₹399, Paid')).toBeTruthy();
+    expect(screen.getByLabelText('1 Sep 2026, not charged, Failed')).toBeTruthy();
+    expect(screen.getByLabelText('1 Sep 2026, ₹100, Refunded')).toBeTruthy();
+    expect(screen.getByText('—')).toBeTruthy();
+    expect(screen.queryByText('₹0')).toBeNull();
   });
 
-  it('shows a dash, not ₹0, for a retry attempt whose amount was never recorded', async () => {
+  it('says a failed renewal will be tried again only while it will be', async () => {
     mockedBillingApi.history.mockResolvedValue([entry({ amount: 0, status: 'PENDING' })]);
+    const { unmount } = renderSection(true, { ...plus, status: 'PAST_DUE' });
+    expect(await screen.findByText('Failed, will be tried again')).toBeTruthy();
+    unmount();
     renderSection();
-
-    expect(await screen.findByText('—')).toBeTruthy();
-    expect(screen.queryByText('₹0')).toBeNull();
-    expect(screen.getByText('Pending')).toBeTruthy();
+    expect(await screen.findByText('Failed')).toBeTruthy();
   });
 
   it('offers an invoice for a charge that happened (paid or since refunded), not failed or pending', async () => {
     mockedBillingApi.history.mockResolvedValue([
       entry(),
       entry({ id: '11111111-0000-0000-0000-000000000000', status: 'FAILED' }),
-      entry({ id: '22222222-0000-0000-0000-000000000000', status: 'REFUNDED' }),
+      entry({ id: '22222222-0000-0000-0000-000000000000', status: 'REFUNDED', createdAt: '2026-08-01T10:00:00Z' }),
       entry({ id: '33333333-0000-0000-0000-000000000000', status: 'PENDING' }),
     ]);
     renderSection();
 
     await screen.findByText('Paid');
     expect(screen.getAllByText('Invoice')).toHaveLength(2);
-    expect(screen.getByLabelText('Invoice for payment 22222222')).toBeTruthy();
+    expect(screen.getByLabelText('Invoice, 1 Aug 2026')).toBeTruthy();
   });
 
   it('downloads the invoice with a reference-based file name when tapped', async () => {
@@ -103,7 +103,7 @@ describe('BillingHistorySection', () => {
     fireEvent.press(await screen.findByText('Invoice'));
     await act(async () => {});
 
-    expect(screen.getByText(/couldn't open this invoice/i)).toBeTruthy();
+    expect(screen.getByText(/couldn’t open this invoice/i)).toBeTruthy();
     expect(screen.getByText('Invoice')).toBeTruthy();
   });
 
@@ -130,42 +130,35 @@ describe('BillingHistorySection', () => {
 
   it('says there is no history yet for a Razorpay-owned subscription with no payments', async () => {
     mockedBillingApi.history.mockResolvedValue([]);
-    renderSection('RAZORPAY');
-    expect(await screen.findByText(/No billing history yet/)).toBeTruthy();
+    renderSection();
+    expect(await screen.findByText(/Payments show here once/)).toBeTruthy();
   });
 
-  it('points a RevenueCat-owned subscription at its store account instead of implying a missing record', async () => {
-    mockedBillingApi.history.mockResolvedValue([]);
-    renderSection('REVENUECAT');
-    expect(await screen.findByText(/App Store or Google Play/)).toBeTruthy();
-    expect(screen.queryByText(/No billing history yet/)).toBeNull();
-  });
-
-  describe('hideWhenEmpty (the Paywall, for a user with no live subscription)', () => {
+  describe('someone who may never have paid', () => {
     it('renders nothing for someone who never paid', async () => {
       mockedBillingApi.history.mockResolvedValue([]);
-      renderSection(null, true);
+      renderSection(false);
 
       await waitFor(() => expect(mockedBillingApi.history).toHaveBeenCalled());
       await act(async () => {});
-      expect(screen.queryByText('Billing history')).toBeNull();
-      expect(screen.queryByText(/No billing history yet/)).toBeNull();
+      expect(screen.queryByText('Payment history')).toBeNull();
+      expect(screen.queryByText(/Payments show here once/)).toBeNull();
     });
 
     it('renders nothing, not a failure note, when the history cannot be loaded', async () => {
       mockedBillingApi.history.mockRejectedValue(new Error('network'));
-      renderSection(null, true);
+      renderSection(false);
 
       await waitFor(() => expect(mockedBillingApi.history).toHaveBeenCalled());
       await act(async () => {});
-      expect(screen.queryByText(/couldn't load your billing history/)).toBeNull();
+      expect(screen.queryByText(/couldn’t load your payments/)).toBeNull();
     });
 
     it('still lists past payments and their invoices for a lapsed payer', async () => {
       mockedBillingApi.history.mockResolvedValue([entry()]);
-      renderSection(null, true);
+      renderSection(false);
 
-      expect(await screen.findByText('Billing history')).toBeTruthy();
+      expect(await screen.findByText('Payment history')).toBeTruthy();
       expect(screen.getByText('₹399')).toBeTruthy();
       expect(screen.getByText('Invoice')).toBeTruthy();
     });
@@ -177,24 +170,24 @@ describe('BillingHistorySection', () => {
     onlineManager.setOnline(false);
     try {
       mockedBillingApi.history.mockResolvedValue([]);
-      renderSection('RAZORPAY');
+      renderSection();
       await act(async () => {});
 
-      expect(screen.queryByText(/No billing history yet/)).toBeNull();
-      expect(screen.getByText(/couldn't load your billing history/)).toBeTruthy();
+      expect(screen.queryByText(/Payments show here once/)).toBeNull();
+      expect(screen.getByText(/couldn’t load your payments/)).toBeTruthy();
     } finally {
       onlineManager.setOnline(true);
     }
   });
 
-  it('renders nothing on the Paywall while offline with nothing loaded', async () => {
+  it('renders nothing for them while offline with nothing loaded', async () => {
     onlineManager.setOnline(false);
     try {
       mockedBillingApi.history.mockResolvedValue([]);
-      renderSection(null, true);
+      renderSection(false);
       await act(async () => {});
 
-      expect(screen.queryByText('Billing history')).toBeNull();
+      expect(screen.queryByText('Payment history')).toBeNull();
     } finally {
       onlineManager.setOnline(true);
     }
@@ -207,7 +200,7 @@ describe('BillingHistorySection', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     render(
       <QueryClientProvider client={queryClient}>
-        <BillingHistorySection paymentProvider="RAZORPAY" />
+        <PaymentHistory subscription={plus} expected />
       </QueryClientProvider>
     );
     await screen.findByText('₹399');
@@ -220,16 +213,16 @@ describe('BillingHistorySection', () => {
     expect(queryClient.getQueryState(['billing-history'])?.status).toBe('error');
     expect(screen.getByText('₹399')).toBeTruthy();
     expect(screen.getByText('Invoice')).toBeTruthy();
-    expect(screen.getByText(/couldn't refresh your billing history/)).toBeTruthy();
-    expect(screen.queryByText(/couldn't load your billing history/)).toBeNull();
+    expect(screen.getByText(/couldn’t refresh your payments/)).toBeTruthy();
+    expect(screen.queryByText(/couldn’t load your payments/)).toBeNull();
   });
 
-  it('keeps the Paywall list of past payments when a refetch fails', async () => {
+  it('keeps their list of past payments when a refetch fails', async () => {
     mockedBillingApi.history.mockResolvedValueOnce([entry()]).mockRejectedValueOnce(new Error('boom'));
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     render(
       <QueryClientProvider client={queryClient}>
-        <BillingHistorySection paymentProvider={null} hideWhenEmpty />
+        <PaymentHistory subscription={plus} expected={false} />
       </QueryClientProvider>
     );
     await screen.findByText('₹399');
@@ -245,7 +238,11 @@ describe('BillingHistorySection', () => {
   it('shows a load failure rather than a false empty state', async () => {
     mockedBillingApi.history.mockRejectedValue(new Error('network'));
     renderSection();
-    expect(await screen.findByText(/couldn't load your billing history/)).toBeTruthy();
-    expect(screen.queryByText(/No billing history yet/)).toBeNull();
+    expect(await screen.findByText(/couldn’t load your payments/)).toBeTruthy();
+    expect(screen.queryByText(/Payments show here once/)).toBeNull();
+
+    mockedBillingApi.history.mockResolvedValue([entry()]);
+    fireEvent.press(screen.getByText('Try again'));
+    expect(await screen.findByText('₹399')).toBeTruthy();
   });
 });

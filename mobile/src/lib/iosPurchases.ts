@@ -4,7 +4,7 @@
  * Off while the App Store side is not ready: the Apple Developer account is still Individual (the
  * switch to Fynora Technovation LLP is pending), the Paid Apps Agreement is unsigned, and the Plus
  * subscriptions are not yet attached to a released app version. Until all of that is done, a tap on
- * Subscribe can only end in an error, so the Paywall shows a plain notice instead of the buttons.
+ * Subscribe can only end in an error, so SubscriptionScreen says so plainly instead of showing the buttons.
  *
  * The notice carries no link to buy elsewhere on purpose: outside the United States storefront,
  * App Review does not allow a call to action that points to a purchase method other than in-app

@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import Purchases, { type Price, type PurchasesPackage } from 'react-native-purchases';
+import Purchases, { PURCHASES_ERROR_CODE, type Price, type PurchasesPackage } from 'react-native-purchases';
 import { fmtCurrency } from './format';
 
 // Apple and Google issue separate "Platform Store API Keys" once real App Store Connect / Google
@@ -65,6 +65,19 @@ export async function purchasePlan(planCode: 'PLUS' | 'PREMIUM', billingCycle: '
     throw new Error(`No RevenueCat offering package found for ${target}.`);
   }
   await Purchases.purchasePackage(pkg);
+}
+
+/** Why purchasePlan() failed, for the ones the customer needs different words for. The SDK's own
+ *  messages are written for developers. */
+export function purchaseFailure(e: unknown): 'cancelled' | 'pending' | 'owned' | 'offline' | 'other' {
+  switch ((e as { code?: unknown } | null)?.code) {
+    case PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR: return 'cancelled';
+    case PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR: return 'pending';
+    case PURCHASES_ERROR_CODE.PRODUCT_ALREADY_PURCHASED_ERROR: return 'owned';
+    case PURCHASES_ERROR_CODE.NETWORK_ERROR:
+    case PURCHASES_ERROR_CODE.OFFLINE_CONNECTION_ERROR: return 'offline';
+    default: return 'other';
+  }
 }
 
 /** A first-period price Google Play will charge this customer for a plan, from a Play Console offer

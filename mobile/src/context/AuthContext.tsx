@@ -175,7 +175,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         void resumePendingDetach(async () => (await safeStorage.getItem(TOKEN_KEY)) === null);
       }
       // Subscription billing V4 (design spec §2/§6.1 step 1): RevenueCat must be configured with
-      // the real, authenticated user id before the Paywall/My Subscription screens can be reached
+      // the real, authenticated user id before the Subscription screen can be reached
       // -- including a cold start restoring an already-signed-in session, not just a fresh
       // login/register (the persist()-based paths below cover those). Without this, an already
       // signed-in user reopening the app would still hit an unconfigured Purchases SDK.
