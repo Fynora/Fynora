@@ -105,8 +105,7 @@ export type MoreStackParamList = {
   // receipts waiting -- the per-receipt approve/reject queue, not the generic "Continue previous
   // import" list CSV/PDF sessions share.
   GmailReview: undefined;
-  // Subscription billing V4. Picks between the Paywall and My Subscription content internally --
-  // see SubscriptionScreen's own doc comment for why this is one route, not two.
+  // The plan, what can be done about it, and past payments.
   Subscription: undefined;
   // Phase 4: reached via the deep link EmailChangeService emails to the new address
   // (finora://email-change-verify?sessionId=...&token=...), registered in RootNavigator's
