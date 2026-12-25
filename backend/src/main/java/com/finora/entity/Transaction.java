@@ -212,7 +212,7 @@ public class Transaction extends BaseEntity {
     private java.time.Instant transferRejectedAt;
 
     // Sticky "not this purchase" marker on a credit, same reason as transferRejectedAt above: the
-    // refund pass never links this credit to any purchase by itself again. See V389.
+    // refund pass never links this credit to any purchase by itself again. See V390.
     @Column(name = "refund_rejected_at")
     private java.time.Instant refundRejectedAt;
 

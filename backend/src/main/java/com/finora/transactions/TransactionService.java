@@ -1524,7 +1524,7 @@ public class TransactionService {
 
     /**
      * "Not this purchase" -- undoes a refund link, the pass's or the user's, and marks the credit so
-     * the pass never links it by itself again ({@code Transaction.refundRejectedAt}, V389). On a credit
+     * the pass never links it by itself again ({@code Transaction.refundRejectedAt}, V390). On a credit
      * with no link it only sets that mark, which is what "Not sure" does. Not an error when there is
      * nothing to undo: a double tap must not look like a failure.
      *

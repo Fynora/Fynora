@@ -21,7 +21,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The refund pass as the running app wires it: the user's real answers and the V389 mark hold it back. */
+/** The refund pass as the running app wires it: the user's real answers and the V390 mark hold it back. */
 class RefundAnswersIT extends AbstractIntegrationTest {
 
     @Autowired private ReconciliationService reconciliation;

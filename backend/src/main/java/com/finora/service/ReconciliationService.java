@@ -967,7 +967,7 @@ public class ReconciliationService {
         for (Transaction income : refundCandidates) {
             if (income.getTxnType() != Transaction.Type.INCOME) continue;
             if (income.getReconciliationStatus() != Transaction.ReconciliationStatus.OK) continue;
-            // The user undid this credit's link ("Not this purchase"): never made again by itself. V389.
+            // The user undid this credit's link ("Not this purchase"): never made again by itself. V390.
             if (income.getRefundRejectedAt() != null) continue;
             // A tax refund says "refund" and fits inside almost any large debit on the account, so
             // the keyword alone linked it to rent or an EMI: the income vanished and that payment
