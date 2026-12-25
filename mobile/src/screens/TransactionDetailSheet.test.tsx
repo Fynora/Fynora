@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TransactionDetailSheet } from './TransactionDetailSheet';
 import { MerchantLogo, logoDevUrl } from '../components/MerchantLogo';
-import type { Transaction } from '../types';
+import { transactionsApi } from '../api/endpoints';
+import type { Transaction, TransactionExplanation } from '../types';
 
 /** The Logo.dev URL a rendered MerchantLogo would request with a token configured, or null. */
 const lookedUp = (p: Record<string, unknown>) =>
@@ -64,6 +65,9 @@ function callbacks() {
     onSplitBill: jest.fn(),
     onOpenPerson: jest.fn(),
     onOpenEvent: jest.fn(),
+    onOpenPurchase: jest.fn().mockResolvedValue(undefined),
+    onTransactionChanged: jest.fn(),
+    onPickKind: jest.fn(),
   };
 }
 
@@ -82,6 +86,66 @@ function renderSheet(transaction: Transaction = TXN, overrides: Partial<{ unmark
   );
   return cb;
 }
+
+let explain: jest.SpyInstance;
+beforeEach(() => { explain = jest.spyOn(transactionsApi, 'explanation').mockRejectedValue(new Error('offline')); });
+afterEach(() => explain.mockRestore());
+
+describe('a refund in the details', () => {
+  const REFUND: Transaction = { ...TXN, id: 'r-1', type: 'INCOME', amount: 280, date: '2026-10-31', reconciliationStatus: 'REFUND' };
+  const answer = (refund: TransactionExplanation['refund']): TransactionExplanation => ({ decisionSource: 'RULE', summary: 's', evidence: [], refund });
+  const linked = { purchase: { id: 'p-1', label: 'Exampletrip', date: '2026-10-11', amount: 421 }, reason: 'It came from the same shop.' };
+
+  it('opens at once and adds the refund part when it arrives', async () => {
+    let arrive: (e: TransactionExplanation) => void = () => {};
+    explain.mockReturnValue(new Promise((r) => { arrive = r; }));
+    renderSheet(REFUND);
+    expect(screen.getByText('Transaction Details')).toBeOnTheScreen();
+    expect(screen.queryByText(/Refund for/)).not.toBeOnTheScreen();
+    arrive(answer(linked));
+    expect(await screen.findByText('Refund for Exampletrip, 11 Oct')).toBeOnTheScreen();
+    expect(explain).toHaveBeenCalledWith('r-1');
+  });
+
+  it('opens without a connection, with no refund part and no error', async () => {
+    renderSheet(REFUND);
+    await waitFor(() => expect(explain).toHaveBeenCalled());
+    expect(screen.getByText('Transaction Details')).toBeOnTheScreen();
+    expect(screen.queryByText(/Refund for|couldn't/)).not.toBeOnTheScreen();
+  });
+
+  it('shows no refund part from an older server, which sends none', async () => {
+    explain.mockResolvedValue(answer(undefined));
+    renderSheet(REFUND);
+    await waitFor(() => expect(explain).toHaveBeenCalled());
+    expect(screen.queryByText(/Refund for|Not linked/)).not.toBeOnTheScreen();
+  });
+
+  it('hands the purchase to the list to open', async () => {
+    explain.mockResolvedValue(answer(linked));
+    const cb = renderSheet(REFUND);
+    fireEvent.press(await screen.findByRole('button', { name: 'Refund for Exampletrip, 11 Oct' }));
+    await waitFor(() => expect(cb.onOpenPurchase).toHaveBeenCalledWith(linked.purchase));
+  });
+
+  it('undoes a link, tells the list, and reads the refund again', async () => {
+    const unlink = jest.spyOn(transactionsApi, 'unlinkRefund').mockResolvedValue({ ...REFUND, reconciliationStatus: 'OK' });
+    explain.mockResolvedValueOnce(answer(linked)).mockResolvedValue(answer({ unlinkedByYou: true, lowersSpending: true }));
+    const cb = renderSheet(REFUND);
+    fireEvent.press(await screen.findByRole('button', { name: 'Not this purchase' }));
+    expect(await screen.findByText('Not linked to a purchase')).toBeOnTheScreen();
+    expect(screen.getByText('It still lowers your October spending.')).toBeOnTheScreen();
+    expect(cb.onTransactionChanged).toHaveBeenCalledWith(expect.objectContaining({ id: 'r-1', reconciliationStatus: 'OK' }));
+    unlink.mockRestore();
+  });
+
+  it('locks the refund part while the payment is being deleted', async () => {
+    explain.mockResolvedValue(answer(linked));
+    renderSheet(REFUND, { deleting: true });
+    expect(await screen.findByRole('button', { name: 'Refund for Exampletrip, 11 Oct' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Not this purchase' })).toBeDisabled();
+  });
+});
 
 describe('TransactionDetailSheet', () => {
   // Logo.dev is asked only by the row's `logoDomain`: never by the name shown, which for a row with

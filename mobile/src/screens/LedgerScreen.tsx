@@ -49,7 +49,7 @@ import { trackNavigation } from '../lib/trackNavigation';
 import { fmtCurrency, fmtDate } from '../lib/format';
 import { radius, spacing, useTheme } from '../theme';
 import type { AppTabParamList, LedgerDrillThroughFilters } from '../navigation/types';
-import type { Transaction } from '../types';
+import type { RefundPurchase, Transaction } from '../types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
 
 // Defined in lib/ledgerDefaults.ts (see its doc comment); re-exported so existing imports from
@@ -204,7 +204,7 @@ export function LedgerScreen() {
   // viewingSourceId's panel) this one echoes the row's own current category as on-screen context,
   // and the row's already-loaded Transaction is gone from this closure by the time the query
   // resolves if the list refetches in between.
-  const [explaining, setExplaining] = useState<{ id: string; category: string; credit: boolean } | null>(null);
+  const [explaining, setExplaining] = useState<{ id: string; category: string; credit: boolean; pickKind?: boolean } | null>(null);
   // Phase 6. markingTransfer opens the paired-transaction picker; unmarkingId tracks an in-flight
   // unmark for its own row's loading state, same convention as deletingId above.
   const [markingTransfer, setMarkingTransfer] = useState<Transaction | null>(null);
@@ -523,6 +523,17 @@ export function LedgerScreen() {
     setViewingDetail(t);
   }, []);
 
+  /** A refund's purchase, in the same details sheet. The list may not have loaded it, so it is read by
+   *  its day. The sheet may have been closed, or moved on, by the time it arrives. */
+  async function openPurchase(from: Transaction, purchase: RefundPurchase) {
+    const sameDay = await transactionsApi.search({
+      type: 'EXPENSE', dateFrom: purchase.date, dateTo: purchase.date, size: 100,
+    });
+    const found = sameDay.content.find((t) => t.id === purchase.id);
+    if (!found) throw new Error('purchase not found');
+    setViewingDetail((now) => (now?.id === from.id ? found : now));
+  }
+
   async function handleUnmarkTransfer(t: Transaction) {
     setUnmarkingId(t.id);
     const startedAt = requestStartedAt();
@@ -837,6 +848,7 @@ export function LedgerScreen() {
         transactionId={explaining?.id ?? null}
         category={explaining?.category ?? null}
         showCountsAs={explaining?.credit ?? false}
+        pickKind={explaining?.pickKind ?? false}
         onClose={() => setExplaining(null)}
       />
 
@@ -919,6 +931,14 @@ export function LedgerScreen() {
             setViewingDetail(null);
             // As onOpenPerson: initial: false keeps the More menu underneath.
             navigation.navigate('More', { screen: 'Event', params: { eventId }, initial: false });
+          }}
+          onOpenPurchase={(purchase) => openPurchase(viewingDetail, purchase)}
+          // Only what a link changes: the server's answer to a write carries less than a list row does.
+          onTransactionChanged={(t) => setViewingDetail((now) => (
+            now?.id === t.id ? { ...now, reconciliationStatus: t.reconciliationStatus } : now))}
+          onPickKind={() => {
+            setViewingDetail(null);
+            setExplaining({ id: viewingDetail.id, category: viewingDetail.categoryName, credit: true, pickKind: true });
           }}
         />
       ) : null}

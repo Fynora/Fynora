@@ -25,7 +25,7 @@ import { SkeletonGroup, SkeletonLines } from './skeletons/Skeletons';
  * way to ask "why".
  */
 export function TransactionExplanationModal({
-  transactionId, category, onClose, showCountsAs = false,
+  transactionId, category, onClose, showCountsAs = false, pickKind = false,
 }: {
   transactionId: string | null;
   /** The row's own current category label, shown above the answer as context -- same reason
@@ -36,6 +36,8 @@ export function TransactionExplanationModal({
   /** Plan 2: show what the row counts as, and the way to change it. True for money coming in; a
    *  debit has no kind. */
   showCountsAs?: boolean;
+  /** Opens the "Counts as" picker at once: the user asked for it on the details sheet. */
+  pickKind?: boolean;
 }) {
   const c = useTheme();
   const { data, isLoading, isError, error, refetch } = useQuery({
@@ -77,8 +79,9 @@ export function TransactionExplanationModal({
               {/* This is what makes the Status column's badge (reconciliationBadge,
                   LedgerScreen.tsx) explainable rather than a static label: the reasoning was
                   already computed server-side, just never surfaced. Absent for the common case
-                  (reconciliationStatus OK, nothing matched this row). */}
-              {data.reconciliation ? (
+                  (reconciliationStatus OK, nothing matched this row), and for a refund whose purchase
+                  is named: the details sheet this opened from says that better (RefundDetails). */}
+              {data.reconciliation && !data.refund?.purchase ? (
                 <View style={[styles.section, styles.sectionDivider, { borderBottomColor: c.border }]}>
                   {badge && badgeColors ? (
                     <Text style={[styles.badge, { backgroundColor: badgeColors.bg, color: badgeColors.fg }]}>
@@ -96,7 +99,7 @@ export function TransactionExplanationModal({
 
               {showCountsAs ? (
                 <View style={[styles.section, styles.sectionDivider, { borderBottomColor: c.border }]}>
-                  <CountsAsSection transactionId={transactionId} />
+                  <CountsAsSection transactionId={transactionId} startOpen={pickKind} />
                 </View>
               ) : null}
 

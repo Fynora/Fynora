@@ -223,6 +223,25 @@ export interface TransactionExplanation {
   // "Why this match?" -- absent for the common case (reconciliationStatus OK, nothing matched this
   // row).
   reconciliation?: TransactionReconciliationExplanation;
+  /** What this payment's details say about a refund. Absent when there is nothing, or from an older server. */
+  refund?: RefundView | null;
+}
+
+export interface RefundPurchase { id: string; label: string; date: string; amount: number }
+
+/** Mirrors RefundViewDto: a purchase that was refunded, a refund and its purchase, or a credit the user
+ *  said is no refund of the purchase Fynora found. */
+export interface RefundView {
+  purchase?: RefundPurchase | null;
+  refunds?: { id: string; date: string; amount: number }[];
+  /** The purchase less its refunds. */
+  youPaid?: number | null;
+  /** The user's own share is shown too, so `youPaid` is the bill after refund. */
+  splitBill?: boolean;
+  reason?: string | null;
+  unlinkedByYou?: boolean;
+  /** With no purchase to come off, it still lowers spending in its own month. */
+  lowersSpending?: boolean;
 }
 
 export interface TransactionReconciliationExplanation {
@@ -887,6 +906,19 @@ export interface UnresolvedRow {
   amount: number;
   description: string | null;
   accountName: string | null;
+  /** The purchase to ask "Is this a refund for ...?" about. Absent from an older server. */
+  refundSuggestion?: RefundSuggestion | null;
+}
+
+/** A guess at the purchase a credit gives money back for; nothing is linked until the user says yes. */
+export interface RefundSuggestion {
+  purchaseTransactionId: string;
+  label: string;
+  date: string;
+  /** What the purchase cost when it was made. */
+  amount: number;
+  /** What it will have cost after this credit and any refund already linked to it. */
+  costAfter: number;
 }
 
 export interface UnresolvedSender {

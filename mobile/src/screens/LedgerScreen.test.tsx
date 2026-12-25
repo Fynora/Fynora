@@ -55,6 +55,15 @@ jest.mock('../api/endpoints', () => ({
     update: jest.fn(), create: jest.fn(), explanation: jest.fn(),
     markTransfer: jest.fn(), unmarkTransfer: jest.fn(),
     acknowledgeBankCorrection: jest.fn(), correctionHistory: jest.fn(),
+    linkRefund: jest.fn(), unlinkRefund: jest.fn(),
+  },
+  inflowApi: {
+    countsAs: jest.fn().mockResolvedValue({
+      flowClass: 'UNRESOLVED', flowReason: 'PERSON_INFLOW', kind: null, appliedBy: null, choosable: true,
+      notChoosableReason: null, senderAvailable: false, senderLabel: null, senderRowCount: 0, summary: 'Not counted yet',
+    }),
+    kinds: jest.fn().mockResolvedValue([{ id: 'k2', name: 'Family support', countsAsIncome: true, builtIn: 'FAMILY_SUPPORT' }]),
+    setChoice: jest.fn(), clearChoice: jest.fn(), createKind: jest.fn(),
   },
   accountsApi: { list: jest.fn().mockResolvedValue([{ id: 'a-1', name: 'HDFC Savings' }]) },
   categoriesApi: { list: jest.fn(), options: jest.fn().mockResolvedValue({ icons: [], colors: [] }) },
@@ -727,6 +736,82 @@ async function confirmLastAlert(alertSpy: jest.SpyInstance, label: string) {
  * LedgerScreen wiring, not just TransactionDetailSheet's own isolated unit tests -- there was
  * previously no test anywhere in this app that drove a transaction delete to completion.
  */
+describe('a refund in the detail sheet', () => {
+  const REFUND = txn({ id: 'r-1', description: 'Shop refund', type: 'INCOME', amount: 280, date: '2026-10-31', reconciliationStatus: 'REFUND' });
+  const PURCHASE = txn({ id: 'p-1', description: 'Exampletrip', amount: -421, date: '2026-10-11' });
+  const linked = { decisionSource: 'RULE', summary: 's', evidence: [], refund: {
+    purchase: { id: 'p-1', label: 'Exampletrip', date: '2026-10-11', amount: 421 }, reason: 'It came from the same shop.',
+  } };
+  const OPEN = 'Refund for Exampletrip, 11 Oct';
+
+  /** The list holds the refund alone; its purchase is only in a read of its own day. */
+  function listWith(purchaseDay: () => Promise<unknown>) {
+    transactions.search.mockImplementation(((f: { dateFrom?: string }) =>
+      (f.dateFrom === '2026-10-11' ? purchaseDay() : Promise.resolve(page([REFUND])))) as never);
+    transactions.explanation.mockImplementation((async (id: string) => (id === 'r-1' ? linked : {
+      decisionSource: 'RULE', summary: 's', evidence: [], refund: { refunds: [{ id: 'r-1', date: '2026-10-31', amount: 280 }], youPaid: 141 },
+    })) as never);
+  }
+
+  it('opens the purchase in the same sheet, though the list has not loaded it', async () => {
+    listWith(async () => page([txn({ id: 'other' }), PURCHASE]));
+    renderScreen();
+    fireEvent.press(await screen.findByText('Shop refund'));
+    fireEvent.press(await screen.findByRole('button', { name: OPEN }));
+    expect(await screen.findByText('You paid: ₹141')).toBeOnTheScreen();
+    expect(screen.getByTestId('delete-button-p-1')).toBeOnTheScreen();
+    expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({ type: 'EXPENSE', dateFrom: '2026-10-11', dateTo: '2026-10-11' }));
+  });
+
+  it('stays on the refund and says so when the purchase is not there', async () => {
+    listWith(async () => page([txn({ id: 'other' })]));
+    renderScreen();
+    fireEvent.press(await screen.findByText('Shop refund'));
+    fireEvent.press(await screen.findByRole('button', { name: OPEN }));
+    expect(await screen.findByText("We couldn't open that purchase. Please try again.")).toBeOnTheScreen();
+    expect(screen.getByTestId('delete-button-r-1')).toBeOnTheScreen();
+  });
+
+  it('does not open the purchase over a sheet closed in the meantime', async () => {
+    let arrive: (v: unknown) => void = () => {};
+    listWith(() => new Promise((r) => { arrive = r; }));
+    renderScreen();
+    fireEvent.press(await screen.findByText('Shop refund'));
+    fireEvent.press(await screen.findByRole('button', { name: OPEN }));
+    fireEvent.press(screen.getByLabelText('Close transaction details'));
+    await act(async () => arrive(page([PURCHASE])));
+    expect(screen.queryByText('Transaction Details')).not.toBeOnTheScreen();
+  });
+
+  it('drops the Refund mark once unlinked, and More choices opens the full picker', async () => {
+    listWith(async () => page([]));
+    renderScreen();
+    fireEvent.press(await screen.findByText('Shop refund'));
+    await screen.findByRole('button', { name: OPEN });
+    expect(screen.queryByTestId('mark-transfer-button-r-1')).not.toBeOnTheScreen();
+    transactions.unlinkRefund.mockResolvedValue({ id: 'r-1', reconciliationStatus: 'OK' } as never);
+    transactions.explanation.mockResolvedValue({ ...linked, refund: { unlinkedByYou: true } } as never);
+    fireEvent.press(screen.getByRole('button', { name: 'Not this purchase' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'More choices' }));
+    expect(await screen.findByText('Family support')).toBeOnTheScreen();
+    expect(screen.queryByText('Transaction Details')).not.toBeOnTheScreen();
+  });
+
+  it('keeps the rest of the row when only the link changed', async () => {
+    listWith(async () => page([]));
+    renderScreen();
+    fireEvent.press(await screen.findByText('Shop refund'));
+    await screen.findByRole('button', { name: OPEN });
+    transactions.unlinkRefund.mockResolvedValue({ id: 'r-1', reconciliationStatus: 'OK' } as never);
+    transactions.explanation.mockResolvedValue({ ...linked, refund: { unlinkedByYou: true, lowersSpending: true } } as never);
+    fireEvent.press(screen.getByRole('button', { name: 'Not this purchase' }));
+    await screen.findByText('Not linked to a purchase');
+    // An ordinary payment again, so it can be marked as a transfer; its name and amount are kept.
+    expect(screen.getByTestId('mark-transfer-button-r-1')).toBeOnTheScreen();
+    expect(screen.getByText('+₹280.00')).toBeOnTheScreen();
+  });
+});
+
 describe('deleting a transaction from the detail sheet', () => {
   it('confirms before deleting, naming the transaction', async () => {
     const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});

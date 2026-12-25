@@ -170,6 +170,16 @@ describe('TransactionExplanationModal (Phase 4)', () => {
   // reconciliationBadge itself returns null for OK -- this pins that a genuinely unrecognised
   // future status (or one the badge mapping doesn't cover) still shows the plain-English summary
   // rather than silently dropping the whole reconciliation section for want of a badge.
+  it('leaves the match out when the details already name the purchase', async () => {
+    transactions.explanation.mockResolvedValue(explanation({
+      reconciliation: { status: 'REFUND', matchedTransactionId: 'p-1', summary: 'Matched as a refund of an earlier purchase.', evidence: ['Same amount'] },
+      refund: { purchase: { id: 'p-1', label: 'Exampletrip', date: '2026-10-11', amount: 421 } },
+    }));
+    renderModal('t-1');
+    expect(await screen.findByText('Matched your rule for "Big Bazaar".')).toBeOnTheScreen();
+    expect(screen.queryByText(/Matched as a refund|Same amount|Exampletrip/)).not.toBeOnTheScreen();
+  });
+
   it('still shows the reconciliation summary even when no badge tone applies', async () => {
     transactions.explanation.mockResolvedValue(explanation({
       reconciliation: {
