@@ -3129,6 +3129,72 @@ public final class PdfFixtureBuilder {
         return render(List.of(page));
     }
 
+    /** A ledger that prints a day's date once and gives each of that day's payments one line of its own,
+     *  told apart only by their balances. */
+    public static byte[] buildOneLinePaymentsUnderOneDateSample(String balanceHeading) throws IOException {
+        float[] col = {LEFT_MARGIN, 130f, 300f, 380f, 460f};
+
+        PageBuilder page = new PageBuilder();
+        page.row(col, "Date", "Narration", "Withdrawal", "Deposit", balanceHeading)
+                .row(col, "03/03/2026", "SYNTHETIC RENT", "1000.00", "", "9000.00")
+                .row(col, "04/03/2026", "SYNTHETIC GROCERIES", "75.00", "", "8925.00")
+                .row(col, "", "SYNTHETIC REFUND", "", "250.00", "9175.00")
+                .row(col, "", "SYNTHETIC FUEL", "175.00", "", "9000.00")
+                .row(col, "", "SYNTHETIC BOOKS", "300.00", "", "8700.00")
+                .row(col, "06/03/2026", "SYNTHETIC ELECTRICITY", "400.00", "", "8300.00");
+
+        return render(List.of(page));
+    }
+
+    /**
+     * A ledger with the summary box some HDFC statements print under the last transaction: a line of
+     * labels from "Opening Balance" to "Closing Balance", then their figures. The closing figure falls
+     * in the ledger's balance column, where it looks like one more payment's balance. The box has
+     * columns of its own, or with {@code inTheLedgersColumns} its totals line up with the ledger's
+     * amount columns as well and look like that payment's amount.
+     */
+    public static byte[] buildLedgerWithSummaryBoxUnderItSample(String balanceHeading, boolean inTheLedgersColumns)
+            throws IOException {
+        float[] col = {52f, 130f, 296f, 386f, 473f};
+        float[] ledgerColumns = {130f, 296f, 386f, 473f};
+        float[] boxLabels = inTheLedgersColumns ? ledgerColumns : new float[] {127f, 227f, 319f, 448f};
+        float[] boxFigures = inTheLedgersColumns ? ledgerColumns : new float[] {133f, 243f, 337f, 474f};
+
+        PageBuilder page = new PageBuilder();
+        page.row(col, "Date", "Narration", "Withdrawals", "Deposits", balanceHeading)
+                .row(col, "13/01/2026", "SYNTHETIC SALARY", "", "9000.00", "9000.00")
+                .row(col, "14/01/2026", "SYNTHETIC RENT", "1000.00", "", "8000.00")
+                .row(col, "", "SYNTHETIC GROCERIES", "75.00", "", "7925.00")
+                .blankLine()
+                .line("SUMMARY")
+                .blankLine()
+                .row(boxLabels, "Opening Balance", "Debit Amount", "Credit Amount", "Closing Balance")
+                .row(boxFigures, "0.00", "1075.00", "9000.00", "7925.00");
+
+        return render(List.of(page));
+    }
+
+    /**
+     * A ledger whose own columns include the opening balance of each payment, so its header names an
+     * opening and a closing balance as a summary box does. The second page repeats the header, and the
+     * first line under it is a payment that prints no date because it shares the one before the break.
+     */
+    public static byte[] buildLedgerWithAnOpeningBalanceColumnSample(String balanceHeading) throws IOException {
+        float[] col = {LEFT_MARGIN, 110f, 220f, 310f, 380f, 460f};
+        String[] header = {"Date", "Narration", "Opening Balance", "Withdrawal", "Deposit", balanceHeading};
+
+        PageBuilder first = new PageBuilder();
+        first.row(col, header)
+                .row(col, "13/01/2026", "SYNTHETIC RENT", "10000.00", "1000.00", "", "9000.00")
+                .row(col, "14/01/2026", "SYNTHETIC FUEL", "9000.00", "75.00", "", "8925.00");
+        PageBuilder second = new PageBuilder();
+        second.row(col, header)
+                .row(col, "", "SYNTHETIC BOOKS", "8925.00", "300.00", "", "8625.00")
+                .row(col, "15/01/2026", "SYNTHETIC REFUND", "8625.00", "", "250.00", "8875.00");
+
+        return render(List.of(first, second));
+    }
+
     // ==================== SYNTHETIC GROUND TRUTH ====================
 
     /**

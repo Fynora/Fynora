@@ -2583,8 +2583,9 @@ public class PdfTableLocator {
                         && !currentRows.isEmpty()
                         && hasDateValue(currentRows.get(currentRows.size() - 1),
                                 yearsByPage.getOrDefault(rowPageIndex, PageDateEvidence.NONE))
-                        && (closesADifferentTransactionThanTheOpenAnchor(bucketed,
+                        && ((closesADifferentTransactionThanTheOpenAnchor(bucketed,
                                 currentRows.get(currentRows.size() - 1), headerNames)
+                                && !printsTheFiguresOfASummaryBox(rows, rowIndex, headerNames))
                             || (samePage
                                 && !pageRepeatSinceLastAnchor
                                 && trailingCountSinceLastAnchor < MAX_TRAILING_CONTINUATION_ROWS
@@ -6812,24 +6813,49 @@ public class PdfTableLocator {
         return matchesAnyHint(columnName, BALANCE_COLUMN_HINT) || BalanceColumns.isBalanceHeading(columnName);
     }
 
-    /** The headings whose column tells two transactions under one printed date apart: "Balance" and
-     *  its abbreviations. Without the abbreviations, a ledger headed "Bal" that prints a day's date
-     *  once had that day's later payments merged into one row, and the balances that were left could
-     *  still agree, so the loss passed as a checked statement.
+    private static final Pattern OPENING_BALANCE_LABEL = Pattern.compile("(?i)\\bopening\\s+bal(?:ance)?\\b");
+    private static final Pattern CLOSING_BALANCE_LABEL = Pattern.compile("(?i)\\bclosing\\s+bal(?:ance)?\\b");
+
+    /**
+     * True when the row at {@code rowIndex} holds the figures of a summary box printed under the
+     * ledger, not a transaction. A real HDFC savings statement prints "Opening Balance", "Debit
+     * Amount", "Credit Amount" and "Closing Balance" on one line and their figures on the next. The
+     * closing figure falls in the ledger's balance column, so
+     * {@link #closesADifferentTransactionThanTheOpenAnchor} alone takes the box for one more payment of
+     * the last day: a dated row that cannot be read, or, where the box lines up with the ledger's
+     * amount columns, a payment nobody made.
      *
-     *  <p>"Closing Balance" is not here, though {@link BalanceColumns} reads it. Measured with it
-     *  included: on a real HDFC statement the summary box printed under the last transaction has its
-     *  closing figure in that column, and the box was split off as one more, unreadable, dated row.
-     *  A ledger headed that way which prints a day's date once is still read with those payments
-     *  merged. */
-    private static final Set<String> ONE_BALANCE_PER_TRANSACTION = Set.of("balance", "closing bal", "bal");
+     * <p>The box is told by its labels, on the line directly above on the same page: one line that
+     * names both an opening and a closing balance and holds no figure of its own. No transaction
+     * states both. A line that does hold its figures is complete, so what is under it is judged as
+     * any other row. Anything less certain is split off too, because an extra row can be seen and
+     * corrected while a merged payment cannot.
+     *
+     * <p>A ledger may have an opening balance column of its own. Its header names both balances too,
+     * and the first row under it is a transaction, so such a table is never judged by this.
+     */
+    private boolean printsTheFiguresOfASummaryBox(List<List<PositionedText>> rows, int rowIndex,
+                                                  List<String> headerNames) {
+        if (headerNames.stream().anyMatch(h -> OPENING_BALANCE_LABEL.matcher(h).find())) return false;
+        List<PositionedText> row = rows.get(rowIndex);
+        if (rowIndex == 0 || row.isEmpty()) return false;
+        List<PositionedText> above = rows.get(rowIndex - 1);
+        if (above.isEmpty() || above.get(0).pageIndex() != row.get(0).pageIndex()) return false;
+        String labels = lineOf(above);
+        return OPENING_BALANCE_LABEL.matcher(labels).find()
+                && CLOSING_BALANCE_LABEL.matcher(labels).find()
+                && above.stream().noneMatch(t -> looksLikeAGenuineBalanceValue(t.text()));
+    }
 
     /** True when {@code bucketed} and {@code openAnchor} each carry their own non-blank, genuinely
      *  numeric value in the table's Balance column -- see SAME_DAY_CONTINUATION_TRANSACTION's own
      *  doc comment (this method's only caller) for why that is unambiguous evidence of two
-     *  different transactions rather than one continuing the other. Matched against
-     *  {@link #ONE_BALANCE_PER_TRANSACTION} (not {@link #isAmountColumn}'s broader hint set), the
-     *  one column a running-balance layout can never repeat within one transaction.
+     *  different transactions rather than one continuing the other. The column is the one
+     *  {@link BalanceColumns} reads as the running balance under any of its headings (not
+     *  {@link #isAmountColumn}'s broader hint set), the one column a running-balance layout can
+     *  never repeat within one transaction. A heading left out here loses payments silently: a
+     *  ledger that prints a day's date once has that day's later payments merged into one row, and
+     *  the balances that are left can still agree, so the loss passes as a checked statement.
      *
      *  <p>Two guards, both found regression-testing this against the full real corpus rather than
      *  reasoned out in advance:
@@ -6861,9 +6887,7 @@ public class PdfTableLocator {
                                                                     List<String> headerNames) {
         if (headerNames == null) return false;
         if (headerNames.stream().noneMatch(this::isDateColumn)) return false;
-        String balanceColumn = headerNames.stream()
-                .filter(h -> ONE_BALANCE_PER_TRANSACTION.contains(CsvParser.normalizeHeaderCell(h)))
-                .findFirst().orElse(null);
+        String balanceColumn = BalanceColumns.columnIn(headerNames);
         if (balanceColumn == null) return false;
         return looksLikeAGenuineBalanceValue(bucketed.get(balanceColumn))
                 && looksLikeAGenuineBalanceValue(openAnchor.get(balanceColumn));
