@@ -169,6 +169,8 @@ public class AiInsightGenerator {
             noun ({food.payments} reads "9 payments"): never write either again after it.
             6. Never write not, never, only, all, mostly, mainly, usual, usually or average.
             7. No multiples or fractions, such as double or half.
+            8. No causes, habits or opinions: never because, due to, driven by, again, still, slightly, \
+            a lot, too much, good or bad.
 
             Describe what already happened. Never give advice or an instruction, never suggest an \
             action, a budget or a plan, never mention a financial product, never guess at a reason \

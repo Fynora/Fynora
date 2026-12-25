@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import static com.finora.service.AiInsightChecker.containsAny;
 import static com.finora.service.AiInsightChecker.tokens;
@@ -46,7 +47,19 @@ final class AiInsightAnswerChecker {
             "didn't", "don't", "doesn't", "hasn't", "haven't", "hadn't", "nothing", "none");
     private static final List<String> FULLY = List.of("full", "fully", "completely", "complete");
     private static final List<String> BACK = List.of("back", "refund", "refunds", "refunded", "returned");
-    private static final Set<String> COMPARED_BY = Set.of("from", "than", "against", "to", "with");
+    private static final Set<String> COMPARED_BY = Set.of("from", "than", "against");
+    /** Said of these figures nowhere: a cause, a habit over months the page does not read, how big a change is, a judgement. */
+    private static final List<String> UNFOUNDED = List.of(
+            "because", "due", "caused", "cause", "reason", "driven", "thanks", "led", "drove", "behind",
+            "again", "still", "always", "continued", "continues", "keeps", "trend", "habit", "regular", "regularly",
+            "slightly", "sharply", "significantly", "considerably", "hugely", "huge", "massive", "a little", "a lot",
+            "overspent", "overspending", "too much", "good", "great", "bad", "worrying", "unusual", "unusually", "unfortunately",
+            "smallest", "lowest", "least", "duplicate", "mistake", "error", "wrong", "fraud");
+    /** Who moved most, and nothing wider: "took the most" would be about the amount, which these answers do not rank. */
+    private static final Pattern MOVED_MOST = Pattern.compile(
+            "\\b(rose|grew|increased|climbed|up|fell|dropped|down|decreased) (by )?the most\\b|\\b(biggest|largest) (rise|increase|fall|drop|decrease)\\b");
+    /** The rules call a tenth more or less "about the same" (InsightsPageMath's reasons), so words must not say otherwise. */
+    private static final double CLEARLY_MORE = 1.1, CLEARLY_LESS = 0.9;
 
     static AiInsightReason check(AiInsightTemplate t, FactSheet sheet, InsightsQuestion question) {
         AiInsightReason shared = AiInsightChecker.check(t, sheet, false);
@@ -56,6 +69,7 @@ final class AiInsightAnswerChecker {
             AiInsightReason reason = sentence(s.template(), sheet, question, used);
             if (reason != AiInsightReason.OK) return reason;
         }
+        if (question == InsightsQuestion.MOST_GO && !inOrder(t, sheet)) return AiInsightReason.UNSUPPORTED_CLAIM;
         return isWhole(sheet, used) ? AiInsightReason.OK : AiInsightReason.INCOMPLETE;
     }
 
@@ -96,12 +110,15 @@ final class AiInsightAnswerChecker {
         }
 
         String category = firstCategory(sheet);
-        if ((containsAny(prose, SIZE_UP) && moved(sheet, category, InsightAnswerFacts.EACH, InsightAnswerFacts.EACH_BEFORE) != 1)
-                || (containsAny(prose, SIZE_DOWN) && moved(sheet, category, InsightAnswerFacts.EACH, InsightAnswerFacts.EACH_BEFORE) != -1)
-                || (containsAny(prose, OFTEN_UP) && moved(sheet, category, InsightAnswerFacts.PAYMENTS, InsightAnswerFacts.PAYMENTS_BEFORE) != 1)
-                || (containsAny(prose, OFTEN_DOWN) && moved(sheet, category, InsightAnswerFacts.PAYMENTS, InsightAnswerFacts.PAYMENTS_BEFORE) != -1)) {
+        int size = clearly(sheet, category, InsightAnswerFacts.EACH, InsightAnswerFacts.EACH_BEFORE);
+        int often = clearly(sheet, category, InsightAnswerFacts.PAYMENTS, InsightAnswerFacts.PAYMENTS_BEFORE);
+        // One large payment lifts the average on its own: the others did not get bigger.
+        if (sheet.fact(category + "." + InsightAnswerFacts.LARGEST) != null) size = 0;
+        if ((containsAny(prose, SIZE_UP) && size != 1) || (containsAny(prose, SIZE_DOWN) && size != -1)
+                || (containsAny(prose, OFTEN_UP) && often != 1) || (containsAny(prose, OFTEN_DOWN) && often != -1)) {
             return AiInsightReason.UNSUPPORTED_CLAIM;
         }
+        if (containsAny(prose, UNFOUNDED) || (prose.contains("new") && question != InsightsQuestion.NEW)) return AiInsightReason.UNSUPPORTED_CLAIM;
         if (containsAny(prose, List.of("most often")) && question != InsightsQuestion.MOST_OFTEN) return AiInsightReason.UNSUPPORTED_CLAIM;
 
         boolean largest = facts.stream().anyMatch(f -> f.metric().equals(InsightAnswerFacts.LARGEST));
@@ -113,7 +130,15 @@ final class AiInsightAnswerChecker {
                     .findFirst().orElse(null);
             boolean first = (InsightAnswerFacts.PAYEE_PREFIX + 1).equals(about)
                     || (question != InsightsQuestion.HIGHER && about != null && about.equals(category));
-            if (!first || containsAny(prose, List.of("largest payment", "biggest payment", "highest payment", "top payment"))) {
+            String said = String.join(" ", prose);
+            boolean rank = switch (question) {
+                case HIGHER, LOWER -> MOVED_MOST.matcher(said).find();
+                // The rules count payments here; who got the most money may be someone else.
+                case MOST_OFTEN -> !containsAny(words(said.replace("most often", " ").replace("most frequently", " ")), SUPERLATIVES);
+                // "Most went to Food" is a claim of more than half.
+                default -> !prose.contains("most") || said.contains("the most");
+            };
+            if (!first || !rank || containsAny(prose, List.of("largest payment", "biggest payment", "highest payment", "top payment"))) {
                 return AiInsightReason.UNSUPPORTED_CLAIM;
             }
         }
@@ -138,7 +163,8 @@ final class AiInsightAnswerChecker {
         String id = tokens.get(i).placeholder();
         String before = i == 0 ? null : tokens.get(i - 1).word();
         if (id.equals(InsightAnswerFacts.EARLIER_ID)) {
-            boolean fits = question == InsightsQuestion.NEW ? "in".equals(before) : before != null && COMPARED_BY.contains(before);
+            boolean fits = question == InsightsQuestion.NEW ? "in".equals(before) : before != null
+                    && (COMPARED_BY.contains(before) || (Set.of("to", "with").contains(before) && i > 1 && "compared".equals(tokens.get(i - 2).word())));
             return fits ? AiInsightReason.OK : AiInsightReason.PERIOD_MISMATCH;
         }
         if (!id.contains(".")) return AiInsightReason.OK;
@@ -160,11 +186,26 @@ final class AiInsightAnswerChecker {
         // The month's total is never a category's own figure: "Food, 1,000 of 3,000", or a sentence naming none.
         if (f.subjectId().equals(AiInsightFacts.MONTH.id()) && categories(sheet).size() > 1) {
             boolean names = tokens.stream().anyMatch(k -> k.placeholder() != null && !k.placeholder().startsWith(AiInsightFacts.MONTH.id()));
-            Token ahead = i < 2 ? null : "out".equals(tokens.get(i - 2).word()) && i > 2 ? tokens.get(i - 3) : tokens.get(i - 2);
-            boolean partOf = "of".equals(before) && ahead != null && ahead.placeholder() != null && ahead.placeholder().contains(".");
-            if (names && !partOf) return AiInsightReason.FACT_BINDING;
+            if (names && !partOf(tokens, i)) return AiInsightReason.FACT_BINDING;
         }
+        // What was paid is not what came back.
+        if (f.metric().equals(InsightAnswerFacts.PAID) && !partOf(tokens, i)) return AiInsightReason.UNSUPPORTED_CLAIM;
         return AiInsightReason.OK;
+    }
+
+    /** "{a figure} of {this}", or "out of". */
+    private static boolean partOf(List<Token> tokens, int i) {
+        if (i < 2 || !"of".equals(tokens.get(i - 1).word())) return false;
+        Token ahead = "out".equals(tokens.get(i - 2).word()) && i > 2 ? tokens.get(i - 3) : tokens.get(i - 2);
+        return ahead.placeholder() != null && ahead.placeholder().contains(".");
+    }
+
+    /** Categories first named in the order they were sent, largest first: "after that came ..." is only true then. */
+    private static boolean inOrder(AiInsightTemplate t, FactSheet sheet) {
+        List<String> all = categories(sheet);
+        List<String> met = t.sentences().stream().flatMap(s -> tokens(s.template()).stream()).map(Token::placeholder)
+                .filter(all::contains).distinct().toList();
+        return met.equals(all.stream().filter(met::contains).toList());
     }
 
     /** Which ways the figures of a sentence moved: its names' changes, and any pair it compares. */
@@ -187,6 +228,14 @@ final class AiInsightAnswerChecker {
     private static int moved(FactSheet sheet, String subject, String now, String before) {
         Fact a = sheet.fact(subject + "." + now), b = sheet.fact(subject + "." + before);
         return a == null || b == null ? 0 : Integer.signum(a.value().compareTo(b.value()));
+    }
+
+    /** {@link #moved}, but 0 when the two are about the same. */
+    private static int clearly(FactSheet sheet, String subject, String now, String before) {
+        int way = moved(sheet, subject, now, before);
+        if (way == 0) return 0;
+        double ratio = sheet.fact(subject + "." + now).value().doubleValue() / sheet.fact(subject + "." + before).value().doubleValue();
+        return ratio >= CLEARLY_MORE ? 1 : ratio <= CLEARLY_LESS ? -1 : 0;
     }
 
     /** Everyone the rules answer names, each with a figure; every change; and the reason's own figures when there are any. */
