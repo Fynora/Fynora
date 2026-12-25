@@ -18,7 +18,7 @@
 - No shop, person or account name is sent to AI, nor the name of a category the customer made. The server fills them in.
 - AI never writes a figure, date or name. No advice, prediction or product.
 - `/insights`, `/insights/story`, `/insights/narration` and `/insights/look-at/why` do not change, and no stored story or "Why?" text is regenerated: `ai-story-v2`, `ai-why-v2` and `policy-v2` stay as they are.
-- The migration is the next free number: `V393`, because open PR #2992 holds `V392`. Check again before pushing.
+- The migration is `V395`: `V393` when written, renumbered after `V394` (Ask Fyn) reached main first.
 - Tests use invented names and amounts only. The paid evaluation is not run without Sid's yes.
 
 ## Decisions made while planning
@@ -62,7 +62,7 @@
 
 ### Task 3: Service, endpoint and table
 
-**Files:** create `db/migration/V393__ai_insight_answers.sql`; modify `AiInsightService`, `AiInsightController`, `InsightsController`, `AiInsightDtos`, `DataExportService`; test `AiInsightServiceTest`, `AiInsightConcurrencyIT`, `InsightsPageIT`.
+**Files:** create `db/migration/V395__ai_insight_answers.sql`; modify `AiInsightService`, `AiInsightController`, `InsightsController`, `AiInsightDtos`, `DataExportService`; test `AiInsightServiceTest`, `AiInsightConcurrencyIT`, `InsightsPageIT`.
 
 **Produces:** `POST /api/v1/insights/page/answer` with `{month, question}`, returning `{status, text, writtenByAi, answer}`; `InsightsPageDto.aiAnswers`.
 
