@@ -38,6 +38,10 @@ const NON_FINANCIAL_KEYS = new Set([
   // updates it optimistically and a pull refetches it -- and no transaction, account or import
   // write can change which rows were marked.
   'insight-acknowledgements',
+  // An Insights answer in AI's words, keyed by the rules answer it was written from. A write that moves
+  // the figures refetches the page ('insights'), whose new answer is a new key; asking again for the old
+  // one could only spend one of a Free customer's monthly uses on a text no longer shown.
+  'insight-answer',
   // useChangePolling's own probe (one opaque string from the backend). It is what DECIDES to run
   // this cascade, and a write to a transaction, account or import cannot change what asking it
   // means -- refetching it as part of the cascade would only make it compare against itself.
