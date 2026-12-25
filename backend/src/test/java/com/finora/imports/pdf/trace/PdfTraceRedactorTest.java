@@ -41,6 +41,7 @@ class PdfTraceRedactorTest {
             // Column headers and metadata labels -- redacting these would leave a trace unable to
             // exercise the header detection it was captured to cover.
             "Txn Date Narration Withdrawals Deposits Closing Balance",
+            "Date Narration Withdrawal Deposit Closing Bal",
             "Statement From : 03/07/2026 To 31/07/2026",
             "RTGS/NEFT IFSC : HDFC0XXXXXX",
             "Opening Balance Debit Amount Credit Amount Closing Balance",

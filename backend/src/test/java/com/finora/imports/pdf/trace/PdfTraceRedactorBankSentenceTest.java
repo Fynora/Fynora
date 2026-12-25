@@ -266,13 +266,14 @@ class PdfTraceRedactorBankSentenceTest {
 
     @Test
     void theFingerprintChangesWithTheList() {
-        // DAA3AF34: the word list alone, after "tran" joined STRUCTURAL_WORDS (an Axis Bank savings
-        // statement's "Tran Date"). 1B94F23A, allowlistFingerprint() on origin/main at 184eb32e5
+        // E259142B: the word list alone, after "bal" joined STRUCTURAL_WORDS (a running-balance
+        // heading the readers now key on, see BalanceColumns). DAA3AF34 was the list before that,
+        // after "tran" joined it (an Axis Bank savings statement's "Tran Date"). 1B94F23A, allowlistFingerprint() on origin/main at 184eb32e5
         // before the sentence list existed, was the same words without it.
-        assertThat(PdfTraceRedactor.allowlistFingerprint(Set.of())).isEqualTo("DAA3AF34");
+        assertThat(PdfTraceRedactor.allowlistFingerprint(Set.of())).isEqualTo("E259142B");
         assertThat(PdfTraceRedactor.allowlistFingerprint()).isEqualTo(
                 PdfTraceRedactor.allowlistFingerprint(BankSentences.listed()));
-        assertThat(PdfTraceRedactor.allowlistFingerprint(S)).isNotEqualTo("DAA3AF34");
+        assertThat(PdfTraceRedactor.allowlistFingerprint(S)).isNotEqualTo("E259142B");
         assertThat(PdfTraceRedactor.allowlistFingerprint(BankSentences.forTesting(SENTENCE, "please examine this statement upon receipt")))
                 .isNotEqualTo(PdfTraceRedactor.allowlistFingerprint(S));
         // Order of declaration does not matter, only content.

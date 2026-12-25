@@ -54,7 +54,11 @@ import java.util.Set;
  *       would date differently ({@code ColumnAmbiguityValidator.DATE_ORDER_NOT_SETTLED}, Sid's
  *       decision of 2026-10-24). Measured before it shipped, by scanning the text of every
  *       statement in the real corpus: each one with numeric dates prints a day over 12, so none
- *       would leave the order unsettled.</li>
+ *       would leave the order unsettled. Also an amount printed without a sign in a column that
+ *       prints a minus on others, when the running balance does not show it was money out
+ *       ({@code ColumnAmbiguityValidator.DIRECTION_NOT_STATED}): it is read as money out, and on the
+ *       oldest row no other check can contradict that. Measured before it shipped (2026-12-25): no
+ *       local real statement or masked trace changed.</li>
  *   <li><b>Header-reconstruction uncertainty.</b> The parser had to guess-rebuild a header row it
  *       was not confident about -- a shaky header means the column-to-value mapping for the whole
  *       table is uncertain, not just one cell.</li>

@@ -10,6 +10,7 @@ import com.finora.dto.ImportDto.StagedRow;
 import com.finora.dto.ImportDto.StagingResponse;
 import com.finora.dto.ImportDto.UnparseableRow;
 import com.finora.entity.CategoryRule;
+import com.finora.imports.BalanceColumns;
 import com.finora.imports.ColumnAmbiguityValidator;
 import com.finora.imports.CsvParser;
 import com.finora.imports.pdf.StatementSummaryExtractor.PrintedSummary;
@@ -712,8 +713,7 @@ public class PdfPreviewGenerator {
         BigDecimal printedBelow = null;
         for (int i = sectionRows.size() - 1; i >= 0; i--) {
             nextPrintedBalance[i] = printedBelow;
-            BigDecimal printed = CsvParser.parseNumeric(CsvParser.firstNonBlank(sectionRows.get(i),
-                    "balance", "running balance", "closing balance"));
+            BigDecimal printed = BalanceColumns.valueOf(sectionRows.get(i));
             if (printed != null) printedBelow = printed;
         }
         // The table's columns, for the reason an unread row is counted under: a row holds only the
@@ -728,8 +728,7 @@ public class PdfPreviewGenerator {
             int rowPosition = i + 1;
             StagedRow parsed = transactionNormalizer.normalize(userId, row, ctx, rules, duplicateIndex, merchantIndex,
                     resolutionIndex, existingCategoryNames);
-            BigDecimal printedBalance = CsvParser.parseNumeric(
-                    CsvParser.firstNonBlank(row, "balance", "running balance", "closing balance"));
+            BigDecimal printedBalance = BalanceColumns.valueOf(row);
             BigDecimal balanceBeforeThisRow = previousPrintedBalance;
             if (printedBalance != null) previousPrintedBalance = printedBalance;
             if (parsed == null) {
@@ -817,8 +816,7 @@ public class PdfPreviewGenerator {
                 ctx.recordUnanchored(REASON_BALANCE_MOVED_WITHOUT_AN_AMOUNT);
             }
 
-            BigDecimal balance = CsvParser.parseNumeric(
-                    CsvParser.firstNonBlank(row, "balance", "running balance", "closing balance"));
+            BigDecimal balance = BalanceColumns.valueOf(row);
             if (balance != null) {
                 BigDecimal signedAmount = com.finora.imports.BalanceSequenceResolver.signedAmountOf(parsed, row);
                 balancePoints.add(new BalancePoint(parsed.date(), signedAmount, balance, parsed.description()));
@@ -938,7 +936,9 @@ public class PdfPreviewGenerator {
         var verification = importVerifier.verify(documentOrder,
                 detected == null ? null : detected.openingBalance(),
                 detected == null ? null : detected.closingBalance(),
-                printedSummary, section.rows(), unparseable, section.evidence().droppedTransactionCandidates(),
+                // sectionRows, not section.rows(): a credit the balances proved is marked there, and an
+                // unmarked one would be reported as a direction the statement never settled.
+                printedSummary, sectionRows, unparseable, section.evidence().droppedTransactionCandidates(),
                 sectionCardSummary,
                 section.evidence().headerReconstructionFindings(), ctx.textSource(), ctx.contentDamage(),
                 displayedPositionOf, displayedPositionOfLocatedRow);
