@@ -376,13 +376,12 @@ class BalanceHeadingRecognitionTest {
         assertThat(hold(section.verification()).hold()).isFalse();
     }
 
-    /** Nothing here is unsettled: every amount signed, every unsigned one shown to be money out by the
-     *  balance above it, or a column of unsigned payments with no sign to read a meaning from. */
+    /** Nothing here is unsettled: every amount signed, or every unsigned one shown to be money out by the
+     *  balance above it. A column with no sign at all is {@link UnstatedDirectionTest}'s. */
     @ParameterizedTest
     @ValueSource(strings = {
             "13/03/2026,A,-100.00,900.00\n14/03/2026,B,-50.00,850.00\n15/03/2026,C,-50.00,800.00\n",
             "13/03/2026,A,-100.00,900.00\n14/03/2026,B,50.00,850.00\n15/03/2026,C,-50.00,800.00\n",
-            "13/03/2026,A,100.00,900.00\n14/03/2026,B,50.00,850.00\n15/03/2026,C,50.00,800.00\n",
             "13/03/2026,A,+100.00,900.00\n14/03/2026,B,-50.00,850.00\n15/03/2026,C,-50.00,800.00\n",
             "13/03/2026,A,100.00 Dr,900.00\n14/03/2026,B,-50.00,850.00\n15/03/2026,C,-50.00,800.00\n"})
     void aSettledDirectionBesideTheBalanceIsNotHeld(String rows) throws Exception {

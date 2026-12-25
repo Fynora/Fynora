@@ -3358,6 +3358,37 @@ public final class PdfFixtureBuilder {
         return render(List.of(page));
     }
 
+    /** What a ledger prints outside its payments that can show which way the oldest one went. */
+    public enum DirectionProof { NONE, OPENING_BALANCE, BROUGHT_FORWARD, TOTALS }
+
+    /** A ledger that says nothing about direction: one Amount column, no minus and no Dr/Cr. The balance
+     *  shows the later payments went out; only {@code proof} shows which way the oldest one went. */
+    public static byte[] buildUnstatedDirectionLedgerSample(boolean oldestIsReceipt, boolean newestFirst,
+                                                            DirectionProof proof) throws IOException {
+        float[] col = {LEFT_MARGIN, 120f, 330f, 450f};
+        float[] totalsCol = {LEFT_MARGIN, 200f};
+        List<String[]> payments = new ArrayList<>(List.of(
+                new String[] {"03/03/2026", oldestIsReceipt ? "SYNTHETIC RECEIPT" : "SYNTHETIC SCHOOL FEES", "908.00", "10908.00"},
+                new String[] {"04/03/2026", "SYNTHETIC RENT", "1000.00", "9908.00"},
+                new String[] {"05/03/2026", "SYNTHETIC FUEL", "75.00", "9833.00"},
+                new String[] {"06/03/2026", "SYNTHETIC BOOKS", "300.00", "9533.00"}));
+        if (newestFirst) java.util.Collections.reverse(payments);
+        String opening = oldestIsReceipt ? "10000.00" : "11816.00";
+
+        PageBuilder page = new PageBuilder();
+        page.line("Statement of Account");
+        if (proof == DirectionProof.OPENING_BALANCE) page.row(totalsCol, "Opening Balance", opening);
+        page.row(col, "Date", "Narration", "Amount", "Balance");
+        if (proof == DirectionProof.BROUGHT_FORWARD && !newestFirst) page.row(col, null, "BALANCE BROUGHT FORWARD", null, opening);
+        for (String[] p : payments) page.row(col, p);
+        if (proof == DirectionProof.BROUGHT_FORWARD && newestFirst) page.row(col, null, "BALANCE BROUGHT FORWARD", null, opening);
+        if (proof == DirectionProof.TOTALS) {
+            page.row(totalsCol, "Total Debits", "Total Credits");
+            page.row(totalsCol, oldestIsReceipt ? "1375.00" : "2283.00", oldestIsReceipt ? "908.00" : "0.00");
+        }
+        return render(List.of(page));
+    }
+
     // ==================== SYNTHETIC GROUND TRUTH ====================
 
     /**
