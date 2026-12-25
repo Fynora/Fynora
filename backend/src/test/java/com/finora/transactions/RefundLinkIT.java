@@ -31,18 +31,19 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -64,6 +65,7 @@ class RefundLinkIT extends AbstractIntegrationTest {
     @Autowired private AuditLogRepository audits;
     @Autowired private TestRestTemplate rest;
     @Autowired private JwtService jwt;
+    @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private RefreshTokenRepository refreshTokens;
 
     private User user;
@@ -413,35 +415,29 @@ class RefundLinkIT extends AbstractIntegrationTest {
                         + "Choose \"Not this purchase\" first.");
     }
 
+    /** The first link is held open, so the second has to be waiting for it, not lucky with its timing. */
     @Test
     void twoLinksAtOnce_neverTakeMoreThanThePurchase() throws Exception {
         Transaction purchase = bought("500.00");
-        List<Transaction> credits = List.of(cameBack("300.00"),
-                row(userId, accountId, Transaction.Type.INCOME, CAME_BACK, "300.00", "REFUND PARCEL DESK", "Parcel Desk"));
-        ExecutorService pool = Executors.newFixedThreadPool(2);
-        int linked = 0;
+        Transaction first = cameBack("300.00");
+        Transaction second = row(userId, accountId, Transaction.Type.INCOME, CAME_BACK, "300.00", "REFUND PARCEL DESK", "Parcel Desk");
+        ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
-            CountDownLatch go = new CountDownLatch(1);
-            List<Future<Boolean>> tries = new ArrayList<>();
-            for (Transaction credit : credits) {
-                tries.add(pool.submit(() -> {
-                    go.await();
-                    try {
-                        link(credit, purchase);
-                        return true;
-                    } catch (ApiException refused) {
-                        return false;
-                    }
-                }));
-            }
-            go.countDown();
-            for (Future<Boolean> t : tries) if (t.get(30, TimeUnit.SECONDS)) linked++;
+            Future<?> waiting = new TransactionTemplate(transactionManager).execute(tx -> {
+                link(first, purchase);
+                Future<?> other = pool.submit(() -> link(second, purchase));
+                assertThatThrownBy(() -> other.get(3, TimeUnit.SECONDS))
+                        .as("the second link waits for the first").isInstanceOf(TimeoutException.class);
+                return other;
+            });
+            assertThatThrownBy(() -> waiting.get(30, TimeUnit.SECONDS)).cause()
+                    .isInstanceOf(ApiException.class).hasMessage("This is more than what is left of that purchase.");
         } finally {
             pool.shutdownNow();
         }
 
-        assertThat(linked).isEqualTo(1);
-        assertThat(transactions.findByRefundOfTransactionIdIn(List.of(purchase.getId()))).hasSize(1);
+        assertThat(transactions.findByRefundOfTransactionIdIn(List.of(purchase.getId())))
+                .extracting(Transaction::getId).containsExactly(first.getId());
     }
 
     /** The pass looks 180 days around an import; a link the user made can be older than that. */
