@@ -2364,7 +2364,10 @@ public class PdfTableLocator {
                 // diverted together, and nothing is diverted while the transaction above still
                 // awaits its own amount (see awaitsItsAmount).
                 if (!hasDateValue(bucketed, yearsByPage.getOrDefault(rowPageIndex, PageDateEvidence.NONE))) {
-                    boolean divertAsTotals = rowIndex == totalsPairRowIndex;
+                    // A summary printed on one line under the ledger is diverted for the same reason --
+                    // see OPENING_TO_CLOSING_LINE.
+                    boolean divertAsTotals = rowIndex == totalsPairRowIndex
+                            || (!currentRows.isEmpty() && OPENING_TO_CLOSING_LINE.matcher(rowLine).matches());
                     if (!divertAsTotals) {
                         TotalsLinePart part = totalsLinePart(bucketed, headerNames);
                         // currentRows is non-null on this path: the `currentRows == null` branch of
@@ -6813,6 +6816,22 @@ public class PdfTableLocator {
         return matchesAnyHint(columnName, BALANCE_COLUMN_HINT) || BalanceColumns.isBalanceHeading(columnName);
     }
 
+    /** A printed figure inside {@link #OPENING_TO_CLOSING_LINE}, whose labels say what it is, so unlike
+     *  {@link #PRINTED_AMOUNT} it may be whole rupees. */
+    private static final String SUMMARY_FIGURE = "[-+]?\\(?(?:rs\\.?\\s*|inr\\s*|₹\\s*)?\\d[\\d,]*(?:\\.\\d{1,2})?\\)?"
+            + "(?:\\s*\\(?(?:cr|dr)\\.?\\)?)?";
+    /**
+     * A ledger's summary printed whole on one line: "Opening Balance 10,000.00 Closing Balance 8,925.00",
+     * with or without the debit and credit totals between the two. The closing figure falls in the
+     * balance column and another in an amount column, so the line has the shape of one more payment of
+     * the last day. It has no figures line under it for {@link #printsTheFiguresOfASummaryBox} to judge,
+     * and merging it into the payment above would put its text in that payment's description, so it is
+     * kept as auxiliary text. Every word must be one of these labels and every label must have its
+     * figure: a narration that mentions a balance never matches.
+     */
+    private static final Pattern OPENING_TO_CLOSING_LINE = Pattern.compile("(?iU)^\\s*opening\\s+bal(?:ance|\\.)?\\s*:?\\s*"
+            + SUMMARY_FIGURE + "(?:\\s+(?:total\\s+)?(?:debits?|credits?|withdrawals?|deposits?)(?:\\s+amount)?\\s*:?\\s*"
+            + SUMMARY_FIGURE + ")*\\s+closing\\s+bal(?:ance|\\.)?\\s*:?\\s*" + SUMMARY_FIGURE + "\\s*$");
     private static final Pattern OPENING_BALANCE_LABEL = Pattern.compile("(?i)\\bopening\\s+bal(?:ance)?\\b");
     private static final Pattern CLOSING_BALANCE_LABEL = Pattern.compile("(?i)\\bclosing\\s+bal(?:ance)?\\b");
 
@@ -6879,6 +6898,10 @@ public class PdfTableLocator {
      *  {@link CsvParser#parseNumeric} is also required so a decimal point alone (an ellipsis, an
      *  abbreviation like "No.") cannot satisfy this on its own.
      *
+     *  <p>A ledger that prints whole rupees has no decimal point to show, and there every later payment
+     *  of a day was merged into the first one. Its balances are taken on proof instead: see
+     *  {@link #oneAmountMovesOneBalanceToTheOther}. Loose footer digits do not add up to it.
+     *
      *  <p>Returns false with no balance column found -- a layout with no balance column at all
      *  gives this check nothing to work with, which leaves every document without one exactly as
      *  this class already handles it. */
@@ -6889,8 +6912,36 @@ public class PdfTableLocator {
         if (headerNames.stream().noneMatch(this::isDateColumn)) return false;
         String balanceColumn = BalanceColumns.columnIn(headerNames);
         if (balanceColumn == null) return false;
-        return looksLikeAGenuineBalanceValue(bucketed.get(balanceColumn))
-                && looksLikeAGenuineBalanceValue(openAnchor.get(balanceColumn));
+        return (looksLikeAGenuineBalanceValue(bucketed.get(balanceColumn))
+                        && looksLikeAGenuineBalanceValue(openAnchor.get(balanceColumn)))
+                || oneAmountMovesOneBalanceToTheOther(bucketed, openAnchor, headerNames, balanceColumn);
+    }
+
+    /** True when the two rows' balances differ by exactly one of the two rows' own amounts: the lower
+     *  row's when the ledger prints oldest first, the upper row's when it prints newest first. Both must
+     *  state an amount, since a payment does and a line that only repeats a balance does not. */
+    private boolean oneAmountMovesOneBalanceToTheOther(Map<String, String> bucketed, Map<String, String> openAnchor,
+                                                       List<String> headerNames, String balanceColumn) {
+        BigDecimal balance = CsvParser.parseNumeric(bucketed.get(balanceColumn));
+        BigDecimal openBalance = CsvParser.parseNumeric(openAnchor.get(balanceColumn));
+        BigDecimal amount = onlyAmountIn(bucketed, headerNames);
+        BigDecimal openAmount = onlyAmountIn(openAnchor, headerNames);
+        if (balance == null || openBalance == null || amount == null || openAmount == null) return false;
+        BigDecimal moved = balance.subtract(openBalance).abs();
+        return moved.signum() != 0 && (moved.compareTo(amount) == 0 || moved.compareTo(openAmount) == 0);
+    }
+
+    /** The size of the one amount a row states outside its balance, or null when it states none or several. */
+    private BigDecimal onlyAmountIn(Map<String, String> row, List<String> headerNames) {
+        BigDecimal only = null;
+        for (String column : headerNames) {
+            if (isDateColumn(column) || !isAmountColumn(column) || isBalanceColumn(column)) continue;
+            BigDecimal amount = CsvParser.parseNumeric(row.get(column));
+            if (amount == null || amount.signum() == 0) continue;
+            if (only != null) return null;
+            only = amount.abs();
+        }
+        return only;
     }
 
     private boolean looksLikeAGenuineBalanceValue(String value) {

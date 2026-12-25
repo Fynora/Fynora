@@ -188,6 +188,68 @@ class BalanceHeadingRecognitionTest {
         }
     }
 
+    /** The same summary on one line, each label beside its figure, is not a payment either, and none of
+     *  it goes into the last payment's description. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Balance", "Running Balance", "Closing Balance", "Bal", "Closing Bal"})
+    void aOneLineSummaryUnderTheLedgerIsNotAnotherPaymentOfTheLastDay(String heading) throws Exception {
+        for (boolean withTotals : new boolean[] {false, true}) {
+            StagedAccountSection section =
+                    pdf(PdfFixtureBuilder.buildLedgerWithOneLineSummaryUnderItSample(heading, withTotals));
+
+            assertThat(section.rows()).extracting(r -> r.date() + " " + r.type() + " " + r.amount() + " "
+                    + r.balanceAfter() + " " + r.description()).containsExactly(
+                    "2026-01-13 EXPENSE 1000.00 9000.00 SYNTHETIC RENT",
+                    "2026-01-14 EXPENSE 75.00 8925.00 SYNTHETIC GROCERIES");
+            assertThat(section.unparseableRows()).isEmpty();
+            assertThat(section.detectedAccount().openingBalance()).isEqualByComparingTo("10000.00");
+            assertThat(section.detectedAccount().closingBalance()).isEqualByComparingTo("8925.00");
+            assertThat(hold(section.verification()).hold()).isFalse();
+        }
+    }
+
+    /** A payment whose narration names both balances is a payment, and must not be set aside as a summary. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Balance", "Running Balance", "Closing Balance"})
+    void aPaymentThatMentionsBothBalancesIsStillRead(String heading) throws Exception {
+        StagedAccountSection section = pdf(PdfFixtureBuilder.buildPaymentThatMentionsBothBalancesSample(heading));
+
+        assertThat(section.rows()).extracting(r -> r.date() + " " + r.amount() + " " + r.balanceAfter())
+                .containsExactly("2026-01-13 1000.00 9000.00", "2026-01-14 75.00 8925.00", "2026-01-14 50.00 8875.00");
+    }
+
+    /** A ledger that prints whole rupees gives a balance no decimal point to know it by. The payments are
+     *  told apart by the balances themselves: each is the one beside it, moved by one amount. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Balance", "Running Balance", "Closing Balance", "Bal", "Closing Bal"})
+    void wholeRupeePaymentsUnderOneDateStaySeparate(String heading) throws Exception {
+        for (boolean newestFirst : new boolean[] {false, true}) {
+            StagedAccountSection section =
+                    pdf(PdfFixtureBuilder.buildWholeRupeePaymentsUnderOneDateSample(heading, newestFirst));
+
+            assertThat(section.rows()).extracting(r -> r.date() + " " + r.type() + " " + r.amount() + " "
+                    + r.balanceAfter() + " " + r.description()).containsExactlyInAnyOrder(
+                    "2026-03-03 EXPENSE 1000 9000 SYNTHETIC RENT",
+                    "2026-03-04 EXPENSE 75 8925 SYNTHETIC GROCERIES",
+                    "2026-03-04 INCOME 250 9175 SYNTHETIC REFUND",
+                    "2026-03-04 EXPENSE 175 9000 SYNTHETIC FUEL",
+                    "2026-03-04 EXPENSE 300 8700 SYNTHETIC BOOKS",
+                    "2026-03-06 EXPENSE 400 8300 SYNTHETIC ELECTRICITY");
+            assertThat(section.unparseableRows()).isEmpty();
+            assertThat(hold(section.verification()).hold()).isFalse();
+        }
+    }
+
+    /** Loose digits under a whole-rupee ledger are not a payment: they do not follow from the balance. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Balance", "Closing Balance"})
+    void looseDigitsUnderAWholeRupeeLedgerAreNotAPayment(String heading) throws Exception {
+        StagedAccountSection section = pdf(PdfFixtureBuilder.buildWholeRupeeLedgerWithDigitsUnderItSample(heading));
+
+        assertThat(section.rows()).extracting(r -> r.amount() + " " + r.balanceAfter())
+                .containsExactly("1000 9000", "75 8925");
+    }
+
     /** A ledger can have an opening balance column of its own. Its header then names both balances, as a
      *  summary box does, and the payment under it must still be read. */
     @ParameterizedTest
