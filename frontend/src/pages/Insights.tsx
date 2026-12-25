@@ -17,7 +17,6 @@ import { WithPeopleCard } from '../components/people/WithPeopleCard';
 import { useMemoryReinforcement } from '../hooks/useMemoryReinforcement';
 import { comingUp, lookAtKey, paidRegularly } from '../lib/insightsFeed';
 import { coveredLine } from '../lib/insightsPage';
-import { trackNavigation } from '../lib/trackNavigation';
 import { toLocalDateString } from '../utils/date';
 import { MonthPicker } from './dashboard/MonthPicker';
 
@@ -158,10 +157,7 @@ export default function Insights() {
     }).catch(() => {});
   }
 
-  function onImport() {
-    track('INSIGHTS_IMPORT_TAPPED');
-    trackNavigation('import-statement', 'contextual');
-  }
+  const onImport = () => track('INSIGHTS_IMPORT_TAPPED');
 
   return (
     <div className="dash-page">

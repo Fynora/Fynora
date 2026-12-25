@@ -5,6 +5,8 @@ import { MemoryRouter } from 'react-router-dom';
 import type { InsightsPage, InsightsStep } from '../../api/endpoints';
 import { HeadlineCard, HeadlineWaiting } from './HeadlineCard';
 
+import { trackNavigation } from '../../lib/trackNavigation';
+
 vi.mock('../../lib/trackNavigation', () => ({ trackNavigation: vi.fn() }));
 
 // Every name and amount here is invented.
@@ -118,6 +120,7 @@ describe('HeadlineCard', () => {
     expect(screen.queryByRole('link', { name: /Reports/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('link', { name: 'Import a statement' }));
     expect(onImport).toHaveBeenCalled();
+    expect(trackNavigation).toHaveBeenCalledWith('import-statement', 'contextual');
   });
 
   it('does not link an empty month to an empty report', () => {

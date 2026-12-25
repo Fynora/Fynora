@@ -67,7 +67,9 @@ export function HeadlineCard({ page, onMonth, onImport, track }: Props) {
           </p>
         )}
         {month === null ? (
-          <Link to="/app/import" onClick={onImport} className="flow-button mt-5 inline-flex tap items-center">Import a statement</Link>
+          <Link
+            to="/app/import" onClick={() => { onImport(); trackNavigation('import-statement', 'contextual'); }}
+            className="flow-button mt-5 inline-flex tap items-center">Import a statement</Link>
         ) : state !== 'EMPTY' && (
           <Link
             to={`/app/reports?month=${month}`} onClick={() => trackNavigation('reports', 'contextual')}

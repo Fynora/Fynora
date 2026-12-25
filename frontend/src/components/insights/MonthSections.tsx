@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { InsightsAnswer, InsightsMoneyBack, InsightsSmallPayments } from '../../api/endpoints';
 import { monthFrom, monthName } from '../../lib/insightsPage';
+import { trackNavigation } from '../../lib/trackNavigation';
 import { SectionCard } from '../../pages/dashboard/SectionCard';
 import { PaymentDots, hasDots } from './PaymentDots';
 import type { TrackInsights } from './useInsightsEvents';
@@ -72,7 +73,9 @@ export function AddAnotherMonth({ month, today, onImport }: { month: string; tod
   return (
     <SectionCard title="Add another month to compare">
       <p className="pt-2.5 text-[15px] leading-normal text-muted">{`With ${either} added, this page also shows what changed and why.`}</p>
-      <Link to="/app/import" onClick={onImport} className="dash-button mb-1 mt-3.5 tap text-ink">Import a statement</Link>
+      <Link
+        to="/app/import" onClick={() => { onImport(); trackNavigation('import-statement', 'contextual'); }}
+        className="dash-button mb-1 mt-3.5 tap text-ink">Import a statement</Link>
     </SectionCard>
   );
 }

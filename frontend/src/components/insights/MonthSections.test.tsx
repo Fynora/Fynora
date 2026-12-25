@@ -3,6 +3,9 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { AddAnotherMonth, AskMonth, MoneyBack, SmallPayments, StoodOut } from './MonthSections';
+import { trackNavigation } from '../../lib/trackNavigation';
+
+vi.mock('../../lib/trackNavigation', () => ({ trackNavigation: vi.fn() }));
 
 // Every name and amount here is invented.
 const questions = [
@@ -48,9 +51,13 @@ describe('the shorter sections', () => {
     expect(screen.getByText('Each was under ₹200. One dot is one payment.')).toBeInTheDocument();
   });
 
-  it('ask for the next month only once it has begun', () => {
-    const { rerender } = render(<MemoryRouter><AddAnotherMonth month="2026-11" today="2026-12-10" onImport={vi.fn()} /></MemoryRouter>);
+  it('ask for the next month only once it has begun', async () => {
+    const onImport = vi.fn();
+    const { rerender } = render(<MemoryRouter><AddAnotherMonth month="2026-11" today="2026-12-10" onImport={onImport} /></MemoryRouter>);
     expect(screen.getByText('With October or December added, this page also shows what changed and why.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: 'Import a statement' }));
+    expect(onImport).toHaveBeenCalledOnce();
+    expect(trackNavigation).toHaveBeenCalledWith('import-statement', 'contextual');
     rerender(<MemoryRouter><AddAnotherMonth month="2026-12" today="2026-12-10" onImport={vi.fn()} /></MemoryRouter>);
     expect(screen.getByText('With November added, this page also shows what changed and why.')).toBeInTheDocument();
   });
