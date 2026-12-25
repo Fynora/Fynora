@@ -288,7 +288,7 @@ export function InsightsScreen() {
     return () => clearTimeout(timer);
   }, [checklistQuery.data, queryClient]);
 
-  // Feeds MySubscriptionScreen's "Smart Insights" usage tile: once per focus, after the same dwell.
+  // Counts a look at this page: once per focus, after the same dwell.
   useFocusEffect(
     useCallback(() => {
       const timer = setTimeout(() => {

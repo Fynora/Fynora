@@ -816,7 +816,7 @@ user out everywhere; see `useResetPasswordDeepLink` and
 `docs/superpowers/specs/2026-09-18-in-app-password-reset-design.md`.
 
 **Not claimed, on purpose:**
-- **`/app/billing`.** The app itself sends people there in a browser (`MySubscriptionScreen`'s
+- **`/app/billing`.** The app itself sends people there in a browser (`SubscriptionScreen`'s
   "Manage on web", the only way to change or cancel a web-purchased plan). On Android an app that
   opens a link it has verified for itself is answered by itself, so claiming it would make that button
   reopen the app instead of reaching the web page. **Rule: never claim a path the app opens in a

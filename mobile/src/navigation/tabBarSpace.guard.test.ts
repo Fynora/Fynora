@@ -10,14 +10,9 @@ import { join } from 'path';
 const SRC = join(__dirname, '..');
 const read = (rel: string) => readFileSync(join(SRC, rel), 'utf8');
 
-// Screens a reachable screen shows in its own place, which AppTabs never imports.
-const SHOWN_INSIDE: Record<string, string[]> = {
-  'screens/SubscriptionScreen.tsx': ['screens/PaywallScreen.tsx', 'screens/MySubscriptionScreen.tsx'],
-};
-
 function reachableScreens(): string[] {
   const imported = [...read('navigation/AppTabs.tsx').matchAll(/from '\.\.\/(screens\/[^']+)'/g)].map((m) => `${m[1]}.tsx`);
-  return [...new Set(imported.flatMap((f) => [f, ...(SHOWN_INSIDE[f] ?? [])]))].sort();
+  return [...new Set(imported)].sort();
 }
 
 // A vertical scrolling list: the tag, then its props up to the closing `>`, with no `horizontal`.
@@ -26,8 +21,8 @@ const LAYOUT_WITH_ROOM = /<AuthScreenLayout\b/;
 const ASKS = /\buseTabBarSpace\(/;
 
 it('finds every screen reachable from the tabs', () => {
-  // 39 imported by AppTabs plus Paywall and My Subscription. A drop means the import scan broke.
-  expect(reachableScreens()).toHaveLength(41);
+  // Imported by AppTabs. A drop means the import scan broke.
+  expect(reachableScreens()).toHaveLength(39);
 });
 
 it('every screen reachable from the tabs that scrolls asks for room under the pill', () => {

@@ -35,7 +35,7 @@ describe('parseAppPathDeepLink', () => {
   });
 
   it.each([
-    // The app opens this page in a browser itself (MySubscriptionScreen), so it must not divert it.
+    // The app opens this page in a browser itself (SubscriptionScreen), so it must not divert it.
     'https://app.fynora.net/app/billing',
     // Deeper than the exact settings link the backend emails: no mapping, so not dropped on Settings.
     'https://app.fynora.net/app/settings/bank-sync/abc/confirm',

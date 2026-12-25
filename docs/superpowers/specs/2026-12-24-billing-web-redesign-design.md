@@ -79,3 +79,20 @@ Bought Plus monthly with a first attempt that failed and a second that worked, c
 
 - Changing the card costs a small payment that Razorpay refunds within seconds (₹5 in test mode). The page says so, without the amount.
 - **Update card** is not offered on a plan that is ending, because no more payments are taken.
+
+## The phone app (25 December 2026)
+
+The Subscription screen now follows this design: the same sentences, order and payment list. It replaces
+the separate Paywall and My Subscription screens and the usage tiles. What differs, and why:
+
+- It sells monthly only, through the phone's own store, and only to someone with no billing elsewhere.
+- While iPhone purchases are switched off, a Free user there sees no price, no button and no mention of
+  the website.
+- Changing plan, card, cancelling and undoing a cancellation stay on the website. Pause and resume work
+  on the phone. On an iPhone "Manage on web" comes before them.
+- A store plan opens that store's own settings, and only on a phone that has that store.
+- A payment the store or the server has not confirmed hides the buy button, and the screen checks again
+  every 30 seconds until the plan is on.
+
+`mobile/src/lib/billingStatus.test.ts` fails if the phone's prices or its "What Plus adds" rows stop
+matching the web's.

@@ -6,7 +6,7 @@ import { billingApi } from '../../api/endpoints';
 import { useTheme } from '../../theme';
 import { sheetStyles } from './AccountActionSheet';
 
-// Same addresses MySubscriptionScreen's "Manage subscription" opens.
+// Same addresses SubscriptionScreen's "Manage subscription" opens.
 const IOS_MANAGE_SUBSCRIPTIONS_URL = 'itms-apps://apps.apple.com/account/subscriptions';
 const ANDROID_MANAGE_SUBSCRIPTIONS_URL = 'https://play.google.com/store/account/subscriptions';
 
@@ -18,7 +18,7 @@ const ANDROID_MANAGE_SUBSCRIPTIONS_URL = 'https://play.google.com/store/account/
  * STORE_SUBSCRIPTION_STILL_RENEWING). Apple also requires an app to say this before deletion.
  *
  * Warns rather than blocks: the person may want their data gone now and cancel afterwards.
- * Reads the same ['my-subscription'] query MySubscriptionScreen does. While it loads nothing is
+ * Reads the same ['my-subscription'] query SubscriptionScreen does. While it loads nothing is
  * shown; if it fails, a general reminder is shown instead, so a failed read never hides the
  * warning from someone it applies to.
  */
