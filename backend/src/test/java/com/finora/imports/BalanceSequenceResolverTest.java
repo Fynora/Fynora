@@ -559,4 +559,93 @@ class BalanceSequenceResolverTest {
         assertThat(e.openingLeftOpenByUnread()).isFalse();
         assertThat(e.closingLeftOpenByUnread()).isFalse();
     }
+
+    // --- a page's carry-over lines, printed among the payments ---
+
+    private static Obs marker(String date, String balance, String description) {
+        return new Obs(LocalDate.parse(date), BigDecimal.ZERO, new BigDecimal(balance), description);
+    }
+
+    @Test
+    void theTwoCarryLinesOfAPageBreak_areNotATie() {
+        // They restate one balance and move nothing, so which comes first changes nothing.
+        var resolution = BalanceSequenceResolver.resolve(List.of(
+                obs("2026-03-02", "-100.00", "9900.00"),
+                obs("2026-03-05", "250.00", "10150.00"),
+                marker("2026-03-05", "10150.00", "Balance Carried Forward"),
+                marker("2026-03-05", "10150.00", "Balance Brought Forward"),
+                obs("2026-03-05", "-400.00", "9750.00")));
+
+        assertThat(resolution.ambiguityStatus()).isEqualTo(BalanceSequenceResolver.AmbiguityStatus.UNIQUE);
+        assertThat(resolution.openingBalance()).isEqualByComparingTo("10000.00");
+        assertThat(resolution.closingBalance()).isEqualByComparingTo("9750.00");
+    }
+
+    @Test
+    void aBroughtForwardLineAmongTheFirstDaysPayments_isNotTheOpeningBalance() {
+        // The day returns to the balance it opened on, so the whole day also chains from the
+        // carried figure; only where the line is printed says it is not the opening balance.
+        var resolution = BalanceSequenceResolver.resolve(List.of(
+                obs("2026-03-02", "-100.00", "9900.00"),
+                marker("2026-03-02", "9900.00", "Balance Brought Forward"),
+                obs("2026-03-02", "100.00", "10000.00")));
+
+        assertThat(resolution.anchorSource()).isEqualTo(BalanceSequenceResolver.AnchorSource.NONE);
+        assertThat(resolution.openingBalance()).isNotEqualTo(new BigDecimal("9900.00"));
+    }
+
+    @Test
+    void aBroughtForwardLineUnderANewestFirstLedger_isStillTheOpeningBalance() {
+        var resolution = BalanceSequenceResolver.resolve(List.of(
+                obs("2026-03-05", "250.00", "10150.00"),
+                obs("2026-03-02", "-100.00", "9900.00"),
+                marker("2026-03-02", "10000.00", "Balance Brought Forward")));
+
+        assertThat(resolution.anchorSource()).isEqualTo(BalanceSequenceResolver.AnchorSource.STATEMENT_OPENING_BALANCE);
+        assertThat(resolution.openingBalance()).isEqualByComparingTo("10000.00");
+        assertThat(resolution.closingBalance()).isEqualByComparingTo("10150.00");
+    }
+
+    @Test
+    void aBalanceLineThatNoPaymentReaches_isNotSetAside() {
+        // It says the day passed through a balance the payments never show: a payment is missing.
+        var resolution = BalanceSequenceResolver.resolve(List.of(
+                obs("2026-03-02", "-100.00", "9900.00"),
+                obs("2026-03-05", "250.00", "10150.00"),
+                marker("2026-03-05", "9000.00", "Closing Balance")));
+
+        assertThat(resolution.ambiguityStatus()).isEqualTo(BalanceSequenceResolver.AmbiguityStatus.AMBIGUOUS);
+        assertThat(resolution.closingBalance()).isNull();
+    }
+
+    @Test
+    void withNoPaymentListed_theBalanceLinesAreAllKept() {
+        // Nothing carried over a page here: these lines are the whole section, and are read as before.
+        var resolution = BalanceSequenceResolver.resolve(List.of(
+                marker("2026-03-02", "500.00", "Balance Brought Forward"),
+                marker("2026-03-02", "500.00", "Closing Balance")));
+
+        assertThat(resolution.orderedTransactions()).hasSize(2);
+        assertThat(resolution.openingBalance()).isEqualByComparingTo("500.00");
+        assertThat(resolution.closingBalance()).isEqualByComparingTo("500.00");
+    }
+
+    @Test
+    void anUnreadRowThatEndedOnTheBroughtForwardBalance_leavesTheOpeningUnknown() {
+        List<Obs> readable = List.of(
+                marker("2026-03-02", "9900.00", "Balance Brought Forward"),
+                obs("2026-03-05", "250.00", "10150.00"));
+        var resolution = BalanceSequenceResolver.resolve(readable);
+        LocalDate day = LocalDate.parse("2026-03-02");
+
+        var restated = BalanceSequenceResolver.edgesAround(resolution, readable,
+                List.of(new BalanceSequenceResolver.UnreadAmountRow(day, new BigDecimal("9900.00"))));
+        assertThat(restated.opening()).isNull();
+        assertThat(restated.openingLeftOpenByUnread()).isTrue();
+
+        // An unread row that ended elsewhere came after the line, so the line still settles it.
+        var after = BalanceSequenceResolver.edgesAround(resolution, readable,
+                List.of(new BalanceSequenceResolver.UnreadAmountRow(day, new BigDecimal("9800.00"))));
+        assertThat(after.opening()).isEqualByComparingTo("9900.00");
+    }
 }
