@@ -166,7 +166,13 @@ function Unavailable() {
   const navigation = useNavigation<Navigation>();
   const { data } = useQuery({ queryKey: ['passes-mine'], queryFn: () => passApi.mine(), enabled: token !== null });
   const got = token !== null ? data?.received : null;
-  let next: ReactNode = <Button label="Go to Home" onPress={() => { navigation.goBack(); navigation.navigate('Home'); }} />;
+  let next: ReactNode = (
+    <Button label="Go to Home" onPress={() => {
+      trackNavigation('home', 'contextual');
+      navigation.goBack();
+      navigation.navigate('Home');
+    }} />
+  );
   if (token === null) next = <Button label="Sign in or join" onPress={() => navigation.navigate('AuthEntry')} />;
   else if (got) {
     next = (

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PassScreen } from './PassScreen';
 import { passApi, type PassPreview } from '../api/endpoints';
 import { PassContext } from '../sealed-pass/PassProvider';
+import { trackNavigation } from '../lib/trackNavigation';
 
 jest.mock('../lib/trackNavigation', () => ({ trackNavigation: jest.fn() }));
 jest.mock('../api/endpoints', () => ({ passApi: { mine: jest.fn(), preview: jest.fn(), seen: jest.fn() } }));
@@ -192,6 +193,7 @@ describe('a pass that cannot be opened', () => {
     api.preview.mockResolvedValue(CLOSED);
     show();
     fireEvent.press(await screen.findByRole('button', { name: 'Go to Home' }));
+    expect(trackNavigation).toHaveBeenCalledWith('home', 'contextual');
     expect(mockNavigate).toHaveBeenCalledWith('Home');
   });
 
