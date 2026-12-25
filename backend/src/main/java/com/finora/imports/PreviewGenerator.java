@@ -189,7 +189,11 @@ public class PreviewGenerator {
                 if (parsed.kind() == RowKind.TRANSACTION) {
                     staged.add(parsed);
                     stagedIndexOfLocatedRow.set(located.size() - 1, staged.size() - 1);
-                } else if (transactionNormalizer.hasUnrecognizedNonBlankColumn(row)) {
+                } else if (transactionNormalizer.hasUnrecognizedNonBlankColumn(row)
+                        && !transactionNormalizer.hasDamagedAmount(row)) {
+                    // A damaged amount is reported as one below, whatever the unknown column holds:
+                    // reported as this, it did not count as a payment missing from the file.
+                    //
                     // Not a CONFIDENT balance-marker classification -- see
                     // TransactionNormalizer.hasUnrecognizedNonBlankColumn's own doc comment and
                     // PdfPreviewGenerator's identical guard. A row with a non-blank value under a

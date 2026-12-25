@@ -57,7 +57,7 @@ class CommaMovedRowsTest {
     @ParameterizedTest
     @CsvSource({"Debit,Credit", "DR,CR", "Dr Amount,Cr Amount", "Debit Amount,Credit Amount",
             "Withdrawal Amt.,Deposit Amt.", "Withdrawal Amount,Deposit Amount", "Withdrawal (Dr.),Deposit (Cr.)",
-            "Withdrawals,Deposit", "Withdrawal,Deposits"})
+            "Withdrawals,Deposit", "Withdrawal,Deposits", "Withdrawals,Deposits"})
     void aPaymentStaysAPaymentUnderEveryPairOfHeadings(String debit, String credit) throws Exception {
         String headings = HEADINGS.replace("Debit,Credit", debit + "," + credit);
 
@@ -187,6 +187,21 @@ class CommaMovedRowsTest {
 
         assertThat(read.get(1)[2]).startsWith("1.50 |  | 1001.00 | ");
         assertThat(read.get(2)[2]).startsWith("2.50 |  | 1002.00 | ");
+    }
+
+    /** Without balances no row can be told from the others, and each must not be compared with every other. */
+    @Test
+    void aFileOfManyRowsIsReadQuickly() {
+        String[] headings = "Date,Narration,Debit,Credit".split(",");
+        List<String[]> rows = new ArrayList<>();
+        rows.add(headings);
+        for (int row = 0; row < 60_000; row++) {
+            rows.add((row % 2 == 0 ? "13-01-2026,RENT,1000.00," : "13-01-2026,REFUND,-,250.00").split(",", -1));
+        }
+
+        List<String[]> read = assertTimeoutPreemptively(Duration.ofSeconds(20), () -> CommaMovedRows.putBack(headings, rows, 0));
+
+        assertThat(read).containsExactlyElementsOf(rows);
     }
 
     /** Which column the comma was in is not known, so the row is noticed and not repaired. */
@@ -323,6 +338,182 @@ class CommaMovedRowsTest {
         assertRead(result, "EXPENSE 1000.00 9000.00", "EXPENSE 75.00 8925.00");
     }
 
+    // ------------------------------------------------------- a balance printed before the narration
+
+    private static final String BALANCE_FIRST = "Date,Balance,Narration,Debit,Credit\n";
+
+    /** The comma does not move a balance to its left, so the balance tells which way the money went. */
+    @ParameterizedTest
+    @ValueSource(strings = {"SHOP, CITY,75.00,", "SHOP NO,12,75.00,", "SHOP NO,0,75.00,-", "SHOP NO,0,75.00,0.00", "SHOP, ROAD, CITY,75.00, "})
+    void aMovedRowWithItsBalanceBeforeTheNarrationIsPutBack(String cells) throws Exception {
+        assertRead(csv(BALANCE_FIRST + "13-01-2026,9000.00,RENT,1000.00,\n14-01-2026,9250.00,REFUND,,250.00\n"
+                        + "15-01-2026,9175.00," + cells + "\n16-01-2026,9165.00,TEA,10.00,\n"),
+                "EXPENSE 1000.00 9000.00", "INCOME 250.00 9250.00", "EXPENSE 75.00 9175.00", "EXPENSE 10.00 9165.00");
+    }
+
+    /** No row is older than it, so no balance says which way its money went. It was confirmed the wrong way round. */
+    @ParameterizedTest
+    @ValueSource(strings = {"NO,0,1000.00,-", "SHOP NO,12, ,1000.00", "NO,0,1000.00,", "NO,0,,1000.00", "SHOP NO,12,,1S00.00"})
+    void theOldestRowWithItsBalanceBeforeTheNarrationIsNotGuessed(String cells) throws Exception {
+        String oldest = "13-01-2026,9000.00," + cells + "\n";
+        String next = "14-01-2026,9250.00,REFUND,-,250.00\n";
+        for (String rows : List.of(oldest + next, next + oldest)) {
+            StagingResponse result = csv(BALANCE_FIRST + rows);
+            assertThat(amounts(result)).containsExactly(money("250.00"));
+            assertThat(result.unparseableRows()).hasSize(1);
+            assertThat(hold(result.verification()).hold()).isTrue();
+        }
+    }
+
+    @Test
+    void theOldestRowWithItsBalanceBeforeTheNarrationIsPutBackWhenItSaysOneThing() throws Exception {
+        assertRead(csv(BALANCE_FIRST + "13-01-2026,9925.00,SHOP, CITY,75.00,\n14-01-2026,10175.00,REFUND,,250.00\n"),
+                "EXPENSE 75.00 9925.00", "INCOME 250.00 10175.00");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", ",", ",NOTE"})
+    void aStatementWithItsBalanceBeforeTheNarrationAndNoCommaIsReadAsPrinted(String extra) throws Exception {
+        assertRead(csv(BALANCE_FIRST + "13-01-2026,9250.00,REFUND,,250.00" + extra + "\n14-01-2026,8250.00,RENT,1000.00," + extra + "\n"),
+                "INCOME 250.00 9250.00", "EXPENSE 1000.00 8250.00");
+        assertRead(csv(BALANCE_FIRST + "13-01-2026,9250.00,REFUND,,250.00\n"), "INCOME 250.00 9250.00");
+    }
+
+    /** A cheque number after the amounts is not one of them, whatever became of the amount. */
+    @Test
+    void aReferenceAfterADamagedAmountIsNotTheAmount() throws Exception {
+        StagingResponse result = csv("Date,Balance,Narration,Debit,Credit,Ref No\n13-01-2026,9000.00,RENT,SS.SS,,4001\n"
+                + "14-01-2026,9250.00,REFUND,,250.00,4002\n");
+
+        assertThat(amounts(result)).containsExactly(money("250.00"));
+        assertThat(result.unparseableRows()).hasSize(1);
+        assertThat(hold(result.verification()).hold()).isTrue();
+    }
+
+    /** The bank left the row's last cell out, but the balance before it says which way the money went. */
+    @Test
+    void theBalanceBeforeARowDecidesWhereItsOwnDoesNotMove() throws Exception {
+        assertRead(csv(BALANCE_FIRST + "13-01-2026,10000.00,OPENING BALANCE\n13-01-2026,9925.00,PAID,-,75.00\n14-01-2026,10175.00,REFUND, ,250.00\n"),
+                "EXPENSE 75.00 9925.00", "INCOME 250.00 10175.00");
+    }
+
+    /** The rest of the file leaves the unused side blank, so the dash or the zero is a part of the narration. */
+    @ParameterizedTest
+    @ValueSource(strings = {"PAID,-", "NO,0"})
+    void anUnusedCellUnlikeEveryOtherIsNotOne(String narration) throws Exception {
+        for (String file : List.of(BALANCE_FIRST + "13-01-2026,9925.00," + narration + ",75.00\n14-01-2026,10175.00,REFUND,,250.00\n",
+                "Date,Narration,Debit,Credit,Balance\n14-01-2026,REFUND,,250.00,10175.00\n13-01-2026," + narration + ",75.00\n")) {
+            StagingResponse result = csv(file);
+            assertThat(amounts(result)).containsExactly(money("250.00"));
+            assertThat(hold(result.verification()).hold()).isTrue();
+        }
+        assertRead(csv(BALANCE_FIRST + "13-01-2026,9250.00,REFUND,-,250.00\n14-01-2026,9500.00,REFUND,-,250.00\n"),
+                "INCOME 250.00 9250.00", "INCOME 250.00 9500.00");
+    }
+
+    /** The second of two equal payments also fits the first one read the other way round, as if printed newest first. */
+    @Test
+    void twoEqualPaymentsInARowStayAsPrinted() throws Exception {
+        for (String unused : List.of("0.00", "-", "")) {
+            assertRead(csv(BALANCE_FIRST + "13-01-2026,9250.00,REFUND," + unused + ",250.00\n14-01-2026,9500.00,REFUND," + unused + ",250.00\n"
+                    + "15-01-2026,9425.00,TEA,75.00," + unused + "\n"), "INCOME 250.00 9250.00", "INCOME 250.00 9500.00", "EXPENSE 75.00 9425.00");
+            assertRead(csv(BALANCE_FIRST + "15-01-2026,8750.00,RENT,250.00," + unused + "\n14-01-2026,9000.00,RENT,250.00," + unused + "\n"),
+                    "EXPENSE 250.00 8750.00", "EXPENSE 250.00 9000.00");
+        }
+    }
+
+    @Test
+    void anExtraColumnDoesNotDecideForTheOldestRow() throws Exception {
+        StagingResponse result = csv(BALANCE_FIRST + "13-01-2026,9000.00,NO,0,1000.00,-\n14-01-2026,9250.00,REFUND,-,250.00,NOTE\n");
+
+        assertThat(amounts(result)).containsExactly(money("250.00"));
+        assertThat(hold(result.verification()).hold()).isTrue();
+    }
+
+    // ------------------------------------------------------------------ a row without its balance
+
+    /** Only a blank cell more than the other rows have shows that it was moved. */
+    @ParameterizedTest
+    @ValueSource(strings = {"SHOP,,,75.00,", "12,MG ROAD,,75.00,", "PAID,-,75.00,-,", "SHOP,,75.00,,"})
+    void aMovedRowWithoutItsBalanceIsReportedAndTheFileIsHeld(String cells) throws Exception {
+        assertLastRowReportedAndHeld("Date,Narration,Debit,Credit,Balance\n13-01-2026,RENT,1000.00,,9000.00\n"
+                + "14-01-2026,REFUND,,250.00,9250.00\n15-01-2026," + cells + "\n");
+    }
+
+    /** No row shows how long one is that was not moved, but those that were put back do. */
+    @Test
+    void aMovedRowWithoutItsBalanceIsReportedWhenEveryRowWasMoved() throws Exception {
+        assertLastRowReportedAndHeld("Date,Narration,Debit,Credit,Balance\n13-01-2026,SHOP, CITY,1000.00,,9000.00\n"
+                + "14-01-2026,SHOP, ROAD,,250.00,9250.00\n15-01-2026,SHOP,,75.00,,\n");
+    }
+
+    /** "POS,9175.00" beside it can be read as a payment that left 10.00, which "PAID,-" would then restate. */
+    @Test
+    void aMovedPaymentIsNotABalanceRestated() throws Exception {
+        assertRead(csv("Date,Narration,Debit,Credit,Balance\n16-01-2026,RENT,1000.00,,1655.53\n15-01-2026,POS,9175.00,,10.00,2655.53\n"
+                        + "14-01-2026,PAID,-,,10.00,2645.53\n"),
+                "EXPENSE 1000.00 1655.53", "INCOME 10.00 2655.53", "INCOME 10.00 2645.53");
+    }
+
+    @Test
+    void anAmountTwoCellsPastItsHeadingIsFound() throws Exception {
+        assertLastRowReportedAndHeld(HEADINGS + RENT + REFUND + "15-01-2026,SHOP, CITY, 560001,,,75.00,,\n");
+    }
+
+    @Test
+    void aRowThatRestatesABalanceMayEndInACommaTheOthersDoNotHave() throws Exception {
+        assertRead(csv("Date,Narration,Debit,Credit,Balance\n13-01-2026,OPENING BALANCE,,,10000.00,\n13-01-2026,RENT,1000.00,,9000.00\n"
+                + "14-01-2026,REFUND,,250.00,9250.00\n14-01-2026,CLOSING BALANCE,,,9250.00,\n"), "EXPENSE 1000.00 9000.00", "INCOME 250.00 9250.00");
+    }
+
+    // ------------------------------------------------------------------------ the only payment
+
+    /** A cheque number, or a part of the narration, read as the amount because the bank left the balance out. */
+    @ParameterizedTest
+    @ValueSource(strings = {"-,CHQ,000123,,350.00,,001", "-,SHOP NO,123,0.00,350.00,,001", "-,SHOP, CITY,560001,,350.00,75.S0"})
+    void aReferenceIsNotTheOnlyPaymentsAmount(String cells) throws Exception {
+        StagingResponse result = csv(HEADINGS + "13-01-2026," + cells + "\n");
+
+        assertThat(result.rows()).isEmpty();
+        assertThat(result.unparseableRows()).hasSize(1);
+        assertThat(hold(result.verification()).hold()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"13-01-2026,-,RENT,1000,,9000.50,001", "13-01-2026,-,RENT,1000.00,,9000.50,001,", "13-01-2026,-,RENT,1000,,9000,001,"})
+    void theOnlyPaymentIsReadWhenNothingSpeaksAgainstIt(String row) throws Exception {
+        StagingResponse result = csv(HEADINGS + row + "\n");
+
+        assertThat(result.rows()).extracting(StagedRow::type).containsExactly("EXPENSE");
+        assertThat(result.rows().getFirst().amount()).isEqualByComparingTo("1000");
+        assertThat(hold(result.verification()).hold()).isFalse();
+    }
+
+    // ------------------------------------------------------------------- an amount that cannot be read
+
+    /** The other side printed 0.00 and the bank left the balance out: it was staged as a payment of zero. */
+    @ParameterizedTest
+    @ValueSource(strings = {"7S.00,0.00,", "0.00,7S.00,", "0.00,0.00,9I75.00"})
+    void aZeroBesideAnUnreadableFigureIsNotThePayment(String figures) throws Exception {
+        assertLastRowReportedAndHeld("Date,Narration,Debit,Credit,Balance\n13-01-2026,RENT,1000.00,0.00,9000.00\n"
+                + "14-01-2026,REFUND,0.00,250.00,9250.00\n15-01-2026,SHOP," + figures + "\n");
+    }
+
+    /** A cheque number under a heading we do not know hid that the amount beside it could not be read. */
+    @ParameterizedTest
+    @ValueSource(strings = {"13-01-2026,OPENING BALANCE,,,,10000.00\n", ""})
+    void anUnreadableAmountHoldsTheFileWhateverElseTheRowHas(String opening) throws Exception {
+        String rent = "13-01-2026,RENT,4001,1000.00,,9000.00\n";
+        String refund = "14-01-2026,REFUND,4002,,250.00,9250.00\n";
+        String shop = "15-01-2026,SHOP,4003,7S.00,,9175.00\n";
+        for (String rows : List.of(opening + rent + refund + shop, shop + refund + rent + opening)) {
+            StagingResponse result = csv("Txn Date,Description,Ref No./Cheque No.,Debit,Credit,Balance\n" + rows);
+            assertThat(amounts(result)).containsExactlyInAnyOrder(money("1000.00", "250.00"));
+            assertThat(result.unparseableRows()).hasSize(1);
+            assertThat(hold(result.verification()).categories()).extracting(Enum::name).contains("DROPPED_TRANSACTION");
+        }
+    }
+
     // ------------------------------------------------------------------------------ random statements
 
     private record Payment(LocalDate date, boolean received, BigDecimal amount) {
@@ -332,10 +523,10 @@ class CommaMovedRowsTest {
     }
 
     private static final String[] SIDES = {"Debit,Credit", "Withdrawal,Deposit", "Withdrawal Amt.,Deposit Amt.",
-            "Debit Amount,Credit Amount", "DR,CR", "Dr Amount,Cr Amount", "Withdrawal (Dr.),Deposit (Cr.)"};
+            "Debit Amount,Credit Amount", "DR,CR", "Dr Amount,Cr Amount", "Withdrawal (Dr.),Deposit (Cr.)", "Withdrawals,Deposits"};
     private static final String[] LAYOUTS = {"Date,Narration,%s,Balance", "Tran Date,CHQNO,PARTICULARS,%s,BAL,SOL",
             "Date,Narration,Value Date,%s,Ref No,Closing Balance", "Date,Value Date,Description,%s,Ref No,Balance,Branch",
-            "Date,Narration,%s,Balance,Available Balance"};
+            "Date,Narration,%s,Balance,Available Balance", "Date,Balance,Narration,%s", "Date,Closing Balance,Narration,%s,Ref No"};
     private static final String[] PLAIN = {"RENT", "SHOP CITY", "UPI/402912/SHOP", "REFUND 12"};
     private static final String[] WITH_COMMAS = {"SHOP, CITY", "SHOP,CITY,ROAD", "SHOP,,CITY", "SHOP,", "SHOP,,", "SHOP NO,12",
             "UPI,1234567", "SHOP NO,12,CITY", "PAID, DR", "SHOP, 1,500", "SHOP,-", "SHOP, ,CITY", "NO,0.00", "15,000"};
@@ -353,6 +544,11 @@ class CommaMovedRowsTest {
             String file = randomStatement(random, truth, random.nextInt(5) > 0);
             StagingResponse result = generator.generateWithContext(UUID.randomUUID(), "statement.csv",
                     new ByteArrayInputStream(file.getBytes(StandardCharsets.UTF_8))).response();
+            // No table was found, as when "PAID, DR" puts a marker under "DR": the file is refused, not misread.
+            if (result.verification() == null) {
+                assertThat(result.rows()).as(file).isEmpty();
+                continue;
+            }
             if (hold(result.verification()).hold()) continue;
             confirmed++;
             assertThat(result.rows()).as(file).extracting(Payment::of).containsExactlyElementsOf(truth);
@@ -365,7 +561,8 @@ class CommaMovedRowsTest {
         String layout = LAYOUTS[random.nextInt(LAYOUTS.length)];
         String unused = new String[] {"", " ", "0.00", "-"}[random.nextInt(4)];
         String extra = new String[] {"", "", "", ",", ",001", ",NOTE"}[random.nextInt(6)];
-        boolean lastCellLeftOut = random.nextInt(4) == 0;
+        // With the balance on the left, a row without its last cell shows nothing of having been moved.
+        boolean lastCellLeftOut = random.nextInt(4) == 0 && !layout.contains("Balance,Narration");
         BigDecimal balance = BigDecimal.valueOf(100_000 + random.nextInt(90_000_000), 2);
         LocalDate date = LocalDate.of(2026, 1, 13);
         List<String> rows = new ArrayList<>();
