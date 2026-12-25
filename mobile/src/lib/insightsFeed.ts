@@ -1,21 +1,19 @@
 import type {
-  AckKind, ChangedAmountItem, ExpectedPart, ExpectedShare, InsightsData, LookAtServerRow, PeopleSuggestion, PeopleSuggestionKind,
+  AckKind, ExpectedPart, ExpectedShare, FindingKind, InsightSavedRow, InsightsPayment, LookAtServerRow, PeopleSuggestion,
   PersonBalance, RecurringItem, UnlinkedCardBills, WaitingReimbursement,
 } from '../api/endpoints';
-import { fromLocalDateString, withSep } from './format';
+import { fromLocalDateString, monthLabelLong, withSep } from './format';
 
 /**
- * The Insights screen's rows, built from what the server already sends: what needs a look, what is
- * coming up, and what is paid regularly. Pure, so every rule below is tested on its own.
- * Design: docs/superpowers/specs/2026-10-16-mobile-insights-redesign-design.md.
+ * The Insights screen's rows: what is worth a look, what is still to go out, what is paid regularly and
+ * who owes whom. The same rules as frontend/src/lib/insightsFeed.ts, so the two apps say the same thing
+ * about the same money. Pure, so every rule is tested on its own.
  */
 
-/** A category counts as running high from this rise over its usual month: the server's own
- *  significance threshold for its mover sentences (InsightsService.MOVER_SIGNIFICANCE_THRESHOLD_PCT). */
-const RUNNING_HIGH_MIN_PCT = 15;
-/** ...and by at least this many rupees, so a small category's swing does not fill the list. */
-const RUNNING_HIGH_MIN_RUPEES = 500;
-const RUNNING_HIGH_MAX_ROWS = 3;
+/** The "Worth a look" rows of a month. Null is the newest month: the Insights screen and the dot on
+ *  its tab share that key, so the dot costs no request of its own. */
+export const lookAtKey = (month: string | null) => ['ai-insights', 'look-at', month] as const;
+export const LOOK_AT_KEY = lookAtKey(null);
 
 /** How many months one payment of each cadence covers. RecurringService's labels. */
 const MONTHLY_FACTOR: Record<string, number> = {
@@ -30,26 +28,31 @@ interface Dismissible {
   ackItemKey: string;
 }
 
-export type LookAtRow =
-  | ({ kind: 'card-statement' } & UnlinkedCardBills & Dismissible)
-  | { kind: 'new-recurring'; item: RecurringItem }
-  // Shared payments and loans: the server picks and orders these (PeopleSuggestions); its "Got it"
-  // kind is the row's own kind and its key comes with it.
-  | { kind: 'people'; item: PeopleSuggestion }
+interface Listed {
+  /** The server's own key, `KIND|itemKey`: what "Check later" stores. */
+  key: string;
+  /** Kept with "Check later". */
+  saved: boolean;
+}
+
+export type FindingRow = Listed & Dismissible & {
+  kind: 'finding'; finding: FindingKind; title: string; detail: string; accountName: string | null; payments: InsightsPayment[];
+};
+export type LookAtRow = Listed & (
   | ({
-      kind: 'amount-changed';
-      merchant: string;
-      category: string;
-      latestAmount: number;
-      latestDate: string;
-      state: 'AMOUNT_CHANGED';
+      kind: 'card-statement'; month: string; total: number; count: number;
+      cardName: string | null; cardLast4: string | null;
     } & Dismissible)
-  | ({
-      kind: 'running-high'; category: string; current: number; priorAverage: number; month: string;
-      /** The server can explain it ("Why?"): its usual month holds at least 2 months. Never set on
-       *  rows built on the phone. */
-      whyAvailable?: boolean;
-    } & Dismissible);
+  | { kind: 'people'; item: PeopleSuggestion }
+  | { kind: 'new-recurring'; item: RecurringItem }
+  | ({ kind: 'amount-changed'; merchant: string; category: string; latestAmount: number; latestDate: string } & Dismissible)
+  | Omit<FindingRow, keyof Listed>
+);
+
+/** One entry in the acknowledgement set: `${kind}|${itemKey}`. */
+export function ackEntry(kind: AckKind, itemKey: string): string {
+  return `${kind}|${itemKey}`;
+}
 
 /** "your Sample Card ending 0002": how a card-statement row names its card (Insights and Import's
  *  Done step say it the same way). */
@@ -60,145 +63,44 @@ export function cardPhrase(row: Pick<UnlinkedCardBills, 'cardName' | 'cardLast4'
   return row.cardLast4 ? `your ${name} ending ${row.cardLast4}` : `your ${name}`;
 }
 
-/** The key an acknowledgement is stored under for each kind, exactly as V277 documents it. The
- *  people kinds (V281) and the after-upload card (UPLOAD_NEWS, V367) carry their key from the server instead. */
-export function ackKey(
-  kind: Exclude<AckKind, PeopleSuggestionKind | 'UPLOAD_NEWS'>,
-  parts: { category?: string; month?: string; merchant?: string; date?: string },
-): string {
-  switch (kind) {
-    case 'CATEGORY_HIGH':
-      return `${parts.category}|${parts.month}`;
-    case 'AMOUNT_CHANGED':
-      return `${normalizeMerchant(parts.merchant ?? '')}|${parts.date}`;
-    case 'CARD_STATEMENT_MISSING':
-      return `${parts.month}`;
-  }
-}
-
-/** One entry in the acknowledgement set: `${kind}|${itemKey}`. */
-export function ackEntry(kind: AckKind, itemKey: string): string {
-  return `${kind}|${itemKey}`;
-}
-
-function normalizeMerchant(merchant: string): string {
-  return merchant.trim().toLowerCase();
-}
-
 /**
- * "To look at": a card statement to upload, questions about money with people, new repeating
- * payments to answer, repeating payments whose amount moved, and categories running high -- in that
- * order, less what was marked "Got it".
- */
-export function buildToLookAt(input: {
-  insights?: InsightsData;
-  recurring: RecurringItem[];
-  changed: ChangedAmountItem[];
-  acks: Set<string>;
-  /** The server's people rows; absent on an older server. */
-  people?: PeopleSuggestion[];
-}): LookAtRow[] {
-  const { insights, recurring, changed, acks, people = [] } = input;
-  const rows: LookAtRow[] = [];
-  const acked = (kind: AckKind, itemKey: string) => acks.has(ackEntry(kind, itemKey));
-
-  const bills = insights?.unlinkedCardBills;
-  if (bills) {
-    const itemKey = ackKey('CARD_STATEMENT_MISSING', { month: bills.month });
-    if (!acked('CARD_STATEMENT_MISSING', itemKey)) {
-      rows.push({ kind: 'card-statement', ...bills, ackKind: 'CARD_STATEMENT_MISSING', ackItemKey: itemKey });
-    }
-  }
-
-  // The server already leaves out what was marked "Got it"; this also hides one the moment it is tapped.
-  for (const item of people) {
-    if (!acked(item.kind, item.ackKey)) rows.push({ kind: 'people', item });
-  }
-
-  for (const item of recurring) {
-    if (item.state === 'NEEDS_ANSWER') rows.push({ kind: 'new-recurring', item });
-  }
-
-  // A payee can arrive both as a detected group in AMOUNT_CHANGED state and as a changed-amounts
-  // entry (a saved answer whose payee is no longer detected); show it once.
-  const seen = new Set<string>();
-  const amountChanges: { merchant: string; category: string; latestAmount: number; latestDate: string }[] = [
-    ...recurring
-      .filter((r) => r.state === 'AMOUNT_CHANGED')
-      .map((r) => ({
-        merchant: r.merchant,
-        category: r.answer ?? r.category ?? '',
-        latestAmount: r.latestAmount ?? r.averageAmount,
-        latestDate: r.lastDate,
-      })),
-    ...changed,
-  ];
-  for (const c of amountChanges) {
-    const merchantKey = normalizeMerchant(c.merchant);
-    if (seen.has(merchantKey)) continue;
-    seen.add(merchantKey);
-    const itemKey = ackKey('AMOUNT_CHANGED', { merchant: c.merchant, date: c.latestDate });
-    if (acked('AMOUNT_CHANGED', itemKey)) continue;
-    rows.push({
-      kind: 'amount-changed', merchant: c.merchant, category: c.category, latestAmount: c.latestAmount,
-      latestDate: c.latestDate, state: 'AMOUNT_CHANGED', ackKind: 'AMOUNT_CHANGED', ackItemKey: itemKey,
-    });
-  }
-
-  const month = insights?.reportingMonth;
-  if (month) {
-    const high = (insights?.movers ?? [])
-      .filter((m) => m.pctChange !== null && m.pctChange >= RUNNING_HIGH_MIN_PCT
-        && m.current - m.priorAverage >= RUNNING_HIGH_MIN_RUPEES)
-      .filter((m) => !acked('CATEGORY_HIGH', ackKey('CATEGORY_HIGH', { category: m.category, month })))
-      .sort((a, b) => (b.current - b.priorAverage) - (a.current - a.priorAverage))
-      .slice(0, RUNNING_HIGH_MAX_ROWS);
-    for (const m of high) {
-      rows.push({
-        kind: 'running-high', category: m.category, current: m.current, priorAverage: m.priorAverage, month,
-        ackKind: 'CATEGORY_HIGH', ackItemKey: ackKey('CATEGORY_HIGH', { category: m.category, month }),
-      });
-    }
-  }
-  return rows;
-}
-
-/**
- * The server's "To look at" rows (AI insights spec §8.2), in its order, as the rows buildToLookAt
- * makes. A row of a kind this app does not know, or missing a field its kind needs, is left out
- * rather than drawn broken -- a newer server may add kinds.
+ * The server's "Worth a look" rows, in its order. A row of a kind this app does not know, or missing a
+ * field its kind needs, is left out rather than drawn broken -- a newer server may add kinds.
  */
 export function lookAtRowsFromServer(rows: LookAtServerRow[]): LookAtRow[] {
   const out: LookAtRow[] = [];
   for (const r of rows) {
+    const listed = { key: r.key, saved: r.saved === true };
     switch (r.kind) {
       case 'card-statement':
         if (r.month && r.total != null && r.count != null && r.ackKind && r.ackItemKey) {
           out.push({
-            kind: 'card-statement', month: r.month, total: r.total, count: r.count, cardName: r.cardName,
+            ...listed, kind: 'card-statement', month: r.month, total: r.total, count: r.count, cardName: r.cardName,
             cardLast4: r.cardLast4, ackKind: r.ackKind, ackItemKey: r.ackItemKey,
           });
         }
         break;
       case 'people':
-        if (r.people) out.push({ kind: 'people', item: r.people });
+        if (r.people) out.push({ ...listed, kind: 'people', item: r.people });
         break;
       case 'new-recurring':
-        if (r.recurring) out.push({ kind: 'new-recurring', item: r.recurring });
+        if (r.recurring) out.push({ ...listed, kind: 'new-recurring', item: r.recurring });
         break;
       case 'amount-changed':
         if (r.merchant && r.latestAmount != null && r.latestDate && r.ackKind && r.ackItemKey) {
           out.push({
-            kind: 'amount-changed', merchant: r.merchant, category: r.category ?? '', latestAmount: r.latestAmount,
-            latestDate: r.latestDate, state: 'AMOUNT_CHANGED', ackKind: r.ackKind, ackItemKey: r.ackItemKey,
+            ...listed, kind: 'amount-changed', merchant: r.merchant, category: r.category ?? '', latestAmount: r.latestAmount,
+            latestDate: r.latestDate, ackKind: r.ackKind, ackItemKey: r.ackItemKey,
           });
         }
         break;
-      case 'running-high':
-        if (r.category && r.current != null && r.priorAverage != null && r.month && r.ackKind && r.ackItemKey) {
+      case 'equal-payments':
+      case 'bank-charge':
+      case 'price-change':
+        if (r.title && r.detail && r.ackKind && r.ackItemKey) {
           out.push({
-            kind: 'running-high', category: r.category, current: r.current, priorAverage: r.priorAverage,
-            month: r.month, ackKind: r.ackKind, ackItemKey: r.ackItemKey, whyAvailable: r.whyAvailable === true,
+            ...listed, kind: 'finding', finding: r.kind, title: r.title, detail: r.detail, accountName: r.accountName ?? null,
+            payments: r.payments ?? [], ackKind: r.ackKind, ackItemKey: r.ackItemKey,
           });
         }
         break;
@@ -209,17 +111,43 @@ export function lookAtRowsFromServer(rows: LookAtServerRow[]): LookAtRow[] {
   return out;
 }
 
+/** The "Got it" kind and key a row is stored under; null for a new repeating payment, which is
+ *  answered, never dismissed. */
+export function rowAck(row: LookAtRow): { kind: AckKind; itemKey: string } | null {
+  if (row.kind === 'new-recurring') return null;
+  if (row.kind === 'people') return { kind: row.item.kind, itemKey: row.item.ackKey };
+  return { kind: row.ackKind, itemKey: row.ackItemKey };
+}
+
 /** Whether a row was marked "Got it": by its kind's key, as the server stores it. */
 export function isAcked(row: LookAtRow, acks: Set<string>): boolean {
-  if (row.kind === 'new-recurring') return false;
-  if (row.kind === 'people') return acks.has(ackEntry(row.item.kind, row.item.ackKey));
-  return acks.has(ackEntry(row.ackKind, row.ackItemKey));
+  const ack = rowAck(row);
+  return ack !== null && acks.has(ackEntry(ack.kind, ack.itemKey));
+}
+
+/** What "Check later" stores for a row: its key's two halves. A payee in the second may hold a "|". */
+export function savedRef(row: LookAtRow): InsightSavedRow {
+  const cut = row.key.indexOf('|');
+  return { kind: row.key.slice(0, cut) as InsightSavedRow['kind'], itemKey: row.key.slice(cut + 1) };
+}
+
+/** A row in a few words: for "Done: ...", "Saved for later: ..." and screen-reader labels. */
+export function rowLabel(row: LookAtRow): string {
+  switch (row.kind) {
+    case 'card-statement': return `Card statement for ${monthLabelLong(row.month)}`;
+    case 'people': return row.item.label;
+    case 'new-recurring': return `New repeating payment: ${row.item.merchant}`;
+    case 'amount-changed': return `Amount changed: ${row.merchant}`;
+    // Its title is a sentence; the line it stands in has its own ending.
+    case 'finding': return row.title.replace(/\.$/, '');
+  }
 }
 
 /**
- * "Coming up": repeating payments by their next expected date, soonest first. A date before today
+ * "Still to go out": repeating payments by their next expected date, soonest first. A date before today
  * is flagged `past` -- the data stops at the latest statement, so it may well have been paid -- and
- * never counted in what is still to go out this month.
+ * never counted in what is still to go out this month. A shared bill counts at the whole payment:
+ * that is what leaves the account; the others' shares come in separately.
  */
 export function comingUp(recurring: RecurringItem[], today: string): {
   rows: { item: RecurringItem; past: boolean }[];
@@ -242,7 +170,6 @@ function ordinal(day: number): string {
   return `${day}${({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[day % 10] ?? 'th'}`;
 }
 
-/** "Coming up", money in: each split rule's usual share, around its usual day, marked late once past. */
 /** People Part 7c: unpaid parts of bills a repeated split made, in the same shape as the shares expected
  *  in. Late once two weeks have passed since the bill (the server says which). */
 export function expectedPartsDue(parts: ExpectedPart[]): {
@@ -274,6 +201,7 @@ export function waitingReimbursementsDue(list: WaitingReimbursement[]): {
   }));
 }
 
+/** Each split rule's usual share, around its usual day, marked late once past. */
 export function expectedSharesIn(expected: ExpectedShare[]): {
   key: string; title: string; when: string; amount: number; late: boolean;
 }[] {
@@ -296,12 +224,11 @@ export function withPeople(balances: PersonBalance[]): { owedToYou: PersonBalanc
   };
 }
 
-/** "Paid regularly": every repeating payment as a monthly amount, largest first, with the totals. A
+/** "Paid regularly": every repeating payment as a monthly amount, largest first, with the total. A
  *  bill other people share counts at the user's share, as every other figure does. */
 export function paidRegularly(recurring: RecurringItem[]): {
   rows: { item: RecurringItem; monthly: number; rising: boolean }[];
   monthlyTotal: number;
-  yearlyTotal: number;
 } {
   const rows = recurring
     .map((item) => ({
@@ -311,5 +238,5 @@ export function paidRegularly(recurring: RecurringItem[]): {
     }))
     .sort((a, b) => b.monthly - a.monthly);
   const monthlyTotal = rows.reduce((sum, r) => sum + r.monthly, 0);
-  return { rows, monthlyTotal, yearlyTotal: monthlyTotal * 12 };
+  return { rows, monthlyTotal };
 }

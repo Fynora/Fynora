@@ -366,6 +366,13 @@ public class TransactionNormalizer {
         return null;
     }
 
+    /** True when a column with this heading is one {@link #statedDirection} reads a direction marker from. */
+    static boolean isDirectionHeading(String heading) {
+        if (heading == null) return false;
+        String name = CsvParser.normalizeHeaderCell(heading);
+        return Stream.of(TYPE_HINTS).anyMatch(name::equalsIgnoreCase);
+    }
+
     /**
      * Which way the row itself says its money moved: true for money in, false for money out, null
      * when it does not say. {@code amountRaw} is the cell the amount was read from.

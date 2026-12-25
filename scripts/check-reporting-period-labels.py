@@ -87,12 +87,6 @@ DASHBOARD_SCREENS = [
     # mobile/src/screens/DashboardScreen.tsx only chooses between these two.
     "mobile/src/screens/MoneyFlowScreen.tsx",
     "mobile/src/screens/ClassicDashboardScreen.tsx",
-    # Mobile's Insights renders two server-chosen periods: the dashboard summary's (its banner, glance
-    # card, donut and income card) and the insights endpoint's own (newest month with a PURCHASE,
-    # or the month picked on its Spending tab) -- InsightsDto carries the same
-    # reportingMonth/reportingMonthIsCurrent pair for exactly this. Mobile's screen headed both
-    # with a hard-coded "This Month" until it was added here.
-    "mobile/src/screens/InsightsScreen.tsx",
     # Ledger's month card renders the same summary KPIs through useDashboardKpis.
     "mobile/src/screens/LedgerScreen.tsx",
 ]
@@ -122,7 +116,13 @@ COMPANION_FILES = {
         "frontend/src/components/insights/WorthALook.tsx",
         "frontend/src/components/insights/StillToGoOut.tsx",
     ],
-    "mobile/src/screens/InsightsScreen.tsx": ["mobile/src/lib/useDashboardKpis.ts"],
+    "mobile/src/screens/InsightsScreen.tsx": [
+        "mobile/src/components/insights/HeadlineCard.tsx",
+        "mobile/src/components/insights/StepBars.tsx",
+        "mobile/src/components/insights/MonthSections.tsx",
+        "mobile/src/components/insights/WorthALook.tsx",
+        "mobile/src/components/insights/StillToGoOut.tsx",
+    ],
     "mobile/src/screens/LedgerScreen.tsx": [
         "mobile/src/lib/useDashboardKpis.ts",
         "mobile/src/components/ledger/LedgerMonthCard.tsx",
@@ -140,6 +140,7 @@ PICKER_SCREENS = [
     # Its month is in the page's own answer (InsightsPageDto.month), the newest or the picked one, and
     # every sentence names it.
     "frontend/src/pages/Insights.tsx",
+    "mobile/src/screens/InsightsScreen.tsx",
     "mobile/src/screens/ReportsScreen.tsx",
 ]
 

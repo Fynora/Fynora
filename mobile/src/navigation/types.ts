@@ -75,8 +75,9 @@ export type MoreStackParamList = {
   Event: { eventId: string };
   Statements: undefined;
   Budgets: undefined;
-  // Insights' "Where did my money go?" opens the month it is showing.
-  Reports: { month?: string } | undefined;
+  // Insights' "See {month} in Reports" opens the month it is showing. The nonce makes each tap count, also
+  // for a month already asked for.
+  Reports: { month?: string; nonce?: number } | undefined;
   // Mobile Phase 3. Always reachable from the More menu, even for a Free user -- the
   // ADVANCED_REPORTS gate on this screen shows an upgrade prompt rather than hiding the entry
   // point entirely, matching web's identical Sidebar.tsx comment on the same decision.

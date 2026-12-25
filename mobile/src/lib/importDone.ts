@@ -2,8 +2,8 @@ import { fmtCurrency, monthLabelLong } from './format';
 import { cardPhrase, type LookAtRow } from './insightsFeed';
 
 /**
- * The Import Done step's "{Month} in Fynora" lines (spec 2026-11-02, Step 3): what Insights' "To
- * look at" now says about the statement's month, one short line each. Rows about other people
+ * The Import Done step's "{Month} in Fynora" lines (spec 2026-11-02, Step 3): what Insights' "Worth
+ * a look" now says about the statement's month, one short line each. Rows about other people
  * (shared payments, loans) are left to Insights, where their own buttons live.
  */
 
@@ -44,14 +44,9 @@ function lineFor(row: LookAtRow): DoneLine | null {
         title: `Amount changed: ${row.merchant}`,
         detail: `Now ${fmtCurrency(row.latestAmount)}`,
       };
-    case 'running-high':
-      // The same words as Insights' own row (LookAtSection), so the two never disagree.
-      return {
-        key: `high-${row.category}`,
-        kind: row.kind,
-        title: `${row.category} is ${fmtCurrency(row.current - row.priorAverage)} above your usual month`,
-        detail: `${fmtCurrency(row.current)} vs ${fmtCurrency(row.priorAverage)}`,
-      };
+    case 'finding':
+      // The server's own words, as Insights shows them.
+      return { key: row.key, kind: row.kind, title: row.title, detail: row.detail };
     case 'people':
       return null;
   }
