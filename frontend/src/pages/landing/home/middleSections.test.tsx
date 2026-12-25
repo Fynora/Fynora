@@ -132,7 +132,9 @@ describe('AskFynSection', () => {
     const frame = container.querySelector('.hf-questions')!.firstElementChild!;
     expect(frame).toHaveClass('hf-phone');
     expect(frame).toHaveAttribute('aria-hidden', 'true');
-    expect(frame).toBeEmptyDOMElement();
+    // Its name and its box to type in are words drawn on it, nothing a visitor can use.
+    expect(frame).toHaveTextContent('Ask FynAsk about your money');
+    expect(frame.querySelector('input, button, a, [tabindex]')).toBeNull();
     all(container, '[data-answer]').forEach((answer, i) => {
       const said = answer.querySelector('.hf-me')!;
       expect(said).toHaveAttribute('aria-hidden', 'true');

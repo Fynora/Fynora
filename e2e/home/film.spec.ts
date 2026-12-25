@@ -250,7 +250,7 @@ test.describe('at every size', () => {
         // Ask Fyn: each question brought to the middle of the screen in turn, where the questions
         // stand beside a phone; the chat or the list as it stands, where they do not. An answer
         // comes in over half a second: here it is asked where it ends up, so that is switched off.
-        await page.addStyleTag({ content: '.hf-question p > span, .hf-question > :is(button, p) { transition: none !important; }' });
+        await page.addStyleTag({ content: '.hf-question button, .hf-question p > span, .hf-question > :is(button, p) { transition: none !important; }' });
         const phone = await page.locator(`${ROOT} .hf-questions[data-phone]`).count();
         for (const question of phone ? [0, 1, 2, 3] : [0]) {
           await page.evaluate(

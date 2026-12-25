@@ -336,9 +336,10 @@ for (const [width, height] of [
       await expect(page.locator(`${ROOT} .hf-questions[data-chat]`)).toHaveCount(beside ? 0 : 1);
       const toQuestion = async (n: number) => {
         await bring(page, `#ask-fyn button[data-question="${n}"]`, 0.45);
-        // The answer comes in over half a second, a moment after its question.
-        await page.waitForTimeout(900);
+        // The answer comes in a moment after its question, and then its figure counts up.
+        await page.waitForTimeout(1600);
       };
+      const figures = () => page.evaluate(() => [...document.querySelectorAll('#ask-fyn [data-answer] b')].map((figure) => `${figure.textContent}${figure.getAttribute('aria-hidden') ?? ''}`));
       const turn = () => page.evaluate(() => [...document.querySelectorAll('#ask-fyn .hf-question')].findIndex((question) => question.hasAttribute('data-turn')));
 
       if (!beside) {
@@ -376,15 +377,27 @@ for (const [width, height] of [
         return;
       }
 
+      // Until the first question is well on the screen the phone's chat is empty.
+      const real = await figures();
+      await bring(page, '#ask-fyn button[data-question="0"]', 0.85);
+      await page.waitForTimeout(700);
+      expect(await turn()).toBe(-1);
+      expect(await inPage(page, sectionFaults, 'ask-fyn', -1)).toEqual([]);
+      // The phone is turned to the visitor in three dimensions, and stands still once it faces them.
+      const pose = () => page.evaluate(() => document.querySelector<HTMLElement>('#ask-fyn .hf-questions')!.style.getPropertyValue('--hf-pose'));
+      expect(await pose()).toMatch(/^translateY\(-?[\d.]+px\) rotateY\(-?[\d.]+deg\) rotateX\(-?[\d.]+deg\) rotateZ\(-?[\d.]+deg\)$/);
+
       for (const n of [0, 2, 3, 1]) {
         await toQuestion(n);
         expect(await turn(), `scrolled to question ${n}`).toBe(n);
         expect(await inPage(page, sectionFaults, 'ask-fyn', n)).toEqual([]);
+        // Whatever counted has ended on the page's own figure, and is read out again.
+        await expect.poll(figures, { message: `figures after question ${n}`, timeout: 4000 }).toEqual(real);
       }
 
       // A press: that question's answer, said to a screen reader too, and scrolling asks no more.
       await page.locator('#ask-fyn button[data-question="3"]').click();
-      await page.waitForTimeout(900);
+      await page.waitForTimeout(1600);
       expect(await turn()).toBe(3);
       await expect(page.locator('#ask-fyn button[data-question="3"]')).toHaveAttribute('aria-pressed', 'true');
       await expect(page.locator('#ask-fyn [aria-live="polite"]')).toHaveText(/₹1,900 left/);
@@ -392,7 +405,7 @@ for (const [width, height] of [
       expect(await turn()).toBe(3);
       expect(await inPage(page, sectionFaults, 'ask-fyn', 3)).toEqual([]);
 
-      // Un-pressed, its answer stays: the phone is never empty.
+      // Un-pressed, its answer stays in the phone.
       await toQuestion(3);
       await page.locator('#ask-fyn button[data-question="3"]').click();
       await expect(page.locator('#ask-fyn button[data-question="3"]')).toHaveAttribute('aria-pressed', 'false');
@@ -402,7 +415,7 @@ for (const [width, height] of [
       // Every question can be reached and pressed with the keyboard, and what it shows is seen.
       await page.locator('#ask-fyn button[data-question="1"]').focus();
       await page.keyboard.press('Enter');
-      await page.waitForTimeout(900);
+      await page.waitForTimeout(1600);
       expect(await turn()).toBe(1);
       const seen = await page.evaluate(() => {
         const frame = document.querySelector('#ask-fyn .hf-phone')!.getBoundingClientRect();

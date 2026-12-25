@@ -402,6 +402,15 @@ price block swaps as it does today.
 - **Ask Fyn on a phone.** In one column, with the film on, the four questions and answers are a
   conversation inside a drawn phone, each pair coming in as it comes up the screen (owner's
   decision, 2026-12-24). The plain page keeps the list.
+- **Ask Fyn on a wide screen** is the mock-up's (owner's decision, 2026-12-25, after seeing the
+  build beside the mock-up). The questions go down the left in large words, the one being asked
+  lit and a little larger. The phone stands beside the heading, turns in three dimensions as the
+  section passes, and leans a little towards a mouse. Its screen carries its name and a drawn box
+  to type in; the chat between them is empty until the first question is well on the screen, then
+  keeps the earlier questions and answers, fainter, above the newest. A question asked going
+  forward comes in and its figure counts up. Kept from the build, where the mock-up differs: the
+  resting grey that passes contrast (below), the phone's height following the screen's instead of
+  the whole phone being scaled, and a press that shows its answer without moving the page.
 - **The rupee sign** at the ending is the heading font's own sign at its heaviest, with the dots
   spread evenly over it, so a phone's 2,400 dots still make a whole sign (2026-12-24).
 - **Plans.** The plan lines and prices come from `plans.ts` unchanged, through `priceForCycle`. The
