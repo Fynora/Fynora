@@ -1020,6 +1020,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
      *  pointing at a row that no longer exists. */
     List<Transaction> findByRefundOfTransactionIdIn(List<UUID> ids);
 
+    /** Refunds dated after what a scoped reconciliation loaded, which still use up their purchase. */
+    List<Transaction> findByUserIdAndRefundOfTransactionIdIsNotNullAndTxnDateAfter(UUID userId, java.time.LocalDate date);
+
     /**
      * The months this user has any transaction in, newest last.
      *

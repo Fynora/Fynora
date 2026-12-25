@@ -84,6 +84,12 @@ public class InflowChoiceService {
         return credit -> choices.chosenFor(credit) != null || people.creditDecision(credit) != null;
     }
 
+    /** Whether the people ledger already counts this credit as a share, repayment or loan. */
+    @Transactional(readOnly = true)
+    public boolean confirmedWithAPerson(UUID userId, com.finora.entity.Transaction credit) {
+        return peopleLedgerService != null && peopleLedgerService.forUser(userId).creditDecision(credit) != null;
+    }
+
     public FlowTotals.Context contextFor(UUID userId, Collection<Account> accounts, Collection<Category> categories) {
         return FlowTotals.context(accounts, categories, forUser(userId),
                 peopleLedgerService == null ? com.finora.people.PeopleLedger.EMPTY : peopleLedgerService.forUser(userId));

@@ -123,6 +123,32 @@ public class TransactionGraphService {
         return toSave.isEmpty() ? List.of() : repository.saveAll(toSave);
     }
 
+    /**
+     * Records what the user said about one pair. {@link #linkAll} skips a pair that already has an edge,
+     * whatever its status, so a pair the user undid earlier would stay REJECTED; this turns that edge
+     * into the confirmed one instead of adding a second.
+     *
+     * @return whether anything changed: false when the user had already confirmed this pair
+     */
+    public boolean confirm(PendingEdge edge) {
+        for (TransactionRelationship existing : edgesTouching(List.of(edge.fromTransactionId()))) {
+            if (existing.getSupersededBy() != null
+                    || !edge.fromTransactionId().equals(existing.getFromTransactionId())
+                    || !edge.toTransactionId().equals(existing.getToTransactionId())
+                    || edge.relationshipType() != existing.getRelationshipType()) continue;
+            if (existing.getStatus() == TransactionRelationship.Status.USER_CONFIRMED) return false;
+            existing.setStatus(TransactionRelationship.Status.USER_CONFIRMED);
+            existing.setDetectionMethod(edge.detectionMethod());
+            existing.setMatchedAmount(edge.matchedAmount());
+            existing.setConfidence(edge.confidence());
+            existing.setExplanation(edge.explanation());
+            repository.save(existing);
+            return true;
+        }
+        linkAll(List.of(edge));
+        return true;
+    }
+
     private static String edgeKey(UUID from, UUID to, TransactionRelationship.RelationshipType type) {
         return from + "|" + to + "|" + type;
     }
@@ -225,6 +251,27 @@ public class TransactionGraphService {
         live.forEach(e -> e.setStatus(TransactionRelationship.Status.REJECTED));
         repository.saveAll(live);
         return live.size();
+    }
+
+    /** Rejects what linked this credit to a purchase, and nothing else: its other links (a card bill
+     *  payment, say) are not what the user undid. */
+    public int rejectRefundEdges(UUID creditId) {
+        return rejectEdges(refundEdgesOf(creditId));
+    }
+
+    /** Deletes them instead, for an Undo that must leave no ruling behind: a REJECTED edge would keep
+     *  saying the user turned this pair down. */
+    public void forgetRefundEdges(UUID creditId) {
+        List<TransactionRelationship> refunds = refundEdgesOf(creditId);
+        if (!refunds.isEmpty()) repository.deleteAll(refunds);
+    }
+
+    private List<TransactionRelationship> refundEdgesOf(UUID creditId) {
+        return edgesTouching(List.of(creditId)).stream()
+                .filter(e -> creditId.equals(e.getFromTransactionId()) && e.getSupersededBy() == null)
+                .filter(e -> e.getRelationshipType() == TransactionRelationship.RelationshipType.REFUND
+                        || e.getRelationshipType() == TransactionRelationship.RelationshipType.REVERSAL)
+                .toList();
     }
 
     /**

@@ -196,7 +196,7 @@ public class ReconciliationService {
         List<Transaction> all = liveAccountIds.isEmpty() ? List.of()
                 : transactionRepository.findByUserIdAndAccountIdIn(userId, liveAccountIds);
         // alwaysRecord=false: this is the per-edit path. See reconcile()'s emission block.
-        reconcile(userId, all, Map.of("transactionsProcessed", all.size()), false);
+        reconcile(userId, all, null, Map.of("transactionsProcessed", all.size()), false);
     }
 
     /**
@@ -247,7 +247,7 @@ public class ReconciliationService {
         // path that produces windowFrom/windowTo/candidatesLoaded, which is the sole record
         // anywhere of how much history a reconciliation pass actually read. Dropping it for a
         // quiet import would delete BH-041's evidence that the candidate window narrows anything.
-        reconcile(userId, candidates, Map.of(
+        reconcile(userId, candidates, to, Map.of(
                 "candidatesLoaded", candidates.size(),
                 "windowFrom", from.toString(),
                 "windowTo", to.toString()), true);
@@ -285,9 +285,65 @@ public class ReconciliationService {
         ));
     }
 
+    /** Null when this payment could be a refund at all; otherwise the plain reason it could not. */
+    public static String notARefundReason(Transaction t) {
+        return t.getTxnType() == Transaction.Type.INCOME ? null : "Only money coming in can be a refund.";
+    }
+
+    /** Null when the user may say {@code credit} gives money back for {@code purchase}, as far as the two
+     *  rows alone can tell; otherwise the plain reason they may not. */
+    public static String refundPairRefusal(Transaction credit, Transaction purchase) {
+        String notARefund = notARefundReason(credit);
+        if (notARefund != null) return notARefund;
+        if (purchase.getTxnType() != Transaction.Type.EXPENSE) return "Choose a payment you made, not money that came in.";
+        if (!credit.getAccountId().equals(purchase.getAccountId())) return "A refund has to be in the same account as the purchase.";
+        if (credit.getTxnDate().isBefore(purchase.getTxnDate())) return "A refund can't come before the purchase.";
+        if (credit.isTransfer() || purchase.isTransfer()) return "One of these payments is a transfer between your accounts.";
+        for (Transaction t : List.of(credit, purchase)) {
+            if (t.getReconciliationStatus() == Transaction.ReconciliationStatus.DUPLICATE) {
+                return "One of these payments is a duplicate, so it isn't counted.";
+            }
+            if (t.getReconciliationStatus() == Transaction.ReconciliationStatus.SUPERSEDED) {
+                return "One of these payments is from a statement you replaced.";
+            }
+        }
+        if (credit.getRefundOfTransactionId() != null && !credit.getRefundOfTransactionId().equals(purchase.getId())) {
+            return "This payment is already matched to another purchase. Choose \"Not this purchase\" first.";
+        }
+        if (FlowClassifier.looksLikeTaxRefund(credit)) {
+            return "A tax refund is income, not money back for a purchase.";
+        }
+        return null;
+    }
+
+    /**
+     * The user says {@code credit} gives money back for {@code purchase}: sets the link on the credit
+     * and records it in the graph as theirs, which keeps it through a statement refresh. The caller has
+     * checked the pair and saves the credit.
+     *
+     * @return whether this is news: false when they had already confirmed this pair
+     */
+    public boolean confirmRefund(UUID userId, Transaction credit, Transaction purchase) {
+        // A pair the automatic pass already linked keeps its kind: a card's EMI conversion is stored as
+        // a reversal although its text does not say so.
+        boolean reversal = purchase.getId().equals(credit.getRefundOfTransactionId())
+                ? credit.getReconciliationStatus() == Transaction.ReconciliationStatus.REVERSAL
+                : looksLikeReversal(credit.getDescription());
+        credit.setRefundOfTransactionId(purchase.getId());
+        credit.setReconciliationStatus(reversal
+                ? Transaction.ReconciliationStatus.REVERSAL : Transaction.ReconciliationStatus.REFUND);
+        credit.setReconciliationExplanation(ReconciliationExplanation.manualRefund(credit, purchase, reversal));
+        return transactionGraphService.confirm(new TransactionGraphService.PendingEdge(userId, credit.getId(), purchase.getId(),
+                reversal ? TransactionRelationship.RelationshipType.REVERSAL : TransactionRelationship.RelationshipType.REFUND,
+                purchase.getAmount(), 100, SourceTrust.of(credit.getSource()),
+                TransactionRelationship.Status.USER_CONFIRMED, TransactionRelationship.DetectionMethod.MANUAL,
+                credit.getReconciliationExplanation()));
+    }
+
     /**
      * The passes themselves, over whatever candidate set the caller established.
      *
+     * @param loadedUpTo the last date {@code all} was read up to, or null when it is everything
      * @param scopeAudit how the caller describes its own scope, merged into the RECONCILIATION_RUN
      *                   audit row so a run says which shape it was
      * @param alwaysRecord whether this caller's runs are worth an audit row even when they
@@ -295,7 +351,7 @@ public class ReconciliationService {
      *                     which are infrequent and carry scope telemetry nothing else records;
      *                     false for the per-edit path, which is where BH-044's volume came from
      */
-    private void reconcile(UUID userId, List<Transaction> all, Map<String, Object> scopeAudit,
+    private void reconcile(UUID userId, List<Transaction> all, LocalDate loadedUpTo, Map<String, Object> scopeAudit,
                            boolean alwaysRecord) {
         long startedAtNanos = System.nanoTime();
 
@@ -882,17 +938,24 @@ public class ReconciliationService {
         // same pass. Both statuses draw against the same expense's capacity: which of the two an
         // income row became doesn't change how much of the original purchase it accounts for.
         //
-        // Correct across BOTH entry points without a new query: CANDIDATE_WINDOW_DAYS is
+        // For links this pass made, correct across BOTH entry points without a query: CANDIDATE_WINDOW_DAYS is
         // Math.max(REFUND_WINDOW_DAYS, ...), so it is never smaller than REFUND_WINDOW_DAYS by
         // construction. Any prior REFUND/REVERSAL row that could compete for the same expense as
         // a NEW income row in this run must itself sit within REFUND_WINDOW_DAYS of that expense
         // -- which means it is provably inside reconcileForImport's own fetch window too, so it
-        // is always present in `all`/`refundCandidates` here, never silently missing.
+        // is always present in `all`/`refundCandidates` here, never silently missing. A link the user
+        // confirmed has no such limit (TransactionService.linkRefund), so a scoped run reads the later ones.
         Map<UUID, BigDecimal> refundedSoFarByExpenseId = new HashMap<>();
         for (Transaction t : refundCandidates) {
             boolean isResolvedRefundLeg = t.getReconciliationStatus() == Transaction.ReconciliationStatus.REFUND
                     || t.getReconciliationStatus() == Transaction.ReconciliationStatus.REVERSAL;
             if (isResolvedRefundLeg && t.getRefundOfTransactionId() != null) {
+                refundedSoFarByExpenseId.merge(t.getRefundOfTransactionId(), t.getAmount(), BigDecimal::add);
+            }
+        }
+        if (loadedUpTo != null) {
+            for (Transaction t : transactionRepository
+                    .findByUserIdAndRefundOfTransactionIdIsNotNullAndTxnDateAfter(userId, loadedUpTo)) {
                 refundedSoFarByExpenseId.merge(t.getRefundOfTransactionId(), t.getAmount(), BigDecimal::add);
             }
         }

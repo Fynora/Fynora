@@ -236,6 +236,20 @@ final class ReconciliationExplanation {
         return envelope("INVESTMENT_TRANSFER", null, reason);
     }
 
+    /** Why this credit is a refund or reversal of {@code purchase}: the user said so. Same keys as the
+     *  automatic ones, so the explanation screen needs no second wording. */
+    static Map<String, Object> manualRefund(Transaction credit, Transaction purchase, boolean reversal) {
+        boolean sameMerchant = RefundEvidence.isSameMerchant(purchase, credit);
+        Map<String, Object> explanation = reversal
+                ? reversal(credit, purchase, sameMerchant, null)
+                : refund(credit, purchase, com.finora.util.MoneyBackWords.looksLikeRefund(credit.getDescription()),
+                        sameMerchant, null, null);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> reason = (Map<String, Object>) explanation.get("reason");
+        reason.put("evidence", "USER_CONFIRMED");
+        return explanation;
+    }
+
     private static Map<String, Object> envelope(String type, UUID matchedTransaction,
                                                 Map<String, Object> reason) {
         Map<String, Object> explanation = new LinkedHashMap<>();

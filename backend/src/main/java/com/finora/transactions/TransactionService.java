@@ -227,6 +227,15 @@ public class TransactionService {
         this.globalRuleOverrides = globalRuleOverrides;
     }
 
+    /** What the user already said about a credit; setter-injected so the unit tests that build this by
+     *  hand need no change. */
+    private com.finora.service.InflowChoiceService inflowChoices;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setInflowChoices(com.finora.service.InflowChoiceService inflowChoices) {
+        this.inflowChoices = inflowChoices;
+    }
+
     // Never a real bank id (BankRegistry ids are short uppercase codes like "PNB"/"OTHER") --
     // used as a stand-in for "no bank matched this search keyword" so the repository's
     // `a.bankId IN :bankIds` always binds a real, non-empty collection rather than an empty one,
@@ -1458,6 +1467,95 @@ public class TransactionService {
         auditService.record(userId, "TRANSACTION_UNMARKED_TRANSFER", "Transaction", txnId, Map.of());
 
         return named(userId, a, TransactionDto.from(a, categoryNamesById(userId).getOrDefault(a.getCategoryId(), "Uncategorized")));
+    }
+
+    /**
+     * "Yes, this came back for that purchase" -- the user links a refund the automatic pass left alone,
+     * or one they undid. Checks what makes a refund possible at all (same account, not before the
+     * purchase, no more than is left of it) but not the pass's 180 days: that limit is there for a guess.
+     */
+    @Transactional
+    public TransactionDto linkRefund(UUID userId, UUID creditId, UUID purchaseId) {
+        // Held before anything is read, so two links at once cannot both see the same money left.
+        userRepository.lockById(userId);
+        Transaction credit = getOwned(userId, creditId);
+        Transaction purchase = getOwned(userId, purchaseId);
+        String refusal = refundLinkRefusal(userId, credit, purchase);
+        if (refusal != null) throw new ApiException(HttpStatus.BAD_REQUEST, refusal);
+
+        boolean changed = reconciliationService.confirmRefund(userId, credit, purchase);
+        // The latest word from the user wins over an earlier "not this purchase" or an earlier answer.
+        credit.setRefundRejectedAt(null);
+        credit.setInflowKindId(null);
+        // Saying what a payment was is its review, as it is for InflowKindService.setChoice, and it
+        // remembers that the same way so an undo can put it back.
+        if (credit.isNeedsCategoryReview()) {
+            credit.setNeedsCategoryReview(false);
+            credit.setReviewClearedByInflowAnswer(true);
+        }
+        transactionRepository.save(credit);
+        if (changed) {
+            auditService.record(userId, "TRANSACTION_REFUND_LINKED", "Transaction", creditId,
+                    Map.of("purchaseTransactionId", purchaseId.toString()));
+        }
+        return named(userId, credit, TransactionDto.from(credit, categoryNamesById(userId).getOrDefault(credit.getCategoryId(), "Uncategorized")));
+    }
+
+    /** Null when the link may be made; otherwise the plain reason it may not. */
+    private String refundLinkRefusal(UUID userId, Transaction credit, Transaction purchase) {
+        String cannotPair = ReconciliationService.refundPairRefusal(credit, purchase);
+        if (cannotPair != null) return cannotPair;
+        // Counted there as well, it would lower the user's spending twice.
+        if (inflowChoices != null && inflowChoices.confirmedWithAPerson(userId, credit)) {
+            return "You already said this payment was from a person you share money with. Change that first.";
+        }
+        BigDecimal left = purchase.getAmount();
+        for (Transaction other : transactionRepository.findByRefundOfTransactionIdIn(List.of(purchase.getId()))) {
+            if (!other.getId().equals(credit.getId()) && isRefundLeg(other)) left = left.subtract(other.getAmount());
+        }
+        return credit.getAmount().compareTo(left) > 0 ? "This is more than what is left of that purchase." : null;
+    }
+
+    private static boolean isRefundLeg(Transaction t) {
+        return t.getReconciliationStatus() == Transaction.ReconciliationStatus.REFUND
+                || t.getReconciliationStatus() == Transaction.ReconciliationStatus.REVERSAL;
+    }
+
+    /**
+     * "Not this purchase" -- undoes a refund link, the pass's or the user's, and marks the credit so
+     * the pass never links it by itself again ({@code Transaction.refundRejectedAt}, V389). On a credit
+     * with no link it only sets that mark, which is what "Not sure" does. Not an error when there is
+     * nothing to undo: a double tap must not look like a failure.
+     *
+     * @param askAgain an Undo of "Yes" or "Not sure": leaves no mark
+     */
+    @Transactional
+    public TransactionDto unlinkRefund(UUID userId, UUID creditId, boolean askAgain) {
+        userRepository.lockById(userId); // so a double tap, or a link at the same moment, takes its turn
+        Transaction credit = getOwned(userId, creditId);
+        String refusal = ReconciliationService.notARefundReason(credit);
+        if (refusal != null) throw new ApiException(HttpStatus.BAD_REQUEST, refusal);
+        boolean linked = credit.getRefundOfTransactionId() != null || isRefundLeg(credit);
+        boolean marked = credit.getRefundRejectedAt() != null;
+        if (linked || marked == askAgain) {
+            if (linked) {
+                credit.setRefundOfTransactionId(null);
+                if (isRefundLeg(credit)) credit.setReconciliationStatus(Transaction.ReconciliationStatus.OK);
+                credit.setReconciliationExplanation(null);
+                // Nothing says what this payment was any more, unless the user answered for its sender.
+                if (credit.isReviewClearedByInflowAnswer() && !credit.isCategoryManuallySet()
+                        && (inflowChoices == null || !inflowChoices.explainedByUser(userId).test(credit))) {
+                    credit.setNeedsCategoryReview(true);
+                    credit.setReviewClearedByInflowAnswer(false);
+                }
+            }
+            if (askAgain) transactionGraphService.forgetRefundEdges(creditId);
+            else if (linked) transactionGraphService.rejectRefundEdges(creditId);
+            credit.setRefundRejectedAt(askAgain ? null : java.time.Instant.now());
+            transactionRepository.save(credit);
+            auditService.record(userId, "TRANSACTION_REFUND_UNLINKED", "Transaction", creditId, Map.of());
+        }
+        return named(userId, credit, TransactionDto.from(credit, categoryNamesById(userId).getOrDefault(credit.getCategoryId(), "Uncategorized")));
     }
 
     /**
