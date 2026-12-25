@@ -275,4 +275,124 @@ class DrCrAmountColumnsTest {
         assertThat(result.rows()).extracting(StagedRow::description)
                 .containsExactly("SYNTHETIC RENT", "SYNTHETIC REFUND");
     }
+
+    // -------------------------------------------------------- a comma nobody quoted in a narration
+
+    private static final String HEADINGS = "Tran Date,CHQNO,PARTICULARS,DR,CR,BAL,SOL\n";
+    private static final String RENT = "13-01-2026,-,SYNTHETIC RENT,1000.00, ,9000.00,001\n";
+    private static final String REFUND = "14-01-2026,-,SYNTHETIC REFUND, ,250.00,9250.00,001\n";
+
+    /** The comma pushes the row's other cells one column on, so a payment's amount lands under CR. On the
+     *  last row no later balance contradicts that, and it was confirmed as money in. */
+    @ParameterizedTest
+    @ValueSource(strings = {"SHOP, CITY", "SHOP, ROAD, CITY", "SHOP,,CITY", "SHOP NO,12", "PAID, DR"})
+    void aCommaInANarrationDoesNotMoveTheAmountToTheOtherSide(String narration) throws Exception {
+        String debit = "15-01-2026,-," + narration + ",75.00, ,9175.00,001\n";
+        String credit = "15-01-2026,-," + narration + ", ,75.00,9325.00,001\n";
+
+        StagingResponse paid = csv(HEADINGS + RENT + REFUND + debit);
+        assertThat(paid.rows().get(2).type()).isEqualTo("EXPENSE");
+        assertThat(paid.rows().get(2).amount()).isEqualByComparingTo("75.00");
+        assertThat(paid.rows().get(2).balanceAfter()).isEqualByComparingTo("9175.00");
+        assertThat(paid.rows().get(2).description()).isEqualTo(narration);
+        assertThat(hold(paid.verification()).hold()).isFalse();
+
+        if (narration.equals("SHOP NO,12")) return; // may be read two ways: the next test
+        StagingResponse received = csv(HEADINGS + RENT + REFUND + credit);
+        assertThat(received.rows().get(2).type()).isEqualTo("INCOME");
+        assertThat(received.rows().get(2).amount()).isEqualByComparingTo("75.00");
+        assertThat(received.rows().get(2).description()).isEqualTo(narration);
+        assertThat(hold(received.verification()).hold()).isFalse();
+    }
+
+    /** 12 paid leaving 75.00, or 75.00 received: the row does not say, so it is reported and the file held. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "15-01-2026,-,SHOP NO,12, ,75.00,9325.00,001\n",       // two readings
+            "15-01-2026,-,SYNTHETIC FEE,75.00, ,9175.00,001,002\n", // an extra cell at the end instead
+            "15-01-2026,-,SHOP, CITY,7S.00, ,9175.00,001\n",       // moved, and damaged as well
+            "15-01-2026,-,SHOP, CITY, , ,9175.00,001\n"})          // moved, with no amount on either side
+    void aRowThatCannotBePutBackIsReportedAndTheFileIsHeld(String row) throws Exception {
+        for (String file : List.of(HEADINGS + RENT + REFUND + row, HEADINGS + row + RENT + REFUND)) {
+            StagingResponse result = csv(file);
+
+            assertThat(amounts(result)).containsExactly(money("1000.00", "250.00"));
+            assertThat(result.unparseableRows()).hasSize(1);
+            assertThat(hold(result.verification()).hold()).isTrue();
+        }
+    }
+
+    /** The same shift in a row whose last cell is missing leaves no extra cell to notice it by. */
+    @Test
+    void wordsUnderOneHeadingAndAnAmountUnderTheOtherAreNotReadAsAPayment() throws Exception {
+        StagingResponse result = csv(HEADINGS + RENT + REFUND + "15-01-2026,-,SHOP, CITY,75.00, ,9175.00\n");
+
+        assertThat(amounts(result)).containsExactly(money("1000.00", "250.00"));
+        assertThat(result.unparseableRows()).hasSize(1);
+        assertThat(hold(result.verification()).hold()).isTrue();
+    }
+
+    /** Commas in most narrations say nothing against the columns holding amounts. */
+    @Test
+    void aFileWithACommaInEveryNarrationIsRead() throws Exception {
+        StagingResponse result = csv(HEADINGS
+                + "13-01-2026,-,SHOP, CITY, ,1000.00,11000.00,001\n"
+                + "14-01-2026,-,SHOP, CITY, ,250.00,11250.00,001\n"
+                + "15-01-2026,-,SHOP, CITY,75.00, ,11175.00,001\n");
+
+        assertThat(amounts(result)).containsExactly(money("1000.00", "250.00", "75.00"));
+        assertThat(result.rows()).extracting(StagedRow::type).containsExactly("INCOME", "INCOME", "EXPENSE");
+        assertThat(hold(result.verification()).hold()).isFalse();
+    }
+
+    /** A comma that ends every row is not a moved row, with or without one on the heading. */
+    @ParameterizedTest
+    @ValueSource(strings = {"BAL,SOL\n", "BAL,SOL,\n"})
+    void aCommaAtTheEndOfARowMovesNothing(String lastHeadings) throws Exception {
+        StagingResponse result = csv("Tran Date,CHQNO,PARTICULARS,DR,CR," + lastHeadings
+                + "12-01-2026,-,OPENING BALANCE, , ,10000.00,001,\n"
+                + "13-01-2026,-,SYNTHETIC RENT,1000.00, ,9000.00,001,\n"
+                + "14-01-2026,-,SYNTHETIC REFUND, ,250.00,9250.00,001,\n"
+                + "15-01-2026,-,SHOP, CITY,75.00, ,9175.00,001,\n");
+
+        assertThat(amounts(result)).containsExactly(money("1000.00", "250.00", "75.00"));
+        assertThat(result.rows()).extracting(StagedRow::type).containsExactly("EXPENSE", "INCOME", "EXPENSE");
+        assertThat(hold(result.verification()).hold()).isFalse();
+    }
+
+    // --------------------------------------------------------------------- what counts as evidence
+
+    /** "-" in the column that was not used is no more than an empty cell. */
+    @Test
+    void aDashInTheUnusedColumnIsNotEvidenceAgainstAmounts() throws Exception {
+        StagingResponse result = csv("Tran Date,PARTICULARS,DR,CR,BAL\n"
+                + "12-01-2026,OPENING BALANCE,-,-,10000.00\n"
+                + "13-01-2026,SYNTHETIC RENT,1000.00,-,9000.00\n"
+                + "14-01-2026,SYNTHETIC REFUND,-,250.00,9250.00\n"
+                + "15-01-2026,SYNTHETIC UNREADABLE,7S.00,-,9175.00\n");
+
+        assertThat(amounts(result)).containsExactly(money("1000.00", "250.00"));
+        assertThat(hold(result.verification()).hold()).isTrue();
+    }
+
+    /** The day a row is dated by may stand in a second date column. */
+    @Test
+    void markersAreSeenOnRowsDatedInASecondDateColumn() throws Exception {
+        StagingResponse result = csv("Date,Value Date,PARTICULARS,DR,CR,BAL\n"
+                + ",13-01-2026,SYNTHETIC RENT,DR,,9000.00\n"
+                + ",14-01-2026,SYNTHETIC GROCERIES,DR,,8925.00\n");
+
+        assertThat(result.rows()).isEmpty();
+        assertThat(result.unparseableRows()).allSatisfy(r ->
+                assertThat(r.reason()).isEqualTo(UnparseableReasons.NO_HEADER_ROW));
+    }
+
+    /** A note whose words happen to be headings has no dated rows under it, so it heads no table. */
+    @Test
+    void aNoteUnderTheTableIsNotTakenForItsHeadings() throws Exception {
+        StagingResponse result = csv(AXIS_EXPORT + "Check the entry, date, amount, and balance\n");
+
+        assertThat(amounts(result)).containsExactly(money("1000.00", "250.00", "75.00"));
+        assertThat(hold(result.verification()).hold()).isFalse();
+    }
 }
