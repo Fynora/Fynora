@@ -3,7 +3,8 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { aiInsightsApi, insightsApi, peopleApi, type LookAtServerRow, type PeopleSuggestion } from '../../api/endpoints';
+import { aiInsightsApi, insightsApi, peopleApi, type LookAtResponse, type LookAtServerRow, type PeopleSuggestion } from '../../api/endpoints';
+import { lookAtKey } from '../../lib/insightsFeed';
 import { FIRST_ROWS, WorthALook } from './WorthALook';
 
 vi.mock('../../api/endpoints', () => ({
@@ -121,6 +122,14 @@ describe('WorthALook rows', () => {
     expect(lines()).toHaveLength(7);
   });
 
+  it('moves the keyboard to the first row "Show all" brought', async () => {
+    const more = Array.from({ length: FIRST_ROWS + 2 }, (_, i) => finding('price-change', `p${i}`, `Sample ${i} went up.`));
+    send(...more);
+    draw();
+    await userEvent.click(await screen.findByRole('button', { name: `Show all ${FIRST_ROWS + 2}` }));
+    expect(document.activeElement).toHaveAttribute('data-row', more[FIRST_ROWS].key);
+  });
+
   it('is not there with nothing to say', async () => {
     send();
     draw();
@@ -229,6 +238,18 @@ describe('Check later', () => {
     await click('Open: Two payments of ₹1,299 to Sample Gym');
     await waitFor(() => expect(insightsApi.unsaveRow).toHaveBeenCalledWith({ kind: 'EQUAL_PAYMENTS', itemKey: 'gym' }));
     expect(lines()).toEqual(['Two payments of ₹1,299 to Sample Gym.', 'Sample TV went up by ₹100.']);
+  });
+
+  it('keeps the row in every month it is listed in: a question about a person is in them all', async () => {
+    send(PERSON);
+    const client = draw();
+    await screen.findByRole('button', { name: /^Check later/ });
+    client.setQueryData(lookAtKey('2026-10'), { rows: [PERSON, GYM], orderedByAi: false });
+    await click(/^Check later/);
+    const other = () => client.getQueryData<LookAtResponse>(lookAtKey('2026-10'))?.rows.map((r) => r.saved === true);
+    expect(other()).toEqual([true, false]);
+    await click(/^Open/);
+    expect(other()).toEqual([false, false]);
   });
 
   it('puts the row back when it was not saved', async () => {

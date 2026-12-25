@@ -300,6 +300,20 @@ class InsightsPageMathTest {
     }
 
     @Test
+    void aCategoryWhoseEarlierPaymentWasFullyRefundedIsNotNew() {
+        twoMonths("3000", "3000");
+        refund(pay(gifts, "800", "2026-10-20"), "800", "2026-10-25");
+        pay(gifts, "2000", "2026-11-05");
+        InsightsPageDto p = page();
+        assertThat(p.comparison().steps()).singleElement().satisfies(s -> {
+            assertThat(s.category()).isEqualTo("Gifts");
+            assertThat(s.newThisMonth()).isFalse();
+        });
+        assertThat(p.questions()).extracting(q -> q.question()).doesNotContain("What was new?");
+        addsUp(p);
+    }
+
+    @Test
     void twoCategoriesWithOneNameStayTwoSteps() {
         twoMonths("1000", "1000");
         pay(category("Trips"), "2000", "2026-11-09");

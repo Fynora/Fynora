@@ -10,6 +10,7 @@ import { HeadlineCard, HeadlineWaiting } from '../components/insights/HeadlineCa
 import { AddAnotherMonth, AskMonth, MoneyBack, SmallPayments, StoodOut } from '../components/insights/MonthSections';
 import { StillToGoOut } from '../components/insights/StillToGoOut';
 import { useInsightsEvents } from '../components/insights/useInsightsEvents';
+import type { VisitMemory } from '../components/insights/useWorthALook';
 import { WorthALook } from '../components/insights/WorthALook';
 import { MemoryReinforcementToast } from '../components/MemoryReinforcementToast';
 import { UploadNewsCard } from '../components/people/UploadNewsCard';
@@ -22,7 +23,7 @@ import { MonthPicker } from './dashboard/MonthPicker';
 
 /** How long a visit lasts before it counts as one: opening the page by mistake is not using it. */
 const DWELL_MS = 1500;
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const MONTH = /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/;
 const pageKey = (month: string | null) => ['insights', 'page', month] as const;
 
 /** What a visit leaves behind, once it has lasted: the checklist's step, the view count and "opened". */
@@ -80,6 +81,10 @@ function Covered({ page }: { page: InsightsPage }) {
   );
 }
 
+/** Whether the browser itself opened this page from a link or a typed address, not by a reload or Back. */
+const openedByLink = () =>
+  (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'navigate';
+
 /**
  * Insights (docs/superpowers/specs/2026-12-24-insights-redesign-design.md): one month in a sentence with its
  * reason, what is worth a second look, and what is still to go out. The server words and counts everything;
@@ -90,6 +95,7 @@ export default function Insights() {
   const track = useInsightsEvents();
   const opened = useRef(() => track('INSIGHTS_OPENED')).current;
   useCountedVisit(opened);
+  const visit = useRef<VisitMemory>(new Map()).current;
 
   // The picked month is in the address, so Back from another page returns to it. None is the newest.
   const [params, setParams] = useSearchParams();
@@ -123,9 +129,9 @@ export default function Insights() {
 
   // A link from another page to one section (the dashboard's "See upcoming payments") lands on it. The browser
   // does not scroll for a router link. It waits for the cards above, which would otherwise load and push the
-  // section away. Not on Back, where the browser returns to the earlier height.
-  const { hash } = useLocation();
-  const cameBack = useNavigationType() === NavigationType.Pop;
+  // section away. Not on Back or a reload, where the browser returns to the earlier height.
+  const { hash, key } = useLocation();
+  const cameBack = useNavigationType() === NavigationType.Pop && !(key === 'default' && openedByLink());
   const sectionShown = useRef(false);
   const lookAtLoading = useQuery({
     queryKey: lookAtKey(month), queryFn: () => aiInsightsApi.lookAt(month ?? undefined), retry: false, enabled: false,
@@ -142,7 +148,11 @@ export default function Insights() {
     const previous = queryClient.getQueryData<RecurringItem[]>(['recurring']);
     queryClient.setQueryData<RecurringItem[]>(['recurring'], (items) => (items ?? []).filter((item) => item.merchant !== merchant));
     recurringApi.dismiss(merchant)
-      .then(() => queryClient.invalidateQueries({ queryKey: ['recurring'] }))
+      .then(() => {
+        void queryClient.invalidateQueries({ queryKey: ['recurring'] });
+        // "Worth a look" may be asking what this payment is.
+        void queryClient.invalidateQueries({ queryKey: ['ai-insights'] });
+      })
       .catch(() => queryClient.setQueryData(['recurring'], previous));
   }
 
@@ -173,7 +183,7 @@ export default function Insights() {
       <div className="dash-columns">
         <div>
           {page && <StoodOut facts={page.stoodOut} />}
-          <WorthALook key={month ?? 'newest'} month={month} track={track} />
+          <WorthALook key={month ?? 'newest'} month={month} track={track} visit={visit} />
           {page && page.state !== 'FIRST' && <SmallPayments small={page.smallPayments} />}
         </div>
         <div>

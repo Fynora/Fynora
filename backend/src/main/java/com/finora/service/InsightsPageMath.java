@@ -105,9 +105,10 @@ final class InsightsPageMath {
         return new InsightsPageMath(in).build();
     }
 
-    /** For someone with no spending in any month. */
-    static InsightsPageDto nothingYet(String month) {
-        return new InsightsPageDto(State.EMPTY, month, "No spending yet.", null, BigDecimal.ZERO, null, null, null, null,
+    /** For someone with no spending in any month. No month either, whichever was asked for: the page then offers
+     *  a first statement instead of an empty month. */
+    static InsightsPageDto nothingYet() {
+        return new InsightsPageDto(State.EMPTY, null, "No spending yet.", null, BigDecimal.ZERO, null, null, null, null,
                 null, null, null, List.of(), List.of(), List.of());
     }
 
@@ -219,7 +220,10 @@ final class InsightsPageMath {
                     .reduce(BigDecimal.ZERO, BigDecimal::add).divide(n, 6, RoundingMode.HALF_UP);
             BigDecimal change = rupees(mine).subtract(rupees(usual));
             if (change.abs().compareTo(STEP_MIN_RUPEES) < 0) continue;
-            steps.add(step(id, rupees(mine), rupees(usual), change, usual.signum() == 0,
+            // Not "nothing spent": a payment that was refunded in full was still a payment there.
+            boolean isNew = before.stream().flatMap(List::stream)
+                    .noneMatch(t -> t.getTxnType() == Transaction.Type.EXPENSE && Objects.equals(t.getCategoryId(), id));
+            steps.add(step(id, rupees(mine), rupees(usual), change, isNew,
                     ofCategory(now, id), before.stream().map(m -> ofCategory(m, id)).toList(), earlier));
         }
         steps.sort(Comparator.comparing((InsightsStep s) -> s.change().abs()).reversed()

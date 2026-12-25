@@ -5,24 +5,43 @@ import { ackEntry, isAcked, lookAtKey, lookAtRowsFromServer, rowAck, savedRef, t
 import type { TrackInsights } from './useInsightsEvents';
 
 const ACKS = ['insight-acknowledgements'];
+/** Every month's list. */
+const LISTS = ['ai-insights', 'look-at'];
 const NOT_SAVED = "We couldn't save that. Please try again.";
 
 /** A row marked done on this visit, and where it stood. `done` is false once undone, until the list has it again. */
 interface Kept { row: LookAtRow; at: number; done: boolean }
 export interface ShownRow { row: LookAtRow; state: 'open' | 'done' | 'saved' }
 
+/** What one visit to the page holds for one month's rows, so another month and back still offers Undo. */
+interface MonthMemory {
+  kept: Map<string, Kept>;
+  /** The last change still being saved for each row. */
+  queue: Map<string, Promise<void>>;
+  /** The newest tap on each row. An earlier one's result is not shown over it. */
+  turns: Map<string, object>;
+}
+export type VisitMemory = Map<string | null, MonthMemory>;
+
+function memoryOf(visit: VisitMemory, month: string | null): MonthMemory {
+  let memory = visit.get(month);
+  if (!memory) visit.set(month, memory = { kept: new Map(), queue: new Map(), turns: new Map() });
+  return memory;
+}
+
 /**
  * The "Worth a look" rows of one month and what can be done with them. Done is saved at once; its line stays,
  * with Undo, until the page is left, also when the list is read again. Changes to one row reach the server in
  * the order they were made, so an Undo never overtakes the Done it takes back.
  */
-export function useWorthALook(month: string | null, track: TrackInsights) {
+export function useWorthALook(month: string | null, track: TrackInsights, visit?: VisitMemory) {
   const client = useQueryClient();
   const listQ = useQuery({ queryKey: lookAtKey(month), queryFn: () => aiInsightsApi.lookAt(month ?? undefined), retry: false });
   const acksQ = useQuery({ queryKey: ACKS, queryFn: () => insightsApi.acknowledgements(), retry: false });
-  const [kept, setKept] = useState<Map<string, Kept>>(new Map());
+  const own = useRef<VisitMemory>(new Map());
+  const memory = memoryOf(visit ?? own.current, month);
+  const [kept, setKept] = useState(memory.kept);
   const [error, setError] = useState<string | null>(null);
-  const queue = useRef(new Map<string, Promise<void>>());
 
   const rows = useMemo((): ShownRow[] => {
     const acks = new Set((acksQ.data ?? []).map((a) => ackEntry(a.kind, a.itemKey)));
@@ -37,11 +56,12 @@ export function useWorthALook(month: string | null, track: TrackInsights) {
     return out;
   }, [listQ.data, acksQ.data, kept]);
 
-  const keep = useCallback((key: string, next: Kept | null) => setKept((map) => {
-    const copy = new Map(map);
+  const keep = useCallback((key: string, next: Kept | null) => {
+    const copy = new Map(memory.kept);
     if (next) copy.set(key, next); else copy.delete(key);
-    return copy;
-  }), []);
+    memory.kept = copy;
+    setKept(copy);
+  }, [memory]);
 
   const setAck = useCallback((entry: InsightAcknowledgement, on: boolean) =>
     client.setQueryData<InsightAcknowledgement[]>(ACKS, (list) => {
@@ -49,26 +69,26 @@ export function useWorthALook(month: string | null, track: TrackInsights) {
       return on ? [...others, entry] : others;
     }), [client]);
 
+  /** In every month's list: a question about a person or a repeating payment is in them all, and the sidebar
+   *  dot reads the newest month's. */
   const setSaved = useCallback((key: string, saved: boolean) =>
-    client.setQueryData<LookAtResponse>(lookAtKey(month), (list) =>
-      list && { ...list, rows: list.rows.map((r) => (r.key === key ? { ...r, saved } : r)) }), [client, month]);
+    client.setQueriesData<LookAtResponse>({ queryKey: LISTS }, (list) =>
+      list && { ...list, rows: list.rows.map((r) => (r.key === key ? { ...r, saved } : r)) }), [client]);
 
   /** Runs after whatever is still being saved for the same row. */
   const inOrder = useCallback((key: string, work: () => Promise<void>) => {
-    const next = (queue.current.get(key) ?? Promise.resolve()).then(work);
-    queue.current.set(key, next);
-    void next.finally(() => { if (queue.current.get(key) === next) queue.current.delete(key); });
-  }, []);
-  /** The newest tap on each row. An earlier one's result is not shown over it. */
-  const turns = useRef(new Map<string, object>());
+    const next = (memory.queue.get(key) ?? Promise.resolve()).then(work);
+    memory.queue.set(key, next);
+    void next.finally(() => { if (memory.queue.get(key) === next) memory.queue.delete(key); });
+  }, [memory]);
 
   function change(
     row: LookAtRow, now: () => void, send: () => Promise<unknown>, back: () => void,
     after?: (newest: () => boolean) => unknown,
   ) {
     const turn = {};
-    turns.current.set(row.key, turn);
-    const newest = () => turns.current.get(row.key) === turn;
+    memory.turns.set(row.key, turn);
+    const newest = () => memory.turns.get(row.key) === turn;
     setError(null);
     now();
     inOrder(row.key, async () => {
@@ -84,7 +104,7 @@ export function useWorthALook(month: string | null, track: TrackInsights) {
     });
   }
 
-  const again = () => client.invalidateQueries({ queryKey: ['ai-insights', 'look-at'] });
+  const again = () => client.invalidateQueries({ queryKey: LISTS });
 
   function done(row: LookAtRow) {
     const ack = rowAck(row);

@@ -170,6 +170,26 @@ describe('Insights: the month', () => {
     expect(insightsApi.page).toHaveBeenCalledWith(undefined);
   });
 
+  it('still offers Undo after looking at another month and coming back', async () => {
+    draw();
+    await userEvent.click(await screen.findByRole('button', { name: /^Got it: Your bank/ }));
+    vi.mocked(insightsApi.page).mockResolvedValue(page({ month: '2026-10' }));
+    vi.mocked(aiInsightsApi.lookAt).mockResolvedValue({ rows: [], orderedByAi: false });
+    await userEvent.click(screen.getByRole('button', { name: 'November 2026' }));
+    await userEvent.click(screen.getByRole('option', { name: 'October 2026' }));
+    await waitFor(() => expect(screen.queryByText(/^Done: Your bank/)).not.toBeInTheDocument());
+    await userEvent.click(await screen.findByRole('button', { name: 'October 2026' }));
+    await userEvent.click(screen.getByRole('option', { name: 'November 2026' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Undo: Your bank/ }));
+    expect(insightsApi.undoAcknowledge).toHaveBeenCalledWith('BANK_CHARGE', 'fee');
+  });
+
+  it.each(['0000-01', '2026-13', 'abc'])('opens the newest month for one that cannot exist: %s', async (month) => {
+    draw([`/app/insights?month=${month}`]);
+    expect(await screen.findByRole('heading', { name: HEADLINE })).toBeInTheDocument();
+    expect(insightsApi.page).toHaveBeenCalledWith(undefined);
+  });
+
   it('names statements that are missing', async () => {
     vi.mocked(insightsApi.page).mockResolvedValue(page({ missingStatements: 'Sample Bank has no statement for 1 to 9 November.' }));
     draw();
@@ -260,6 +280,13 @@ describe('Insights: a link to one section', () => {
     await waitFor(() => expect(shown).toEqual(['coming-up']));
   });
 
+  it('goes to the section when the link is opened in a tab of its own', async () => {
+    const opened = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type: 'navigate' }] as never);
+    draw(['/app/insights#coming-up']);
+    await waitFor(() => expect(shown).toEqual(['coming-up']));
+    opened.mockRestore();
+  });
+
   it('leaves the height to the browser on Back or a reload', async () => {
     draw(['/app/insights#coming-up']);
     await screen.findByRole('heading', { name: HEADLINE });
@@ -279,6 +306,15 @@ describe('Insights: regular payments and people', () => {
     expect(screen.queryByText('sample tv')).not.toBeInTheDocument();
     fail();
     expect((await screen.findAllByText('sample tv')).length).toBeGreaterThan(0);
+  });
+
+  it('reads "Worth a look" again after a dismissal, so it stops asking about that payment', async () => {
+    vi.mocked(recurringApi.dismiss).mockResolvedValue(undefined as never);
+    draw(['/app/insights#paid-regularly']);
+    const dismiss = await screen.findByRole('button', { name: 'Not recurring: dismiss sample tv' });
+    await waitFor(() => expect(aiInsightsApi.lookAt).toHaveBeenCalledTimes(1));
+    await userEvent.click(dismiss);
+    await waitFor(() => expect(aiInsightsApi.lookAt).toHaveBeenCalledTimes(2));
   });
 
   it('confirms a payment, once', async () => {

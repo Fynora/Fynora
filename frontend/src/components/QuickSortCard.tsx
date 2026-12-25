@@ -40,7 +40,7 @@ const WHO_PROMPT: Record<CounterpartyWho, string> = {
 };
 
 /** Query keys every review card refreshes after a category change. */
-const AFFECTED_QUERIES = ['transactions', 'recent-transactions', 'dashboard-summary', 'insights', 'budgets'];
+const AFFECTED_QUERIES = ['transactions', 'recent-transactions', 'dashboard-summary', 'insights', 'ai-insights', 'recurring', 'budgets'];
 
 /**
  * What the last answer filed (spec 2026-11-15-quick-sort-answer-payoff-design.md). Always rendered,

@@ -71,6 +71,8 @@ export function CounterpartyGroupReviewCard() {
       void queryClient.invalidateQueries({ queryKey: ['recent-transactions'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
       void queryClient.invalidateQueries({ queryKey: ['insights'] });
+      void queryClient.invalidateQueries({ queryKey: ['ai-insights'] });
+      void queryClient.invalidateQueries({ queryKey: ['recurring'] });
       void queryClient.invalidateQueries({ queryKey: ['budgets'] });
     } catch {
       setError("We couldn't apply that category. Please try again.");

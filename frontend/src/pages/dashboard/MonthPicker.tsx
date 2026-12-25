@@ -3,8 +3,8 @@ import { ChevronDown } from 'lucide-react';
 import { monthLabelLong } from '../reportSections/reportFormat';
 
 /**
- * The page's title, and the list it opens. Newest month first. `quiet` is a smaller one beside a page's own title. Arrow keys, Home and End move, Enter or Space
- * chooses, and Escape closes; both give focus back to the title.
+ * The page's title, and the list it opens. Newest month first. `quiet` is a smaller one beside a page's own
+ * title. Arrow keys, Home and End move, Enter or Space chooses, and Escape closes; both give focus back to it.
  */
 export function MonthPicker({ months, month, onChange, quiet = false }: {
   months: string[]; month: string; onChange: (month: string) => void; quiet?: boolean;

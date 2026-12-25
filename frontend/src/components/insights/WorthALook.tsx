@@ -15,7 +15,7 @@ import { BillPickerModal } from '../people/BillPickerModal';
 import { PeopleQuestion } from '../people/PeopleQuestion';
 import { SplitBillModal } from '../people/SplitBillModal';
 import { RecurringQuestion } from '../RecurringQuestion';
-import { useWorthALook } from './useWorthALook';
+import { useWorthALook, type VisitMemory } from './useWorthALook';
 import type { TrackInsights } from './useInsightsEvents';
 
 /** How many rows show before "Show all". Rows kept for later come after and are always shown. */
@@ -77,12 +77,14 @@ function Finding({ row, buttons, track }: { row: FindingRow; buttons: (done: str
  * "Worth a look": findings to check and questions to answer, in the server's order. The section is not drawn
  * with nothing to say. A tap that takes a button away moves the keyboard to what replaced it.
  */
-export function WorthALook({ month, track }: {
+export function WorthALook({ month, track, visit }: {
   /** The picked month (YYYY-MM), or null for the newest. */
   month: string | null; track: TrackInsights;
+  /** What was marked done on this visit, kept by the page while the month changes. */
+  visit?: VisitMemory;
 }) {
   const navigate = useNavigate();
-  const { status, rows, error, retry, done, undo, answered, later, reopen } = useWorthALook(month, track);
+  const { status, rows, error, retry, done, undo, answered, later, reopen } = useWorthALook(month, track, visit);
   const showSkeleton = useDelayedLoading(status === 'loading');
   const [all, setAll] = useState(false);
 
@@ -103,7 +105,7 @@ export function WorthALook({ month, track }: {
     focusNext.current = null;
     const row = [...(list.current?.children ?? [])].find((el) => (el as HTMLElement).dataset.row === key) as HTMLElement | undefined;
     (row?.querySelector<HTMLElement>('[data-first]') ?? row)?.focus();
-  }, [rows]);
+  }, [rows, all]);
   const act = useCallback((row: LookAtRow, what: (row: LookAtRow) => void) => {
     focusNext.current = row.key;
     what(row);
@@ -191,6 +193,10 @@ export function WorthALook({ month, track }: {
   // Only rows still to look at are held back; a done or saved line is short, and hiding it would lose its Undo.
   let open = 0;
   const visible = rows.filter((r) => r.state !== 'open' || ++open <= FIRST_ROWS || all);
+  function showAll() {
+    focusNext.current = rows.filter((r) => r.state === 'open')[FIRST_ROWS].row.key;
+    setAll(true);
+  }
   const heading = status !== 'ready' ? '' : [left > 0 ? `${left} left` : saved > 0 ? '' : 'All done', saved > 0 ? `${saved} saved for later` : '']
     .filter(Boolean).join(', ');
 
@@ -227,7 +233,7 @@ export function WorthALook({ month, track }: {
             ))}
           </div>
           {left > FIRST_ROWS && !all && (
-            <button type="button" className="look-text tap" onClick={() => setAll(true)}>{`Show all ${left}`}</button>
+            <button type="button" className="look-text tap" onClick={showAll}>{`Show all ${left}`}</button>
           )}
         </>
       )}
