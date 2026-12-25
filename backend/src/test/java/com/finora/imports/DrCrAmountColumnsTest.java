@@ -309,7 +309,9 @@ class DrCrAmountColumnsTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "15-01-2026,-,SHOP NO,12, ,75.00,9325.00,001\n",       // two readings
+            "15-01-2026,-,SHOP NO,12,,75,9325,001\n",              // the same, in whole rupees
             "15-01-2026,-,SYNTHETIC FEE,75.00, ,9175.00,001,002\n", // an extra cell at the end instead
+            "15-01-2026,-,SHOP, CITY,75.00, ,9I75.00,001\n",       // moved, with a damaged balance
             "15-01-2026,-,SHOP, CITY,7S.00, ,9175.00,001\n",       // moved, and damaged as well
             "15-01-2026,-,SHOP, CITY, , ,9175.00,001\n"})          // moved, with no amount on either side
     void aRowThatCannotBePutBackIsReportedAndTheFileIsHeld(String row) throws Exception {
@@ -320,6 +322,16 @@ class DrCrAmountColumnsTest {
             assertThat(result.unparseableRows()).hasSize(1);
             assertThat(hold(result.verification()).hold()).isTrue();
         }
+    }
+
+    /** 0.00 is what a bank prints on the side that did not move, never the payment itself. */
+    @Test
+    void zeroIsNotTakenForThePaymentWhenARowIsPutBack() throws Exception {
+        StagingResponse result = csv(HEADINGS + RENT + REFUND + "15-01-2026,-,SHOP, ,0.00,75.00,9325.00,001\n");
+
+        assertThat(amounts(result)).containsExactly(money("1000.00", "250.00", "75.00"));
+        assertThat(result.rows().get(2).type()).isEqualTo("INCOME");
+        assertThat(hold(result.verification()).hold()).isFalse();
     }
 
     /** The same shift in a row whose last cell is missing leaves no extra cell to notice it by. */
