@@ -333,7 +333,6 @@ public class CsvParser {
     public static final String BALANCE_DIRECTION_KEY = "Balance Dr / Cr";
 
     private static final Set<String> DIRECTION_MARKER_HEADERS = Set.of("dr / cr", "dr/cr", "cr / dr", "cr/dr");
-    private static final Set<String> BALANCE_HEADERS = Set.of("balance", "running balance", "closing balance");
 
     /** True when column {@code c} is a direction-marker header that appears more than once in the
      *  header row and sits directly after a balance column. */
@@ -341,7 +340,7 @@ public class CsvParser {
         if (c == 0 || headerRow[c] == null || headerRow[c - 1] == null) return false;
         String name = normalizeHeaderCell(headerRow[c]);
         if (!DIRECTION_MARKER_HEADERS.contains(name)) return false;
-        if (!BALANCE_HEADERS.contains(normalizeHeaderCell(headerRow[c - 1]))) return false;
+        if (!BalanceColumns.isBalanceHeading(headerRow[c - 1])) return false;
         for (int other = 0; other < headerRow.length; other++) {
             if (other != c && headerRow[other] != null && name.equals(normalizeHeaderCell(headerRow[other]))) {
                 return true;

@@ -1,5 +1,6 @@
 package com.finora.imports.pdf.trace;
 
+import com.finora.imports.BalanceColumns;
 import com.finora.imports.pdf.CreditCardSummaryExtractor;
 import com.finora.imports.pdf.PdfTableLocator;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,8 @@ class ReaderKeywordVocabularyTest {
             new Object[] {PdfTableLocator.class, "ILLUSTRATIVE_EXAMPLE_MARKER"},
             new Object[] {PdfTableLocator.class, "EMI_BALANCES_TABLE_MARKER"},
             new Object[] {PdfTableLocator.class, "LOAN_SUMMARY_TABLE_MARKER"},
-            new Object[] {PdfTableLocator.class, "DATE_HINTS"});
+            new Object[] {PdfTableLocator.class, "DATE_HINTS"},
+            new Object[] {BalanceColumns.class, "HEADINGS"});
 
     private static final Pattern REGEX_ESCAPE = Pattern.compile("\\\\[A-Za-z]|\\(\\?[a-z]+\\)");
     private static final Pattern WORD = Pattern.compile("[A-Za-z]+");

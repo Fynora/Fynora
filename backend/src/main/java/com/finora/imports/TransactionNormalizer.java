@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * Turns one header-keyed row map (from {@link CsvParser}) into a normalized {@link StagedRow}:
@@ -72,11 +73,10 @@ public class TransactionNormalizer {
             "dr amount", "cr amount", "debit amount", "credit amount",
             "withdrawal amt", "withdrawal amount", "deposit amt", "deposit amount",
             "deposit", "withdrawal", "deposits", "withdrawals"};
-    private static final String[] AMOUNT_HINTS = {"amount", "debit", "credit",
-            "dr amount", "cr amount", "debit amount", "credit amount",
-            "withdrawal amt", "withdrawal amount", "deposit amt", "deposit amount",
-            "deposit", "withdrawal", "deposits", "withdrawals",
-            "balance", "running balance", "closing balance"};
+    // Every balance heading last, so a balance is only ever reached when no amount column has a value.
+    // A row that gets its figure that way is classified BALANCE_MARKER, never staged as a transaction.
+    private static final String[] AMOUNT_HINTS =
+            Stream.concat(Stream.of(TRANSACTION_AMOUNT_HINTS), BalanceColumns.HEADINGS.stream()).toArray(String[]::new);
     private static final String[] CREDIT_HINTS =
             {"credit", "cr amount", "credit amount", "deposit amt", "deposit amount", "deposit", "deposits"};
     // Bug fix, verified against a real Bandhan Bank savings statement: its direction column is
@@ -238,11 +238,11 @@ public class TransactionNormalizer {
                     // wrapped-header merge joins the two tiers into exactly this cell.
                     "ref no. /cheque no"};
     // Deliberately separate from AMOUNT_HINTS, even though the literal column names overlap:
-    // AMOUNT_HINTS' "balance"/"running balance"/"closing balance" entries exist as a last-resort
+    // AMOUNT_HINTS' balance entries (BalanceColumns.HEADINGS) exist as a last-resort
     // fallback AMOUNT for a summary row with no debit/credit column at all (see AMOUNT_HINTS' own
     // comment). This is a second, independent read of the same column for a different purpose --
     // an ordinary transaction row's running balance AFTER that transaction, not its amount.
-    private static final String[] BALANCE_HINTS = {"balance", "running balance", "closing balance"};
+    private static final String[] BALANCE_HINTS = BalanceColumns.HEADINGS.toArray(String[]::new);
     // A balance's own Dr/Cr column, once CsvParser.zipRow has filed it apart from the amount's
     // marker (see CsvParser.BALANCE_DIRECTION_KEY). Read only as the balance's sign.
     private static final String[] BALANCE_DIRECTION_HINTS =

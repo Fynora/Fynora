@@ -54,6 +54,16 @@ class SingleAmountLedgerClassificationTest {
     }
 
     @Test
+    void everyBalanceHeadingTheReadersKnowIsARunningBalanceColumn() {
+        for (String heading : com.finora.imports.BalanceColumns.HEADINGS) {
+            SectionEvidence evidence = collector.collect(new Section(List.of("Date", "Remarks", "Amount", heading),
+                    List.of(), null, 0, 0, 1, List.of()));
+
+            assertThat(evidence.has(ProductSignal.RUNNING_BALANCE_COLUMN)).as(heading).isTrue();
+        }
+    }
+
+    @Test
     void aTypeColumnHoldingDrAndCrRecordsBothDirections() {
         SectionEvidence evidence = collector.collect(typeColumnLedger(List.of()));
 

@@ -1,5 +1,6 @@
 package com.finora.imports.pdf;
 
+import com.finora.imports.BalanceColumns;
 import com.finora.imports.CsvParser;
 import com.finora.imports.DocumentContext;
 
@@ -50,16 +51,18 @@ final class SignedAmountColumn {
     private SignedAmountColumn() {}
 
     static List<Map<String, String>> markCredits(List<Map<String, String>> rows, DocumentContext ctx) {
-        String amountKey = null, balanceKey = null;
+        String amountKey = null;
+        java.util.Set<String> headings = new java.util.LinkedHashSet<>();
         for (Map<String, String> row : rows) {
             for (String key : row.keySet()) {
                 if (key == null) continue;
                 String name = CsvParser.normalizeHeaderCell(key);
                 if (name.equalsIgnoreCase("amount")) amountKey = key;
-                else if (name.equalsIgnoreCase("balance")) balanceKey = key;
                 else if (isDirectionColumn(name)) return rows;
+                headings.add(key);
             }
         }
+        String balanceKey = BalanceColumns.columnIn(headings);
         if (amountKey == null || balanceKey == null) return rows;
 
         BigDecimal previousBalance = null;

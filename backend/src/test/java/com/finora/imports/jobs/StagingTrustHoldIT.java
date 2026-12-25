@@ -17,6 +17,8 @@ import com.finora.repository.UserRepository;
 import com.finora.security.JwtService;
 import com.finora.service.HeldStatementService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.core.io.ByteArrayResource;
@@ -316,6 +318,48 @@ class StagingTrustHoldIT extends AbstractIntegrationTest {
 
         assertThat(heldJobIdOf(staged)).isNull();
         assertConfirmable(owner, sessionIdOf(staged));
+    }
+
+    /** The amounts are confirmed by the balance printed after each transaction, so what the bank heads
+     *  that column must not decide whether the file is held. See BalanceColumns for each heading. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Bal", "BAL", "Closing Bal", "Closing Bal."})
+    void aCsvWithAnAbbreviatedBalanceHeadingIsConfirmedRatherThanHeld(String heading) throws Exception {
+        User owner = user();
+        JsonNode staged = stageCsv(owner, new String(SAME_AMOUNTS_WITH_BALANCES_CSV, StandardCharsets.UTF_8)
+                .replace("Balance", heading).getBytes(StandardCharsets.UTF_8));
+
+        assertThat(heldJobIdOf(staged)).isNull();
+        assertThat(jobsOf(owner)).isEmpty();
+        assertConfirmable(owner, sessionIdOf(staged));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Bal", "Closing Bal"})
+    void aPdfWithAnAbbreviatedBalanceHeadingIsConfirmedRatherThanHeld(String heading) throws Exception {
+        User owner = user();
+        ResponseEntity<String> response = stage(owner, "/api/v1/import/pdf/stage",
+                PdfFixtureBuilder.buildLedgerWithBalanceHeadingSample(heading), "statement.pdf", null);
+        assertThat(response.getStatusCode()).as(response.getBody()).isEqualTo(HttpStatus.OK);
+        JsonNode staged = mapper.readTree(response.getBody()).get("data");
+
+        assertThat(heldJobIdOf(staged)).isNull();
+        assertThat(jobsOf(owner)).isEmpty();
+        assertConfirmable(owner, sessionIdOf(staged));
+    }
+
+    /** What can be spent is not what the account holds: the column is not read as the running balance,
+     *  so nothing confirms the amounts and a person looks at the file. */
+    @Test
+    void aCsvWhoseOnlyBalanceIsAnAvailableBalanceIsStillHeld() throws Exception {
+        User owner = user();
+        JsonNode staged = stageCsv(owner, new String(SAME_AMOUNTS_WITH_BALANCES_CSV, StandardCharsets.UTF_8)
+                .replace("Balance", "Available Balance").getBytes(StandardCharsets.UTF_8));
+
+        UUID sessionId = sessionIdOf(staged);
+        assertThat(holdOf(onlyHeldJob(owner, sessionId)).getHoldReasonCategories())
+                .containsExactly("AMOUNTS_NOT_CONFIRMED");
+        assertNotConfirmable(owner, sessionId);
     }
 
     @Test

@@ -88,16 +88,14 @@ public class StatementValidator {
      * {@link #buildDetectedAccountInfo} can tell when it sits at either end of the statement.
      */
     public void scanRowWithUnreadableAmount(Map<String, String> row, LocalDate date, AccountSignalAccumulator acc) {
-        String balanceRaw = CsvParser.firstNonBlank(row, "balance", "running balance", "closing balance");
-        BigDecimal balance = TransactionNormalizer.withBalanceDirection(row, CsvParser.parseNumeric(balanceRaw));
+        BigDecimal balance = TransactionNormalizer.withBalanceDirection(row, BalanceColumns.valueOf(row));
         acc.unreadableAmountRows.add(new BalanceSequenceResolver.UnreadAmountRow(date, balance));
         scanRow(row, null, acc);
     }
 
     public void scanRow(Map<String, String> row, StagedRow parsedRow, AccountSignalAccumulator acc) {
         if (parsedRow != null) {
-            String balanceRaw = CsvParser.firstNonBlank(row, "balance", "running balance", "closing balance");
-            BigDecimal balance = TransactionNormalizer.withBalanceDirection(row, CsvParser.parseNumeric(balanceRaw));
+            BigDecimal balance = TransactionNormalizer.withBalanceDirection(row, BalanceColumns.valueOf(row));
             if (balance != null) {
                 BigDecimal signedAmount = BalanceSequenceResolver.signedAmountOf(parsedRow, row);
                 acc.balanceObservations.add(new BalanceObservation(parsedRow.date(), signedAmount, balance, parsedRow.description()));

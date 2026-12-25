@@ -211,7 +211,7 @@ public final class PdfTraceRedactor {
             // column headers and their variants
             "date", "txn", "tran", "transaction", "value", "dt", "narration", "description", "particulars",
             "remarks", "details", "withdrawal", "withdrawals", "deposit", "deposits", "debit",
-            "debits", "credit", "credits", "amount", "amt", "balance", "closing", "opening",
+            "debits", "credit", "credits", "amount", "amt", "balance", "bal", "closing", "opening",
             "chq", "cheque", "ref", "no", "reference", "dr", "cr", "count",
             // metadata labels
             "statement", "account", "accounts", "savings", "current", "summary", "total", "from",

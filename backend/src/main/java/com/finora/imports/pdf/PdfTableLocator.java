@@ -1,5 +1,6 @@
 package com.finora.imports.pdf;
 
+import com.finora.imports.BalanceColumns;
 import com.finora.imports.CsvParser;
 import com.finora.imports.DocumentContext;
 import org.springframework.stereotype.Component;
@@ -6711,6 +6712,8 @@ public class PdfTableLocator {
     // debit/withdrawal-hint column so the row is still recovered rather than silently dropped, on
     // the principle that a possibly-wrong direction is still strictly better than losing the row
     // entirely -- the review screen is where the user corrects it if this guess is wrong.
+    // A column headed exactly "Balance" only, not every BalanceColumns heading: the direction is a
+    // guess, and the one real layout it was measured on is headed that way.
     private static final List<String> CREDIT_HINTS = List.of("deposit", "deposits", "credit", "cr amount", "credit amount");
     private static final List<String> DEBIT_HINTS = List.of("withdrawal", "withdrawals", "debit", "dr amount", "debit amount");
 
@@ -6800,16 +6803,33 @@ public class PdfTableLocator {
      *  must not be appended onto a valid closing balance either, and a bare "balance" was already
      *  a hint, so this only adds the qualified spellings of a column that already qualified. */
     private boolean isAmountColumn(String columnName) {
-        return matchesAnyHint(columnName, AMOUNT_COLUMN_HINTS);
+        return matchesAnyHint(columnName, AMOUNT_COLUMN_HINTS) || BalanceColumns.isBalanceHeading(columnName);
     }
+
+    /** A column with "balance" anywhere in its heading, or one of the abbreviated headings
+     *  {@link BalanceColumns} reads as the running balance ("Bal", "Closing Bal"). */
+    private boolean isBalanceColumn(String columnName) {
+        return matchesAnyHint(columnName, BALANCE_COLUMN_HINT) || BalanceColumns.isBalanceHeading(columnName);
+    }
+
+    /** The headings whose column tells two transactions under one printed date apart: "Balance" and
+     *  its abbreviations. Without the abbreviations, a ledger headed "Bal" that prints a day's date
+     *  once had that day's later payments merged into one row, and the balances that were left could
+     *  still agree, so the loss passed as a checked statement.
+     *
+     *  <p>"Closing Balance" is not here, though {@link BalanceColumns} reads it. Measured with it
+     *  included: on a real HDFC statement the summary box printed under the last transaction has its
+     *  closing figure in that column, and the box was split off as one more, unreadable, dated row.
+     *  A ledger headed that way which prints a day's date once is still read with those payments
+     *  merged. */
+    private static final Set<String> ONE_BALANCE_PER_TRANSACTION = Set.of("balance", "closing bal", "bal");
 
     /** True when {@code bucketed} and {@code openAnchor} each carry their own non-blank, genuinely
      *  numeric value in the table's Balance column -- see SAME_DAY_CONTINUATION_TRANSACTION's own
      *  doc comment (this method's only caller) for why that is unambiguous evidence of two
-     *  different transactions rather than one continuing the other. Exact-matched against
-     *  "balance" specifically (not {@link #isAmountColumn}'s broader hint set), the same match
-     *  {@code headerReconstructionUncertain} and other single-column lookups in this class already
-     *  use for the one column a running-balance layout can never repeat within one transaction.
+     *  different transactions rather than one continuing the other. Matched against
+     *  {@link #ONE_BALANCE_PER_TRANSACTION} (not {@link #isAmountColumn}'s broader hint set), the
+     *  one column a running-balance layout can never repeat within one transaction.
      *
      *  <p>Two guards, both found regression-testing this against the full real corpus rather than
      *  reasoned out in advance:
@@ -6842,7 +6862,7 @@ public class PdfTableLocator {
         if (headerNames == null) return false;
         if (headerNames.stream().noneMatch(this::isDateColumn)) return false;
         String balanceColumn = headerNames.stream()
-                .filter(h -> CsvParser.normalizeHeaderCell(h).equals("balance"))
+                .filter(h -> ONE_BALANCE_PER_TRANSACTION.contains(CsvParser.normalizeHeaderCell(h)))
                 .findFirst().orElse(null);
         if (balanceColumn == null) return false;
         return looksLikeAGenuineBalanceValue(bucketed.get(balanceColumn))
@@ -7060,7 +7080,7 @@ public class PdfTableLocator {
                                             List<String> headerNames) {
         if (headerNames == null) return false;
         if (headerNames.stream().noneMatch(this::isDateColumn)) return false;
-        if (headerNames.stream().anyMatch(h -> matchesAnyHint(h, BALANCE_COLUMN_HINT))) return false;
+        if (headerNames.stream().anyMatch(this::isBalanceColumn)) return false;
         if (dateCellHoldsADateToken(bucketed, headerNames)) return false;
         if (aTextCellBeginsWithATotalsWord(bucketed, headerNames)) return false;
         boolean repeats = false;
@@ -7260,7 +7280,7 @@ public class PdfTableLocator {
     private boolean awaitsItsAmount(Map<String, String> openTransaction) {
         if (openTransaction == null) return false;
         for (Map.Entry<String, String> e : openTransaction.entrySet()) {
-            if (!isAmountColumn(e.getKey()) || matchesAnyHint(e.getKey(), BALANCE_COLUMN_HINT)) continue;
+            if (!isAmountColumn(e.getKey()) || isBalanceColumn(e.getKey())) continue;
             String value = e.getValue();
             if (value != null && !value.isBlank() && CsvParser.parseNumeric(value.trim()) != null) return false;
         }

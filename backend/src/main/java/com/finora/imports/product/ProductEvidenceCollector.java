@@ -61,7 +61,7 @@ public class ProductEvidenceCollector {
                 "narration", "particulars", "description", "remarks", "details",
                 "transaction description"));
         VOCABULARY.put(ProductSignal.RUNNING_BALANCE_COLUMN, List.of(
-                "balance", "closing balance", "running balance", "available balance"));
+                "balance", "closing balance", "running balance", "available balance", "closing bal", "bal"));
         VOCABULARY.put(ProductSignal.OPENING_BALANCE_FIELD, List.of("opening balance", "b f", "brought forward"));
         VOCABULARY.put(ProductSignal.CLOSING_BALANCE_FIELD, List.of("closing balance", "c f", "carried forward"));
 

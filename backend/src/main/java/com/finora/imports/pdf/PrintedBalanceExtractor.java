@@ -1,5 +1,6 @@
 package com.finora.imports.pdf;
 
+import com.finora.imports.BalanceColumns;
 import com.finora.imports.CsvParser;
 import com.finora.imports.DocumentContext;
 
@@ -113,7 +114,7 @@ public final class PrintedBalanceExtractor {
         boolean openingConflict = false, closingConflict = false;
         for (java.util.Map<String, String> row : rows) {
             // The Balance cell holds the figure, never the label.
-            String balanceKey = CsvParser.firstNonBlankKey(row, "balance", "running balance", "closing balance");
+            String balanceKey = BalanceColumns.columnWithAValue(row);
             if (balanceKey == null) continue;
             boolean isOpening = false, isClosing = false;
             for (java.util.Map.Entry<String, String> cell : row.entrySet()) {
