@@ -227,10 +227,19 @@ describe('a typed question', () => {
     expect(await screen.findByText('2 of 3 free questions left today. Questions you tap are free.')).toBeOnTheScreen();
     jest.mocked(fynApi.home).mockResolvedValue(home({ typed: { state: 'READY', left: 1, limit: 3 } }));
     await type('  How am I doing?  ');
-    expect(fynChatApi.send).toHaveBeenCalledWith('How am I doing?', undefined);
+    expect(fynChatApi.send).toHaveBeenCalledWith('How am I doing?', undefined, true);
     expect(await screen.findByText('Your typed answer.')).toBeOnTheScreen();
     expect(await screen.findByText(/^1 of 3 free questions left/)).toBeOnTheScreen();
     expect(await box()).toHaveProp('value', '');
+  });
+
+  it('is answered with figures when the server has them, and with what to ask next', async () => {
+    jest.mocked(fynChatApi.send).mockResolvedValue({ ...asked(), next: [RENT] });
+    show();
+    await type('november?');
+    expect(await heading('Spending in November 2026')).toBeOnTheScreen();
+    await tap(RENT.text);
+    expect(fynApi.ask).toHaveBeenLastCalledWith(RENT, 'chat-1');
   });
 
   it('goes on in the same chat as a tapped one, and is not sent blank or while waiting', async () => {
@@ -245,7 +254,7 @@ describe('a typed question', () => {
     expect(await box()).toHaveProp('value', 'And before?');
     await act(async () => wait.give(asked()));
     await tap('Send');
-    expect(fynChatApi.send).toHaveBeenCalledWith('And before?', 'chat-1');
+    expect(fynChatApi.send).toHaveBeenCalledWith('And before?', 'chat-1', true);
     await screen.findByText('Your typed answer.');
   });
 
@@ -313,7 +322,7 @@ describe('a past chat', () => {
     // Nothing new was said, so nothing is read out.
     expect(said()).toEqual([]);
     await type('More');
-    expect(fynChatApi.send).toHaveBeenCalledWith('More', 'old');
+    expect(fynChatApi.send).toHaveBeenCalledWith('More', 'old', true);
     await screen.findByText('More.');
   });
 
