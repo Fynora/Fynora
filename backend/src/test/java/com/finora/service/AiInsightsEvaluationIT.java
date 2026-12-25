@@ -71,6 +71,9 @@ import static org.mockito.Mockito.doAnswer;
  * found by a person reading every output, and a check pass rate of at least 90%. This test only fails
  * when a history could not be run at all.
  *
+ * <p>The Insights page's answers in AI's words (insights redesign spec, section 12) have their own 20 histories and
+ * {@code answers.jsonl}: each question with the rules answer, the AI text beside it, the raw reply and how it ended.
+ *
  * <p>Also writes {@code replies.jsonl} (every raw model reply, with the words in it that the literal
  * number check, rule 3, rejects) and {@code summary.md} (how many texts of each kind ended with each
  * reason). Every input is synthetic, so the replies may be kept for review; production never logs them.
@@ -106,8 +109,8 @@ class AiInsightsEvaluationIT extends AbstractIntegrationTest {
         doAnswer(invocation -> {
             LlmRequest request = invocation.getArgument(0);
             LlmCompletion completion = (LlmCompletion) invocation.callRealMethod();
-            replies.add(new Reply(request.maxTokens() == AiInsightGenerator.STORY_MAX_TOKENS ? "STORY" : "WHY",
-                    completion.content()));
+            replies.add(new Reply(request.maxTokens() == AiInsightGenerator.STORY_MAX_TOKENS ? "STORY"
+                    : request.maxTokens() == AiInsightGenerator.ANSWER_MAX_TOKENS ? "ANSWER" : "WHY", completion.content()));
             return completion;
         }).when(llmClient).complete(any());
     }
@@ -252,6 +255,92 @@ class AiInsightsEvaluationIT extends AbstractIntegrationTest {
         assertThat(lines).hasSize(30);
     }
 
+    /** Whole past months, so the page compares them: 14 histories with months before, 6 with one month only. */
+    @Test
+    void writeEveryAnswerOfThePageForReview() throws IOException {
+        Path out = Path.of("target/ai-insights-eval");
+        Files.createDirectories(out);
+        List<String> lines = new ArrayList<>();
+        Map<String, Integer> counts = new TreeMap<>();
+        for (int i = 0; i < 20; i++) {
+            int earlier = i < 14 ? 1 + i % 3 : 0;
+            UUID userId = seedAnswers(i, earlier, new Random(5000L + i));
+            for (InsightAnswerFacts.Answer rules : insightsPageService.answers(userId, ANSWER_MONTH.toString())) {
+                int before = replies.size();
+                AiInsightService.AnswerView view = aiInsightService.answer(userId, rules.id(), ANSWER_MONTH.toString());
+                String reason = jdbc.queryForObject(
+                        "SELECT reason_code FROM ai_insight_texts WHERE user_id = ? AND kind = 'ANSWER' AND subject = ?",
+                        String.class, userId, rules.id().name());
+                counts.merge(rules.id() + " " + reason, 1, Integer::sum);
+                Map<String, Object> line = new LinkedHashMap<>();
+                line.put("history", i + 1);
+                line.put("monthsBefore", earlier);
+                line.put("question", rules.question());
+                line.put("rules", rules.answer());
+                line.put("ai", view.text());
+                line.put("reason", reason);
+                line.put("reply", replies.size() == before ? null : replies.get(before).content());
+                lines.add(mapper.writeValueAsString(line));
+            }
+        }
+        Files.write(out.resolve("answers.jsonl"), lines);
+        StringBuilder summary = new StringBuilder("# Answers by question and reason\n\n");
+        counts.forEach((k, n) -> summary.append("- ").append(k).append(": ").append(n).append('\n'));
+        Files.writeString(out.resolve("answers-summary.md"), summary.toString());
+        for (InsightsQuestion q : InsightsQuestion.values()) {
+            assertThat(counts.keySet()).as("every question was asked").anyMatch(k -> k.startsWith(q + " "));
+        }
+    }
+
+    private static final YearMonth ANSWER_MONTH = YearMonth.of(2026, 9);
+    @Autowired private InsightsPageService insightsPageService;
+    @Autowired private com.finora.repository.MerchantRepository merchantRepository;
+
+    private UUID seedAnswers(int i, int earlier, Random random) {
+        UUID userId = userWithPlan();
+        UUID accountId = account(userId);
+        List<Category> categories = List.of(category(userId, "Food", true), category(userId, "Fuel", true),
+                category(userId, "Shopping", true), category(userId, "Trips with Friend K", false));
+        String[] shops = {"Sample Kitchen", "Sample Pumps", "Sample Bazaar", "Sample Tours"};
+        for (int c = 0; c < categories.size(); c++) {
+            com.finora.entity.Merchant m = new com.finora.entity.Merchant();
+            m.setUserId(userId);
+            m.setCanonicalName(shops[c]);
+            UUID shop = merchantRepository.save(m).getId();
+            // Food rises (more often, dearer or with one large payment, by turns), Fuel falls, the last is new.
+            int each = 200 + random.nextInt(600);
+            for (int back = earlier; back >= 0; back--) {
+                boolean now = back == 0;
+                if (c == 3 && !now) continue;
+                int times = c == 0 ? (now && i % 3 == 0 ? 11 : 5) : c == 1 ? (now ? 2 : 5) : 3;
+                for (int k = 0; k < times; k++) {
+                    int amount = each + random.nextInt(30);
+                    if (c == 0 && now && i % 3 == 1) amount *= 2;
+                    if (c == 0 && now && i % 3 == 2 && k == 0) amount = 9000 + random.nextInt(900);
+                    Transaction t = spend(userId, accountId, amount, ANSWER_MONTH.minusMonths(back).atDay(1 + k * 2), categories.get(c).getId(),
+                            "vpa:shop." + c);
+                    t.setMerchantId(shop);
+                    t.setCounterpartyType(CounterpartyType.BUSINESS);
+                    t = transactionRepository.save(t);
+                    if (c == 2 && now && k == 0) refund(userId, accountId, t, i % 2 == 0 ? amount : amount / 2);
+                }
+            }
+        }
+        // A month counts as whole when its payments reach both ends of it.
+        for (int back = earlier; back >= 0; back--) {
+            spend(userId, accountId, 50, ANSWER_MONTH.minusMonths(back).atEndOfMonth(), categories.get(2).getId(), "vpa:shop.end");
+        }
+        return userId;
+    }
+
+    private void refund(UUID userId, UUID accountId, Transaction paid, int amount) {
+        Transaction back = txn(userId, accountId, Transaction.Type.INCOME, amount, ANSWER_MONTH.atDay(20), paid.getCategoryId(),
+                paid.getCounterpartyKey());
+        back.setReconciliationStatus(Transaction.ReconciliationStatus.REFUND);
+        back.setRefundOfTransactionId(paid.getId());
+        transactionRepository.save(back);
+    }
+
     private static final Pattern REPEATED_WORD = Pattern.compile("\\b(\\w+) \\1\\b");
     private static final Pattern REPEATED_USUAL = Pattern.compile("in a usual month (in a usual month|payments?\\b)");
 
@@ -290,20 +379,31 @@ class AiInsightsEvaluationIT extends AbstractIntegrationTest {
     @Autowired private LookAtService lookAtService;
     @Autowired private AiInsightMonthSheetBuilder monthSheets;
 
-    private UUID seed(Shape shape, Random random) {
+    private UUID userWithPlan() {
         User u = new User();
         u.setEmail("ai-eval-" + UUID.randomUUID() + "@example.com");
         u.setPasswordHash("irrelevant-for-this-test");
         u.setFullName("Sample User");
+        // Without the customer's yes (V302) no text is ever written.
+        u.recordAiProcessingConsent(true, java.time.Instant.now());
         UUID userId = userRepository.save(u).getId();
         subscriptionService.provisionFreeSubscription(userId);
         subscriptionService.changePlan(userId, "PLUS", "evaluation", userId);
+        return userId;
+    }
+
+    private UUID account(UUID userId) {
         Account a = new Account();
         a.setUserId(userId);
         a.setName("Sample Savings");
         a.setAccountType(Account.Type.SAVINGS);
         a.setBalance(BigDecimal.valueOf(100000));
-        UUID accountId = accountRepository.save(a).getId();
+        return accountRepository.save(a).getId();
+    }
+
+    private UUID seed(Shape shape, Random random) {
+        UUID userId = userWithPlan();
+        UUID accountId = account(userId);
 
         String[] names = {"Food", "Groceries", "Fuel", "Shopping", "Travel"};
         List<Category> categories = new ArrayList<>();

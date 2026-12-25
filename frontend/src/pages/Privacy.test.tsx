@@ -220,9 +220,11 @@ describe('Privacy policy matches what the product does', () => {
   it('describes AI insights: what is sent and never sent, history not advice, storage, and the provider terms', () => {
     const t = policyText();
     // FactSheet.modelJson: the month, subjects (built-in names or placeholders), facts' display forms.
-    // The website's page has no AI text.
-    expect(t).toMatch(/On the Insights page in the app, Fynora can write a short story of your month/i);
-    expect(t).toMatch(/only figures and category names from your own history: the month's amounts, counts and\s+percentages, and the names of Fynora's built-in categories/i);
+    // POST /insights/page/answer, on the website and in the app; the story and "Why?" are the app's only.
+    expect(t).toMatch(/On the Insights page, Fynora can put the answer to a question you tap in AI's words\. In the app, it can also write a short story of your month/i);
+    // InsightAnswerFacts sends the earlier months' figures and names a payee "[payee-1]".
+    expect(t).toMatch(/each is sent as a placeholder, such as \[payee-1\], and Fynora puts the name back/i);
+    expect(t).toMatch(/only figures and category names from your own history: the month's amounts, counts and\s+percentages, those of the months it is compared with, and the names of Fynora's built-in categories/i);
     // ai_insight_usage counts both stories and "Why?" answers; AiInsightGenerator writes an
     // ai_audit_log row per request with no prompt or reply text; both go with the account.
     expect(t).toMatch(/how many AI texts were written for you this month/i);

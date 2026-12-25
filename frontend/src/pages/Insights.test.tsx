@@ -14,7 +14,7 @@ vi.mock('../api/endpoints', () => ({
   insightsApi: {
     page: vi.fn(), acknowledgements: vi.fn(), acknowledge: vi.fn(), undoAcknowledge: vi.fn(), saveRow: vi.fn(), unsaveRow: vi.fn(),
   },
-  aiInsightsApi: { lookAt: vi.fn() },
+  aiInsightsApi: { lookAt: vi.fn(), answer: vi.fn() },
   reportsApi: { availableMonths: vi.fn() },
   accountsApi: { list: vi.fn() },
   dashboardApi: { summary: vi.fn() },
@@ -42,7 +42,7 @@ function page(over: Partial<InsightsPage> = {}): InsightsPage {
       months: ['2026-08', '2026-09', '2026-10'], averageLabel: '3-month average', average: 52920, current: 61340, difference: 8420,
       cardBillsNote: null, steps: [], everythingElse: 8420,
     },
-    smallPayments: null, moneyBack: [], stoodOut: [], questions: [], ...over,
+    smallPayments: null, moneyBack: [], stoodOut: [], questions: [], aiAnswers: false, ...over,
   };
 }
 const HEADLINE = 'November cost ₹8,420 more than usual. Most of it was food.';
@@ -116,7 +116,7 @@ describe('Insights: each section by itself', () => {
     vi.mocked(insightsApi.page).mockResolvedValue(page({
       moneyBack: [{ headline: '₹900 came back.', dates: 'Sample Shop, 4 November.', effect: 'It is not counted as spending.' }],
       smallPayments: { count: 12, total: 900, headline: '12 small payments', detail: 'Each was under ₹200.', rows: [] },
-      questions: [{ question: 'Where did most of it go?', answer: 'Rent.' }],
+      questions: [{ id: 'MOST_GO', question: 'Where did most of it go?', answer: 'Rent.' }],
     }));
     draw();
     await screen.findByRole('heading', { name: HEADLINE });
@@ -126,6 +126,17 @@ describe('Insights: each section by itself', () => {
     for (const name of ['What stood out', 'With people', 'Add another month to compare']) {
       expect(screen.queryByRole('heading', { name })).not.toBeInTheDocument();
     }
+  });
+
+  it('lets a question be answered by AI when the page says so', async () => {
+    vi.mocked(insightsApi.page).mockResolvedValue(page({
+      questions: [{ id: 'MOST_GO', question: 'Where did most of it go?', answer: 'Rent.' }], aiAnswers: true,
+    }));
+    vi.mocked(aiInsightsApi.answer).mockResolvedValue({ status: 'ready', text: 'Most went on rent.', writtenByAi: true, answer: 'Rent.' });
+    draw();
+    await userEvent.click(await screen.findByRole('button', { name: 'Where did most of it go?' }));
+    expect(await screen.findByText('Most went on rent.')).toBeInTheDocument();
+    expect(aiInsightsApi.answer).toHaveBeenCalledWith('2026-11', 'MOST_GO');
   });
 
   it('gives the first month its own sections', async () => {

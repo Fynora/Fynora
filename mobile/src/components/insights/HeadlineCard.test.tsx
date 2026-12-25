@@ -34,7 +34,7 @@ function page(over: Partial<InsightsPage> = {}): InsightsPage {
       months: ['2026-08', '2026-09', '2026-10'], averageLabel: '3-month average', average: 52920, current: 61340, difference: 8420,
       cardBillsNote: null, steps: [food, travel], everythingElse: 4460,
     },
-    smallPayments: null, moneyBack: [], stoodOut: [], questions: [], ...over,
+    smallPayments: null, moneyBack: [], stoodOut: [], questions: [], aiAnswers: false, ...over,
   };
 }
 function draw(over: Partial<InsightsPage> = {}) {
