@@ -570,6 +570,12 @@ public enum ErrorCode {
     FYN_FREE_DAILY_LIMIT_REACHED("ENTITLEMENT_005", HttpStatus.FORBIDDEN,
             "You've used today's free Fyn questions. Upgrade to Plus or Premium to ask more."),
 
+    // Questions Fyn could not answer do not count towards the limit above, but each still costs an AI
+    // call, so there is a stop after a number of them in a day, on every plan. Not an upgrade message:
+    // a higher plan does not help.
+    FYN_TRY_LATER("FYN_001", HttpStatus.TOO_MANY_REQUESTS,
+            "Fyn couldn't answer several questions today. Please try again tomorrow."),
+
     // Privacy workstreams 7 and 8 (docs/superpowers/specs/2026-10-31-ai-consent-and-terms-acceptance-design.md).
     // Own codes so the apps can tell "AI is off, here is the switch" apart from an outage, and
     // "these Terms changed while you were reading" apart from a generic conflict.

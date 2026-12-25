@@ -33,8 +33,15 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, UUID> 
      *  across tool-call rounds, and counting those would silently under-deliver the promised
      *  3-a-day. {@code ChatMessage} carries no {@code userId} of its own (only {@code
      *  conversationId}), hence the subquery against {@code ChatConversation} rather than a direct
-     *  join column. */
-    @Query("SELECT COUNT(m) FROM ChatMessage m WHERE m.role = 'USER' AND m.createdAt >= :since "
+     *  join column. A question that got no answer has an {@code outcome} and is left out. */
+    @Query("SELECT COUNT(m) FROM ChatMessage m WHERE m.role = 'USER' AND m.outcome IS NULL AND m.createdAt >= :since "
             + "AND m.conversationId IN (SELECT c.id FROM ChatConversation c WHERE c.userId = :userId)")
     long countUserMessagesSince(@Param("userId") UUID userId, @Param("since") Instant since);
+
+    /** Questions that failed or could not be answered: free to the person, not free to run, so
+     *  {@code FynChatOrchestrationService} stops them after a number a day. Greetings are not here. */
+    @Query("SELECT COUNT(m) FROM ChatMessage m WHERE m.role = 'USER' AND m.outcome IN ('FAILED', 'NOT_ANSWERED') "
+            + "AND m.createdAt >= :since "
+            + "AND m.conversationId IN (SELECT c.id FROM ChatConversation c WHERE c.userId = :userId)")
+    long countUnansweredSince(@Param("userId") UUID userId, @Param("since") Instant since);
 }
