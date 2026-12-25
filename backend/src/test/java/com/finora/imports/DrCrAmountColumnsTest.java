@@ -3,28 +3,19 @@ package com.finora.imports;
 import com.finora.dto.ImportDto.StagedRow;
 import com.finora.dto.ImportDto.StagingResponse;
 import com.finora.dto.ImportDto.UnparseableRow;
-import com.finora.dto.ImportDto.VerificationReport;
-import com.finora.imports.product.ProductDiscovery;
-import com.finora.imports.trust.HoldDecision;
-import com.finora.imports.trust.TrustPredicate;
-import com.finora.repository.TransactionRepository;
-import com.finora.service.CategorizationService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.io.ByteArrayInputStream;
-import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.util.Arrays;
 import java.util.List;
-import java.util.UUID;
 
+import static com.finora.imports.CsvReadings.amounts;
+import static com.finora.imports.CsvReadings.csv;
+import static com.finora.imports.CsvReadings.generate;
+import static com.finora.imports.CsvReadings.hold;
+import static com.finora.imports.CsvReadings.money;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 /**
  * A CSV whose money-out and money-in columns are headed only "DR" and "CR", as Axis Bank's account
@@ -55,41 +46,6 @@ class DrCrAmountColumnsTest {
             Legends :
             SYN - Synthetic legend entry
             """;
-
-    private static StagingResponse csv(String text) throws Exception {
-        return generate(text).response();
-    }
-
-    private static PreviewGenerator.CsvGenerationResult generate(String text) throws Exception {
-        CategorizationService cs = mock(CategorizationService.class);
-        var none = new CategorizationService.Suggestion("Uncategorized", "default", null, null, null);
-        when(cs.suggestReadOnly(any(), any(), any(), any())).thenReturn(none);
-        when(cs.suggestReadOnly(any(), any(), any(), any(), any())).thenReturn(none);
-        when(cs.suggestReadOnly(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(none);
-        TransactionRepository tr = mock(TransactionRepository.class);
-        when(tr.findPotentialDuplicatesByUserAndAccountIdIn(any(), any(), any(), any(), any())).thenReturn(List.of());
-        PreviewGenerator generator = new PreviewGenerator(new CsvParser(),
-                new TransactionNormalizer(cs, new DuplicateDetector(tr, TestAccountRepositories.anyLive()), TestRuleEngines.empty()),
-                new StatementValidator(ProductDiscovery.standard()),
-                new ImportVerifier(new BalanceChainValidator(), new StatementTotalsValidator(), new SummaryTotalsValidator(),
-                        new ColumnAmbiguityValidator(), new RowAccountingValidator(), new CreditCardStatementTotalsValidator(),
-                        new CreditCardFlowReconciliationValidator(), new DescriptionCorruptionValidator()),
-                TestRuleEngines.empty());
-        return generator.generateWithContext(UUID.randomUUID(), "statement.csv",
-                new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
-    }
-
-    private static HoldDecision hold(VerificationReport report) {
-        return TrustPredicate.evaluate(List.of(report), List.of(), LocalDate.of(2026, 12, 25));
-    }
-
-    private static List<BigDecimal> amounts(StagingResponse result) {
-        return result.rows().stream().map(StagedRow::amount).toList();
-    }
-
-    private static BigDecimal[] money(String... values) {
-        return Arrays.stream(values).map(BigDecimal::new).toArray(BigDecimal[]::new);
-    }
 
     // ------------------------------------------------------------------------ the export itself
 
@@ -278,97 +234,17 @@ class DrCrAmountColumnsTest {
 
     // -------------------------------------------------------- a comma nobody quoted in a narration
 
-    private static final String HEADINGS = "Tran Date,CHQNO,PARTICULARS,DR,CR,BAL,SOL\n";
-    private static final String RENT = "13-01-2026,-,SYNTHETIC RENT,1000.00, ,9000.00,001\n";
-    private static final String REFUND = "14-01-2026,-,SYNTHETIC REFUND, ,250.00,9250.00,001\n";
-
-    /** The comma pushes the row's other cells one column on, so a payment's amount lands under CR. On the
-     *  last row no later balance contradicts that, and it was confirmed as money in. */
-    @ParameterizedTest
-    @ValueSource(strings = {"SHOP, CITY", "SHOP, ROAD, CITY", "SHOP,,CITY", "SHOP NO,12", "PAID, DR"})
-    void aCommaInANarrationDoesNotMoveTheAmountToTheOtherSide(String narration) throws Exception {
-        String debit = "15-01-2026,-," + narration + ",75.00, ,9175.00,001\n";
-        String credit = "15-01-2026,-," + narration + ", ,75.00,9325.00,001\n";
-
-        StagingResponse paid = csv(HEADINGS + RENT + REFUND + debit);
-        assertThat(paid.rows().get(2).type()).isEqualTo("EXPENSE");
-        assertThat(paid.rows().get(2).amount()).isEqualByComparingTo("75.00");
-        assertThat(paid.rows().get(2).balanceAfter()).isEqualByComparingTo("9175.00");
-        assertThat(paid.rows().get(2).description()).isEqualTo(narration);
-        assertThat(hold(paid.verification()).hold()).isFalse();
-
-        if (narration.equals("SHOP NO,12")) return; // may be read two ways: the next test
-        StagingResponse received = csv(HEADINGS + RENT + REFUND + credit);
-        assertThat(received.rows().get(2).type()).isEqualTo("INCOME");
-        assertThat(received.rows().get(2).amount()).isEqualByComparingTo("75.00");
-        assertThat(received.rows().get(2).description()).isEqualTo(narration);
-        assertThat(hold(received.verification()).hold()).isFalse();
-    }
-
-    /** 12 paid leaving 75.00, or 75.00 received: the row does not say, so it is reported and the file held. */
-    @ParameterizedTest
-    @ValueSource(strings = {
-            "15-01-2026,-,SHOP NO,12, ,75.00,9325.00,001\n",       // two readings
-            "15-01-2026,-,SHOP NO,12,,75,9325,001\n",              // the same, in whole rupees
-            "15-01-2026,-,SYNTHETIC FEE,75.00, ,9175.00,001,002\n", // an extra cell at the end instead
-            "15-01-2026,-,SHOP, CITY,75.00, ,9I75.00,001\n",       // moved, with a damaged balance
-            "15-01-2026,-,SHOP, CITY,7S.00, ,9175.00,001\n",       // moved, and damaged as well
-            "15-01-2026,-,SHOP, CITY, , ,9175.00,001\n"})          // moved, with no amount on either side
-    void aRowThatCannotBePutBackIsReportedAndTheFileIsHeld(String row) throws Exception {
-        for (String file : List.of(HEADINGS + RENT + REFUND + row, HEADINGS + row + RENT + REFUND)) {
-            StagingResponse result = csv(file);
-
-            assertThat(amounts(result)).containsExactly(money("1000.00", "250.00"));
-            assertThat(result.unparseableRows()).hasSize(1);
-            assertThat(hold(result.verification()).hold()).isTrue();
-        }
-    }
-
-    /** 0.00 is what a bank prints on the side that did not move, never the payment itself. */
-    @Test
-    void zeroIsNotTakenForThePaymentWhenARowIsPutBack() throws Exception {
-        StagingResponse result = csv(HEADINGS + RENT + REFUND + "15-01-2026,-,SHOP, ,0.00,75.00,9325.00,001\n");
-
-        assertThat(amounts(result)).containsExactly(money("1000.00", "250.00", "75.00"));
-        assertThat(result.rows().get(2).type()).isEqualTo("INCOME");
-        assertThat(hold(result.verification()).hold()).isFalse();
-    }
-
-    /** The same shift in a row whose last cell is missing leaves no extra cell to notice it by. */
-    @Test
-    void wordsUnderOneHeadingAndAnAmountUnderTheOtherAreNotReadAsAPayment() throws Exception {
-        StagingResponse result = csv(HEADINGS + RENT + REFUND + "15-01-2026,-,SHOP, CITY,75.00, ,9175.00\n");
-
-        assertThat(amounts(result)).containsExactly(money("1000.00", "250.00"));
-        assertThat(result.unparseableRows()).hasSize(1);
-        assertThat(hold(result.verification()).hold()).isTrue();
-    }
-
-    /** Commas in most narrations say nothing against the columns holding amounts. */
+    /** Commas in most narrations say nothing against the columns holding amounts. What becomes of each row
+     *  is {@link CommaMovedRowsTest}'s, for these headings as for the others. */
     @Test
     void aFileWithACommaInEveryNarrationIsRead() throws Exception {
-        StagingResponse result = csv(HEADINGS
+        StagingResponse result = csv("Tran Date,CHQNO,PARTICULARS,DR,CR,BAL,SOL\n"
                 + "13-01-2026,-,SHOP, CITY, ,1000.00,11000.00,001\n"
                 + "14-01-2026,-,SHOP, CITY, ,250.00,11250.00,001\n"
                 + "15-01-2026,-,SHOP, CITY,75.00, ,11175.00,001\n");
 
         assertThat(amounts(result)).containsExactly(money("1000.00", "250.00", "75.00"));
         assertThat(result.rows()).extracting(StagedRow::type).containsExactly("INCOME", "INCOME", "EXPENSE");
-        assertThat(hold(result.verification()).hold()).isFalse();
-    }
-
-    /** A comma that ends every row is not a moved row, with or without one on the heading. */
-    @ParameterizedTest
-    @ValueSource(strings = {"BAL,SOL\n", "BAL,SOL,\n"})
-    void aCommaAtTheEndOfARowMovesNothing(String lastHeadings) throws Exception {
-        StagingResponse result = csv("Tran Date,CHQNO,PARTICULARS,DR,CR," + lastHeadings
-                + "12-01-2026,-,OPENING BALANCE, , ,10000.00,001,\n"
-                + "13-01-2026,-,SYNTHETIC RENT,1000.00, ,9000.00,001,\n"
-                + "14-01-2026,-,SYNTHETIC REFUND, ,250.00,9250.00,001,\n"
-                + "15-01-2026,-,SHOP, CITY,75.00, ,9175.00,001,\n");
-
-        assertThat(amounts(result)).containsExactly(money("1000.00", "250.00", "75.00"));
-        assertThat(result.rows()).extracting(StagedRow::type).containsExactly("EXPENSE", "INCOME", "EXPENSE");
         assertThat(hold(result.verification()).hold()).isFalse();
     }
 
