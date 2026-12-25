@@ -114,7 +114,7 @@ class AiInsightGeneratorTest {
         ArgumentCaptor<AiAuditLog> row = ArgumentCaptor.forClass(AiAuditLog.class);
         verify(auditLog).save(row.capture());
         assertThat(row.getValue().getToolName()).isEqualTo("AI_INSIGHT_ANSWER");
-        assertThat(row.getValue().getPromptVersion()).isEqualTo("ai-answer-v1");
+        assertThat(row.getValue().getPromptVersion()).isEqualTo("ai-answer-v2");
         assertThat(row.getValue().getReasonCode()).isEqualTo("INCOMPLETE");
     }
 

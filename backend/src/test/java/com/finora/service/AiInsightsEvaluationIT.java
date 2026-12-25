@@ -103,12 +103,14 @@ class AiInsightsEvaluationIT extends AbstractIntegrationTest {
     private record Reply(String kind, String content) {}
 
     private final List<Reply> replies = new ArrayList<>();
+    private java.math.BigDecimal spent = java.math.BigDecimal.ZERO;
 
     @BeforeEach
     void recordEveryReply() {
         doAnswer(invocation -> {
             LlmRequest request = invocation.getArgument(0);
             LlmCompletion completion = (LlmCompletion) invocation.callRealMethod();
+            spent = spent.add(FynPricing.cost(completion.model(), completion.tokensIn(), completion.tokensOut()));
             replies.add(new Reply(request.maxTokens() == AiInsightGenerator.STORY_MAX_TOKENS ? "STORY"
                     : request.maxTokens() == AiInsightGenerator.ANSWER_MAX_TOKENS ? "ANSWER" : "WHY", completion.content()));
             return completion;
@@ -286,6 +288,7 @@ class AiInsightsEvaluationIT extends AbstractIntegrationTest {
         Files.write(out.resolve("answers.jsonl"), lines);
         StringBuilder summary = new StringBuilder("# Answers by question and reason\n\n");
         counts.forEach((k, n) -> summary.append("- ").append(k).append(": ").append(n).append('\n'));
+        summary.append("\nCost: $").append(spent.toPlainString()).append(" for ").append(replies.size()).append(" calls\n");
         Files.writeString(out.resolve("answers-summary.md"), summary.toString());
         for (InsightsQuestion q : InsightsQuestion.values()) {
             assertThat(counts.keySet()).as("every question was asked").anyMatch(k -> k.startsWith(q + " "));
@@ -307,15 +310,16 @@ class AiInsightsEvaluationIT extends AbstractIntegrationTest {
             m.setUserId(userId);
             m.setCanonicalName(shops[c]);
             UUID shop = merchantRepository.save(m).getId();
-            // Food rises (more often, dearer or with one large payment, by turns), Fuel falls, the last is new.
+            // Food rises (more often, dearer or with one large payment, by turns, and twice both ways), Fuel falls, the last is new.
             int each = 200 + random.nextInt(600);
             for (int back = earlier; back >= 0; back--) {
                 boolean now = back == 0;
                 if (c == 3 && !now) continue;
-                int times = c == 0 ? (now && i % 3 == 0 ? 11 : 5) : c == 1 ? (now ? 2 : 5) : 3;
+                boolean both = i == 12 || i == 13; // more often and dearer
+                int times = c == 0 ? (now && (i % 3 == 0 || both) ? 11 : 5) : c == 1 ? (now ? 2 : 5) : 3;
                 for (int k = 0; k < times; k++) {
                     int amount = each + random.nextInt(30);
-                    if (c == 0 && now && i % 3 == 1) amount *= 2;
+                    if (c == 0 && now && (i % 3 == 1 || both)) amount *= 2;
                     if (c == 0 && now && i % 3 == 2 && k == 0) amount = 9000 + random.nextInt(900);
                     Transaction t = spend(userId, accountId, amount, ANSWER_MONTH.minusMonths(back).atDay(1 + k * 2), categories.get(c).getId(),
                             "vpa:shop." + c);

@@ -32,13 +32,15 @@ final class AiInsightAnswerChecker {
 
     private AiInsightAnswerChecker() {}
 
-    /** Bump the last part when a rule or list here changes. */
-    static final String POLICY_VERSION = AiInsightChecker.POLICY_VERSION + "-answer-v1";
+    /** Bump the last part when a rule or list here changes. v2 (2026-12-25): the reason for a rise must be said. */
+    static final String POLICY_VERSION = AiInsightChecker.POLICY_VERSION + "-answer-v2";
 
     private static final List<String> SIZE_UP = List.of("larger", "bigger", "more expensive", "costlier", "dearer", "pricier", "cost more");
     private static final List<String> SIZE_DOWN = List.of("smaller", "cheaper", "less expensive", "cost less");
     private static final List<String> OFTEN_UP = List.of("more often", "more payments", "more frequent", "more frequently", "extra payments");
     private static final List<String> OFTEN_DOWN = List.of("less often", "fewer", "less frequent", "less frequently");
+    private static final List<String> AS_OFTEN = List.of("as often", "same number");
+    private static final String MADE_THE_DIFFERENCE = "made the difference";
     private static final List<String> SUPERLATIVES = List.of("most", "largest", "biggest", "highest", "top", "greatest");
     /** Claims of a share no fact gives. */
     private static final List<String> SHARES = List.of("most of", "mostly", "mainly", "main", "nearly", "almost", "majority", "largely");
@@ -70,7 +72,7 @@ final class AiInsightAnswerChecker {
             if (reason != AiInsightReason.OK) return reason;
         }
         if (question == InsightsQuestion.MOST_GO && !inOrder(t, sheet)) return AiInsightReason.UNSUPPORTED_CLAIM;
-        return isWhole(sheet, used) ? AiInsightReason.OK : AiInsightReason.INCOMPLETE;
+        return isWhole(sheet, used) && saysWhy(t, sheet, used) ? AiInsightReason.OK : AiInsightReason.INCOMPLETE;
     }
 
     private static AiInsightReason sentence(String template, FactSheet sheet, InsightsQuestion question, Set<String> used) {
@@ -118,11 +120,25 @@ final class AiInsightAnswerChecker {
                 || (containsAny(prose, OFTEN_UP) && often != 1) || (containsAny(prose, OFTEN_DOWN) && often != -1)) {
             return AiInsightReason.UNSUPPORTED_CLAIM;
         }
+        boolean largest = facts.stream().anyMatch(f -> f.metric().equals(InsightAnswerFacts.LARGEST));
+        boolean madeIt = containsAny(prose, List.of(MADE_THE_DIFFERENCE));
+        // "Food had a single payment of 6,000" would say there were no others.
+        if (madeIt && !largest || !madeIt && prose.contains("single")) return AiInsightReason.UNSUPPORTED_CLAIM;
+        if (containsAny(prose, AS_OFTEN) && !(sheet.fact(category + "." + InsightAnswerFacts.PAYMENTS) != null && often == 0)) {
+            return AiInsightReason.UNSUPPORTED_CLAIM;
+        }
+        // "about the same, at {food.each}": the figure after it says what stayed the same.
+        int same = prose.indexOf("same");
+        if (same >= 0 && !containsAny(prose, AS_OFTEN)) {
+            String next = tokens.subList(same, tokens.size()).stream().map(Token::placeholder).filter(p -> p != null && p.contains("."))
+                    .findFirst().orElse("");
+            boolean sizeKnown = sheet.fact(category + "." + InsightAnswerFacts.LARGEST) == null;
+            if (!(next.endsWith("." + InsightAnswerFacts.EACH) && sizeKnown && size == 0)) return AiInsightReason.UNSUPPORTED_CLAIM;
+        }
         if (containsAny(prose, UNFOUNDED) || (prose.contains("new") && question != InsightsQuestion.NEW)) return AiInsightReason.UNSUPPORTED_CLAIM;
         if (containsAny(prose, List.of("most often")) && question != InsightsQuestion.MOST_OFTEN) return AiInsightReason.UNSUPPORTED_CLAIM;
 
-        boolean largest = facts.stream().anyMatch(f -> f.metric().equals(InsightAnswerFacts.LARGEST));
-        if (largest && !containsAny(prose, List.of("largest", "biggest"))) return AiInsightReason.UNSUPPORTED_CLAIM;
+        if (largest && !containsAny(prose, List.of("largest", "biggest", "single"))) return AiInsightReason.UNSUPPORTED_CLAIM;
         if (containsAny(prose, SHARES)) return AiInsightReason.UNSUPPORTED_CLAIM;
         if (containsAny(prose, SUPERLATIVES) && !largest) {
             // The lists are sent largest first. The category behind "Why was Food higher?" need not be the month's biggest rise.
@@ -230,6 +246,15 @@ final class AiInsightAnswerChecker {
         return a == null || b == null ? 0 : Integer.signum(a.value().compareTo(b.value()));
     }
 
+    /** Each payment about what it was before, by the same measure the check uses. */
+    static boolean sameSize(FactSheet sheet) {
+        return clearly(sheet, firstCategory(sheet), InsightAnswerFacts.EACH, InsightAnswerFacts.EACH_BEFORE) == 0;
+    }
+
+    static boolean sameNumber(FactSheet sheet) {
+        return clearly(sheet, firstCategory(sheet), InsightAnswerFacts.PAYMENTS, InsightAnswerFacts.PAYMENTS_BEFORE) == 0;
+    }
+
     /** {@link #moved}, but 0 when the two are about the same. */
     private static int clearly(FactSheet sheet, String subject, String now, String before) {
         int way = moved(sheet, subject, now, before);
@@ -238,7 +263,7 @@ final class AiInsightAnswerChecker {
         return ratio >= CLEARLY_MORE ? 1 : ratio <= CLEARLY_LESS ? -1 : 0;
     }
 
-    /** Everyone the rules answer names, each with a figure; every change; and the reason's own figures when there are any. */
+    /** Everyone the rules answer names, each with a figure; and every change. */
     private static boolean isWhole(FactSheet sheet, Set<String> used) {
         for (Subject s : sheet.subjects()) {
             if (s.equals(AiInsightFacts.MONTH)) continue;
@@ -250,9 +275,27 @@ final class AiInsightAnswerChecker {
             if (Set.of(InsightAnswerFacts.CHANGE, InsightAnswerFacts.PAID, InsightAnswerFacts.LARGEST, "came_back").contains(f.metric())
                     && !used.contains(f.id())) return false;
         }
-        List<Fact> reason = sheet.facts().stream()
-                .filter(f -> f.metric().equals(InsightAnswerFacts.PAYMENTS) || f.metric().equals(InsightAnswerFacts.EACH)).toList();
-        return reason.isEmpty() || reason.stream().anyMatch(f -> used.contains(f.id()));
+        return true;
+    }
+
+    /** The reason the rules answer gives for a rise, in words and with its figures: figures alone leave the reader to work it out. */
+    private static boolean saysWhy(AiInsightTemplate t, FactSheet sheet, Set<String> used) {
+        InsightAnswerFacts.Rise rise = InsightAnswerFacts.rise(sheet);
+        List<String> said = t.sentences().stream().flatMap(s -> tokens(s.template()).stream())
+                .map(k -> k.word() == null ? "{}" : k.word()).toList();
+        boolean often = containsAny(said, OFTEN_UP), larger = containsAny(said, SIZE_UP);
+        return switch (rise) {
+            case NOT_CLEAR -> true;
+            case ONE_LARGE -> containsAny(said, List.of(MADE_THE_DIFFERENCE));
+            case MORE_OFTEN -> often && gives(sheet, used, InsightAnswerFacts.PAYMENTS, InsightAnswerFacts.PAYMENTS_BEFORE, InsightAnswerFacts.EACH);
+            case LARGER -> larger && gives(sheet, used, InsightAnswerFacts.EACH, InsightAnswerFacts.EACH_BEFORE, InsightAnswerFacts.PAYMENTS);
+            case BOTH -> often && larger && gives(sheet, used, InsightAnswerFacts.PAYMENTS, InsightAnswerFacts.PAYMENTS_BEFORE,
+                    InsightAnswerFacts.EACH, InsightAnswerFacts.EACH_BEFORE);
+        };
+    }
+
+    private static boolean gives(FactSheet sheet, Set<String> used, String... metrics) {
+        return sheet.facts().stream().filter(f -> List.of(metrics).contains(f.metric())).allMatch(f -> used.contains(f.id()));
     }
 
     private static List<String> categories(FactSheet sheet) {

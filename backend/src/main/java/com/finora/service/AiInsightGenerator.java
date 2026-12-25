@@ -48,7 +48,7 @@ public class AiInsightGenerator {
     public static String storyPromptVersion(boolean ranked) {
         return ranked ? STORY_PROMPT_VERSION + "-ranked" : STORY_PROMPT_VERSION;
     }
-    public static final String ANSWER_PROMPT_VERSION = "ai-answer-v1";
+    public static final String ANSWER_PROMPT_VERSION = "ai-answer-v2";
     static final int ANSWER_MAX_TOKENS = 300;
     static final int STORY_MAX_TOKENS = 400;
     static final int WHY_MAX_TOKENS = 200;
@@ -148,7 +148,7 @@ public class AiInsightGenerator {
 
             Reply with JSON only, no other text, in exactly this shape:
             {"sentences":[{"type":"OBSERVATION","template":"..."}]}
-            Each sentence's type is OBSERVATION, COMPARISON or EXPLANATION. Write 1 to 3 sentences.
+            Each sentence's type is OBSERVATION, COMPARISON or EXPLANATION. Write 1 to 4 short sentences, each ending in a full stop.
 
             Write every figure and every name as a placeholder, never as text:
             - {subject} for a name, using a subject id from "subjects", for example {food} or {payee_1};
@@ -163,7 +163,8 @@ public class AiInsightGenerator {
             subject before naming the next: "{food} was up {food.change}".
             3. "change" is how much a figure moved, never the amount itself. Write "up" or "down" right \
             before it, as its "direction" says: "up {food.change}" for UP, "down {fuel.change}" for DOWN. \
-            Never write up, down, more, less, higher or lower about anything else.
+            Never write up, down, more, less, higher or lower about anything else, unless the task below \
+            gives you the words.
             4. {earlier} is what this month is compared with. Write "from {earlier}" after a change.
             5. A figure whose period is EARLIER already says when it was, and a count already holds its \
             noun ({food.payments} reads "9 payments"): never write either again after it.
@@ -177,16 +178,9 @@ public class AiInsightGenerator {
             that is not in the facts, and never say what will happen next. Use plain, everyday words.
             """;
 
-    private static String answerTask(InsightsQuestion question) {
+    private static String answerTask(InsightsQuestion question, FactSheet sheet) {
         return switch (question) {
-            case HIGHER -> """
-                    The question: why was spending in this category higher? Say how much it rose, then what \
-                    the payment facts show if there are any, then the payee that rose most if there is one.
-                    For example: "{food} was up {food.change} from {earlier}." "{food} had {food.payments}, \
-                    against {food.payments_before}." "Each {food} payment was about {food.each}, against \
-                    {food.each_before}." "The largest {food} payment was {food.largest}." "{payee_1} rose the \
-                    most, up {payee_1.change}." If there is a "largest" fact, use it.
-                    """;
+            case HIGHER -> higherTask(sheet);
             case LOWER -> """
                     The question: what went down? Give every category with its own change.
                     For example: "{fuel} was down {fuel.change} and {food} was down {food.change}, both from \
@@ -217,8 +211,34 @@ public class AiInsightGenerator {
         };
     }
 
-    static String answerPrompt(InsightsQuestion question) {
-        return ANSWER_RULES + "\n" + answerTask(question);
+    /** The server has already worked out why it rose, so the task says so: left to compare the figures itself, the
+     *  model listed them and drew no conclusion (evaluation of 2026-12-25). */
+    private static String higherTask(FactSheet sheet) {
+        boolean sameSize = AiInsightAnswerChecker.sameSize(sheet), sameNumber = AiInsightAnswerChecker.sameNumber(sheet);
+        String often = "\"You paid for {food} more often, {food.payments} against {food.payments_before}";
+        String larger = "\"Each {food} payment was larger, about {food.each} against {food.each_before}";
+        String why = switch (InsightAnswerFacts.rise(sheet)) {
+            case ONE_LARGE -> "The reason is one large payment. Say that it made the difference, and give no other payment figures.|"
+                    + "\"A single {food} payment of {food.largest} made the difference.\"";
+            case MORE_OFTEN -> "The reason is more payments. Say \"more often\", then what each payment came to.|" + often
+                    + (sameSize ? ", and each payment stayed about the same, at {food.each}.\""
+                    : ".\" \"Each {food} payment was about {food.each}, against {food.each_before}.\"");
+            case LARGER -> "The reason is larger payments. Say \"larger\", then how many payments there were.|" + larger
+                    + (sameNumber ? ", and you paid about as often, with {food.payments}.\"" : ".\" \"{food} had {food.payments}, against {food.payments_before}.\"");
+            case BOTH -> "The reason is both more payments and larger ones. Say \"more often\" and \"larger\".|" + often
+                    + ", and each payment was larger too, about {food.each} against {food.each_before}.\"";
+            case NOT_CLEAR -> "No reason is clear, so give none.|";
+        };
+        String[] parts = why.split("\\|", -1);
+        boolean payee = sheet.subject(InsightAnswerFacts.PAYEE_PREFIX + 1) != null;
+        return "The question: why was spending in this category higher? Say how much it rose, then why"
+                + (payee ? ", then the payee that rose most" : "") + ". " + parts[0]
+                + "\nFor example: \"{food} was up {food.change} from {earlier}.\" " + parts[1]
+                + (payee ? " \"{payee_1} rose the most, up {payee_1.change}.\"" : "") + "\n";
+    }
+
+    static String answerPrompt(InsightsQuestion question, FactSheet sheet) {
+        return ANSWER_RULES + "\n" + answerTask(question, sheet);
     }
 
     private final LlmClient llmClient;
@@ -254,7 +274,7 @@ public class AiInsightGenerator {
 
     /** One of the Insights page's answers, reworded. As {@link #generate}, with that question's prompt and checks. */
     public Result generateAnswer(UUID userId, InsightsQuestion question, FactSheet sheet, String planCode) {
-        return withPermit(userId, new Call(answerPrompt(question), ANSWER_MAX_TOKENS, ANSWER_PROMPT_VERSION, "AI_INSIGHT_ANSWER",
+        return withPermit(userId, new Call(answerPrompt(question, sheet), ANSWER_MAX_TOKENS, ANSWER_PROMPT_VERSION, "AI_INSIGHT_ANSWER",
                 t -> AiInsightAnswerChecker.check(t, sheet, question)), sheet, planCode);
     }
 
