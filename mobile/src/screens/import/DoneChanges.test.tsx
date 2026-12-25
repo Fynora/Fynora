@@ -17,15 +17,15 @@ const acks = insightsApi.acknowledgements as jest.Mock;
 
 function serverRow(over: Partial<LookAtServerRow>): LookAtServerRow {
   return {
-    kind: 'running-high', key: 'k', ackKind: null, ackItemKey: null, month: '2026-09', total: null, count: null,
+    kind: 'bank-charge', key: 'k', ackKind: null, ackItemKey: null, month: '2026-09', total: null, count: null,
     cardName: null, cardLast4: null, people: null, recurring: null, merchant: null, category: null,
     latestAmount: null, latestDate: null, current: null, priorAverage: null, whyAvailable: null, ...over,
   };
 }
 
-const high = serverRow({
-  kind: 'running-high', key: 'high-Food', ackKind: 'CATEGORY_HIGH', ackItemKey: 'Food|2026-09',
-  category: 'Food', current: 9400, priorAverage: 6300,
+const charge = serverRow({
+  kind: 'bank-charge', key: 'BANK_CHARGE|x', ackKind: 'BANK_CHARGE', ackItemKey: 'x',
+  title: 'Your bank took ₹590 in charges.', detail: 'A low balance fee, on 12 September.', payments: [],
 });
 const changed = serverRow({
   kind: 'amount-changed', key: 'changed-Sample Tv', ackKind: 'AMOUNT_CHANGED', ackItemKey: 'Sample Tv',
@@ -49,29 +49,37 @@ beforeEach(() => {
 
 describe('DoneChanges', () => {
   it('names the month and lists its rows', async () => {
-    lookAt.mockResolvedValue({ rows: [high, changed], orderedByAi: false });
+    lookAt.mockResolvedValue({ rows: [charge, changed], orderedByAi: false });
     renderDone('2026-09');
 
     expect(await screen.findByText('September 2026 in Fynora')).toBeOnTheScreen();
-    expect(screen.getByText('Food is ₹3,100 above your usual month')).toBeOnTheScreen();
+    expect(screen.getByText('Your bank took ₹590 in charges.')).toBeOnTheScreen();
     expect(screen.getByText('Amount changed: Sample Tv')).toBeOnTheScreen();
     expect(lookAt).toHaveBeenCalledWith('2026-09');
   });
 
   it('hides a row the person already marked "Got it"', async () => {
-    lookAt.mockResolvedValue({ rows: [high, changed], orderedByAi: false });
+    lookAt.mockResolvedValue({ rows: [charge, changed], orderedByAi: false });
     acks.mockResolvedValue([{ kind: 'AMOUNT_CHANGED', itemKey: 'Sample Tv' }]);
     renderDone('2026-09');
 
-    expect(await screen.findByText('Food is ₹3,100 above your usual month')).toBeOnTheScreen();
+    expect(await screen.findByText('Your bank took ₹590 in charges.')).toBeOnTheScreen();
+    expect(screen.queryByText('Amount changed: Sample Tv')).toBeNull();
+  });
+
+  it('leaves out a row kept for later', async () => {
+    lookAt.mockResolvedValue({ rows: [charge, { ...changed, saved: true }], orderedByAi: false });
+    renderDone('2026-09');
+
+    expect(await screen.findByText('Your bank took ₹590 in charges.')).toBeOnTheScreen();
     expect(screen.queryByText('Amount changed: Sample Tv')).toBeNull();
   });
 
   it('opens Insights on the month', async () => {
-    lookAt.mockResolvedValue({ rows: [high], orderedByAi: false });
+    lookAt.mockResolvedValue({ rows: [charge], orderedByAi: false });
     const { onOpen } = renderDone('2026-09');
 
-    fireEvent.press(await screen.findByRole('button', { name: /Food is ₹3,100 above your usual month/ }));
+    fireEvent.press(await screen.findByRole('button', { name: /Your bank took ₹590 in charges./ }));
     expect(onOpen).toHaveBeenCalledWith('2026-09');
   });
 

@@ -6,19 +6,19 @@ import { aiInsightsApi, insightsApi } from '../../api/endpoints';
 import { Card, SectionHeading } from '../../components/Card';
 import { monthLabelLong } from '../../lib/format';
 import { doneLines, type DoneLine } from '../../lib/importDone';
-import { ackEntry, isAcked, lookAtRowsFromServer } from '../../lib/insightsFeed';
+import { ackEntry, isAcked, lookAtKey, lookAtRowsFromServer } from '../../lib/insightsFeed';
 import { spacing, typography, useTheme } from '../../theme';
 
 const ICON: Record<DoneLine['kind'], keyof typeof Ionicons.glyphMap> = {
   'card-statement': 'document-text-outline',
   'new-recurring': 'repeat',
   'amount-changed': 'swap-vertical',
-  'running-high': 'trending-up',
+  finding: 'search-outline',
   people: 'people-outline',
 };
 
 /**
- * Import's Done step, "{Month} in Fynora" (spec 2026-11-02, Step 3): what Insights' "To look at"
+ * Import's Done step, "{Month} in Fynora" (spec 2026-11-02, Step 3): what Insights' "Worth a look"
  * now says about the statement's month, up to three lines, each opening Insights on that month.
  * The heading names the month, not "this statement": the rows cover every account. Same queries
  * (keys and calls) as InsightsScreen, so the two share one cache. Says nothing when there is
@@ -27,7 +27,7 @@ const ICON: Record<DoneLine['kind'], keyof typeof Ionicons.glyphMap> = {
 export function DoneChanges({ month, onOpen }: { month: string | null; onOpen: (month: string) => void }) {
   const c = useTheme();
   const lookAtQ = useQuery({
-    queryKey: ['ai-insights', 'look-at', month],
+    queryKey: lookAtKey(month),
     queryFn: () => aiInsightsApi.lookAt(month ?? undefined),
     enabled: month !== null,
     retry: false,
@@ -41,7 +41,7 @@ export function DoneChanges({ month, onOpen }: { month: string | null; onOpen: (
   const lines = useMemo(() => {
     if (!lookAtQ.data) return [];
     const acks = new Set((acksQ.data ?? []).map((a) => ackEntry(a.kind, a.itemKey)));
-    return doneLines(lookAtRowsFromServer(lookAtQ.data.rows).filter((r) => !isAcked(r, acks)));
+    return doneLines(lookAtRowsFromServer(lookAtQ.data.rows).filter((r) => !r.saved && !isAcked(r, acks)));
   }, [lookAtQ.data, acksQ.data]);
 
   if (month === null || lines.length === 0) return null;

@@ -1,30 +1,40 @@
+import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { PersonBalance } from '../../api/endpoints';
-import { Card, SectionHeading } from '../Card';
+import { useQuery } from '@tanstack/react-query';
+import { peopleApi, type PersonBalance } from '../../api/endpoints';
 import { fmtCurrency } from '../../lib/format';
+import { expectedPartsDue, expectedSharesIn, waitingReimbursementsDue, withPeople } from '../../lib/insightsFeed';
 import { spacing, typography, useTheme } from '../../theme';
-
-interface Props {
-  /** Already split and sorted by lib/insightsFeed withPeople: family is never here. */
-  owedToYou: PersonBalance[];
-  youOwe: PersonBalance[];
-  onOpenPerson: (person: PersonBalance) => void;
-}
+import { DashboardCard } from '../dashboard/DashboardCard';
+import { DashboardSectionHeader } from '../dashboard/DashboardSectionHeader';
+import { Row } from '../moneyFlow/Section';
 
 /**
- * "With people" (spec §7): one balance per person, both directions, a tap for that person's page.
- * Answers "Who owes me?". Absent when nobody owes or is owed.
+ * "With people" (spec §7): one balance per person, both directions, a tap for that person's page; then the
+ * shares expected in, the unpaid parts of split bills and office reimbursements still waiting. Family is never
+ * listed. Absent with nothing to show, or on a server without it.
  */
-export function WithPeopleSection({ owedToYou, youOwe, onOpenPerson }: Props) {
+export function WithPeopleSection({ onOpenPerson }: { onOpenPerson: (person: PersonBalance) => void }) {
   const c = useTheme();
-  if (owedToYou.length === 0 && youOwe.length === 0) return null;
+  const peopleQ = useQuery({ queryKey: ['people'], queryFn: () => peopleApi.list(), retry: false });
+  const suggestionsQ = useQuery({ queryKey: ['people', 'suggestions'], queryFn: () => peopleApi.suggestions(), retry: false });
+  const { owedToYou, youOwe } = useMemo(() => withPeople(peopleQ.data ?? []), [peopleQ.data]);
+  const expected = useMemo(() => [
+    ...expectedSharesIn(suggestionsQ.data?.expected ?? []),
+    ...expectedPartsDue(suggestionsQ.data?.expectedParts ?? []),
+    ...waitingReimbursementsDue(suggestionsQ.data?.waitingReimbursements ?? []),
+  ], [suggestionsQ.data]);
+  if (owedToYou.length === 0 && youOwe.length === 0 && expected.length === 0) return null;
 
-  function side(title: string, people: PersonBalance[], theyOwe: boolean, first: boolean) {
+  const heading = (title: string) => (
+    <Text accessibilityRole="header" style={[typography.labelS, styles.sideTitle, { color: c.mutedInk }]}>{title}</Text>
+  );
+  function side(title: string, people: PersonBalance[], theyOwe: boolean) {
     if (people.length === 0) return null;
     return (
-      <View style={!first && [styles.side, { borderTopColor: c.border }]}>
-        <Text style={[typography.labelS, styles.sideTitle, { color: c.mutedInk }]}>{title}</Text>
+      <View>
+        {heading(title)}
         {people.map((p) => {
           const amount = fmtCurrency(Math.abs(p.owedToUser));
           return (
@@ -46,20 +56,32 @@ export function WithPeopleSection({ owedToYou, youOwe, onOpenPerson }: Props) {
   }
 
   return (
-    <View>
-      <SectionHeading title="With people" />
-      <Card>
-        {side('Owed to you', owedToYou, true, true)}
-        {side('You owe', youOwe, false, owedToYou.length === 0)}
-      </Card>
-    </View>
+    <DashboardCard>
+      <DashboardSectionHeader title="With people" />
+      {side('Owed to you', owedToYou, true)}
+      {side('You owe', youOwe, false)}
+      {expected.length > 0 ? (
+        <View>
+          {heading('Expected in')}
+          {expected.map((e, i) => (
+            <Row key={e.key} first={i === 0} oneStop>
+              <View style={styles.expected}>
+                <Text style={[typography.labelM, { color: c.ink }]}>{e.title}</Text>
+                <Text style={[typography.bodyS, { color: e.late ? c.warningInk : c.mutedInk }]}>{e.when}</Text>
+              </View>
+              <Text style={[typography.numberS, { color: c.successInk }]}>{`+${fmtCurrency(e.amount)}`}</Text>
+            </Row>
+          ))}
+        </View>
+      ) : null}
+    </DashboardCard>
   );
 }
 
 const styles = StyleSheet.create({
-  side: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: spacing.xs },
-  sideTitle: { paddingTop: spacing.sm },
+  sideTitle: { paddingTop: spacing.ms },
   // 44pt minimum touch target (Apple HIG).
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
   name: { flex: 1 },
+  expected: { flexGrow: 1, flexShrink: 1, gap: 2 },
 });

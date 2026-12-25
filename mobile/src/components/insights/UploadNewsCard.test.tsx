@@ -44,7 +44,7 @@ describe('UploadNewsCard', () => {
     expect(screen.getByText('From your latest upload')).toBeOnTheScreen();
     expect(screen.getByText('Matched 2 shares of Rent (Oct) to payments received')).toBeOnTheScreen();
     expect(screen.getByText('+₹15,000')).toBeOnTheScreen();
-    expect(screen.getByText('2 payments with people to review below.')).toBeOnTheScreen();
+    expect(screen.getByText('2 payments with people to review in Worth a look.')).toBeOnTheScreen();
     expect(screen.getByText("No payment from Flatmate A for their share of Rent has shown up in your statements yet.")).toBeOnTheScreen();
     expect(screen.getByText('Usually comes on 4 Oct')).toBeOnTheScreen();
     expect(screen.getByText("No payment from Friend K for their part of Food has shown up in your statements yet.")).toBeOnTheScreen();
@@ -61,7 +61,7 @@ describe('UploadNewsCard', () => {
     show();
     await screen.findByText('Matched 1 share of Rent (Oct) to payments received');
     expect(screen.getByText('Matched 1 share of Rent (Oct) to payments received')).toBeOnTheScreen();
-    expect(screen.getByText('1 payment with people to review below.')).toBeOnTheScreen();
+    expect(screen.getByText('1 payment with people to review in Worth a look.')).toBeOnTheScreen();
   });
 
   it('shows nothing with nothing to say', async () => {

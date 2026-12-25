@@ -4,41 +4,43 @@ import { dashboardApi } from '../../api/endpoints';
 import { monthLabelLong } from '../../lib/format';
 import { healthBarColor, healthLabelInk, scoreLabel } from '../../lib/health';
 import { spacing, typography, useTheme } from '../../theme';
-import { Card, SectionHeading } from '../Card';
+import { DashboardCard } from '../dashboard/DashboardCard';
+import { DashboardSectionHeader } from '../dashboard/DashboardSectionHeader';
 import { ProgressBar } from '../ProgressBar';
 
+interface Confidence { score: number; count: number; month: string }
+
 /**
- * How sure Fynora was, on average, about the categories it chose in the newest month with data. It
- * does not follow the month picked above, so it names its own. The server sends no score for a
- * handful of payments, and then nothing is shown.
+ * How sure Fynora was, on average, about the categories it chose in the newest month with data. Null while it
+ * is read, and for a handful of payments, which the server gives no score.
  */
-export function ConfidenceSection() {
-  const c = useTheme();
+export function useConfidence(): Confidence | null {
   // The Dashboard's own cache entry, so opening both tabs costs one request.
   const { data } = useQuery({ queryKey: ['dashboard-summary'], queryFn: () => dashboardApi.summary() });
   const score = data?.categorizationConfidenceScore;
   if (data == null || score == null || !data.reportingMonth) return null;
-  const count = data.categorizationConfidenceTransactionCount;
+  return { score, count: data.categorizationConfidenceTransactionCount, month: data.reportingMonth };
+}
+
+export function ConfidenceSection({ score, count, month }: Confidence) {
+  const c = useTheme();
   return (
-    <View style={styles.section}>
-      <SectionHeading title="How sure the categories are" />
-      <Card style={styles.card}>
-        <View style={styles.row}>
-          <Text style={[typography.numberM, { color: c.ink }]}>{score}</Text>
-          <Text style={[typography.bodyS, styles.outOf, { color: c.mutedInk }]}>out of 100</Text>
-          <Text style={[typography.labelS, { color: healthLabelInk(score, c) }]}>{scoreLabel(score)}</Text>
-        </View>
-        <ProgressBar pct={score} color={healthBarColor(score, c)} />
-        <Text style={[typography.bodyS, { color: c.mutedInk }]}>
-          {`Based on ${count} automatically categorized transaction${count === 1 ? '' : 's'} in ${monthLabelLong(data.reportingMonth)}`}
-        </Text>
-      </Card>
-    </View>
+    <DashboardCard style={styles.card}>
+      <DashboardSectionHeader title="How sure the categories are" />
+      <View style={styles.row}>
+        <Text style={[typography.numberM, { color: c.ink }]}>{score}</Text>
+        <Text style={[typography.bodyS, styles.outOf, { color: c.mutedInk }]}>out of 100</Text>
+        <Text style={[typography.labelS, { color: healthLabelInk(score, c) }]}>{scoreLabel(score)}</Text>
+      </View>
+      <ProgressBar pct={score} color={healthBarColor(score, c)} />
+      <Text style={[typography.bodyS, { color: c.mutedInk }]}>
+        {`Based on ${count} automatically categorized transaction${count === 1 ? '' : 's'} in ${monthLabelLong(month)}`}
+      </Text>
+    </DashboardCard>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { marginBottom: spacing.md },
   card: { gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
   outOf: { flex: 1 },

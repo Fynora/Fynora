@@ -6,65 +6,69 @@ import { useFocusEffect, useNavigation, useRoute, useScrollToTop, type RouteProp
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { AppRefreshControl } from '../components/AppRefreshControl';
-import { Card, EmptyState } from '../components/Card';
 import { GlassScreen } from '../components/GlassScreen';
 import { OptionPickerModal } from '../components/OptionPickerModal';
-import { SkeletonCard, SkeletonGroup } from '../components/skeletons/Skeletons';
-import { AiText } from '../components/insights/AiText';
-import { ConfidenceSection } from '../components/insights/ConfidenceSection';
-import { ComingUpSection } from '../components/insights/ComingUpSection';
-import { InsightsQuestions, type InsightsSection } from '../components/insights/InsightsQuestions';
-import { LookAtSection } from '../components/insights/LookAtSection';
-import { PaidRegularlySection } from '../components/insights/PaidRegularlySection';
-import { WithPeopleSection } from '../components/insights/WithPeopleSection';
+import { ConfidenceSection, useConfidence } from '../components/insights/ConfidenceSection';
+import { HeadlineCard, HeadlineWaiting } from '../components/insights/HeadlineCard';
+import { AddAnotherMonth, AskMonth, MoneyBack, SmallPayments, StoodOut } from '../components/insights/MonthSections';
+import { StillToGoOut } from '../components/insights/StillToGoOut';
 import { UploadNewsCard } from '../components/insights/UploadNewsCard';
-import { useAskForMoney } from '../components/people/AskForMoney';
-import { BillPickerSheet } from '../components/people/BillPickerSheet';
-import { SplitBillSheet } from '../components/people/SplitBillSheet';
+import { useInsightsEvents } from '../components/insights/useInsightsEvents';
+import type { VisitMemory } from '../components/insights/useWorthALook';
+import { WithPeopleSection } from '../components/insights/WithPeopleSection';
+import { WorthALook } from '../components/insights/WorthALook';
 import {
-  accountsApi, aiInsightsApi, inflowApi, insightsApi, onboardingApi, peopleApi, recurringApi, reportsApi, usageApi,
-  type AckKind, type AiStory, type InsightAcknowledgement, type PeopleSuggestion, type RecurringItem,
+  accountsApi, insightsApi, onboardingApi, recurringApi, reportsApi, usageApi, type InsightsPage, type RecurringItem,
 } from '../api/endpoints';
 import { withBypass } from '../lib/changeSync';
-import {
-  fmtCurrency, fromLocalDateString, monthDateRange, monthLabel, monthLabelLong, toLocalDateString, withSep,
-} from '../lib/format';
+import { monthLabelLong, toLocalDateString } from '../lib/format';
 import { hapticError, hapticSuccess } from '../lib/haptics';
-import {
-  ackEntry, buildToLookAt, comingUp, expectedPartsDue, expectedSharesIn, isAcked, lookAtRowsFromServer, paidRegularly,
-  waitingReimbursementsDue, withPeople,
-  type LookAtRow,
-} from '../lib/insightsFeed';
+import { comingUp, paidRegularly } from '../lib/insightsFeed';
+import { coveredLine } from '../lib/insightsPage';
 import { deriveRefreshing } from '../lib/refreshingIndicator';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import { trackNavigation } from '../lib/trackNavigation';
-import type { AppTabParamList, LedgerDrillThroughFilters } from '../navigation/types';
+import type { AppTabParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
 import { spacing, typography, useTheme } from '../theme';
 
-/** "August": a YYYY-MM month's name alone. */
-function monthNameOf(month: string): string {
-  const [y, m] = month.split('-').map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long' });
-}
+/** How long a visit lasts before it counts as one: opening the tab by mistake is not using it. */
+const DWELL_MS = 1500;
+const pageKey = (month: string | null) => ['insights', 'page', month] as const;
 
-/** How many times the screen asks again for a story still being written, and how far apart. */
-const STORY_POLLS = 2;
-const STORY_POLL_MS = 2000;
-
-/** The YYYY-MM before {@code month}. */
-function previousMonth(month: string): string {
-  const [y, m] = month.split('-').map(Number);
-  const d = new Date(y, m - 2, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+/** The days the figures cover, which open how sure the categories are; and any days with no statement. */
+function Covered({ page }: { page: InsightsPage }) {
+  const c = useTheme();
+  const [open, setOpen] = useState(false);
+  const confidence = useConfidence();
+  const { state, month, coveredFrom, coveredThrough, missingStatements } = page;
+  const line = coveredFrom && coveredThrough ? coveredLine(coveredFrom, coveredThrough) : null;
+  if (!line && !missingStatements) return null;
+  const words = line && (state === 'FIRST' ? `${line} Accounts you have not added are not included.` : line);
+  // The score is the newest month's; beside another month it would describe the wrong payments.
+  const card = confidence?.month === month ? confidence : null;
+  const text = [typography.bodyM, { color: c.mutedInk }];
+  return (
+    <View>
+      {words && card ? (
+        <Pressable
+          onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }}
+          accessibilityHint="Shows how sure the categories are" style={styles.covered}
+        >
+          <Text style={[text, styles.coveredWords]}>{words}</Text>
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={c.mutedInk} />
+        </Pressable>
+      ) : words ? <Text style={text}>{words}</Text> : null}
+      {missingStatements ? <Text style={[typography.bodyM, words ? styles.missing : null, { color: c.ink }]}>{missingStatements}</Text> : null}
+      {open && card ? <View style={styles.confidence}><ConfidenceSection {...card} /></View> : null}
+    </View>
+  );
 }
 
 /**
- * Insights as one screen of what is worth knowing (docs/superpowers/specs/2026-10-16-mobile-
- * insights-redesign-design.md): a sentence about the month, plain questions into the sections, then
- * what needs a look, what is coming up and what is paid regularly. Totals and charts stay in Reports
- * ("what happened?"); this screen answers "what should I notice?". Every figure on it is rule-based,
- * from the user's own transactions.
+ * Insights (docs/superpowers/specs/2026-12-24-insights-redesign-design.md): one month in a sentence with its
+ * reason, what is worth a second look, and what is still to go out. The server words and counts everything;
+ * each section loads and fails by itself.
  */
 export function InsightsScreen() {
   // Rows name real merchants and amounts -- same screenshot exposure Dashboard/Accounts guard against.
@@ -79,9 +83,8 @@ export function InsightsScreen() {
   // Set only when another screen sends the person to one month (Import's Done step).
   const params = useRoute<RouteProp<AppTabParamList, 'Insights'>>().params;
 
-  // `undefined` = no pick yet, the server's newest month. The literal ['insights'] key until a pick
-  // is shared with the Dashboard's own insights query, so opening this screen costs no extra call.
-  const [month, setMonth] = useState<string | undefined>(() => params?.month);
+  // Null = the server's newest month, the list the dot on this tab counts.
+  const [month, setMonth] = useState<string | null>(() => params?.month ?? null);
   // The tab stays mounted, so a later visit arrives as new params on this same screen: each
   // nonce is applied once, during render (React's "adjusting state when a prop changes").
   const [seenNonce, setSeenNonce] = useState(params?.nonce);
@@ -105,86 +108,28 @@ export function InsightsScreen() {
   useFocusEffect(
     useCallback(() => () => {
       if (sentMonthRef.current === undefined) return;
-      setMonth(undefined);
+      setMonth(null);
       setSentMonth(undefined);
       navigation.setParams({ month: undefined, nonce: undefined });
     }, [navigation]),
   );
+  // One visit: what was marked done on it keeps its Undo, and each thing used is counted once. The tab stays
+  // mounted, so leaving it is what ends a visit.
+  const [visit, setVisit] = useState<{ number: number; rows: VisitMemory }>(() => ({ number: 0, rows: new Map() }));
+  useFocusEffect(useCallback(() => () => setVisit((v) => ({ number: v.number + 1, rows: new Map() })), []));
+  const track = useInsightsEvents(visit);
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
 
-  const insightsQ = useQuery({
-    queryKey: month ? ['insights', month] : ['insights'],
-    queryFn: () => insightsApi.get(month),
-  });
+  const pageQ = useQuery({ queryKey: pageKey(month), queryFn: () => insightsApi.page(month ?? undefined), retry: false });
   const recurringQ = useQuery({ queryKey: ['recurring'], queryFn: () => recurringApi.list() });
-  // Saved answers whose payee's amount moved, for payees no longer detected. Optional on an older
-  // server, so a failure is quiet.
-  const changedQ = useQuery({
-    queryKey: ['recurring-changed-amounts'], queryFn: () => recurringApi.changedAmounts(), retry: false,
-  });
-  // An older server has no such endpoint: a failure means nothing is hidden, never an error.
-  const acksQ = useQuery({
-    queryKey: ['insight-acknowledgements'], queryFn: () => insightsApi.acknowledgements(), retry: false,
-  });
-  // Shared payments and loans. Optional on an older server: a failure shows none of it, never an error.
-  const peopleSuggestionsQ = useQuery({
-    queryKey: ['people', 'suggestions'], queryFn: () => peopleApi.suggestions(), retry: false,
-  });
-  const peopleQ = useQuery({ queryKey: ['people'], queryFn: () => peopleApi.list(), retry: false });
-  // The built-in Paid back kind, which "Always do this for <person>" remembers the sender with.
-  const kindsQ = useQuery({ queryKey: ['inflow-kinds'], queryFn: () => inflowApi.kinds(), retry: false });
   const monthsQ = useQuery({ queryKey: ['report-months'], queryFn: () => reportsApi.availableMonths() });
   const accountsQ = useQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list() });
+  const page = pageQ.data;
+  const shownMonth = page?.month ?? month;
 
-  // The month every figure here describes: the pick, else the month the insights response reports on.
-  const reportingMonth = month ?? insightsQ.data?.reportingMonth ?? null;
-  // Reports' own trend query (lib/useReportExtras), so the month line and Reports share one request
-  // and can never disagree.
-  const trendQ = useQuery({
-    queryKey: ['report', 'trend', reportingMonth],
-    queryFn: () => reportsApi.trend(reportingMonth as string, 6),
-    enabled: reportingMonth !== null,
-  });
-
-  const recurring = useMemo(() => recurringQ.data ?? [], [recurringQ.data]);
-  const acks = useMemo(
-    () => new Set((acksQ.data ?? []).map((a) => ackEntry(a.kind, a.itemKey))),
-    [acksQ.data],
-  );
-  // "To look at" from the server (AI insights spec §8.2): the same rules as the phone's, in the order
-  // to show them, with "Why?" where it can explain. Until it answers, and whenever it fails (an older
-  // server), the phone builds the list itself as before. A row marked "Got it" leaves at once either way.
-  const lookAtQ = useQuery({
-    queryKey: ['ai-insights', 'look-at', month ?? null],
-    queryFn: () => aiInsightsApi.lookAt(month),
-    retry: false,
-  });
-  const lookAt = useMemo(() => {
-    if (lookAtQ.data) return lookAtRowsFromServer(lookAtQ.data.rows).filter((r) => !isAcked(r, acks));
-    return buildToLookAt({
-      insights: insightsQ.data, recurring, changed: changedQ.data ?? [], acks, people: peopleSuggestionsQ.data?.items ?? [],
-    });
-  }, [lookAtQ.data, insightsQ.data, recurring, changedQ.data, acks, peopleSuggestionsQ.data]);
-  // The month an AI "Why?" answer was opened for, for the footnote: another month's rows are new rows.
-  const [aiWhyFor, setAiWhyFor] = useState<{ month: string | undefined } | null>(null);
-  const aiWhyShown = aiWhyFor !== null && aiWhyFor.month === month;
-  // Shares from an every-month rule, parts of repeated splits not paid yet (Part 7c), and reimbursements waiting.
-  const expectedIn = useMemo(() => [
-    ...expectedSharesIn(peopleSuggestionsQ.data?.expected ?? []),
-    ...expectedPartsDue(peopleSuggestionsQ.data?.expectedParts ?? []),
-    // Office reimbursements still waiting (Part 12).
-    ...waitingReimbursementsDue(peopleSuggestionsQ.data?.waitingReimbursements ?? []),
-  ], [peopleSuggestionsQ.data]);
-  const people = useMemo(() => withPeople(peopleQ.data ?? []), [peopleQ.data]);
-  const peopleCount = people.owedToYou.length + people.youOwe.length;
-  const paidBackKindId = (kindsQ.data ?? []).find((k) => k.builtIn === 'PAID_BACK')?.id ?? null;
   const today = toLocalDateString(new Date());
-  // "Yes, link it to a bill": the credit whose bill is being picked.
-  const [picking, setPicking] = useState<PeopleSuggestion | null>(null);
-  // People Part 7c: a bill a repeated split could not split, opened to split by hand.
-  const [splitting, setSplitting] = useState<PeopleSuggestion | null>(null);
-  const { ask: askForMoney, prompt: askPrompt } = useAskForMoney();
-  const upcoming = useMemo(() => comingUp(recurring, toLocalDateString(new Date())), [recurring]);
+  const recurring = useMemo(() => recurringQ.data ?? [], [recurringQ.data]);
+  const upcoming = useMemo(() => comingUp(recurring, today), [recurring, today]);
   const regular = useMemo(() => paidRegularly(recurring), [recurring]);
   const latestStatementEnd = useMemo(() => {
     const ends = (accountsQ.data ?? [])
@@ -193,86 +138,10 @@ export function InsightsScreen() {
       .sort();
     return ends.length > 0 ? ends[ends.length - 1] : null;
   }, [accountsQ.data]);
-  const newestMonth = monthsQ.data && monthsQ.data.length > 0 ? monthsQ.data[monthsQ.data.length - 1] : null;
-  const olderMonthPicked = month !== undefined && month !== newestMonth;
-
-  const monthLine = useMemo(() => {
-    if (!reportingMonth) return null;
-    const points = trendQ.data ?? [];
-    const current = points.find((p) => p.month === reportingMonth);
-    if (!current) return null;
-    const monthLong = monthLabelLong(reportingMonth);
-    if (current.complete === false) return `You've spent ${fmtCurrency(current.expense)} in ${monthLong} so far.`;
-    const before = points.find((p) => p.month === previousMonth(reportingMonth));
-    if (!before || before.expense <= 0) return `You spent ${fmtCurrency(current.expense)} in ${monthLong}.`;
-    const pct = Math.round(((current.expense - before.expense) / before.expense) * 100);
-    const beforeName = monthNameOf(before.month);
-    const comparison = pct === 0 ? `the same as ${beforeName}`
-      : `${Math.abs(pct)}% ${pct > 0 ? 'more' : 'less'} than ${beforeName}`;
-    return `You spent ${fmtCurrency(current.expense)} in ${monthLong}, ${comparison}.`;
-  }, [reportingMonth, trendQ.data]);
-
-  // The month story (AI insights spec §8.3): read it, write it when the server says it may, ask again
-  // briefly while it is being written. Until one is ready the month line above stays, and any
-  // failure keeps it silently -- the story adds to the screen, it never takes anything away.
-  const storyKey = ['ai-insights', 'story', month ?? null];
-  const storyQ = useQuery({ queryKey: storyKey, queryFn: () => aiInsightsApi.story(month), retry: false });
-  const story = storyQ.data;
-  // One POST per read that allowed it: a re-render reuses the same read, so it can never post twice.
-  const postedFor = useRef<number | null>(null);
-  const generate = useMutation({
-    mutationFn: (forMonth: string | undefined) => aiInsightsApi.generateStory(forMonth),
-    onSuccess: (result, forMonth) => {
-      queryClient.setQueryData<AiStory>(['ai-insights', 'story', forMonth ?? null], result);
-    },
-  });
-  useEffect(() => {
-    if (!story?.canGenerate || story.status === 'generating') return;
-    if (postedFor.current === storyQ.dataUpdatedAt) return;
-    postedFor.current = storyQ.dataUpdatedAt;
-    generate.mutate(month);
-    // `generate` is a new object each render; the read it answers is what matters.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [story, storyQ.dataUpdatedAt, month]);
-  // Polls since the story was last seen being written; a later rewrite gets its own polls.
-  const polls = useRef(0);
-  useEffect(() => { polls.current = 0; }, [month]);
-  useEffect(() => {
-    if (story?.status !== 'generating') {
-      polls.current = 0;
-      return;
-    }
-    if (polls.current >= STORY_POLLS) return;
-    const timer = setTimeout(() => {
-      polls.current += 1;
-      void storyQ.refetch();
-    }, STORY_POLL_MS);
-    return () => clearTimeout(timer);
-    // storyQ.refetch is stable; dataUpdatedAt moves on every answer, even an identical one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [story?.status, storyQ.dataUpdatedAt]);
-  const storyText = story?.status === 'ready' && story.text ? story : null;
-  // A story written while the screen is open may carry the AI order of "To look at": ask for the rows
-  // again once it turns ready. One that was ready on the first read was ordered already.
-  const lastStatus = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    const was = lastStatus.current;
-    lastStatus.current = story?.status;
-    if (story?.status === 'ready' && was !== undefined && was !== 'ready') {
-      void queryClient.invalidateQueries({ queryKey: ['ai-insights', 'look-at'] });
-    }
-  }, [story?.status, queryClient]);
-  const aiOnScreen = storyText?.writtenByAi === true || aiWhyShown;
 
   const scrollRef = useRef<ScrollViewInstance>(null);
   // A second tap on the Insights tab scrolls this screen back to the top.
   useScrollToTop(scrollRef);
-  // Where each section sits in the list, measured as it lays out, for the questions' jumps.
-  const sectionY = useRef<Partial<Record<InsightsSection, number>>>({});
-  function jumpTo(section: InsightsSection) {
-    const y = sectionY.current[section];
-    if (y !== undefined) scrollRef.current?.scrollTo({ y, animated: true });
-  }
 
   // Getting-started checklist: "View insights" completes on a 1.5s dwell, not on mount, so a
   // bounced visit is not credited.
@@ -284,36 +153,20 @@ export function InsightsScreen() {
       onboardingApi.completeChecklistItem('VIEW_INSIGHTS')
         .then(() => queryClient.invalidateQueries({ queryKey: ['onboarding'] }))
         .catch(() => {});
-    }, 1500);
+    }, DWELL_MS);
     return () => clearTimeout(timer);
   }, [checklistQuery.data, queryClient]);
 
-  // Counts a look at this page: once per focus, after the same dwell.
+  // Counts a look at this screen: once per focus, after the same dwell.
   useFocusEffect(
     useCallback(() => {
       const timer = setTimeout(() => {
         usageApi.recordView('insights').catch(() => {});
-      }, 1500);
+        track('INSIGHTS_OPENED');
+      }, DWELL_MS);
       return () => clearTimeout(timer);
-    }, []),
+    }, [track]),
   );
-
-  // "Got it": the row leaves at once and comes back if the server refuses. On an older server the
-  // POST fails too, so the row returns rather than vanishing only on this device.
-  const acknowledge = useMutation({
-    mutationFn: ({ kind, itemKey }: InsightAcknowledgement) => insightsApi.acknowledge(kind, itemKey),
-    onMutate: async (ack: InsightAcknowledgement) => {
-      await queryClient.cancelQueries({ queryKey: ['insight-acknowledgements'] });
-      const previous = queryClient.getQueryData<InsightAcknowledgement[]>(['insight-acknowledgements']);
-      queryClient.setQueryData<InsightAcknowledgement[]>(['insight-acknowledgements'], (list) => [...(list ?? []), ack]);
-      return { previous };
-    },
-    onSuccess: () => hapticSuccess(),
-    onError: (_err, _ack, context) => {
-      hapticError();
-      queryClient.setQueryData(['insight-acknowledgements'], context?.previous);
-    },
-  });
 
   // "Not recurring": same optimistic shape as the Dashboard's identical mutation.
   const dismissRecurring = useMutation({
@@ -324,49 +177,28 @@ export function InsightsScreen() {
       queryClient.setQueryData<RecurringItem[]>(['recurring'], (items) => (items ?? []).filter((i) => i.merchant !== merchant));
       return { previous };
     },
-    onSuccess: () => hapticSuccess(),
+    onSuccess: () => {
+      hapticSuccess();
+      // "Worth a look" may be asking what this payment is.
+      void queryClient.invalidateQueries({ queryKey: ['ai-insights'] });
+    },
     onError: (_err, _merchant, context) => {
       hapticError();
       if (context?.previous) queryClient.setQueryData(['recurring'], context.previous);
     },
   });
 
-  function openTransactions(filters: Omit<LedgerDrillThroughFilters, 'nonce'>) {
-    trackNavigation('transactions', 'contextual');
-    navigation.navigate('Transactions', { filters: { ...filters, nonce: Date.now() } });
-  }
-
-  function openReports() {
-    trackNavigation('reports', 'contextual');
-    navigation.navigate('More', { screen: 'Reports', params: reportingMonth ? { month: reportingMonth } : undefined, initial: false });
-  }
-
-  // The plans live in the More stack, as from Import.
-  function openPlans() {
-    trackNavigation('subscription', 'contextual');
-    navigation.navigate('More', { screen: 'Subscription', initial: false });
+  function pickMonth(next: string) {
+    // The newest month is the same as no pick, so the page and the dot on the tab keep one list.
+    const newest = queryClient.getQueryData<InsightsPage>(pageKey(null))?.month === next;
+    setMonth(newest ? null : next);
+    setSentMonth(undefined);
   }
 
   function openImport() {
+    track('INSIGHTS_IMPORT_TAPPED');
     trackNavigation('import-statement', 'contextual');
     navigation.navigate('Import');
-  }
-
-  function openRow(row: LookAtRow) {
-    if (row.kind === 'running-high') {
-      openTransactions({ categoryName: row.category, ...monthDateRange(row.month), label: `${row.category} · ${monthLabel(row.month)}` });
-    } else if (row.kind === 'amount-changed') {
-      openTransactions({ keyword: row.merchant, label: row.merchant });
-    }
-  }
-
-  function ack(row: LookAtRow) {
-    if (row.kind === 'new-recurring') return;
-    if (row.kind === 'people') {
-      acknowledge.mutate({ kind: row.item.kind, itemKey: row.item.ackKey });
-      return;
-    }
-    acknowledge.mutate({ kind: row.ackKind as AckKind, itemKey: row.ackItemKey });
   }
 
   // Not tracked: a person's page is not a navigation-taxonomy destination, and trackNavigation
@@ -377,45 +209,21 @@ export function InsightsScreen() {
     navigation.navigate('More', { screen: 'Person', params: { personKey }, initial: false });
   }
 
-  // "Paid for something": that day's payments, to give this one a category. By date alone: the
-  // person's name is the server's label, not words the payment's own text is known to contain.
-  function openPayment(item: PeopleSuggestion) {
-    if (!item.date) return;
-    const day = withSep(fromLocalDateString(item.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }));
-    openTransactions({ dateFrom: item.date, dateTo: item.date, label: `${item.label} · ${day}` });
-  }
-
   function refresh() {
     // withBypass: a pull is a read, not an edit -- it must not wait for the change stamp (lib/changeSync.ts).
     withBypass(() => {
-      for (const key of [['insights'], ['recurring'], ['recurring-changed-amounts'], ['insight-acknowledgements'],
-        ['report-months'], ['report', 'trend'], ['accounts'], ['people'], ['ai-insights'], ['dashboard-summary']]) {
+      for (const key of [['insights'], ['recurring'], ['insight-acknowledgements'], ['report-months'], ['accounts'], ['people'],
+        ['ai-insights'], ['dashboard-summary']]) {
         void queryClient.invalidateQueries({ queryKey: key });
       }
     });
   }
 
-  const loading = insightsQ.isLoading || recurringQ.isLoading;
-  const refreshing = deriveRefreshing([insightsQ, recurringQ, acksQ, trendQ], loading);
-  const monthLong = reportingMonth ? monthLabelLong(reportingMonth) : '';
-  const caveat = insightsQ.data?.coverageCaveat ?? null;
-  // Nothing to say yet: no month with spending and nothing repeating -- a first-run screen, not empty sections.
-  const nothingYet = !loading && insightsQ.data !== undefined && !insightsQ.data.reportingMonth && recurring.length === 0;
-  // The insights call failed with nothing cached: say so rather than an empty "To look at".
-  const insightsFailed = insightsQ.isError && !insightsQ.data && !lookAtQ.data;
+  const refreshing = deriveRefreshing([pageQ, recurringQ], pageQ.isLoading || recurringQ.isLoading);
+  const monthLong = shownMonth ? monthLabelLong(shownMonth) : '';
   const monthOptions = useMemo(() => [...(monthsQ.data ?? [])].reverse(), [monthsQ.data]);
-
-  function section(key: InsightsSection, child: React.ReactNode) {
-    return (
-      <View
-        testID={`insights-section-${key}`}
-        style={styles.section}
-        onLayout={(e) => { sectionY.current[key] = e.nativeEvent.layout.y; }}
-      >
-        {child}
-      </View>
-    );
-  }
+  // Held back because the phone is offline, it would otherwise load for ever.
+  const pageFailed = pageQ.isError || pageQ.fetchStatus === 'paused';
 
   return (
     <>
@@ -428,8 +236,8 @@ export function InsightsScreen() {
         >
           <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
             <View style={styles.headerText}>
-              <Text style={[typography.screenTitle, { color: c.ink }]}>Insights</Text>
-              {reportingMonth ? (
+              <Text accessibilityRole="header" style={[typography.screenTitle, { color: c.ink }]}>Insights</Text>
+              {shownMonth ? (
                 <Pressable
                   onPress={() => setMonthPickerOpen(true)}
                   accessibilityRole="button"
@@ -452,129 +260,23 @@ export function InsightsScreen() {
             </Pressable>
           </View>
 
-          {storyText ? (
-            <View style={styles.monthLine}>
-              {/* Keyed by the text, so a new story never inherits the last one's thumb. */}
-              <AiText
-                key={storyText.id ?? 'rules'}
-                id={storyText.id}
-                text={storyText.text as string}
-                writtenByAi={storyText.writtenByAi}
-                basis={storyText.basis}
-                rating={storyText.rating}
-                ratingReason={storyText.ratingReason}
-                // The cached copy shows first when this month is opened again, so it keeps the thumb too.
-                onFeedback={(rating, ratingReason) => queryClient.setQueryData<AiStory>(
-                  ['ai-insights', 'story', month ?? null],
-                  (s) => (s && s.id === storyText.id ? { ...s, rating, ratingReason } : s),
-                )}
-              />
-            </View>
-          ) : monthLine ? <Text style={[typography.bodyM, styles.monthLine, { color: c.ink }]}>{monthLine}</Text> : null}
-
-          {caveat ? (
-            <Pressable
-              onPress={openImport}
-              accessibilityRole="button"
-              accessibilityLabel={`Possible gap in your ${monthLabelLong(caveat.month)} history. Import that month's statement.`}
-              accessibilityHint="Opens the Import screen"
-              style={styles.section}
-            >
-              <Card style={{ backgroundColor: c.warningBg }}>
-                <Text style={[typography.labelM, { color: c.warningInk }]}>{`Possible gap in ${monthLabelLong(caveat.month)}`}</Text>
-                <Text style={[typography.bodyS, { color: c.warningInk }]}>Some transactions may be missing from your history.</Text>
-                <Text style={[typography.labelS, styles.caveatCta, { color: c.primary }]}>Import that statement ›</Text>
-              </Card>
-            </Pressable>
-          ) : null}
-
-          {loading ? (
-            <SkeletonGroup style={styles.section}>
-              <SkeletonCard lines={4} />
-              <SkeletonCard lines={5} />
-              <SkeletonCard lines={4} />
-            </SkeletonGroup>
-          ) : nothingYet ? (
-            <Card style={styles.section}>
-              <EmptyState
-                message="Upload statements and Insights will show what needs a look, what's coming up and what you pay regularly."
-                actionLabel="Import a statement"
-                onAction={openImport}
-              />
-            </Card>
-          ) : (
-            <>
-              <View style={styles.section}>
-                <InsightsQuestions
-                  counts={{
-                    lookAt: lookAt.length, comingUp: upcoming.rows.length + expectedIn.length,
-                    paidRegularly: regular.rows.length, withPeople: peopleCount,
-                  }}
-                  onJump={jumpTo}
-                  onOpenReports={openReports}
-                />
-              </View>
-              {/* People Part 15: what the latest upload brought; its questions are in To look at below. */}
-              <UploadNewsCard style={styles.section} />
-              {section('lookAt', insightsFailed ? (
-                <Card>
-                  <Text style={[typography.bodyM, { color: c.mutedInk }]}>We couldn&apos;t load what needs a look. Pull down to try again.</Text>
-                </Card>
-              ) : (
-                <LookAtSection
-                  rows={lookAt}
-                  monthLong={monthLong}
-                  onOpenRow={openRow}
-                  onAck={ack}
-                  onUpload={openImport}
-                  today={today}
-                  paidBackKindId={paidBackKindId}
-                  onPickBill={setPicking}
-                  onAsk={(item) => askForMoney({ label: item.label, owed: item.owed ?? item.amount })}
-                  onOpenPayment={openPayment}
-                  onSplit={setSplitting}
-                  requestMonth={month}
-                  onSeePlus={openPlans}
-                  onAiText={() => setAiWhyFor({ month })}
-                />
-              ))}
-              {upcoming.rows.length > 0 || expectedIn.length > 0 ? section('comingUp', (
-                <ComingUpSection
-                  rows={upcoming.rows}
-                  stillToGoOut={upcoming.stillToGoOut}
-                  latestStatementEnd={latestStatementEnd}
-                  expected={expectedIn}
-                />
-              )) : null}
-              {regular.rows.length > 0 ? section('paidRegularly', (
-                <PaidRegularlySection
-                  rows={regular.rows}
-                  monthlyTotal={regular.monthlyTotal}
-                  yearlyTotal={regular.yearlyTotal}
-                  olderMonthPicked={olderMonthPicked}
-                  onDismiss={(merchant) => dismissRecurring.mutate(merchant)}
-                />
-              )) : null}
-              {peopleCount > 0 ? section('withPeople', (
-                <WithPeopleSection
-                  owedToYou={people.owedToYou}
-                  youOwe={people.youOwe}
-                  onOpenPerson={(p) => openPerson(p.personKey)}
-                />
-              )) : null}
-              <ConfidenceSection />
-              <Pressable onPress={openReports} accessibilityRole="button" accessibilityLabel="See the full month in Reports" style={styles.reportsLink}>
-                <Text style={[typography.labelM, { color: c.primary }]}>See the full month in Reports</Text>
-                <Ionicons name="arrow-forward" size={16} color={c.primary} />
-              </Pressable>
-            </>
-          )}
-
-          <Text style={[typography.caption, styles.note, { color: c.mutedInk }]}>
-            {aiOnScreen
-              ? 'Text marked "Written by AI" is written by AI from your own figures. Everything else here is rule-based, from your own transaction history.'
-              : 'These are rule-based statistical observations from your own transaction history — not an AI-generated assistant.'}
-          </Text>
+          {page ? <Covered page={page} /> : null}
+          {page
+            ? <HeadlineCard page={page} onMonth={pickMonth} onImport={openImport} track={track} />
+            : <HeadlineWaiting failed={pageFailed} onRetry={() => void pageQ.refetch()} />}
+          {page ? <StoodOut facts={page.stoodOut} /> : null}
+          <WorthALook key={`${visit.number}|${month ?? 'newest'}`} month={month} track={track} visit={visit.rows} onImport={openImport} />
+          {page && page.state !== 'FIRST' ? <SmallPayments small={page.smallPayments} /> : null}
+          <UploadNewsCard />
+          {page ? <MoneyBack refunds={page.moneyBack} /> : null}
+          {page?.month ? <AskMonth key={page.month} month={page.month} questions={page.questions} track={track} /> : null}
+          <StillToGoOut
+            status={recurringQ.data ? 'ready' : recurringQ.isError ? 'error' : 'loading'}
+            upcoming={upcoming} regular={regular} today={today} latestStatementEnd={latestStatementEnd}
+            onDismiss={(merchant) => dismissRecurring.mutate(merchant)} onRetry={() => void recurringQ.refetch()}
+          />
+          <WithPeopleSection onOpenPerson={(p) => openPerson(p.personKey)} />
+          {page?.state === 'FIRST' && page.month ? <AddAnotherMonth month={page.month} today={today} onImport={openImport} /> : null}
         </ScrollView>
       </GlassScreen>
       <OptionPickerModal
@@ -584,49 +286,24 @@ export function InsightsScreen() {
         selected={monthLong}
         onSelect={(label) => {
           const picked = monthOptions.find((m) => monthLabelLong(m) === label);
-          if (picked) {
-            setMonth(picked);
-            setSentMonth(undefined);
-          }
+          if (picked) pickMonth(picked);
           setMonthPickerOpen(false);
         }}
         onClose={() => setMonthPickerOpen(false)}
       />
-      {picking && picking.txnId ? (
-        <BillPickerSheet
-          mode="bill"
-          credit={{ txnId: picking.txnId, label: picking.label, amount: picking.amount, date: picking.date ?? today }}
-          options={picking.bills}
-          onClose={() => setPicking(null)}
-        />
-      ) : null}
-      {splitting && splitting.txnId ? (
-        <SplitBillSheet
-          transaction={{ id: splitting.txnId, amount: splitting.amount, date: splitting.date ?? today,
-            description: splitting.label, merchant: splitting.label }}
-          onClose={() => setSplitting(null)}
-          // "Link it" works from the payment itself: that day's transactions. The sheet closes first.
-          onLinkIt={() => {
-            const item = splitting;
-            setSplitting(null);
-            openPayment(item);
-          }}
-        />
-      ) : null}
-      {askPrompt}
     </>
   );
 }
 
 const styles = StyleSheet.create({
   glassRoot: { flex: 1 },
-  content: { padding: spacing.md, paddingBottom: spacing.xl },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingBottom: spacing.sm },
+  // A section with nothing to say draws nothing, so the gap between cards belongs to the page.
+  content: { padding: spacing.md, paddingBottom: spacing.xl, gap: 14 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   headerText: { flex: 1, marginRight: spacing.sm },
   monthButton: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2, alignSelf: 'flex-start', minHeight: 28 },
-  monthLine: { marginBottom: spacing.md },
-  section: { marginBottom: spacing.md },
-  caveatCta: { marginTop: spacing.xs },
-  reportsLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, minHeight: 44 },
-  note: { textAlign: 'center', marginTop: spacing.sm },
+  covered: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
+  coveredWords: { flexShrink: 1 },
+  missing: { marginTop: spacing.xs },
+  confidence: { marginTop: spacing.sm },
 });

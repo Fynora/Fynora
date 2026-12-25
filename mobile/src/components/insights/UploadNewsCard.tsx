@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { insightsApi, peopleApi, type UploadMissingLine } from '../../api/endpoints';
-import { Card, SectionHeading } from '../Card';
+import { DashboardCard } from '../dashboard/DashboardCard';
+import { DashboardSectionHeader } from '../dashboard/DashboardSectionHeader';
 import { fmtCurrency, fromLocalDateString, withSep } from '../../lib/format';
 import { dayMonth } from '../../lib/personSummary';
 import { radius, spacing, typography, useTheme } from '../../theme';
@@ -30,12 +31,11 @@ function shortMonth(date: string): string {
 
 /**
  * People Part 15 (Sid 2026-12-10): what the latest upload brought about money with people -- shares the
- * every-month rules linked by themselves, how many people payments from it wait for an answer below, and
+ * every-month rules linked by themselves, how many people payments from it wait for an answer in Worth a look, and
  * shares or split parts that should have come inside its dates and did not. Stays until "Got it" or the
  * next upload. Absent with nothing to say, or on a server without it.
  */
-/** style: the screen's spacing, on the card itself so nothing takes room while it is absent. */
-export function UploadNewsCard({ style }: { style?: ViewStyle } = {}) {
+export function UploadNewsCard() {
   const c = useTheme();
   const client = useQueryClient();
   const newsQ = useQuery({ queryKey: KEY, queryFn: () => peopleApi.uploadNews(), retry: false });
@@ -55,10 +55,10 @@ export function UploadNewsCard({ style }: { style?: ViewStyle } = {}) {
   }
 
   return (
-    <Card style={style}>
-      <SectionHeading
+    <DashboardCard>
+      <DashboardSectionHeader
         title={TITLE}
-        action={(
+        accessory={(
           <Pressable
             onPress={() => void gotIt()}
             accessibilityRole="button"
@@ -92,7 +92,7 @@ export function UploadNewsCard({ style }: { style?: ViewStyle } = {}) {
       ))}
       {news.toAnswer > 0 ? (
         <Text style={[typography.bodyM, styles.answer, { color: c.ink }]}>
-          {`${news.toAnswer} ${news.toAnswer === 1 ? 'payment' : 'payments'} with people to review below.`}
+          {`${news.toAnswer} ${news.toAnswer === 1 ? 'payment' : 'payments'} with people to review in Worth a look.`}
         </Text>
       ) : null}
       {failed ? (
@@ -100,7 +100,7 @@ export function UploadNewsCard({ style }: { style?: ViewStyle } = {}) {
           We couldn't hide this update. Please try again.
         </Text>
       ) : null}
-    </Card>
+    </DashboardCard>
   );
 }
 
