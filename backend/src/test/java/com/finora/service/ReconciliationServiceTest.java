@@ -21,9 +21,13 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class ReconciliationServiceTest {
@@ -1613,6 +1617,199 @@ class ReconciliationServiceTest {
         assertThat(ecsTaxRefund.getReconciliationStatus()).isEqualTo(Transaction.ReconciliationStatus.OK);
     }
 
+    // What proves a refund (RefundEvidence, spec 2026-12-25-refund-link-evidence-design.md).
+
+    /** {@code txn(...)} with the shop's label and type, as an import leaves them. */
+    private Transaction atShop(Transaction t, String merchant, CounterpartyType type) {
+        t.setMerchant(merchant);
+        t.setCounterpartyType(type);
+        return t;
+    }
+
+    private Transaction paid(UUID accountId, int day, String amount, String description) {
+        return txn(UUID.randomUUID(), accountId, LocalDate.of(2026, 7, day), new BigDecimal(amount),
+                Transaction.Type.EXPENSE, description, Instant.now());
+    }
+
+    private Transaction received(UUID accountId, int day, String amount, String description) {
+        return txn(UUID.randomUUID(), accountId, LocalDate.of(2026, 7, day), new BigDecimal(amount),
+                Transaction.Type.INCOME, description, Instant.now());
+    }
+
+    private void reconcile(Transaction... rows) {
+        when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any())).thenReturn(List.of(rows));
+        reconciliationService.reconcileForUser(userId);
+    }
+
+    private static void assertNotLinked(Transaction credit) {
+        assertThat(credit.getReconciliationStatus()).isEqualTo(Transaction.ReconciliationStatus.OK);
+        assertThat(credit.getRefundOfTransactionId()).isNull();
+        assertThat(credit.getReconciliationExplanation()).isNull();
+    }
+
+    @Test
+    void refund_wordOnly_isLeftUnlinked() {
+        UUID account = UUID.randomUUID();
+        Transaction rent = paid(account, 1, "20000.00", "UPI LANDLORD RENT");
+        Transaction cash = paid(account, 8, "300.00", "ATM CASH WITHDRAWAL");
+        Transaction refund = atShop(received(account, 9, "300.00", "REFUND FOOD APP"),
+                "Food App", CounterpartyType.BUSINESS);
+
+        reconcile(rent, cash, refund);
+
+        assertNotLinked(refund);
+        verify(transactionGraphService, never()).linkAll(argThat(edges -> edges.stream()
+                .anyMatch(e -> e.relationshipType() == TransactionRelationship.RelationshipType.REFUND)));
+    }
+
+    @Test
+    void refund_shopNamedInText_beatsANearerCashWithdrawal() {
+        UUID account = UUID.randomUUID();
+        Transaction trip = atShop(paid(account, 1, "1346.00", "UPI EXAMPLETRIP"),
+                "Exampletrip", CounterpartyType.BUSINESS);
+        Transaction cash = paid(account, 9, "5000.00", "ATM CASH WITHDRAWAL");
+        Transaction refund = received(account, 10, "1205.00", "GATEWAY EXAMPLETRIPREFUND");
+
+        reconcile(trip, cash, refund);
+
+        assertThat(refund.getReconciliationStatus()).isEqualTo(Transaction.ReconciliationStatus.REFUND);
+        assertThat(refund.getRefundOfTransactionId()).isEqualTo(trip.getId());
+        assertThat(evidenceOf(refund)).isEqualTo("SHOP_IN_TEXT");
+    }
+
+    private static Object evidenceOf(Transaction credit) {
+        return ((Map<?, ?>) credit.getReconciliationExplanation().get("reason")).get("evidence");
+    }
+
+    private Transaction[] sureRefund(UUID account) {
+        CounterpartyType shop = CounterpartyType.BUSINESS;
+        return new Transaction[] {
+                atShop(paid(account, 1, "499.00", "UPI CLOTHES SHOP"), "Clothes Shop", shop),
+                atShop(received(account, 9, "499.00", "REFUND CLOTHES SHOP"), "Clothes Shop", shop)};
+    }
+
+    @Test
+    void refund_recordsWhichEvidenceLinkedIt() {
+        UUID account = UUID.randomUUID();
+        Transaction[] rows = sureRefund(account);
+        Transaction bounced = paid(account, 12, "1200.00", "NEFT TO SAMPLE TRADER");
+        Transaction reversal = received(account, 13, "1200.00", "NEFT REVERSAL");
+
+        reconcile(rows[0], rows[1], bounced, reversal);
+
+        assertThat(rows[1].getRefundOfTransactionId()).isEqualTo(rows[0].getId());
+        assertThat(evidenceOf(rows[1])).isEqualTo("SAME_SHOP");
+        assertThat(reversal.getRefundOfTransactionId()).isEqualTo(bounced.getId());
+        assertThat(evidenceOf(reversal)).isEqualTo("REVERSAL_IN_DAYS");
+    }
+
+    @Test
+    void refund_rejectedByTheUser_isNeverLinkedAgain() {
+        Transaction[] rows = sureRefund(UUID.randomUUID());
+        rows[1].setRefundRejectedAt(Instant.now());
+
+        reconcile(rows);
+        reconciliationService.reconcileForUser(userId);
+
+        assertNotLinked(rows[1]);
+    }
+
+    @Test
+    void refund_creditTheUserExplained_isSkipped_andTheAnswersAreReadOnce() {
+        UUID account = UUID.randomUUID();
+        Transaction[] first = sureRefund(account);
+        Transaction[] second = sureRefund(account);
+        first[0].setAmount(new BigDecimal("700.00"));
+        first[1].setAmount(new BigDecimal("700.00"));
+        InflowChoiceService answers = mock(InflowChoiceService.class);
+        when(answers.explainedByUser(userId)).thenReturn(t -> t == first[1]);
+        reconciliationService.setInflowChoices(answers);
+
+        reconcile(first[0], first[1], second[0], second[1]);
+
+        assertNotLinked(first[1]);
+        assertThat(second[1].getRefundOfTransactionId()).isEqualTo(second[0].getId());
+        verify(answers, times(1)).explainedByUser(userId);
+    }
+
+    @Test
+    void refund_nothingToLink_doesNotReadTheUsersAnswers() {
+        InflowChoiceService answers = mock(InflowChoiceService.class);
+        reconciliationService.setInflowChoices(answers);
+
+        reconcile(received(UUID.randomUUID(), 9, "300.00", "REFUND FOOD APP"));
+
+        verifyNoInteractions(answers);
+    }
+
+    @Test
+    void refund_alreadyLinkedByTheOldRule_isLeftAlone() {
+        UUID account = UUID.randomUUID();
+        Transaction rent = paid(account, 1, "20000.00", "UPI LANDLORD RENT");
+        Transaction refund = received(account, 9, "300.00", "REFUND FOOD APP");
+        refund.setReconciliationStatus(Transaction.ReconciliationStatus.REFUND);
+        refund.setRefundOfTransactionId(rent.getId());
+
+        reconcile(rent, refund);
+
+        assertThat(refund.getReconciliationStatus()).isEqualTo(Transaction.ReconciliationStatus.REFUND);
+        assertThat(refund.getRefundOfTransactionId()).isEqualTo(rent.getId());
+    }
+
+    @Test
+    void refund_aPurchaseAlreadyPaidBack_doesNotMakeTheOtherOneDoubtful() {
+        UUID account = UUID.randomUUID();
+        CounterpartyType shop = CounterpartyType.BUSINESS;
+        Transaction usedUp = atShop(paid(account, 1, "800.00", "UPI GROCERY APP"), "Grocery App", shop);
+        Transaction earlier = received(account, 2, "800.00", "REFUND GROCERY APP");
+        earlier.setReconciliationStatus(Transaction.ReconciliationStatus.REFUND);
+        earlier.setRefundOfTransactionId(usedUp.getId());
+        Transaction open = atShop(paid(account, 3, "900.00", "UPI GROCERY APP"), "Grocery App", shop);
+        Transaction part = atShop(received(account, 9, "200.00", "REFUND GROCERY APP"), "Grocery App", shop);
+
+        reconcile(usedUp, earlier, open, part);
+
+        assertThat(part.getRefundOfTransactionId()).isEqualTo(open.getId());
+    }
+
+    @Test
+    void refund_sameRowsInAnyOrder_giveTheSameLinks() {
+        UUID account = UUID.randomUUID();
+        java.util.Set<List<UUID>> outcomes = new java.util.HashSet<>();
+        CounterpartyType shop = CounterpartyType.BUSINESS;
+        Transaction early = atShop(paid(account, 1, "499.00", "UPI CLOTHES SHOP"), "Clothes Shop", shop);
+        Transaction late = atShop(paid(account, 4, "499.00", "UPI CLOTHES SHOP"), "Clothes Shop", shop);
+        Transaction cash = paid(account, 8, "5000.00", "ATM CASH WITHDRAWAL");
+        Transaction one = atShop(received(account, 9, "499.00", "REFUND CLOTHES SHOP"), "Clothes Shop", shop);
+        Transaction two = atShop(received(account, 10, "499.00", "REFUND CLOTHES SHOP"), "Clothes Shop", shop);
+        for (List<Transaction> order : everyOrder(List.of(early, late, cash, one, two))) {
+            for (Transaction credit : List.of(one, two)) {
+                credit.setReconciliationStatus(Transaction.ReconciliationStatus.OK);
+                credit.setRefundOfTransactionId(null);
+            }
+            reconcile(order.toArray(Transaction[]::new));
+            outcomes.add(List.of(one.getRefundOfTransactionId(), two.getRefundOfTransactionId()));
+        }
+
+        // The first refund takes the nearer purchase, the second takes the one left.
+        assertThat(outcomes).containsExactly(List.of(late.getId(), early.getId()));
+    }
+
+    private static List<List<Transaction>> everyOrder(List<Transaction> rows) {
+        if (rows.isEmpty()) return List.of(List.of());
+        List<List<Transaction>> out = new ArrayList<>();
+        for (Transaction first : rows) {
+            List<Transaction> rest = new ArrayList<>(rows);
+            rest.remove(first);
+            for (List<Transaction> tail : everyOrder(rest)) {
+                List<Transaction> order = new ArrayList<>(List.of(first));
+                order.addAll(tail);
+                out.add(order);
+            }
+        }
+        return out;
+    }
+
     @Test
     void reconcileForUser_linksARefundKeywordCreditBackToTheOriginalSameAccountExpense() {
         UUID accountId = UUID.randomUUID();
@@ -1622,6 +1819,8 @@ class ReconciliationServiceTest {
         Transaction refund = txn(UUID.randomUUID(), accountId, LocalDate.of(2026, 7, 9),
                 new BigDecimal("2499.00"), Transaction.Type.INCOME, "AMAZON REFUND 4471", Instant.now());
 
+        purchase.setMerchant("Amazon");
+        refund.setMerchant("Amazon");
         when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any())).thenReturn(List.of(purchase, refund));
 
         reconciliationService.reconcileForUser(userId);
@@ -1713,6 +1912,8 @@ class ReconciliationServiceTest {
         Transaction refund = txn(UUID.randomUUID(), accountId, LocalDate.of(2026, 7, 5),
                 new BigDecimal("899.00"), Transaction.Type.INCOME, "MYNTRA RETURN REFUND 552", Instant.now());
 
+        purchase.setMerchant("Myntra");
+        refund.setMerchant("Myntra");
         when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any())).thenReturn(List.of(purchase, refund));
 
         reconciliationService.reconcileForUser(userId);
@@ -1721,7 +1922,27 @@ class ReconciliationServiceTest {
     }
 
     @Test
-    void reconcileForUser_linksAPartialRefundByMerchantMatch_withoutRefundKeyword() {
+    void reconcileForUser_linksAWholeRefundByMerchantMatch_withoutRefundKeyword() {
+        UUID accountId = UUID.randomUUID();
+
+        Transaction purchase = txn(UUID.randomUUID(), accountId, LocalDate.of(2026, 7, 1),
+                new BigDecimal("3000.00"), Transaction.Type.EXPENSE, "SWIGGY*ORDR9182 BLR", Instant.now());
+        purchase.setMerchant("swiggy ordr");
+        Transaction credit = txn(UUID.randomUUID(), accountId, LocalDate.of(2026, 7, 3),
+                new BigDecimal("3000.00"), Transaction.Type.INCOME, "SWIGGY CREDIT ADJ", Instant.now());
+        credit.setMerchant("swiggy ordr");
+        credit.setCounterpartyType(CounterpartyType.BUSINESS);
+
+        when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any())).thenReturn(List.of(purchase, credit));
+
+        reconciliationService.reconcileForUser(userId);
+
+        assertThat(credit.getReconciliationStatus()).isEqualTo(Transaction.ReconciliationStatus.REFUND);
+        assertThat(credit.getRefundOfTransactionId()).isEqualTo(purchase.getId());
+    }
+
+    @Test
+    void reconcileForUser_aPartCreditByMerchantMatch_withoutRefundKeyword_isLeftUnlinked() {
         UUID accountId = UUID.randomUUID();
 
         Transaction purchase = txn(UUID.randomUUID(), accountId, LocalDate.of(2026, 7, 1),
@@ -1736,8 +1957,8 @@ class ReconciliationServiceTest {
 
         reconciliationService.reconcileForUser(userId);
 
-        assertThat(partialCredit.getReconciliationStatus()).isEqualTo(Transaction.ReconciliationStatus.REFUND);
-        assertThat(partialCredit.getRefundOfTransactionId()).isEqualTo(purchase.getId());
+        // Could as well be a payout or cashback from the same shop.
+        assertNotLinked(partialCredit);
     }
 
     /** Interest the bank credits is earned, never money back for a purchase -- even when a debit on
@@ -2013,6 +2234,8 @@ class ReconciliationServiceTest {
                 new BigDecimal("267.00"), Transaction.Type.EXPENSE, "UPI/DR/111111111111/SHOPCO/HDFC/**T.RZP@SHOPCOBK/PA Y", Instant.now());
         Transaction refund = txn(UUID.randomUUID(), accountId, LocalDate.of(2026, 8, 18),
                 new BigDecimal("267.00"), Transaction.Type.INCOME, "UPI/CR/222222222222/SHOPCO/HDFC/**.PAYU@SHOPCOBK/R EFUND//", Instant.now());
+        purchase.setMerchant("Shopco");
+        refund.setMerchant("Shopco");
         when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any())).thenReturn(List.of(purchase, refund));
 
         reconciliationService.reconcileForUser(userId);
@@ -2125,24 +2348,28 @@ class ReconciliationServiceTest {
     }
 
     @Test
-    void reconcileForUser_refundTiedAcrossSameDayPurchases_linksTheClosestCoveringAmount_whateverTheIds() {
+    void reconcileForUser_partRefundAcrossTwoPurchasesAtTheShop_isLeftUnlinked_whateverTheIds() {
         UUID accountId = UUID.randomUUID();
         LocalDate day = LocalDate.of(2026, 5, 4);
         assertSameOutcomeEitherIdOrder(swap -> {
             Transaction large = txn(swap ? HIGHEST_ID : LOWEST_ID, accountId, day, new BigDecimal("1804.00"),
-                    Transaction.Type.EXPENSE, "STORE ONE ORDER", Instant.now());
+                    Transaction.Type.EXPENSE, "STORE ORDER", Instant.now());
             Transaction close = txn(swap ? LOWEST_ID : HIGHEST_ID, accountId, day, new BigDecimal("335.00"),
-                    Transaction.Type.EXPENSE, "STORE TWO ORDER", Instant.now());
+                    Transaction.Type.EXPENSE, "STORE ORDER", Instant.now());
             Transaction refund = txn(UUID.randomUUID(), accountId, day, new BigDecimal("233.00"),
                     Transaction.Type.INCOME, "STORE REFUND", Instant.now());
+            large.setMerchant("Store");
+            close.setMerchant("Store");
+            refund.setMerchant("Store");
             when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any()))
                     .thenReturn(List.of(large, close, refund));
 
             reconciliationService.reconcileForUser(userId);
 
-            assertThat(refund.getReconciliationStatus()).isEqualTo(Transaction.ReconciliationStatus.REFUND);
-            return refund.getRefundOfTransactionId().equals(close.getId()) ? "close" : "large";
-        }, "close");
+            // Either could be the one paid back, and the nearer amount is only a guess.
+            assertNotLinked(refund);
+            return "unlinked";
+        }, "unlinked");
     }
 
     @Test
@@ -2150,15 +2377,18 @@ class ReconciliationServiceTest {
         UUID accountId = UUID.randomUUID();
         LocalDate day = LocalDate.of(2026, 5, 4);
         assertSameOutcomeEitherIdOrder(swap -> {
-            // Closer in amount, but excluded from spending as an investment -- netting the refund
-            // against it would change no total, so the refund would vanish from both sides.
-            Transaction investment = categorized(investmentsCategoryId, accountId, day, new BigDecimal("800.00"),
+            // Same shop and amount, but excluded from spending as an investment -- netting the
+            // refund against it would change no total, so the refund would vanish from both sides.
+            Transaction investment = categorized(investmentsCategoryId, accountId, day, new BigDecimal("1804.00"),
                     Transaction.Type.EXPENSE, "FUND HOUSE SIP");
             ReflectionTestUtils.setField(investment, "id", swap ? HIGHEST_ID : LOWEST_ID);
             Transaction purchase = txn(swap ? LOWEST_ID : HIGHEST_ID, accountId, day, new BigDecimal("1804.00"),
                     Transaction.Type.EXPENSE, "STORE ONE ORDER", Instant.now());
-            Transaction refund = txn(UUID.randomUUID(), accountId, day, new BigDecimal("233.00"),
+            Transaction refund = txn(UUID.randomUUID(), accountId, day, new BigDecimal("1804.00"),
                     Transaction.Type.INCOME, "STORE REFUND", Instant.now());
+            investment.setMerchant("Store");
+            purchase.setMerchant("Store");
+            refund.setMerchant("Store");
             when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any()))
                     .thenReturn(List.of(investment, purchase, refund));
 
@@ -2205,6 +2435,9 @@ class ReconciliationServiceTest {
                     Transaction.Type.INCOME, "STORE REFUND A", Instant.now());
             Transaction refundB = txn(swap ? LOWEST_ID : HIGHEST_ID, accountId, day, new BigDecimal("300.00"),
                     Transaction.Type.INCOME, "STORE REFUND B", Instant.now());
+            purchase.setMerchant("Store");
+            refundA.setMerchant("Store");
+            refundB.setMerchant("Store");
             when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any()))
                     .thenReturn(List.of(purchase, refundA, refundB));
 
@@ -2431,6 +2664,8 @@ class ReconciliationServiceTest {
         Transaction refund = txn(UUID.randomUUID(), accountId, LocalDate.of(2026, 7, 5),
                 new BigDecimal("999.00"), Transaction.Type.INCOME, "AMAZON REFUND 1122",
                 Instant.parse("2026-07-05T10:00:00Z"));
+        purchase.setMerchant("Amazon");
+        refund.setMerchant("Amazon");
         when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any())).thenReturn(List.of(purchase, refund));
 
         reconciliationService.reconcileForUser(userId);
@@ -2489,6 +2724,8 @@ class ReconciliationServiceTest {
         Transaction refund = txn(UUID.randomUUID(), accountId, LocalDate.of(2026, 12, 20),
                 new BigDecimal("100.00"), Transaction.Type.INCOME, "AMAZON REFUND 1122",
                 Instant.parse("2026-12-20T10:00:00Z"));
+        purchase.setMerchant("Amazon");
+        refund.setMerchant("Amazon");
         when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any())).thenReturn(List.of(purchase, refund));
 
         reconciliationService.reconcileForUser(userId);

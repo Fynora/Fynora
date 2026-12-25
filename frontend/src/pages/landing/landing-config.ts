@@ -271,6 +271,8 @@ export const home = {
     pricing: 'Pricing',
     faq: 'FAQ',
     signIn: 'Sign in',
+    // Above the two store codes that "Get the app" opens in the bar (its label is `footer.appLabel`).
+    scanHint: 'Scan with your phone camera',
     menu: 'Menu',
     main: 'Main',
     skipToContent: 'Skip to content',

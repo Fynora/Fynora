@@ -114,6 +114,57 @@ class InflowControllerIT extends AbstractIntegrationTest {
                 .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
+    @Autowired private com.finora.repository.AccountRepository accountRepository;
+    @Autowired private com.finora.repository.TransactionRepository transactionRepository;
+
+    private java.util.UUID account(User owner) {
+        com.finora.entity.Account a = new com.finora.entity.Account();
+        a.setUserId(owner.getId());
+        a.setName("Suggestion IT");
+        a.setAccountType(com.finora.entity.Account.Type.SAVINGS);
+        a.setBalance(java.math.BigDecimal.valueOf(1000));
+        return accountRepository.save(a).getId();
+    }
+
+    private com.finora.entity.Transaction trainApp(User owner, java.util.UUID accountId,
+            com.finora.entity.Transaction.Type type, String amount, java.time.LocalDate date) {
+        com.finora.entity.Transaction t = new com.finora.entity.Transaction();
+        t.setUserId(owner.getId());
+        t.setAccountId(accountId);
+        t.setTxnType(type);
+        t.setAmount(new java.math.BigDecimal(amount));
+        t.setTxnDate(date);
+        t.setDescription("UPI TRAIN APP");
+        t.setMerchant("Train App");
+        t.setSource(com.finora.entity.Transaction.Source.CSV_IMPORT);
+        t.setCounterpartyType(com.finora.util.CounterpartyType.BUSINESS);
+        t.setCounterpartyKey("name:train app");
+        return transactionRepository.save(t);
+    }
+
+    private JsonNode augustSuggestion(User user) throws Exception {
+        JsonNode groups = mapper.readTree(get(
+                "/api/v1/transactions/unresolved-inflows?startDate=2026-08-01&endDate=2026-08-31", user).getBody()).get("data");
+        assertThat(groups).hasSize(1);
+        return groups.get(0).get("rows").get(0).get("refundSuggestion");
+    }
+
+    @Test
+    void unresolved_neverSuggestsAnotherUsersPurchase() throws Exception {
+        User user = createUser(), other = createUser();
+        java.time.LocalDate bought = java.time.LocalDate.of(2026, 7, 27);
+        java.util.UUID mine = account(user);
+        trainApp(user, mine, com.finora.entity.Transaction.Type.INCOME, "280.00", java.time.LocalDate.of(2026, 8, 3));
+        trainApp(other, account(other), com.finora.entity.Transaction.Type.EXPENSE, "421.00", bought);
+        assertThat(augustSuggestion(user).isNull()).isTrue();
+
+        // Bought before the dates the list was asked for, so only the suggestion reads it.
+        var own = trainApp(user, mine, com.finora.entity.Transaction.Type.EXPENSE, "421.00", bought);
+        JsonNode suggestion = augustSuggestion(user);
+        assertThat(suggestion.get("purchaseTransactionId").asText()).isEqualTo(own.getId().toString());
+        assertThat(suggestion.get("costAfter").decimalValue()).isEqualByComparingTo("141");
+    }
+
     @Test
     void requiresASession() {
         assertThat(restTemplate.getForEntity("/api/v1/inflow-kinds", String.class).getStatusCode())

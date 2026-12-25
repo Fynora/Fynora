@@ -932,6 +932,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/transactions/{id}/unlink-refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["unlinkRefund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions/{id}/not-duplicate": {
         parameters: {
             query?: never;
@@ -958,6 +974,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["markTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/{id}/link-refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["linkRefund"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9679,6 +9711,10 @@ export interface components {
             /** Format: uuid */
             pairedTransactionId: string;
         };
+        LinkRefundRequest: {
+            /** Format: uuid */
+            purchaseTransactionId: string;
+        };
         WhoSkipRequest: {
             questionId: string;
         };
@@ -12954,12 +12990,36 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        Purchase: {
+            /** Format: uuid */
+            id?: string;
+            label?: string;
+            /** Format: date */
+            date?: string;
+            amount?: number;
+        };
         ReconciliationExplanationDto: {
             status?: string;
             /** Format: uuid */
             matchedTransactionId?: string;
             summary?: string;
             evidence?: string[];
+        };
+        Refund: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: date */
+            date?: string;
+            amount?: number;
+        };
+        RefundViewDto: {
+            purchase?: components["schemas"]["Purchase"];
+            refunds?: components["schemas"]["Refund"][];
+            youPaid?: number;
+            splitBill?: boolean;
+            reason?: string;
+            unlinkedByYou?: boolean;
+            lowersSpending?: boolean;
         };
         TransactionExplanationDto: {
             decisionSource?: string;
@@ -12968,6 +13028,7 @@ export interface components {
             /** Format: int32 */
             confidence?: number;
             reconciliation?: components["schemas"]["ReconciliationExplanationDto"];
+            refund?: components["schemas"]["RefundViewDto"];
         };
         ApiResponseListBankCorrectionHistoryEntry: {
             success?: boolean;
@@ -13001,6 +13062,15 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        RefundSuggestionDto: {
+            /** Format: uuid */
+            purchaseTransactionId?: string;
+            label?: string;
+            /** Format: date */
+            date?: string;
+            amount?: number;
+            costAfter?: number;
+        };
         UnresolvedRowDto: {
             /** Format: uuid */
             id?: string;
@@ -13009,6 +13079,7 @@ export interface components {
             amount?: number;
             description?: string;
             accountName?: string;
+            refundSuggestion?: components["schemas"]["RefundSuggestionDto"];
         };
         UnresolvedSenderDto: {
             /** Format: uuid */
@@ -21266,6 +21337,30 @@ export interface operations {
             };
         };
     };
+    unlinkRefund: {
+        parameters: {
+            query?: {
+                askAgain?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTransactionDto"];
+                };
+            };
+        };
+    };
     confirmNotDuplicate: {
         parameters: {
             query?: never;
@@ -21300,6 +21395,32 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MarkTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTransactionDto"];
+                };
+            };
+        };
+    };
+    linkRefund: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkRefundRequest"];
             };
         };
         responses: {

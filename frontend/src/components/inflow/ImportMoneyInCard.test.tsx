@@ -4,12 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { ImportMoneyInCard } from './ImportMoneyInCard';
-import { inflowApi, type UnresolvedSender } from '../../api/endpoints';
+import { inflowApi, transactionsApi, type UnresolvedSender } from '../../api/endpoints';
 
 vi.mock('../../api/endpoints', () => ({
   inflowApi: {
     unresolvedForImport: vi.fn(), kinds: vi.fn(), setChoice: vi.fn(), clearChoice: vi.fn(), createKind: vi.fn(),
   },
+  transactionsApi: { linkRefund: vi.fn(), unlinkRefund: vi.fn() },
 }));
 const invalidate = vi.fn();
 vi.mock('../../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: () => invalidate }));
@@ -146,5 +147,33 @@ describe('ImportMoneyInCard', () => {
     renderCard(['imp-1']);
 
     expect(await screen.findByText("1 payment you received isn't counted as income")).toBeInTheDocument();
+  });
+
+  it('asks whether a payment is a refund, and keeps the answer after the list empties', async () => {
+    const credit = sender('c1', 'Train App', 280, '2026-10-31');
+    credit.rows[0].refundSuggestion = { purchaseTransactionId: 'p1', label: 'Train App', date: '2026-10-27', amount: 421, costAfter: 141 };
+    vi.mocked(transactionsApi.linkRefund).mockResolvedValue({} as never);
+    vi.mocked(inflowApi.unresolvedForImport).mockResolvedValueOnce([credit]).mockResolvedValue([]);
+    renderCard(['imp-1']);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, refund' }));
+
+    expect(await screen.findByText('Done. This now cost you ₹141.')).toBeInTheDocument();
+    await waitFor(() => expect(inflowApi.unresolvedForImport).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Skip for now' })).not.toBeInTheDocument();
+    expect(invalidate).toHaveBeenCalled();
+  });
+
+  it('counts a refund question as one of the three', async () => {
+    const credit = sender('c1', 'Train App', 280, '2026-11-01');
+    credit.rows[0].refundSuggestion = { purchaseTransactionId: 'p1', label: 'Train App', date: '2026-10-27', amount: 421, costAfter: 141 };
+    vi.mocked(inflowApi.unresolvedForImport).mockResolvedValue([
+      credit, sender('b', 'B TWO', 500, '2026-11-03'), sender('d', 'D FOUR', 900, '2026-11-05'), sender('e', 'E FIVE', 200, '2026-11-09'),
+    ]);
+    renderCard(['imp-1']);
+    expect(await screen.findByRole('button', { name: 'Yes, refund' })).toBeInTheDocument();
+    expect(screen.getAllByTestId('unresolved-sender')).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'See all' })).toBeInTheDocument();
   });
 });

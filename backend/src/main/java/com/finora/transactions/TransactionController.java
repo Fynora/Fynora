@@ -190,6 +190,25 @@ public class TransactionController {
                 "No longer marked as a transfer"));
     }
 
+    /** "Yes": this money came back for that purchase. */
+    @PostMapping("/{id}/link-refund")
+    public ResponseEntity<ApiResponse<TransactionDto>> linkRefund(
+            @PathVariable UUID id, @Valid @RequestBody TransactionDto.LinkRefundRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                transactionService.linkRefund(currentUser.id(), id, request.purchaseTransactionId()),
+                "Linked to the purchase"));
+    }
+
+    /** "Not this purchase", and "Not sure" on a credit with no link. {@code askAgain} is their Undo:
+     *  it leaves no mark, so the credit can be asked about again. */
+    @PostMapping("/{id}/unlink-refund")
+    public ResponseEntity<ApiResponse<TransactionDto>> unlinkRefund(
+            @PathVariable UUID id, @RequestParam(defaultValue = "false") boolean askAgain) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                transactionService.unlinkRefund(currentUser.id(), id, askAgain),
+                "Not linked to a purchase"));
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<TransactionDto>> update(
             @PathVariable UUID id, @Valid @RequestBody TransactionDto.UpdateRequest request) {

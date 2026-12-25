@@ -315,6 +315,72 @@ class TransactionGraphServiceTest {
         verify(repository, never()).saveAll(any());
     }
 
+    /** One credit with a refund edge, a reversal edge, a card-payment edge, and a refund edge that ends at it. */
+    private List<TransactionRelationship> edgesAroundACredit(UUID credit) {
+        return List.of(edge(credit, UUID.randomUUID(), TransactionRelationship.RelationshipType.REFUND),
+                edge(credit, UUID.randomUUID(), TransactionRelationship.RelationshipType.REVERSAL),
+                edge(credit, UUID.randomUUID(), TransactionRelationship.RelationshipType.CC_PAYMENT),
+                edge(UUID.randomUUID(), credit, TransactionRelationship.RelationshipType.REFUND));
+    }
+
+    @Test
+    void rejectRefundEdges_rejectsOnlyTheRefundAndReversalThatStartAtTheCredit() {
+        UUID credit = UUID.randomUUID();
+        List<TransactionRelationship> around = edgesAroundACredit(credit);
+        when(repository.findByEitherSideIn(List.of(credit))).thenReturn(around);
+
+        graphService.rejectRefundEdges(credit);
+
+        assertThat(around).extracting(e -> e.getStatus() == TransactionRelationship.Status.REJECTED)
+                .containsExactly(true, true, false, false);
+    }
+
+    @Test
+    void forgetRefundEdges_deletesOnlyTheRefundAndReversalThatStartAtTheCredit() {
+        UUID credit = UUID.randomUUID();
+        List<TransactionRelationship> around = edgesAroundACredit(credit);
+        when(repository.findByEitherSideIn(List.of(credit))).thenReturn(around);
+
+        graphService.forgetRefundEdges(credit);
+
+        verify(repository).deleteAll(around.subList(0, 2));
+    }
+
+    private static TransactionGraphService.PendingEdge confirmed(UUID from, UUID to) {
+        return new TransactionGraphService.PendingEdge(UUID.randomUUID(), from, to,
+                TransactionRelationship.RelationshipType.REFUND, java.math.BigDecimal.TEN, 100, 1,
+                TransactionRelationship.Status.USER_CONFIRMED, TransactionRelationship.DetectionMethod.MANUAL, java.util.Map.of());
+    }
+
+    @Test
+    void confirm_turnsARejectedEdgeOfThePairIntoAConfirmedOne_andAddsNone() {
+        UUID credit = UUID.randomUUID();
+        UUID purchase = UUID.randomUUID();
+        TransactionRelationship rejected = edge(credit, purchase, TransactionRelationship.RelationshipType.REFUND);
+        rejected.setStatus(TransactionRelationship.Status.REJECTED);
+        when(repository.findByEitherSideIn(any())).thenReturn(List.of(rejected));
+
+        assertThat(graphService.confirm(confirmed(credit, purchase))).isTrue();
+
+        assertThat(rejected.getStatus()).isEqualTo(TransactionRelationship.Status.USER_CONFIRMED);
+        assertThat(rejected.getDetectionMethod()).isEqualTo(TransactionRelationship.DetectionMethod.MANUAL);
+        verify(repository).save(rejected);
+        verify(repository, never()).saveAll(any());
+    }
+
+    @Test
+    void confirm_ofAConfirmedPair_changesNothing() {
+        UUID credit = UUID.randomUUID();
+        UUID purchase = UUID.randomUUID();
+        TransactionRelationship already = edge(credit, purchase, TransactionRelationship.RelationshipType.REFUND);
+        already.setStatus(TransactionRelationship.Status.USER_CONFIRMED);
+        when(repository.findByEitherSideIn(any())).thenReturn(List.of(already));
+
+        assertThat(graphService.confirm(confirmed(credit, purchase))).isFalse();
+
+        verify(repository, never()).save(any());
+    }
+
     @Test
     void rejectEdgesTouchingTransactions_shortCircuits_onAnEmptyCollection() {
         int rejected = graphService.rejectEdgesTouchingTransactions(List.of());

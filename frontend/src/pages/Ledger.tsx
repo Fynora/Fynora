@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -9,7 +9,7 @@ import {
 import transactionsHero from '../assets/hero/transactions-hero.webp';
 import {
   transactionsApi, categoriesApi, accountsApi, budgetsApi, onboardingApi, dashboardApi, peopleApi,
-  type TransactionFilters, type UpdateTransactionPayload, type TransactionExplanation, type CategoryScope,
+  type TransactionFilters, type UpdateTransactionPayload, type TransactionExplanation, type CategoryScope, type RefundPurchase,
 } from '../api/endpoints';
 import { AskOnceCard } from '../components/AskOnceCard';
 import { useCategoryScopePrompt } from '../components/CategoryScopePrompt';
@@ -24,7 +24,7 @@ import { MerchantLogo } from '../components/MerchantLogo';
 import { BankLogo } from '../components/BankLogo';
 import type { Transaction } from '../types';
 import { counterpartyLabel } from '../lib/counterpartyLabel';
-import { rowTitle } from '../lib/rowTitle';
+import { rowTitle, softenCapitals } from '../lib/rowTitle';
 import { trackNavigation } from '../lib/trackNavigation';
 import {
   NO_ANCHORS, asWholeListPage, pagingSignature, rememberAnchors, requestFor, type PageAnchors,
@@ -40,11 +40,14 @@ import { ICON_COMPONENTS, COLOR_HEX } from '../lib/categoryIcons';
 import { formatForeignAmount } from '../lib/foreignAmount';
 import { CARD_INSTALMENT_LABEL, CARD_INSTALMENT_NOTE } from '../lib/cardInstalment';
 import { CountsAsSection } from '../components/inflow/CountsAsSection';
+import { RefundDetails } from '../components/RefundDetails';
+import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
+import { exactRupees } from '../lib/shareAmount';
 import { BillPickerModal } from '../components/people/BillPickerModal';
 import { PeopleModal, qualifiesForPeople } from '../components/people/PeopleModal';
 import { personPath } from '../components/people/WithPeopleCard';
 import { FriendBillsNote } from '../components/people/FriendBillsNote';
-import { latestTransactionDate, withSep } from '../utils/date';
+import { formatDate, latestTransactionDate, withSep } from '../utils/date';
 
 // Money that left the account but was not spent: a transfer between the user's own accounts, an
 // investment, a duplicate of another row, a row a newer statement replaced. The dashboard and
@@ -1165,8 +1168,8 @@ export default function Ledger() {
                             (reconciliationStatus TRANSFER, whether auto-detected or manually
                             marked) offers Unmark; anything else offers Mark as transfer. Both
                             hidden while it's a DUPLICATE/REFUND/REVERSAL/etc -- those are a
-                            different classification a transfer pairing would conflict with, and
-                            the user corrects those via the badge/explanation panel instead. */}
+                            different classification a transfer pairing would conflict with. A
+                            refund or reversal is undone in the panel its badge opens. */}
                         {t.reconciliationStatus === 'TRANSFER' ? (
                           <IconButton
                             size="sm"
@@ -1356,16 +1359,55 @@ export default function Ledger() {
 // are never expanded. Every branch below is Fynora's own real categorization decision read back
 // out, not a new guess made for this panel -- see TransactionExplanationDto's own doc comment.
 function ExplanationModal({ transaction, onClose }: { transaction: Transaction; onClose: () => void }) {
+  // A refund's details open the purchase it was for in this same panel. That purchase may be on another
+  // page of the list, so the panel needs no more of a payment than this.
+  const [shown, setShown] = useState({
+    id: transaction.id, date: transaction.date, isCredit: transaction.type !== 'EXPENSE',
+    line: `${transaction.description || transaction.merchant} · ${transaction.categoryName}`,
+  });
   const [explanation, setExplanation] = useState<TransactionExplanation | null>(null);
   const [loadError, setLoadError] = useState(false);
+  const [pickKind, setPickKind] = useState(false);
+  const [version, setVersion] = useState(0); // reloads "Counts as" after a refund answer
+  const invalidateMoneyFigures = useInvalidateMoneyFigures();
+  const queryClient = useQueryClient();
+  const heading = useRef<HTMLHeadingElement>(null);
 
+  const latest = useRef(0); // only the last request sent may fill the panel
+  const load = useCallback(async (id: string) => {
+    const mine = ++latest.current;
+    try {
+      const result = await transactionsApi.explanation(id);
+      if (mine !== latest.current) return;
+      setExplanation(result);
+      setLoadError(false);
+    } catch {
+      if (mine === latest.current) setLoadError(true);
+    }
+  }, []);
   useEffect(() => {
-    let cancelled = false;
-    transactionsApi.explanation(transaction.id)
-      .then((result) => { if (!cancelled) setExplanation(result); })
-      .catch(() => { if (!cancelled) setLoadError(true); });
-    return () => { cancelled = true; };
-  }, [transaction.id]);
+    const requests = latest;
+    void load(shown.id);
+    return () => { requests.current++; };
+  }, [load, shown.id]);
+
+  function openPurchase(purchase: RefundPurchase) {
+    setExplanation(null);
+    setPickKind(false);
+    setShown({
+      id: purchase.id, date: purchase.date, isCredit: false,
+      line: `${softenCapitals(purchase.label)} · ${formatDate(purchase.date)} · ${exactRupees(purchase.amount)}`,
+    });
+    heading.current?.focus(); // the link that was pressed is gone
+  }
+
+  async function refundChanged() {
+    invalidateMoneyFigures();
+    void queryClient.invalidateQueries({ queryKey: ['transactions-stats'] }); // this page's own totals
+    await load(shown.id);
+    setPickKind(false);
+    setVersion((v) => v + 1);
+  }
 
   const panelRef = useDialogA11y({ onClose });
 
@@ -1375,19 +1417,19 @@ function ExplanationModal({ transaction, onClose }: { transaction: Transaction; 
       <div className="fixed inset-0 z-40 flex items-center justify-center p-4 pointer-events-none">
         <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="explanation-title" tabIndex={-1} className="bg-card border border-border rounded-xl2 shadow-soft w-full max-w-sm p-5 pointer-events-auto">
           <div className="flex items-center justify-between mb-3">
-            <h3 id="explanation-title" className="font-semibold text-ink text-sm">Why this category?</h3>
+            <h3 id="explanation-title" ref={heading} tabIndex={-1} className="font-semibold text-ink text-sm outline-none">Why this category?</h3>
             <button type="button" onClick={onClose} aria-label="Close" className="text-muted hover:text-ink">
               <X size={18} />
             </button>
           </div>
 
           <p className="text-xs text-muted mb-3">
-            {transaction.description || transaction.merchant} · {transaction.categoryName}
+            {shown.line}
           </p>
 
           {/* Outside the fetch below on purpose: it is already known from the row, so it shows
               while the explanation loads and when it fails to. */}
-          {transaction.cardInstalment && (
+          {transaction.cardInstalment && shown.id === transaction.id && (
             <div className="space-y-2 pb-4 mb-4 border-b border-border">
               <Badge tone="neutral" label={CARD_INSTALMENT_LABEL} />
               <p className="text-ink text-sm">{CARD_INSTALMENT_NOTE}</p>
@@ -1410,14 +1452,15 @@ function ExplanationModal({ transaction, onClose }: { transaction: Transaction; 
               {explanation.reconciliation && (() => {
                 const badge = reconciliationBadge(explanation.reconciliation.status);
                 return (
-                  <div className="space-y-2 pb-4 border-b border-border">
+                  <div className={explanation.refund ? '' : 'space-y-2 pb-4 border-b border-border'}>
                     {badge && (
                       <span className={`inline-block text-2xs uppercase px-1.5 py-0.5 rounded ${badge.className}`}>
                         {badge.label}
                       </span>
                     )}
-                    <p className="text-ink text-sm">{explanation.reconciliation.summary}</p>
-                    {explanation.reconciliation.evidence.length > 0 && (
+                    {/* RefundDetails names the purchase and gives the reason in plain words instead. */}
+                    {!explanation.refund?.purchase && <p className="text-ink text-sm">{explanation.reconciliation.summary}</p>}
+                    {!explanation.refund?.purchase && explanation.reconciliation.evidence.length > 0 && (
                       <ul className="list-disc list-inside space-y-1">
                         {explanation.reconciliation.evidence.map((line, i) => (
                           <li key={i} className="text-xs text-muted">{line}</li>
@@ -1428,11 +1471,19 @@ function ExplanationModal({ transaction, onClose }: { transaction: Transaction; 
                 );
               })()}
 
+              {explanation.refund && (
+                <div className="pb-4 border-b border-border">
+                  <RefundDetails key={shown.id} transactionId={shown.id} date={shown.date} refund={explanation.refund}
+                    onOpenPurchase={openPurchase} onChanged={refundChanged}
+                    onMoreChoices={() => { setPickKind(true); setVersion((v) => v + 1); }} />
+                </div>
+              )}
+
               {/* Plan 2: what this credit counts as (income, family support, not counted yet...)
                   and the user's way to change it. Money going out has no kind. */}
-              {transaction.type !== 'EXPENSE' && (
-                <div className="pb-4 border-b border-border">
-                  <CountsAsSection transactionId={transaction.id} />
+              {shown.isCredit && (
+                <div className="pb-4 border-b border-border empty:hidden">
+                  <CountsAsSection key={version} transactionId={shown.id} startOpen={pickKind} onChanged={() => void load(shown.id)} />
                 </div>
               )}
 

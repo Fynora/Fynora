@@ -1,8 +1,17 @@
-import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import {
+  useEffect,
+  useRef,
+  type FocusEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { Link } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import { Logo } from '../Logo';
-import { hero, home } from '../landing-config';
+import { StoreLinks } from '../StoreLinks';
+import { footer, hero, home } from '../landing-config';
 
 const SECTIONS: readonly [label: string, href: string][] = [
   [home.nav.features, '#features'],
@@ -21,6 +30,12 @@ const SECTIONS: readonly [label: string, href: string][] = [
  * the top of the page, watched by an IntersectionObserver, sets `data-at-top`; there is no scroll
  * listener), and the phone menu closes after one of its links is followed or on Escape.
  *
+ * "Get the app" is a second `details`, the last item of the wide bar. It opens a panel with both
+ * stores' QR codes and badges (StoreLinks.tsx), so the app can be had from any point of the page,
+ * not only from the footer. Script closes it on Escape, on a press outside it, when the keyboard
+ * moves on past it, and once one of its store links is followed. Below 1000px the bar's links are not shown, and the phone menu carries
+ * the two badges instead.
+ *
  * `top` is that mark. The page owns it and places it (pages/Landing.tsx puts it inside `main`), so
  * this component renders the `header` and nothing beside it. Without a mark the bar keeps its backing.
  *
@@ -29,6 +44,7 @@ const SECTIONS: readonly [label: string, href: string][] = [
  */
 export function HomeHeader({ controls, top }: { controls?: ReactNode; top?: RefObject<Element | null> }) {
   const header = useRef<HTMLElement>(null);
+  const getApp = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
     const mark = top?.current;
@@ -40,8 +56,25 @@ export function HomeHeader({ controls, top }: { controls?: ReactNode; top?: RefO
     return () => observer.disconnect();
   }, [top]);
 
+  // A press anywhere outside "Get the app" closes it. One listener for the page's life; it does
+  // nothing while the panel is closed.
+  useEffect(() => {
+    const closeFromOutside = (event: PointerEvent) => {
+      const panel = getApp.current;
+      if (panel?.open && !panel.contains(event.target as Node)) panel.open = false;
+    };
+    document.addEventListener('pointerdown', closeFromOutside);
+    return () => document.removeEventListener('pointerdown', closeFromOutside);
+  }, []);
+
   const closeAfterLink = (event: MouseEvent<HTMLDetailsElement>) => {
     if ((event.target as Element).closest('a')) event.currentTarget.open = false;
+  };
+  // The keyboard moved on to something else on the page. Focus leaving the page altogether (another
+  // window, or a press on the panel's own blank space) names no next element and closes nothing.
+  const closeWhenLeft = (event: FocusEvent<HTMLDetailsElement>) => {
+    const next = event.relatedTarget;
+    if (next instanceof Node && !event.currentTarget.contains(next)) event.currentTarget.open = false;
   };
   const closeOnEscape = (event: KeyboardEvent<HTMLDetailsElement>) => {
     if (event.key !== 'Escape' || !event.currentTarget.open) return;
@@ -61,6 +94,22 @@ export function HomeHeader({ controls, top }: { controls?: ReactNode; top?: RefO
               {label}
             </a>
           ))}
+          {/* Not a link to a section: it opens both stores' codes and badges where it stands, so
+              the app is one press away at any point of the page. A `details`, like the phone menu,
+              so it opens before any script runs. */}
+          <details
+            ref={getApp}
+            className="hf-getapp"
+            onClick={closeAfterLink}
+            onKeyDown={closeOnEscape}
+            onBlur={closeWhenLeft}
+          >
+            <summary>{footer.appLabel}</summary>
+            <div className="hf-getapp-panel">
+              <p>{home.nav.scanHint}</p>
+              <StoreLinks placement="header" />
+            </div>
+          </details>
         </nav>
         {/* Always there, and as wide as the switch whether or not it holds it (home.css): the
             switch comes a moment after the page is drawn, and the links must not move when it does. */}
@@ -84,6 +133,8 @@ export function HomeHeader({ controls, top }: { controls?: ReactNode; top?: RefO
               </a>
             ))}
             <Link to="/auth">{home.nav.signIn}</Link>
+            {/* The stores, as their badges alone: a phone cannot scan its own screen. */}
+            <StoreLinks placement="header" codes={false} />
             {controls ? <div className="hf-menu-controls">{controls}</div> : null}
           </nav>
         </details>

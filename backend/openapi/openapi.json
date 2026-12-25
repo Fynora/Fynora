@@ -3111,6 +3111,46 @@
                 }
             }
         },
+        "/api/v1/transactions/{id}/unlink-refund": {
+            "post": {
+                "tags": [
+                    "transaction-controller"
+                ],
+                "operationId": "unlinkRefund",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "askAgain",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseTransactionDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/transactions/{id}/not-duplicate": {
             "post": {
                 "tags": [
@@ -3164,6 +3204,47 @@
                         "application/json": {
                             "schema": {
                                 "$ref": "#/components/schemas/MarkTransferRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseTransactionDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/transactions/{id}/link-refund": {
+            "post": {
+                "tags": [
+                    "transaction-controller"
+                ],
+                "operationId": "linkRefund",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LinkRefundRequest"
                             }
                         }
                     },
@@ -23068,6 +23149,18 @@
                     "pairedTransactionId"
                 ]
             },
+            "LinkRefundRequest": {
+                "type": "object",
+                "properties": {
+                    "purchaseTransactionId": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                "required": [
+                    "purchaseTransactionId"
+                ]
+            },
             "WhoSkipRequest": {
                 "type": "object",
                 "properties": {
@@ -32103,6 +32196,25 @@
                     }
                 }
             },
+            "Purchase": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "amount": {
+                        "type": "number"
+                    }
+                }
+            },
             "ReconciliationExplanationDto": {
                 "type": "object",
                 "properties": {
@@ -32121,6 +32233,51 @@
                         "items": {
                             "type": "string"
                         }
+                    }
+                }
+            },
+            "Refund": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "amount": {
+                        "type": "number"
+                    }
+                }
+            },
+            "RefundViewDto": {
+                "type": "object",
+                "properties": {
+                    "purchase": {
+                        "$ref": "#/components/schemas/Purchase"
+                    },
+                    "refunds": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Refund"
+                        }
+                    },
+                    "youPaid": {
+                        "type": "number"
+                    },
+                    "splitBill": {
+                        "type": "boolean"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "unlinkedByYou": {
+                        "type": "boolean"
+                    },
+                    "lowersSpending": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -32145,6 +32302,9 @@
                     },
                     "reconciliation": {
                         "$ref": "#/components/schemas/ReconciliationExplanationDto"
+                    },
+                    "refund": {
+                        "$ref": "#/components/schemas/RefundViewDto"
                     }
                 }
             },
@@ -32226,6 +32386,28 @@
                     }
                 }
             },
+            "RefundSuggestionDto": {
+                "type": "object",
+                "properties": {
+                    "purchaseTransactionId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "amount": {
+                        "type": "number"
+                    },
+                    "costAfter": {
+                        "type": "number"
+                    }
+                }
+            },
             "UnresolvedRowDto": {
                 "type": "object",
                 "properties": {
@@ -32245,6 +32427,9 @@
                     },
                     "accountName": {
                         "type": "string"
+                    },
+                    "refundSuggestion": {
+                        "$ref": "#/components/schemas/RefundSuggestionDto"
                     }
                 }
             },
