@@ -913,6 +913,30 @@ class FynChatOrchestrationServiceTest {
                 .containsExactly("typed one", "reply one", "typed two");
     }
 
+    /** A typed answer with cards names shops and accounts too. Its question goes with it: two in a row are refused. */
+    @Test
+    void aTypedAnswerWithCardsIsNeverSentToTheAi() {
+        UUID conversationId = UUID.randomUUID();
+        ChatConversation conversation = new ChatConversation();
+        ReflectionTestUtils.setField(conversation, "id", conversationId);
+        conversation.setUserId(userId);
+        when(conversationRepository.findById(conversationId)).thenReturn(Optional.of(conversation));
+        ChatMessage withCards = turn(ChatMessage.ROLE_ASSISTANT, "₹900 went to Sample Metro", null);
+        withCards.setAiReplay(Map.of("calls", List.of(), "said", "x"));
+        when(messageRepository.findByConversationIdOrderByCreatedAtAsc(conversationId)).thenReturn(List.of(
+                turn(ChatMessage.ROLE_USER, "typed one", null), turn(ChatMessage.ROLE_ASSISTANT, "reply one", null),
+                turn(ChatMessage.ROLE_USER, "typed with cards", null), withCards,
+                turn(ChatMessage.ROLE_USER, "typed two", null)));
+        when(llmClient.complete(any())).thenReturn(textCompletion("fine"));
+
+        service.sendMessage(userId, conversationId, "typed two");
+
+        var sent = org.mockito.ArgumentCaptor.forClass(LlmClient.LlmRequest.class);
+        verify(llmClient).complete(sent.capture());
+        assertThat(sent.getValue().messages()).extracting(LlmClient.LlmMessage::content)
+                .containsExactly("typed one", "reply one", "typed two");
+    }
+
     private static ChatMessage turn(String role, String content, String outcome) {
         ChatMessage m = new ChatMessage();
         m.setRole(role);

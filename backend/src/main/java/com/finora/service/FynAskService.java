@@ -1,6 +1,5 @@
 package com.finora.service;
 
-import com.finora.dto.FynAskDtos.FynAnswer;
 import com.finora.dto.FynAskDtos.FynAskRequest;
 import com.finora.dto.FynAskDtos.FynAskResponse;
 import com.finora.dto.FynAskDtos.FynQuestion;
@@ -10,7 +9,6 @@ import com.finora.entity.ChatMessage;
 import com.finora.exception.ApiException;
 import com.finora.repository.ChatConversationRepository;
 import com.finora.repository.ChatMessageRepository;
-import com.finora.service.FynCoverage.CoverageStatus;
 import com.finora.util.MonthParam;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -77,16 +75,17 @@ public class FynAskService {
             case BUDGETS -> budgets.answer(userId);
             case BALANCE -> balance.answer(userId);
         };
-        FynAnswer answer = answerOf(result);
+        FynReply reply = FynReply.of(result);
         List<FynQuestion> next = questions.after(userId, lookup, categories, from, to);
-        ChatMessage replied = tapped(ChatMessage.ROLE_ASSISTANT, replyOf(result, answer));
-        replied.setAnswerJson(FynAnswerJson.write(answer));
+        ChatMessage replied = tapped(ChatMessage.ROLE_ASSISTANT, reply.text());
+        replied.setAiReplay(FynReplay.of(List.of(FynLookupTools.call(lookup, categories, from, to)), FynReplay.ANSWERED));
+        replied.setAnswerJson(FynAnswerJson.write(reply.answer()));
         String title = FynChatOrchestrationService.deriveTitle(
                 result.card() != null ? result.card().title() : question.text());
 
         transaction.executeWithoutResult(status -> save(userId, chat, title, asked, replied));
         return new FynAskResponse(replied.getConversationId(), replied.getId(), question.text(), replied.getContent(),
-                answer, next);
+                reply.answer(), next);
     }
 
     private void save(UUID userId, ChatConversation chat, String title, ChatMessage asked, ChatMessage replied) {
@@ -102,20 +101,6 @@ public class FynAskService {
         replied.setConversationId(id);
         messages.save(asked);
         messages.save(replied);
-    }
-
-    private static FynAnswer answerOf(FynLookupResult result) {
-        FynCard card = result.card();
-        if (card == null) return new FynAnswer(result.sentence(), null, false, List.of());
-        FynCoverage coverage = card.coverage();
-        String note = result.sentence().equals(coverage.note()) ? null : coverage.note();
-        return new FynAnswer(result.sentence(), note, coverage.offerStatement(), List.of(card));
-    }
-
-    /** What an app without cards shows. That a month is complete needs no saying there; what is missing does. */
-    private static String replyOf(FynLookupResult result, FynAnswer answer) {
-        boolean complete = result.card() != null && result.card().coverage().status() == CoverageStatus.COMPLETE;
-        return answer.note() == null || complete ? answer.sentence() : answer.sentence() + " " + answer.note();
     }
 
     private static ChatMessage tapped(String role, String content) {

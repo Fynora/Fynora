@@ -25,7 +25,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -119,8 +118,7 @@ public class FynChatOrchestrationService {
     private final EntitlementService entitlementService;
     private final ChatConversationRepository conversationRepository;
     private final ChatMessageRepository messageRepository;
-    private final AiAuditLogRepository aiAuditLogRepository;
-    private final LlmClient llmClient;
+    private final FynAiCalls aiCalls;
     private final Map<String, FynChatTool> toolsByName;
     private final List<LlmClient.LlmTool> toolDefinitions;
     private final FynProperties properties;
@@ -139,8 +137,7 @@ public class FynChatOrchestrationService {
         this.entitlementService = entitlementService;
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
-        this.aiAuditLogRepository = aiAuditLogRepository;
-        this.llmClient = llmClient;
+        this.aiCalls = new FynAiCalls(llmClient, aiAuditLogRepository, PROMPT_VERSION);
         this.toolsByName = tools.stream().collect(Collectors.toMap(FynChatTool::name, Function.identity()));
         this.toolDefinitions = tools.stream().map(FynChatTool::toLlmTool).toList();
         this.properties = properties;
@@ -276,9 +273,7 @@ public class FynChatOrchestrationService {
     public ChatTurnResult sendMessage(UUID userId, UUID conversationId, String userMessage) {
         preflightChat(userId);
 
-        ChatConversation conversation = conversationId != null
-                ? loadOwnedConversation(userId, conversationId)
-                : startConversation(userId);
+        ChatConversation conversation = chatFor(userId, conversationId);
 
         ChatMessage userRow = new ChatMessage();
         userRow.setConversationId(conversation.getId());
@@ -299,7 +294,7 @@ public class FynChatOrchestrationService {
             List<String> toolsUsedThisTurn = new ArrayList<>();
 
             for (int round = 1; round <= MAX_TOOL_ROUNDS; round++) {
-                ModelCall modelCall = callModel(userId, conversation.getId(), history);
+                FynAiCalls.Call modelCall = callModel(userId, conversation.getId(), history);
                 LlmCompletion completion = modelCall.completion();
 
                 if (!completion.requestsToolUse()) {
@@ -318,24 +313,33 @@ public class FynChatOrchestrationService {
                 // Written here, not inside callModel -- tool outputs aren't known until execution
                 // above finishes, and audit finding F-09 (2026-09-18) wants tool_inputs/
                 // tool_outputs on the SAME row as everything else about this round, not a second
-                // row or a patched-after-the-fact one. callModel's own writeAuditLog call
+                // row or a patched-after-the-fact one. callModel's own log call
                 // deliberately skips this round for exactly this reason -- see its own comment.
-                writeAuditLog(userId, conversation.getId(), completion, modelCall.latencyMs(), null,
+                aiCalls.log(userId, conversation.getId(), modelCall,
                         toolInputsOf(completion.toolUses()), toolOutputsOf(completion.toolUses(), results));
             }
 
             throw new ApiException(HttpStatus.BAD_GATEWAY,
                     "Fyn could not finish answering this -- it needed too many tool calls.");
         } catch (RuntimeException e) {
-            // Each on its own: neither may hide the error the person should see, and a question that
-            // could not be marked must still get its fallback reply.
-            tryToSave("mark the question as failed", () -> {
-                userRow.setOutcome(ChatMessage.OUTCOME_FAILED);
-                messageRepository.save(userRow);
-            });
-            tryToSave("save the fallback reply", () -> persistFailureReply(conversation));
+            failed(conversation, userRow);
             throw e;
         }
+    }
+
+    /** The chat to add to: a new one, or the caller's own. */
+    ChatConversation chatFor(UUID userId, UUID conversationId) {
+        return conversationId != null ? loadOwnedConversation(userId, conversationId) : startConversation(userId);
+    }
+
+    /** Marks a saved question as one that failed, and gives it a reply. Each on its own: neither may hide the
+     *  error the person should see, and a question that could not be marked must still get its reply. */
+    void failed(ChatConversation conversation, ChatMessage question) {
+        tryToSave("mark the question as failed", () -> {
+            question.setOutcome(ChatMessage.OUTCOME_FAILED);
+            messageRepository.save(question);
+        });
+        tryToSave("save the fallback reply", () -> persistFailureReply(conversation));
     }
 
     private static void tryToSave(String what, Runnable save) {
@@ -364,35 +368,17 @@ public class FynChatOrchestrationService {
         messageRepository.save(assistantRow);
     }
 
-    /** {@code latencyMs} is returned alongside the completion, not just used locally, so a
-     *  tool-use round's eventual audit row (written by {@link #sendMessage} itself, once tool
-     *  execution finishes) still reports the Anthropic call's own latency -- not that call's
-     *  latency plus however long the tools it requested took to run. */
-    private record ModelCall(LlmCompletion completion, int latencyMs) {}
-
-    private ModelCall callModel(UUID userId, UUID conversationId, List<LlmMessage> history) {
-        long startedAt = System.currentTimeMillis();
-        try {
-            LlmCompletion completion = llmClient.complete(
-                    LlmRequest.withTools(SYSTEM_PROMPT + dateContext(LocalDate.now(UserZone.forUser(userRepository, userId))),
-                            history, MAX_TOKENS, toolDefinitions));
-            int latencyMs = (int) (System.currentTimeMillis() - startedAt);
-            // A tool-use completion's audit row is written by sendMessage itself, once tool
-            // execution finishes and tool_outputs are known (audit finding F-09, 2026-09-18) --
-            // see that call site's own comment. Writing it here too would double the row count
-            // "one row per Anthropic call" (an existing, tested invariant) is supposed to hold to.
-            if (!completion.requestsToolUse()) {
-                writeAuditLog(userId, conversationId, completion, latencyMs, null, null, null);
-            }
-            return new ModelCall(completion, latencyMs);
-        } catch (RuntimeException e) {
-            writeAuditLog(userId, conversationId, null, (int) (System.currentTimeMillis() - startedAt),
-                    e.getMessage(), null, null);
-            if (e instanceof ApiException apiException) {
-                throw apiException;
-            }
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "Fyn could not answer that right now.");
+    private FynAiCalls.Call callModel(UUID userId, UUID conversationId, List<LlmMessage> history) {
+        FynAiCalls.Call call = aiCalls.call(userId, conversationId,
+                LlmRequest.withTools(SYSTEM_PROMPT + dateContext(LocalDate.now(UserZone.forUser(userRepository, userId))),
+                        history, MAX_TOKENS, toolDefinitions));
+        // A tool-use completion's audit row is written by sendMessage itself, once tool execution finishes
+        // and tool_outputs are known (audit finding F-09, 2026-09-18). Writing it here too would double the
+        // "one row per Anthropic call" that is supposed to hold.
+        if (!call.completion().requestsToolUse()) {
+            aiCalls.log(userId, conversationId, call, null, null);
         }
+        return call;
     }
 
     /** The model calls a tool with the tokens it was shown ("[name-1]"); the tool looks up the
@@ -508,10 +494,17 @@ public class FynChatOrchestrationService {
      *  the last {@code MAX_HISTORY_TURNS * 2 + 1} messages (also odd) therefore always starts on a
      *  user-role row too, which is what Anthropic's Messages API requires as the first message. */
     private List<LlmMessage> loadHistory(UUID conversationId) {
-        // A tapped answer names shops from the person's records, which are never sent to the AI.
-        List<ChatMessage> messages = messageRepository.findByConversationIdOrderByCreatedAtAsc(conversationId).stream()
-                .filter(m -> !ChatMessage.OUTCOME_TAPPED.equals(m.getOutcome()))
-                .toList();
+        // An answer with cards, tapped or typed, names shops from the person's records, which are never sent to
+        // the AI. Its question goes too: two in a row are refused.
+        List<ChatMessage> messages = new ArrayList<>();
+        for (ChatMessage m : messageRepository.findByConversationIdOrderByCreatedAtAsc(conversationId)) {
+            if (ChatMessage.OUTCOME_TAPPED.equals(m.getOutcome())) continue;
+            if (m.getAiReplay() == null) {
+                messages.add(m);
+            } else if (!messages.isEmpty() && ChatMessage.ROLE_USER.equals(messages.get(messages.size() - 1).getRole())) {
+                messages.remove(messages.size() - 1);
+            }
+        }
         int maxMessages = MAX_HISTORY_TURNS * 2 + 1;
         List<ChatMessage> replayed = messages.size() > maxMessages
                 ? messages.subList(messages.size() - maxMessages, messages.size())
@@ -521,49 +514,6 @@ public class FynChatOrchestrationService {
                         ? LlmMessage.user(m.getContent())
                         : LlmMessage.assistant(m.getContent()))
                 .toList();
-    }
-
-    /**
-     * @param toolInputs  keyed by each requested tool_use's own id (never by tool name -- see
-     *                    {@link #toolInputsOf}'s own doc comment for why), null for a round that
-     *                    requested no tool use, or the call itself failing before any completion
-     *                    came back
-     * @param toolOutputs same keying, null under the same conditions -- see {@link #toolOutputsOf}
-     */
-    private void writeAuditLog(UUID userId, UUID conversationId, LlmCompletion completion,
-                                int latencyMs, String error, Map<String, Object> toolInputs,
-                                Map<String, Object> toolOutputs) {
-        AiAuditLog auditLog = new AiAuditLog();
-        auditLog.setUserId(userId);
-        auditLog.setConversationId(conversationId);
-        auditLog.setModel(completion != null ? completion.model() : "unknown");
-        auditLog.setPromptVersion(PROMPT_VERSION);
-        if (completion != null && completion.requestsToolUse()) {
-            auditLog.setToolName(completion.toolUses().stream().map(ToolUse::name)
-                    .collect(Collectors.joining(",")));
-        }
-        auditLog.setToolInputs(toolInputs);
-        auditLog.setToolOutputs(toolOutputs);
-        auditLog.setTokensIn(completion != null ? completion.tokensIn() : 0);
-        auditLog.setTokensOut(completion != null ? completion.tokensOut() : 0);
-
-        BigDecimal cost = BigDecimal.ZERO;
-        String costError = error;
-        if (completion != null) {
-            try {
-                cost = FynPricing.cost(completion.model(), completion.tokensIn(),
-                        completion.cacheCreationInputTokens(), completion.cacheReadInputTokens(),
-                        completion.tokensOut());
-            } catch (IllegalArgumentException e) {
-                log.error("Fyn chat call succeeded but has no known price for model {} -- add it to "
-                        + "FynPricing.RATES", completion.model());
-                costError = "Cost unknown: " + e.getMessage();
-            }
-        }
-        auditLog.setCost(cost);
-        auditLog.setLatencyMs(latencyMs);
-        auditLog.setError(costError);
-        aiAuditLogRepository.save(auditLog);
     }
 
     /**

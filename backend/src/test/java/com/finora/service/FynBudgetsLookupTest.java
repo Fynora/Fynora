@@ -49,6 +49,37 @@ class FynBudgetsLookupTest {
     }
 
     @Test
+    void oneCategorysBudget() {
+        has(budget("Groceries", "6000", "5390"), budget("Dining", "2000", "2390"), budget("Travel", "5000", "0"));
+
+        FynLookupResult over = lookup.answer(userId, "dining");
+        assertThat(over.answered()).isTrue();
+        assertThat(over.sentence()).isEqualTo("₹2,390 of your ₹2,000 Dining budget is used in December 2026: ₹390 over.");
+        assertThat(over.card().rows()).extracting(Row::label).containsExactly("Dining");
+        assertThat(over.card().title()).isEqualTo("Dining budget in December 2026");
+        assertThat(lookup.answer(userId, "Groceries").sentence())
+                .isEqualTo("₹5,390 of your ₹6,000 Groceries budget is used in December 2026: ₹610 left.");
+    }
+
+    @Test
+    void aCategoryWithoutABudget() {
+        has(budget("Groceries", "6000", "5390"));
+
+        FynLookupResult none = lookup.answer(userId, "Dining");
+        assertThat(none.answered()).isFalse();
+        assertThat(none.sentence()).isEqualTo("You have no budget for Dining.");
+        assertThat(none.card()).isNull();
+    }
+
+    @Test
+    void oneBudgetWithNothingRecordedSaysThat() {
+        covered(new FynCoverage(CoverageStatus.NO_STATEMENT, "No statement covers December 2026 yet.", null, true));
+        has(budget("Groceries", "6000", "0"), budget("Dining", "2000", "0"));
+
+        assertThat(lookup.answer(userId, "Dining").sentence()).isEqualTo("No statement covers December 2026 yet.");
+    }
+
+    @Test
     void exactlyAtTheLimitIsNotOver() {
         has(budget("Groceries", "6000", "6000.00"));
 
