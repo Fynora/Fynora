@@ -52,6 +52,12 @@ describe('CounterpartyChangeRow', () => {
     expect(screen.getByText('Not known')).toBeOnTheScreen();
   });
 
+  it('drops to a second line at large text, so Change is never cut off', () => {
+    renderRow();
+    expect(screen.getByTestId('counterparty-row')).toHaveStyle({ flexWrap: 'wrap' });
+    expect(screen.getByTestId('counterparty-value')).toHaveStyle({ flexWrap: 'wrap' });
+  });
+
   it('opens the choices inside the sheet and saves the one tapped', async () => {
     renderRow();
     fireEvent.press(screen.getByRole('button', { name: 'Change who this is' }));
