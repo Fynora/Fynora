@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -58,8 +59,8 @@ public class ColumnAmbiguityValidator {
      *  dates did not say which -- see {@link #check(List, List, int[], CsvDateOrder.Decision)}. */
     public static final String DATE_ORDER_NOT_SETTLED = "DATE_ORDER_NOT_SETTLED";
 
-    /** An amount printed without a sign in a column that signs its money out -- see
-     *  {@link #rowsWithNoStatedDirection}. */
+    /** An amount printed without a sign in a column that signs its money out, or without its marker in a
+     *  table that has a Dr/Cr column -- see {@link #rowsWithNoStatedDirection}. */
     public static final String DIRECTION_NOT_STATED = "DIRECTION_NOT_STATED";
 
     /** A located row that did not become one of the rows the client is shown. */
@@ -153,6 +154,19 @@ public class ColumnAmbiguityValidator {
                                                List<ImportDto.UnparseableRow> unparseableRows,
                                                int[] displayedPositionOf,
                                                CsvDateOrder.Decision dateOrder) {
+        return check(rawRows, unparseableRows, displayedPositionOf, dateOrder, null);
+    }
+
+    /**
+     * @param tableColumns the headings the table printed, when the caller knows them. A PDF row holds
+     *                     only the cells that had text, so a Dr/Cr column none of whose markers were
+     *                     read is on no row at all. Null leaves the rows' own keys to say.
+     */
+    public ImportDto.VerificationFinding check(List<Map<String, String>> rawRows,
+                                               List<ImportDto.UnparseableRow> unparseableRows,
+                                               int[] displayedPositionOf,
+                                               CsvDateOrder.Decision dateOrder,
+                                               Collection<String> tableColumns) {
         requireOnePositionPerRow(rawRows, displayedPositionOf);
         Map<String, Object> details = new LinkedHashMap<>();
         // By value: two rows with identical cells always normalise the same way, so if one was set
@@ -174,7 +188,7 @@ public class ColumnAmbiguityValidator {
             return new ImportDto.VerificationFinding(RULE, "NOT_APPLICABLE", details);
         }
 
-        Map<Integer, String> noStatedDirection = rowsWithNoStatedDirection(rawRows);
+        Map<Integer, String> noStatedDirection = rowsWithNoStatedDirection(rawRows, tableColumns);
         List<Ambiguity> found = new ArrayList<>();
         for (int i = 0; i < rawRows.size(); i++) {
             Map<String, String> row = rawRows.get(i);
@@ -341,22 +355,30 @@ public class ColumnAmbiguityValidator {
 
     /**
      * The rows whose direction neither their own cells nor the running balance settles, in a table
-     * with one Amount column where some amounts carry a minus: row index to that column's heading.
+     * with one Amount column where some amounts carry a minus, or that has a Dr/Cr column: row index to
+     * the Amount column's heading.
      *
-     * <p>Such a column prints money out as "-800.00" and money in as a plain "390.00", or, on a card,
-     * the other way round. A plain amount is read as money out, and the balance check contradicts a
-     * wrong one on every row but the oldest, which has no earlier balance to compare with. Measured
+     * <p>An Amount column with a minus prints money out as "-800.00" and money in as a plain "390.00",
+     * or, on a card, the other way round. A plain amount is read as money out, and the balance check
+     * contradicts a wrong one on every row but the oldest, which has no earlier balance to compare with. Measured
      * on synthetic statements (2026-12-25): a receipt on the oldest row was read as a payment, every
      * check passed, and the statement imported. So a plain amount counts as settled only when the
      * balance fell by exactly that amount. {@code SignedAmountColumn} marks the credits it proves
      * with a "+", which states their direction, so they are not reported. It marks none in a CSV, in
      * a statement whose product is not known, or in one with too few rows (its MIN_PAIRS).
      *
-     * <p>With no minus anywhere the column gives no reason to doubt the default, and with no balance
-     * column nothing here can settle a row either way; both are left to the other checks.
+     * <p>A Dr/Cr column is the same case from the other side: the table states each direction, so a row
+     * whose marker was not read is a direction that was lost, not one to assume. Measured on synthetic
+     * whole-rupee statements (2026-12-25): every marker was read into the narration, and an oldest
+     * receipt was imported as a payment with every check passing.
+     *
+     * <p>With no minus and no Dr/Cr column the table gives no reason to doubt the default, and with no
+     * balance column nothing here can settle a row either way; both are left to the other checks.
      */
-    private static Map<Integer, String> rowsWithNoStatedDirection(List<Map<String, String>> rows) {
+    private static Map<Integer, String> rowsWithNoStatedDirection(List<Map<String, String>> rows,
+                                                                  Collection<String> tableColumns) {
         java.util.Set<String> headings = new java.util.LinkedHashSet<>();
+        if (tableColumns != null) headings.addAll(tableColumns);
         for (Map<String, String> row : rows) if (row != null) headings.addAll(row.keySet());
         headings.remove(null);
         String amountColumn = null;
@@ -369,7 +391,7 @@ public class ColumnAmbiguityValidator {
         if (amountColumn == null || balanceColumn == null) return Map.of();
 
         // The balance before each row's transaction is on the row above it, or the row below when
-        // the statement prints newest first. The signed amounts, whose direction is known, say which.
+        // the statement prints newest first. Whichever the payments account for more often says which.
         List<Integer> withBalance = new ArrayList<>();
         for (int i = 0; i < rows.size(); i++) {
             Map<String, String> row = rows.get(i);
@@ -381,21 +403,19 @@ public class ColumnAmbiguityValidator {
             below.put(withBalance.get(k - 1), withBalance.get(k));
         }
         List<Integer> unsigned = new ArrayList<>();
-        int signedOut = 0, provenByAbove = 0, provenByBelow = 0;
+        boolean statesDirections = headings.stream().anyMatch(heading -> isDirectionColumn(heading, rows));
+        int provenByAbove = 0, provenByBelow = 0;
         for (int i = 0; i < rows.size(); i++) {
             Map<String, String> row = rows.get(i);
             BigDecimal amount = row == null ? null : CsvParser.parseNumeric(row.get(amountColumn));
-            if (amount == null || amount.signum() == 0
-                    || TransactionNormalizer.statedDirection(row, row.get(amountColumn), null) != null) continue;
-            if (amount.signum() > 0) {
-                unsigned.add(i);
-                continue;
-            }
-            signedOut++;
-            if (balanceFellBy(amount.negate(), rows, above.get(i), i, balanceColumn)) provenByAbove++;
-            if (balanceFellBy(amount.negate(), rows, below.get(i), i, balanceColumn)) provenByBelow++;
+            if (amount == null || amount.signum() == 0) continue;
+            if (balanceFellBy(amount.abs(), rows, above.get(i), i, balanceColumn)) provenByAbove++;
+            if (balanceFellBy(amount.abs(), rows, below.get(i), i, balanceColumn)) provenByBelow++;
+            if (TransactionNormalizer.statedDirection(row, row.get(amountColumn), null) != null) continue;
+            if (amount.signum() > 0) unsigned.add(i);
+            else statesDirections = true;
         }
-        if (signedOut == 0) return Map.of();
+        if (!statesDirections) return Map.of();
 
         Map<Integer, Integer> before = provenByBelow > provenByAbove ? below : above;
         Map<Integer, String> unsettled = new LinkedHashMap<>();
@@ -404,6 +424,23 @@ public class ColumnAmbiguityValidator {
             if (!balanceFellBy(amount, rows, before.get(i), i, balanceColumn)) unsettled.put(i, amountColumn);
         }
         return unsettled;
+    }
+
+    /**
+     * True for a column that states each row's direction: one headed Dr/Cr, or a "Type" column. "Type"
+     * can also head the kind of payment ("UPI", "NEFT"), which states no direction, so it counts only
+     * when every value under it is a marker. None at all still counts: those are markers not read.
+     */
+    private static boolean isDirectionColumn(String heading, List<Map<String, String>> rows) {
+        if (!TransactionNormalizer.isDirectionHeading(heading)) return false;
+        String printed = heading.toLowerCase(Locale.ROOT);
+        if (printed.contains("dr") && printed.contains("cr")) return true;
+        for (Map<String, String> row : rows) {
+            String value = row == null ? null : row.get(heading);
+            if (value != null && !value.isBlank()
+                    && TransactionNormalizer.statedDirection(Map.of(heading, value), null, null) == null) return false;
+        }
+        return true;
     }
 
     private static boolean balanceFellBy(BigDecimal amount, List<Map<String, String>> rows, Integer from, int to,
