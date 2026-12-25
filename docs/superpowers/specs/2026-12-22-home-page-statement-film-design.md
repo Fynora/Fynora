@@ -399,6 +399,9 @@ price block swaps as it does today.
   nine, and the claims test requires the answer about AI. Each question is closed until the
   visitor opens it (owner's decision, 2026-12-24, after seeing all nine open on a phone); every
   answer is in the markup all the same, and all nine are opened for a print.
+- **The month cards.** The box behind the remembered row of each card is a pale wash of the
+  category chip's mint, not the page's warm paper colour (owner's decision, 2026-12-25, after
+  seeing the cards on the live page beside a soft grey and an outline with no fill).
 - **Ask Fyn on a phone.** In one column, with the film on, the four questions and answers are a
   conversation inside a drawn phone (owner's decision, 2026-12-24). The plain page keeps the list.
   The drawn phone is no taller than the screen and stays on it while the visitor scrolls: each
