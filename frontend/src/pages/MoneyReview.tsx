@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { inflowApi, type ChoiceScope, type InflowKind, type UnresolvedSender } from '../api/endpoints';
 import { Button, FinoraCard } from '../design-system';
-import { UnresolvedSenderRow } from '../components/inflow/UnresolvedSenderRow';
+import { ReviewItems } from '../components/inflow/ReviewItems';
 import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
+import { reviewItems, shownItems, type RefundItem } from '../lib/refundQuestions';
 
 /** First and last day of the current calendar month, as YYYY-MM-DD -- used when the page is opened
  *  without a period (a bookmark, or the Reports link of an older build). */
@@ -24,32 +25,34 @@ export default function MoneyReview() {
   const end = params.get('end') ?? defaultEnd;
   const [senders, setSenders] = useState<UnresolvedSender[] | null>(null);
   const [kinds, setKinds] = useState<InflowKind[]>([]);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [answered, setAnswered] = useState<RefundItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [undo, setUndo] = useState<{ transactionId: string; scope: ChoiceScope; label: string } | null>(null);
   const invalidateMoneyFigures = useInvalidateMoneyFigures();
 
   const load = useCallback(() => {
-    inflowApi.unresolved(start, end).then(setSenders).catch(() => setError("We couldn't load this list. Please try again."));
+    return inflowApi.unresolved(start, end).then((list) => { setSenders(list); return true; })
+      .catch(() => { setError("We couldn't load this list. Please try again."); return false; });
   }, [start, end]);
 
   useEffect(() => {
-    load();
+    void load();
     inflowApi.kinds().then(setKinds).catch(() => setError("We couldn't load the payment types. Please try again."));
   }, [load]);
 
-  async function apply(transactionId: string, kindId: string, scope: ChoiceScope, label: string) {
+  async function apply(transactionId: string, kindId: string, scope: ChoiceScope, label: string): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
       await inflowApi.setChoice(transactionId, kindId, scope);
       setUndo({ transactionId, scope, label });
-      setOpenId(null);
-      load();
+      void load();
       invalidateMoneyFigures();
+      return true;
     } catch (e: unknown) {
       setError((e as ApiErr)?.response?.data?.message ?? "We couldn't save this choice. Please try again.");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -60,12 +63,23 @@ export default function MoneyReview() {
     try {
       await inflowApi.clearChoice(undo.transactionId, undo.scope);
       setUndo(null);
-      load();
+      void load();
       invalidateMoneyFigures();
     } catch {
       setError("We couldn't undo that choice. Please try again.");
     }
   }
+
+  /** A refund question stays, with its Undo, after the list drops it; an undone one goes back to the list. */
+  function onAnswered(item: RefundItem, saved: boolean) {
+    if (saved) setAnswered((a) => [...a.filter((x) => x.key !== item.key), item]);
+    invalidateMoneyFigures();
+    void load().then((loaded) => {
+      if (loaded && !saved) setAnswered((a) => a.filter((x) => x.key !== item.key));
+    });
+  }
+
+  const { shown } = shownItems(reviewItems(senders ?? []), answered);
 
   return (
     <div className="max-w-3xl mx-auto p-4 space-y-4">
@@ -82,25 +96,23 @@ export default function MoneyReview() {
         </div>
       )}
       {error && <p className="text-danger text-sm">{error}</p>}
-      {senders && senders.length === 0 && (
+      {senders && shown.length === 0 && (
         <FinoraCard><p className="text-ink text-sm text-center py-6">No payments waiting for review</p></FinoraCard>
       )}
-      {senders?.map((s) => (
-        <UnresolvedSenderRow
-          key={s.sampleTransactionId}
-          sender={s}
+      {senders && (
+        <ReviewItems
+          items={shown}
           kinds={kinds}
-          open={openId === s.sampleTransactionId}
-          onToggle={() => setOpenId(openId === s.sampleTransactionId ? null : s.sampleTransactionId)}
           busy={busy}
           onApply={apply}
+          onAnswered={onAnswered}
           onCreateKind={async (name, countsAsIncome) => {
             const created = await inflowApi.createKind(name, countsAsIncome);
             setKinds((k) => [...k, created]);
             return created;
           }}
         />
-      ))}
+      )}
     </div>
   );
 }

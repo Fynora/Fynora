@@ -470,6 +470,22 @@ public class ReportService {
                 reader.categoriesById()));
     }
 
+    /**
+     * Whether this credit lowers what the user spent in its own month: the month's spending with it is
+     * less than without it. Not a question about its wording. Spending goes down category by category and
+     * never below zero ({@link RefundNetting#spendTotal}), so a refund in a category with nothing spent
+     * that month lowers nothing.
+     */
+    @Transactional(readOnly = true)
+    public boolean lowersSpending(Transaction credit) {
+        RangeReader reader = readerFor(credit.getUserId());
+        java.time.YearMonth month = java.time.YearMonth.from(credit.getTxnDate());
+        List<Transaction> rows = reportableIn(reader, month.atDay(1), month.atEndOfMonth());
+        List<Transaction> without = rows.stream().filter(t -> !credit.getId().equals(t.getId())).toList();
+        return totalsOf(rows, reader.refunds(), reader.flow()).expense()
+                .compareTo(totalsOf(without, reader.refunds(), reader.flow()).expense()) < 0;
+    }
+
     /** What {@link #forRange} needs besides the rows of its range, none of which depends on the range. */
     private RangeReader readerFor(UUID userId) {
         List<com.finora.entity.Account> accounts = accountRepository.findByUserId(userId);

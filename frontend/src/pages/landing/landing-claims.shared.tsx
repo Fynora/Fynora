@@ -236,12 +236,19 @@ export function describeLandingClaims(name: string, renderPage: () => void, opts
       { store: 'App Store', cta: footer.appStoreCta, url: APP_STORE_URL, qrAlt: footer.appStoreQrAlt, qrSrc: undefined },
     ])('links the app to its $store listing from the footer, with a scannable code beside it', ({ cta, url, qrAlt, qrSrc }) => {
       renderPage();
-      const link = screen.getByRole('link', { name: new RegExp(cta, 'i') });
-      expect(link.closest('footer'), 'The store link belongs in the footer').not.toBeNull();
-      expect(link.getAttribute('href')).toBe(url);
-      expect(link.getAttribute('target')).toBe('_blank');
+      const links = screen.getAllByRole('link', { name: new RegExp(cta, 'i') });
+      const inFooter = links.filter((a) => a.closest('footer'));
+      expect(inFooter, 'The store link belongs in the footer, once').toHaveLength(1);
+      expect(inFooter[0].getAttribute('href')).toBe(url);
+      // The header offers the same store ("Get the app" in the bar, and the phone menu). Every copy
+      // goes to the one listing; Google Play's differ only in the placement their referrer carries.
+      const listing = (href: string | null) => href?.split('&referrer=')[0];
+      for (const link of links) {
+        expect(listing(link.getAttribute('href'))).toBe(listing(url));
+        expect(link.getAttribute('target')).toBe('_blank');
+      }
 
-      // The App Store QR is a static SVG that cannot follow its URL constant (see SiteFooter.tsx), so
+      // The App Store QR is a static SVG that cannot follow its URL constant (see StoreLinks.tsx), so
       // the listing it points at is checked by decoding it at generation time, not here. This guards
       // that the image is present and described for screen readers.
       const qr = document.querySelector(`img[alt="${qrAlt}"]`);

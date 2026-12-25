@@ -334,7 +334,8 @@ public class InflowKindService {
         }
         if (t.getReconciliationStatus() == Transaction.ReconciliationStatus.REFUND
                 || t.getReconciliationStatus() == Transaction.ReconciliationStatus.REVERSAL) {
-            return "This payment is already matched to the purchase it gives money back for.";
+            return "This payment is already matched to the purchase it gives money back for. "
+                    + "Choose \"Not this purchase\" first.";
         }
         return null;
     }

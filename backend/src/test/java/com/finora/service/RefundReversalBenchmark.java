@@ -157,11 +157,32 @@ class RefundReversalBenchmark extends ReconciliationBenchmarkSupport {
         Account card = cardAccount("5001");
         Transaction disputedCharge = txn(card, LocalDate.of(2026, 7, 1), "12000.00", Transaction.Type.EXPENSE, "SUSPICIOUS MERCHANT LTD");
         Transaction chargeback = txn(card, LocalDate.of(2026, 8, 15), "12000.00", Transaction.Type.INCOME, "CHARGEBACK CREDIT DISPUTE 445521");
+        // The same shop on both rows: a chargeback word alone no longer links (see the next scenario).
+        disputedCharge.setMerchant("Suspicious Merchant");
+        chargeback.setMerchant("Suspicious Merchant");
         loadTransactions(disputedCharge, chargeback);
 
         run();
 
         assertThat(chargeback.getReconciliationStatus()).isEqualTo(Transaction.ReconciliationStatus.REFUND);
+    }
+
+    @Test
+    @DisplayName("BY DESIGN: a chargeback that names no shop is left unlinked, and still lowers spending in its own month")
+    void chargebackNamingNoShop_isLeftUnlinked_butStillCountsAsMoneyBack() {
+        // Nothing on the row says which purchase was disputed, and guessing by amount is what used to
+        // link refunds to rent (2026-12-25-refund-link-evidence-design.md).
+        Account card = cardAccount("5001");
+        Transaction disputedCharge = txn(card, LocalDate.of(2026, 7, 1), "12000.00", Transaction.Type.EXPENSE, "SUSPICIOUS MERCHANT LTD");
+        Transaction chargeback = txn(card, LocalDate.of(2026, 8, 15), "12000.00", Transaction.Type.INCOME, "CHARGEBACK CREDIT DISPUTE 445521");
+        loadTransactions(disputedCharge, chargeback);
+
+        run();
+
+        assertThat(chargeback.getRefundOfTransactionId()).isNull();
+        FlowTotals.Context context = FlowTotals.context(java.util.List.of(card), java.util.List.of(), InflowChoices.NONE);
+        assertThat(FlowTotals.offsetsSpend(chargeback, context)).isTrue();
+        assertThat(FlowTotals.countsAsIncome(chargeback, context)).isFalse();
     }
 
     @Test

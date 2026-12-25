@@ -142,6 +142,15 @@ public class ReconciliationService {
         this.statementImportRepository = statementImportRepository;
     }
 
+    /** What the user said their credits were; setter-injected so the unit tests that build this by
+     *  hand need no change. Unset reads as no answers. */
+    private InflowChoiceService inflowChoices;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setInflowChoices(InflowChoiceService inflowChoices) {
+        this.inflowChoices = inflowChoices;
+    }
+
     /**
      * A category edit can change whether a row is excluded from spend as {@code INVESTMENT_TRANSFER}
      * (see ReconciliationService: the exclusion follows the row's category), in either direction --
@@ -178,6 +187,7 @@ public class ReconciliationService {
      *    routinely differs entirely from the original purchase's.
      */
     public void reconcileForUser(UUID userId) {
+        userRepository.holdForReconciliation(userId); // before the rows are read; see there
         // Deleted-account leak (see DashboardService.summarize for the original fix): a deleted
         // account's transactions deliberately keep deleted_at unset, so findByUserId alone would
         // keep re-matching them against a still-live account's rows forever, not just during
@@ -187,7 +197,7 @@ public class ReconciliationService {
         List<Transaction> all = liveAccountIds.isEmpty() ? List.of()
                 : transactionRepository.findByUserIdAndAccountIdIn(userId, liveAccountIds);
         // alwaysRecord=false: this is the per-edit path. See reconcile()'s emission block.
-        reconcile(userId, all, Map.of("transactionsProcessed", all.size()), false);
+        reconcile(userId, all, null, Map.of("transactionsProcessed", all.size()), false);
     }
 
     /**
@@ -220,6 +230,7 @@ public class ReconciliationService {
             reconcileForUser(userId);
             return;
         }
+        userRepository.holdForReconciliation(userId);
         LocalDate from = earliestImported.minusDays(ReconciliationPolicy.CANDIDATE_WINDOW_DAYS);
         LocalDate to = latestImported.plusDays(ReconciliationPolicy.CANDIDATE_WINDOW_DAYS);
         // Deleted-account leak (see reconcileForUser above for the original fix): a deleted
@@ -238,7 +249,7 @@ public class ReconciliationService {
         // path that produces windowFrom/windowTo/candidatesLoaded, which is the sole record
         // anywhere of how much history a reconciliation pass actually read. Dropping it for a
         // quiet import would delete BH-041's evidence that the candidate window narrows anything.
-        reconcile(userId, candidates, Map.of(
+        reconcile(userId, candidates, to, Map.of(
                 "candidatesLoaded", candidates.size(),
                 "windowFrom", from.toString(),
                 "windowTo", to.toString()), true);
@@ -276,9 +287,65 @@ public class ReconciliationService {
         ));
     }
 
+    /** Null when this payment could be a refund at all; otherwise the plain reason it could not. */
+    public static String notARefundReason(Transaction t) {
+        return t.getTxnType() == Transaction.Type.INCOME ? null : "Only money coming in can be a refund.";
+    }
+
+    /** Null when the user may say {@code credit} gives money back for {@code purchase}, as far as the two
+     *  rows alone can tell; otherwise the plain reason they may not. */
+    public static String refundPairRefusal(Transaction credit, Transaction purchase) {
+        String notARefund = notARefundReason(credit);
+        if (notARefund != null) return notARefund;
+        if (purchase.getTxnType() != Transaction.Type.EXPENSE) return "Choose a payment you made, not money that came in.";
+        if (!credit.getAccountId().equals(purchase.getAccountId())) return "A refund has to be in the same account as the purchase.";
+        if (credit.getTxnDate().isBefore(purchase.getTxnDate())) return "A refund can't come before the purchase.";
+        if (credit.isTransfer() || purchase.isTransfer()) return "One of these payments is a transfer between your accounts.";
+        for (Transaction t : List.of(credit, purchase)) {
+            if (t.getReconciliationStatus() == Transaction.ReconciliationStatus.DUPLICATE) {
+                return "One of these payments is a duplicate, so it isn't counted.";
+            }
+            if (t.getReconciliationStatus() == Transaction.ReconciliationStatus.SUPERSEDED) {
+                return "One of these payments is from a statement you replaced.";
+            }
+        }
+        if (credit.getRefundOfTransactionId() != null && !credit.getRefundOfTransactionId().equals(purchase.getId())) {
+            return "This payment is already matched to another purchase. Choose \"Not this purchase\" first.";
+        }
+        if (FlowClassifier.looksLikeTaxRefund(credit)) {
+            return "A tax refund is income, not money back for a purchase.";
+        }
+        return null;
+    }
+
+    /**
+     * The user says {@code credit} gives money back for {@code purchase}: sets the link on the credit
+     * and records it in the graph as theirs, which keeps it through a statement refresh. The caller has
+     * checked the pair and saves the credit.
+     *
+     * @return whether this is news: false when they had already confirmed this pair
+     */
+    public boolean confirmRefund(UUID userId, Transaction credit, Transaction purchase) {
+        // A pair the automatic pass already linked keeps its kind: a card's EMI conversion is stored as
+        // a reversal although its text does not say so.
+        boolean reversal = purchase.getId().equals(credit.getRefundOfTransactionId())
+                ? credit.getReconciliationStatus() == Transaction.ReconciliationStatus.REVERSAL
+                : looksLikeReversal(credit.getDescription());
+        credit.setRefundOfTransactionId(purchase.getId());
+        credit.setReconciliationStatus(reversal
+                ? Transaction.ReconciliationStatus.REVERSAL : Transaction.ReconciliationStatus.REFUND);
+        credit.setReconciliationExplanation(ReconciliationExplanation.manualRefund(credit, purchase, reversal));
+        return transactionGraphService.confirm(new TransactionGraphService.PendingEdge(userId, credit.getId(), purchase.getId(),
+                reversal ? TransactionRelationship.RelationshipType.REVERSAL : TransactionRelationship.RelationshipType.REFUND,
+                purchase.getAmount(), 100, SourceTrust.of(credit.getSource()),
+                TransactionRelationship.Status.USER_CONFIRMED, TransactionRelationship.DetectionMethod.MANUAL,
+                credit.getReconciliationExplanation()));
+    }
+
     /**
      * The passes themselves, over whatever candidate set the caller established.
      *
+     * @param loadedUpTo the last date {@code all} was read up to, or null when it is everything
      * @param scopeAudit how the caller describes its own scope, merged into the RECONCILIATION_RUN
      *                   audit row so a run says which shape it was
      * @param alwaysRecord whether this caller's runs are worth an audit row even when they
@@ -286,7 +353,7 @@ public class ReconciliationService {
      *                     which are infrequent and carry scope telemetry nothing else records;
      *                     false for the per-edit path, which is where BH-044's volume came from
      */
-    private void reconcile(UUID userId, List<Transaction> all, Map<String, Object> scopeAudit,
+    private void reconcile(UUID userId, List<Transaction> all, LocalDate loadedUpTo, Map<String, Object> scopeAudit,
                            boolean alwaysRecord) {
         long startedAtNanos = System.nanoTime();
 
@@ -873,12 +940,13 @@ public class ReconciliationService {
         // same pass. Both statuses draw against the same expense's capacity: which of the two an
         // income row became doesn't change how much of the original purchase it accounts for.
         //
-        // Correct across BOTH entry points without a new query: CANDIDATE_WINDOW_DAYS is
+        // For links this pass made, correct across BOTH entry points without a query: CANDIDATE_WINDOW_DAYS is
         // Math.max(REFUND_WINDOW_DAYS, ...), so it is never smaller than REFUND_WINDOW_DAYS by
         // construction. Any prior REFUND/REVERSAL row that could compete for the same expense as
         // a NEW income row in this run must itself sit within REFUND_WINDOW_DAYS of that expense
         // -- which means it is provably inside reconcileForImport's own fetch window too, so it
-        // is always present in `all`/`refundCandidates` here, never silently missing.
+        // is always present in `all`/`refundCandidates` here, never silently missing. A link the user
+        // confirmed has no such limit (TransactionService.linkRefund), so a scoped run reads the later ones.
         Map<UUID, BigDecimal> refundedSoFarByExpenseId = new HashMap<>();
         for (Transaction t : refundCandidates) {
             boolean isResolvedRefundLeg = t.getReconciliationStatus() == Transaction.ReconciliationStatus.REFUND
@@ -887,10 +955,20 @@ public class ReconciliationService {
                 refundedSoFarByExpenseId.merge(t.getRefundOfTransactionId(), t.getAmount(), BigDecimal::add);
             }
         }
+        if (loadedUpTo != null) {
+            for (Transaction t : transactionRepository
+                    .findByUserIdAndRefundOfTransactionIdIsNotNullAndTxnDateAfter(userId, loadedUpTo)) {
+                refundedSoFarByExpenseId.merge(t.getRefundOfTransactionId(), t.getAmount(), BigDecimal::add);
+            }
+        }
 
+        // Read once per run, and only when some refund could be linked: most runs link none.
+        java.util.function.Predicate<Transaction> explainedByUser = null;
         for (Transaction income : refundCandidates) {
             if (income.getTxnType() != Transaction.Type.INCOME) continue;
             if (income.getReconciliationStatus() != Transaction.ReconciliationStatus.OK) continue;
+            // The user undid this credit's link ("Not this purchase"): never made again by itself. V390.
+            if (income.getRefundRejectedAt() != null) continue;
             // A tax refund says "refund" and fits inside almost any large debit on the account, so
             // the keyword alone linked it to rent or an EMI: the income vanished and that payment
             // shrank by the refund. It refunds tax, never a purchase. See FlowClassifier.
@@ -900,17 +978,6 @@ public class ReconciliationService {
             // Computed once per income row, same as refundKeyword above -- both are properties of
             // the income's own description, not of any particular candidate expense.
             boolean reversalKeyword = looksLikeReversal(income.getDescription());
-            // A name in common is evidence of a refund only when the sender is known to be an
-            // organisation. Money a person sends back after being paid is a repayment or their
-            // share of a bill, and stays income (product decision, 2026-09-27). UNKNOWN is not an
-            // organisation either: on the corpus, a friend paying through a wallet handle reads
-            // UNKNOWN, and so name-only matching counted it as a refund of the payment to them.
-            // Nor is interest the bank credited: it is earned, never money back for a purchase, and
-            // every interest credit carries the one label "interest" -- the same label a debit
-            // narrated just "INTEREST" reduces to, so a name match there would read the credit as
-            // that debit's refund.
-            boolean nameCanShowARefund = isFromAnOrganisation(income)
-                    && !com.finora.util.BankActivityCategory.isInterestEarned(income.getDescription(), income.getTxnType());
             // A card crediting back a purchase it converted to instalments. A card issuer's own
             // worked example prints it as "EMI CONVERSION OF PURCHASE ON <date>" for the purchase's
             // whole amount, and it names no shop, so neither a refund word nor a merchant links it.
@@ -918,15 +985,11 @@ public class ReconciliationService {
             // rarely shares, so the purchase stayed counted beside its instalments. Linked, it nets
             // the purchase in the purchase's own month and category. Whole amount only.
             boolean emiConversion = isCard(income, accountTypes) && FlowClassifier.namesEmiConversion(income.getDescription());
-            Transaction bestMatch = null;
-            boolean bestMatchSameMerchant = false;
-            boolean bestMatchConversion = false;
-            String bestMatchSharedReference = null;
-            long bestMatchDaysBetween = 0;
             // A refund lands at or after its purchase and within REFUND_WINDOW_DAYS of it, so the
             // only expenses worth looking at sit in [income.date - 180, income.date]. Both of
             // those bounds are still re-checked inside the loop; this only avoids walking the
             // years of history that provably cannot contain a match.
+            List<RefundEvidence.Purchase> purchases = new java.util.ArrayList<>();
             for (Transaction expense : between(refundCandidates,
                     income.getTxnDate().minusDays(REFUND_WINDOW_DAYS), income.getTxnDate())) {
                 if (expense.getTxnType() != Transaction.Type.EXPENSE) continue;
@@ -935,26 +998,7 @@ public class ReconciliationService {
                 // requires DIFFERENT accounts -- the two passes can never claim the same pair.)
                 if (!expense.getAccountId().equals(income.getAccountId())) continue;
                 if (income.getTxnDate().isBefore(expense.getTxnDate())) continue; // a refund can't predate its own purchase
-                long daysBetween = ChronoUnit.DAYS.between(expense.getTxnDate(), income.getTxnDate());
-                if (daysBetween > REFUND_WINDOW_DAYS) continue;
-
-                // Need at least one real signal -- either the description says "refund"/
-                // "reversal"/etc, or the (already-resolved, see Transaction.merchant) merchant
-                // token matches the original purchase's and the credit is from an organisation
-                // (nameCanShowARefund above). Neither alone is required everywhere;
-                // all three being absent means there's no actual evidence this is a refund (or a
-                // reversal) at all. The matching mechanism itself doesn't care which of the two
-                // this turns out to be -- that's decided once, after a match is found, below.
-                boolean sameMerchant = isSameMerchant(expense, income);
-                // The same 12-digit UPI/IMPS reference on the purchase and the credit, on the same
-                // account: the payment coming back. Measured on prod -- a card's "UPI <PSP> <ref>"
-                // debit returned as two "UPI <MERCHANT> <ref>" credits adding up to it, with no
-                // refund word and no merchant in common, so nothing else here could link them.
-                String sharedReference = firstShared(references.get(income.getId()), references.get(expense.getId()));
-                boolean sameMerchantIsEvidence = sameMerchant && nameCanShowARefund;
-                boolean convertsThisPurchase = emiConversion && expense.getAmount().compareTo(income.getAmount()) == 0;
-                if (!refundKeyword && !reversalKeyword && !sameMerchantIsEvidence && sharedReference == null
-                        && !convertsThisPurchase) continue;
+                if (ChronoUnit.DAYS.between(expense.getTxnDate(), income.getTxnDate()) > REFUND_WINDOW_DAYS) continue;
 
                 // BH-007: capacity is what's LEFT of the expense, not its original amount -- an
                 // expense already fully claimed by an earlier match (this pass or a prior one) has
@@ -963,27 +1007,44 @@ public class ReconciliationService {
                         .subtract(refundedSoFarByExpenseId.getOrDefault(expense.getId(), BigDecimal.ZERO));
                 if (remaining.signum() <= 0 || income.getAmount().compareTo(remaining) > 0) continue;
 
-                // A shared reference names the exact payment, so it outranks every closeness tiebreak.
-                boolean better = bestMatch == null
-                        || ((sharedReference != null) != (bestMatchSharedReference != null)
-                                ? sharedReference != null
-                                : isCloserRefundMatch(expense, bestMatch, income));
-                if (better) {
-                    bestMatch = expense;
-                    bestMatchConversion = convertsThisPurchase;
-                    bestMatchSharedReference = sharedReference;
-                    // Carried out of the loop with the match it belongs to. sameMerchant is
-                    // computed per candidate, so recomputing it after the loop would mean
-                    // re-deriving a signal the pass had already established -- exactly the
-                    // after-the-fact reconstruction this explanation exists to avoid.
-                    bestMatchSameMerchant = sameMerchant;
-                    bestMatchDaysBetween = daysBetween;
-                }
+                // The same 12-digit UPI/IMPS reference on the purchase and the credit, on the same
+                // account: the payment coming back. Measured on prod -- a card's "UPI <PSP> <ref>"
+                // debit returned as two "UPI <MERCHANT> <ref>" credits adding up to it, with no
+                // refund word and no merchant in common, so nothing else here could link them.
+                purchases.add(new RefundEvidence.Purchase(expense, remaining,
+                        firstShared(references.get(income.getId()), references.get(expense.getId()))));
             }
 
+            // What proves a purchase is the one paid back is RefundEvidence's to say: a refund word
+            // alone does not. Below only chooses between the purchases that qualify.
+            Map<UUID, RefundEvidence.Kind> evidence =
+                    RefundEvidence.qualifying(income, isCard(income, accountTypes), purchases);
+            if (evidence.isEmpty()) continue;
+            if (explainedByUser == null) {
+                explainedByUser = inflowChoices == null ? t -> false : inflowChoices.explainedByUser(userId);
+            }
+            if (explainedByUser.test(income)) continue;
+
+            RefundEvidence.Purchase best = null;
+            for (RefundEvidence.Purchase p : purchases) {
+                if (!evidence.containsKey(p.row().getId())) continue;
+                // A shared reference names the exact payment, so it outranks every closeness tiebreak.
+                boolean better = best == null
+                        || ((p.sharedReference() != null) != (best.sharedReference() != null)
+                                ? p.sharedReference() != null
+                                : isCloserRefundMatch(p.row(), best.row(), income));
+                if (better) best = p;
+            }
+            Transaction bestMatch = best == null ? null : best.row();
+
             if (bestMatch != null) {
-                // Classification, not matching: the loop above found the same candidate expense
-                // either way, using the same window/capacity/tiebreak rules. reversalKeyword takes
+                RefundEvidence.Kind bestMatchEvidence = evidence.get(bestMatch.getId());
+                boolean bestMatchSameMerchant = RefundEvidence.isSameMerchant(bestMatch, income);
+                boolean bestMatchConversion = emiConversion && bestMatch.getAmount().compareTo(income.getAmount()) == 0;
+                String bestMatchSharedReference = best.sharedReference();
+                long bestMatchDaysBetween = ChronoUnit.DAYS.between(bestMatch.getTxnDate(), income.getTxnDate());
+                // Classification, not matching: the purchase was chosen the same way whichever this
+                // turns out to be. reversalKeyword takes
                 // priority when present -- "reversal" is a specific bank-side signal, so a
                 // description that happens to carry both a refund word and a reversal word (rare)
                 // is read as the more specific claim. sameMerchant-only matches (no keyword at
@@ -995,22 +1056,22 @@ public class ReconciliationService {
                 if (reversalKeyword || bestMatchConversion) {
                     income.setReconciliationStatus(Transaction.ReconciliationStatus.REVERSAL);
                     explanation = ReconciliationExplanation.reversal(income, bestMatch, bestMatchSameMerchant,
-                            bestMatchSharedReference, reversalKeyword, bestMatchConversion);
+                            bestMatchSharedReference, reversalKeyword, bestMatchConversion, bestMatchEvidence);
                     income.setReconciliationExplanation(explanation);
                     newReversals++;
                     edgeType = TransactionRelationship.RelationshipType.REVERSAL;
                 } else {
                     income.setReconciliationStatus(Transaction.ReconciliationStatus.REFUND);
                     explanation = ReconciliationExplanation.refund(income, bestMatch, refundKeyword, bestMatchSameMerchant,
-                            bestMatchSharedReference);
+                            bestMatchSharedReference, bestMatchEvidence);
                     income.setReconciliationExplanation(explanation);
                     newRefunds++;
                     edgeType = TransactionRelationship.RelationshipType.REFUND;
                 }
                 income.setRefundOfTransactionId(bestMatch.getId());
                 dirty.add(income);
-                // MERCHANT_AND_AMOUNT tier: matched on a refund/reversal keyword or merchant
-                // identity, plus an amount that can't exceed the original purchase. matchedAmount
+                // MERCHANT_AND_AMOUNT tier: matched on what names the payment or the shop, plus an
+                // amount that can't exceed the original purchase. matchedAmount
                 // is the purchase's own amount (what there was to account for), not the income's --
                 // a small partial refund against a large purchase should score lower than a full
                 // one, which is exactly what amount_factor's delta-over-matchedAmount captures.
@@ -2802,8 +2863,9 @@ public class ReconciliationService {
      *  over ML-style scoring wherever a deterministic rule is adequate.
      *
      *  <p>Those two alone left every same-day partial candidate tied whenever the income carried
-     *  a refund keyword (the keyword admits every purchase that can cover it), and the tie fell to
-     *  list order. Three more rules, each on evidence the pass already has, settle it instead:
+     *  a refund keyword (the keyword then admitted every purchase that could cover it; now only
+     *  RefundEvidence's do), and the tie fell to list order. Three more rules, each on evidence
+     *  the pass already has, settle it instead:
      *  <ol>
      *    <li>A purchase at the income's own merchant -- the one signal that names which purchase
      *        the money came back for.</li>
@@ -2824,8 +2886,8 @@ public class ReconciliationService {
         long currentDays = ChronoUnit.DAYS.between(currentBest.getTxnDate(), income.getTxnDate());
         if (candidateDays != currentDays) return candidateDays < currentDays;
 
-        boolean candidateSameMerchant = isSameMerchant(candidate, income);
-        boolean currentSameMerchant = isSameMerchant(currentBest, income);
+        boolean candidateSameMerchant = RefundEvidence.isSameMerchant(candidate, income);
+        boolean currentSameMerchant = RefundEvidence.isSameMerchant(currentBest, income);
         if (candidateSameMerchant != currentSameMerchant) return candidateSameMerchant;
 
         boolean candidateCounted = candidate.getReconciliationStatus() == Transaction.ReconciliationStatus.OK;
@@ -2833,20 +2895,5 @@ public class ReconciliationService {
         if (candidateCounted != currentCounted) return candidateCounted;
 
         return candidate.getAmount().compareTo(currentBest.getAmount()) < 0;
-    }
-
-    /** Null (a row never typed) reads as UNKNOWN, as the column's default does. */
-    private static boolean isFromAnOrganisation(Transaction t) {
-        com.finora.util.CounterpartyType type = t.getCounterpartyType();
-        if (type == null) return false;
-        return switch (type) {
-            case BUSINESS, FINANCIAL_INSTITUTION, GOVERNMENT -> true;
-            case PERSON, UNKNOWN -> false;
-        };
-    }
-
-    private static boolean isSameMerchant(Transaction expense, Transaction income) {
-        return expense.getMerchant() != null && !expense.getMerchant().isBlank()
-                && expense.getMerchant().equalsIgnoreCase(income.getMerchant());
     }
 }

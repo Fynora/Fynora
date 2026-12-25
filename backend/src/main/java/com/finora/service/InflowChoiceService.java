@@ -71,6 +71,25 @@ public class InflowChoiceService {
         return new InflowChoices(byId, bySender);
     }
 
+    /**
+     * The credits the user has already explained: by an answer on the payment, by one remembered for
+     * its sender, or as a share, repayment or loan in the people ledger. Reconciliation makes no
+     * refund link over them, because a link outranks the answer (FlowClassifier).
+     */
+    @Transactional(readOnly = true)
+    public java.util.function.Predicate<com.finora.entity.Transaction> explainedByUser(UUID userId) {
+        InflowChoices choices = forUser(userId);
+        com.finora.people.PeopleLedger people = peopleLedgerService == null
+                ? com.finora.people.PeopleLedger.EMPTY : peopleLedgerService.forUser(userId);
+        return credit -> choices.chosenFor(credit) != null || people.creditDecision(credit) != null;
+    }
+
+    /** Whether the people ledger already counts this credit as a share, repayment or loan. */
+    @Transactional(readOnly = true)
+    public boolean confirmedWithAPerson(UUID userId, com.finora.entity.Transaction credit) {
+        return peopleLedgerService != null && peopleLedgerService.forUser(userId).creditDecision(credit) != null;
+    }
+
     public FlowTotals.Context contextFor(UUID userId, Collection<Account> accounts, Collection<Category> categories) {
         return FlowTotals.context(accounts, categories, forUser(userId),
                 peopleLedgerService == null ? com.finora.people.PeopleLedger.EMPTY : peopleLedgerService.forUser(userId));
