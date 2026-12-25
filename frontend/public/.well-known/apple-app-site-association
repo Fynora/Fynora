@@ -23,6 +23,9 @@
             "/": "/reset-password"
           },
           {
+            "/": "/pass"
+          },
+          {
             "/": "/app/settings"
           },
           {

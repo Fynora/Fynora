@@ -1,6 +1,7 @@
 # Sealed pass: the new Refer and earn
 
-Status: approved by Sid on 2026-12-24. The server part is built, switched off; the rest is not. Sid chose the full design over a
+Status: approved by Sid on 2026-12-24. The server, web and phone parts are
+built, all behind one switch that is off. The admin numbers, the legal pages and the checks before switch-on are not done. Sid chose the full design over a
 hand-run test first. Mock-up: https://claude.ai/artifact/3rCUFSkiNwEKFWTQfnuxAh
 
 ## Why

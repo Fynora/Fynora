@@ -22,7 +22,7 @@ const ASKS = /\buseTabBarSpace\(/;
 
 it('finds every screen reachable from the tabs', () => {
   // Imported by AppTabs. A drop means the import scan broke.
-  expect(reachableScreens()).toHaveLength(39);
+  expect(reachableScreens()).toHaveLength(41);
 });
 
 it('every screen reachable from the tabs that scrolls asks for room under the pill', () => {

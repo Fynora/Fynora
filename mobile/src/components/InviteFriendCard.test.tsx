@@ -1,13 +1,16 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Share } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { InviteFriendCard, REPORT_RETRY_MS, reportInviteEvent } from './InviteFriendCard';
-import { invitePromptApi, referralsApi } from '../api/endpoints';
+import { invitePromptApi, passApi, referralsApi } from '../api/endpoints';
 import { inviteMessage } from '../lib/inviteLink';
 import { isSharing } from '../lib/appLock';
 
 jest.mock('../api/endpoints', () => ({
   invitePromptApi: { check: jest.fn(), event: jest.fn() },
   referralsApi: { myCode: jest.fn() },
+  // The sealed pass is switched off unless a test says so.
+  passApi: { mine: jest.fn() },
 }));
 jest.mock('../lib/useReduceTransparency', () => ({ useReduceTransparency: jest.fn(() => null) }));
 
@@ -16,6 +19,7 @@ const myCode = jest.mocked(referralsApi.myCode);
 const shareSpy = jest.spyOn(Share, 'share');
 
 beforeEach(() => {
+  jest.mocked(passApi.mine).mockReset().mockResolvedValue({ enabled: false } as never);
   jest.clearAllMocks();
   event.mockResolvedValue(undefined);
   myCode.mockResolvedValue({ code: 'AB12CD34' });
@@ -81,6 +85,26 @@ describe('InviteFriendCard', () => {
     await waitFor(() => expect(shareSpy).toHaveBeenCalled());
     await act(async () => {});
     expect(screen.getByText('Share')).toBeOnTheScreen();
+  });
+
+  describe('while sealed passes are on', () => {
+    it('offers a question instead of a code, and leads to where it is picked', async () => {
+      jest.mocked(passApi.mine).mockResolvedValue({ enabled: true, canSend: true } as never);
+      render(<InviteFriendCard />);
+      fireEvent.press(await screen.findByRole('button', { name: 'Pick a question' }));
+      expect(screen.getByText('Send a friend a question about their money')).toBeOnTheScreen();
+      expect(screen.queryByText(/redeem a month/)).toBeNull();
+      expect(event.mock.calls).toEqual([['SHOWN'], ['SHARE_TAPPED']]);
+      expect(jest.mocked(useNavigation().navigate)).toHaveBeenCalledWith('More', { screen: 'Referrals', initial: false });
+    });
+
+    it('asks nobody who has no pass left to send, and does not count it as asking', async () => {
+      jest.mocked(passApi.mine).mockResolvedValue({ enabled: true, canSend: false } as never);
+      render(<InviteFriendCard />);
+      await act(async () => {});
+      expect(screen.queryByTestId('invite-friend-card')).toBeNull();
+      expect(event).not.toHaveBeenCalled();
+    });
   });
 
   it('Not now hides the card and reports it', async () => {

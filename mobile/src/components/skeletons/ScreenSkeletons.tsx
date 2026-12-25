@@ -231,6 +231,21 @@ export function ProfileSkeleton() {
   );
 }
 
+/** The opened sealed pass: the heading, the paper with the figure on it, the button under it. */
+export function PassAnswerSkeleton() {
+  return (
+    <SkeletonGroup testID="pass-answer-skeleton" style={styles.columnMd}>
+      <SkeletonText size="hero" width="70%" />
+      <Card>
+        <SkeletonText size="body" width="60%" />
+        <SkeletonText size="hero" width="50%" style={styles.gapSm} />
+        <SkeletonLines count={3} size="body" lastWidth="75%" />
+      </Card>
+      <SkeletonBox size="button" />
+    </SkeletonGroup>
+  );
+}
+
 export function ReferralsSkeleton({ heroAspectRatio }: { heroAspectRatio: number }) {
   return (
     <SkeletonGroup testID="referrals-skeleton" style={styles.columnMd}>

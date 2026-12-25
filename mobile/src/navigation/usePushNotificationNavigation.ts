@@ -61,7 +61,7 @@ export interface PushNotificationNavigationDeps {
  *  inside NavigatorScreenParams' discriminated union instead of a widened, unnavigable one.
  *  'Import' is the Import tab itself, whose unfinished-imports list is where a statement waiting to
  *  be confirmed is reopened. */
-type PushRoute = 'Settings' | 'Statements' | 'Import' | 'Subscription' | 'Insights' | 'Person';
+type PushRoute = 'Settings' | 'Statements' | 'Import' | 'Subscription' | 'Referrals' | 'Insights' | 'Person';
 
 /** A tap waiting to be acted on: where it goes, and a reminder's ref when it has one. */
 interface PendingTap {
@@ -103,6 +103,10 @@ const TYPE_ROUTE: Record<string, PushRoute> = {
   // "You have Fynora Plus": an admin's gift. The Subscription screen says it is free and until when.
   // A build from before this opens the app without routing; the gift works either way.
   PLUS_GIFT_GRANTED: 'Subscription',
+  // Sealed pass (V387): the sender's "used" count and earned days are on Refer and earn; the
+  // receiver's free Plus is on Subscription. A build from before these opens the app without routing.
+  SEALED_PASS_USED: 'Referrals',
+  SEALED_PASS_PLUS_STARTED: 'Subscription',
   // People Part 17: the after-upload push; Insights shows the "What came in" card.
   PEOPLE_UPLOAD_NEWS: 'Insights',
   // People Part 17 PR 2: reminders open the person they are about, asked for by the push's ref; the
@@ -170,10 +174,10 @@ export function usePushNotificationNavigation(
       return;
     }
     // A literal on each branch, not `{ screen: route }` -- see PushRoute's own doc comment.
-    // Not reported to navigation analytics: a notification tap enters from outside the app, so
-    // no in-app affordance carried the user here and no NavEntryPointId describes it.
+    // Not reported to navigation analytics: a notification tap enters from outside the app, so no entry point fits.
     if (route === 'Settings') navigationRef.navigate('More', { screen: 'Settings', initial: false });
     else if (route === 'Subscription') navigationRef.navigate('More', { screen: 'Subscription', initial: false });
+    else if (route === 'Referrals') navigationRef.navigate('More', { screen: 'Referrals', initial: false });
     else if (route === 'Import') navigationRef.navigate('Import');
     else if (route === 'Insights') navigationRef.navigate('Insights');
     else navigationRef.navigate('More', { screen: 'Statements', initial: false });

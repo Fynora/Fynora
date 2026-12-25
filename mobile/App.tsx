@@ -24,6 +24,7 @@ import { initMonitoring, withMonitoring } from './src/lib/monitoring';
 import { configureObserve } from './src/lib/observe';
 import { primeReduceTransparency } from './src/lib/useReduceTransparency';
 import { RootNavigator } from './src/navigation/RootNavigator';
+import { PassProvider } from './src/sealed-pass/PassProvider';
 import { FontsReadyProvider, setCustomFontsUnavailable, ThemeProvider, useAppFonts } from './src/theme';
 
 // Before the component, not inside an effect: an error thrown during the first render is exactly
@@ -162,7 +163,9 @@ function App() {
                         <OnboardingStepProvider>
                           <RootErrorBoundary>
                             <ToastProvider>
-                              <RootNavigator />
+                              <PassProvider>
+                                <RootNavigator />
+                              </PassProvider>
                             </ToastProvider>
                           </RootErrorBoundary>
                         </OnboardingStepProvider>

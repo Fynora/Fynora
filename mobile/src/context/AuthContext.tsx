@@ -103,7 +103,8 @@ const AuthContext = createContext<AuthState | null>(null);
 
 
 /** Pushes shown while the app is open as a system notification, not a blocking pop-up: announcements
- *  and People news (Part 17), nothing to act on this second. */
+ *  People news (Part 17) and sealed passes (V387), nothing to act on this second. A sealed pass's
+ *  "your free Plus has started" arrives while its answer is on screen, which a pop-up would cover. */
 const NEWS_PUSH_TYPES = new Set([
   'CUSTOM_PUSH',
   'PEOPLE_UPLOAD_NEWS',
@@ -111,6 +112,8 @@ const NEWS_PUSH_TYPES = new Set([
   'PEOPLE_REPAY_DUE_PASSED',
   'PEOPLE_OWED_A_WHILE',
   'PEOPLE_REIMBURSEMENT_WAITING',
+  'SEALED_PASS_USED',
+  'SEALED_PASS_PLUS_STARTED',
 ]);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -425,6 +428,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // the alert would say "ready to review" over a list still showing nothing to review.
         void queryClient.invalidateQueries({ queryKey: ['import-sessions'] });
         void queryClient.invalidateQueries({ queryKey: ['import-failures'] });
+      }
+      // The same for Refer and earn's "used" count, and for the plan a pass has just started.
+      if (typeof pushType === 'string' && pushType.startsWith('SEALED_PASS_')) {
+        void queryClient.invalidateQueries({ queryKey: ['passes-mine'] });
+        void queryClient.invalidateQueries({ queryKey: ['entitlements'] });
+        void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
       }
       if (appLock.isLocked()) return;
       const body = message.notification?.body;
