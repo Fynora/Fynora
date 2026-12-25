@@ -191,6 +191,29 @@ for (const [width, height] of [
     // the reader where they were.
     test('a reload at the foot of the page leaves it at the foot', async ({ page, browserName }) => {
       const fromFoot = () => page.evaluate(() => Math.round(document.documentElement.scrollHeight - window.innerHeight - window.scrollY));
+      // What the page went through, for the message of a failure, as in the check above. Seen only
+      // on the CI machine, in Chromium at 390x800: the page ended 1px from its foot, twice running,
+      // and the two numbers alone could not say why.
+      await page.addInitScript((root) => {
+        const seen: string[] = [];
+        (window as unknown as { footSeen: string[] }).footSeen = seen;
+        const began = performance.now();
+        const note = () => {
+          const el = document.querySelector(root);
+          const now = [
+            `y${window.scrollY.toFixed(2)}`,
+            `h${document.documentElement.scrollHeight}`,
+            `d${document.documentElement.getBoundingClientRect().height.toFixed(2)}`,
+            `i${window.innerHeight}`,
+            `f${[...document.fonts].filter((font) => font.status === 'loaded').length}`,
+            !el ? 'none' : Object.keys(el).some((key) => key.startsWith('__react')) ? 'app' : 'pre',
+            el?.getAttribute('data-film') ?? '-',
+          ].join(' ');
+          if (seen.length < 60 && seen[seen.length - 1]?.split('ms ')[1] !== now) seen.push(`${Math.round(performance.now() - began)}ms ${now}`);
+        };
+        setInterval(note, 10);
+      }, ROOT);
+      const seen = () => page.evaluate(() => (window as unknown as { footSeen: string[] }).footSeen.join(' | '));
       await open(page);
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await expect.poll(fromFoot).toBe(0);
@@ -202,7 +225,8 @@ for (const [width, height] of [
       }, ROOT);
       await page.waitForTimeout(500);
       // Late fonts may move a page WebKit has already put back: see the check above.
-      expect(await fromFoot(), 'how far from its foot the page ended').toBeLessThanOrEqual(browserName === 'chromium' ? 0 : FONT_DRIFT);
+      const record = await seen();
+      expect(await fromFoot(), `how far from its foot the page ended: ${record}`).toBeLessThanOrEqual(browserName === 'chromium' ? 0 : FONT_DRIFT);
     });
 
     for (const id of ['pricing', 'faq', 'how']) {
