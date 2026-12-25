@@ -13,8 +13,14 @@ jest.mock('../lib/useKeyboardVisible', () => ({ useKeyboardVisible: jest.fn(() =
 
 jest.mock('../api/endpoints', () => ({
   fynChatApi: { send: jest.fn(), history: jest.fn(), sendScreenshot: jest.fn(), setFeedback: jest.fn() },
+  fynApi: { home: jest.fn(), ask: jest.fn(), chats: jest.fn(), chat: jest.fn() },
   entitlementsApi: { mine: jest.fn() },
+  aiInsightsApi: { lookAt: jest.fn().mockResolvedValue({ rows: [], orderedByAi: false }) },
+  insightsApi: { acknowledgements: jest.fn().mockResolvedValue([]) },
+  inflowApi: { kinds: jest.fn().mockResolvedValue([]) },
+  recurringApi: {}, categoriesApi: {}, peopleApi: {}, transactionsApi: {}, userApi: {},
 }));
+jest.mock('../context/AuthContext', () => ({ useAuth: () => ({ fullName: 'Sample User' }) }));
 jest.mock('../lib/fynScreenshot', () => {
   class ScreenshotTooLargeError extends Error {}
   return { ScreenshotTooLargeError, pickFynScreenshot: jest.fn() };
@@ -24,10 +30,12 @@ jest.mock('expo-store-review', () => ({ hasAction: jest.fn(), requestReview: jes
 // in this environment, so it is pinned to 'active' here, as on a phone with the chat open.
 Object.defineProperty(AppState, 'currentState', { configurable: true, get: () => 'active' });
 
+let mockParams: object | undefined;
 const mockGoBack = jest.fn();
 const mockNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ goBack: mockGoBack, navigate: mockNavigate }),
+  useRoute: () => ({ params: mockParams }),
 }));
 
 const fynChat = fynChatApi as jest.Mocked<typeof fynChatApi>;
@@ -101,7 +109,7 @@ describe('FynScreen', () => {
 
     renderScreen();
 
-    expect(await screen.findByText(/Ask Fyn is a premium feature/i)).toBeTruthy();
+    expect(await screen.findByText(/Ask Fyn isn't included in your plan right now/)).toBeTruthy();
     expect(screen.queryByPlaceholderText(/ask about your balance/i)).toBeNull();
     expect(fynChat.send).not.toHaveBeenCalled();
   });

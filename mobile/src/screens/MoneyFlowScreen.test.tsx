@@ -48,6 +48,8 @@ jest.mock('../api/endpoints', () => ({
   entitlementsApi: { mine: jest.fn() },
   categoriesApi: { list: jest.fn().mockResolvedValue([]) },
   peopleApi: {},
+  aiInsightsApi: { lookAt: jest.fn().mockResolvedValue({ rows: [], orderedByAi: false }) },
+  insightsApi: { acknowledgements: jest.fn().mockResolvedValue([]) },
   reportsApi: { availableMonths: jest.fn(), forMonth: jest.fn(), trend: jest.fn() },
   transactionsApi: {
     search: jest.fn(), confirmNotDuplicate: jest.fn(),
@@ -470,5 +472,33 @@ describe('what the Home tab has always done', () => {
     expect(screen.getByText('offer allowed')).toBeOnTheScreen();
     fireEvent.press(await screen.findByRole('button', { name: 'Add it' }));
     expect(screen.getByText('offer held back', { includeHiddenElements: true })).toBeTruthy();
+  });
+});
+
+describe('Ask Fyn on Home', () => {
+  const fynOn = () => plan.mockResolvedValue({ planCode: 'FREE', planName: 'Free', features: { FYN_CHAT: true, FYN_ANSWERS: true } });
+  it('opens from its bar, and with the month from the panel', async () => {
+    fynOn();
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: /^Ask Fyn\. / }));
+    expect(navigate).toHaveBeenLastCalledWith('More', { screen: 'Fyn', params: { ask: undefined, nonce: expect.any(Number) }, initial: false });
+    expect(trackNavigation).toHaveBeenLastCalledWith('ask-fyn', 'contextual');
+    await sentence();
+    fireEvent.press(screen.getByRole('button', { name: 'Ask Fyn about November' }));
+    expect(navigate).toHaveBeenLastCalledWith('More',
+      { screen: 'Fyn', params: { ask: expect.objectContaining({ from: '2026-11', categories: [] }), nonce: expect.any(Number) }, initial: false });
+  });
+  it('is not there while it is off', async () => {
+    plan.mockResolvedValue({ planCode: 'FREE', planName: 'Free', features: { FYN_CHAT: true } });
+    show();
+    await sentence();
+    expect(screen.queryByRole('button', { name: /Ask Fyn/ })).toBeNull();
+  });
+  it('is not there for someone with no payments yet', async () => {
+    fynOn();
+    summaryApi.mockResolvedValue(summary({ reportingMonth: null, moneyFlow: null }));
+    show();
+    await screen.findByText('No statements yet');
+    expect(screen.queryByRole('button', { name: /Ask Fyn/ })).toBeNull();
   });
 });

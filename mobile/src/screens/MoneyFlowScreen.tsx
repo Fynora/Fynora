@@ -10,6 +10,8 @@ import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountsApi, dashboardApi, entitlementsApi } from '../api/endpoints';
 import { AppRefreshControl } from '../components/AppRefreshControl';
+import { FynBar } from '../components/fyn/FynBar';
+import { useFynOn, useOpenFyn } from '../components/fyn/useFyn';
 import { BrandMark } from '../components/BrandMark';
 import { JourneyWidget } from '../components/dashboard/JourneyWidget';
 import { GlassScreen } from '../components/GlassScreen';
@@ -72,6 +74,8 @@ export function MoneyFlowScreen() {
   const navigation = useNavigation<BottomTabNavigationProp<AppTabParamList>>();
   const route = useRoute<RouteProp<AppTabParamList, 'Home'>>();
   const go = useDashboardLinks();
+  const fyn = useFynOn();
+  const openFyn = useOpenFyn();
   const queryClient = useQueryClient();
   const { email } = useAuth();
   const { showToast } = useToast();
@@ -219,9 +223,11 @@ export function MoneyFlowScreen() {
               </HeroPanel>
             ) : (
               <MoneyFlowHero month={month} flow={flow} plain={money.plain} status={status} offline={money.offline} firstLoad={money.firstLoad}
-                selectedKey={selectedKey} onSelect={setSelectedKey} onRetry={money.retry} toSort={summary?.categoryReviewTransactionCount ?? 0} />
+                selectedKey={selectedKey} onSelect={setSelectedKey} onRetry={money.retry} toSort={summary?.categoryReviewTransactionCount ?? 0}
+                onAskFyn={fyn.on ? (question) => openFyn(question) : undefined} />
             )}
           </View>
+          {fyn.on && summary && !isNew ? <FynBar onPress={() => openFyn()} /> : null}
 
           <View testID="dashboard-notice-place" onLayout={(e) => setNoticeAt(e.nativeEvent.layout.y)}>
             <NoticeSlot accountEmail={email ?? null} limitedHistory={summary?.limitedHistory && !isNew ? summary : null}

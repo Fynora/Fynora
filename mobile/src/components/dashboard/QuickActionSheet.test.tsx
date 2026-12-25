@@ -25,4 +25,18 @@ describe('QuickActionSheet', () => {
     expect(onImportStatement).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });
+
+  it('offers Ask Fyn only when it is given a way to open it', () => {
+    const onAskFyn = jest.fn();
+    const sheet = (ask?: () => void) => (
+      <ThemeProvider>
+        <QuickActionSheet visible onClose={jest.fn()} onImportStatement={jest.fn()} onAddTransaction={jest.fn()} onAddGoal={jest.fn()} onAskFyn={ask} />
+      </ThemeProvider>
+    );
+    const { rerender } = render(sheet());
+    expect(screen.queryByText('Ask Fyn')).toBeNull();
+    rerender(sheet(onAskFyn));
+    fireEvent.press(screen.getByText('Ask Fyn'));
+    expect(onAskFyn).toHaveBeenCalledTimes(1);
+  });
 });

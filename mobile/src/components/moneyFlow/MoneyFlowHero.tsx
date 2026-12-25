@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import type { FynQuestion } from '../../api/endpoints';
+import { monthOf, spendingIn } from '../../lib/fyn';
 import { hapticSelectionIfChanged } from '../../lib/haptics';
 import { fmtCurrency, monthLabelLong } from '../../lib/format';
 import { flowSurface, FLOW_TONES } from '../../lib/heroTones';
@@ -44,6 +46,8 @@ interface Props {
   onRetry: () => void;
   /** Payments waiting for a category. */
   toSort: number;
+  /** Opens Ask Fyn with this question. Left out while its ready answers are off. */
+  onAskFyn?: (question: FynQuestion) => void;
 }
 
 /** The dark glass the money flow is read on, in both themes. */
@@ -127,7 +131,7 @@ function Figures({ income, expense, waiting = false }: { income: number; expense
   );
 }
 
-function Answer({ month, flow, firstLoad, selectedKey, onSelect, toSort }: Props & { month: string; flow: MoneyFlow }) {
+function Answer({ month, flow, firstLoad, selectedKey, onSelect, toSort, onAskFyn }: Props & { month: string; flow: MoneyFlow }) {
   const go = useDashboardLinks();
   const [allOpen, setAllOpen] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
@@ -151,7 +155,7 @@ function Answer({ month, flow, firstLoad, selectedKey, onSelect, toSort }: Props
         <>
           <FlowBar flow={flow} drawn={drawn} fill={firstLoad} selectedKey={selectedKey} onPress={press} />
           <View testID="flow-detail" style={styles.detail}>
-            {active ? <Detail flow={flow} part={active} month={month} toSort={toSort} onOpenAll={() => setAllOpen(true)} />
+            {active ? <Detail flow={flow} part={active} month={month} toSort={toSort} onOpenAll={() => setAllOpen(true)} onAskFyn={onAskFyn} />
               : <HeroText>Tap a part to see its share.</HeroText>}
           </View>
         </>
@@ -160,6 +164,7 @@ function Answer({ month, flow, firstLoad, selectedKey, onSelect, toSort }: Props
       <View style={styles.links}>
         {categories.length > 0 ? <HeroLink label="All categories" expanded={allOpen} onPress={() => setAllOpen((o) => !o)} /> : null}
         <HeroLink label="How this is worked out" expanded={howOpen} onPress={() => setHowOpen((o) => !o)} />
+        {onAskFyn ? <HeroLink label={`Ask Fyn about ${monthOf(month)}`} onPress={() => onAskFyn(spendingIn(month))} /> : null}
       </View>
       {allOpen ? (
         <View testID="all-categories" style={styles.all}>
@@ -189,7 +194,9 @@ function Answer({ month, flow, firstLoad, selectedKey, onSelect, toSort }: Props
 }
 
 /** What the chosen part is worth, and where to go from it. */
-function Detail({ flow, part, month, toSort, onOpenAll }: { flow: MoneyFlow; part: FlowPart; month: string; toSort: number; onOpenAll: () => void }) {
+function Detail({ flow, part, month, toSort, onOpenAll, onAskFyn }: {
+  flow: MoneyFlow; part: FlowPart; month: string; toSort: number; onOpenAll: () => void; onAskFyn?: Props['onAskFyn'];
+}) {
   const go = useDashboardLinks();
   const { share, after, aside } = describePart(flow, part);
   const { id } = part;
@@ -199,7 +206,12 @@ function Detail({ flow, part, month, toSort, onOpenAll }: { flow: MoneyFlow; par
         <HeroText type="labelM" tone="text">{partName(flow, part)} {fmtCurrency(part.shown)}</HeroText>
         {[share, after].filter(Boolean).map((t) => `, ${t}`).join('')}.{aside ? ` ${aside}` : ''}
       </HeroText>
-      {part.kind === 'category' && id ? <HeroLink label="See payments" onPress={() => go.categoryPayments({ id, name: part.name }, month)} /> : null}
+      {part.kind === 'category' && id ? (
+        <View style={styles.links}>
+          <HeroLink label="See payments" onPress={() => go.categoryPayments({ id, name: part.name }, month)} />
+          {onAskFyn ? <HeroLink label={`Ask Fyn about ${part.name}`} onPress={() => onAskFyn(spendingIn(month, part.name))} /> : null}
+        </View>
+      ) : null}
       {part.kind === 'category' && !id && toSort > 0 ? <HeroLink label="Sort them" onPress={go.categoryReview} /> : null}
       {part.kind === 'rest' ? <HeroLink label="See what's in it" onPress={onOpenAll} /> : null}
     </>

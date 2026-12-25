@@ -1,6 +1,6 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { ReimportResult } from '../types';
-import type { RNFile } from '../api/endpoints';
+import type { FynQuestion, RNFile } from '../api/endpoints';
 import type { StatementFormat } from '../lib/statementFile';
 
 /**
@@ -130,7 +130,9 @@ export type MoreStackParamList = {
   // Fyn Phase 5 (mobile chat UI) -- web's counterpart is frontend/src/pages/Fyn.tsx, reached from
   // the sidebar there. Mobile has no equivalent top-level tab slot free, so this lives in the More
   // menu like every other FYN_CHAT-adjacent screen (AdvancedReports, Budgets) already does.
-  Fyn: undefined;
+  // `ask` is a question with a ready answer, asked in a new chat as the screen opens. The screen can be open
+  // already, so each opening has its own nonce (components/fyn/useFyn.ts sends both).
+  Fyn: { ask?: FynQuestion; nonce: number } | undefined;
 };
 
 /**

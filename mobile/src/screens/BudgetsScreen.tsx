@@ -31,6 +31,9 @@ import { spacing, typography, useTheme } from '../theme';
 import type { AppTabParamList } from '../navigation/types';
 import { trackNavigation } from '../lib/trackNavigation';
 import { GlassScreen } from '../components/GlassScreen';
+import { useFynOn, useOpenFyn } from '../components/fyn/useFyn';
+import { TextLink } from '../components/moneyFlow/Section';
+import { BUDGETS_QUESTION } from '../lib/fyn';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
 
 /** This month's transactions in one category -- what a budget card is already showing a total of. */
@@ -69,6 +72,8 @@ export function BudgetsScreen() {
   // BudgetsScreen lives inside the More stack (see AppTabs.tsx), not on the tab bar itself --
   // getParent() reaches the tab navigator (Track C/C4).
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
+  const fyn = useFynOn();
+  const openFyn = useOpenFyn();
   const [newOpen, setNewOpen] = useState(false);
   // The menu's budget outlives `menuOpen` so the sheet keeps its title while it slides away.
   const [menuFor, setMenuFor] = useState<Budget | null>(null);
@@ -157,6 +162,7 @@ export function BudgetsScreen() {
       }
     >
       <View style={styles.actions}>
+        {fyn.on && budgets.length > 0 ? <TextLink label="Ask Fyn about my budgets" onPress={() => openFyn(BUDGETS_QUESTION)} /> : null}
         <Pressable
           onPress={() => setNewOpen(true)}
           style={[styles.newButton, { backgroundColor: c.primary }]}
@@ -274,7 +280,7 @@ export function BudgetsScreen() {
 const styles = StyleSheet.create({
   glassRoot: { flex: 1 },
   content: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.ms },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', columnGap: spacing.md },
   newButton: {
     flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44,
     paddingHorizontal: spacing.md, borderRadius: 999,

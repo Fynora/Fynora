@@ -280,3 +280,20 @@ describe('MoneyFlowHero', () => {
     expect(screen.queryByTestId('flow-list')).toBeNull();
   });
 });
+
+describe('Ask Fyn', () => {
+  it('is asked about the month, and about the category that is chosen', () => {
+    const onAskFyn = jest.fn();
+    show({ onAskFyn });
+    fireEvent.press(screen.getByRole('button', { name: 'Ask Fyn about November' }));
+    expect(onAskFyn).toHaveBeenLastCalledWith({ text: 'How much did I spend in November 2026?', lookup: 'SPENDING', categories: [], from: '2026-11', to: '2026-11' });
+    const first = november.categories[0];
+    fireEvent.press(part(new RegExp(`^${first.name}`)));
+    fireEvent.press(screen.getByRole('button', { name: `Ask Fyn about ${first.name}` }));
+    expect(onAskFyn).toHaveBeenLastCalledWith(expect.objectContaining({ text: `How much went to ${first.name} in November 2026?`, categories: [first.name] }));
+  });
+  it('is not offered while it is off', () => {
+    show();
+    expect(screen.queryByRole('button', { name: /Ask Fyn/ })).toBeNull();
+  });
+});

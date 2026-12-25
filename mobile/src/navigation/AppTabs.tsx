@@ -24,6 +24,7 @@ import { EventsScreen } from '../screens/EventsScreen';
 import { EventScreen } from '../screens/EventScreen';
 import { GmailReviewScreen } from '../screens/GmailReviewScreen';
 import { AdvancedReportsScreen } from '../screens/AdvancedReportsScreen';
+import { useFynOn, useOpenFyn } from '../components/fyn/useFyn';
 import { FynScreen } from '../screens/FynScreen';
 import { BudgetsScreen } from '../screens/BudgetsScreen';
 import { SubscriptionScreen } from '../screens/SubscriptionScreen';
@@ -185,6 +186,8 @@ export function AppTabs() {
   const [sheetVisible, setSheetVisible] = useState(false);
   // A dot on Insights while its "To look at" list has anything in it.
   const insightsToLookAt = useInsightsLookAtCount();
+  const fyn = useFynOn();
+  const openFyn = useOpenFyn();
   // The "+" is the import step's tour target (tourSteps.ts). The four tabs register in
   // FloatingTabBar, around the whole tab item. Import's tabBarIcon is never rendered now that it
   // has a custom tabBarButton (see ImportFabButton's own comment), so this is attached directly
@@ -260,6 +263,7 @@ export function AppTabs() {
         // with events that are not navigation at all.
         onAddTransaction={() => navigation.navigate('Home', { openAddTransaction: true, nonce: Date.now() })}
         onAddGoal={() => { trackNavigation('goals', 'fab'); navigation.navigate('More', { screen: 'Goals', initial: false }); }}
+        onAskFyn={fyn.on ? () => openFyn(undefined, 'fab') : undefined}
       />
     </GlassScreen>
   );

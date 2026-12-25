@@ -9,7 +9,7 @@ import {
   getLedgerNextPageParam, groupTransactionsByDay, ledgerPageRequest,
 } from './LedgerScreen';
 import * as titleBar from '../components/ledger/LedgerTitleBar';
-import { categoriesApi, dashboardApi, onboardingApi, peopleApi, reportsApi, transactionsApi } from '../api/endpoints';
+import { categoriesApi, dashboardApi, entitlementsApi, onboardingApi, peopleApi, reportsApi, transactionsApi } from '../api/endpoints';
 import { expectHaptics } from '../test/haptics';
 import { dayHeading } from '../lib/ledgerRows';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
@@ -68,6 +68,8 @@ jest.mock('../api/endpoints', () => ({
   accountsApi: { list: jest.fn().mockResolvedValue([{ id: 'a-1', name: 'HDFC Savings' }]) },
   categoriesApi: { list: jest.fn(), options: jest.fn().mockResolvedValue({ icons: [], colors: [] }) },
   dashboardApi: { summary: jest.fn() },
+  // Ask Fyn's ready answers are off unless a test says so.
+  entitlementsApi: { mine: jest.fn().mockResolvedValue({ planCode: 'FREE', features: {} }) },
   // Part 16 PR 3: a month with no bills friends paid unless a test says so.
   reportsApi: { forMonth: jest.fn().mockResolvedValue({ month: '2026-08', withPeople: null }) },
   // Getting-started checklist dwell timer (D-onboarding) -- default to "no REVIEW_TRANSACTIONS
@@ -2645,9 +2647,9 @@ describe('searching', () => {
 });
 
 describe('money with people, from the detail sheet', () => {
-  const credit = () => txn({
+  const credit = (over: Partial<Transaction> = {}) => txn({
     id: 'c-1', description: 'Flatmate share', type: 'INCOME', amount: 9000, date: '2026-10-04',
-    reconciliationStatus: 'OK', counterpartyType: 'PERSON', categoryName: 'Rent',
+    reconciliationStatus: 'OK', counterpartyType: 'PERSON', categoryName: 'Rent', ...over,
   } as Partial<Transaction>);
 
   it('"Share of a bill" closes the details and opens the bill picker for that credit', async () => {
@@ -2661,6 +2663,17 @@ describe('money with people, from the detail sheet', () => {
     await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({
       type: 'EXPENSE', dateFrom: '2026-09-20', dateTo: '2026-10-18',
     })));
+  });
+
+  it('"Ask Fyn about ..." closes the details and opens Fyn with the question', async () => {
+    jest.mocked(entitlementsApi.mine).mockResolvedValueOnce({ planCode: 'FREE', planName: 'Free', features: { FYN_CHAT: true, FYN_ANSWERS: true } });
+    transactions.search.mockResolvedValue(page([credit({ type: 'EXPENSE', amount: -500, categoryId: 'c-1', categoryName: 'Shopping', reconciliationStatus: 'OK' })]) as never);
+    renderScreen();
+    fireEvent.press(await screen.findByText('Flatmate share'));
+    fireEvent.press(await screen.findByRole('button', { name: /^Ask Fyn about Shopping in / }));
+    expect(mockNavigate).toHaveBeenLastCalledWith('More',
+      { screen: 'Fyn', params: { ask: expect.objectContaining({ categories: ['Shopping'] }), nonce: expect.any(Number) }, initial: false });
+    expect(screen.queryByText('Transaction Details')).toBeNull();
   });
 
   it('"See <person>" opens their page', async () => {

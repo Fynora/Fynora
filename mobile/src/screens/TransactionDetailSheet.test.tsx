@@ -496,3 +496,26 @@ describe('TransactionDetailSheet', () => {
     expect(cb.onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Ask Fyn about a payment', () => {
+  const ask = (transaction: Transaction, onAskFyn?: jest.Mock) => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TransactionDetailSheet transaction={transaction} {...callbacks()} unmarking={false} deleting={false} onAskFyn={onAskFyn} />
+      </QueryClientProvider>,
+    );
+    return screen.queryByRole('button', { name: /Ask Fyn/ });
+  };
+  it('asks about its category in its month', () => {
+    const onAskFyn = jest.fn();
+    fireEvent.press(ask(TXN, onAskFyn)!);
+    expect(screen.getByText('Ask Fyn about Food in July')).toBeOnTheScreen();
+    expect(onAskFyn).toHaveBeenCalledWith(expect.objectContaining({ text: 'How much went to Food in July 2026?', categories: ['Food'], from: '2026-07' }));
+  });
+  it.each([
+    ['money coming in', { type: 'INCOME' }], ['a transfer', { reconciliationStatus: 'TRANSFER' }], ['no category', { categoryId: null }],
+  ])('is not offered for %s', (_, over) => {
+    expect(ask({ ...TXN, ...over } as Transaction, jest.fn())).toBeNull();
+  });
+  it('is not offered while it is off', () => expect(ask(TXN)).toBeNull());
+});

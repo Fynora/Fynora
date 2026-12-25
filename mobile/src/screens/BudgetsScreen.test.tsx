@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useNavigation } from '@react-navigation/native';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import { BudgetsScreen } from './BudgetsScreen';
-import { budgetsApi, categoriesApi } from '../api/endpoints';
+import { budgetsApi, categoriesApi, entitlementsApi } from '../api/endpoints';
 import { currentYearMonth, monthDateRange, monthLabel } from '../lib/format';
 import { hapticError, hapticSuccess, hapticWarning } from '../lib/haptics';
 import type { Budget } from '../types';
@@ -15,6 +15,7 @@ import { expectSkeletonNotSpinner, never } from '../test/loadingStates';
 jest.mock('../api/endpoints', () => ({
   budgetsApi: { list: jest.fn(), upsert: jest.fn(), remove: jest.fn() },
   categoriesApi: { list: jest.fn() },
+  entitlementsApi: { mine: jest.fn().mockResolvedValue({ planCode: 'FREE', features: {} }) },
 }));
 
 // Automocked (no factory) rather than hand-listing exports: BudgetsScreen's category picker
@@ -807,5 +808,31 @@ describe('BudgetsScreen: how far the figures reach', () => {
     expect(screen.queryByText(/2,69,000/)).toBeNull();
     expect(screen.queryByText('Groceries')).toBeNull();
     expectSkeletonNotSpinner();
+  });
+});
+
+describe('BudgetsScreen: Ask Fyn', () => {
+  beforeEach(() => {
+    api.list.mockReset().mockResolvedValue(budgets);
+    categories.list.mockReset().mockResolvedValue([]);
+  });
+
+  it('asks Fyn about them while that is on and there are some', async () => {
+    renderScreen();
+    await screen.findByText('Groceries');
+    expect(screen.queryByRole('button', { name: /Ask Fyn/ })).toBeNull();
+    screen.unmount();
+
+    jest.mocked(entitlementsApi.mine).mockResolvedValue({ planCode: 'FREE', planName: 'Free', features: { FYN_CHAT: true, FYN_ANSWERS: true } });
+    renderScreen();
+    fireEvent.press(await screen.findByRole('button', { name: 'Ask Fyn about my budgets' }));
+    expect(useNavigation().navigate).toHaveBeenLastCalledWith('More',
+      { screen: 'Fyn', params: { ask: expect.objectContaining({ lookup: 'BUDGETS' }), nonce: expect.any(Number) }, initial: false });
+    screen.unmount();
+
+    api.list.mockResolvedValue([]);
+    renderScreen();
+    await screen.findByText(/No budgets set yet/);
+    expect(screen.queryByRole('button', { name: /Ask Fyn/ })).toBeNull();
   });
 });

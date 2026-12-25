@@ -37,6 +37,7 @@ import { SplitBillSheet } from '../components/people/SplitBillSheet';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { toUserMessage } from '../lib/apiError';
 import { payeeChip } from '../lib/payeePattern';
+import { useFynOn, useOpenFyn } from '../components/fyn/useFyn';
 import { usePersonLabel } from '../lib/personLabel';
 import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
 import { hapticError, hapticImpact, hapticSuccess } from '../lib/haptics';
@@ -158,6 +159,8 @@ export function LedgerScreen() {
   const queryClient = useQueryClient();
   const route = useRoute<RouteProp<AppTabParamList, 'Transactions'>>();
   const navigation = useNavigation<BottomTabNavigationProp<AppTabParamList>>();
+  const fyn = useFynOn();
+  const openFyn = useOpenFyn();
   // A change is confirmed, and a failed one reported, in a toast: it shows wherever the list is
   // scrolled. The error used to be a line in the list's header, out of sight by the time a row far
   // down the list was changed, and a change that worked said nothing.
@@ -933,6 +936,7 @@ export function LedgerScreen() {
             navigation.navigate('More', { screen: 'Event', params: { eventId }, initial: false });
           }}
           onOpenPurchase={(purchase) => openPurchase(viewingDetail, purchase)}
+          onAskFyn={fyn.on ? (question) => { setViewingDetail(null); openFyn(question); } : undefined}
           // Only what a link changes: the server's answer to a write carries less than a list row does.
           onTransactionChanged={(t) => setViewingDetail((now) => (
             now?.id === t.id ? { ...now, reconciliationStatus: t.reconciliationStatus } : now))}
