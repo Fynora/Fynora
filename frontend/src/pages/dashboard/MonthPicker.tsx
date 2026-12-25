@@ -3,10 +3,12 @@ import { ChevronDown } from 'lucide-react';
 import { monthLabelLong } from '../reportSections/reportFormat';
 
 /**
- * The page's title, and the list it opens. Newest month first. Arrow keys, Home and End move, Enter or Space
+ * The page's title, and the list it opens. Newest month first. `quiet` is a smaller one beside a page's own title. Arrow keys, Home and End move, Enter or Space
  * chooses, and Escape closes; both give focus back to the title.
  */
-export function MonthPicker({ months, month, onChange }: { months: string[]; month: string; onChange: (month: string) => void }) {
+export function MonthPicker({ months, month, onChange, quiet = false }: {
+  months: string[]; month: string; onChange: (month: string) => void; quiet?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const listId = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -22,8 +24,8 @@ export function MonthPicker({ months, month, onChange }: { months: string[]; mon
     return () => document.removeEventListener('pointerdown', outside);
   }, [open]);
 
-  const title = 'font-display text-[1.65rem] leading-tight font-semibold tracking-[-0.025em] text-ink';
-  if (months.length < 2) return <span className={title}>{monthLabelLong(month)}</span>;
+  const title = quiet ? 'min-h-[44px] text-[15px] font-medium text-muted' : 'font-display text-[1.65rem] leading-tight font-semibold tracking-[-0.025em] text-ink';
+  if (months.length < 2) return <span className={`${title}${quiet ? ' inline-flex items-center' : ''}`}>{monthLabelLong(month)}</span>;
 
   function choose(next: string) {
     setOpen(false);
@@ -60,12 +62,12 @@ export function MonthPicker({ months, month, onChange }: { months: string[]; mon
         className={`${title} inline-flex items-center gap-2 rounded-lg text-left`}
       >
         {monthLabelLong(month)}
-        <ChevronDown size={20} strokeWidth={1.8} aria-hidden="true" className="flex-shrink-0 text-muted" />
+        <ChevronDown size={quiet ? 16 : 20} strokeWidth={1.8} aria-hidden="true" className="flex-shrink-0 text-muted" />
       </button>
       {open && (
         <ul
           ref={list} id={listId} role="listbox" aria-label="Month" onKeyDown={onListKey}
-          className="glass-menu absolute left-0 top-full z-20 mt-2 max-h-80 w-64 overflow-y-auto rounded-xl p-1.5"
+          className={`glass-menu absolute ${quiet ? 'right-0' : 'left-0'} top-full z-20 mt-2 max-h-80 w-64 overflow-y-auto rounded-xl p-1.5`}
         >
           {newestFirst.map((m) => (
             <li

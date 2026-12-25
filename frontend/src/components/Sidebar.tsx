@@ -141,15 +141,15 @@ function SidebarContent({ collapsed, onToggleCollapsed, onClose }: SidebarConten
     queryFn: () => entitlementsApi.mine(),
     staleTime: 60_000,
   });
-  // The Insights dot (web Insights spec): the same query, under the same key, as the page's "To look
-  // at", so the page open costs no second request; less what was marked "Got it" since. An older
+  // The Insights dot (web Insights spec): the same query, under the same key, as the page's "Worth
+  // a look", so the page open costs no second request; less what was marked done or kept for later. An older
   // server without the list, or a failed read, shows no dot.
   const lookAtQ = useQuery({ queryKey: LOOK_AT_KEY, queryFn: () => aiInsightsApi.lookAt(), retry: false, staleTime: 60_000 });
   const acksQ = useQuery({ queryKey: ['insight-acknowledgements'], queryFn: () => insightsApi.acknowledgements(), retry: false });
   const somethingToLookAt = useMemo(() => {
     if (!lookAtQ.data) return false;
     const acks = new Set((acksQ.data ?? []).map((a) => ackEntry(a.kind, a.itemKey)));
-    return lookAtRowsFromServer(lookAtQ.data.rows).some((r) => !isAcked(r, acks));
+    return lookAtRowsFromServer(lookAtQ.data.rows).some((r) => !r.saved && !isAcked(r, acks));
   }, [lookAtQ.data, acksQ.data]);
 
   function handleLogout() {

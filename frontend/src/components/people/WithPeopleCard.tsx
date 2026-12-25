@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowDownLeft, ChevronRight } from 'lucide-react';
 import { peopleApi, type PersonBalance } from '../../api/endpoints';
-import { FinoraCard, SectionHeader } from '../../design-system';
 import { expectedPartsDue, expectedSharesIn, rupees, waitingReimbursementsDue, withPeople } from '../../lib/people';
+import { SectionCard } from '../../pages/dashboard/SectionCard';
 
 /** The person's page. The key is the server's payee key ("vpa:..."), so it is encoded in the path. */
 export function personPath(personKey: string): string {
@@ -43,7 +43,7 @@ export function WithPeopleCard() {
                 <Link
                   to={personPath(p.personKey)}
                   aria-label={theyOwe ? `${p.label} owes you ${amount}` : `You owe ${p.label} ${amount}`}
-                  className="flex items-center gap-3 text-sm border-b border-dashed py-2 hover:bg-black/[0.02]"
+                  className="flex items-center gap-3 text-sm border-b border-dashed py-2 min-h-[44px] hover:bg-ink/5"
                 >
                   <span className="flex-1 min-w-0 truncate text-ink">{p.label}</span>
                   <span className={`font-medium ${theyOwe ? 'text-success' : 'text-danger'}`}>{amount}</span>
@@ -58,9 +58,8 @@ export function WithPeopleCard() {
   }
 
   return (
-    <FinoraCard>
-      <SectionHeader title="With people" />
-      <div className="space-y-4">
+    <SectionCard title="With people">
+      <div className="space-y-4 pt-3">
         {side('Owed to you', owedToYou, true)}
         {side('You owe', youOwe, false)}
         {expected.length > 0 && (
@@ -81,6 +80,6 @@ export function WithPeopleCard() {
           </div>
         )}
       </div>
-    </FinoraCard>
+    </SectionCard>
   );
 }

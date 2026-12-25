@@ -80,7 +80,7 @@
 
 ### Task 5: The other sections and the page
 
-**Files:** create `components/insights/StillToGoOut.tsx`, `AskMonth.tsx`, `MoneyBack.tsx`, `SmallPayments.tsx`; rewrite `pages/Insights.tsx` and its test; `App.tsx`; `dashboard/MonthPicker.tsx`; `people/UploadNewsCard.tsx`, `people/WithPeopleCard.tsx`; remove `RegularPaymentsCards.tsx` and `AiText.tsx`.
+**Files:** create `components/insights/StillToGoOut.tsx`, `MonthSections.tsx` (ask, money back, small payments, what stood out); rewrite `pages/Insights.tsx` and its test; `App.tsx`; `dashboard/MonthPicker.tsx`; `people/UploadNewsCard.tsx`, `people/WithPeopleCard.tsx`; remove `RegularPaymentsCards.tsx` and `AiText.tsx`.
 
 - [ ] Tests: order of sections, each state, page failure with retry while findings stay, month picker and address, hash link from the dashboard, view and checklist timers, usage events.
 - [ ] Implement, commit.

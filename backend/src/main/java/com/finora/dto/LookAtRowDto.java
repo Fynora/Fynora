@@ -18,7 +18,8 @@ import java.util.List;
  * holds at least 2 months of history.
  *
  * <p>{@code equal-payments}, {@code bank-charge} and {@code price-change} (the new Insights page, V388) arrive
- * already worded, in {@code title} and {@code detail}, with the rows behind them in {@code payments}. Those fields and {@code saved} are left out of the JSON when
+ * already worded, in {@code title} and {@code detail}, with the rows behind them in {@code payments}. Those
+ * fields and {@code saved} are left out of the JSON when
  * empty, so an installed app's rows are exactly what they were.
  */
 public record LookAtRowDto(
