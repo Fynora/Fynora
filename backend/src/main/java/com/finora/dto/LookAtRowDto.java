@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.finora.people.PeopleSuggestions;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * One row of Insights' "To look at", built on the server (AI insights foundation §8.2) exactly as
@@ -17,7 +18,8 @@ import java.math.BigDecimal;
  * holds at least 2 months of history.
  *
  * <p>{@code equal-payments}, {@code bank-charge} and {@code price-change} (the new Insights page, V388) arrive
- * already worded, in {@code title} and {@code detail}. Those fields and {@code saved} are left out of the JSON when
+ * already worded, in {@code title} and {@code detail}, with the rows behind them in {@code payments}. Those
+ * fields and {@code saved} are left out of the JSON when
  * empty, so an installed app's rows are exactly what they were.
  */
 public record LookAtRowDto(
@@ -49,6 +51,8 @@ public record LookAtRowDto(
         @JsonInclude(JsonInclude.Include.NON_NULL) String title,
         @JsonInclude(JsonInclude.Include.NON_NULL) String detail,
         @JsonInclude(JsonInclude.Include.NON_NULL) String accountName,
+        // the payments behind the sentence, for "See payments"
+        @JsonInclude(JsonInclude.Include.NON_NULL) List<InsightsPageDto.InsightsPaymentRow> payments,
         // true on a row kept with "Check later"
         @JsonInclude(JsonInclude.Include.NON_NULL) Boolean saved
 ) {
@@ -57,19 +61,20 @@ public record LookAtRowDto(
                          RecurringDto recurring, String merchant, String category, BigDecimal latestAmount,
                          String latestDate, BigDecimal current, BigDecimal priorAverage, Boolean whyAvailable) {
         this(kind, key, ackKind, ackItemKey, month, total, count, cardName, cardLast4, people, recurring, merchant,
-                category, latestAmount, latestDate, current, priorAverage, whyAvailable, null, null, null, null);
+                category, latestAmount, latestDate, current, priorAverage, whyAvailable, null, null, null, null, null);
     }
 
     public static LookAtRowDto finding(String kind, String ackKind, String ackItemKey, String merchant, BigDecimal amount,
-                                       String title, String detail, String accountName) {
+                                       String title, String detail, String accountName,
+                                       List<InsightsPageDto.InsightsPaymentRow> payments) {
         return new LookAtRowDto(kind, ackKind + "|" + ackItemKey, ackKind, ackItemKey, null, amount, null, null, null,
-                null, null, merchant, null, null, null, null, null, null, title, detail, accountName, null);
+                null, null, merchant, null, null, null, null, null, null, title, detail, accountName, payments, null);
     }
 
     public LookAtRowDto keptForLater() {
         return new LookAtRowDto(kind, key, ackKind, ackItemKey, month, total, count, cardName, cardLast4, people, recurring,
                 merchant, category, latestAmount, latestDate, current, priorAverage, whyAvailable, title, detail,
-                accountName, true);
+                accountName, payments, true);
     }
 
     public static LookAtRowDto cardStatement(InsightsDto.UnlinkedCardBills b, String ackItemKey) {

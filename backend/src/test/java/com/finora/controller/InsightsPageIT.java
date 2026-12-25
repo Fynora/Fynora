@@ -185,7 +185,9 @@ class InsightsPageIT extends AbstractIntegrationTest {
         assertThat(data("/api/v1/insights/page?month=2020-01", user).get("state").asText()).isEqualTo("EMPTY");
         assertThat(data("/api/v1/insights/page?month=2026-07", user).get("state").asText()).isEqualTo("EMPTY");
         // Another person's rows are never read.
-        assertThat(data("/api/v1/insights/page?month=2026-09", fresh).get("state").asText()).isEqualTo("EMPTY");
+        JsonNode asked = data("/api/v1/insights/page?month=2026-09", fresh);
+        assertThat(asked.get("state").asText()).isEqualTo("EMPTY");
+        assertThat(asked.get("month").isNull()).isTrue();
     }
 
     @Test

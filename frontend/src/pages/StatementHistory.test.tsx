@@ -562,6 +562,8 @@ describe('StatementHistory — delete confirmation', () => {
     await user.click(await screen.findByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['people'] }));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['ai-insights'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['recurring'] });
   });
 
   it('does not delete when the confirmation is cancelled', async () => {
