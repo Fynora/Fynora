@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { fynChatApi } from '../api/endpoints';
 import { FYN_AI_CONSENT_OFF } from '../api/errorCodes';
 import type { FynFeedback } from '../api/endpoints';
+import { useFyn } from './fyn/useFyn';
 import { PremiumFeatureGate } from './PremiumFeatureGate';
 import { useAuth } from '../context/AuthContext';
 import { fynSeenKey } from '../lib/accountCode';
@@ -59,6 +60,24 @@ const SUGGESTED_QUESTIONS = [
  * nagging everyone who already knows it's there on every subsequent visit.
  */
 export function FynWidget() {
+  const fyn = useFyn();
+  return fyn.on ? <AskFynButton onOpen={fyn.shown ? fyn.close : fyn.open} expanded={fyn.shown} /> : <FynDrawer />;
+}
+
+/** The way into the redesigned Fyn (components/fyn), once its switch is on. */
+function AskFynButton({ onOpen, expanded }: { onOpen: () => void; expanded: boolean }) {
+  return (
+    <button
+      type="button" aria-expanded={expanded}
+      onClick={() => { trackNavigation('ask-fyn', 'header'); onOpen(); }}
+      className="flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-sm font-semibold text-ink shadow-card hover:border-ink/40 max-lg:w-10 max-lg:justify-center max-lg:rounded-full max-lg:px-0"
+    >
+      <MessageCircle size={17} aria-hidden="true" /> <span className="max-lg:sr-only">Ask Fyn</span>
+    </button>
+  );
+}
+
+function FynDrawer() {
   const { email } = useAuth();
   const [open, setOpen] = useState(false);
   const [hasBeenOpened, setHasBeenOpened] = useState(

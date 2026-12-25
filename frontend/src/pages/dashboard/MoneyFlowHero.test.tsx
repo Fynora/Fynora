@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import axe from 'axe-core';
 import { headline } from '../../lib/moneyFlow';
+import { FynOn, fynAsk } from '../../test/FynOn';
 import { mockMatchMedia } from '../../test/mockMatchMedia';
 import { categoryId, categoryOf, FLOW_CASES, flowFromCase, flowOf, november, october, reachOf } from '../../test/moneyFlowData';
 import { MoneyFlowHero } from './MoneyFlowHero';
@@ -293,5 +294,23 @@ describe('MoneyFlowHero', () => {
     await act(async () => {});
     const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
     expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' ')}`)).toEqual([]);
+  });
+});
+
+describe('asking Fyn from the money flow', () => {
+  it('asks about the month, and about the category being read', async () => {
+    render(<FynOn><Held /></FynOn>);
+    await userEvent.click(screen.getByRole('button', { name: 'Ask Fyn about November' }));
+    expect(fynAsk).toHaveBeenLastCalledWith({ text: 'How much did I spend in November 2026?', lookup: 'SPENDING', categories: [], from: '2026-11', to: '2026-11' });
+    expect(within(detail()).queryByRole('button', { name: /Ask Fyn/ })).toBeNull();
+    await userEvent.click(part(/^Rent/));
+    await userEvent.click(within(detail()).getByRole('button', { name: 'Ask Fyn about Rent' }));
+    expect(fynAsk).toHaveBeenLastCalledWith(expect.objectContaining({ text: 'How much went to Rent in November 2026?', categories: ['Rent'] }));
+    await userEvent.click(part(/^Left over/));
+    expect(within(detail()).queryByRole('button', { name: /Ask Fyn/ })).toBeNull();
+  });
+  it('offers nothing while Fyn is as before', () => {
+    show();
+    expect(screen.queryByRole('button', { name: /Ask Fyn/ })).toBeNull();
   });
 });

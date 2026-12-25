@@ -11,6 +11,8 @@ import {
   transactionsApi, categoriesApi, accountsApi, budgetsApi, onboardingApi, dashboardApi, peopleApi,
   type TransactionFilters, type UpdateTransactionPayload, type TransactionExplanation, type CategoryScope, type RefundPurchase,
 } from '../api/endpoints';
+import { useFyn } from '../components/fyn/useFyn';
+import { monthOf, spendingIn } from '../lib/fyn';
 import { AskOnceCard } from '../components/AskOnceCard';
 import { useCategoryScopePrompt } from '../components/CategoryScopePrompt';
 import { CategoryCombobox } from '../components/CategoryCombobox';
@@ -1410,6 +1412,10 @@ function ExplanationModal({ transaction, onClose }: { transaction: Transaction; 
   }
 
   const panelRef = useDialogA11y({ onClose });
+  const fyn = useFyn();
+  // Only for a payment that counts as spending, in a category of its own.
+  const askable = fyn.on && shown.id === transaction.id && !shown.isCredit && transaction.reconciliationStatus === 'OK' && transaction.categoryId;
+  const month = transaction.date.slice(0, 7);
 
   return (
     <>
@@ -1501,6 +1507,12 @@ function ExplanationModal({ transaction, onClose }: { transaction: Transaction; 
                 )}
               </div>
             </div>
+          )}
+          {askable && (
+            <button type="button" className="mt-3 min-h-[44px] text-left text-sm font-semibold text-ink underline underline-offset-4"
+              onClick={() => { trackNavigation('ask-fyn', 'contextual'); onClose(); fyn.ask(spendingIn(month, transaction.categoryName)); }}>
+              Ask Fyn about {transaction.categoryName} in {monthOf(month)}
+            </button>
           )}
         </div>
       </div>

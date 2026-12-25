@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { FynOn, fynAsk } from '../test/FynOn';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Budgets from './Budgets';
@@ -741,5 +742,23 @@ describe('Budgets: limits the server would refuse', () => {
 
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(budgetsApi.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe('asking Fyn about budgets', () => {
+  const page = () => render(
+    <FynOn><MemoryRouter><QueryClientProvider client={new QueryClient()}><Budgets /></QueryClientProvider></MemoryRouter></FynOn>);
+  it('asks whether any is over', async () => {
+    vi.mocked(budgetsApi.list).mockResolvedValue(SAMPLE);
+    page();
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask Fyn about my budgets' }));
+    expect(fynAsk).toHaveBeenLastCalledWith({ text: 'Am I over any budget?', lookup: 'BUDGETS', categories: [], from: null, to: null });
+  });
+  it('is not offered with no budget to ask about', async () => {
+    vi.mocked(budgetsApi.list).mockResolvedValue([]);
+    page();
+    await waitFor(() => expect(budgetsApi.list).toHaveBeenCalled());
+    await screen.findAllByRole('button', { name: /budget/i });
+    expect(screen.queryByRole('button', { name: /Ask Fyn/ })).toBeNull();
   });
 });

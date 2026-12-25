@@ -3,6 +3,7 @@ package com.finora.controller;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finora.AbstractIntegrationTest;
+import com.finora.config.CacheConfig;
 import com.finora.entity.User;
 import com.finora.repository.RefreshTokenRepository;
 import com.finora.repository.UserRepository;
@@ -12,7 +13,9 @@ import com.finora.testsupport.TestSessions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.cache.CacheManager;
 import org.springframework.http.*;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.UUID;
 
@@ -28,6 +31,8 @@ class EntitlementControllerIT extends AbstractIntegrationTest {
     @Autowired private JwtService jwtService;
     @Autowired private RefreshTokenRepository refreshTokens;
     @Autowired private SubscriptionService subscriptionService;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private CacheManager caches;
     private final ObjectMapper mapper = new ObjectMapper();
 
     private User createUser() {
@@ -75,5 +80,33 @@ class EntitlementControllerIT extends AbstractIntegrationTest {
         JsonNode data = mapper.readTree(response.getBody()).get("data");
         assertThat(data.get("planCode").isNull()).isTrue();
         assertThat(data.get("features").size()).isEqualTo(0);
+    }
+
+    /** The apps draw the new Ask Fyn only when they see this key, so its absence has to mean "off". */
+    @Test
+    void theNewAskFynIsNamedOnlyWhileItsSwitchIsOn_andOnlyToSomeoneWithTheChat() throws Exception {
+        User free = createUser();
+        subscriptionService.provisionFreeSubscription(free.getId());
+        User none = createUser();
+
+        assertThat(featuresOf(free).has("FYN_ANSWERS")).isFalse();
+        fynAnswers(true);
+        try {
+            assertThat(featuresOf(free).get("FYN_ANSWERS").asBoolean()).isTrue();
+            assertThat(featuresOf(free).get("BASIC_DASHBOARD").asBoolean()).isTrue();
+            assertThat(featuresOf(none).has("FYN_ANSWERS")).isFalse();
+        } finally {
+            fynAnswers(false);
+        }
+    }
+
+    private void fynAnswers(boolean on) {
+        jdbc.update("UPDATE feature_flags SET enabled = ? WHERE key = 'FYN_ANSWERS'", on);
+        caches.getCache(CacheConfig.FEATURE_FLAGS_CACHE).evict("FYN_ANSWERS");
+    }
+
+    private JsonNode featuresOf(User user) throws Exception {
+        return mapper.readTree(restTemplate.exchange("/api/v1/entitlements", HttpMethod.GET,
+                new HttpEntity<>(bearerFor(user)), String.class).getBody()).get("data").get("features");
     }
 }

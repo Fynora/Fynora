@@ -2120,8 +2120,12 @@ export const peopleApi = {
 export type FynFeedback = 'HELPFUL' | 'NOT_HELPFUL';
 export interface FynChatResponse {
   conversationId: string;
+  /** A full answer on its own. */
   reply: string;
   messageId: string;
+  /** The same answer with its figures. Missing from an answer in words alone, and from an older server. */
+  answer?: FynAnswer | null;
+  next?: FynQuestion[] | null;
 }
 export interface FynChatTurn {
   id: string;
@@ -2136,8 +2140,9 @@ export interface FynChatHistory {
 export const fynChatApi = {
   // conversationId omitted (not just null) starts a new conversation -- matches the backend's own
   // ChatRequest.conversationId, nullable to mean "new".
-  send: (message: string, conversationId?: string) =>
-    api.post<FynChatResponse>('/fyn/chat', { message, conversationId }).then((r) => r.data),
+  // cards: this app can draw the figures under an answer.
+  send: (message: string, conversationId?: string, cards?: true) =>
+    api.post<FynChatResponse>('/fyn/chat', { message, conversationId, cards }).then((r) => r.data),
   // The caller's most recently updated conversation, in full -- called on mount so navigating
   // away and back resumes it instead of starting blank every time.
   history: () => api.get<FynChatHistory>('/fyn/chat/history').then((r) => r.data),
@@ -2158,6 +2163,107 @@ export const fynChatApi = {
   // null clears a previous rating -- tapping the same thumb twice toggles it off.
   setFeedback: (messageId: string, feedback: FynFeedback | null) =>
     api.patch<void>(`/fyn/chat/messages/${messageId}/feedback`, { feedback }).then(() => undefined),
+};
+
+/** A question to tap. The words are shown; the rest goes back to the server as it came. */
+export interface FynQuestion {
+  text: string;
+  lookup: 'SPENDING' | 'BUDGETS' | 'BALANCE';
+  categories: string[];
+  /** yyyy-MM; null for a question that is not about a month. */
+  from: string | null;
+  to: string | null;
+}
+export interface FynCardRow {
+  label: string;
+  /** Null when nothing says how much, which is not ₹0. */
+  amount: number | null;
+  limit: number | null;
+  payments: number | null;
+  detail: string | null;
+  partial: boolean;
+}
+export interface FynCoverage {
+  status: string;
+  note: string | null;
+  through: string | null;
+  offerStatement: boolean;
+}
+export interface FynCard {
+  kind: string;
+  title: string;
+  period: string | null;
+  /** ROWS, BARS or MONTHS. A card in a shape this app does not know is left out. */
+  shape: string;
+  rows: FynCardRow[];
+  months: FynCardRow[];
+  total: FynCardRow | null;
+  notes: string[];
+  coverage: FynCoverage | null;
+  asOf: string | null;
+}
+export interface FynAnswer {
+  sentence: string;
+  /** What is missing behind the answer. Shown even when a card is left out. */
+  note: string | null;
+  offerStatement: boolean;
+  cards: FynCard[];
+}
+export interface FynAskResponse {
+  conversationId: string;
+  messageId: string;
+  question: string;
+  reply: string;
+  answer: FynAnswer;
+  next: FynQuestion[];
+}
+export interface FynTyped {
+  state: 'READY' | 'AI_OFF' | 'UNAVAILABLE' | 'TRY_LATER' | 'LIMIT_REACHED';
+  left: number | null;
+  limit: number | null;
+}
+export interface FynHome {
+  hasRecords: boolean;
+  checks: LookAtServerRow[];
+  checksTotal: number;
+  covered: string | null;
+  questions: FynQuestion[];
+  typed: FynTyped;
+}
+export interface FynChatItem { id: string; title: string; updatedAt: string }
+export interface FynChatList { chats: FynChatItem[]; more: boolean }
+export interface FynPastTurn {
+  id: string;
+  role: string;
+  content: string;
+  feedback: FynFeedback | null;
+  answer: FynAnswer | null;
+  createdAt: string;
+}
+export interface FynPastChat { id: string; title: string; turns: FynPastTurn[] }
+const _fynShapesMatchTheServer: [
+  FieldsOf<FynQuestion, GeneratedSchemas['FynQuestion']>,
+  FieldsOf<FynCardRow, GeneratedSchemas['FynCardRow']>,
+  FieldsOf<FynCoverage, GeneratedSchemas['FynCoverage']>,
+  FieldsOf<FynCard, GeneratedSchemas['FynCard']>,
+  FieldsOf<FynAnswer, GeneratedSchemas['FynAnswer']>,
+  FieldsOf<FynAskResponse, GeneratedSchemas['FynAskResponse']>,
+  FieldsOf<FynTyped, GeneratedSchemas['FynTyped']>,
+  FieldsOf<FynHome, GeneratedSchemas['FynHome']>,
+  FieldsOf<FynChatItem, GeneratedSchemas['FynChatItem']>,
+  FieldsOf<FynPastTurn, GeneratedSchemas['FynTurn']>,
+  FieldsOf<FynPastChat, GeneratedSchemas['FynChat']>,
+] = [true, true, true, true, true, true, true, true, true, true, true];
+void _fynShapesMatchTheServer;
+
+/** Ask Fyn without AI. "Not found" while the server's switch is off: `features.FYN_ANSWERS` says when it is on. */
+export const fynApi = {
+  home: () => api.get<FynHome>('/fyn/home').then((r) => r.data),
+  ask: ({ lookup, categories, from, to }: FynQuestion, conversationId?: string) =>
+    api.post<FynAskResponse>('/fyn/ask', { lookup, categories, from, to, conversationId }).then((r) => r.data),
+  /** Newest first. */
+  chats: (page: number) => api.get<FynChatList>('/fyn/chats', { params: { page } }).then((r) => r.data),
+  chat: (id: string) => api.get<FynPastChat>(`/fyn/chats/${id}`).then((r) => r.data),
 };
 
 export interface WhoAmount {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Search, Bell, HelpCircle, Sun, Moon, Monitor, Check,
+  MessageCircle, Search, Bell, HelpCircle, Sun, Moon, Monitor, Check,
   Keyboard, MessageSquarePlus, LifeBuoy, X, BellOff, Plus, Menu,
 } from 'lucide-react';
 import { useTheme, type ThemeSetting } from '../context/ThemeContext';
@@ -13,6 +13,7 @@ import { AddTransactionModal } from './AddTransactionModal';
 import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
 import { FeedbackModal } from './FeedbackModal';
 import { FynWidget } from './FynWidget';
+import { useFyn } from './fyn/useFyn';
 import { trackNavSearch, trackNavigation } from '../lib/trackNavigation';
 import { useDialogA11y } from '../design-system';
 
@@ -46,6 +47,9 @@ export function TopBar({ onOpenMenu, glass = false }: { onOpenMenu?: () => void;
   const [readIds, setReadIds] = useState<Set<string>>(() => loadReadNotifications(email));
   const [searchValue, setSearchValue] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
+  const fyn = useFyn();
+  const [searching, setSearching] = useState(false);
+  const words = searchValue.trim();
 
   // Re-load the read-set whenever the signed-in account changes (e.g. one user logs out and a
   // different user logs into the same browser) so stale read-state from a prior account never
@@ -81,6 +85,7 @@ export function TopBar({ onOpenMenu, glass = false }: { onOpenMenu?: () => void;
     // Records only THAT a search happened. `q` is deliberately never passed: the ledger search
     // term is named in docs/engineering/observability.md §3 as the sharpest case of free text that
     // must never leave the platform.
+    setSearching(false);
     trackNavSearch();
     // The destination too, not just the fact of searching. Without this, every search-driven
     // visit to Transactions is missing from the baseline entirely -- the destination counter
@@ -123,13 +128,15 @@ export function TopBar({ onOpenMenu, glass = false }: { onOpenMenu?: () => void;
           <Menu size={18} />
         </button>
       )}
-      <div className="relative flex-1 max-w-md max-lg:order-last max-lg:basis-full max-lg:max-w-none">
+      <div className="relative flex-1 max-w-md max-lg:order-last max-lg:basis-full max-lg:max-w-none"
+        onFocus={() => setSearching(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setSearching(false); }}
+        onKeyDown={(e) => { if (e.key === 'Escape') setSearching(false); }}>
         <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
         <input
           ref={searchRef}
           placeholder="Search transactions…"
           value={searchValue}
-          onChange={(e) => setSearchValue(e.target.value)}
+          onChange={(e) => { setSearchValue(e.target.value); setSearching(true); }}
           onKeyDown={(e) => e.key === 'Enter' && runSearch()}
           // 16px below `lg`: iOS Safari zooms the whole page when a smaller input takes focus.
           className="bg-card text-ink w-full border border-border rounded-lg pl-10 pr-16 py-2.5 text-sm shadow-card focus:outline-none focus:ring-2 focus:ring-primary/30 max-lg:pr-4 max-lg:text-base"
@@ -137,6 +144,17 @@ export function TopBar({ onOpenMenu, glass = false }: { onOpenMenu?: () => void;
         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted bg-bg border border-border rounded px-1.5 py-0.5 max-lg:hidden">
           Ctrl + K
         </span>
+        {fyn.on && searching && words && (
+          // The words themselves are never recorded, as with a search.
+          <button
+            type="button" onMouseDown={(e) => e.preventDefault()}
+            onClick={() => { trackNavigation('ask-fyn', 'search'); setSearching(false); setSearchValue(''); fyn.askInWords(words); }}
+            className="absolute inset-x-0 top-full z-20 mt-1.5 flex min-h-[44px] items-center gap-2.5 rounded-lg border border-border bg-card px-3.5 text-left text-sm text-ink shadow-soft hover:border-ink/40"
+          >
+            <MessageCircle size={16} aria-hidden="true" className="flex-none text-muted" />
+            <span className="min-w-0 truncate">Ask Fyn: <span className="font-semibold">{words}</span></span>
+          </button>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-3 max-lg:gap-2">
         {/* Global entry point for AddTransactionModal -- previously only reachable from

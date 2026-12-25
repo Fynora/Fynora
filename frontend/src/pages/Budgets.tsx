@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { PiggyBank, Plus } from 'lucide-react';
+import { MessageCircle, PiggyBank, Plus } from 'lucide-react';
 import { budgetsApi, categoriesApi, type CategoryOption } from '../api/endpoints';
 import type { Budget } from '../types';
 import { FinoraCard, EmptyState, Button, ConfirmDialog, Skeleton } from '../design-system';
@@ -9,6 +9,9 @@ import { useDelayedLoading } from '../hooks/useDelayedLoading';
 import { GROUP_LABEL, groupBudgets, monthClock, overallPace, recordedNote, withSavedBudget, type BudgetGroup } from '../lib/budgetPace';
 import { BudgetHero } from '../components/budgets/BudgetHero';
 import { BudgetRow } from '../components/budgets/BudgetRow';
+import { useFyn } from '../components/fyn/useFyn';
+import { BUDGETS_QUESTION } from '../lib/fyn';
+import { trackNavigation } from '../lib/trackNavigation';
 
 function fmt(n: number) {
   // Negative amounts (e.g. a month where spend exceeded income) must render as "-₹500",
@@ -36,6 +39,7 @@ const GROUP_DOT: Record<BudgetGroup, string> = {
  * Design: docs/superpowers/specs/2026-11-17-budgets-redesign-design.md
  */
 export default function Budgets() {
+  const fyn = useFyn();
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [newOpen, setNewOpen] = useState(false);
@@ -143,10 +147,18 @@ export default function Budgets() {
             <p data-testid="budgets-recorded-note" className="mt-1 text-sm text-warning">{behindNote}</p>
           )}
         </div>
-        <Button onClick={() => setNewOpen(true)}>
-          <Plus size={16} aria-hidden="true" />
-          New budget
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          {fyn.on && budgets.length > 0 && (
+            <Button variant="secondary" onClick={() => { trackNavigation('ask-fyn', 'contextual'); fyn.ask(BUDGETS_QUESTION); }}>
+              <MessageCircle size={16} aria-hidden="true" />
+              Ask Fyn about my budgets
+            </Button>
+          )}
+          <Button onClick={() => setNewOpen(true)}>
+            <Plus size={16} aria-hidden="true" />
+            New budget
+          </Button>
+        </div>
       </div>
 
       {loading ? (

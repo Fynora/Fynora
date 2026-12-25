@@ -9,6 +9,8 @@ import { PassNotice, PassProvider } from './sealed-pass/PassProvider';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PageLoading } from './components/PageLoading';
 import { ScrollToTop } from './components/ScrollToTop';
+import { FynPanel } from './components/fyn/FynPanel';
+import { FynProvider } from './components/fyn/FynProvider';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -70,6 +72,7 @@ const People = lazy(() => import('./pages/People'));
 const Events = lazy(() => import('./pages/Events'));
 const EventPage = lazy(() => import('./pages/Event'));
 const AdvancedReports = lazy(() => import('./pages/AdvancedReports'));
+const Fyn = lazy(() => import('./pages/Fyn'));
 const Insights = lazy(() => import('./pages/Insights'));
 const Profile = lazy(() => import('./pages/Profile'));
 const VerifyEmailChange = lazy(() => import('./pages/VerifyEmailChange'));
@@ -88,8 +91,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   // The tab shows the product's name inside the app, not index.html's search-result title.
   useDocumentTitle('Fynora');
   const { pathname } = useLocation();
-  // The dashboard and Insights. Routes match in any letter case, with or without the last slash.
-  const glass = /^\/app(\/insights)?\/?$/i.test(pathname);
+  // The dashboard, Insights and Ask Fyn. Routes match in any letter case, with or without the last slash.
+  const glass = /^\/app(\/insights|\/fyn)?\/?$/i.test(pathname);
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   // Any route change closes the phone menu, the browser's back button included.
@@ -126,6 +129,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <GiftLetter />
         </OfferPopupBoundary>
       </main>
+      <OfferPopupBoundary>
+        <FynPanel />
+      </OfferPopupBoundary>
     </div>
   );
 }
@@ -133,7 +139,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 function Protected({ children }: { children: ReactNode }) {
   return (
     <ProtectedRoute>
-      <AppShell>{children}</AppShell>
+      <FynProvider>
+        <AppShell>{children}</AppShell>
+      </FynProvider>
     </ProtectedRoute>
   );
 }
@@ -244,6 +252,7 @@ export default function App() {
           <Route path="/app/events" element={<Protected><Events /></Protected>} />
           <Route path="/app/events/:eventId" element={<Protected><EventPage /></Protected>} />
           <Route path="/app/reports/advanced" element={<Protected><AdvancedReports /></Protected>} />
+          <Route path="/app/fyn" element={<Protected><Fyn /></Protected>} />
           <Route path="/app/insights" element={<Protected><Insights /></Protected>} />
           <Route path="/app/profile" element={<Protected><Profile /></Protected>} />
           <Route path="/app/settings" element={<Protected><Settings /></Protected>} />
