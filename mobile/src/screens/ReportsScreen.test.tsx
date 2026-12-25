@@ -96,7 +96,7 @@ describe('ReportsScreen', () => {
     expect(await screen.findByLabelText(/Month: Jul 26/)).toBeTruthy();
   });
 
-  describe('opened on a given month (Insights: "Where did my money go?")', () => {
+  describe('opened on a given month (Insights: "See May in Reports")', () => {
     const nav = jest.requireMock('@react-navigation/native') as { useRoute: () => { params?: unknown } };
     const original = nav.useRoute;
     afterEach(() => { nav.useRoute = original; });
@@ -115,6 +115,19 @@ describe('ReportsScreen', () => {
 
       await waitFor(() => expect(api.forMonth).toHaveBeenCalledWith('2026-07'));
       expect(api.forMonth).not.toHaveBeenCalledWith('2019-01');
+    });
+
+    it('opens the month it was sent to again, after another was picked here', async () => {
+      nav.useRoute = () => ({ params: { month: '2026-05', nonce: 1 } });
+      const { rerender } = renderScreen();
+      fireEvent.press(await screen.findByLabelText(/Month: May 26/));
+      await settle();
+      fireEvent.press(screen.getByText('June 2026'));
+      expect(await screen.findByLabelText(/Month: Jun 26/)).toBeTruthy();
+
+      nav.useRoute = () => ({ params: { month: '2026-05', nonce: 2 } });
+      rerender(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } })}><ReportsScreen /></QueryClientProvider>);
+      expect(await screen.findByLabelText(/Month: May 26/)).toBeTruthy();
     });
   });
 

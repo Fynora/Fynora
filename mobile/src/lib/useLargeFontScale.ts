@@ -15,3 +15,9 @@ const LARGE_TEXT_THRESHOLD = 1.3;
 export function useLargeFontScale(): boolean {
   return useWindowDimensions().fontScale >= LARGE_TEXT_THRESHOLD;
 }
+
+/**
+ * How far an amount grows with the phone's text size: a number can't wrap, so past twice its size one in
+ * crores is wider than a small phone's card and breaks in the middle.
+ */
+export const AMOUNT_MAX_SCALE = 2;

@@ -82,6 +82,13 @@ export function useWorthALook(month: string | null, track: TrackInsights, visit?
     void next.finally(() => { if (memory.queue.get(key) === next) memory.queue.delete(key); });
   }, [memory]);
 
+  /** An answer asked for before a change was saved does not have it, and can still arrive: it is dropped for a new one. */
+  function askAgain() {
+    for (const queryKey of [LISTS, ACKS]) {
+      if (client.isFetching({ queryKey }) > 0) void client.invalidateQueries({ queryKey });
+    }
+  }
+
   function change(
     row: LookAtRow, now: () => void, send: () => Promise<unknown>, back: () => void,
     after?: (newest: () => boolean) => unknown,
@@ -100,7 +107,10 @@ export function useWorthALook(month: string | null, track: TrackInsights, visit?
         setError(NOT_SAVED);
         return;
       }
-      if (newest()) await after?.(newest);
+      if (!newest()) return;
+      now();
+      askAgain();
+      await after?.(newest);
     });
   }
 

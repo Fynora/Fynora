@@ -67,9 +67,11 @@ export function HeroButton({ label, onPress }: { label: string; onPress: () => v
   );
 }
 
-function HeroLink({ label, onPress, expanded }: { label: string; onPress: () => void; expanded?: boolean }) {
+export function HeroLink({ label, onPress, expanded, spokenLabel }: {
+  label: string; onPress: () => void; expanded?: boolean; spokenLabel?: string;
+}) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={expanded === undefined ? undefined : { expanded }} style={styles.link}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={spokenLabel} accessibilityState={expanded === undefined ? undefined : { expanded }} style={styles.link}>
       <HeroText type="labelM" tone="text" style={styles.underlined}>{label}</HeroText>
     </Pressable>
   );

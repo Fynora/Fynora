@@ -1828,6 +1828,7 @@ describe('Subscriptions & Recurring Payments widget (Phase 4)', () => {
     renderScreen();
     await screen.findByText('Netflix');
 
+    recurring.list.mockResolvedValue([]);
     fireEvent.press(screen.getByLabelText('Not recurring: dismiss Netflix'));
 
     await waitFor(() => expect(recurring.dismiss).toHaveBeenCalledWith('Netflix'));

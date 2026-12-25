@@ -143,9 +143,10 @@ export default function Insights() {
     if (hash && !cameBack) document.getElementById(hash.slice(1))?.scrollIntoView?.();
   }, [cardsLoaded, hash, cameBack]);
 
-  // Optimistic: a rare failed request puts the row back. Dashboard reads the same ['recurring'] cache.
+  // Optimistic: a rare failed request puts that row back, and only that one: another may have been dismissed since. Dashboard reads the same ['recurring'] cache.
   function dismissRecurring(merchant: string) {
-    const previous = queryClient.getQueryData<RecurringItem[]>(['recurring']);
+    const list = queryClient.getQueryData<RecurringItem[]>(['recurring']) ?? [];
+    const at = list.findIndex((item) => item.merchant === merchant);
     queryClient.setQueryData<RecurringItem[]>(['recurring'], (items) => (items ?? []).filter((item) => item.merchant !== merchant));
     recurringApi.dismiss(merchant)
       .then(() => {
@@ -153,7 +154,10 @@ export default function Insights() {
         // "Worth a look" may be asking what this payment is.
         void queryClient.invalidateQueries({ queryKey: ['ai-insights'] });
       })
-      .catch(() => queryClient.setQueryData(['recurring'], previous));
+      .catch(() => queryClient.setQueryData<RecurringItem[]>(['recurring'], (items) => {
+        if (!items || at < 0 || items.some((item) => item.merchant === merchant)) return items;
+        return [...items.slice(0, at), list[at], ...items.slice(at)];
+      }));
   }
 
   // Issue #1451: "confirm" has no stored state (RecurringService.confirm): not being dismissed already keeps a

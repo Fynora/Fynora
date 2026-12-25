@@ -19,7 +19,10 @@ interface Props {
   today: string;
   /** The built-in Paid back kind, for "Always do this"; null until the kinds have loaded. */
   paidBackKindId: string | null;
+  /** The question was answered in another way ("Paid for something", "Gift"). */
   onAck: () => void;
+  /** "Got it" and the "not now" answers, when they are to be handled apart. */
+  onGotIt?: () => void;
   onPickBill: (item: PeopleSuggestion) => void;
   onAsk: (item: PeopleSuggestion) => void;
   /** "Paid for something": the payment, to give it a category. */
@@ -51,7 +54,7 @@ function daysBetween(from: string, to: string): number {
 }
 
 /**
- * One "To look at" row about money with people (spec §6 A-G; copy from the approved mockups of
+ * One "Worth a look" row about money with people (spec §6 A-G; copy from the approved mockups of
  * 2026-10-18). Every answer goes to the server and refreshes every figure, since a share or a loan
  * moves spending and income; "Got it" and the "not now" answers go through the screen's own
  * acknowledgement, which hides the row at once. Nothing here changes a figure until tapped.
@@ -68,7 +71,7 @@ function refusedByServer(err: unknown): boolean {
 }
 
 export function PeopleLookAtRow({
-  item, today, paidBackKindId, onAck, onPickBill, onAsk, onOpenPayment, onAnswered, onSplit,
+  item, today, paidBackKindId, onAck, onGotIt = onAck, onPickBill, onAsk, onOpenPayment, onAnswered, onSplit,
 }: Props) {
   const c = useTheme();
   const queryClient = useQueryClient();
@@ -112,7 +115,7 @@ export function PeopleLookAtRow({
     }
   }
 
-  const gotIt = (text = 'Got it'): Chip => ({ text, name: `${text}: ${label}`, onPress: onAck });
+  const gotIt = (text = 'Got it'): Chip => ({ text, name: `${text}: ${label}`, onPress: onGotIt });
   const owedOrBorrowed = (part?: number): Chip[] => [
     { text: 'They owed you', write: (() => ask(txnId, 'PAID_BACK', part)) },
     { text: 'Borrowed', write: (() => ask(txnId, 'BORROWED', part)) },
@@ -347,7 +350,7 @@ const styles = StyleSheet.create({
   icon: { width: 28, height: 28, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: 2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, paddingLeft: 28 + spacing.sm },
-  // 44pt minimum touch target (Apple HIG), as the other To look at chips.
+  // 44pt minimum touch target (Apple HIG), as the other Worth a look chips.
   chip: {
     minHeight: 44, paddingHorizontal: spacing.md, borderWidth: 1, borderRadius: radius.xl,
     alignItems: 'center', justifyContent: 'center',
