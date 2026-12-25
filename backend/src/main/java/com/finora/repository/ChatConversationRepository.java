@@ -7,11 +7,16 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface ChatConversationRepository extends JpaRepository<ChatConversation, UUID> {
 
     List<ChatConversation> findByUserIdOrderByUpdatedAtDesc(UUID userId);
+
+    /** Empty for another person's chat as well as for one that does not exist: the caller answers both with
+     *  the same 404. */
+    Optional<ChatConversation> findByIdAndUserId(UUID id, UUID userId);
 
     /** AccountPurgeSweepService -- must run AFTER {@code chatMessageRepository.deleteByUserId}
      *  (that call's own subquery needs these rows to still exist). {@code user_id} has no FK at
