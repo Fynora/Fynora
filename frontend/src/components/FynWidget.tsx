@@ -61,7 +61,7 @@ const SUGGESTED_QUESTIONS = [
  */
 export function FynWidget() {
   const fyn = useFyn();
-  return fyn.on ? <AskFynButton onOpen={fyn.open} expanded={fyn.shown} /> : <FynDrawer />;
+  return fyn.on ? <AskFynButton onOpen={fyn.shown ? fyn.close : fyn.open} expanded={fyn.shown} /> : <FynDrawer />;
 }
 
 /** The way into the redesigned Fyn (components/fyn), once its switch is on. */

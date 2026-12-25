@@ -99,6 +99,16 @@ describe('the panel', () => {
     restore();
   });
 
+  it('closes when its button is pressed again, instead of starting over', async () => {
+    const restore = wide();
+    show();
+    await openIt();
+    await screen.findByRole('complementary', { name: 'Ask Fyn' });
+    await userEvent.click(screen.getByRole('button', { name: 'Ask Fyn' }));
+    expect(screen.queryByRole('complementary', { name: 'Ask Fyn' })).toBeNull();
+    restore();
+  });
+
   it('is a dialog over the page where there is not', async () => {
     show();
     await openIt();
