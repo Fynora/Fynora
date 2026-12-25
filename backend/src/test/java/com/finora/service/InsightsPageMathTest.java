@@ -703,7 +703,7 @@ class InsightsPageMathTest {
         var a = answer(InsightsQuestion.HIGHER);
         assertThat(a.answer()).contains("One large payment made the difference. 2 payments, average 2.3.");
         assertThat(shown(a)).containsEntry("Food.largest", "₹6,000")
-                .containsEntry("Food.payments_before", "2.3 payments a month before")
+                .containsEntry("Food.payments_before", "an average of 2.3 payments a month")
                 .containsEntry("Food.each_before", "₹300 before");
         assertThat(a.facts().subject("earlier").displayName()).isEqualTo("your 3-month average");
     }

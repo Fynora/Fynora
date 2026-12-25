@@ -54,7 +54,7 @@ class AiInsightAnswerCheckerTest {
         f.earlier("your 3-month average");
         String food = f.category(FOOD, "Food");
         return f.rupees(food, "change", rs("5600")).payments(food, 2)
-                .before(food, "payments_before", Unit.COUNT, rs("2.3"), "2.3 payments a month before")
+                .before(food, "payments_before", Unit.COUNT, rs("2.3"), "an average of 2.3 payments a month")
                 .rupees(food, "each", rs("3150")).before(food, "each_before", Unit.RUPEES, rs("300"), "₹300 before")
                 .rupees(food, "largest", rs("6000")).sheet();
     }
@@ -325,7 +325,7 @@ class AiInsightAnswerCheckerTest {
         f.earlier("your 3-month average");
         String food = f.category(FOOD, "Food");
         FactSheet sheet = f.rupees(food, "change", rs("1590")).payments(food, 5)
-                .before(food, "payments_before", Unit.COUNT, rs("4.8"), "4.8 payments a month before")
+                .before(food, "payments_before", Unit.COUNT, rs("4.8"), "an average of 4.8 payments a month")
                 .rupees(food, "each", rs("620")).before(food, "each_before", Unit.RUPEES, rs("300"), "₹300 before").sheet();
         assertThat(AiInsightAnswerChecker.check(template(UP + "You paid for {food} more often, with {food.payments}."), sheet, InsightsQuestion.HIGHER))
                 .isEqualTo(AiInsightReason.UNSUPPORTED_CLAIM);

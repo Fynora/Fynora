@@ -625,7 +625,8 @@ final class InsightsPageMath {
             String usual = count(why.usualPayments());
             facts.payments(category, why.payments()).before(category, InsightAnswerFacts.PAYMENTS_BEFORE, Unit.COUNT,
                     new BigDecimal(usual), // as shown: 4.96 reads "5", and 5 is then not "up from" it
-                    usual + (usual.equals("1") ? " payment" : " payments") + (earlier.size() == 1 ? when : " a month before"));
+                    earlier.size() == 1 ? usual + (usual.equals("1") ? " payment" : " payments") + when
+                            : "an average of " + usual + (usual.equals("1") ? " payment" : " payments") + " a month");
             BigDecimal each = BigDecimal.valueOf(why.each()), eachBefore = BigDecimal.valueOf(why.usualEach());
             facts.rupees(category, InsightAnswerFacts.EACH, each);
             if (!Rupees.format(each).equals(Rupees.format(eachBefore))) {
