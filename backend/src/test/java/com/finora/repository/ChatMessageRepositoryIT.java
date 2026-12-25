@@ -159,4 +159,31 @@ class ChatMessageRepositoryIT extends AbstractIntegrationTest {
 
         assertCounts(userId, 0, 0);
     }
+
+    /** A tapped question uses no AI, so it is neither a question used up nor one that went unanswered. */
+    @Test
+    void aTappedQuestionIsInNeitherCount() {
+        UUID userId = UUID.randomUUID();
+        UUID conversationId = newConversation(userId);
+        Instant now = Instant.now();
+        saveMessage(conversationId, ChatMessage.ROLE_USER, now.minusSeconds(60), ChatMessage.OUTCOME_TAPPED);
+        saveMessage(conversationId, ChatMessage.ROLE_ASSISTANT, now.minusSeconds(59), ChatMessage.OUTCOME_TAPPED);
+
+        assertThat(messageRepository.countUserMessagesSince(userId, now.minusSeconds(86_400))).isZero();
+        assertThat(messageRepository.countUnansweredSince(userId, now.minusSeconds(86_400))).isZero();
+    }
+
+    @Test
+    void anAnswerIsKeptToThePaisa() {
+        ChatMessage message = new ChatMessage();
+        message.setConversationId(newConversation(UUID.randomUUID()));
+        message.setRole(ChatMessage.ROLE_ASSISTANT);
+        message.setContent("x");
+        message.setAnswerJson("{\"amount\":1234.10}");
+        UUID id = messageRepository.save(message).getId();
+
+        assertThat(messageRepository.findById(id).orElseThrow().getAnswerJson()).contains("1234.10");
+        assertThat(jdbcTemplate.queryForObject("SELECT answer_json->>'amount' FROM chat_messages WHERE id = ?",
+                String.class, id)).isEqualTo("1234.10");
+    }
 }

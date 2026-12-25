@@ -480,7 +480,10 @@ public class FynChatOrchestrationService {
      *  the last {@code MAX_HISTORY_TURNS * 2 + 1} messages (also odd) therefore always starts on a
      *  user-role row too, which is what Anthropic's Messages API requires as the first message. */
     private List<LlmMessage> loadHistory(UUID conversationId) {
-        List<ChatMessage> messages = messageRepository.findByConversationIdOrderByCreatedAtAsc(conversationId);
+        // A tapped answer names shops from the person's records, which are never sent to the AI.
+        List<ChatMessage> messages = messageRepository.findByConversationIdOrderByCreatedAtAsc(conversationId).stream()
+                .filter(m -> !ChatMessage.OUTCOME_TAPPED.equals(m.getOutcome()))
+                .toList();
         int maxMessages = MAX_HISTORY_TURNS * 2 + 1;
         List<ChatMessage> replayed = messages.size() > maxMessages
                 ? messages.subList(messages.size() - maxMessages, messages.size())

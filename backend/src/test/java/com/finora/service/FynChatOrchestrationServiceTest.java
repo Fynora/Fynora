@@ -887,4 +887,35 @@ class FynChatOrchestrationServiceTest {
         return captor.getAllValues().stream().filter(m -> ChatMessage.ROLE_ASSISTANT.equals(m.getRole()))
                 .map(ChatMessage::getContent).toList();
     }
+
+    /** A tapped answer names shops from the person's records, which are never sent to the AI. */
+    @Test
+    void aTappedTurnIsNeverSentToTheAi() {
+        UUID conversationId = UUID.randomUUID();
+        ChatConversation conversation = new ChatConversation();
+        ReflectionTestUtils.setField(conversation, "id", conversationId);
+        conversation.setUserId(userId);
+        when(conversationRepository.findById(conversationId)).thenReturn(Optional.of(conversation));
+        when(messageRepository.findByConversationIdOrderByCreatedAtAsc(conversationId)).thenReturn(List.of(
+                turn(ChatMessage.ROLE_USER, "typed one", null), turn(ChatMessage.ROLE_ASSISTANT, "reply one", null),
+                turn(ChatMessage.ROLE_USER, "tapped", ChatMessage.OUTCOME_TAPPED),
+                turn(ChatMessage.ROLE_ASSISTANT, "₹900 went to Sample Metro", ChatMessage.OUTCOME_TAPPED),
+                turn(ChatMessage.ROLE_USER, "typed two", null)));
+        when(llmClient.complete(any())).thenReturn(textCompletion("fine"));
+
+        service.sendMessage(userId, conversationId, "typed two");
+
+        var sent = org.mockito.ArgumentCaptor.forClass(LlmClient.LlmRequest.class);
+        verify(llmClient).complete(sent.capture());
+        assertThat(sent.getValue().messages()).extracting(LlmClient.LlmMessage::content)
+                .containsExactly("typed one", "reply one", "typed two");
+    }
+
+    private static ChatMessage turn(String role, String content, String outcome) {
+        ChatMessage m = new ChatMessage();
+        m.setRole(role);
+        m.setContent(content);
+        m.setOutcome(outcome);
+        return m;
+    }
 }
