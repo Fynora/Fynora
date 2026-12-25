@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TopBar } from './TopBar';
+import { FynOn, fynAskInWords } from '../test/FynOn';
 import { AuthProvider } from '../context/AuthContext';
 import { ThemeProvider } from '../context/ThemeContext';
 import { dashboardApi, accountsApi, categoriesApi, transactionsApi } from '../api/endpoints';
@@ -262,5 +263,51 @@ describe('TopBar — notifications marked as read', () => {
     await user.click(await screen.findByTitle('Notifications'));
 
     expect(await screen.findByRole('button', { name: 'Mark all as read' })).toBeInTheDocument();
+  });
+});
+
+describe('TopBar — asking Fyn from the search box', () => {
+  const tree = (on: boolean) => (
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <ThemeProvider><AuthProvider>{on ? <FynOn><TopBar /></FynOn> : <TopBar />}</AuthProvider></ThemeProvider>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  const box = () => screen.getByPlaceholderText('Search transactions…');
+  beforeEach(() => {
+    fynAskInWords.mockClear();
+    vi.mocked(dashboardApi.summary).mockReset().mockResolvedValue({ notifications: [] } as any);
+  });
+
+  it('offers what was typed as a question, by mouse and by keyboard', async () => {
+    render(tree(true));
+    expect(screen.queryByRole('button', { name: /^Ask Fyn: / })).toBeNull();
+    await userEvent.type(box(), ' cabs in June ');
+    await userEvent.click(screen.getByRole('button', { name: 'Ask Fyn: cabs in June' }));
+    expect(fynAskInWords).toHaveBeenCalledExactlyOnceWith('cabs in June');
+    expect(box()).toHaveValue('');
+    await userEvent.type(box(), 'rent');
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Ask Fyn: rent' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(fynAskInWords).toHaveBeenLastCalledWith('rent');
+  });
+
+  it('goes away with Escape or when focus leaves, and Enter still searches transactions', async () => {
+    render(tree(true));
+    await userEvent.type(box(), 'rent{Escape}');
+    expect(screen.queryByRole('button', { name: /^Ask Fyn: / })).toBeNull();
+    await userEvent.type(box(), 's');
+    expect(screen.getByRole('button', { name: 'Ask Fyn: rents' })).toBeInTheDocument();
+    await userEvent.type(box(), '{Enter}');
+    expect(fynAskInWords).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /^Ask Fyn: / })).toBeNull();
+  });
+
+  it('is not there while Fyn is as before', async () => {
+    render(tree(false));
+    await userEvent.type(box(), 'rent');
+    expect(screen.queryByRole('button', { name: /^Ask Fyn: / })).toBeNull();
   });
 });

@@ -1,7 +1,10 @@
 import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import type { FynQuestion } from '../../api/endpoints';
+import { useFyn } from '../../components/fyn/useFyn';
 import { useElementWidth } from '../../hooks/useElementWidth';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { monthOf, spendingIn } from '../../lib/fyn';
 import { ledgerLinkForCategoryId } from '../../lib/ledgerUrlFilters';
 import { barTotal, headline, headlineParts, notes, parts, type FlowPart } from '../../lib/moneyFlow';
 import { trackNavigation } from '../../lib/trackNavigation';
@@ -167,6 +170,7 @@ function Answer({ month, flow, firstLoad, selectedKey, onSelect, onOpenCategory,
         <button type="button" aria-expanded={howOpen} aria-controls={`${ids}-how`} onClick={() => setHowOpen((o) => !o)} className="flow-link">
           How this is worked out
         </button>
+        <AskFyn name={monthOf(month)} question={spendingIn(month)} />
       </div>
       <div id={`${ids}-all`}>
         {allOpen && (
@@ -203,6 +207,16 @@ function Answer({ month, flow, firstLoad, selectedKey, onSelect, onOpenCategory,
   );
 }
 
+function AskFyn({ name, question }: { name: string; question: FynQuestion }) {
+  const fyn = useFyn();
+  if (!fyn.on) return null;
+  return (
+    <button type="button" className="flow-link" onClick={() => { trackNavigation('ask-fyn', 'contextual'); fyn.ask(question); }}>
+      Ask Fyn about {name}
+    </button>
+  );
+}
+
 /** What the part being read is worth, and where to go from it. */
 function Detail({ flow, part, month, toSort, onOpenCategory, onOpenAll }: {
   flow: MoneyFlow; part: FlowPart; month: string; toSort: number; onOpenCategory: (id: string) => void; onOpenAll: () => void;
@@ -218,6 +232,7 @@ function Detail({ flow, part, month, toSort, onOpenCategory, onOpenAll }: {
         <Link to={ledgerLinkForCategoryId(part.id, month, lastDayOf(month))} className="flow-link"
           onClick={() => { trackNavigation('transactions', 'contextual'); onOpenCategory(part.id!); }}>See payments</Link>
       )}
+      {part.kind === 'category' && part.id && <AskFyn name={partName(flow, part)} question={spendingIn(month, partName(flow, part))} />}
       {part.kind === 'category' && !part.id && toSort > 0 && (
         <Link to="/app/transactions" onClick={() => trackNavigation('transactions', 'contextual')} className="flow-link">Sort them</Link>
       )}

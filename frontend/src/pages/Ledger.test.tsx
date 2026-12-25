@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within, fireEvent } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation, useNavigate, MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { FynOn, fynAsk } from '../test/FynOn';
 import Ledger from './Ledger';
 import { inflowApi, peopleApi, transactionsApi, categoriesApi, accountsApi, budgetsApi, onboardingApi, dashboardApi } from '../api/endpoints';
 import type { Transaction } from '../types';
@@ -2363,5 +2364,35 @@ describe('Ledger — summary cards follow the category filter', () => {
 
     resolveCategories([food, travel] as never);
     await waitFor(() => expect(kpiValue('Total Spent (filtered)')).toBe('₹7,200'));
+  });
+});
+
+describe('Ledger — asking Fyn about a payment', () => {
+  const page = (over: Partial<Transaction>) => {
+    fynAsk.mockClear();
+    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({ content: [txn(over)], page: 0, size: 10, totalElements: 1, totalPages: 1 });
+    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
+    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(transactionsApi.explanation).mockReset().mockResolvedValue({ decisionSource: 'USER_RULE', summary: 'A rule.', evidence: [] });
+    render(<FynOn><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter><Ledger /></MemoryRouter></QueryClientProvider></FynOn>);
+  };
+  it('asks about its category in its own month, and closes the details', async () => {
+    page({});
+    await userEvent.click(await screen.findByTitle('Why this category?'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask Fyn about Shopping in August' }));
+    expect(fynAsk).toHaveBeenCalledExactlyOnceWith(
+      { text: 'How much went to Shopping in August 2026?', lookup: 'SPENDING', categories: ['Shopping'], from: '2026-08', to: '2026-08' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it.each([
+    ['money that came in', { type: 'INCOME' as const }],
+    ['a payment that is not counted as spending', { reconciliationStatus: 'TRANSFER' as const }],
+    ['a payment without a category', { categoryId: null as unknown as string, categoryName: 'Uncategorized' }],
+  ])('is not offered for %s', async (_, over) => {
+    page(over);
+    await userEvent.click(await screen.findByTitle('Why this category?'));
+    await screen.findByText('A rule.');
+    expect(screen.queryByRole('button', { name: /Ask Fyn/ })).toBeNull();
   });
 });

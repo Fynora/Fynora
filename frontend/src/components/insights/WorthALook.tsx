@@ -8,6 +8,7 @@ import { signed } from '../../lib/insightsPage';
 import { monthLong, rowLabel, type FindingRow, type LookAtRow } from '../../lib/insightsFeed';
 import { dayMonth, rupees } from '../../lib/people';
 import { trackNavigation } from '../../lib/trackNavigation';
+import { GlassPanel } from '../GlassPanel';
 import { SectionCard, SectionFailed } from '../../pages/dashboard/SectionCard';
 import { toLocalDateString } from '../../utils/date';
 import { useAskForMoney } from '../people/AskForMoney';
@@ -20,6 +21,8 @@ import type { TrackInsights } from './useInsightsEvents';
 
 /** How many rows show before "Show all". Rows kept for later come after and are always shown. */
 export const FIRST_ROWS = 5;
+/** How many Ask Fyn shows before it sends the person to Insights for the rest. */
+const BRIEF_ROWS = 3;
 
 function cardPhrase(row: Extract<LookAtRow, { kind: 'card-statement' }>): string {
   if (!row.cardName) return 'a credit card';
@@ -77,16 +80,26 @@ function Finding({ row, buttons, track }: { row: FindingRow; buttons: (done: str
  * "Worth a look": findings to check and questions to answer, in the server's order. The section is not drawn
  * with nothing to say. A tap that takes a button away moves the keyboard to what replaced it.
  */
-export function WorthALook({ month, track, visit }: {
+export function WorthALook({ month, track, visit, brief }: {
   /** The picked month (YYYY-MM), or null for the newest. */
   month: string | null; track: TrackInsights;
   /** What was marked done on this visit, kept by the page while the month changes. */
   visit?: VisitMemory;
+  /** Ask Fyn's opening screen: the first few rows under a heading that counts them all, and a link to Insights
+   *  for the rest. `covered` says how far the statements reach. */
+  brief?: { covered: string | null; onLeave: () => void };
 }) {
   const navigate = useNavigate();
   const { status, rows, error, retry, done, undo, answered, later, reopen } = useWorthALook(month, track, visit);
   const showSkeleton = useDelayedLoading(status === 'loading');
   const [all, setAll] = useState(false);
+  const first = brief ? BRIEF_ROWS : FIRST_ROWS;
+  /** Rows kept for later here. In Ask Fyn those kept earlier stay in Insights. */
+  const [keptHere, setKeptHere] = useState<Set<string>>(new Set());
+  function keepForLater(row: LookAtRow) {
+    setKeptHere((now) => new Set(now).add(row.key));
+    later(row);
+  }
 
   // The built-in Paid back kind, which "Always do this for <person>" remembers the sender with.
   const kindsQ = useQuery({ queryKey: ['inflow-kinds'], queryFn: () => inflowApi.kinds(), retry: false });
@@ -113,6 +126,7 @@ export function WorthALook({ month, track, visit }: {
 
   function openDay(day: string) {
     trackNavigation('transactions', 'contextual');
+    brief?.onLeave();
     void navigate(`/app/transactions?from=${day}&to=${day}`);
   }
 
@@ -123,7 +137,7 @@ export function WorthALook({ month, track, visit }: {
         {doneWords && (
           <button type="button" className="dash-button text-ink" aria-label={`${doneWords}: ${label}`} onClick={() => act(row, done)}>{doneWords}</button>
         )}
-        <button type="button" className="look-text" aria-label={`Check later: ${label}`} onClick={() => act(row, later)}>Check later</button>
+        <button type="button" className="look-text" aria-label={`Check later: ${label}`} onClick={() => act(row, keepForLater)}>Check later</button>
       </>
     );
   }
@@ -142,7 +156,7 @@ export function WorthALook({ month, track, visit }: {
             <div className="mt-2.5 flex flex-wrap gap-2">
               <Link
                 to="/app/import" className="dash-button text-ink"
-                onClick={() => { track('INSIGHTS_IMPORT_TAPPED'); trackNavigation('import-statement', 'contextual'); }}
+                onClick={() => { track('INSIGHTS_IMPORT_TAPPED'); trackNavigation('import-statement', 'contextual'); brief?.onLeave(); }}
               >
                 Upload statement
               </Link>
@@ -188,11 +202,12 @@ export function WorthALook({ month, track, visit }: {
 
   const left = rows.filter((r) => r.state === 'open').length;
   const saved = rows.filter((r) => r.state === 'saved').length;
-  if (status === 'ready' && rows.length === 0 && !prompt && !picking && !splitting) return null;
+  if (!brief && status === 'ready' && rows.length === 0 && !prompt && !picking && !splitting) return null;
 
   // Only rows still to look at are held back; a done or saved line is short, and hiding it would lose its Undo.
   let open = 0;
-  const visible = rows.filter((r) => r.state !== 'open' || ++open <= FIRST_ROWS || all);
+  const visible = rows.filter((r) =>
+    r.state === 'open' ? ++open <= first || all : r.state === 'done' || !brief || keptHere.has(r.row.key));
   function showAll() {
     focusNext.current = rows.filter((r) => r.state === 'open')[FIRST_ROWS].row.key;
     setAll(true);
@@ -200,11 +215,8 @@ export function WorthALook({ month, track, visit }: {
   const heading = status !== 'ready' ? '' : [left > 0 ? `${left} left` : saved > 0 ? '' : 'All done', saved > 0 ? `${saved} saved for later` : '']
     .filter(Boolean).join(', ');
 
-  return (
-    <SectionCard
-      id="look-at" title="Worth a look"
-      aside={<span role="status" className="text-sm text-muted">{heading}</span>}
-    >
+  const content = (
+    <>
       {status === 'loading' ? (
         <Skeleton.Region label="Loading what is worth a look">
           {showSkeleton && <div className="space-y-2 py-4">{[0, 1, 2].map((i) => <Skeleton.Block key={i} className="h-14 w-full" />)}</div>}
@@ -232,7 +244,11 @@ export function WorthALook({ month, track, visit }: {
               </div>
             ))}
           </div>
-          {left > FIRST_ROWS && !all && (
+          {brief && left > first && (
+            <Link to="/app/insights#look-at" className="look-text inline-flex min-h-[44px] items-center"
+              onClick={() => { trackNavigation('insights', 'contextual'); brief.onLeave(); }}>{`See all ${left} in Insights`}</Link>
+          )}
+          {!brief && left > FIRST_ROWS && !all && (
             <button type="button" className="look-text tap" onClick={showAll}>{`Show all ${left}`}</button>
           )}
         </>
@@ -256,6 +272,27 @@ export function WorthALook({ month, track, visit }: {
           onLinkIt={() => { setSplitting(null); openDay(splitting.date ?? today); }}
         />
       )}
+    </>
+  );
+
+  if (brief) {
+    const nothing = status === 'ready' && visible.length === 0 && !error;
+    return (
+      <div>
+        <h2 className="fyn-heading">
+          {status !== 'ready' ? 'Things to check' : left > 0 ? `${left} ${left === 1 ? 'thing' : 'things'} to check` : 'All checked'}
+        </h2>
+        {brief.covered && <p className="mt-1 text-sm leading-normal text-muted">{brief.covered}</p>}
+        {nothing ? content : <GlassPanel className="fyn-checks mt-3 !py-1">{content}</GlassPanel>}
+      </div>
+    );
+  }
+  return (
+    <SectionCard
+      id="look-at" title="Worth a look"
+      aside={<span role="status" className="text-sm text-muted">{heading}</span>}
+    >
+      {content}
     </SectionCard>
   );
 }
