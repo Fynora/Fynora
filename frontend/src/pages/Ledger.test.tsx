@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation, useNavigate, MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -403,12 +403,36 @@ describe('Ledger — refund details', () => {
       .mockResolvedValue({ ...why, refund: { ...none, unlinkedByYou: true } });
     renderLedger();
     await userEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+    // The page's own totals read many more rows at once than one page of the list.
+    const totalsReads = () => vi.mocked(transactionsApi.search).mock.calls.filter(([f]) => Number(f.size) > 10).length;
+    const totalsBefore = totalsReads();
+    expect(totalsBefore).toBeGreaterThan(0);
     await userEvent.click(await screen.findByRole('button', { name: 'Not this purchase' }));
 
     expect(await screen.findByText('Not linked to a purchase')).toBeInTheDocument();
     await waitFor(() => expect(inflowApi.countsAs).toHaveBeenCalledTimes(2));
+    expect(totalsReads()).toBeGreaterThan(totalsBefore);
     await userEvent.click(await screen.findByRole('button', { name: 'More choices' }));
     expect(await screen.findByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+  });
+
+  it('keeps showing the purchase when a late answer about the refund arrives', async () => {
+    let answerLate: (value: never) => void = () => {};
+    vi.mocked(transactionsApi.explanation).mockResolvedValueOnce(linked)
+      .mockImplementation((id) => id === 'p1'
+        ? Promise.resolve({ ...why, refund: { ...none, refunds: [{ id: 'r1', date: '2026-10-20', amount: 1205 }], youPaid: 141 } })
+        : new Promise((resolve) => { answerLate = resolve as typeof answerLate; }));
+    renderLedger();
+    await userEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+    const open = await screen.findByRole('button', { name: 'Refund for Exampletrip, 11 Oct' });
+    await userEvent.click(screen.getByRole('button', { name: 'Not this purchase' }));
+    await waitFor(() => expect(transactionsApi.explanation).toHaveBeenCalledTimes(2));
+    await userEvent.click(open);
+    expect(await screen.findByText('You paid: ₹141')).toBeInTheDocument();
+
+    await act(async () => answerLate({ ...why, refund: { ...none, unlinkedByYou: true } } as never));
+    expect(screen.getByText('You paid: ₹141')).toBeInTheDocument();
+    expect(screen.queryByText('Not linked to a purchase')).not.toBeInTheDocument();
   });
 
   it('keeps the old line for a refund whose purchase the server did not name', async () => {
