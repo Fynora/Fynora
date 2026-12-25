@@ -624,6 +624,46 @@ input, textarea, select {
 .dash-columns > div { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 @media (min-width: 1024px) { .dash-columns { grid-template-columns: 1.25fr 1fr; align-items: start; } }
 
+/* Insights: the headline card's two halves, its bars, and one dot for each small payment (components/insights). */
+.headline-card { display: flex; flex-wrap: wrap; gap: 28px 56px; }
+.headline-words { flex: 1 1 min(320px, 100%); min-width: 0; }
+.headline-beside { flex: 1 1 min(400px, 100%); min-width: 0; }
+.step-amount { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.step-amount.is-up { color: #f87171; }
+.step-amount.is-down { color: #8ED3AE; }
+.step-track { display: block; position: relative; height: 12px; margin-top: 8px; border-radius: 3px; background: #ffffff14; }
+.step-bar { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.step-bar.is-up { background: #f87171; }
+.step-bar.is-down { background: #8ED3AE; }
+.dot-row {
+  --dot: var(--color-danger);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 14px;
+  padding: 11px 0; border-top: 1px solid rgb(var(--color-ink) / 0.09); font-size: 15px;
+}
+.flow-hero .dot-row { --dot: #f87171; border-color: #ffffff21; }
+.dot-name { min-width: 0; overflow-wrap: anywhere; }
+.dot-times { margin-left: 8px; white-space: nowrap; color: var(--color-muted); }
+.flow-hero .dot-times { color: #B5B2A9; }
+.dot-dots { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 4px; }
+.dot-dots:empty { display: none; }
+.dot-dots i { width: 12px; height: 12px; border-radius: 50%; background: var(--dot); }
+.dot-amount { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--dot); text-align: right; }
+@media (min-width: 560px) {
+  .dot-row { grid-template-columns: minmax(0, 1fr) 172px minmax(62px, auto); }
+  .dot-dots { grid-column: 2; grid-row: 1; }
+  .dot-dots:empty { display: flex; }
+}
+/* A finding's buttons, and the questions about people and repeating payments that other pages draw smaller. */
+/* A whole fingertip, over the smaller heights of the links and buttons this page shares. */
+.dash-page .tap { min-height: 44px; }
+.look-row { padding: 14px 0; border-top: 1px solid rgb(var(--color-ink) / 0.09); }
+.look-row:focus { outline: 0; }
+.look-row button, .look-row a { min-height: 44px; }
+.look-row > .border-b { border: 0; padding-block: 0; }
+.look-text { padding: 8px 4px; font-size: 14px; font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; border-radius: 4px; }
+.ask-pill { min-height: 44px; padding: 8px 15px; border-radius: 22px; border: 1px solid rgb(var(--color-ink) / 0.18); font-size: 14px; font-weight: 500; text-align: left; }
+.ask-pill[aria-pressed='true'] { background: rgb(var(--color-ink)); color: var(--color-card); border-color: transparent; }
+
 /* The one notice. The cards that speak here bring a frame of their own; in the slot they share its one. */
 .notice-slot:not([hidden]) { display: flex; align-items: flex-start; gap: 4px 20px; flex-wrap: wrap; padding-block: 16px; }
 .notice-slot {

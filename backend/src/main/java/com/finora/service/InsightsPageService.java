@@ -49,7 +49,7 @@ public class InsightsPageService {
     @Transactional(readOnly = true)
     public InsightsPageDto page(UUID userId, String month) {
         Optional<InsightsService.Pipeline> read = insightsService.pipeline(userId, month);
-        if (read.isEmpty()) return InsightsPageMath.nothingYet(month);
+        if (read.isEmpty()) return InsightsPageMath.nothingYet();
         InsightsService.Pipeline p = read.get();
         YearMonth shown = YearMonth.parse(p.currentMonth());
         LocalDate today = LocalDate.now(UserZone.forUser(userRepository, userId));
@@ -64,6 +64,7 @@ public class InsightsPageService {
                 statementReach.wholeMonths(userId, accountTypes.keySet(), reportRows.latestDate(userId));
         return InsightsPageMath.page(new InsightsPageMath.Input(shown, today, whole::isWhole, p.txns(), p.all(), p.refunds(),
                 p.categoriesById(), accountTypes, merchantNames, personNames.namesFor(userId),
-                statementReach.coveredDays(userId, shown, monthRows, today)));
+                statementReach.coveredDays(userId, shown, monthRows, today)))
+                .withMissingStatements(InsightsPageMath.missingStatements(shown, p.gaps()));
     }
 }

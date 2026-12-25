@@ -87,12 +87,11 @@ DASHBOARD_SCREENS = [
     # mobile/src/screens/DashboardScreen.tsx only chooses between these two.
     "mobile/src/screens/MoneyFlowScreen.tsx",
     "mobile/src/screens/ClassicDashboardScreen.tsx",
-    # Insights render two server-chosen periods: the dashboard summary's (mobile's banner, glance
+    # Mobile's Insights renders two server-chosen periods: the dashboard summary's (its banner, glance
     # card, donut and income card) and the insights endpoint's own (newest month with a PURCHASE,
-    # or the month picked on mobile's Spending tab) -- InsightsDto carries the same
+    # or the month picked on its Spending tab) -- InsightsDto carries the same
     # reportingMonth/reportingMonthIsCurrent pair for exactly this. Mobile's screen headed both
     # with a hard-coded "This Month" until it was added here.
-    "frontend/src/pages/Insights.tsx",
     "mobile/src/screens/InsightsScreen.tsx",
     # Ledger's month card renders the same summary KPIs through useDashboardKpis.
     "mobile/src/screens/LedgerScreen.tsx",
@@ -116,6 +115,13 @@ COMPANION_FILES = {
         "mobile/src/components/dashboard/CashFlowMiniCard.tsx",
         "mobile/src/components/dashboard/HealthHero.tsx",
     ],
+    "frontend/src/pages/Insights.tsx": [
+        "frontend/src/components/insights/HeadlineCard.tsx",
+        "frontend/src/components/insights/StepBars.tsx",
+        "frontend/src/components/insights/MonthSections.tsx",
+        "frontend/src/components/insights/WorthALook.tsx",
+        "frontend/src/components/insights/StillToGoOut.tsx",
+    ],
     "mobile/src/screens/InsightsScreen.tsx": ["mobile/src/lib/useDashboardKpis.ts"],
     "mobile/src/screens/LedgerScreen.tsx": [
         "mobile/src/lib/useDashboardKpis.ts",
@@ -131,6 +137,9 @@ REQUIRED_FIELDS = ("reportingMonth", "reportingMonthIsCurrent")
 # assert a period claim that doesn't name that state. See PICKER_GUARDS.
 PICKER_SCREENS = [
     "frontend/src/pages/Reports.tsx",
+    # Its month is in the page's own answer (InsightsPageDto.month), the newest or the picked one, and
+    # every sentence names it.
+    "frontend/src/pages/Insights.tsx",
     "mobile/src/screens/ReportsScreen.tsx",
 ]
 

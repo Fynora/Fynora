@@ -14478,6 +14478,7 @@ export interface components {
             coveredFrom?: string;
             /** Format: date */
             coveredThrough?: string;
+            missingStatements?: string;
             comparison?: components["schemas"]["InsightsComparison"];
             smallPayments?: components["schemas"]["InsightsSmallPayments"];
             moneyBack?: components["schemas"]["InsightsMoneyBack"][];
@@ -14569,6 +14570,7 @@ export interface components {
             title?: string;
             detail?: string;
             accountName?: string;
+            payments?: components["schemas"]["InsightsPaymentRow"][];
             saved?: boolean;
         };
         ApiResponseListInsightAcknowledgementDto: {

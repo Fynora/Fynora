@@ -220,6 +220,8 @@ describe('Privacy policy matches what the product does', () => {
   it('describes AI insights: what is sent and never sent, history not advice, storage, and the provider terms', () => {
     const t = policyText();
     // FactSheet.modelJson: the month, subjects (built-in names or placeholders), facts' display forms.
+    // The website's page has no AI text.
+    expect(t).toMatch(/On the Insights page in the app, Fynora can write a short story of your month/i);
     expect(t).toMatch(/only figures and category names from your own history: the month's amounts, counts and\s+percentages, and the names of Fynora's built-in categories/i);
     // ai_insight_usage counts both stories and "Why?" answers; AiInsightGenerator writes an
     // ai_audit_log row per request with no prompt or reply text; both go with the account.
@@ -319,6 +321,13 @@ describe('Privacy policy matches what the product does', () => {
     expect(t).toMatch(/any answer you tap when Fynora asks what stopped you/i);
     expect(t).toMatch(/We record the date\s+only, never the time, the file or anything in it/i);
     expect(t).toMatch(/where adding a statement gets\s+difficult/i);
+  });
+
+  // V388: import_funnel_days also holds the Insights page's events (FunnelEvent), one row a day.
+  it('discloses the Insights page dates: what is recorded, the date only, and deletion with the account', () => {
+    const t = policyText();
+    expect(t).toMatch(/dates on which you opened the Insights page, opened a category or its\s+payments there, marked something done, undid that or kept it for later, tapped a question, or tapped\s+to import a statement/i);
+    expect(t).toMatch(/date only, never the time, an amount, a name or which\s+item it was/i);
   });
 
   // V312: the invite-a-friend card's record (InvitePromptService).

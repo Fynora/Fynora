@@ -12,6 +12,7 @@ import com.finora.dto.InsightsPageDto.State;
 import com.finora.entity.Account;
 import com.finora.entity.Category;
 import com.finora.entity.Transaction;
+import com.finora.imports.StatementCoverageAnalyzer;
 import com.finora.util.BankActivityCategory;
 import com.finora.util.CardBills;
 import com.finora.util.CounterpartyType;
@@ -104,10 +105,31 @@ final class InsightsPageMath {
         return new InsightsPageMath(in).build();
     }
 
-    /** For someone with no spending in any month. */
-    static InsightsPageDto nothingYet(String month) {
-        return new InsightsPageDto(State.EMPTY, month, "No spending yet.", null, BigDecimal.ZERO, null, null, null, null,
-                null, null, List.of(), List.of(), List.of());
+    /** For someone with no spending in any month. No month either, whichever was asked for: the page then offers
+     *  a first statement instead of an empty month. */
+    static InsightsPageDto nothingYet() {
+        return new InsightsPageDto(State.EMPTY, null, "No spending yet.", null, BigDecimal.ZERO, null, null, null, null,
+                null, null, null, List.of(), List.of(), List.of());
+    }
+
+    /** "A statement is missing for 10 to 19 November.", from every account's gaps; null when none touches the month. */
+    static String missingStatements(YearMonth month, List<StatementCoverageAnalyzer.CoverageGap> gaps) {
+        List<int[]> spans = new ArrayList<>();
+        gaps.stream().filter(g -> !g.gapStart().isAfter(month.atEndOfMonth()) && !g.gapEnd().isBefore(month.atDay(1)))
+                .map(g -> new int[] {g.gapStart().isBefore(month.atDay(1)) ? 1 : g.gapStart().getDayOfMonth(),
+                        g.gapEnd().isAfter(month.atEndOfMonth()) ? month.lengthOfMonth() : g.gapEnd().getDayOfMonth()})
+                .sorted(Comparator.comparingInt((int[] s) -> s[0]))
+                .forEach(s -> {
+                    int[] last = spans.isEmpty() ? null : spans.get(spans.size() - 1);
+                    if (last != null && s[0] <= last[1] + 1) last[1] = Math.max(last[1], s[1]);
+                    else spans.add(s);
+                });
+        if (spans.isEmpty()) return null;
+        List<String> days = spans.stream().map(s -> s[0] == s[1] ? "" + s[0] : s[0] + " to " + s[1]).toList();
+        String all = days.size() == 1 ? days.get(0)
+                : String.join(", ", days.subList(0, days.size() - 1)) + " and " + days.get(days.size() - 1);
+        return (days.size() == 1 ? "A statement is" : "Statements are") + " missing for " + all + " "
+                + month.format(MONTH) + ".";
     }
 
     private InsightsPageDto build() {
@@ -117,7 +139,7 @@ final class InsightsPageMath {
         LocalDate through = in.covered() == null ? null : in.covered().through();
         if (total.signum() == 0) {
             return new InsightsPageDto(State.EMPTY, month.toString(), "No spending in " + name(month) + ".", null, total,
-                    null, null, from, through, null, null, moneyBack, List.of(), List.of());
+                    null, null, from, through, null, null, null, moneyBack, List.of(), List.of());
         }
 
         List<YearMonth> earlier = comparisonMonths();
@@ -132,7 +154,7 @@ final class InsightsPageMath {
             List<String> shown = facts.stream().filter(f -> small != null || !f.dominant)
                     .map(f -> f.text).limit(STOOD_OUT_MAX).toList();
             return new InsightsPageDto(State.FIRST, month.toString(), headline, null, total, null, null, from, through,
-                    null, small, moneyBack, shown, oneMonthQuestions(total, moneyBack));
+                    null, null, small, moneyBack, shown, oneMonthQuestions(total, moneyBack));
         }
 
         if (!isWhole(month)) {
@@ -144,13 +166,13 @@ final class InsightsPageMath {
             return new InsightsPageDto(State.UNFINISHED, month.toString(), headline, null, total,
                     full == null ? null : full.toString(),
                     full == null ? null : name(full) + " is your latest full month.",
-                    from, through, null, small, moneyBack, List.of(), oneMonthQuestions(total, moneyBack));
+                    from, through, null, null, small, moneyBack, List.of(), oneMonthQuestions(total, moneyBack));
         }
 
         InsightsComparison comparison = comparison(earlier);
         return new InsightsPageDto(earlier.size() == 1 ? State.COMPARE_ONE : State.COMPARE, month.toString(),
                 comparisonHeadline(comparison, earlier), comparisonReason(comparison), total, null, null, from, through,
-                comparison, small, moneyBack, List.of(), comparisonQuestions(comparison, earlier));
+                null, comparison, small, moneyBack, List.of(), comparisonQuestions(comparison, earlier));
     }
 
     // ---- which months
@@ -198,7 +220,10 @@ final class InsightsPageMath {
                     .reduce(BigDecimal.ZERO, BigDecimal::add).divide(n, 6, RoundingMode.HALF_UP);
             BigDecimal change = rupees(mine).subtract(rupees(usual));
             if (change.abs().compareTo(STEP_MIN_RUPEES) < 0) continue;
-            steps.add(step(id, rupees(mine), rupees(usual), change, usual.signum() == 0,
+            // Not "nothing spent": a payment that was refunded in full was still a payment there.
+            boolean isNew = before.stream().flatMap(List::stream)
+                    .noneMatch(t -> t.getTxnType() == Transaction.Type.EXPENSE && Objects.equals(t.getCategoryId(), id));
+            steps.add(step(id, rupees(mine), rupees(usual), change, isNew,
                     ofCategory(now, id), before.stream().map(m -> ofCategory(m, id)).toList(), earlier));
         }
         steps.sort(Comparator.comparing((InsightsStep s) -> s.change().abs()).reversed()
