@@ -110,10 +110,26 @@ class InsightsPageMathTest {
     }
 
     private InsightsPageDto page() {
+        return InsightsPageMath.page(input());
+    }
+
+    private InsightAnswerFacts.Answer answer(InsightsQuestion id) {
+        return InsightsPageMath.answers(input()).stream().filter(a -> a.id() == id).findFirst().orElseThrow();
+    }
+
+    private static Map<String, String> shown(InsightAnswerFacts.Answer a) {
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        // A customer's own category is numbered by its random id: named here by what the customer sees.
+        a.facts().facts().forEach(f -> out.put((f.subjectId().startsWith("category_")
+                ? a.facts().subject(f.subjectId()).displayName() : f.subjectId()) + "." + f.metric(), f.display()));
+        return out;
+    }
+
+    private InsightsPageMath.Input input() {
         RefundNetting netting = RefundNetting.from(rows);
         List<Transaction> spend = rows.stream().filter(t -> t.getTxnType() == Transaction.Type.EXPENSE).toList();
-        return InsightsPageMath.page(new InsightsPageMath.Input(month, today, whole::contains, spend, rows, netting,
-                categories, Map.of(bank, Account.Type.SAVINGS, card, Account.Type.CREDIT_CARD), shops, given, covered));
+        return new InsightsPageMath.Input(month, today, whole::contains, spend, rows, netting,
+                categories, Map.of(bank, Account.Type.SAVINGS, card, Account.Type.CREDIT_CARD), shops, given, covered);
     }
 
     /** One October and one November, both whole. */
@@ -597,12 +613,132 @@ class InsightsPageMathTest {
         assertThat(page().questions()).hasSize(3);
     }
 
+    // ---- the facts AI may reword an answer from
+
+    @Test
+    void theAnswersOnThePageAreTheOnesWithFacts() {
+        twoMonths("1000", "4000");
+        pay(fuel, "3000", "2026-10-06");
+        pay(gifts, "800", "2026-11-06");
+        assertThat(page().questions()).isEqualTo(InsightsPageMath.answers(input()).stream()
+                .map(a -> new InsightsPageDto.InsightsAnswer(a.id().name(), a.question(), a.answer())).toList());
+        assertThat(page().questions()).extracting(InsightsPageDto.InsightsAnswer::id).containsExactly("HIGHER", "LOWER", "NEW");
+        assertThat(page().aiAnswers()).isFalse();
+    }
+
+    @Test
+    void whyHigher_hasTheFiguresOfItsReason_andTheTopPayeeAsAPlaceholder() {
+        wholeMonths("2026-10", "2026-11");
+        UUID mart = shop("Fresh Mart");
+        for (int i = 1; i <= 4; i++) payShop(food, mart, "300", "2026-10-0" + i);
+        for (int i = 1; i <= 9; i++) payShop(food, mart, "310", "2026-11-0" + i);
+        var a = answer(InsightsQuestion.HIGHER);
+        assertThat(a.answer()).isEqualTo("Food was up ₹1,590 from October. More often, not more expensive. 9 payments, 4 in October. "
+                + "Each was about ₹310, up from ₹300. The biggest rise was Fresh Mart, up ₹1,590.");
+        assertThat(shown(a)).containsExactlyEntriesOf(new java.util.LinkedHashMap<>(Map.of()) {{
+            put("Food.change", "₹1,590");
+            put("Food.payments", "9 payments");
+            put("Food.payments_before", "4 payments in October");
+            put("Food.each", "₹310");
+            put("Food.each_before", "₹300 in October");
+            put("payee_1.change", "₹1,590");
+        }});
+        assertThat(a.facts().subject("earlier").displayName()).isEqualTo("October");
+        // Both names are the customer's own data: a category they made, and a shop.
+        assertThat(a.facts().modelJson()).doesNotContain("Fresh Mart").doesNotContain("Food")
+                .contains("[payee-1]").contains("[category-").contains("\"direction\":\"UP\"");
+    }
+
+    @Test
+    void whyHigher_againstAnAverage_saysSo_andOneLargePaymentIsAFact() {
+        wholeMonths("2026-08", "2026-09", "2026-10", "2026-11");
+        for (String m : List.of("2026-08", "2026-09", "2026-10")) {
+            pay(food, "300", m + "-03");
+            pay(food, "300", m + "-09");
+        }
+        pay(food, "300", "2026-10-20");
+        pay(food, "300", "2026-11-02");
+        pay(food, "6000", "2026-11-04");
+        var a = answer(InsightsQuestion.HIGHER);
+        assertThat(a.answer()).contains("One large payment made the difference. 2 payments, average 2.3.");
+        assertThat(shown(a)).containsEntry("Food.largest", "₹6,000")
+                .containsEntry("Food.payments_before", "2.3 payments a month before")
+                .containsEntry("Food.each_before", "₹300 before");
+        assertThat(a.facts().subject("earlier").displayName()).isEqualTo("your 3-month average");
+    }
+
+    @Test
+    void whyHigher_withoutAClearReason_hasOnlyTheChange() {
+        wholeMonths("2026-10", "2026-11");
+        for (int i = 1; i <= 10; i++) pay(food, "1000", "2026-10-" + (i + 10));
+        for (int i = 1; i <= 11; i++) pay(food, "1050", "2026-11-" + (i + 10));
+        var a = answer(InsightsQuestion.HIGHER);
+        assertThat(a.answer()).isEqualTo("Food was up ₹1,550 from October.");
+        assertThat(shown(a)).containsOnlyKeys("Food.change");
+    }
+
+    @Test
+    void whatWentDown_andWhatWasNew_haveOneFigureForEachCategory() {
+        wholeMonths("2026-09", "2026-10", "2026-11");
+        for (String m : List.of("2026-09", "2026-10")) {
+            pay(food, "5000", m + "-03");
+            pay(fuel, "4000", m + "-03");
+        }
+        pay(food, "2000", "2026-11-03");
+        pay(gifts, "800", "2026-11-03");
+        var down = answer(InsightsQuestion.LOWER);
+        assertThat(shown(down).values()).containsExactly("₹4,000", "₹3,000");
+        assertThat(down.facts().facts()).allSatisfy(f -> assertThat(f.value()).isNegative());
+        assertThat(down.facts().modelJson()).contains("\"direction\":\"DOWN\"");
+        var fresh = answer(InsightsQuestion.NEW);
+        assertThat(shown(fresh).values()).containsExactly("₹800");
+        assertThat(fresh.facts().subject("earlier").displayName()).isEqualTo("September or October");
+    }
+
+    @Test
+    void firstMonthAnswers_keepPayeesOutOfWhatIsSent_evenWithNoNameAtAll() {
+        wholeMonths("2026-11");
+        UUID mart = shop("Fresh Mart");
+        for (int i = 0; i < 5; i++) payShop(food, mart, "300", "2026-11-0" + (i + 1));
+        refund(payShop(gifts, shop("Book {Nook}"), "2000", "2026-11-03"), "500", "2026-11-08");
+        refund(pay(gifts, "400", "2026-11-03"), "400", "2026-11-09");
+        assertThat(shown(answer(InsightsQuestion.MOST_GO)))
+                .containsEntry("month.total", "₹3,000").hasSize(3);
+        var often = answer(InsightsQuestion.MOST_OFTEN);
+        assertThat(often.answer()).isEqualTo("You paid Fresh Mart most often: 5 payments, ₹1,500 in all.");
+        assertThat(shown(often).values()).containsExactly("5 payments", "₹1,500");
+        var back = answer(InsightsQuestion.MONEY_BACK);
+        assertThat(shown(back)).containsOnly(Map.entry("payee_1.came_back", "₹500"), Map.entry("payee_1.paid", "₹2,000"),
+                Map.entry("payee_2.came_back", "₹400"));
+        assertThat(back.facts().subject("payee_2").displayName()).isEqualTo("a purchase");
+        for (var a : InsightsPageMath.answers(input())) {
+            assertThat(a.facts().modelJson()).doesNotContain("Mart", "Nook", "Food", "Gifts");
+        }
+    }
+
+    @Test
+    void aBuiltInCategoryIsSentByName_andTwoWithOneNameKeepTheirOwnFigures() {
+        categories.get(food).setSystem(true);
+        UUID food2 = category("Food");
+        categories.get(food2).setSystem(true);
+        wholeMonths("2026-10", "2026-11");
+        pay(fuel, "9000", "2026-10-01");
+        pay(food, "3000", "2026-10-01");
+        pay(food2, "2000", "2026-10-01");
+        pay(gifts, "100", "2026-11-01");
+        pay(null, "100", "2026-11-01");
+        var down = answer(InsightsQuestion.LOWER);
+        assertThat(shown(down)).containsEntry("food.change", "₹3,000").containsEntry("food_2.change", "₹2,000");
+        assertThat(down.facts().modelJson()).contains("\"name\":\"Food\"");
+    }
+
     @Test
     void aMonthALongTimeAgoIsNamedWithItsYear() {
         wholeMonths("2025-10", "2026-11");
         pay(food, "1000", "2025-10-05");
         pay(food, "9000", "2026-11-05");
         assertThat(page().headline()).isEqualTo("You spent ₹8,000 more in November than in October 2025.");
+        assertThat(answer(InsightsQuestion.HIGHER).facts().subject("earlier").displayName()).isEqualTo("October 2025");
     }
 
     @Test

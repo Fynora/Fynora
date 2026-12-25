@@ -13,6 +13,9 @@ import com.finora.entity.Account;
 import com.finora.entity.Category;
 import com.finora.entity.Transaction;
 import com.finora.imports.StatementCoverageAnalyzer;
+import com.finora.service.AiInsightFacts.FactSheet;
+import com.finora.service.AiInsightFacts.Unit;
+import com.finora.service.InsightAnswerFacts.Answer;
 import com.finora.util.BankActivityCategory;
 import com.finora.util.CardBills;
 import com.finora.util.CounterpartyType;
@@ -93,6 +96,9 @@ final class InsightsPageMath {
     private final YearMonth month;
     private final Map<YearMonth, List<Transaction>> spendByMonth;
     private final List<Transaction> rows;
+    /** The figures behind each step's reason, by category; a step without a reason is not here. */
+    private final Map<UUID, Why> whys = new HashMap<>();
+    private List<Answer> answers = List.of();
 
     private InsightsPageMath(Input in) {
         this.in = in;
@@ -105,11 +111,23 @@ final class InsightsPageMath {
         return new InsightsPageMath(in).build();
     }
 
+    /** The page's answers with the facts each was written from. */
+    static List<Answer> answers(Input in) {
+        InsightsPageMath math = new InsightsPageMath(in);
+        math.build();
+        return math.answers;
+    }
+
+    private List<InsightsAnswer> shown(List<Answer> written) {
+        answers = List.copyOf(written);
+        return answers.stream().map(a -> new InsightsAnswer(a.id().name(), a.question(), a.answer())).toList();
+    }
+
     /** For someone with no spending in any month. No month either, whichever was asked for: the page then offers
      *  a first statement instead of an empty month. */
     static InsightsPageDto nothingYet() {
         return new InsightsPageDto(State.EMPTY, null, "No spending yet.", null, BigDecimal.ZERO, null, null, null, null,
-                null, null, null, List.of(), List.of(), List.of());
+                null, null, null, List.of(), List.of(), List.of(), false);
     }
 
     /** "A statement is missing for 10 to 19 November.", from every account's gaps; null when none touches the month. */
@@ -134,12 +152,13 @@ final class InsightsPageMath {
 
     private InsightsPageDto build() {
         BigDecimal total = in.netting().spendTotal(rows);
-        List<InsightsMoneyBack> moneyBack = moneyBack();
+        List<Refund> refunds = moneyBack();
+        List<InsightsMoneyBack> moneyBack = refunds.stream().map(Refund::words).toList();
         LocalDate from = in.covered() == null ? null : in.covered().from();
         LocalDate through = in.covered() == null ? null : in.covered().through();
         if (total.signum() == 0) {
             return new InsightsPageDto(State.EMPTY, month.toString(), "No spending in " + name(month) + ".", null, total,
-                    null, null, from, through, null, null, null, moneyBack, List.of(), List.of());
+                    null, null, from, through, null, null, null, moneyBack, List.of(), List.of(), false);
         }
 
         List<YearMonth> earlier = comparisonMonths();
@@ -154,7 +173,7 @@ final class InsightsPageMath {
             List<String> shown = facts.stream().filter(f -> small != null || !f.dominant)
                     .map(f -> f.text).limit(STOOD_OUT_MAX).toList();
             return new InsightsPageDto(State.FIRST, month.toString(), headline, null, total, null, null, from, through,
-                    null, null, small, moneyBack, shown, oneMonthQuestions(total, moneyBack));
+                    null, null, small, moneyBack, shown, shown(oneMonthQuestions(total, refunds)), false);
         }
 
         if (!isWhole(month)) {
@@ -166,13 +185,13 @@ final class InsightsPageMath {
             return new InsightsPageDto(State.UNFINISHED, month.toString(), headline, null, total,
                     full == null ? null : full.toString(),
                     full == null ? null : name(full) + " is your latest full month.",
-                    from, through, null, null, small, moneyBack, List.of(), oneMonthQuestions(total, moneyBack));
+                    from, through, null, null, small, moneyBack, List.of(), shown(oneMonthQuestions(total, refunds)), false);
         }
 
         InsightsComparison comparison = comparison(earlier);
         return new InsightsPageDto(earlier.size() == 1 ? State.COMPARE_ONE : State.COMPARE, month.toString(),
                 comparisonHeadline(comparison, earlier), comparisonReason(comparison), total, null, null, from, through,
-                null, comparison, small, moneyBack, List.of(), comparisonQuestions(comparison, earlier));
+                null, comparison, small, moneyBack, List.of(), shown(comparisonQuestions(comparison, earlier)), false);
     }
 
     // ---- which months
@@ -253,7 +272,8 @@ final class InsightsPageMath {
 
     private InsightsStep step(UUID id, BigDecimal current, BigDecimal average, BigDecimal change, boolean isNew,
                               List<Transaction> now, List<List<Transaction>> before, List<YearMonth> earlier) {
-        String[] why = isNew ? new String[2] : why(change, now, before, earlier);
+        Why why = isNew ? null : why(change, now, before, earlier);
+        if (why != null) whys.put(id, why);
         List<Transaction> payments = now.stream()
                 .filter(t -> !t.isMadeByLedger() && in.netting().spendAmount(t).signum() != 0)
                 .sorted(Comparator.comparing(Transaction::getTxnDate).reversed()
@@ -261,17 +281,22 @@ final class InsightsPageMath {
                 .toList();
         List<InsightsPaymentRow> shown = payments.stream().limit(MAX_STEP_PAYMENTS)
                 .map(t -> new InsightsPaymentRow(t.getId(), t.getTxnDate(), nameOf(t), in.netting().spendAmount(t))).toList();
-        return new InsightsStep(id, categoryName(id), change, current, average, isNew, why[0], why[1],
+        return new InsightsStep(id, categoryName(id), change, current, average, isNew, why == null ? null : why.reason(), why == null ? null : why.figures(),
                 payees(change, now, before), payments.size(), shown);
     }
 
-    /** The reason and the figures behind it, or two nulls when the figures do not make one clear. */
-    private String[] why(BigDecimal change, List<Transaction> now, List<List<Transaction>> before, List<YearMonth> earlier) {
+    /** @param usualPayments, usualEach the earlier months' averages
+     *  @param largest the month's largest payment, only when it is the reason for a rise */
+    private record Why(String reason, String figures, int payments, double usualPayments, double each, double usualEach,
+                       BigDecimal largest) {}
+
+    /** The reason and the figures behind it, or null when the figures do not make one clear. */
+    private Why why(BigDecimal change, List<Transaction> now, List<List<Transaction>> before, List<YearMonth> earlier) {
         List<BigDecimal> mine = purchaseAmounts(now);
         List<List<BigDecimal>> theirs = before.stream().map(this::purchaseAmounts).toList();
         double usualCount = theirs.stream().mapToInt(List::size).average().orElse(0);
         double usualSum = theirs.stream().mapToDouble(l -> sum(l).doubleValue()).average().orElse(0);
-        if (mine.isEmpty() || usualCount == 0 || usualSum == 0) return new String[2];
+        if (mine.isEmpty() || usualCount == 0 || usualSum == 0) return null;
         double each = sum(mine).doubleValue() / mine.size();
         double usualEach = usualSum / usualCount;
         double countRatio = mine.size() / usualCount;
@@ -285,7 +310,8 @@ final class InsightsPageMath {
         // One payment a month, before and now: its price changed, and "one large payment" would hide that.
         boolean onePaymentMonths = mine.size() == 1 && Math.abs(usualCount - 1) < 0.1;
         String reason = null;
-        if (!onePaymentMonths && (rise ? larger : -larger) >= ONE_PAYMENT_SHARE.doubleValue() * change.abs().doubleValue()) {
+        boolean oneLarge = !onePaymentMonths && (rise ? larger : -larger) >= ONE_PAYMENT_SHARE.doubleValue() * change.abs().doubleValue();
+        if (oneLarge) {
             reason = rise ? "One large payment made the difference."
                     : "One large payment " + (earlier.size() == 1 ? "in " + name(earlier.get(0)) : "earlier") + " made the difference.";
         } else if (rise && countRatio >= 1.3 && eachRatio < 1.1) {
@@ -301,12 +327,13 @@ final class InsightsPageMath {
         } else if (!rise && countRatio <= 0.7 && eachRatio <= 0.9) {
             reason = "Fewer payments, and each was smaller.";
         }
-        if (reason == null) return new String[2];
+        if (reason == null) return null;
 
         String usual = earlier.size() == 1 ? theirs.get(0).size() + " in " + name(earlier.get(0)) : "average " + count(usualCount);
         String eachNow = Rupees.format(BigDecimal.valueOf(each)), eachBefore = Rupees.format(BigDecimal.valueOf(usualEach));
         String moved = eachNow.equals(eachBefore) ? "the same as before" : (each > usualEach ? "up from " : "down from ") + eachBefore;
-        return new String[] {reason, payments(mine.size()) + ", " + usual + ". Each was about " + eachNow + ", " + moved + "."};
+        return new Why(reason, payments(mine.size()) + ", " + usual + ". Each was about " + eachNow + ", " + moved + ".",
+                mine.size(), usualCount, each, usualEach, oneLarge && rise ? largest(mine) : null);
     }
 
     /** What each purchase cost after refunds and other people's shares; the People ledger's own rows are not payments. */
@@ -469,8 +496,8 @@ final class InsightsPageMath {
         if (dominant != null) {
             facts.add(new Fact("One payment of " + Rupees.format(best) + " was most of your " + categoryName(dominant.getCategoryId()) + ".", true));
         }
-        String often = mostOften(payments);
-        if (often != null) facts.add(new Fact(often, false));
+        Often often = mostOften(payments);
+        if (often != null) facts.add(new Fact(often.words(), false));
 
         List<Transaction> cash = payments.stream()
                 .filter(t -> PaymentMethodClassifier.classify(t, in.accountTypes().get(t.getAccountId())) == PaymentMethod.CASH).toList();
@@ -487,20 +514,29 @@ final class InsightsPageMath {
         return facts;
     }
 
+    private record Often(String name, int count, BigDecimal total) {
+        String words() {
+            return "You paid " + name + " most often: " + payments(count) + ", " + Rupees.format(total) + " in all.";
+        }
+    }
+
     /** The shop paid most often, five payments or more; never a person. */
-    private String mostOften(List<Transaction> payments) {
+    private Often mostOften(List<Transaction> payments) {
         return byMerchant(payments.stream().filter(t -> !isPerson(t)).toList()).entrySet().stream()
                 .filter(e -> e.getValue().size() >= MOST_OFTEN_MIN)
                 .max(Comparator.comparingInt((Map.Entry<UUID, List<Transaction>> e) -> e.getValue().size())
                         .thenComparing(e -> spent(e.getValue())))
-                .map(e -> "You paid " + merchantName(e.getKey(), e.getValue()) + " most often: " + payments(e.getValue().size())
-                        + ", " + Rupees.format(spent(e.getValue())) + " in all.")
+                .map(e -> new Often(merchantName(e.getKey(), e.getValue()), e.getValue().size(), spent(e.getValue())))
                 .orElse(null);
     }
 
     // ---- money came back
 
-    private List<InsightsMoneyBack> moneyBack() {
+    /** @param payee   null when the statement does not name one
+     *  @param outOf   what was paid, when this is only part of it; else null */
+    private record Refund(InsightsMoneyBack words, String payee, BigDecimal arrived, BigDecimal outOf) {}
+
+    private List<Refund> moneyBack() {
         Map<UUID, Transaction> purchases = new HashMap<>();
         for (Transaction t : in.spendRows()) {
             if (t.getId() != null && t.getTxnType() == Transaction.Type.EXPENSE && !t.isMadeByLedger()) purchases.put(t.getId(), t);
@@ -529,18 +565,19 @@ final class InsightsPageMath {
                     boolean full = b.soFar().compareTo(p.getAmount()) >= 0;
                     boolean wholeAtOnce = full && b.arrived().compareTo(p.getAmount()) >= 0;
                     YearMonth paidIn = YearMonth.from(p.getTxnDate());
-                    return new InsightsMoneyBack(
+                    return new Refund(new InsightsMoneyBack(
                             Rupees.format(b.arrived()) + (wholeAtOnce ? "" : " of " + Rupees.format(p.getAmount())) + " came back" + withPayee(" from ", p) + ".",
                             "Paid " + day(p.getTxnDate()) + ", refunded " + day(b.last()) + ".",
                             full && paidIn.equals(month) ? "It is left out of your " + name(month) + " spending."
-                                    : "It is taken off your " + name(paidIn) + " spending.");
+                                    : "It is taken off your " + name(paidIn) + " spending."),
+                            payeeOf(p), b.arrived(), wholeAtOnce ? null : p.getAmount());
                 }).toList();
     }
 
     // ---- questions
 
-    private List<InsightsAnswer> comparisonQuestions(InsightsComparison c, List<YearMonth> earlier) {
-        List<InsightsAnswer> out = new ArrayList<>();
+    private List<Answer> comparisonQuestions(InsightsComparison c, List<YearMonth> earlier) {
+        List<Answer> out = new ArrayList<>();
         c.steps().stream().filter(s -> s.change().signum() > 0 && !s.newThisMonth()).findFirst().ifPresent(s -> {
             StringBuilder a = new StringBuilder(s.category() + " was up " + Rupees.format(s.change()) + " from " + against(earlier) + ".");
             if (s.reason() != null) a.append(' ').append(s.reason()).append(' ').append(s.figures());
@@ -548,41 +585,92 @@ final class InsightsPageMath {
                 InsightsAmountRow top = s.payees().get(0);
                 a.append(" The biggest rise was ").append(top.name()).append(", up ").append(Rupees.format(top.amount())).append('.');
             }
-            out.add(new InsightsAnswer("Why was " + s.category() + " higher?", a.toString()));
+            out.add(new Answer(InsightsQuestion.HIGHER, "Why was " + s.category() + " higher?", a.toString(), higherFacts(s, earlier)));
         });
         List<InsightsStep> down = c.steps().stream().filter(s -> s.change().signum() < 0).limit(3).toList();
         if (!down.isEmpty()) {
             String list = joined(down, s -> s.category() + (s == down.get(0) ? " was down " : " ") + Rupees.format(s.change()));
-            out.add(new InsightsAnswer("What went down?", list + (down.size() > 1 ? "," : "") + " from " + against(earlier) + "."));
+            InsightAnswerFacts facts = facts();
+            facts.earlier(against(earlier));
+            down.forEach(s -> facts.rupees(facts.category(s.categoryId(), s.category()), InsightAnswerFacts.CHANGE, s.change()));
+            out.add(new Answer(InsightsQuestion.LOWER, "What went down?",
+                    list + (down.size() > 1 ? "," : "") + " from " + against(earlier) + ".", facts.sheet()));
         }
         List<InsightsStep> fresh = c.steps().stream().filter(InsightsStep::newThisMonth).limit(3).toList();
         if (!fresh.isEmpty()) {
             List<String> names = earlier.stream().map(this::name).toList();
             String months = names.size() == 1 ? names.get(0)
                     : String.join(", ", names.subList(0, names.size() - 1)) + " or " + names.get(names.size() - 1);
-            out.add(new InsightsAnswer("What was new?", joined(fresh, s -> s.category() + ", " + Rupees.format(s.current()))
-                    + ". You had no payments there in " + months + "."));
+            InsightAnswerFacts facts = facts();
+            facts.earlier(months);
+            fresh.forEach(s -> facts.rupees(facts.category(s.categoryId(), s.category()), "this_month", s.current()));
+            out.add(new Answer(InsightsQuestion.NEW, "What was new?", joined(fresh, s -> s.category() + ", " + Rupees.format(s.current()))
+                    + ". You had no payments there in " + months + ".", facts.sheet()));
         }
         return List.copyOf(out);
     }
 
-    private List<InsightsAnswer> oneMonthQuestions(BigDecimal total, List<InsightsMoneyBack> moneyBack) {
-        List<InsightsAnswer> out = new ArrayList<>();
+    private InsightAnswerFacts facts() {
+        return new InsightAnswerFacts(month, in.categories());
+    }
+
+    private FactSheet higherFacts(InsightsStep s, List<YearMonth> earlier) {
+        InsightAnswerFacts facts = facts();
+        facts.earlier(against(earlier));
+        String category = facts.category(s.categoryId(), s.category());
+        facts.rupees(category, InsightAnswerFacts.CHANGE, s.change());
+        Why why = whys.get(s.categoryId());
+        if (why != null) {
+            String when = earlier.size() == 1 ? " in " + name(earlier.get(0)) : " before";
+            String usual = count(why.usualPayments());
+            facts.payments(category, why.payments()).before(category, InsightAnswerFacts.PAYMENTS_BEFORE, Unit.COUNT,
+                    BigDecimal.valueOf(why.usualPayments()),
+                    usual + (usual.equals("1") ? " payment" : " payments") + (earlier.size() == 1 ? when : " a month before"));
+            BigDecimal each = BigDecimal.valueOf(why.each()), eachBefore = BigDecimal.valueOf(why.usualEach());
+            facts.rupees(category, InsightAnswerFacts.EACH, each);
+            if (!Rupees.format(each).equals(Rupees.format(eachBefore))) {
+                facts.before(category, InsightAnswerFacts.EACH_BEFORE, Unit.RUPEES, eachBefore, Rupees.format(eachBefore) + when);
+            }
+            if (why.largest() != null) facts.rupees(category, InsightAnswerFacts.LARGEST, why.largest());
+        }
+        if (!s.payees().isEmpty()) {
+            InsightsAmountRow top = s.payees().get(0);
+            facts.rupees(facts.payee(top.name()), InsightAnswerFacts.CHANGE, top.amount());
+        }
+        return facts.sheet();
+    }
+
+    private List<Answer> oneMonthQuestions(BigDecimal total, List<Refund> refunds) {
+        List<Answer> out = new ArrayList<>();
         List<Map.Entry<UUID, BigDecimal>> top = in.netting().spendByCategoryId(rows).entrySet().stream()
                 .filter(e -> e.getValue().signum() > 0)
                 .sorted(Map.Entry.<UUID, BigDecimal>comparingByValue().reversed().thenComparing(e -> categoryName(e.getKey())))
                 .limit(3).toList();
+        InsightAnswerFacts most = facts().rupees(AiInsightFacts.MONTH.id(), "total", total);
+        top.forEach(e -> most.rupees(most.category(e.getKey(), categoryName(e.getKey())), "this_month", e.getValue()));
         if (top.size() == 1) {
-            out.add(new InsightsAnswer("Where did the most go?", "All " + Rupees.format(total) + " went to " + categoryName(top.get(0).getKey()) + "."));
+            out.add(new Answer(InsightsQuestion.MOST_GO, "Where did the most go?", "All " + Rupees.format(total) + " went to " + categoryName(top.get(0).getKey()) + ".", most.sheet()));
         } else if (!top.isEmpty()) {
             String next = joined(top.subList(1, top.size()), e -> categoryName(e.getKey()) + ", " + Rupees.format(e.getValue()));
-            out.add(new InsightsAnswer("Where did the most go?", categoryName(top.get(0).getKey()) + " took the most: "
-                    + Rupees.format(top.get(0).getValue()) + " of " + Rupees.format(total) + ". Next: " + next + "."));
+            out.add(new Answer(InsightsQuestion.MOST_GO, "Where did the most go?", categoryName(top.get(0).getKey()) + " took the most: "
+                    + Rupees.format(top.get(0).getValue()) + " of " + Rupees.format(total) + ". Next: " + next + ".", most.sheet()));
         }
-        String often = mostOften(rows.stream().filter(this::isPayment).toList());
-        if (often != null) out.add(new InsightsAnswer("Who did I pay most often?", often));
-        if (!moneyBack.isEmpty()) {
-            out.add(new InsightsAnswer("What came back?", moneyBack.stream().map(InsightsMoneyBack::headline).collect(Collectors.joining(" "))));
+        Often often = mostOften(rows.stream().filter(this::isPayment).toList());
+        if (often != null) {
+            InsightAnswerFacts facts = facts();
+            String payee = facts.payee(often.name());
+            out.add(new Answer(InsightsQuestion.MOST_OFTEN, "Who did I pay most often?", often.words(),
+                    facts.payments(payee, often.count()).rupees(payee, "total", often.total()).sheet()));
+        }
+        if (!refunds.isEmpty()) {
+            InsightAnswerFacts facts = facts();
+            for (Refund r : refunds) {
+                String payee = facts.payee(r.payee() == null ? "a purchase" : r.payee());
+                facts.rupees(payee, "came_back", r.arrived());
+                if (r.outOf() != null) facts.rupees(payee, InsightAnswerFacts.PAID, r.outOf());
+            }
+            out.add(new Answer(InsightsQuestion.MONEY_BACK, "What came back?",
+                    refunds.stream().map(r -> r.words().headline()).collect(Collectors.joining(" ")), facts.sheet()));
         }
         return List.copyOf(out);
     }
