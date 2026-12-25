@@ -923,20 +923,20 @@ public class PdfPreviewGenerator {
                         : com.finora.imports.BalanceSequenceResolver.edgesAround(
                                 com.finora.imports.BalanceSequenceResolver.resolve(balancePoints),
                                 balancePoints, unreadAmountRows);
-        DetectedAccountInfo detected = buildDetectedAccountInfo(filename, section, staged, chainEdges, product, ctx,
-                printedCreditCardSummary, printedDateRange, gridPaymentDueDate, gridCreditLimit,
-                gridAccountNumberMasked, gridAccountNumberIsCardLabelled,
-                // The printed summary belongs to the one ledger that printed it: only a single-
-                // section document's ledger, and only one that staged rows, may take it. Measured:
-                // without the rows condition a composite's zero-row deposit section took its
-                // sibling savings ledger's printed balances. A section of a composite statement
-                // takes only the balance lines printed inside its own table, and only one that
-                // staged rows -- see PrintedBalanceExtractor.fromLedgerRows.
+        // The printed summary belongs to the one ledger that printed it: only a single-
+        // section document's ledger, and only one that staged rows, may take it. Measured:
+        // without the rows condition a composite's zero-row deposit section took its
+        // sibling savings ledger's printed balances. A section of a composite statement
+        // takes only the balance lines printed inside its own table, and only one that
+        // staged rows -- see PrintedBalanceExtractor.fromLedgerRows.
+        PrintedBalanceExtractor.PrintedBalances sectionPrintedBalances =
                 section.rows().isEmpty() ? PrintedBalanceExtractor.PrintedBalances.NONE
                         : sectionCount == 1 ? printedBalances.around(paymentLines, newestFirst)
                         : staged.isEmpty() ? PrintedBalanceExtractor.PrintedBalances.NONE
-                        : PrintedBalanceExtractor.fromLedgerRows(section.rows()),
-                cardFactsApply);
+                        : PrintedBalanceExtractor.fromLedgerRows(section.rows());
+        DetectedAccountInfo detected = buildDetectedAccountInfo(filename, section, staged, chainEdges, product, ctx,
+                printedCreditCardSummary, printedDateRange, gridPaymentDueDate, gridCreditLimit,
+                gridAccountNumberMasked, gridAccountNumberIsCardLabelled, sectionPrintedBalances, cardFactsApply);
         // Per section rather than per file: a composite statement's sections have separate balance
         // chains, and one can verify while another does not.
         var verification = importVerifier.verify(documentOrder,
@@ -947,7 +947,7 @@ public class PdfPreviewGenerator {
                 printedSummary, sectionRows, unparseable, section.evidence().droppedTransactionCandidates(),
                 sectionCardSummary,
                 section.evidence().headerReconstructionFindings(), ctx.textSource(), ctx.contentDamage(),
-                displayedPositionOf, displayedPositionOfLocatedRow, tableColumns);
+                displayedPositionOf, displayedPositionOfLocatedRow, tableColumns, sectionPrintedBalances.opening());
         // Held when a row whose amount could not be read left the opening or closing balance not
         // established and the statement printed none to fill it (Sid, 2026-10-25). Then nothing
         // confirms the statement's amounts: the totals check cannot run, and before the balance was

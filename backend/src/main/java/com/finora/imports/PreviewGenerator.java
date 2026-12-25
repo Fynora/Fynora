@@ -245,7 +245,8 @@ public class PreviewGenerator {
                 detected == null ? null : detected.openingBalance(),
                 detected == null ? null : detected.closingBalance(),
                 located, unparseable, stagedIndexOfLocatedRow.stream().mapToInt(Integer::intValue).toArray(),
-                dateOrder, unreadableAmountRows);
+                dateOrder, unreadableAmountRows,
+                com.finora.imports.pdf.PrintedBalanceExtractor.openingAbove(allRows.subList(0, headerIdx)));
         return new CsvGenerationResult(
                 new StagingResponse(staged, staged.size(), dupCount, detected, unparseable, verification), ctx);
     }

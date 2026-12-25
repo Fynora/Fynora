@@ -141,9 +141,26 @@ public class ImportVerifier {
                                                    int[] displayedPositionOfLocatedRow,
                                                    CsvDateOrder.Decision dateOrder,
                                                    int unreadableAmountRows) {
+        return verifyCsv(rows, openingBalance, closingBalance, locatedRows, unparseableRows,
+                displayedPositionOfLocatedRow, dateOrder, unreadableAmountRows, null);
+    }
+
+    /**
+     * @param printedOpeningBalance the opening balance the file prints above its table, or null.
+     *                              Read only by the column-ambiguity rule.
+     */
+    public ImportDto.VerificationReport verifyCsv(List<StagedRow> rows, BigDecimal openingBalance,
+                                                   BigDecimal closingBalance,
+                                                   List<java.util.Map<String, String>> locatedRows,
+                                                   List<UnparseableRow> unparseableRows,
+                                                   int[] displayedPositionOfLocatedRow,
+                                                   CsvDateOrder.Decision dateOrder,
+                                                   int unreadableAmountRows,
+                                                   BigDecimal printedOpeningBalance) {
         ImportDto.VerificationReport report = verify(rows, openingBalance, closingBalance);
         ImportDto.VerificationFinding ambiguity = columnAmbiguityValidator.check(
-                locatedRows, unparseableRows, displayedPositionOfLocatedRow, dateOrder);
+                locatedRows, unparseableRows, displayedPositionOfLocatedRow, dateOrder, null,
+                printedOpeningBalance);
         // No dropped candidates: a CSV row is either a data row under the header (located) or blank.
         ImportDto.VerificationFinding rowAccounting = RowAccountingValidator.withUnreadableAmounts(
                 rowAccountingValidator.check(rows, unparseableRows, List.of(), locatedRows == null ? 0 : locatedRows.size()),
@@ -309,6 +326,30 @@ public class ImportVerifier {
                                                 int[] displayedPositionOf,
                                                 int[] displayedPositionOfRawRow,
                                                 java.util.Collection<String> tableColumns) {
+        return verify(rows, openingBalance, closingBalance, printedSummary, rawRows, unparseableRows,
+                droppedTransactionCandidates, printedCreditCardSummary, headerReconstructionFindings, textSource,
+                contentDamage, displayedPositionOf, displayedPositionOfRawRow, tableColumns, null);
+    }
+
+    /**
+     * @param printedOpeningBalance the opening balance the statement prints for this section, or null.
+     *                     Not {@code openingBalance}, which is worked out from the rows' own balances
+     *                     when it can be and so agrees with any reading of them. Read only by the
+     *                     column-ambiguity rule.
+     */
+    public ImportDto.VerificationReport verify(List<StagedRow> rows, BigDecimal openingBalance,
+                                                BigDecimal closingBalance, PrintedSummary printedSummary,
+                                                List<java.util.Map<String, String>> rawRows,
+                                                List<UnparseableRow> unparseableRows,
+                                                List<DroppedCandidateRow> droppedTransactionCandidates,
+                                                CreditCardSummaryEvidence printedCreditCardSummary,
+                                                List<HeaderReconstructionFinding> headerReconstructionFindings,
+                                                TextSource textSource,
+                                                com.finora.imports.pdf.ContentDamage contentDamage,
+                                                int[] displayedPositionOf,
+                                                int[] displayedPositionOfRawRow,
+                                                java.util.Collection<String> tableColumns,
+                                                BigDecimal printedOpeningBalance) {
         List<ImportDto.VerificationFinding> findings = new ArrayList<>();
         findings.addAll(balanceChainValidator.report(rows, openingBalance, displayedPositionOf).findings());
         findings.add(statementTotalsValidator.check(rows, openingBalance, closingBalance));
@@ -316,12 +357,14 @@ public class ImportVerifier {
         // to tell "the table was read and every row rejected" from "no table was found at all" --
         // both stage zero rows and they are not the same failure.
         int locatedRowCount = rawRows == null ? 0 : rawRows.size();
-        findings.add(summaryTotalsValidator.check(rows, printedSummary, locatedRowCount));
+        ImportDto.VerificationFinding summaryTotals =
+                summaryTotalsValidator.check(rows, printedSummary, locatedRowCount);
+        findings.add(summaryTotals);
         // The rows BEFORE normalization, which is the only point at which an ambiguous cell is
         // still ambiguous -- every other rule here sees values whose reading is already settled.
         // unparseableRows too: a row nothing was read from has no reading to be ambiguous about.
-        findings.add(columnAmbiguityValidator.check(rawRows, unparseableRows, displayedPositionOfRawRow, null,
-                tableColumns));
+        findings.add(ColumnAmbiguityValidator.settledByPrintedTotals(columnAmbiguityValidator.check(rawRows,
+                unparseableRows, displayedPositionOfRawRow, null, tableColumns, printedOpeningBalance), summaryTotals));
         findings.add(rowAccountingValidator.check(rows, unparseableRows, droppedTransactionCandidates, locatedRowCount));
         // Reads BOTH rows and the summary panel, deliberately unlike the summary-only rule below --
         // see its own doc comment for what that lets it prove (transaction classification
@@ -360,11 +403,12 @@ public class ImportVerifier {
      * <p>A printed summary describes the whole document, so at the moment a section is built there
      * is no way to know whether it is the section the totals are about. That is only answerable
      * after every section exists and has been parsed -- see PdfPreviewGenerator's attribution
-     * step. This lets that answer be applied without re-running the other three rules, which
+     * step. This lets that answer be applied without re-running the other rules, which
      * depend on nothing that changed and would have to be handed inputs this class no longer has.
      *
-     * <p>Only SUMMARY_TOTALS is replaced, and only ever by re-asking the same validator the same
-     * question with better information. Every other finding is carried through untouched, in
+     * <p>SUMMARY_TOTALS is replaced, only ever by re-asking the same validator the same question with
+     * better information, and COLUMN_AMBIGUITY loses the payments those totals prove (see {@link
+     * ColumnAmbiguityValidator#settledByPrintedTotals}). Every other finding is carried through untouched, in
      * order: a report is assembled, not aggregated, and reordering it would change what a client
      * renders first for no reason.
      *
@@ -381,11 +425,11 @@ public class ImportVerifier {
                                                             PrintedSummary printedSummary,
                                                             int locatedRowCount) {
         if (report == null) return null;
+        ImportDto.VerificationFinding summaryTotals = summaryTotalsValidator.check(rows, printedSummary, locatedRowCount);
         List<ImportDto.VerificationFinding> revised = new ArrayList<>();
         for (ImportDto.VerificationFinding finding : report.findings()) {
-            revised.add(SummaryTotalsValidator.RULE.equals(finding.rule())
-                    ? summaryTotalsValidator.check(rows, printedSummary, locatedRowCount)
-                    : finding);
+            revised.add(SummaryTotalsValidator.RULE.equals(finding.rule()) ? summaryTotals
+                    : ColumnAmbiguityValidator.settledByPrintedTotals(finding, summaryTotals));
         }
         List<ImportDto.VerificationFinding> assembled = List.copyOf(revised);
         TextSource textSource = report.textSource() == null ? null : TextSource.valueOf(report.textSource());
