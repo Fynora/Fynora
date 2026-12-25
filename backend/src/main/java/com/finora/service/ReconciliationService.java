@@ -909,7 +909,7 @@ public class ReconciliationService {
             // every interest credit carries the one label "interest" -- the same label a debit
             // narrated just "INTEREST" reduces to, so a name match there would read the credit as
             // that debit's refund.
-            boolean nameCanShowARefund = isFromAnOrganisation(income)
+            boolean nameCanShowARefund = RefundEvidence.isFromAnOrganisation(income)
                     && !com.finora.util.BankActivityCategory.isInterestEarned(income.getDescription(), income.getTxnType());
             // A card crediting back a purchase it converted to instalments. A card issuer's own
             // worked example prints it as "EMI CONVERSION OF PURCHASE ON <date>" for the purchase's
@@ -945,7 +945,7 @@ public class ReconciliationService {
                 // all three being absent means there's no actual evidence this is a refund (or a
                 // reversal) at all. The matching mechanism itself doesn't care which of the two
                 // this turns out to be -- that's decided once, after a match is found, below.
-                boolean sameMerchant = isSameMerchant(expense, income);
+                boolean sameMerchant = RefundEvidence.isSameMerchant(expense, income);
                 // The same 12-digit UPI/IMPS reference on the purchase and the credit, on the same
                 // account: the payment coming back. Measured on prod -- a card's "UPI <PSP> <ref>"
                 // debit returned as two "UPI <MERCHANT> <ref>" credits adding up to it, with no
@@ -2824,8 +2824,8 @@ public class ReconciliationService {
         long currentDays = ChronoUnit.DAYS.between(currentBest.getTxnDate(), income.getTxnDate());
         if (candidateDays != currentDays) return candidateDays < currentDays;
 
-        boolean candidateSameMerchant = isSameMerchant(candidate, income);
-        boolean currentSameMerchant = isSameMerchant(currentBest, income);
+        boolean candidateSameMerchant = RefundEvidence.isSameMerchant(candidate, income);
+        boolean currentSameMerchant = RefundEvidence.isSameMerchant(currentBest, income);
         if (candidateSameMerchant != currentSameMerchant) return candidateSameMerchant;
 
         boolean candidateCounted = candidate.getReconciliationStatus() == Transaction.ReconciliationStatus.OK;
@@ -2833,20 +2833,5 @@ public class ReconciliationService {
         if (candidateCounted != currentCounted) return candidateCounted;
 
         return candidate.getAmount().compareTo(currentBest.getAmount()) < 0;
-    }
-
-    /** Null (a row never typed) reads as UNKNOWN, as the column's default does. */
-    private static boolean isFromAnOrganisation(Transaction t) {
-        com.finora.util.CounterpartyType type = t.getCounterpartyType();
-        if (type == null) return false;
-        return switch (type) {
-            case BUSINESS, FINANCIAL_INSTITUTION, GOVERNMENT -> true;
-            case PERSON, UNKNOWN -> false;
-        };
-    }
-
-    private static boolean isSameMerchant(Transaction expense, Transaction income) {
-        return expense.getMerchant() != null && !expense.getMerchant().isBlank()
-                && expense.getMerchant().equalsIgnoreCase(income.getMerchant());
     }
 }
