@@ -224,6 +224,58 @@ describe('Done and Undo', () => {
   });
 });
 
+describe('a list asked for before a change was saved', () => {
+  /** Starts reading `fn` again, and holds the answer until it is given. */
+  function held<T>(fn: (...sent: never[]) => Promise<T>) {
+    let answer!: (value: T) => void;
+    jest.mocked(fn).mockReturnValueOnce(new Promise<T>((resolve) => { answer = resolve; }));
+    return (value: T) => act(async () => { answer(value); });
+  }
+  const GYM_LATER = { ...GYM, saved: true };
+
+  it('does not open a row again that was kept for later meanwhile', async () => {
+    send(GYM, TV);
+    const { client } = draw();
+    await screen.findByText('Two payments of ₹1,299 to Sample Gym.');
+    const answer = held(aiInsightsApi.lookAt);
+    act(() => { void client.invalidateQueries({ queryKey: ['ai-insights'] }); });
+    send(TV, GYM_LATER);
+    click('Check later: Two payments of ₹1,299 to Sample Gym');
+    await waitFor(() => expect(insightsApi.saveRow).toHaveBeenCalled());
+    await answer({ rows: [GYM, TV], orderedByAi: false });
+    await waitFor(() => expect(aiInsightsApi.lookAt).toHaveBeenCalledTimes(3));
+    expect(await screen.findByText('1 left, 1 saved for later')).toBeOnTheScreen();
+  });
+
+  it('keeps the change when the old list arrives while it is still being saved', async () => {
+    send(GYM, TV);
+    const { client } = draw();
+    await screen.findByText('Two payments of ₹1,299 to Sample Gym.');
+    const answer = held(aiInsightsApi.lookAt);
+    act(() => { void client.invalidateQueries({ queryKey: ['ai-insights'] }); });
+    const saved = held(insightsApi.saveRow);
+    click('Check later: Two payments of ₹1,299 to Sample Gym');
+    await answer({ rows: [GYM, TV], orderedByAi: false });
+    await saved(undefined);
+    expect(await screen.findByText('1 left, 1 saved for later')).toBeOnTheScreen();
+  });
+
+  it('does not lose what was marked done when the old answers arrive after it', async () => {
+    send(GYM, TV);
+    const { client } = draw();
+    await screen.findByText('Two payments of ₹1,299 to Sample Gym.');
+    const answer = held(insightsApi.acknowledgements);
+    act(() => { void client.invalidateQueries({ queryKey: ['insight-acknowledgements'] }); });
+    const now = [{ kind: 'EQUAL_PAYMENTS' as const, itemKey: 'gym' }];
+    jest.mocked(insightsApi.acknowledgements).mockResolvedValue(now);
+    click(/^Both are right/);
+    await waitFor(() => expect(insightsApi.acknowledge).toHaveBeenCalled());
+    await answer([]);
+    // What the dot and the next visit read.
+    await waitFor(() => expect(client.getQueryData(['insight-acknowledgements'])).toEqual(now));
+  });
+});
+
 describe('Check later', () => {
   it('keeps the row out of the count, and Open brings it back', async () => {
     send(GYM, TV);

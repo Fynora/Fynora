@@ -73,7 +73,7 @@ describe('HeadlineCard', () => {
     expect(screen.getByRole('header', { name: 'November cost ₹8,420 more than usual. Most of it was food.' })).toBeOnTheScreen();
     expect(screen.getByText('₹61,340 went out in November. August to October averaged ₹52,920 a month.')).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'See November in Reports' }));
-    expect(navigate).toHaveBeenCalledWith('More', { screen: 'Reports', params: { month: '2026-11' }, initial: false });
+    expect(navigate).toHaveBeenCalledWith('More', { screen: 'Reports', params: { month: '2026-11', nonce: expect.any(Number) }, initial: false });
     expect(trackNavigation).toHaveBeenCalledWith('reports', 'contextual');
   });
 

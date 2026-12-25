@@ -251,11 +251,30 @@ describe('regular payments', () => {
     await screen.findByText('Your bank took ₹590 in charges.');
     await openList();
     const before = ai.lookAt.mock.calls.length;
+    recurring.list.mockResolvedValue([]);
     fireEvent.press(screen.getByRole('button', { name: 'Not recurring: dismiss sample tv' }));
     await waitFor(() => expect(screen.queryByText('sample tv') === null).toBe(true));
     expect(recurring.dismiss).toHaveBeenCalledWith('sample tv');
     await waitFor(() => expect(ai.lookAt.mock.calls.length).toBe(before + 1));
     expectHaptics({ success: 1 });
+  });
+
+  it('brings back only the one that was not saved, when another was dismissed after it', async () => {
+    const [first] = await recurring.list();
+    const gym = { ...first, merchant: 'sample gym' };
+    recurring.list.mockResolvedValueOnce([first, gym]).mockResolvedValue([first]);
+    let fail!: () => void;
+    recurring.dismiss.mockImplementation((merchant: string) =>
+      (merchant === 'sample gym' ? Promise.resolve() : new Promise((_, reject) => { fail = () => reject(new Error('down')); })) as never);
+    renderScreen();
+    await openList();
+    fireEvent.press(screen.getByRole('button', { name: 'Not recurring: dismiss sample tv' }));
+    await waitFor(() => expect(recurring.dismiss).toHaveBeenCalledWith('sample tv'));
+    fireEvent.press(screen.getByRole('button', { name: 'Not recurring: dismiss sample gym' }));
+    await waitFor(() => expect(recurring.dismiss).toHaveBeenCalledWith('sample gym'));
+    await act(async () => { fail(); });
+    expect(await screen.findByRole('button', { name: 'Not recurring: dismiss sample tv' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Not recurring: dismiss sample gym' })).toBeNull();
   });
 
   it('brings it back when that was not saved', async () => {

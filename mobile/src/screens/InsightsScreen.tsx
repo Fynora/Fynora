@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useNavigation, useRoute, useScrollToTop, type RouteProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -19,16 +19,16 @@ import { WithPeopleSection } from '../components/insights/WithPeopleSection';
 import { WorthALook } from '../components/insights/WorthALook';
 import { BIG_TEXT_MAX_SCALE } from '../components/moneyFlow/HeroText';
 import {
-  accountsApi, insightsApi, onboardingApi, recurringApi, reportsApi, usageApi, type InsightsPage, type RecurringItem,
+  accountsApi, insightsApi, onboardingApi, recurringApi, reportsApi, usageApi, type InsightsPage,
 } from '../api/endpoints';
 import { withBypass } from '../lib/changeSync';
 import { monthLabelLong, toLocalDateString } from '../lib/format';
-import { hapticError, hapticSuccess } from '../lib/haptics';
 import { comingUp, paidRegularly } from '../lib/insightsFeed';
 import { coveredLine } from '../lib/insightsPage';
 import { deriveRefreshing } from '../lib/refreshingIndicator';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import { trackNavigation } from '../lib/trackNavigation';
+import { useDismissRecurring } from '../lib/useDismissRecurring';
 import type { AppTabParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
 import { spacing, typography, useTheme } from '../theme';
@@ -169,25 +169,7 @@ export function InsightsScreen() {
     }, [track]),
   );
 
-  // "Not recurring": same optimistic shape as the Dashboard's identical mutation.
-  const dismissRecurring = useMutation({
-    mutationFn: (merchant: string) => recurringApi.dismiss(merchant),
-    onMutate: async (merchant) => {
-      await queryClient.cancelQueries({ queryKey: ['recurring'] });
-      const previous = queryClient.getQueryData<RecurringItem[]>(['recurring']);
-      queryClient.setQueryData<RecurringItem[]>(['recurring'], (items) => (items ?? []).filter((i) => i.merchant !== merchant));
-      return { previous };
-    },
-    onSuccess: () => {
-      hapticSuccess();
-      // "Worth a look" may be asking what this payment is.
-      void queryClient.invalidateQueries({ queryKey: ['ai-insights'] });
-    },
-    onError: (_err, _merchant, context) => {
-      hapticError();
-      if (context?.previous) queryClient.setQueryData(['recurring'], context.previous);
-    },
-  });
+  const dismissRecurring = useDismissRecurring();
 
   function pickMonth(next: string) {
     // The newest month is the same as no pick, so the page and the dot on the tab keep one list.

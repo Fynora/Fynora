@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { aiInsightsApi, insightsApi, type InsightAcknowledgement, type LookAtResponse } from '../../api/endpoints';
+import { withBypass } from '../../lib/changeSync';
 import { ackEntry, isAcked, lookAtKey, lookAtRowsFromServer, rowAck, savedRef, type LookAtRow } from '../../lib/insightsFeed';
 import { hapticError, hapticSuccess } from '../../lib/haptics';
 import type { TrackInsights } from './useInsightsEvents';
@@ -81,6 +82,14 @@ export function useWorthALook(month: string | null, track: TrackInsights, visit:
     void next.finally(() => { if (memory.queue.get(key) === next) memory.queue.delete(key); });
   }, [memory]);
 
+  /** An answer asked for before a change was saved does not have it, and can still arrive: it is dropped for a new one.
+   * Bypass: this is a read, and waiting for the change stamp would leave the old answer time to land. */
+  function askAgain() {
+    for (const queryKey of [LISTS, ACKS]) {
+      if (client.isFetching({ queryKey }) > 0) withBypass(() => { void client.invalidateQueries({ queryKey }); });
+    }
+  }
+
   function change(
     row: LookAtRow, now: () => void, send: () => Promise<unknown>, back: () => void,
     after?: (newest: () => boolean) => unknown,
@@ -101,7 +110,10 @@ export function useWorthALook(month: string | null, track: TrackInsights, visit:
         AccessibilityInfo.announceForAccessibility(NOT_SAVED);
         return;
       }
-      if (newest()) await after?.(newest);
+      if (!newest()) return;
+      now();
+      askAgain();
+      await after?.(newest);
     });
   }
 

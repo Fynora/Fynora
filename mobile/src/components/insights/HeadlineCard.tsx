@@ -59,7 +59,7 @@ export function HeadlineCard({ page, onMonth, onImport, track }: Props) {
   function openReports(of: string) {
     trackNavigation('reports', 'contextual');
     // initial: false keeps the More menu underneath, so Back has somewhere to go.
-    navigation.navigate('More', { screen: 'Reports', params: { month: of }, initial: false });
+    navigation.navigate('More', { screen: 'Reports', params: { month: of, nonce: Date.now() }, initial: false });
   }
   return (
     <HeroPanel>

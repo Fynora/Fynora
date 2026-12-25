@@ -3,12 +3,13 @@ import {
   Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance,
 } from 'react-native';
 import { AppRefreshControl } from '../components/AppRefreshControl';
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useNavigation, useRoute, useScrollToTop, type RouteProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { budgetsQueryKey } from '../lib/budgetsQueryKey';
-import { hapticError, hapticSelectionIfChanged, hapticSuccess } from '../lib/haptics';
+import { useDismissRecurring } from '../lib/useDismissRecurring';
+import { hapticSelectionIfChanged } from '../lib/haptics';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { AddTransactionSheet } from './AddTransactionSheet';
@@ -39,7 +40,7 @@ import { DonutChart, type Slice } from '../components/charts/DonutChart';
 import { CashFlowChart } from '../components/charts/CashFlowChart';
 import {
   accountsApi, budgetsApi, dashboardApi, entitlementsApi, goalsApi, insightsApi, recurringApi,
-  reportsApi, transactionsApi, userApi, type RecurringItem,
+  reportsApi, transactionsApi, userApi,
 } from '../api/endpoints';
 import { BrandMark } from '../components/BrandMark';
 import { useAuth } from '../context/AuthContext';
@@ -221,22 +222,7 @@ export function ClassicDashboardScreen() {
   // comment on why `merchant`, not an id, is the identity. Optimistic removal, same reasoning as
   // web's identical mutation (frontend/src/pages/Dashboard.tsx): this list is purely informational,
   // so there is no real cost to a rare rollback flashing the row back in on a failed request.
-  const dismissRecurring = useMutation({
-    mutationFn: (merchant: string) => recurringApi.dismiss(merchant),
-    onMutate: async (merchant) => {
-      await queryClient.cancelQueries({ queryKey: ['recurring'] });
-      const previous = queryClient.getQueryData<RecurringItem[]>(['recurring']);
-      queryClient.setQueryData<RecurringItem[]>(['recurring'], (items) =>
-        (items ?? []).filter((item) => item.merchant !== merchant));
-      return { previous };
-    },
-    // The row leaving the screen (onMutate) is not the outcome; the server's answer is.
-    onSuccess: () => hapticSuccess(),
-    onError: (_err, _merchant, context) => {
-      hapticError();
-      if (context?.previous) queryClient.setQueryData(['recurring'], context.previous);
-    },
-  });
+  const dismissRecurring = useDismissRecurring();
 
   // The categorization backlog behind the nudge below. Kept out of the useQueries block above so
   // the destructured indices there stay stable. These two keys never retry -- that policy is set

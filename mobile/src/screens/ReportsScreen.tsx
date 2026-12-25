@@ -99,13 +99,14 @@ export function ReportsScreen() {
   // Null means "whatever the latest month is", not "none" -- see `month` below. Storing the
   // user's explicit pick rather than a resolved value is what lets the default keep tracking the
   // newest month as data arrives, without ever overriding a choice they made.
-  // Kept with the requested month it was made under, so a later arrival with a new month replaces it.
-  const [pick, setPick] = useState<{ month: string; request: string | null } | null>(null);
-  // A month to open on, from Insights' "Where did my money go?". Used only when this screen has a
+  // Kept with the request it was made under, so a later arrival replaces it, also with the same month.
+  const [pick, setPick] = useState<{ month: string; request: string } | null>(null);
+  // A month to open on, from Insights' "See {month} in Reports". Used only when this screen has a
   // report for it.
   const route = useRoute<RouteProp<MoreStackParamList, 'Reports'>>();
   const requestedMonth = route.params?.month ?? null;
-  const pickedMonth = pick && pick.request === requestedMonth ? pick.month : null;
+  const request = `${requestedMonth}|${route.params?.nonce}`;
+  const pickedMonth = pick && pick.request === request ? pick.month : null;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [tab, setTab] = useState<ReportTab>('overview');
   const [exporting, setExporting] = useState<Exporting>(null);
@@ -164,7 +165,7 @@ export function ReportsScreen() {
   );
 
   function pickMonth(next: string) {
-    setPick({ month: next, request: requestedMonth });
+    setPick({ month: next, request });
     // Cleared with the month: an "export failed" line left over from July, sitting under May's
     // figures, reads as though May failed to export too.
     setExportError(null);
