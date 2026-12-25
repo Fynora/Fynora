@@ -161,6 +161,13 @@ function periodOf(input: StatusInput, endNote: string): Period | null {
 
 const sentences = (...parts: (string | null | false | undefined)[]) => parts.filter(Boolean).join(' ');
 
+/** Where a free plan came from. A pass gives Plus to the person who sent it and the one who used it. */
+const GRANT_REASONS = {
+  REFERRAL: 'A reward for inviting friends.',
+  ADMIN_GIFT: 'A gift from Fynora.',
+  SEALED_PASS: 'It came from a sealed pass.',
+};
+
 export function billingStatus(input: StatusInput): BillingStatus {
   const { subscription: s, payments, accountCount, activatingPlanCode, now = new Date() } = input;
   const situation = situationOf(input);
@@ -187,7 +194,7 @@ export function billingStatus(input: StatusInput): BillingStatus {
       return {
         ...base, say: `You have ${grantName} free until ${grantUntil}.`,
         sub: sentences(
-          s.freeGrant!.source === 'REFERRAL' ? 'A reward for inviting friends.' : 'A gift from Fynora.',
+          GRANT_REASONS[s.freeGrant!.source],
           !s.pendingOrder && 'There is nothing to pay or cancel.', 'After that you move to Free.',
         ),
       };

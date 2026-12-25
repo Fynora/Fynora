@@ -74,6 +74,7 @@ describe('on Free', () => {
       sub: 'A gift from Fynora. There is nothing to pay or cancel. After that you move to Free.',
     });
     expect(of({ ...free, freeGrant: { ...grant, source: 'REFERRAL' } }).sub).toMatch(/^A reward for inviting friends\./);
+    expect(of({ ...free, freeGrant: { ...grant, source: 'SEALED_PASS' } }).sub).toMatch(/^It came from a sealed pass\. There is nothing to pay/);
     // An unfinished payment is something to pay or cancel.
     expect(of({ ...free, freeGrant: grant, pendingOrder: order }).sub).not.toMatch(/nothing to pay/);
   });

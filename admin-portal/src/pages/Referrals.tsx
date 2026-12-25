@@ -8,6 +8,7 @@ import { Pagination } from '../components/Pagination';
 import { useNotify } from '../context/NotificationContext';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { SealedPassTotals } from '../components/SealedPassTotals';
 import { adminReferralsApi } from '../api/endpoints';
 import type { AdminReferralSummaryDto } from '../types';
 
@@ -135,7 +136,7 @@ function ReferralsContent() {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted max-w-xl">
-        Every referral, both parties shown for abuse review. A reward can only be credited once a
+        Every referral made with a friend's code, both parties shown for abuse review. A reward can only be credited once a
         referral reaches Subscribed, and only once -- crediting is rejected if the two accounts
         share a device or IP.
       </p>
@@ -174,7 +175,10 @@ export default function Referrals() {
   return (
     <AdminLayout title="Referrals" subtitle="Review referrals and credit rewards">
       <RequirePermission permission="REFERRAL_MANAGEMENT_VIEW">
-        <ReferralsContent />
+        <div className="space-y-8">
+          <SealedPassTotals />
+          <ReferralsContent />
+        </div>
       </RequirePermission>
     </AdminLayout>
   );
