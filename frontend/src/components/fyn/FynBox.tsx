@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import type { FynTyped } from '../../api/endpoints';
 import { typedLine } from '../../lib/fyn';
 import { trackNavigation } from '../../lib/trackNavigation';
+import { FynNotice } from './FynNotice';
 
 // The server's own limits (FynScreenshotOcrService), checked here first so the answer is quick.
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -23,9 +24,11 @@ export function FynBox({ typed, busy, onSend, onLeave }: {
   const [text, setText] = useState('');
   const [image, setImage] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [agreed, setAgreed] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const line = typedLine(typed);
 
+  if (typed.state === 'AGREE_FIRST') return <FynNotice onAgreed={() => setAgreed(true)} />;
   if (typed.state !== 'READY') {
     const way = WAY_OUT[typed.state];
     return (
@@ -71,7 +74,7 @@ export function FynBox({ typed, busy, onSend, onLeave }: {
           <Paperclip size={19} aria-hidden="true" />
         </button>
         <input
-          aria-label="Ask about your money" placeholder={image ? 'Add a question (optional)' : 'Ask about your money'} maxLength={MAX_QUESTION}
+          autoFocus={agreed} aria-label="Ask about your money" placeholder={image ? 'Add a question (optional)' : 'Ask about your money'} maxLength={MAX_QUESTION}
           value={text} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) send(); }}
         />

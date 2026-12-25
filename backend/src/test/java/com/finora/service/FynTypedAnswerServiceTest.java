@@ -74,6 +74,7 @@ class FynTypedAnswerServiceTest {
     private final AiAuditLogRepository log = mock(AiAuditLogRepository.class);
     private final FynNameShields shields = mock(FynNameShields.class);
     private final LlmClient ai = mock(LlmClient.class);
+    private final FynAvailabilityGuard guard = mock(FynAvailabilityGuard.class);
     private final ChatConversation chat = new ChatConversation();
     private final List<LlmRequest> sent = Collections.synchronizedList(new ArrayList<>());
     private FynTypedAnswerService service;
@@ -99,8 +100,9 @@ class FynTypedAnswerServiceTest {
         when(spending.answer(eq(userId), anyList(), any(), any())).thenAnswer(inv -> transport());
         when(questions.after(any(), any(), any(), any(), any())).thenReturn(List.of());
         when(questions.ready(userId)).thenReturn(List.of(ready("one"), ready("two"), ready("three")));
+        when(guard.noticeAgreed(userId)).thenReturn(true);
         service = new FynTypedAnswerService(chats, spending, budgets, balance, questions, coverage, categories, conversations,
-                messages, log, shields, ai, mock(PlatformTransactionManager.class));
+                messages, log, shields, ai, guard, mock(PlatformTransactionManager.class));
     }
 
     private static Category category(String name) {
@@ -281,6 +283,16 @@ class FynTypedAnswerServiceTest {
         verify(ai, never()).complete(any());
     }
 
+    @Test
+    void withoutTheAgreementTheQuestionIsNeitherKeptNorSent() {
+        when(guard.noticeAgreed(userId)).thenReturn(false);
+
+        assertThatThrownBy(() -> ask("october")).isInstanceOf(ApiException.class);
+
+        verify(messages, never()).save(any());
+        verify(ai, never()).complete(any());
+    }
+
     // ------------------------------------------------------------------ what was asked
 
     @Test
@@ -302,7 +314,7 @@ class FynTypedAnswerServiceTest {
     void aCategoryWithAPersonsNameInIt_goesOutHiddenAndComesBackWhole() {
         aiSays(List.of(look(List.of("[name-1] Rent"), "10", "10")), GOOD);
 
-        ask("rent in october");
+        ask("Qzxal Korwati rent in october");
 
         verify(spending).answer(userId, List.of("Qzxal Korwati Rent"), OCT, OCT);
         assertThat(sent.get(0).systemPrompt()).contains("- [name-1] Rent").contains("- Transport").contains("- Uncategorized");
@@ -314,7 +326,7 @@ class FynTypedAnswerServiceTest {
         when(categories.findByUserId(userId)).thenReturn(own);
         aiSays(List.of(look(List.of("Odd - {total} name"), "10", "10")), GOOD);
 
-        ask("odd in october");
+        ask("odd total name in october");
 
         assertThat(sent.get(0).systemPrompt()).contains("- Odd - {total} name\n");
         verify(spending).answer(userId, List.of("Odd\n- {total}\tname"), OCT, OCT);
@@ -403,7 +415,7 @@ class FynTypedAnswerServiceTest {
 
     @ParameterizedTest
     @CsvSource({"GREETING,Hello.,GREETING", "THANKS,You're welcome.,GREETING", "HELP,I can show,GREETING",
-            "ADVICE,I can't give advice,NOT_ANSWERED", "OTHER,I can't look that up yet.,NOT_ANSWERED", "SOMETHING,I can't look that up yet.,NOT_ANSWERED"})
+            "ADVICE,I can't give advice or say what will happen. A licensed financial advisor can help with that.,NOT_ANSWERED", "OTHER,I can't look that up yet.,NOT_ANSWERED", "SOMETHING,I can't look that up yet.,NOT_ANSWERED"})
     void aFixedReply(String reason, String start, String outcome) {
         aiSays(List.of(none(reason, List.of())), GOOD);
 
@@ -454,7 +466,7 @@ class FynTypedAnswerServiceTest {
         ChatMessage asked = saved().get(0);
         ChatMessage replied = reply();
         assertThat(replied.getAiReplay().toString()).contains("LOOK_UP_SPENDING").contains("Transport").contains("2026-10")
-                .contains("{name1}").doesNotContain("QZX");
+                .as("nor how the AI worded it").doesNotContain("{name1}").doesNotContain("QZX");
         ChatMessage oldQuestion = message(ChatMessage.ROLE_USER, "an old one");
         ChatMessage oldReply = message(ChatMessage.ROLE_ASSISTANT, "You paid QZX CABS.");
         when(messages.findByConversationIdOrderByCreatedAtAsc(chatId)).thenReturn(List.of(oldQuestion, oldReply, asked, replied,
@@ -469,7 +481,7 @@ class FynTypedAnswerServiceTest {
         assertThat(history.get(0).content()).isEqualTo("transport in october");
         assertThat(history.get(1).toolUses().get(0).input()).containsEntry("from", "2026-10").containsEntry("categories", List.of("Transport"));
         assertThat(history.get(2).toolResults().get(0).toolUseId()).isEqualTo(history.get(1).toolUses().get(0).id());
-        assertThat(history.get(3).content()).isEqualTo(GOOD);
+        assertThat(history.get(3).content()).isEqualTo("Answered with the figures.");
         assertThat(history.get(4).content()).isEqualTo("and september?");
         assertThat(history.toString()).doesNotContain("QZX");
     }
@@ -489,8 +501,82 @@ class FynTypedAnswerServiceTest {
         service.answer(userId, chatId, "next");
 
         List<LlmMessage> history = sent.get(0).messages();
-        assertThat(history).hasSize(21);
-        assertThat(history.get(0).content()).isEqualTo("question 20");
+        assertThat(history).hasSize(7);
+        assertThat(history.get(0).content()).isEqualTo("question 27");
+    }
+
+    @Test
+    void aTappedQuestionIsNeverSent_norWhatWasTypedBeforeIt() {
+        List<ChatMessage> rows = new ArrayList<>();
+        for (String question : List.of("typed first", "tapped", "typed after")) {
+            ChatMessage asked = message(ChatMessage.ROLE_USER, question);
+            ChatMessage reply = message(ChatMessage.ROLE_ASSISTANT, "reply");
+            reply.setAiReplay(FynReplay.of(List.of(), FynReplay.ANSWERED));
+            if (question.equals("tapped")) {
+                asked.setOutcome(ChatMessage.OUTCOME_TAPPED);
+                reply.setOutcome(ChatMessage.OUTCOME_TAPPED);
+            }
+            rows.addAll(List.of(asked, reply));
+        }
+        when(messages.findByConversationIdOrderByCreatedAtAsc(chatId)).thenReturn(rows);
+        aiSays(List.of(none("OTHER", List.of())), GOOD);
+
+        service.answer(userId, chatId, "next");
+
+        // "And September?" would otherwise be read as following on from the wrong question.
+        assertThat(sent.get(0).messages()).filteredOn(m -> "user".equals(m.role())).extracting(LlmMessage::content)
+                .containsExactly("typed after", "next");
+    }
+
+    // ------------------------------------------------------------------ the person's own categories
+
+    private void alsoHas(String... names) {
+        List<Category> own = new ArrayList<>(categories.findByUserId(userId));
+        for (String name : names) own.add(category(name));
+        when(categories.findByUserId(userId)).thenReturn(own);
+    }
+
+    @Test
+    void aCategoryThePersonMadeIsSentOnlyWhenTheyNameIt() {
+        alsoHas("Zorb treatments", "Quell lawyer", "Art");
+        aiSays(List.of(look(List.of("Zorb treatments"), "10", "10")), GOOD);
+
+        ask("how much on my zorb-treatment at the party in October?");
+
+        verify(spending).answer(userId, List.of("Zorb treatments"), OCT, OCT);
+        assertThat(sent.get(0).systemPrompt()).contains("- Zorb treatments\n").contains("- Transport\n").contains("- Uncategorized\n")
+                .doesNotContain("Quell").doesNotContain("- Art\n").doesNotContain("Rent");
+    }
+
+    @Test
+    void aFollowUpStillKnowsTheCategoryItIsAbout() {
+        alsoHas("Zorb treatments", "Quell lawyer");
+        ChatMessage reply = message(ChatMessage.ROLE_ASSISTANT, "reply");
+        reply.setAiReplay(FynReplay.of(List.of(FynLookupTools.call(Lookup.SPENDING, List.of("Zorb treatments"), OCT, OCT)), FynReplay.ANSWERED));
+        when(messages.findByConversationIdOrderByCreatedAtAsc(chatId))
+                .thenReturn(List.of(message(ChatMessage.ROLE_USER, "and october?"), reply));
+        aiSays(List.of(look(List.of("Zorb treatments"), "9", "9")), GOOD);
+
+        service.answer(userId, chatId, "and september?");
+
+        assertThat(sent.get(0).systemPrompt()).contains("- Zorb treatments\n").doesNotContain("Quell");
+    }
+
+    @Test
+    void theLargestCategoriesOfAMonthAreNotNamedToTheAi_whenThePersonMadeThem() {
+        when(spending.answer(eq(userId), anyList(), any(), any())).thenReturn(new FynLookupResult(true, "You spent ₹1,200.",
+                new FynCard("SPENDING", "Spending in October 2026", "October 2026", Shape.BARS,
+                        List.of(Row.of("Quell lawyer", new BigDecimal("900"), 3), Row.of("Transport", new BigDecimal("300"), 1)), List.of(),
+                        Row.of("Total", new BigDecimal("1200"), 4), List.of(), new FynCoverage(CoverageStatus.STOPS_EARLY, "x", null, true),
+                        LocalDate.of(2026, 12, 25))));
+        aiSays(List.of(look(List.of(), "10", "10")), "You spent {total} in {period}. The largest was {name1} at {amount1}.");
+
+        Result result = ask("october");
+
+        assertThat(result.answer().sentence()).isEqualTo("You spent ₹1,200 in October 2026. The largest was Quell lawyer at ₹900.");
+        assertThat(sent).hasSize(2);
+        assertThat(sent.toString()).doesNotContain("Quell");
+        assertThat(sent.get(1).messages().toString()).contains("{name1} = a name you cannot see").contains("{name2} = Transport");
     }
 
     @Test

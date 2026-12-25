@@ -37,6 +37,12 @@ public class FynAvailabilityGuard {
         return userId != null && userRepository.existsByIdAndAiProcessingConsentTrue(userId);
     }
 
+    /** The user agreed to the current text about what a typed question sends ({@link FynNotice}). Needed as well as
+     *  {@link #aiConsentGiven}, for typed answers with cards only. */
+    public boolean noticeAgreed(UUID userId) {
+        return userRepository.existsByIdAndFynNoticeVersion(userId, FynNotice.CURRENT_VERSION);
+    }
+
     /** Global kill switch + configured API key + org-wide monthly budget not yet stopped. Every
      *  per-feature check below implies this one. */
     public boolean available() {

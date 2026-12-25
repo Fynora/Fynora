@@ -2333,7 +2333,7 @@ export interface FynAskResponse {
   next: FynQuestion[];
 }
 export interface FynTyped {
-  state: 'READY' | 'AI_OFF' | 'UNAVAILABLE' | 'TRY_LATER' | 'LIMIT_REACHED';
+  state: 'READY' | 'AI_OFF' | 'AGREE_FIRST' | 'UNAVAILABLE' | 'TRY_LATER' | 'LIMIT_REACHED';
   left: number | null;
   limit: number | null;
 }
@@ -2379,6 +2379,8 @@ export const fynApi = {
   /** Newest first. */
   chats: (page: number) => api.get<FynChatList>('/fyn/chats', { params: { page } }).then((r) => r.data),
   chat: (id: string) => api.get<FynPastChat>(`/fyn/chats/${id}`).then((r) => r.data),
+  /** The person agreed to this wording of what a typed question sends to the AI. */
+  agree: (version: string) => api.post<null>('/fyn/agree', { version }).then(() => undefined),
 };
 
 export interface WhoAmount {

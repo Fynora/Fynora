@@ -1,6 +1,8 @@
 package com.finora.service;
 
 import com.finora.dto.FynAskDtos.FynHome;
+import com.finora.dto.FynAskDtos.FynTyped;
+import com.finora.dto.FynAskDtos.TypedState;
 import com.finora.dto.LookAtRowDto;
 import com.finora.people.PeopleSuggestions;
 import com.finora.repository.AccountRepository;
@@ -24,14 +26,19 @@ public class FynHomeService {
     private final AccountRepository accounts;
     private final FynQuestions questions;
     private final FynChatOrchestrationService typedChat;
+    private final FynAvailabilityGuard guard;
+    private final FeatureFlagService featureFlags;
 
     FynHomeService(AiInsightService insights, FynCoverageReader coverageReader, AccountRepository accounts,
-                   FynQuestions questions, FynChatOrchestrationService typedChat) {
+                   FynQuestions questions, FynChatOrchestrationService typedChat, FynAvailabilityGuard guard,
+                   FeatureFlagService featureFlags) {
         this.insights = insights;
         this.coverageReader = coverageReader;
         this.accounts = accounts;
         this.questions = questions;
         this.typedChat = typedChat;
+        this.guard = guard;
+        this.featureFlags = featureFlags;
     }
 
     public FynHome home(UUID userId) {
@@ -39,7 +46,15 @@ public class FynHomeService {
         String covered = coverageReader.covered(userId);
         boolean hasRecords = !accounts.findByUserId(userId).isEmpty();
         return new FynHome(hasRecords, checks.stream().limit(CHECKS_SHOWN).toList(), checks.size(), covered,
-                questions.ready(userId), typedChat.typed(userId));
+                questions.ready(userId), typed(userId));
+    }
+
+    /** Asked to agree only when that is all that is in the way, and only once typed questions get cards. */
+    private FynTyped typed(UUID userId) {
+        FynTyped typed = typedChat.typed(userId);
+        boolean ask = typed.state() == TypedState.READY && featureFlags.isEnabled(FynTypedAnswerService.FLAG)
+                && !guard.noticeAgreed(userId);
+        return ask ? new FynTyped(TypedState.AGREE_FIRST, typed.left(), typed.limit()) : typed;
     }
 
     private static Set<String> allRows() {

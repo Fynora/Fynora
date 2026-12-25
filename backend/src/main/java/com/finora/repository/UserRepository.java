@@ -162,6 +162,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     boolean existsByPhoneNumberAndAccountScope(String phoneNumber, String accountScope);
     /** FynAvailabilityGuard: the user said yes to "AI features" (V302). Null counts as no. */
     boolean existsByIdAndAiProcessingConsentTrue(UUID id);
+    /** FynAvailabilityGuard: the user agreed to this wording of what typing to Fyn sends (V396). */
+    boolean existsByIdAndFynNoticeVersion(UUID id, String version);
 
     /** Whether this user has finished, or skipped, first-login setup. */
     boolean existsByIdAndOnboardingCompletedAtIsNotNull(UUID id);

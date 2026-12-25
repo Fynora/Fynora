@@ -6298,6 +6298,36 @@
                 }
             }
         },
+        "/api/v1/fyn/agree": {
+            "post": {
+                "tags": [
+                    "fyn-controller"
+                ],
+                "operationId": "agree",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FynAgreeRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/feedback": {
             "post": {
                 "tags": [
@@ -27443,6 +27473,19 @@
                     }
                 }
             },
+            "FynAgreeRequest": {
+                "type": "object",
+                "properties": {
+                    "version": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "minLength": 0
+                    }
+                },
+                "required": [
+                    "version"
+                ]
+            },
             "FeedbackCreateRequest": {
                 "type": "object",
                 "properties": {
@@ -37640,6 +37683,7 @@
                         "enum": [
                             "READY",
                             "AI_OFF",
+                            "AGREE_FIRST",
                             "UNAVAILABLE",
                             "TRY_LATER",
                             "LIMIT_REACHED"
