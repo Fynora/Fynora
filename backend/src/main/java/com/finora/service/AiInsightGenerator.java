@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
+import java.util.function.Function;
 
 /**
  * One model call for an AI insight (docs/superpowers/specs/2026-10-22-ai-insights-foundation-design.md
@@ -47,6 +48,8 @@ public class AiInsightGenerator {
     public static String storyPromptVersion(boolean ranked) {
         return ranked ? STORY_PROMPT_VERSION + "-ranked" : STORY_PROMPT_VERSION;
     }
+    public static final String ANSWER_PROMPT_VERSION = "ai-answer-v1";
+    static final int ANSWER_MAX_TOKENS = 300;
     static final int STORY_MAX_TOKENS = 400;
     static final int WHY_MAX_TOKENS = 200;
 
@@ -136,6 +139,86 @@ public class AiInsightGenerator {
             "{food.new_payees_total} went to {food.new_payees_count}."
             """;
 
+    /** The answers have their own rules: they compare with named months, not with a usual month, and give
+     *  changes in rupees, so {@link #COMMON_RULES} would tell the model to use facts it does not have. */
+    private static final String ANSWER_RULES = """
+            You answer one question for a person reading their own money app, from facts the app gives \
+            you as JSON. The app already shows a plain answer; you write the same answer so that it \
+            reads more naturally. The person's own numbers are the only thing you may describe.
+
+            Reply with JSON only, no other text, in exactly this shape:
+            {"sentences":[{"type":"OBSERVATION","template":"..."}]}
+            Each sentence's type is OBSERVATION, COMPARISON or EXPLANATION. Write 1 to 3 sentences.
+
+            Write every figure and every name as a placeholder, never as text:
+            - {subject} for a name, using a subject id from "subjects", for example {food} or {payee_1};
+            - {fact} for a figure, using a fact id from "facts", for example {food.change}.
+            Each placeholder is replaced with the exact name or figure the app shows. Never write a \
+            digit, a number word, a currency, a month or day name, a category name or a payee yourself, \
+            and never work out a figure yourself.
+
+            An automatic check rejects the whole reply if any sentence breaks one of these rules:
+            1. Leave nothing out: name every subject in "subjects" except month, each with its figure.
+            2. In every sentence, write a subject's name before its figures, and finish with one \
+            subject before naming the next: "{food} was up {food.change}".
+            3. "change" is how much a figure moved, never the amount itself. Write "up" or "down" right \
+            before it, as its "direction" says: "up {food.change}" for UP, "down {fuel.change}" for DOWN. \
+            Never write up, down, more, less, higher or lower about anything else.
+            4. {earlier} is what this month is compared with. Write "from {earlier}" after a change.
+            5. A figure whose period is EARLIER already says when it was, and a count already holds its \
+            noun ({food.payments} reads "9 payments"): never write either again after it.
+            6. Never write not, never, only, all, mostly, mainly, usual, usually or average.
+            7. No multiples or fractions, such as double or half.
+
+            Describe what already happened. Never give advice or an instruction, never suggest an \
+            action, a budget or a plan, never mention a financial product, never guess at a reason \
+            that is not in the facts, and never say what will happen next. Use plain, everyday words.
+            """;
+
+    private static String answerTask(InsightsQuestion question) {
+        return switch (question) {
+            case HIGHER -> """
+                    The question: why was spending in this category higher? Say how much it rose, then what \
+                    the payment facts show if there are any, then the payee that rose most if there is one.
+                    For example: "{food} was up {food.change} from {earlier}." "{food} had {food.payments}, \
+                    against {food.payments_before}." "Each {food} payment was about {food.each}, against \
+                    {food.each_before}." "The largest {food} payment was {food.largest}." "{payee_1} rose the \
+                    most, up {payee_1.change}." If there is a "largest" fact, use it.
+                    """;
+            case LOWER -> """
+                    The question: what went down? Give every category with its own change.
+                    For example: "{fuel} was down {fuel.change} and {food} was down {food.change}, both from \
+                    {earlier}."
+                    """;
+            case NEW -> """
+                    The question: what was new this month? Give every category with its amount, then say there \
+                    were no payments there before.
+                    For example: "{gifts} was new, at {gifts.this_month}." "There were no payments there in \
+                    {earlier}." Write "in {earlier}", never "from {earlier}".
+                    """;
+            case MOST_GO -> """
+                    The question: where did the most go? The categories are in order, largest first. Use \
+                    {month.total} only right after the first category's figure and "of".
+                    For example: "{food} took the most, {food.this_month} of {month.total}." "After that came \
+                    {fuel}, at {fuel.this_month}, and {gifts}, at {gifts.this_month}."
+                    """;
+            case MOST_OFTEN -> """
+                    The question: who did I pay most often?
+                    For example: "You paid {payee_1} most often: {payee_1.payments}, {payee_1.total} together."
+                    """;
+            case MONEY_BACK -> """
+                    The question: what came back? These are refunds. Start each sentence with "From" and the \
+                    payee, and use "paid" where there is one: it means only part of the money came back.
+                    For example: "From {payee_1}, {payee_1.came_back} of {payee_1.paid} came back." "From \
+                    {payee_2}, {payee_2.came_back} came back."
+                    """;
+        };
+    }
+
+    static String answerPrompt(InsightsQuestion question) {
+        return ANSWER_RULES + "\n" + answerTask(question);
+    }
+
     private final LlmClient llmClient;
     private final FynNameShields nameShields;
     private final AiAuditLogRepository auditLogRepository;
@@ -158,27 +241,39 @@ public class AiInsightGenerator {
     /** Not transactional: a model call never holds a database connection (the HikariCP lesson from
      *  Fyn's Phase 2 review). Each audit row is its own write. */
     public Result generate(UUID userId, String kind, FactSheet sheet, boolean wantOrder, String planCode) {
+        boolean story = com.finora.entity.AiInsightText.KIND_STORY.equals(kind);
+        // With no rows there is nothing to rank: asked anyway, the model copies the example ids from
+        // the prompt and the reply fails BAD_ORDER (6 of 30 evaluation histories on 2026-10-24).
+        boolean askOrder = story && wantOrder && !sheet.rows().isEmpty();
+        return withPermit(userId, new Call(systemPrompt(kind, askOrder), story ? STORY_MAX_TOKENS : WHY_MAX_TOKENS,
+                story ? storyPromptVersion(wantOrder) : WHY_PROMPT_VERSION, story ? "AI_INSIGHT_STORY" : "AI_INSIGHT_WHY",
+                t -> AiInsightChecker.check(t, sheet, askOrder)), sheet, planCode);
+    }
+
+    /** One of the Insights page's answers, reworded. As {@link #generate}, with that question's prompt and checks. */
+    public Result generateAnswer(UUID userId, InsightsQuestion question, FactSheet sheet, String planCode) {
+        return withPermit(userId, new Call(answerPrompt(question), ANSWER_MAX_TOKENS, ANSWER_PROMPT_VERSION, "AI_INSIGHT_ANSWER",
+                t -> AiInsightAnswerChecker.check(t, sheet, question)), sheet, planCode);
+    }
+
+    private record Call(String prompt, int maxTokens, String promptVersion, String toolName,
+                        Function<AiInsightTemplate, AiInsightReason> check) {}
+
+    private Result withPermit(UUID userId, Call call, FactSheet sheet, String planCode) {
         if (!permits.tryAcquire()) {
             log.info("AI insight call refused for user {}: the most calls allowed at once are already running", userId);
             return new Result(AiInsightReason.CONCURRENCY_LIMIT, null, null);
         }
         try {
-            return call(userId, kind, sheet, wantOrder, planCode);
+            return run(userId, call, sheet, planCode);
         } finally {
             permits.release();
         }
     }
 
-    private Result call(UUID userId, String kind, FactSheet sheet, boolean wantOrder, String planCode) {
-        boolean story = com.finora.entity.AiInsightText.KIND_STORY.equals(kind);
-        // With no rows there is nothing to rank: asked anyway, the model copies the example ids from
-        // the prompt and the reply fails BAD_ORDER (6 of 30 evaluation histories on 2026-10-24).
-        boolean askOrder = story && wantOrder && !sheet.rows().isEmpty();
-        FynNameShield shield = nameShields.forUser(userId);
-        LlmRequest request = LlmRequest.singleTurn(systemPrompt(kind, askOrder), shield.shield(sheet.modelJson()),
-                story ? STORY_MAX_TOKENS : WHY_MAX_TOKENS);
-        String promptVersion = story ? storyPromptVersion(wantOrder) : WHY_PROMPT_VERSION;
-        String toolName = story ? "AI_INSIGHT_STORY" : "AI_INSIGHT_WHY";
+    private Result run(UUID userId, Call call, FactSheet sheet, String planCode) {
+        String promptVersion = call.promptVersion(), toolName = call.toolName();
+        LlmRequest request = LlmRequest.singleTurn(call.prompt(), nameShields.forUser(userId).shield(sheet.modelJson()), call.maxTokens());
 
         long startedAt = System.currentTimeMillis();
         LlmCompletion completion;
@@ -202,8 +297,7 @@ public class AiInsightGenerator {
         }
 
         AiInsightTemplate.Parsed parsed = AiInsightTemplate.parse(completion.content());
-        AiInsightReason reason = parsed.reason() != null ? parsed.reason()
-                : AiInsightChecker.check(parsed.template(), sheet, askOrder);
+        AiInsightReason reason = parsed.reason() != null ? parsed.reason() : call.check().apply(parsed.template());
         audit(userId, toolName, promptVersion, completion.model(), completion.tokensIn(), completion.tokensOut(), cost,
                 latencyMs, planCode, reason, costError);
         return reason == AiInsightReason.OK

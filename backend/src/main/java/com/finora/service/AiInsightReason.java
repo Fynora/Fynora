@@ -22,6 +22,10 @@ public enum AiInsightReason {
     PRODUCT_WORD,
     PREDICTION,
     BAD_ORDER,
+    /** An answer that leaves out a name or figure the rules answer has. */
+    INCOMPLETE,
+    /** An answer that says something its figures do not: "more often", "the most", "all". */
+    UNSUPPORTED_CLAIM,
     EMPTY,
     PERSIST_FAILED,
     FREE_ALLOWANCE_USED,

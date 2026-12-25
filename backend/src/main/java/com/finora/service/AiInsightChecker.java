@@ -93,7 +93,7 @@ public final class AiInsightChecker {
     private static final Pattern WORD = Pattern.compile("[a-z][a-z'\\-]*|[0-9]+[a-z]*");
 
     /** One piece of a template: a word of prose, or a placeholder. */
-    private record Token(String word, String placeholder) {}
+    record Token(String word, String placeholder) {}
 
     public static AiInsightReason check(AiInsightTemplate t, FactSheet sheet, boolean expectOrder) {
         // 1. Schema.
@@ -237,7 +237,7 @@ public final class AiInsightChecker {
         return word.endsWith("s") ? word.substring(0, word.length() - 1) : word;
     }
 
-    private static List<Token> tokens(String template) {
+    static List<Token> tokens(String template) {
         List<Token> out = new ArrayList<>();
         Matcher m = PLACEHOLDER.matcher(template);
         int at = 0;
@@ -258,7 +258,7 @@ public final class AiInsightChecker {
         return out;
     }
 
-    private static List<String> words(String text) {
+    static List<String> words(String text) {
         List<String> out = new ArrayList<>();
         Matcher m = WORD.matcher(text.toLowerCase(Locale.ROOT).replace('’', '\''));
         while (m.find()) out.add(m.group());
@@ -266,7 +266,7 @@ public final class AiInsightChecker {
     }
 
     /** True when any entry (a word or a phrase of several words) appears as whole words. */
-    private static boolean containsAny(List<String> words, List<String> entries) {
+    static boolean containsAny(List<String> words, List<String> entries) {
         String padded = " " + String.join(" ", words) + " ";
         for (String entry : entries) {
             if (padded.contains(" " + entry + " ")) return true;

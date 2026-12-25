@@ -23,6 +23,8 @@ public class AiInsightText {
 
     public static final String KIND_STORY = "STORY";
     public static final String KIND_WHY = "WHY";
+    /** A question's answer on the Insights page, reworded; the subject is its {@code InsightsQuestion}. */
+    public static final String KIND_ANSWER = "ANSWER";
     public static final String STATUS_PENDING = "PENDING";
     public static final String STATUS_READY = "READY";
     public static final String STATUS_FAILED = "FAILED";
