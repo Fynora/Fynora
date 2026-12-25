@@ -172,13 +172,15 @@ class DirectionColumnReadingTest {
         assertThat(finding.outcome()).isEqualTo("VERIFIED");
     }
 
-    /** "Type" can also head the kind of payment, which states no direction and so has none to lose. */
+    /** "Type" can also head the kind of payment. Such a table says nothing about direction, so its oldest
+     *  payment is in doubt for that reason and not for a marker that went unread. */
     @ParameterizedTest
     @ValueSource(strings = {"UPI", "NEFT"})
     void aTypeColumnThatNamesTheKindOfPaymentIsNotADirectionColumn(String kind) {
         VerificationFinding finding = check("Type", kind + "|1000|9000", kind + "|75|8925", "|50|8875");
 
-        assertThat(finding.outcome()).isEqualTo("VERIFIED");
+        assertThat(finding.details().get("ambiguities")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST)
+                .singleElement().asString().contains("rowIndex=0", ColumnAmbiguityValidator.DIRECTION_NOT_PROVEN);
     }
 
     @Test

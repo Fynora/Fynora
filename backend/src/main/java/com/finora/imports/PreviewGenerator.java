@@ -189,7 +189,11 @@ public class PreviewGenerator {
                 if (parsed.kind() == RowKind.TRANSACTION) {
                     staged.add(parsed);
                     stagedIndexOfLocatedRow.set(located.size() - 1, staged.size() - 1);
-                } else if (transactionNormalizer.hasUnrecognizedNonBlankColumn(row)) {
+                } else if (transactionNormalizer.hasUnrecognizedNonBlankColumn(row)
+                        && !transactionNormalizer.hasDamagedAmount(row)) {
+                    // A damaged amount is reported as one below, whatever the unknown column holds:
+                    // reported as this, it did not count as a payment missing from the file.
+                    //
                     // Not a CONFIDENT balance-marker classification -- see
                     // TransactionNormalizer.hasUnrecognizedNonBlankColumn's own doc comment and
                     // PdfPreviewGenerator's identical guard. A row with a non-blank value under a
@@ -241,11 +245,12 @@ public class PreviewGenerator {
         ctx.recordUnparseable(unparseable);
         // Cross-checks the parsed rows against the statement's own running balance. Reported, never
         // enforced -- see BalanceChainValidator for why refusing an import would be the wrong trade.
+        int[] shownAt = stagedIndexOfLocatedRow.stream().mapToInt(Integer::intValue).toArray();
         var verification = importVerifier.verifyCsv(staged,
                 detected == null ? null : detected.openingBalance(),
                 detected == null ? null : detected.closingBalance(),
-                located, unparseable, stagedIndexOfLocatedRow.stream().mapToInt(Integer::intValue).toArray(),
-                dateOrder, unreadableAmountRows);
+                located, unparseable, shownAt, dateOrder, unreadableAmountRows,
+                CsvOpeningBalance.printedIn(allRows.subList(0, headerIdx), located, shownAt));
         return new CsvGenerationResult(
                 new StagingResponse(staged, staged.size(), dupCount, detected, unparseable, verification), ctx);
     }

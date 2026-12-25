@@ -38,8 +38,6 @@ import java.util.UUID;
 @RequestMapping("/api/v1/fyn")
 public class ChatController {
 
-    static final String TYPED_ANSWERS = "FYN_TYPED_ANSWERS";
-
     private final FynChatOrchestrationService orchestrationService;
     private final EntitlementService entitlementService;
     private final CurrentUser currentUser;
@@ -81,7 +79,7 @@ public class ChatController {
             throw new ApiException(ErrorCode.ENTITLEMENT_REQUIRED);
         }
         if (Boolean.TRUE.equals(request.cards()) && featureFlags.isEnabled(FynController.FLAG)
-                && featureFlags.isEnabled(TYPED_ANSWERS)) {
+                && featureFlags.isEnabled(FynTypedAnswerService.FLAG)) {
             var answered = typedAnswers.answer(currentUser.id(), request.conversationId(), request.message());
             return ApiResponse.ok(new ChatResponse(answered.conversationId(), answered.reply(), answered.messageId(),
                     answered.answer(), answered.next()));

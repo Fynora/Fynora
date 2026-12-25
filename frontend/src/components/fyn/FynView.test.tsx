@@ -9,7 +9,7 @@ import { FynView } from './FynView';
 import { useFynChat, type FynChat } from './useFynChat';
 
 vi.mock('../../api/endpoints', () => ({
-  fynApi: { home: vi.fn(), ask: vi.fn(), chats: vi.fn(), chat: vi.fn() },
+  fynApi: { home: vi.fn(), ask: vi.fn(), chats: vi.fn(), chat: vi.fn(), agree: vi.fn() },
   fynChatApi: { send: vi.fn(), sendScreenshot: vi.fn(), setFeedback: vi.fn() },
   aiInsightsApi: { lookAt: vi.fn() },
   insightsApi: { acknowledgements: vi.fn(), acknowledge: vi.fn(), undoAcknowledge: vi.fn(), saveRow: vi.fn(), unsaveRow: vi.fn() },
@@ -237,6 +237,32 @@ describe('a typed question', () => {
     if (link) expect(screen.getByRole('link', { name: link })).toHaveAttribute('href', href);
     await tap(NOVEMBER.text);
     expect(await screen.findByRole('heading', { name: 'Spending in November 2026' })).toBeInTheDocument();
+  });
+
+  it('waits until the person has read what typing sends and agreed, and then the box is ready to type in', async () => {
+    vi.mocked(fynApi.home).mockResolvedValue(home({ typed: { state: 'AGREE_FIRST', left: 3, limit: 3 } }));
+    vi.mocked(fynApi.agree).mockRejectedValueOnce(refused(409, { errorCode: 'PRIVACY_005', message: 'This text has changed.' }));
+    show();
+    expect(await screen.findByRole('heading', { name: 'Before you type a question' })).toBeInTheDocument();
+    expect(screen.getByText(/any category of your own that you name/)).toBeInTheDocument();
+    expect(screen.getByText(/Questions you tap are never sent\./)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
+    expect(screen.queryByRole('textbox')).toBeNull();
+
+    await tap('Agree and type');
+    expect(await screen.findByRole('alert')).toHaveTextContent('This text has changed.');
+
+    vi.mocked(fynApi.agree).mockResolvedValue(undefined);
+    vi.mocked(fynApi.home).mockResolvedValue(home());
+    await tap('Agree and type');
+    expect(fynApi.agree).toHaveBeenLastCalledWith('2026-12');
+    expect(await box()).toHaveFocus();
+    expect(screen.queryByText('Before you type a question')).toBeNull();
+  });
+
+  it('does not take the focus when nothing was agreed to', async () => {
+    show();
+    expect(await box()).not.toHaveFocus();
   });
 
   it("says the server's reason when refused, and leaves Settings to turn AI on", async () => {

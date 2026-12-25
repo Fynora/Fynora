@@ -55,7 +55,10 @@ public class FynAskDtos {
                                  List<FynQuestion> next) {}
 
     /** Whether a question can be typed now, and if not, why. */
-    public enum TypedState { READY, AI_OFF, UNAVAILABLE, TRY_LATER, LIMIT_REACHED }
+    public enum TypedState { READY, AI_OFF, AGREE_FIRST, UNAVAILABLE, TRY_LATER, LIMIT_REACHED }
+
+    /** @param version which wording of what a typed question sends the person just agreed to */
+    public record FynAgreeRequest(@NotBlank @Size(max = 32) String version) {}
 
     /** @param left  typed questions left in 24 hours; null, with {@code limit}, on a plan without a daily limit */
     public record FynTyped(TypedState state, Integer left, Integer limit) {}

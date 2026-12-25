@@ -229,9 +229,8 @@ public class CsvParser {
     // matching a date hint AND one matching an amount hint.
     private static final List<String> DATE_HEADER_HINTS = List.of(
             "date", "txn date", "tran date", "transaction date", "value date");
-    private static final List<String> AMOUNT_HEADER_HINTS = List.of(
-            "amount", "debit", "credit", "dr amount", "cr amount", "debit amount", "credit amount",
-            "withdrawal amt", "withdrawal amount", "deposit amt", "deposit amount", "withdrawal", "deposit");
+    /** Every heading an amount is read from, so no table is refused whose amounts could be read. */
+    private static final List<String> AMOUNT_HEADER_HINTS = List.of(TransactionNormalizer.TRANSACTION_AMOUNT_HINTS);
 
     /** Plain CSVReader (not the header-aware variant) so callers can (a) locate the header row
      *  themselves instead of assuming row 1, and (b) tolerate ragged rows — real exports like

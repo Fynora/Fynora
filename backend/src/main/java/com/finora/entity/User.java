@@ -318,6 +318,14 @@ public class User {
     @Column(name = "ai_processing_consent_at")
     private Instant aiProcessingConsentAt;
 
+    // V396: which wording of "what typing to Fyn sends" the user agreed to (com.finora.service.FynNotice), and when.
+    // Null = not asked yet, or AI features were turned off since.
+    @Column(name = "fyn_notice_version", length = 32)
+    private String fynNoticeVersion;
+
+    @Column(name = "fyn_notice_agreed_at")
+    private Instant fynNoticeAgreedAt;
+
     // V323: when a customer who said no to AI was asked one more time, on an import's Done step
     // (com.finora.aisort). Set = never asked again. Null = not asked again yet.
     @Column(name = "ai_import_question_at")
@@ -423,6 +431,13 @@ public class User {
     public void recordAiProcessingConsent(boolean enabled, Instant at) {
         this.aiProcessingConsent = enabled;
         this.aiProcessingConsentAt = at;
+        if (!enabled) recordFynNotice(null, null);
+    }
+    public String getFynNoticeVersion() { return fynNoticeVersion; }
+    public Instant getFynNoticeAgreedAt() { return fynNoticeAgreedAt; }
+    public void recordFynNotice(String version, Instant at) {
+        this.fynNoticeVersion = version;
+        this.fynNoticeAgreedAt = at;
     }
     public Instant getAiImportQuestionAt() { return aiImportQuestionAt; }
     /** The one-more AI question was shown and answered (either way); it is never asked again. */

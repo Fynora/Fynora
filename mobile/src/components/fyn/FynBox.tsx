@@ -8,6 +8,7 @@ import { pickFynScreenshot, ScreenshotTooLargeError } from '../../lib/fynScreens
 import { spacing, typography, useTheme } from '../../theme';
 import { GlassSurface } from '../GlassSurface';
 import { TextLink } from '../moneyFlow/Section';
+import { FynNotice } from './FynNotice';
 
 const MAX_QUESTION = 2000;
 
@@ -21,6 +22,7 @@ export function FynBox({ typed, busy, onSend, onSettings, onPlans }: {
   const [error, setError] = useState<string | null>(null);
   const line = typedLine(typed);
 
+  if (typed.state === 'AGREE_FIRST') return <FynNotice />;
   if (typed.state !== 'READY') {
     return (
       <GlassSurface style={styles.line}>

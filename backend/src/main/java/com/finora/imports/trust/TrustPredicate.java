@@ -58,7 +58,13 @@ import java.util.Set;
  *       prints a minus on others, when the running balance does not show it was money out
  *       ({@code ColumnAmbiguityValidator.DIRECTION_NOT_STATED}): it is read as money out, and on the
  *       oldest row no other check can contradict that. Measured before it shipped (2026-12-25): no
- *       local real statement or masked trace changed.</li>
+ *       local real statement or masked trace changed. Also a payment in a table that prints no
+ *       minus and no Dr/Cr marker at all, unless the balance before it, a printed opening balance or
+ *       the printed totals prove it went out ({@code ColumnAmbiguityValidator.DIRECTION_NOT_PROVEN} and
+ *       {@code OPENING_BALANCE_DISAGREES}; Sid's decision, 2026-12-25, after a count of its cost:
+ *       again no local real statement or trace changed). The second also holds a CSV of any layout
+ *       whose printed opening balance does not lead to its oldest payment ({@code
+ *       CsvOpeningBalance}; Sid's decision of the same day).</li>
  *   <li><b>Header-reconstruction uncertainty.</b> The parser had to guess-rebuild a header row it
  *       was not confident about -- a shaky header means the column-to-value mapping for the whole
  *       table is uncertain, not just one cell.</li>

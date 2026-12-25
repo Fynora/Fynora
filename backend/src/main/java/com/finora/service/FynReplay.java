@@ -12,12 +12,12 @@ import java.util.function.UnaryOperator;
 
 /**
  * What a later question in the same chat tells the AI about an earlier answer ({@code chat_messages.ai_replay}):
- * the lookups, and the sentence with its placeholders still in it. The names in it are hidden as it goes out, not as
- * it is kept: the number a name is hidden under is good for one request only.
+ * the lookups, and a fixed sentence, never the figures and never what the AI wrote. The names in it are hidden as it goes
+ * out, not as it is kept: the number a name is hidden under is good for one request only.
  */
 final class FynReplay {
 
-    /** Said in place of the server's own sentence, which can name shops and accounts. */
+    /** Said in place of the answer, which can name shops and accounts. */
     static final String ANSWERED = "Answered with the figures.";
 
     private FynReplay() {}

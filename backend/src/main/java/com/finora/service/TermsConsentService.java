@@ -108,6 +108,21 @@ public class TermsConsentService {
         return users.save(user);
     }
 
+    /**
+     * The person read what a typed question sends to the AI, and agreed. Kept apart from {@link #submit}: it never turns
+     * AI features on, so a screen left open after they were turned off elsewhere cannot do so either.
+     */
+    @Transactional
+    public void agreeToFynNotice(UUID userId, String version) {
+        User user = users.findById(userId).orElseThrow(() -> new ApiException(ErrorCode.AUTH_FORBIDDEN));
+        if (!FynNotice.CURRENT_VERSION.equals(version)) throw new ApiException(ErrorCode.FYN_NOTICE_OUTDATED);
+        if (!Boolean.TRUE.equals(user.getAiProcessingConsent())) throw new ApiException(ErrorCode.FYN_AI_CONSENT_OFF);
+        user.recordFynNotice(version, Instant.now());
+        users.save(user);
+        auditService.record(userId, "FYN_NOTICE_AGREED", "User", userId,
+                Map.of("version", version, "channel", clientIdentity.platform().name()));
+    }
+
     private void accept(User user, String version, ClientPlatform channel, Instant at) {
         acceptances.save(new UserTermsAcceptance(user.getId(), version, at, channel));
         user.recordTermsAcceptance(version, at);
