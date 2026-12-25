@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReferralsScreen } from '../screens/ReferralsScreen';
 import { passApi, referralsApi, type MyPasses, type MyReferralsDto } from '../api/endpoints';
 
+jest.mock('../lib/trackNavigation', () => ({ trackNavigation: jest.fn() }));
 jest.mock('../api/endpoints', () => ({
   referralsApi: { myCode: jest.fn(), mine: jest.fn(), redeem: jest.fn(), applyCode: jest.fn() },
   passApi: { mine: jest.fn(), create: jest.fn() },

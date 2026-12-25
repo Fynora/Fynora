@@ -1,10 +1,11 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useQuery } from '@tanstack/react-query';
 import { passApi, type PassAnswer } from '../api/endpoints';
 import { Button } from '../components/Button';
 import { GlassScreen } from '../components/GlassScreen';
+import { PassAnswerSkeleton } from '../components/skeletons/ScreenSkeletons';
 import { LoadFailed } from '../components/LoadFailed';
 import { trackNavigation } from '../lib/trackNavigation';
 import type { AppTabParamList } from '../navigation/types';
@@ -28,10 +29,10 @@ export function PassAnswerScreen() {
   if (data?.state === 'READY' && data.answer) return <PassAnswerView data={data} />;
   if (!data) {
     return (
-      <GlassScreen style={[styles.page, styles.centred]}>
+      <GlassScreen style={[styles.page, isError && styles.centred]}>
         {isError ? (
           <LoadFailed variant="screen" message="We couldn't load your answer. Please try again." onRetry={() => void refetch()} />
-        ) : <ActivityIndicator color={c.primary} accessibilityLabel="Loading" />}
+        ) : <PassAnswerSkeleton />}
       </GlassScreen>
     );
   }

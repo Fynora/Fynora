@@ -1,12 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { passApi } from '../api/endpoints';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { GlassScreen } from '../components/GlassScreen';
+import { PassAnswerSkeleton } from '../components/skeletons/ScreenSkeletons';
 import { trackNavigation } from '../lib/trackNavigation';
 import type { AppTabParamList } from '../navigation/types';
 import { spacing, typography, useTheme } from '../theme';
@@ -51,7 +53,7 @@ export function PassForImport() {
  * Not decided by whether the pass is used: saving is what uses it.
  */
 export function AnswerFirst({ saved, children }: { saved: string[]; children: ReactNode }) {
-  const c = useTheme();
+  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const passes = useQuery({ queryKey: ['passes-mine'], queryFn: () => passApi.mine() });
   const came = !!passes.data?.received;
@@ -72,9 +74,9 @@ export function AnswerFirst({ saved, children }: { saved: string[]; children: Re
   const showDetails = <Button label="See import details" variant="secondary" onPress={() => setDetails(true)} />;
   if (passes.isPending || (came && answer.isPending)) {
     return (
-      <GlassScreen style={styles.waiting}>
-        <ActivityIndicator color={c.primary} accessibilityLabel="Loading" />
-        <View>{showDetails}</View>
+      <GlassScreen style={[styles.waiting, { paddingTop: insets.top + spacing.md }]}>
+        <PassAnswerSkeleton />
+        {showDetails}
       </GlassScreen>
     );
   }
@@ -83,5 +85,5 @@ export function AnswerFirst({ saved, children }: { saved: string[]; children: Re
 
 const styles = StyleSheet.create({
   card: { gap: spacing.xs },
-  waiting: { flex: 1, justifyContent: 'center', padding: spacing.md, gap: spacing.lg },
+  waiting: { flex: 1, padding: spacing.md, gap: spacing.md },
 });

@@ -5,6 +5,7 @@ import { PassScreen } from './PassScreen';
 import { passApi, type PassPreview } from '../api/endpoints';
 import { PassContext } from '../sealed-pass/PassProvider';
 
+jest.mock('../lib/trackNavigation', () => ({ trackNavigation: jest.fn() }));
 jest.mock('../api/endpoints', () => ({ passApi: { mine: jest.fn(), preview: jest.fn(), seen: jest.fn() } }));
 // Not spy-able: see LaunchAnimation.test.tsx.
 let mockReduced = true;

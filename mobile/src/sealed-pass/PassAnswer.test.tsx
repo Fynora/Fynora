@@ -5,7 +5,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PassAnswerScreen } from '../screens/PassAnswerScreen';
 import { AnswerFirst, PassForImport } from './PassImport';
 import { passApi, type MyPasses, type PassAnswer, type PassAnswerDetail } from '../api/endpoints';
+import { expectSkeletonNotSpinner, never } from '../test/loadingStates';
 
+jest.mock('../lib/trackNavigation', () => ({ trackNavigation: jest.fn() }));
 jest.mock('../api/endpoints', () => ({ passApi: { mine: jest.fn(), answer: jest.fn() } }));
 const mockNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate: mockNavigate }) }));
@@ -130,6 +132,12 @@ describe('the answer', () => {
     answers({}, { amount: 6100 });
     render(page);
     expect(await screen.findByText('₹6,100')).toBeOnTheScreen();
+  });
+
+  it('shows placeholders while it loads', () => {
+    api.answer.mockReturnValue(never());
+    show(<PassAnswerScreen />);
+    expectSkeletonNotSpinner();
   });
 
   it('offers to try again when it cannot be loaded', async () => {

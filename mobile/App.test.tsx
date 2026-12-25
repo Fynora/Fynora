@@ -40,6 +40,7 @@ jest.mock('./src/components/RootWarningBanner', () => ({ RootWarningBoundary: ({
 jest.mock('./src/context/AuthContext', () => ({ AuthProvider: ({ children }: { children: unknown }) => children }));
 jest.mock('./src/context/ToastContext', () => ({ ToastProvider: ({ children }: { children: unknown }) => children }));
 jest.mock('./src/onboarding/OnboardingStepContext', () => ({ OnboardingStepProvider: ({ children }: { children: unknown }) => children }));
+jest.mock('./src/sealed-pass/PassProvider', () => ({ PassProvider: ({ children }: { children: unknown }) => children }));
 // Counts mounts, so a test can prove the launch animation ending never remounts the app tree.
 const mockNavigatorMounts = { count: 0 };
 jest.mock('./src/navigation/RootNavigator', () => {
