@@ -343,36 +343,8 @@ for (const [width, height] of [
       const turn = () => page.evaluate(() => [...document.querySelectorAll('#ask-fyn .hf-question')].findIndex((question) => question.hasAttribute('data-turn')));
 
       if (!beside) {
-        const said = () => page.evaluate(() => [...document.querySelectorAll('#ask-fyn .hf-question')].map((question) => question.hasAttribute('data-said')));
-        // Nothing is said while the chat is still below the screen.
-        expect(await said()).toEqual([false, false, false, false]);
+        // What the phone does in one column is asked in askfyn-phone.spec.ts, at several sizes.
         await expect(page.locator('#ask-fyn .hf-phone')).toBeVisible();
-
-        // Each question is said as it comes up the screen, with its answer, and the ones before it.
-        for (const n of [0, 1, 2, 3]) {
-          await bring(page, `#ask-fyn button[data-question="${n}"]`, 0.8);
-          await page.waitForTimeout(900);
-          expect(await said(), `scrolled to question ${n}`).toEqual([0, 1, 2, 3].map((i) => i <= n));
-          await expect(page.locator(`#ask-fyn button[data-question="${n}"]`)).toBeVisible();
-          expect(await inPage(page, sectionFaults, 'ask-fyn', n)).toEqual([]);
-        }
-
-        // Scrolled away and back, all of it is still said.
-        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-        await page.waitForTimeout(200);
-        await bring(page, '#ask-fyn .hf-questions', 0.2);
-        await page.waitForTimeout(300);
-        expect(await said()).toEqual([true, true, true, true]);
-        expect(await turn()).toBe(-1);
-        expect(await inPage(page, sectionFaults, 'ask-fyn', 0)).toEqual([]);
-
-        // A question is still a button: pressed, it is said to a screen reader too.
-        await bring(page, '#ask-fyn button[data-question="2"]', 0.4);
-        await page.locator('#ask-fyn button[data-question="2"]').click();
-        await expect(page.locator('#ask-fyn button[data-question="2"]')).toHaveAttribute('aria-pressed', 'true');
-        await expect(page.locator('#ask-fyn [aria-live="polite"]')).toHaveText(/₹4,100/);
-        expect(await turn()).toBe(-1);
-        expect(await inPage(page, scrollsSideways)).toBe(false);
         expect(problems).toEqual([]);
         return;
       }

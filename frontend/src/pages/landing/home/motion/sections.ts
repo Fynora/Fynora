@@ -109,6 +109,13 @@ const FIRST_LINE = 0.72;
  * low enough that it comes in as the visitor reaches it, high enough that its coming in is seen.
  */
 const SAY_LINE = 0.86;
+/** What the Ask Fyn phone leaves of an upright screen's height: the header, and air above and below. */
+const CHAT_CLEAR = 96;
+/**
+ * The phone that stays on an upright screen is scrolled past on a track. Each question after the
+ * first has one share of the track, and the last has this much of a share more to be read in.
+ */
+const CHAT_HOLD = 0.5;
 /** What stands between one answer in the phone and the next question, in px. */
 const PAIR_GAP = 16;
 /** The newest answer's figure: how long it waits for its bubble to come in, then how long it counts, in ms. */
@@ -388,6 +395,10 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
   // In one column there is no room beside a phone, so the questions go inside it (data-chat): the
   // whole conversation, each question and its answer coming in as they come up the screen
   // (data-said), and staying. A wide screen too short for the phone keeps the plain page's list.
+  // Where that phone can be no taller than the screen and still hold each question with its answer
+  // (data-fit), it is: it stays on the screen while its track is scrolled, and each share of the
+  // track asks the next question, the earlier ones going up out of its screen as beside the wide
+  // phone. A press there asks nothing: the questions not yet asked can only be reached by scrolling.
   const asking = root.querySelector<HTMLElement>('#ask-fyn .hf-questions');
   const handset = asking?.querySelector<HTMLElement>('.hf-phone') ?? null;
   const questions = asking ? [...asking.querySelectorAll<HTMLElement>('.hf-question')] : [];
@@ -439,9 +450,15 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
     marks.text(counting.el, `${counting.lead}${grouped(countTo(0, counting.value, through))}${counting.tail}`);
   };
 
-  /** Shows question `i` as the newest. `arrived`: it was asked going forward, so it comes in. */
-  const show = (i: number, arrived = false): void => {
-    shown = i;
+  /** The one-column phone fits on the screen, and stays on it. */
+  let fitted = false;
+  /** The newest question in the phone that stays; -1 while none has been asked. */
+  let newest = -1;
+  /** The question of that phone that has the keyboard, or -1. */
+  let held = -1;
+
+  /** Marks question `i` as the newest. `arrived`: it was asked going forward, so it comes in. */
+  const turnTo = (i: number, arrived = false): void => {
     let above = 0;
     const up = questions.map(() => 0);
     for (let n = i - 1; n >= 0; n--) {
@@ -452,11 +469,17 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
       marks.attr(question, 'data-turn', n === i ? '' : null);
       marks.attr(question, 'data-old', n < i ? '' : null);
       marks.attr(question, 'data-new', arrived && n === i ? '' : null);
-      const reply = replies[n];
-      if (reply) marks.style(reply, '--hf-up', n < i ? `-${Math.round(up[n])}px` : '0px');
+      // Beside the questions only the answer is in the phone. In one column the question is too.
+      const moved = fitted ? question : replies[n];
+      if (moved) marks.style(moved, '--hf-up', n < i ? `-${Math.round(up[n])}px` : '0px');
     });
     if (counting && counting.i !== i) endCount();
     if (arrived && counting?.i !== i) beginCount(i);
+  };
+  /** Shows question `i` as the newest in the phone beside the questions. */
+  const show = (i: number, arrived = false): void => {
+    shown = i;
+    turnTo(i, arrived);
   };
 
   /** The questions are shown as a chat inside the phone: the sections are in one column. */
@@ -472,17 +495,44 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
     for (const question of questions) marks.forget(question);
     for (const reply of replies) if (reply) marks.forget(reply);
     spoken = questions.map(() => false);
+    newest = -1;
+    held = -1;
   };
 
   const fitPhone = (): void => {
     const wasChat = chat;
+    const wasFitted = fitted;
     phone = false;
     chat = false;
+    fitted = false;
     if (!asking || !handset || questions.length === 0) return;
     if (oneColumn) {
       if (!wasChat) plainList();
       chat = true;
       marks.attr(asking, 'data-chat', '');
+      // Measured as the phone that stays: the stylesheet lays it out, and the sizes are read.
+      marks.attr(asking, 'data-fit', '');
+      pairs = questions.map((_, i) => {
+        const asker = askers[i];
+        const reply = replies[i];
+        return asker && reply ? reply.offsetTop + reply.offsetHeight - asker.offsetTop : 0;
+      });
+      // Each question must fit with its answer between the phone's name and its field, as beside
+      // the wide phone. One with no height has not been laid out.
+      const holds = (question: HTMLElement, i: number): boolean => {
+        const css = view.getComputedStyle(question);
+        return pairs[i] > 0 && pairs[i] <= question.clientHeight - px(css.paddingTop) - px(css.paddingBottom);
+      };
+      fitted = handset.offsetHeight > 0 && handset.offsetHeight <= view.innerHeight - CHAT_CLEAR && questions.every(holds);
+      if (!fitted) marks.attr(asking, 'data-fit', null);
+      if (fitted !== wasFitted) {
+        // One kind of phone to the other: nothing of the first is left on the questions.
+        endCount();
+        for (const question of questions) marks.forget(question);
+        spoken = questions.map(() => false);
+      }
+      // The same question, at the sizes just read.
+      if (fitted) turnTo(newest);
       return;
     }
     if (wasChat) plainList();
@@ -514,8 +564,38 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
     show(shown);
   };
 
+  const askOnTrack = (tall: number): void => {
+    if (!fitted || !asking || !handset) return;
+    // A question that has the keyboard is the newest wherever the page is: it has to be seen. One
+    // only pressed with a finger is not held, or those after it could never be reached.
+    const active = doc.activeElement;
+    let turn = askers.findIndex((asker) => asker !== null && asker === active && asker.matches(':focus-visible'));
+    const track = asking.getBoundingClientRect();
+    const frame = handset.getBoundingClientRect();
+    const share = (track.height - frame.height) / (questions.length - 1 + CHAT_HOLD);
+    if (turn >= 0 && turn !== held && share > 0) {
+      // The page goes to that question's own place on the track, a quarter of the way into its
+      // share: the phone is whole on the screen there, and nothing jumps when the keyboard goes on.
+      const stays = px(view.getComputedStyle(handset).top);
+      view.scrollTo({ top: view.scrollY + track.top - stays + (turn + 0.25) * share, behavior: 'instant' });
+    }
+    held = turn;
+    if (turn < 0) {
+      // Gone off the top: the phone went with its track, and keeps what it showed.
+      if (!(track.bottom > 0)) return;
+      // Until the whole phone is on the screen its chat is empty, as it is again above it.
+      if (frame.bottom <= tall) {
+        const last = questions.length - 1;
+        turn = share > 0 ? Math.min(last, Math.max(0, Math.floor((frame.top - track.top) / share))) : last;
+      }
+    }
+    if (turn === newest) return;
+    turnTo(turn, turn > newest);
+    newest = turn;
+  };
+
   const sayInTurn = (tall: number): void => {
-    if (!chat || !asking || spoken.every(Boolean)) return;
+    if (!chat || fitted || !asking || spoken.every(Boolean)) return;
     // The chat is still below the screen: none of it has come up.
     if (!(asking.getBoundingClientRect().top < tall)) return;
     askers.forEach((asker, i) => {
@@ -766,6 +846,7 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
       moveMonths(tall);
       moveEnding(tall);
       askInTurn(tall);
+      askOnTrack(tall);
       sayInTurn(tall);
       turnPhone(tall, f.dt);
       countAnswer(f.t);

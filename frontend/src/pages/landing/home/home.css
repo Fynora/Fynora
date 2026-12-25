@@ -2431,7 +2431,9 @@
      same four buttons and answers, drawn as one conversation. A question is the visitor's bubble,
      on the right, and still the button it was; its answer is Fyn's, on the left. The phone is as
      tall as the conversation. Each question comes in with its answer as it comes up the screen
-     (data-said, from the movement code) and stays; one that has the keyboard is always shown. */
+     (data-said, from the movement code) and stays; one that has the keyboard is always shown.
+     This is the phone only where one no taller than the screen has no room for an answer: where
+     it has, the rules after these make it that phone (data-fit). */
   .home-film[data-film] .hf-questions[data-chat] {
     position: relative;
     display: flex;
@@ -2466,7 +2468,7 @@
   .home-film[data-film] .hf-questions[data-chat] .hf-question > p {
     transition-delay: 0.16s;
   }
-  .home-film[data-film] .hf-questions[data-chat] .hf-question:not([data-said], :focus-within) > :is(button, p) {
+  .home-film[data-film] .hf-questions[data-chat]:not([data-fit]) .hf-question:not([data-said], :focus-within) > :is(button, p) {
     opacity: 0;
     transform: translateY(14px);
     pointer-events: none;
@@ -2502,6 +2504,81 @@
   /* The pressed question: its answer is ringed. */
   .home-film[data-film] .hf-questions[data-chat] .hf-question[data-asked] p {
     box-shadow: 0 0 0 2px var(--m-mint);
+  }
+
+  /* ---------- The Ask Fyn phone, in one column, where it fits on the screen ----------
+     The phone above is as tall as the whole conversation: longer than a screen. Where a phone no
+     taller than the screen can still hold each question with its answer, the movement code marks
+     the list data-fit as well, and the phone is that. It stays on the screen (sticky) while its
+     track is scrolled, and each share of the track asks the next question.
+
+     The frame and the four questions stand in the same place, as the answers do in the phone
+     beside the questions. The newest (data-turn) is at the foot of the phone's screen. Those
+     before it (data-old) stay above it, fainter, each moved up by what was said after it
+     (--hf-up). Those not asked yet are only not drawn, so a screen reader still reads all four.
+     One asked going forward (data-new) comes in, its answer a moment after it. */
+  .home-film[data-film] .hf-questions[data-chat][data-fit] {
+    /* What the screen has under the header's 72px, less 12px of air above and below. */
+    --hf-phone-h: clamp(380px, calc(100svh - 96px), 624px);
+    display: grid;
+    grid-template: 1fr / minmax(0, 1fr);
+    gap: 0;
+    /* The phone, and what is scrolled while it stays: two fifths of the screen to each question
+       after the first, and half as much again for the last to be read. The movement code shares
+       out whatever this comes to. */
+    height: calc(var(--hf-phone-h, 520px) + 140svh);
+    padding: 0;
+  }
+  .home-film[data-film] .hf-questions[data-chat][data-fit] :is(.hf-phone, .hf-question) {
+    position: sticky;
+    /* In the middle of what the screen has under the header's 72px. */
+    inset: calc(36px + (100svh - var(--hf-phone-h, 520px)) / 2) auto auto;
+    grid-area: 1 / 1;
+    align-self: start;
+    box-sizing: border-box;
+    height: var(--hf-phone-h, 520px);
+  }
+  .home-film[data-film] .hf-questions[data-chat][data-fit] .hf-question {
+    justify-content: flex-end;
+    /* Under the phone's name and the fade below it, and above its field: as beside the questions. */
+    padding: 128px 29px 89px;
+    /* Never scrolled, by a question taking the keyboard or by anything else. */
+    overflow: clip;
+    /* An earlier question goes out under the phone's name. */
+    -webkit-mask-image: linear-gradient(transparent 92px, rgb(0 0 0) 128px);
+    mask-image: linear-gradient(transparent 92px, rgb(0 0 0) 128px);
+    /* Four boxes stand on one another: only a question that is drawn takes a press. */
+    pointer-events: none;
+  }
+  /* Not asked yet: not drawn, and a little below and smaller, where it comes in from. */
+  .home-film[data-film] .hf-questions[data-chat][data-fit] .hf-question > :is(button, p) {
+    flex: none;
+    opacity: 0;
+    transform: translateY(26px) scale(0.94);
+    pointer-events: none;
+    transition:
+      opacity 0.4s,
+      transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  /* Fainter than the newest, and still strong enough to read: the question is a button yet. */
+  .home-film[data-film] .hf-questions[data-chat][data-fit] .hf-question[data-old] > :is(button, p) {
+    opacity: 0.55;
+    transform: translateY(var(--hf-up, 0px));
+    pointer-events: auto;
+  }
+  .home-film[data-film] .hf-questions[data-chat][data-fit] .hf-question[data-turn] > :is(button, p) {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+  .home-film[data-film] .hf-questions[data-chat][data-fit] .hf-question[data-new] > p {
+    transition-delay: 0.42s;
+  }
+  .home-film[data-film] .hf-questions[data-chat][data-fit] .hf-question[data-old] > button:active {
+    transform: translateY(var(--hf-up, 0px)) scale(0.98);
+  }
+  .home-film[data-film] .hf-questions[data-chat][data-fit] .hf-question[data-turn] > button:active {
+    transform: scale(0.98);
   }
 }
 
@@ -3224,6 +3301,7 @@
   .home-film[data-film] .hf-questions[data-phone] .hf-question button,
   .home-film[data-film] .hf-questions[data-phone] .hf-question p > span,
   .home-film[data-film] .hf-questions[data-chat] .hf-question > :is(button, p),
+  .home-film[data-film] .hf-questions[data-chat][data-fit] .hf-question > :is(button, p),
   .home-film .hf-strip i,
   .home-film .hf-btn,
   .home-film .hf-header-bar,

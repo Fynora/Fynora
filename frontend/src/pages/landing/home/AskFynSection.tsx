@@ -11,7 +11,8 @@ const figure = (i: number) => `${rupees(SAMPLE_ANSWERS[i].amount)}${SAMPLE_ANSWE
  * There is one set of elements: the plain page shows them as a list of questions and answers, and
  * with the film the stylesheet shows the same elements as a chat in a phone (`data-question`,
  * `data-answer`): beside the questions on a wide screen, the newest answer under the earlier ones,
- * and with the questions inside it in one column, the whole conversation. What the chat needs
+ * and with the questions inside it in one column, where the phone stays on the screen and each
+ * question is asked as the visitor scrolls. What the chat needs
  * besides them is drawn here too and is nothing to a screen reader: the phone's frame with its
  * name and its box to type in, and (for the wide screen) each question said again above its
  * answer. None of it is shown on the plain page.
