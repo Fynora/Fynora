@@ -6,7 +6,7 @@ import {
   CheckCircle2, UploadCloud, AlertTriangle, Clock, FileText, FileSpreadsheet, Trash2, RefreshCw,
   ChevronLeft, ChevronRight, Shield, Sparkles, Lock, X, ArrowRight,
 } from 'lucide-react';
-import { importApi, importJobsApi, statementImportsApi, categoriesApi, accountsApi, type StagingResult, type PreviousImport, type FreePlanLimitNotice } from '../api/endpoints';
+import { importApi, importJobsApi, statementImportsApi, categoriesApi, accountsApi, passApi, type StagingResult, type PreviousImport, type FreePlanLimitNotice } from '../api/endpoints';
 import { newIdempotencyKey } from '../lib/idempotencyKey';
 import {
   PDF_PASSWORD_REQUIRED, PDF_PASSWORD_INVALID, IMPORT_SESSION_ALREADY_CONFIRMED,
@@ -56,6 +56,7 @@ import { estimateOpeningBalanceFromTotalDue, toNewAccountPayload } from '../lib/
 import { accountNameForBank, bankHint, bankSourceOf, initialBankChoice } from '../lib/importBank';
 import { BankPicker } from '../components/BankPicker';
 import { isHeld } from '../lib/importJob';
+import { AnswerFirst, PassForImport } from '../sealed-pass/PassImport';
 import { Button, ConfirmDialog, IconButton, FinoraCard, useDialogA11y } from '../design-system';
 import { DiscardReasonPicker } from '../components/DiscardReasonPicker';
 import type { DiscardReason } from '../lib/discardReasons';
@@ -224,6 +225,8 @@ function invalidateImportRelatedQueries(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: ['onboarding'] });
   // Money with people (balances, questions, and People Part 15's after-upload card) reads the new payments.
   void queryClient.invalidateQueries({ queryKey: ['people'] });
+  // A first statement is what lets someone send a pass, and what uses the one they were sent.
+  void queryClient.invalidateQueries({ queryKey: ['passes-mine'] });
 }
 
 export default function Import() {
@@ -231,6 +234,8 @@ export default function Import() {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
+  // Kept loaded through a long review, so the summary does not have to wait for it (AnswerFirst).
+  useQuery({ queryKey: ['passes-mine'], queryFn: () => passApi.mine() });
   const { fullName } = useAuth();
 
   // "Re-import Statement" (from the Statement History page) lands here with the original file's
@@ -1314,15 +1319,21 @@ export default function Import() {
             startOver() happens to maintain today but nothing enforces. */}
         {step === 'summary' && summary ? (
           <motion.div key="summary-single" {...stepMotionProps}>
-            <ImportSummaryScreen summary={summary} onDone={() => { trackNavigation('home', 'contextual'); void navigate('/app'); }} onImportAnother={startOver} />
+            <AnswerFirst saved={[summary.statementImportId]}>
+              <ImportSummaryScreen summary={summary} onDone={() => { trackNavigation('home', 'contextual'); void navigate('/app'); }} onImportAnother={startOver} />
+            </AnswerFirst>
           </motion.div>
         ) : step === 'summary' && multiSummary ? (
           <motion.div key="summary-multi" {...stepMotionProps}>
-            <MultiImportSummaryScreen summaries={multiSummary} onDone={() => { trackNavigation('home', 'contextual'); void navigate('/app'); }} onImportAnother={startOver} />
+            <AnswerFirst saved={multiSummary.map((s) => s.statementImportId)}>
+              <MultiImportSummaryScreen summaries={multiSummary} onDone={() => { trackNavigation('home', 'contextual'); void navigate('/app'); }} onImportAnother={startOver} />
+            </AnswerFirst>
           </motion.div>
         ) : null}
         {step === 'upload' && (
           <motion.div key="upload" className="space-y-4" {...stepMotionProps}>
+          {/* Through the upload, the reading and a hold alike: the question stays theirs. */}
+          <PassForImport />
           {/* Page header -- shown only in the true idle state (same condition the dropzone/
               connected-accounts row below already uses), never alongside an in-flight job, a
               pending PDF password prompt, or the review/summary steps. */}

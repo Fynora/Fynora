@@ -50,6 +50,7 @@ export function StatementRefreshBanner({ plain = false }: {
     setBusy(true);
     setFailed(false);
     const all: RefreshRunDetail[] = [];
+    let threw = false;
     try {
       // Ten at a time server-side; keep going while more remain and the last call made progress.
       for (let round = 0; round < 20; round++) {
@@ -58,13 +59,13 @@ export function StatementRefreshBanner({ plain = false }: {
         if (res.remaining === 0 || res.results.length === 0) break;
       }
     } catch {
+      threw = true;
       setFailed(true);
     } finally {
       setBusy(false);
-      if (all.length > 0) {
-        setResults(all);
-        afterChanges();
-      }
+      if (all.length > 0) setResults(all);
+      // Also after a failure: the server may have finished what this device stopped waiting for.
+      if (all.length > 0 || threw) afterChanges();
     }
   }
 

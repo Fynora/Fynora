@@ -1,5 +1,5 @@
-// Checks a finished build, so it is skipped in an ordinary test run. CI's "Home page film" job
-// builds twice and runs it after each build:
+// Checks a finished build, so it is skipped in an ordinary test run. CI runs it after two builds,
+// the first in its "User frontend" job and the second in "Home page film":
 //
 //   npm run build                         && HOME_FILM_BUILD_CHECK=off npm test -- scripts/homeFilmBuild.test.ts
 //   FINORA_HOME_FILM=true npm run build   && HOME_FILM_BUILD_CHECK=on  npm test -- scripts/homeFilmBuild.test.ts

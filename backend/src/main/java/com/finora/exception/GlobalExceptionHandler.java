@@ -2,9 +2,15 @@ package com.finora.exception;
 
 import com.finora.dto.ApiResponse;
 import com.finora.entity.User;
+import com.finora.observability.RequestFailureReporter;
+import com.finora.sealedpass.SealedPassCodes;
 import com.finora.security.RefreshTokenCookie;
 import com.finora.util.LogSanitizer;
 import jakarta.servlet.http.HttpServletRequest;
+import org.apache.tomcat.util.http.fileupload.FileUploadException;
+import org.apache.tomcat.util.http.fileupload.InvalidFileNameException;
+import org.apache.tomcat.util.http.fileupload.MultipartStream;
+import org.apache.tomcat.util.http.fileupload.impl.InvalidContentTypeException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.env.Environment;
@@ -27,6 +33,7 @@ import java.util.Arrays;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import java.time.format.DateTimeParseException;
 
@@ -110,11 +117,12 @@ public class GlobalExceptionHandler {
         if (ex.getStatus().is5xxServerError() && ex.getCode() != null && ex.getCode().intentionalRejection()) {
             log.warn("Deliberate rejection ApiException [{}] on {} {}: {}",
                     errorCode, LogSanitizer.sanitize(request.getMethod()),
-                    LogSanitizer.sanitize(request.getRequestURI()), ex.getMessage());
+                    LogSanitizer.sanitize(SealedPassCodes.hideIn(request.getRequestURI())), ex.getMessage());
         } else if (ex.getStatus().is5xxServerError()) {
             log.error("Server-error ApiException [{}] on {} {}: {}",
                     errorCode, LogSanitizer.sanitize(request.getMethod()),
-                    LogSanitizer.sanitize(request.getRequestURI()), ex.getMessage(), ex);
+                    LogSanitizer.sanitize(SealedPassCodes.hideIn(request.getRequestURI())), ex.getMessage(), ex);
+            RequestFailureReporter.report(ex, request, errorCode);
         }
 
         if (ex.getCode() == ErrorCode.IMPORT_PDF_PASSWORD_REQUIRED) {
@@ -242,7 +250,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolation(DataIntegrityViolationException ex,
                                                                           HttpServletRequest request) {
         log.warn("Data integrity violation on {} {}", LogSanitizer.sanitize(request.getMethod()),
-                LogSanitizer.sanitize(request.getRequestURI()), ex);
+                LogSanitizer.sanitize(SealedPassCodes.hideIn(request.getRequestURI())), ex);
         // Postgres SQLSTATE class 22 is "data exception": a value the column cannot hold -- a number
         // past NUMERIC(14,2), text past its VARCHAR length, a U+0000 Postgres cannot store, a date
         // out of range. Spring files these under the same exception as a unique-key race, so they
@@ -423,6 +431,49 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Every other upload that could not be read. Spring answers a request the sender got wrong and a
+     * disk this server could not write to with the same exception, so the cause decides: only a known
+     * sender's mistake is a 400. Anything else, a full disk or a type nobody has seen yet, stays a server
+     * error that reaches the owner.
+     *
+     * <p>The log line carries the type and never the message, which can quote the file's name.
+     */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMultipartFailure(MultipartException ex, HttpServletRequest request) {
+        Throwable mistake = sendersMistakeIn(ex);
+        if (mistake == null) return handleGeneric(ex, request);
+        log.warn("Refusing an upload that could not be read on {} {}: {}", LogSanitizer.sanitize(request.getMethod()),
+                LogSanitizer.sanitize(SealedPassCodes.hideIn(request.getRequestURI())), mistake.getClass().getName());
+        return ResponseEntity.badRequest().body(ApiResponse.error(
+                "That upload arrived incomplete or damaged. Please try again.", "MALFORMED_UPLOAD"));
+    }
+
+    /** What the sender got wrong, or null when the cause is not known to be theirs. */
+    private static Throwable sendersMistakeIn(MultipartException ex) {
+        // Spring reading a part's own Content-Disposition: a file name in an unknown character set.
+        if (ex.getCause() instanceof IllegalArgumentException badHeader) return badHeader;
+        // Bounded: a cause chain can in principle loop, and this runs on an error path.
+        Throwable t = ex.getCause();
+        for (int depth = 0; t != null && depth < 20; depth++, t = t.getCause()) {
+            boolean theirs = t instanceof InvalidContentTypeException
+                    || t instanceof InvalidFileNameException
+                    || t instanceof MultipartStream.MalformedStreamException
+                    || t instanceof MultipartStream.IllegalBoundaryException
+                    // Tomcat has no type of its own for "no boundary". A failed write always has a cause.
+                    || (t.getClass() == FileUploadException.class && t.getCause() == null)
+                    || (t instanceof NullPointerException && thrownByTheBodyParser(t));
+            if (theirs) return t;
+        }
+        return null;
+    }
+
+    /** Tomcat's parser trips over a nested list with no boundary. It only reads the body, never the disk. */
+    private static boolean thrownByTheBodyParser(Throwable t) {
+        StackTraceElement[] stack = t.getStackTrace();
+        return stack.length > 0 && stack[0].getClassName().equals(MultipartStream.class.getName());
+    }
+
+    /**
      * The last unmapped client-input channel (BH-008, BH-009).
      *
      * <p>Two endpoints reached {@code IllegalArgumentException} from ordinary query parameters and
@@ -458,7 +509,7 @@ public class GlobalExceptionHandler {
                                                                     HttpServletRequest request) {
         log.warn("Rejecting a request with an unusable argument on {} {}. If this is not a bad "
                         + "parameter from the caller, it is a bug in the handler for that route.",
-                LogSanitizer.sanitize(request.getMethod()), LogSanitizer.sanitize(request.getRequestURI()), ex);
+                LogSanitizer.sanitize(request.getMethod()), LogSanitizer.sanitize(SealedPassCodes.hideIn(request.getRequestURI())), ex);
         return ResponseEntity.badRequest()
                 .body(ApiResponse.error("One of the request's parameters is not valid.", "INVALID_PARAMETER"));
     }
@@ -472,6 +523,9 @@ public class GlobalExceptionHandler {
      * server-side first, correlation-ID-tagged (see CorrelationIdFilter/the logging.pattern in
      * application.yml), so nothing is lost for debugging; only the CLIENT-facing response now
      * withholds the raw message specifically in the prod profile.
+     *
+     * <p>Also reported to Sentry, which emails the owner: a log line reaches nobody. Spring wraps an
+     * {@link Error} thrown by a controller in an exception, so a missing library class arrives here too.
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleGeneric(Exception ex, HttpServletRequest request) {
@@ -480,7 +534,8 @@ public class GlobalExceptionHandler {
         // nothing and is the first thing you want. Deliberately no query string or body -- this is
         // a financial API and both carry customer data.
         log.error("Unhandled exception on {} {}", LogSanitizer.sanitize(request.getMethod()),
-                LogSanitizer.sanitize(request.getRequestURI()), ex);
+                LogSanitizer.sanitize(SealedPassCodes.hideIn(request.getRequestURI())), ex);
+        RequestFailureReporter.report(ex, request, "INTERNAL_ERROR");
         boolean isProd = Arrays.asList(environment.getActiveProfiles()).contains("prod");
         String message = isProd ? "Unexpected error" : "Unexpected error: " + ex.getMessage();
         return ResponseEntity.internalServerError().body(ApiResponse.error(message, "INTERNAL_ERROR"));

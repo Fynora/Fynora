@@ -73,6 +73,40 @@ public class StatementReachService {
                 latestStatementEnds.get(worst), behind.size()));
     }
 
+    /** Where the user's history starts and ends, for {@link MonthComparisonGate#isPartialBoundaryMonth}. */
+    public record HistoryEdges(LocalDate earliest, LocalDate latest) {}
+
+    /**
+     * The oldest and newest payment dates, each moved to the edge of its own month when a printed
+     * statement covers the days between: a statement for 1 to 30 November whose last payment was on the
+     * 28th holds the whole month. Neither date ever leaves its month, so the months a caller lists or
+     * compares stay the same; only whether the first and last of them are whole can change.
+     *
+     * <p>An account whose statements stop early is still caught by {@link #behindFor}, and a hole
+     * between two statements by {@link MonthComparisonGate#overlapsGap}.
+     */
+    @Transactional(readOnly = true)
+    public HistoryEdges historyEdges(UUID userId, java.util.Collection<UUID> accountIds,
+                                     LocalDate earliestTxn, LocalDate latestTxn) {
+        LocalDate earliest = earliestTxn;
+        if (earliestTxn != null) {
+            LocalDate monthStart = earliestTxn.withDayOfMonth(1);
+            if (monthStart.isBefore(earliestTxn)
+                    && accountCoverageService.printedPeriodCovers(userId, accountIds, monthStart, earliestTxn, false)) {
+                earliest = monthStart;
+            }
+        }
+        LocalDate latest = latestTxn;
+        if (latestTxn != null) {
+            LocalDate monthEnd = YearMonth.from(latestTxn).atEndOfMonth();
+            if (latestTxn.isBefore(monthEnd)
+                    && accountCoverageService.printedPeriodCovers(userId, accountIds, latestTxn, monthEnd, true)) {
+                latest = monthEnd;
+            }
+        }
+        return new HistoryEdges(earliest, latest);
+    }
+
     /** The first and last day of a month its figures cover: the dashboard's "20–30 Nov". */
     public record CoveredDays(LocalDate from, LocalDate through) {}
 

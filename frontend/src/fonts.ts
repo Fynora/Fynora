@@ -20,8 +20,7 @@
  *
  * Which weights: the same ones index.html's Google Fonts URL requested. Inter carries the product
  * UI (tailwind.config.js `sans`); Manrope is headings-only, on the marketing page and the auth
- * flow (`display`); Caveat is Statement History's hand-drawn annotation and Billing (`handwriting`),
- * one weight. A weight nothing sets would be a download for nothing, so do not add one here
+ * flow (`display`). A weight nothing sets would be a download for nothing, so do not add one here
  * without a use.
  */
 import '@fontsource/inter/400.css';
@@ -32,4 +31,3 @@ import '@fontsource/inter/800.css';
 import '@fontsource/manrope/600.css';
 import '@fontsource/manrope/700.css';
 import '@fontsource/manrope/800.css';
-import '@fontsource/caveat/600.css';

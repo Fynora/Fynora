@@ -1,5 +1,6 @@
 package com.finora.service;
 
+import com.finora.observability.RequestFailureReporter;
 import com.finora.observability.jobs.BackgroundJobReport;
 import com.finora.activation.ActivationAnswerRepository;
 import com.finora.activation.ImportFunnelDayRepository;
@@ -330,6 +331,14 @@ public class AccountPurgeSweepService {
     @org.springframework.beans.factory.annotation.Autowired
     void setSharedCorpusService(SharedCorpusService sharedCorpusService) {
         this.sharedCorpusService = sharedCorpusService;
+    }
+
+    /** Sealed passes sent and received (V387); setter-injected for the same reason as above. */
+    private com.finora.sealedpass.SealedPassRepository sealedPassRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSealedPassRepository(com.finora.sealedpass.SealedPassRepository sealedPassRepository) {
+        this.sealedPassRepository = sealedPassRepository;
     }
 
     /** The customer's own encryption keys (FYN-05); setter-injected for the same reason as above. */
@@ -906,6 +915,7 @@ public class AccountPurgeSweepService {
                         BackgroundJobReport.itemFailed(e);
                         log.error("Failed to cancel Razorpay subscription {} for user {} during account purge: {}",
                                 razorpaySubscriptionId, userId, e.getMessage(), e);
+                        RequestFailureReporter.needsAPerson("A deleted customer may still be charged by Razorpay", e);
                         auditService.record(userId, "RAZORPAY_SUBSCRIPTION_CANCEL_FAILED", "User", userId,
                                 Map.of("razorpaySubscriptionId", razorpaySubscriptionId,
                                         "error", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
@@ -948,6 +958,7 @@ public class AccountPurgeSweepService {
                         log.error("Failed to cancel Razorpay subscription {} for user {} during account purge " +
                                 "(in-flight checkout order {}): {}",
                                 razorpaySubscriptionId, userId, order.getId(), e.getMessage(), e);
+                        RequestFailureReporter.needsAPerson("A deleted customer may still be charged by Razorpay", e);
                         auditService.record(userId, "RAZORPAY_SUBSCRIPTION_CANCEL_FAILED", "User", userId,
                                 Map.of("razorpaySubscriptionId", razorpaySubscriptionId,
                                         "error", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
@@ -1024,6 +1035,12 @@ public class AccountPurgeSweepService {
             // ReferralRepository's own doc comments on why this does not try to preserve the OTHER
             // party's half of either row.
             referralGrantRepository.deleteByUserId(userId);
+            // V387: a pass has two people in it, and only this one is leaving. No other user's Plus is touched.
+            if (sealedPassRepository != null) {
+                sealedPassRepository.deleteUnclaimedBySender(userId);
+                sealedPassRepository.forgetSender(userId);
+                sealedPassRepository.forgetFriend(userId);
+            }
             referralCodeRepository.deleteByUserId(userId);
             // V241: only the purged user's rows as a REFERRER. Rows for charges the purged user
             // paid as the one referred are kept on purpose -- they carry no id of theirs, and a

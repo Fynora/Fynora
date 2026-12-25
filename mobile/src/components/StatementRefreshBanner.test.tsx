@@ -88,6 +88,20 @@ describe('StatementRefreshBanner (mobile)', () => {
     expectHaptics({ error: 1 });
   });
 
+  it('says nothing went wrong once the server turns out to have finished the update', async () => {
+    api.overview.mockResolvedValueOnce({ enabled: true, savePasswordAvailable: false,
+      updatable: [pending('s1')], needsPassword: [pending('locked', { status: 'NEEDS_PASSWORD' })] })
+      .mockResolvedValue({ enabled: true, savePasswordAvailable: false, updatable: [],
+        needsPassword: [pending('locked', { status: 'NEEDS_PASSWORD' })] });
+    api.applyAll.mockRejectedValueOnce(new Error('timeout'));
+    renderBanner();
+
+    fireEvent.press(await screen.findByTestId('statement-refresh-update-all'));
+
+    expect(await screen.findByText('Some of your statements need their password to be checked')).toBeOnTheScreen();
+    expect(screen.queryByText(/Something went wrong while updating/)).not.toBeOnTheScreen();
+  });
+
   it('stops when a call makes no progress, so it can never loop', async () => {
     api.overview.mockResolvedValue({ enabled: true, savePasswordAvailable: false, updatable: [pending('s1')], needsPassword: [] });
     api.applyAll.mockResolvedValue({ results: [], remaining: 1 });

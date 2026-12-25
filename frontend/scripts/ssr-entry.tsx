@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StaticRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ComponentType } from 'react';
 import Privacy from '../src/pages/Privacy';
 import Terms from '../src/pages/Terms';
@@ -24,6 +25,7 @@ import DataPromise from '../src/pages/DataPromise';
 // Through homePrerender.ts so the build switch (scripts/homeFilmSwitch.mjs) can choose the page.
 import HomePrerender from '../src/pages/homePrerender';
 import NotFound from '../src/pages/NotFound';
+import Pass from '../src/pages/Pass';
 
 // Re-exported so scripts/prerender.mjs (plain Node, no TypeScript) can reach them through this
 // bundle: the JSON-LD each route's HTML carries, built from the pages' own data.
@@ -138,3 +140,10 @@ export const pageCollections: PageCollection[] = [
  * never be in the sitemap, carries noindex, and gets no canonical or JSON-LD.
  */
 export const notFoundPage: () => string = page('/404', NotFound);
+
+/** The sealed pass, written to dist/pass.html: one closed envelope for every pass. Not in `routes`
+ *  either, for the same reason. It reads through React Query, which needs a store even to say "loading". */
+export const passPage: () => string = page('/pass', () => (
+  <QueryClientProvider client={new QueryClient()}><Pass /></QueryClientProvider>
+));
+export { PASS_PREVIEW_TITLE, WHAT_FYNORA_IS } from '../src/sealed-pass/passCopy';

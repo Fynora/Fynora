@@ -74,6 +74,35 @@ describe('StatementRefreshBanner', () => {
     expect(within(summary).getByText(/already up to date/i)).toBeInTheDocument();
   });
 
+  it('looks again after a failure, and says nothing went wrong if the server had finished', async () => {
+    const locked = [pending('locked', { status: 'NEEDS_PASSWORD' })];
+    api.overview.mockResolvedValueOnce({ enabled: true, savePasswordAvailable: false,
+      updatable: [pending('s1')], needsPassword: locked })
+      .mockResolvedValue({ enabled: true, savePasswordAvailable: false, updatable: [], needsPassword: locked });
+    api.applyAll.mockRejectedValueOnce(new Error('connection lost'));
+    const user = userEvent.setup();
+    renderBanner();
+
+    await user.click(await screen.findByRole('button', { name: /update 1 statement/i }));
+
+    expect(await screen.findByText('Some of your statements need their password to be checked')).toBeInTheDocument();
+    expect(screen.queryByText(/something went wrong while updating/i)).not.toBeInTheDocument();
+  });
+
+  it('keeps the error while there is still something to update', async () => {
+    api.overview.mockResolvedValue({ enabled: true, savePasswordAvailable: false,
+      updatable: [pending('s1')], needsPassword: [] });
+    api.applyAll.mockRejectedValueOnce(new Error('down'));
+    const user = userEvent.setup();
+    renderBanner();
+
+    await user.click(await screen.findByRole('button', { name: /update 1 statement/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/something went wrong while updating/i);
+    await waitFor(() => expect(api.overview).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
   it('stops when a call makes no progress, so it can never loop', async () => {
     api.overview.mockResolvedValue({ enabled: true, savePasswordAvailable: false, updatable: [pending('s1')], needsPassword: [] });
     api.applyAll.mockResolvedValue({ results: [], remaining: 1 });

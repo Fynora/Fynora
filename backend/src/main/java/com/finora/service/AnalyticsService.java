@@ -22,6 +22,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -761,6 +762,28 @@ public class AnalyticsService {
                 .map(t -> new CustomerSpendLine(t.getCategoryId(), t.getMerchantId(), spend.netting().spendAmount(t),
                         t.getTxnType() == Transaction.Type.EXPENSE, t.isNeedsCategoryReview(),
                         t.getReconciliationStatus() == Transaction.ReconciliationStatus.INVESTMENT_TRANSFER))
+                .toList();
+    }
+
+    /**
+     * One row of the spend in particular statements, priced as the customer's own reports price it.
+     * {@code printed} is the amount on the statement; {@code spend} is what it cost after refunds, and
+     * is negative for an unlinked refund ({@code purchase} false). No investment transfers, as in every
+     * period total.
+     */
+    public record StatementSpendLine(UUID categoryId, String categoryName, LocalDate date, BigDecimal printed,
+                                     BigDecimal spend, boolean purchase) {}
+
+    /** The spend in these statements only; a transfer or refund is still judged against everything
+     *  this customer has, so a row counts here exactly when it counts on their dashboard. */
+    public List<StatementSpendLine> statementSpendLines(UUID userId, Collection<UUID> statementImportIds) {
+        SpendRows spend = activeSpend(userId, null);
+        Map<UUID, String> names = new HashMap<>();
+        categoryRepository.findByUserId(userId).forEach(c -> names.put(c.getId(), c.getName()));
+        return RefundNetting.excludingInvestmentTransfers(spend.rows()).stream()
+                .filter(t -> t.getStatementImportId() != null && statementImportIds.contains(t.getStatementImportId()))
+                .map(t -> new StatementSpendLine(t.getCategoryId(), names.get(t.getCategoryId()), t.getTxnDate(),
+                        t.getAmount(), spend.netting().spendAmount(t), t.getTxnType() == Transaction.Type.EXPENSE))
                 .toList();
     }
 

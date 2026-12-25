@@ -250,4 +250,32 @@ class AccountCoverageServiceTest {
             @Override public LocalDate getPeriodEnd() { return LocalDate.parse(end); }
         };
     }
+
+    @Test
+    void printedPeriodCovers_asksForAFileHeldSinceTheLastDayBegan_inTheUsersZone() {
+        // Midnight on 30 November in India.
+        java.time.Instant lastDayBegan = java.time.Instant.parse("2026-11-29T18:30:00Z");
+        when(statementImportRepository.existsPrintedPeriodCovering(userId, List.of(accountId),
+                LocalDate.of(2026, 11, 27), LocalDate.of(2026, 11, 30), lastDayBegan)).thenReturn(true);
+
+        assertThat(service.printedPeriodCovers(userId, List.of(accountId),
+                LocalDate.of(2026, 11, 27), LocalDate.of(2026, 11, 30), true)).isTrue();
+    }
+
+    @Test
+    void printedPeriodCovers_asksNothingAboutTheImport_whenNotTold() {
+        when(statementImportRepository.existsPrintedPeriodCovering(userId, List.of(accountId),
+                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 3), null)).thenReturn(true);
+
+        assertThat(service.printedPeriodCovers(userId, List.of(accountId),
+                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 3), false)).isTrue();
+    }
+
+    @Test
+    void printedPeriodCovers_isFalseWithNoAccounts_andAsksNothing() {
+        assertThat(service.printedPeriodCovers(userId, List.of(),
+                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 3), true)).isFalse();
+
+        org.mockito.Mockito.verifyNoInteractions(statementImportRepository);
+    }
 }

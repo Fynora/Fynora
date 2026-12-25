@@ -100,6 +100,25 @@ class RuntimeDependencyVerifierTest {
     }
 
     @Test
+    void everyPaymentAndSignInLibrary_isAmongTheChecks() {
+        // An okhttp version with no classes in it broke every Razorpay call for a month, unseen by CI.
+        // The other tests replace these libraries with mocks, so this list is what would notice.
+        assertThat(verifier.checks()).extracting(Check::dependency)
+                .contains("razorpay", "firebase-admin", "jjwt", "google-api-client", "jwks-rsa", "webauthn");
+    }
+
+    @Test
+    void theSignInProbes_getAsFarAsTheyClaim() {
+        // A probe that throws counts as "it ran", so one refused at its first step would still pass.
+        for (String library : List.of("google-api-client", "jwks-rsa", "webauthn")) {
+            Check check = verifier.checks().stream().filter(c -> c.dependency().equals(library)).findFirst().orElseThrow();
+            Result result = verifier.run(check);
+            assertThat(result.outcome()).as("%s: %s", library, result.detail()).isEqualTo(Outcome.EXECUTED);
+            assertThat(result.detail()).as(library).doesNotStartWith("threw ");
+        }
+    }
+
+    @Test
     void firebaseReportsItselfVacuous_whenNoCredentialsAreConfigured() {
         // This verifier is constructed with Optional.empty(), i.e. the situation the CI smoke job
         // was in for four days. The firebase probe must say it proved nothing rather than pass.

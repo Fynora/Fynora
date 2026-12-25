@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { invitePromptApi, referralsApi, type InvitePromptEvent } from '../api/endpoints';
+import { Link } from 'react-router-dom';
+import { invitePromptApi, passApi, referralsApi, type InvitePromptEvent } from '../api/endpoints';
 import { Button } from '../design-system';
 import { inviteMessage, inviteSignupLink } from '../lib/inviteLink';
+import { trackNavigation } from '../lib/trackNavigation';
 
 /** Mirrors ReferralService.MILESTONE_REFERRALS on the backend (the Refer & Earn page's own copy). */
 const REFERRAL_MILESTONE = 7;
 
 type State =
   | { kind: 'hidden' }
+  /** The sealed pass is on: the card leads to Refer and earn, where the question is picked. */
+  | { kind: 'pass' }
   | { kind: 'shown'; code: string }
   | { kind: 'copied'; code: string }
   | { kind: 'copyFailed'; code: string }
@@ -68,10 +72,17 @@ export function InviteFriendCard({ statementImportIds }: { statementImportIds: s
     // which must never fail over it.
     Promise.resolve()
       .then(() => invitePromptApi.check(idsKey.split(',')))
-      .then((check) => (check.show ? referralsApi.myCode() : null))
-      .then((mine) => {
-        if (cancelled || !mine?.code) return;
-        setState({ kind: 'shown', code: mine.code });
+      .then((check) => (check.show ? passApi.mine() : null))
+      .then(async (passes): Promise<State> => {
+        if (!passes) return { kind: 'hidden' };
+        // Someone with no pass left to send is not asked, and it does not count as asking.
+        if (passes.enabled) return passes.canSend ? { kind: 'pass' } : { kind: 'hidden' };
+        const { code } = await referralsApi.myCode();
+        return code ? { kind: 'shown', code } : { kind: 'hidden' };
+      })
+      .then((next) => {
+        if (cancelled || next.kind === 'hidden') return;
+        setState(next);
         if (reportedFor.current !== idsKey) {
           reportedFor.current = idsKey;
           reportInviteEvent('SHOWN');
@@ -88,6 +99,28 @@ export function InviteFriendCard({ statementImportIds }: { statementImportIds: s
       <div className="mb-5 rounded-xl2 border border-border bg-bg p-4" data-testid="invite-friend-card" role="status">
         <p className="text-sm font-semibold text-ink">Thanks for sharing Fynora.</p>
       </div>
+    );
+  }
+
+  if (state.kind === 'pass') {
+    return (
+      <section className="mb-5 rounded-xl2 border border-border bg-bg p-4 space-y-3" data-testid="invite-friend-card"
+        aria-labelledby="invite-friend-title">
+        <div>
+          <p id="invite-friend-title" className="text-sm font-semibold text-ink">Send a friend a question about their money</p>
+          <p className="text-sm text-ink mt-0.5">Their own bank statement has the answer. Only they see it.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-4">
+          <Link to="/app/referrals"
+            onClick={() => { reportInviteEvent('SHARE_TAPPED'); trackNavigation('referrals', 'contextual'); }}
+            className="inline-flex min-h-[2.75rem] items-center text-sm font-semibold text-primary underline underline-offset-4">
+            Pick a question
+          </Link>
+          <button type="button" onClick={notNow} className="min-h-[2.75rem] text-sm font-medium text-muted hover:text-ink">
+            Not now
+          </button>
+        </div>
+      </section>
     );
   }
 

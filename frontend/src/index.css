@@ -755,6 +755,22 @@ input, textarea, select {
   .people-stack .people-figure:nth-child(3) { grid-column: auto; }
 }
 
+/* Billing: the status band (pages/billing/StatusBand.tsx), on the same surface. Its words are #F4F1EC,
+   #B5B2A9 and #fbbf24 (a failed payment), held by lib/glassContrast.test.ts. */
+.billing-quiet { background: none; color: #F4F1EC; border: 1px solid #ffffff4d; }
+.billing-action { min-height: 44px; padding: 8px 18px; }
+.billing-action:disabled { opacity: 0.6; }
+.billing-period { position: relative; margin-top: 26px; padding-top: 44px; }
+.billing-today { position: absolute; top: 0; transform: translateX(-50%); font-size: 0.8rem; white-space: nowrap; }
+.billing-today::after { content: ''; position: absolute; left: 50%; top: 23px; height: 27px; border-left: 2px solid #F4F1EC; }
+/* Near an end the label hangs inwards, so it never leaves the band. */
+.billing-today.is-early { transform: none; }
+.billing-today.is-early::after { left: 0; }
+.billing-today.is-late { transform: translateX(-100%); }
+.billing-today.is-late::after { left: auto; right: 0; }
+.billing-track { height: 6px; border-radius: 3px; background: #ffffff2b; overflow: hidden; }
+.billing-track > i { display: block; height: 100%; background: #F4F1EC; }
+
 /* ------------------------------------------------------------------ */
 /*  Glass, on the dashboard only (App.tsx's AppShell). Panels let the  */
 /*  backdrop through and do not blur it; only the top bar and the      */
@@ -1082,3 +1098,44 @@ body:has(.auth-page) { background-color: var(--color-surface); }
 @media (prefers-reduced-motion: reduce) {
   .gift-letter, .gift-sleeve, .gift-sheet, .gift-words { animation: none; }
 }
+
+/* The sealed pass (src/sealed-pass/PassCard.tsx): an ivory card in a graphite sleeve. Fixed colours,
+   the same in light and dark. Here, not beside the component, so /pass is drawn from the page's own
+   stylesheet before its script arrives. */
+.pass { position: relative; display: block; width: 100%; max-width: 21.25rem; height: 18.25rem; margin-inline: auto; text-align: left; }
+.pass-paper {
+  position: absolute; inset: 0 0.875rem auto; display: block; height: 13.4rem; padding: 1.25rem 1.25rem 0; border-radius: 0.875rem;
+  background: linear-gradient(165deg, #FBF6EC, #E6DCC9); color: #1D2027;
+  box-shadow: inset 0 1px 0 #fff, 0 8px 18px -8px #0007;
+}
+.pass-from { display: block; font-size: 0.875rem; color: #5A5344; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pass-question { display: block; margin-top: 0.5rem; font: 800 1.5625rem/1.12 Manrope, Inter, sans-serif; letter-spacing: -0.035em; text-wrap: balance; }
+.pass-sleeve {
+  position: absolute; inset: auto 0 0; height: 8.9rem; display: flex; align-items: flex-end; justify-content: space-between; gap: 0.75rem;
+  padding: 0 1.25rem 1.05rem; border-radius: 0.375rem 0.375rem 1.375rem 1.375rem; font-size: 0.875rem; color: #F4F1EC;
+  background: linear-gradient(160deg, #3A404D, #1A1D24 65%); box-shadow: 0 18px 28px -14px #000a;
+}
+.pass-sleeve b { display: block; font: 700 1.125rem/1.2 Manrope, Inter, sans-serif; }
+.pass-sleeve::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: #ffffff40; }
+.pass-sleeve::after {
+  content: ""; position: absolute; left: 50%; top: -1px; width: 4.6rem; height: 1.55rem; transform: translateX(-50%);
+  border-radius: 0 0 2.5rem 2.5rem; background: #E9DFCD; box-shadow: inset 0 3px 5px #0003;
+}
+.pass-closed .pass-paper { transform: translateY(4.4rem); }
+.pass-closed .pass-sleeve { height: 12.9rem; }
+.pass-closed .pass-sleeve::before { height: 5.5rem; background: linear-gradient(#444B5A, #2A2F39); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.pass-closed .pass-sleeve::after {
+  top: 3.6rem; width: 3.6rem; height: 3.6rem; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #FBF6EC, #CBBD9F);
+  box-shadow: 0 3px 8px #0008, inset 0 0 0 5px #fff3;
+}
+.pass-answer { padding: 1.5rem 1.4rem; border-radius: 1.125rem; background: linear-gradient(165deg, #FBF6EC, #E6DCC9); color: #1D2027; }
+.pass-answer-figure { margin: 0.5rem 0 0.4rem; font: 800 clamp(2.25rem, 9vw, 3.25rem)/1.05 Manrope, Inter, sans-serif; letter-spacing: -0.045em; overflow-wrap: anywhere; }
+.pass-answer-bar { height: 0.625rem; margin: 1.1rem 0 0.5rem; border-radius: 0.3rem; background: #1D202722; overflow: hidden; }
+.pass-answer-bar span { display: block; height: 100%; border-radius: 0.3rem; background: #1D2027; }
+.pass-answer-note { margin-top: 0.9rem; font-size: 0.875rem; color: #5A5344; }
+button.pass { cursor: pointer; border-radius: 1.375rem; }
+.pass-opening .pass-paper { animation: pass-paper-up 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.pass-opening .pass-sleeve { animation: pass-sleeve-down 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes pass-paper-up { from { transform: translateY(4.4rem); } }
+@keyframes pass-sleeve-down { from { height: 12.9rem; } }
+@media (prefers-reduced-motion: reduce) { .pass-opening .pass-paper, .pass-opening .pass-sleeve { animation: none; } }

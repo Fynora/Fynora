@@ -215,6 +215,12 @@ public class WebhookEventRecoverySweepService {
                 }
             }
         }
+        // Between its daily tries a given-up event fails nothing, and a run that reads as fine would
+        // email admins "working again" for a payment nobody has processed. Counted again here: this
+        // run may have been the daily try that worked.
+        if (webhookEventRepository.countGivenUp(maxAttempts) > 0) {
+            BackgroundJobReport.itemFailed(new IllegalStateException("payment events out of retries"));
+        }
         return recovered;
     }
 

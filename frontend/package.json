@@ -14,7 +14,6 @@
     "generate:types": "npx --yes openapi-typescript@7.13.0 ../backend/openapi/openapi.json -o src/api/generated-types.ts"
   },
   "dependencies": {
-    "@fontsource/caveat": "^5.3.1",
     "@fontsource/inter": "^5.3.2",
     "@fontsource/manrope": "^5.3.2",
     "@react-three/fiber": "^9.8.2",

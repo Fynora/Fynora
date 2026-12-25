@@ -142,7 +142,9 @@ public class DashboardRangeService {
         BigDecimal savingsRatePct = savingsRate.pct();
         BigDecimal netPrevious = previous.income().subtract(previous.expense());
 
-        String comparisonGateReason = rangeComparisonGateReason(earliestTxnDate, prevStart, previous.transactionCount());
+        // The history starts on the 1st when a printed statement covers the days before the first payment.
+        LocalDate historyStart = statementReach.historyEdges(userId, liveAccountIds, earliestTxnDate, latestTxnDate).earliest();
+        String comparisonGateReason = rangeComparisonGateReason(historyStart, prevStart, previous.transactionCount());
         boolean comparisonReliable = comparisonGateReason == null;
         // Money waiting in either period could turn "less" into "more", so income and net are not compared.
         boolean allCounted = current.allCounted() && previous.allCounted();

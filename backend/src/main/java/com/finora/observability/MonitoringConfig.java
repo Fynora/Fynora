@@ -106,7 +106,8 @@ public class MonitoringConfig {
             options.setAttachStacktrace(true);
             options.setAttachThreads(false);
 
-            options.setBeforeSend((event, hint) -> SentryScrubber.scrubEvent(event));
+            options.setBeforeSend((event, hint) ->
+                    SentryScrubber.scrubEvent(RequestFailureReporter.withoutCustomerData(event, hint)));
             options.setBeforeBreadcrumb((breadcrumb, hint) -> SentryScrubber.scrubBreadcrumb(breadcrumb));
 
             log.info("Backend error monitoring enabled (environment={}, release={})",

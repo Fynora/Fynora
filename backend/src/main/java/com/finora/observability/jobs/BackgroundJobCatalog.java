@@ -40,6 +40,8 @@ public final class BackgroundJobCatalog {
                 "Deletes comments after 180 days and whole records after 12 months, keeping only yearly counts.");
         put("ReferralGrantSweepService.scheduledSweep", "Referral free months",
                 "Starts and ends free months customers earned by referring friends.");
+        put("SealedPassSweep.scheduledSweep", "Sealed pass rewards",
+                "Gives the free Plus from a used pass if it was missed when the statement was saved.");
         put("WebhookEventRecoverySweepService.scheduledSweep", "Payment webhook recovery",
                 "Retries payment webhooks that got stuck partway through.");
         put("NotificationDispatcher.poll", "Notification sender",
@@ -145,6 +147,20 @@ public final class BackgroundJobCatalog {
         put("UserRequestLoad.logSummary", "Request load summary",
                 "Logs customer request counts every 15 minutes.");
     }
+
+    /**
+     * The jobs whose failure costs a customer money, or keeps or takes away a plan they paid for or
+     * earned. These email admins even while the general job emails are off
+     * ({@code app.background-job-alerts.money-jobs-enabled}, {@link BackgroundJobAlertChecker}). Keep it
+     * short: a job belongs here only if waiting for someone to open the page would be too late.
+     */
+    static final Set<String> MONEY_JOBS = Set.of(
+            "SubscriptionCancellationDispatchSweepService.scheduledSweep",
+            "SubscriptionReconciliationSweepService.scheduledSweep",
+            "LapsedSubscriptionCheckSweepService.scheduledSweep",
+            "WebhookEventRecoverySweepService.scheduledSweep",
+            "ReferralGrantSweepService.scheduledSweep",
+            "SealedPassSweep.scheduledSweep");
 
     private BackgroundJobCatalog() {}
 

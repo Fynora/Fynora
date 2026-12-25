@@ -78,12 +78,11 @@ class TraceRetentionCheckInIT extends AbstractIntegrationTest {
         userRepository.save(admin);
     }
 
+    /** Every job's rows: a check also emails about any money job that another class left marked broken. */
     @AfterEach
     void clearRows() {
-        for (String key : List.of(TraceRetentionCheckIn.KEY, CRASHING_JOB)) {
-            jdbc.update("DELETE FROM background_job_failures WHERE job_key = ?", key);
-            jdbc.update("DELETE FROM background_job_status WHERE job_key = ?", key);
-        }
+        jdbc.update("DELETE FROM background_job_failures");
+        jdbc.update("DELETE FROM background_job_status");
     }
 
     private void reported(Duration ago) {

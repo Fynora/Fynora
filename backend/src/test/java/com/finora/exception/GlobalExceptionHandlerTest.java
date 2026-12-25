@@ -3,6 +3,7 @@ package com.finora.exception;
 import com.finora.security.RefreshTokenCookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -342,6 +343,28 @@ class GlobalExceptionHandlerTest {
         }
     }
 
+    /** A sealed pass's code (V387) is in the address, and anyone who reads it can open the pass. */
+    @Test
+    void anUnexpectedErrorOnAPassLinkDoesNotLogItsCode() {
+        var logger = (ch.qos.logback.classic.Logger)
+                org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            jakarta.servlet.http.HttpServletRequest request = request();
+            when(request.getRequestURI()).thenReturn("/api/v1/passes/K7MPXRT4WD");
+            new GlobalExceptionHandler(new org.springframework.mock.env.MockEnvironment(), mock(RefreshTokenCookie.class))
+                    .handleGeneric(new IllegalStateException("broken"), request);
+
+            assertThat(appender.list).isNotEmpty();
+            assertThat(appender.list).allSatisfy(e ->
+                    assertThat(e.getFormattedMessage()).doesNotContain("K7MPXRT4WD"));
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
+
     // ---------------------------------------------------------------- Bug 09
 
     /**
@@ -384,5 +407,25 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode().value()).isEqualTo(503);
         assertThat(response.getBody().errorCode()).isEqualTo(ErrorCode.IMPORT_SYSTEM_BUSY.code());
         assertThat(response.getBody().message()).isEqualTo(ErrorCode.IMPORT_SYSTEM_BUSY.defaultMessage());
+    }
+
+    /** The disk filling up part way through an upload: Tomcat wraps it in the same type as a cut-off body. */
+    @Test
+    void handleMultipartFailure_aFullDiskIsAServerError_aCutOffBodyIsNot() {
+        Environment environment = mock(Environment.class);
+        when(environment.getActiveProfiles()).thenReturn(new String[]{"prod"});
+        GlobalExceptionHandler handler = new GlobalExceptionHandler(environment, mock(RefreshTokenCookie.class));
+        jakarta.servlet.http.HttpServletRequest request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/v1/convert");
+        java.util.function.Function<java.io.IOException, org.springframework.web.multipart.MultipartException> wrapped =
+                cause -> new org.springframework.web.multipart.MultipartException("Failed to parse multipart servlet request",
+                        new org.apache.tomcat.util.http.fileupload.impl.IOFileUploadException("Processing failed", cause));
+
+        assertThat(handler.handleMultipartFailure(wrapped.apply(new java.io.IOException("No space left on device")), request)
+                .getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(handler.handleMultipartFailure(wrapped.apply(new org.apache.tomcat.util.http.fileupload.MultipartStream
+                .MalformedStreamException("Stream ended unexpectedly")), request)
+                .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(handler.handleMultipartFailure(new org.springframework.web.multipart.MultipartException("no cause given"), request)
+                .getStatusCode()).as("unknown stays a server error").isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
     }
 }

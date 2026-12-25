@@ -85,9 +85,10 @@ export default function CookiePolicy() {
           </li>
         </ul>
         <p>
-          Two more values are kept in session storage, which your browser deletes when you close the
-          tab: where your visit came from, as described in our Privacy Policy, and when the page last
-          reloaded itself to pick up a new version of Fynora.
+          Three more values are kept in session storage, which your browser deletes when you close the
+          tab: where your visit came from, as described in our Privacy Policy, when the page last
+          reloaded itself to pick up a new version of Fynora, and, if you open a pass from a friend,
+          its code until the pass is in your account.
         </p>
       </PublicSection>
 

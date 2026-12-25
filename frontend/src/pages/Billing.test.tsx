@@ -6,8 +6,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Billing from './Billing';
 import { INTENDED_BILLING_CYCLE_KEY } from './landing/plans';
 import { resetBillingOffersCache } from './landing/offers';
-import { billingApi, userApi, entitlementsApi, referralsApi, accountsApi, goalsApi, budgetsApi, analyticsApi, usageApi } from '../api/endpoints';
-import { openRazorpayCheckout } from '../lib/razorpayCheckout';
+import { billingApi, userApi, accountsApi } from '../api/endpoints';
+import { CheckoutLoadError, openRazorpayCheckout } from '../lib/razorpayCheckout';
 import type { BillingHistoryEntry, MySubscription, UserSettings } from '../api/endpoints';
 
 // Premium is hidden in the app (lib/premiumVisibility.ts). These tests default it to visible so the
@@ -26,15 +26,10 @@ vi.mock('../api/endpoints', () => ({
     undoCancellation: vi.fn(), invoicePdf: vi.fn(), offers: vi.fn(),
   },
   userApi: { get: vi.fn() },
-  entitlementsApi: { mine: vi.fn() },
-  referralsApi: { mine: vi.fn() },
   accountsApi: { list: vi.fn() },
-  goalsApi: { list: vi.fn() },
-  budgetsApi: { list: vi.fn() },
-  analyticsApi: { importStatistics: vi.fn() },
-  usageApi: { viewCount: vi.fn() },
 }));
 vi.mock('../lib/razorpayCheckout', () => ({
+  CheckoutLoadError: class extends Error {},
   openRazorpayCheckout: vi.fn(),
 }));
 vi.mock('../lib/download', () => ({
@@ -43,13 +38,14 @@ vi.mock('../lib/download', () => ({
 
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <Billing />
       </MemoryRouter>
     </QueryClientProvider>
   );
+  return queryClient;
 }
 
 function subscription(overrides: Partial<MySubscription> = {}): MySubscription {
@@ -78,377 +74,289 @@ function userSettings(overrides: Partial<UserSettings> = {}): UserSettings {
   };
 }
 
+const plusSubscription = (overrides: Partial<MySubscription> = {}) => subscription({
+  planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true, paymentProvider: 'RAZORPAY',
+  renewalDate: '2099-11-01',
+  paymentMethod: { cardLast4: '4366', cardNetwork: 'Visa', cardType: 'credit', razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
+  ...overrides,
+});
+const pendingPremium = { planCode: 'PREMIUM', planName: 'Premium', billingCycle: 'YEARLY', razorpaySubscriptionId: 'sub_stuck', keyId: 'rzp_test' };
+const account = (accountType: string) => ({ accountType }) as Awaited<ReturnType<typeof accountsApi.list>>[number];
+const band = () => screen.findByTestId('billing-status');
+const buttons = () => screen.queryAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
+
 describe('Billing', () => {
   beforeEach(() => {
     localStorage.clear();
-    vi.mocked(billingApi.history).mockReset().mockResolvedValue([]);
-    vi.mocked(billingApi.mySubscription).mockReset();
-    vi.mocked(billingApi.checkout).mockReset();
-    vi.mocked(billingApi.cancel).mockReset();
-    vi.mocked(billingApi.changePlan).mockReset();
-    vi.mocked(billingApi.cancelPendingOrder).mockReset();
-    vi.mocked(billingApi.pause).mockReset();
-    vi.mocked(billingApi.resume).mockReset();
-    vi.mocked(billingApi.undoCancellation).mockReset();
-    vi.mocked(billingApi.invoicePdf).mockReset();
+    Object.values(billingApi).forEach((fn) => vi.mocked(fn).mockReset());
+    vi.mocked(billingApi.history).mockResolvedValue([]);
+    vi.mocked(billingApi.offers).mockResolvedValue([]);
     vi.mocked(openRazorpayCheckout).mockReset();
     vi.mocked(userApi.get).mockReset().mockResolvedValue(userSettings());
-    vi.mocked(entitlementsApi.mine).mockReset().mockResolvedValue({
-      planCode: 'FREE', planName: 'Free',
-      features: { BASIC_DASHBOARD: true, ADVANCED_REPORTS: false, EXTENDED_HISTORY: false, UNLIMITED_ACCOUNTS: false, GMAIL_SYNC: false, FINO_AI: false, PRIORITY_SUPPORT: false },
-    });
-    vi.mocked(referralsApi.mine).mockReset().mockResolvedValue({
-      code: 'ADA123', referrals: [], walletBalance: 0, referralCount: 0,
-      plusMilestoneCounter: 0, premiumMilestoneCounter: 0, canApplyCode: false, grants: [],
-    });
     vi.mocked(accountsApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(goalsApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(budgetsApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(analyticsApi.importStatistics).mockReset().mockResolvedValue({
-      totalStatements: 0, totalTransactionsImported: 0, totalTransactionsSkipped: 0, lastImportedAt: null,
-    });
-    vi.mocked(usageApi.viewCount).mockReset().mockResolvedValue({ viewCount: 0 });
-    vi.mocked(billingApi.offers).mockReset().mockResolvedValue([]);
     resetBillingOffersCache();
   });
 
-  // Billing offers (backend V297). Synthetic offer, shaped like GET /billing/offers.
-  const plusMonthlyOffer = {
-    planCode: 'PLUS', billingCycle: 'MONTHLY' as const, code: 'DIWALI2026', label: 'Diwali offer',
-    firstPeriodPrice: 125, regularPrice: 249, endsAt: '2099-11-07T18:30:00Z',
-  };
+  describe('on Free', () => {
+    // Billing offers (backend V297). Synthetic offer, shaped like GET /billing/offers.
+    const plusMonthlyOffer = {
+      planCode: 'PLUS', billingCycle: 'MONTHLY' as const, code: 'DIWALI2026', label: 'Diwali offer',
+      firstPeriodPrice: 125, regularPrice: 249, endsAt: '2099-11-07T18:30:00Z',
+    };
 
-  it('shows a Free user the live offer on the Plus card', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    vi.mocked(billingApi.offers).mockResolvedValue([plusMonthlyOffer]);
-    renderPage();
-
-    expect(await screen.findByTestId('plan-offer-plus')).toHaveTextContent('Diwali offer · ends 7 Nov');
-    expect(screen.getByTestId('plan-price-plus')).toHaveTextContent('₹125₹249/month');
-    expect(screen.getByText('₹125 for your first month, then ₹249/month')).toBeInTheDocument();
-  });
-
-  it('does not show the offer to someone already paying, whose change goes through change-plan', async () => {
-    // The offer only applies to a first paid checkout; an upgrade or cycle switch pays full price.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PREMIUM', planName: 'Premium', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      paymentProvider: 'RAZORPAY', renewalDate: '2026-11-01',
-    }));
-    vi.mocked(billingApi.offers).mockResolvedValue([plusMonthlyOffer]);
-    renderPage();
-
-    await waitFor(() => expect(billingApi.offers).toHaveBeenCalled());
-    expect(await screen.findByTestId('plan-price-plus')).toHaveTextContent('₹249');
-    expect(screen.queryByTestId('plan-offer-plus')).toBeNull();
-  });
-
-  it('shows the current Free plan and a disabled auto-renewal toggle', async () => {
-    // Account Controls renders unconditionally (design spec §2's "Option 2: disabled controls,
-    // not hidden" -- a user should always see what a control does even when it can't act on it),
-    // so the switch itself is present here, just disabled since there's no billing subscription.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    renderPage();
-
-    expect(await screen.findByTestId('current-plan-name')).toHaveTextContent('Free');
-    expect(screen.queryByRole('button', { name: /cancel subscription/i })).not.toBeInTheDocument();
-    const toggle = screen.getByRole('switch', { name: /auto-renewal/i });
-    expect(toggle).toHaveAttribute('aria-checked', 'false');
-    expect(toggle).toBeDisabled();
-  });
-
-  it("names a gift of Plus as the current plan and says until when, on a Free subscription", async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      freeGrant: { planCode: 'PLUS', planName: 'Plus', endsAt: '2027-03-05T04:30:00Z', source: 'ADMIN_GIFT' },
-    }));
-    renderPage();
-
-    expect(await screen.findByTestId('current-plan-name')).toHaveTextContent('Plus');
-    expect(screen.getByTestId('free-grant-until')).toHaveTextContent(/free access until .*mar.*2027/i);
-    expect(screen.getByTestId('current-plan-price')).not.toHaveTextContent(/free forever/i);
-    // Nothing is billed: cancelling is still not offered.
-    expect(screen.queryByRole('button', { name: /cancel subscription/i })).not.toBeInTheDocument();
-  });
-
-  it("sells Free users the one-month statement limit, never an 'extended history' Plus doesn't give", async () => {
-    // The Free limit is one month per statement; a Free user can still build a long history month
-    // by month. plans.test.ts holds the plan grid to the same wording.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    renderPage();
-
-    expect(await screen.findByText(/statements longer than one month\. Compare/i)).toBeInTheDocument();
-    expect(document.body).not.toHaveTextContent(/extended (financial )?history/i);
-  });
-
-  it('shows the renewal date and an enabled, on auto-renewal toggle for a paid plan', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY',
-      renewalDate: '2026-11-01', hasBillingSubscription: true,
-    }));
-    renderPage();
-
-    expect(await screen.findByTestId('current-plan-name')).toHaveTextContent('Plus');
-    // formatDate renders a LocalDate like "2026-11-01" as e.g. "1 Nov 2026" (en-IN,
-    // locale-dependent exact token order) -- assert on the parts that don't vary.
-    expect(screen.getAllByText(/nov/i).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: /cancel subscription/i })).toBeInTheDocument();
-    const toggle = screen.getByRole('switch', { name: /auto-renewal/i });
-    expect(toggle).toHaveAttribute('aria-checked', 'true');
-    expect(toggle).not.toBeDisabled();
-  });
-
-  // Bug found in review: this always showed the monthly sticker price, so a yearly subscriber read
-  // "₹249/month" for a subscription billed ₹1,999 a year.
-  it.each([
-    ['MONTHLY', '₹249/month', '/year'],
-    ['YEARLY', '₹1,999/year', '/month'],
-  ])('shows a %s Plus subscriber the price for their own cycle', async (billingCycle, expected, absent) => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle,
-      renewalDate: '2026-11-01', hasBillingSubscription: true,
-    }));
-    renderPage();
-
-    const price = await screen.findByTestId('current-plan-price');
-    expect(price).toHaveTextContent(expected);
-    expect(price).not.toHaveTextContent(absent);
-  });
-
-  it('shows an ends-on message and an off auto-renewal toggle once already cancelled', async () => {
-    // BillingCheckoutService.cancel() only flips autoRenew -- status/renewalDate/
-    // hasBillingSubscription are all untouched until the actual webhook lands (design spec
-    // §6.3). The Billing Portal must still tell the user their cancellation took effect.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY',
-      renewalDate: '2026-11-01', hasBillingSubscription: true, autoRenew: false,
-    }));
-    renderPage();
-
-    await screen.findByTestId('current-plan-name');
-    expect(screen.getByText(/ends.*won't renew/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /cancel subscription/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: /auto-renewal/i })).toHaveAttribute('aria-checked', 'false');
-  });
-
-  it('resumes auto-renewal directly, with no confirm dialog, when resumable', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(
-      subscription({
-        planCode: 'PLUS', hasBillingSubscription: true, paymentProvider: 'RAZORPAY',
-        autoRenew: false, autoRenewResumable: true,
-      })
-    );
-    vi.mocked(billingApi.undoCancellation).mockResolvedValue({ message: 'Auto-renewal resumed' });
-    const user = userEvent.setup();
-    renderPage();
-
-    const toggle = await screen.findByRole('switch', { name: /auto-renewal/i });
-    expect(toggle).not.toBeDisabled();
-    await user.click(toggle);
-
-    await waitFor(() => expect(billingApi.undoCancellation).toHaveBeenCalled());
-    expect(screen.queryByText(/cancel subscription\?/i)).not.toBeInTheDocument();
-  });
-
-  it('disables the toggle with an explanation once the cancellation has been dispatched to Razorpay', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(
-      subscription({
-        planCode: 'PLUS', hasBillingSubscription: true, paymentProvider: 'RAZORPAY',
-        autoRenew: false, autoRenewResumable: false,
-      })
-    );
-    renderPage();
-
-    const toggle = await screen.findByRole('switch', { name: /auto-renewal/i });
-    expect(toggle).toBeDisabled();
-    expect(screen.getByText(/too close to your renewal date to turn auto-renewal back on/i)).toBeInTheDocument();
-  });
-
-  it('shows a pending downgrade banner', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PREMIUM', planName: 'Premium', billingCycle: 'MONTHLY',
-      hasBillingSubscription: true,
-      pendingChange: { toPlanCode: 'PLUS', toPlanName: 'Plus', effectiveAt: '2026-11-01T00:00:00Z' },
-    }));
-    renderPage();
-
-    expect(await screen.findByText(/to plus on/i)).toBeInTheDocument();
-  });
-
-  it('shows a resume/cancel banner for an abandoned checkout', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      pendingOrder: { planCode: 'PREMIUM', planName: 'Premium', billingCycle: 'YEARLY', razorpaySubscriptionId: 'sub_stuck', keyId: 'rzp_test' },
-    }));
-    renderPage();
-
-    expect(await screen.findByText(/started upgrading to premium/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /continue payment/i })).toBeInTheDocument();
-  });
-
-  it('resuming a pending order opens Razorpay directly without calling checkout again, prefilled', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      pendingOrder: { planCode: 'PREMIUM', planName: 'Premium', billingCycle: 'YEARLY', razorpaySubscriptionId: 'sub_stuck', keyId: 'rzp_test' },
-    }));
-    vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByRole('button', { name: /continue payment/i });
-
-    await user.click(screen.getByRole('button', { name: /continue payment/i }));
-
-    await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalledWith(
-      expect.objectContaining({
-        key: 'rzp_test', subscription_id: 'sub_stuck',
-        prefill: { email: 'ada@example.com', contact: '+919876543210', name: 'Ada Lovelace' }, // synthetic-ok
-      })
-    ));
-    expect(billingApi.checkout).not.toHaveBeenCalled();
-  });
-
-  it('shows an error if resuming a pending order fails to open Razorpay', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      pendingOrder: { planCode: 'PREMIUM', planName: 'Premium', billingCycle: 'YEARLY', razorpaySubscriptionId: 'sub_stuck', keyId: 'rzp_test' },
-    }));
-    vi.mocked(openRazorpayCheckout).mockRejectedValue(new Error('Failed to load Razorpay Checkout.'));
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByRole('button', { name: /continue payment/i });
-
-    await user.click(screen.getByRole('button', { name: /continue payment/i }));
-
-    expect(await screen.findByText(/couldn.t continue this payment/i)).toBeInTheDocument();
-  });
-
-  it('disables Resume checkout while a resume is already in flight', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      pendingOrder: { planCode: 'PREMIUM', planName: 'Premium', billingCycle: 'YEARLY', razorpaySubscriptionId: 'sub_stuck', keyId: 'rzp_test' },
-    }));
-    let resolveCheckout: (v: { paymentId: string } | null) => void;
-    vi.mocked(openRazorpayCheckout).mockReturnValue(new Promise((resolve) => { resolveCheckout = resolve; }));
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByRole('button', { name: /continue payment/i });
-
-    await user.click(screen.getByRole('button', { name: /continue payment/i }));
-    // Still in flight (the mocked promise hasn't resolved yet) -- a second click must not open a
-    // second Razorpay widget.
-    await user.click(screen.getByRole('button', { name: /continue payment/i }));
-    resolveCheckout!({ paymentId: 'pay_1' });
-
-    await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalledTimes(1));
-  });
-
-  it('cancelling a pending order calls cancelPendingOrder after confirmation', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      pendingOrder: { planCode: 'PREMIUM', planName: 'Premium', billingCycle: 'YEARLY', razorpaySubscriptionId: 'sub_stuck', keyId: 'rzp_test' },
-    }));
-    vi.mocked(billingApi.cancelPendingOrder).mockResolvedValue({ message: 'Cancelled' });
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByRole('button', { name: /continue payment/i });
-
-    await user.click(screen.getByRole('button', { name: /^cancel$/i }));
-    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel payment' }));
-
-    await waitFor(() => expect(billingApi.cancelPendingOrder).toHaveBeenCalled());
-  });
-
-  it('checking out a paid plan from Free opens the Razorpay widget', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    vi.mocked(billingApi.checkout).mockResolvedValue({ razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' });
-    vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('current-plan-name');
-
-    await user.click(screen.getByRole('button', { name: 'Upgrade to Plus' }));
-
-    await waitFor(() => expect(billingApi.checkout).toHaveBeenCalledWith('PLUS', 'MONTHLY'));
-    expect(openRazorpayCheckout).toHaveBeenCalledWith(
-      expect.objectContaining({ key: 'rzp_test', subscription_id: 'sub_new' })
-    );
-  });
-
-  // Bug found in review: openRazorpayCheckout was called with no `prefill` at all, so Razorpay's
-  // widget always asked for contact details fresh even though Fynora already has the user's
-  // verified email and phone number -- checked against the real code, not assumed.
-  it('prefills the Razorpay widget with the signed-in user\'s email, phone, and name', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    vi.mocked(billingApi.checkout).mockResolvedValue({ razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' });
-    vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
-    vi.mocked(userApi.get).mockResolvedValue(userSettings({
-      email: 'grace@example.com', fullName: 'Grace Hopper', phoneNumber: '+911234567890', // synthetic-ok
-    }));
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('current-plan-name');
-
-    await user.click(screen.getByRole('button', { name: 'Upgrade to Plus' }));
-
-    await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalledWith(
-      expect.objectContaining({
-        prefill: { email: 'grace@example.com', contact: '+911234567890', name: 'Grace Hopper' }, // synthetic-ok
-      })
-    ));
-  });
-
-  it('omits the phone from prefill when the account has none (e.g. Google sign-in)', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    vi.mocked(billingApi.checkout).mockResolvedValue({ razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' });
-    vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
-    vi.mocked(userApi.get).mockResolvedValue(userSettings({ phoneNumber: null }));
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('current-plan-name');
-
-    await user.click(screen.getByRole('button', { name: 'Upgrade to Plus' }));
-
-    await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalledWith(
-      expect.objectContaining({ prefill: expect.not.objectContaining({ contact: expect.anything() }) })
-    ));
-  });
-
-  it('shows plain user-facing copy, not the raw API instruction, when checkout hits an in-progress-order 409', async () => {
-    // BillingCheckoutService.resumableOrderOrGuard's own message is written for an API caller
-    // ("Cancel it (POST /api/v1/billing/pending-order/cancel)...") -- shown verbatim to a real
-    // user with no working pendingOrder card on screen (e.g. a stale/failed initial
-    // mySubscription fetch), it read as an unactionable raw API error. This must never render as-is.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    vi.mocked(billingApi.checkout).mockRejectedValue({
-      response: {
-        status: 409,
-        data: {
-          message: 'You have a checkout already in progress for a different plan. ' +
-            'Cancel it (POST /api/v1/billing/pending-order/cancel) before starting a new one.',
-        },
-      },
+    it('counts accounts as the server does: investment holdings are left out', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(accountsApi.list).mockResolvedValue([account('SAVINGS'), account('INVESTMENT'), account('INVESTMENT')]);
+      renderPage();
+      expect(await band()).toHaveTextContent('You’ve added 1 of 2 accounts.');
     });
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('current-plan-name');
 
-    await user.click(screen.getByRole('button', { name: 'Upgrade to Plus' }));
+    it('still opens when the accounts cannot be loaded', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(accountsApi.list).mockRejectedValue(new Error('offline'));
+      renderPage();
+      expect(await band()).toHaveTextContent('Free covers 2 accounts.');
+      expect(screen.getByRole('button', { name: /^Get Plus for/ })).toBeEnabled();
+    });
 
-    expect(await screen.findByText(/unfinished payment for another plan/i)).toBeInTheDocument();
-    expect(screen.queryByText(/POST \/api\/v1\/billing\/pending-order\/cancel/i)).not.toBeInTheDocument();
-    // Refetches my-subscription so the actionable Resume/Cancel card gets a fresh chance to
-    // render, in case the first load was the one that missed it.
-    await waitFor(() => expect(billingApi.mySubscription).toHaveBeenCalledTimes(2));
+    it('says the amount on the button, and charges the cycle it names', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.checkout).mockResolvedValue({ razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' });
+      vi.mocked(openRazorpayCheckout).mockResolvedValue(null);
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(await screen.findByRole('button', { name: 'Get Plus for ₹1,999' }));
+      await waitFor(() => expect(billingApi.checkout).toHaveBeenLastCalledWith('PLUS', 'YEARLY'));
+      expect(screen.getByText('33% less than paying monthly. GST included.')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Monthly' }));
+      expect(screen.getByRole('button', { name: 'Monthly' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByTestId('plan-price-plus')).toHaveTextContent('₹249 a month');
+      await user.click(screen.getByRole('button', { name: 'Get Plus for ₹249' }));
+      await waitFor(() => expect(billingApi.checkout).toHaveBeenLastCalledWith('PLUS', 'MONTHLY'));
+    });
+
+    it.each([['monthly', '₹249 a month'], ['yearly', '₹1,999 a year']])(
+      'opens on the %s choice made on the public page, then forgets it', async (stored, price) => {
+        localStorage.setItem(INTENDED_BILLING_CYCLE_KEY, stored);
+        vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+        renderPage();
+        expect(await screen.findByTestId('plan-price-plus')).toHaveTextContent(price);
+        await waitFor(() => expect(localStorage.getItem(INTENDED_BILLING_CYCLE_KEY)).toBeNull());
+      });
+
+    it('shows a live offer with what follows it', async () => {
+      localStorage.setItem(INTENDED_BILLING_CYCLE_KEY, 'monthly');
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.offers).mockResolvedValue([plusMonthlyOffer]);
+      renderPage();
+      expect(await screen.findByTestId('plan-offer-plus')).toHaveTextContent('Diwali offer · ends 7 Nov');
+      expect(screen.getByTestId('plan-price-plus')).toHaveTextContent('₹125 ₹249 a month');
+      expect(screen.getByText(/₹125 for your first month, then ₹249\/month\./)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Get Plus for ₹125' })).toBeInTheDocument();
+    });
+
+    it('sells Plus only, and never an extended history it does not give', async () => {
+      premiumVisibility.visible = false;
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      renderPage();
+      await band();
+      expect(buttons()).toEqual(['Monthly', 'Yearly', 'Get Plus for ₹1,999']);
+      expect(document.body).not.toHaveTextContent(/premium|extended (financial )?history/i);
+      premiumVisibility.visible = true;
+    });
+
+    it('sells Premium too once it is visible', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.checkout).mockResolvedValue({ razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' });
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: 'Get Premium for ₹8,000' }));
+      await waitFor(() => expect(billingApi.checkout).toHaveBeenCalledWith('PREMIUM', 'YEARLY'));
+    });
+
+    it('offers nothing to buy, pay or cancel during a gift of Plus', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
+        freeGrant: { planCode: 'PLUS', planName: 'Plus', endsAt: '2099-03-05T04:30:00Z', source: 'ADMIN_GIFT' },
+      }));
+      renderPage();
+      expect(await band()).toHaveTextContent(/You have Plus free until 5.March.2099\./);
+      expect(buttons()).toEqual([]);
+    });
+
+    it('prefills the Razorpay widget with the signed-in user\'s email, phone, and name', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.checkout).mockResolvedValue({ razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' });
+      vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
+      vi.mocked(userApi.get).mockResolvedValue(userSettings({
+        email: 'grace@example.com', fullName: 'Grace Hopper', phoneNumber: '+911234567890', // synthetic-ok
+      }));
+      const user = userEvent.setup();
+      renderPage();
+      await screen.findByTestId('billing-status');
+
+      await user.click(screen.getByRole('button', { name: /^Get Plus for/ }));
+
+      await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalledWith(
+        expect.objectContaining({
+          prefill: { email: 'grace@example.com', contact: '+911234567890', name: 'Grace Hopper' }, // synthetic-ok
+        })
+      ));
+    });
+
+    it('omits the phone from prefill when the account has none (e.g. Google sign-in)', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.checkout).mockResolvedValue({ razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' });
+      vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
+      vi.mocked(userApi.get).mockResolvedValue(userSettings({ phoneNumber: null }));
+      const user = userEvent.setup();
+      renderPage();
+      await screen.findByTestId('billing-status');
+
+      await user.click(screen.getByRole('button', { name: /^Get Plus for/ }));
+
+      await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalledWith(
+        expect.objectContaining({ prefill: expect.not.objectContaining({ contact: expect.anything() }) })
+      ));
+    });
+
+    it.each([
+      ['an unfinished payment', 409, 'You have an unfinished payment for another plan. Cancel it before starting a new one.', undefined],
+      // Bought in the phone app since this page loaded: there is no unfinished payment to cancel.
+      ['a plan bought elsewhere', 409, 'You already have a subscription. Cancel it before starting a new one.', undefined],
+      ['a crash on the server, in words a person can use', 500, 'Unexpected error', 'We couldn’t start the payment. Please try again in a few minutes.'],
+    ])('when the purchase is refused, says why: %s', async (_, status, message, shown) => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.checkout).mockRejectedValue({
+        response: { status, data: { message, errorCode: status === 500 ? 'INTERNAL_ERROR' : 'CONFLICT' } },
+      });
+      const user = userEvent.setup();
+      renderPage();
+      await screen.findByTestId('billing-status');
+
+      await user.click(screen.getByRole('button', { name: /^Get Plus for/ }));
+
+      expect((await screen.findByRole('alert')).textContent).toBe(shown ?? message);
+      // Asked again, so the page then shows whatever the server knows and this page did not.
+      await waitFor(() => expect(billingApi.mySubscription).toHaveBeenCalledTimes(2));
+    });
+
+    it('says what to try when the payment window itself cannot load', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.checkout).mockResolvedValue({ razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' });
+      vi.mocked(openRazorpayCheckout).mockRejectedValue(new CheckoutLoadError("We couldn't load the payment page. Please try again."));
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^Get Plus for/ }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('If you use an ad blocker, turn it off for this page');
+    });
+
+    it('double-clicking Upgrade only checks out once', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      let resolveCheckout: (v: { razorpaySubscriptionId: string; keyId: string }) => void;
+      vi.mocked(billingApi.checkout).mockReturnValue(new Promise((resolve) => { resolveCheckout = resolve; }));
+      vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
+      const user = userEvent.setup();
+      renderPage();
+      await screen.findByTestId('billing-status');
+
+      await user.click(screen.getByRole('button', { name: /^Get Plus for/ }));
+      // billingApi.checkout hasn't resolved yet -- a second click must not fire a second checkout.
+      await user.click(screen.getByRole('button', { name: /^Get Plus for/ }));
+      resolveCheckout!({ razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' });
+
+      await waitFor(() => expect(billingApi.checkout).toHaveBeenCalledTimes(1));
+    });
   });
 
-  it('double-clicking Upgrade only checks out once', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    let resolveCheckout: (v: { razorpaySubscriptionId: string; keyId: string }) => void;
-    vi.mocked(billingApi.checkout).mockReturnValue(new Promise((resolve) => { resolveCheckout = resolve; }));
-    vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('current-plan-name');
+  describe('an unfinished payment', () => {
+    it('is the first thing said, with nothing else to buy', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({ pendingOrder: pendingPremium }));
+      renderPage();
+      expect(await band()).toHaveTextContent('Your Premium payment isn’t finished.Yearly plan, ₹8,000 including GST.');
+      expect(buttons()).toEqual(['Continue payment', 'Cancel this payment']);
+    });
 
-    await user.click(screen.getByRole('button', { name: 'Upgrade to Plus' }));
-    // billingApi.checkout hasn't resolved yet -- a second click must not fire a second checkout.
-    await user.click(screen.getByRole('button', { name: 'Upgrade to Plus' }));
-    resolveCheckout!({ razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' });
+    it('leaves the price out when an offer changes it', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({ pendingOrder: { ...pendingPremium, planCode: 'PLUS', planName: 'Plus' } }));
+      vi.mocked(billingApi.offers).mockResolvedValue([{
+        planCode: 'PLUS', billingCycle: 'YEARLY', code: 'X', label: 'Offer', firstPeriodPrice: 999, regularPrice: 1999, endsAt: '2099-11-07T18:30:00Z',
+      }]);
+      renderPage();
+      await waitFor(async () => expect(await band()).toHaveTextContent('Yearly plan. Already paid?'));
+    });
 
-    await waitFor(() => expect(billingApi.checkout).toHaveBeenCalledTimes(1));
+    it('for an upgrade keeps the plan they have in the band', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ pendingOrder: pendingPremium }));
+      renderPage();
+      expect(await band()).toHaveTextContent('Plus renews on');
+      expect(screen.getByText('Your Premium payment isn’t finished')).toBeInTheDocument();
+      expect(buttons()).toContain('Continue payment');
+    });
+
+    it('resuming a pending order opens Razorpay directly without calling checkout again, prefilled', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
+        pendingOrder: { planCode: 'PREMIUM', planName: 'Premium', billingCycle: 'YEARLY', razorpaySubscriptionId: 'sub_stuck', keyId: 'rzp_test' },
+      }));
+      vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
+      const user = userEvent.setup();
+      renderPage();
+      await screen.findByRole('button', { name: /continue payment/i });
+
+      await user.click(screen.getByRole('button', { name: /continue payment/i }));
+
+      await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalledWith(
+        expect.objectContaining({
+          key: 'rzp_test', subscription_id: 'sub_stuck',
+          prefill: { email: 'ada@example.com', contact: '+919876543210', name: 'Ada Lovelace' }, // synthetic-ok
+        })
+      ));
+      expect(billingApi.checkout).not.toHaveBeenCalled();
+    });
+
+    it('shows an error if resuming a pending order fails to open Razorpay', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
+        pendingOrder: { planCode: 'PREMIUM', planName: 'Premium', billingCycle: 'YEARLY', razorpaySubscriptionId: 'sub_stuck', keyId: 'rzp_test' },
+      }));
+      vi.mocked(openRazorpayCheckout).mockRejectedValue(new Error('Failed to load Razorpay Checkout.'));
+      const user = userEvent.setup();
+      renderPage();
+      await screen.findByRole('button', { name: /continue payment/i });
+
+      await user.click(screen.getByRole('button', { name: /continue payment/i }));
+
+      expect(await screen.findByText(/couldn.t continue this payment/i)).toBeInTheDocument();
+    });
+
+    it('disables Resume checkout while a resume is already in flight', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
+        pendingOrder: { planCode: 'PREMIUM', planName: 'Premium', billingCycle: 'YEARLY', razorpaySubscriptionId: 'sub_stuck', keyId: 'rzp_test' },
+      }));
+      let resolveCheckout: (v: { paymentId: string } | null) => void;
+      vi.mocked(openRazorpayCheckout).mockReturnValue(new Promise((resolve) => { resolveCheckout = resolve; }));
+      const user = userEvent.setup();
+      renderPage();
+      await screen.findByRole('button', { name: /continue payment/i });
+
+      await user.click(screen.getByRole('button', { name: /continue payment/i }));
+      // Still in flight (the mocked promise hasn't resolved yet) -- a second click must not open a
+      // second Razorpay widget.
+      await user.click(screen.getByRole('button', { name: /continue payment/i }));
+      resolveCheckout!({ paymentId: 'pay_1' });
+
+      await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalledTimes(1));
+    });
+    it('is cancelled after a confirmation', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({ pendingOrder: pendingPremium }));
+      vi.mocked(billingApi.cancelPendingOrder).mockResolvedValue({ message: 'Cancelled' });
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: 'Cancel this payment' }));
+      expect(billingApi.cancelPendingOrder).not.toHaveBeenCalled();
+      await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel payment' }));
+      await waitFor(() => expect(billingApi.cancelPendingOrder).toHaveBeenCalled());
+    });
   });
 
   describe('the moment after paying for Plus', () => {
@@ -458,12 +366,13 @@ describe('Billing', () => {
       planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true, renewalDate: '2027-01-23T06:00:00Z',
     });
 
+    let client: QueryClient;
     async function pay() {
       vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
       vi.mocked(billingApi.checkout).mockResolvedValue({ razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' });
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-      renderPage();
-      await user.click(await screen.findByRole('button', { name: 'Upgrade to Plus' }));
+      client = renderPage();
+      await user.click(await screen.findByRole('button', { name: /^Get Plus for/ }));
       return user;
     }
 
@@ -475,10 +384,13 @@ describe('Billing', () => {
       expect(screen.getByRole('dialog', { name: 'Confirming your payment' })).toBeInTheDocument();
 
       vi.mocked(billingApi.mySubscription).mockResolvedValue(plus());
+      vi.mocked(billingApi.history).mockResolvedValue([entry()]);
       await vi.advanceTimersByTimeAsync(2100);
       const dialog = await screen.findByRole('dialog', { name: 'Plus is on' });
       expect(dialog).toHaveTextContent('It’s yours, Ada.');
       expect(dialog).toHaveTextContent('Renews on 23 Jan 2027.');
+      // The payment is in the history without a reload.
+      expect(await screen.findByText('₹499')).toBeInTheDocument();
     });
 
     it('survives a dropped connection while waiting', async () => {
@@ -516,15 +428,16 @@ describe('Billing', () => {
       }));
       await vi.advanceTimersByTimeAsync(33_000);
       expect(await screen.findByText(/You don’t need to pay again/)).toBeInTheDocument();
-      expect(screen.queryByText(/didn't finish payment/)).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Upgrade to Plus' })).toBeDisabled();
+      expect(screen.queryByText(/isn’t finished/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Get Plus for/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /payment/ })).not.toBeInTheDocument();
 
       vi.mocked(billingApi.mySubscription).mockResolvedValue(plus());
-      vi.mocked(entitlementsApi.mine).mockClear();
+      const invalidated = vi.spyOn(client, 'invalidateQueries');
       await vi.advanceTimersByTimeAsync(16_000);
-      await waitFor(() => expect(screen.getByTestId('current-plan-name')).toHaveTextContent('Plus'));
+      await waitFor(() => expect(screen.getByTestId('billing-status')).toHaveAttribute('data-situation', 'active'));
       expect(screen.queryByText(/You don’t need to pay again/)).not.toBeInTheDocument();
-      await waitFor(() => expect(entitlementsApi.mine).toHaveBeenCalled());
+      expect(invalidated).toHaveBeenCalledWith({ queryKey: ['entitlements'] });
     });
 
     it('closed while waiting, it does not come back', async () => {
@@ -535,7 +448,7 @@ describe('Billing', () => {
       expect(screen.getByText(/Activating your Plus plan/)).toBeInTheDocument();
       vi.mocked(billingApi.mySubscription).mockResolvedValue(plus());
       await vi.advanceTimersByTimeAsync(4100);
-      await waitFor(() => expect(screen.getByTestId('current-plan-name')).toHaveTextContent('Plus'));
+      await waitFor(() => expect(screen.getByTestId('billing-status')).toHaveAttribute('data-situation', 'active'));
       expect(screen.queryByTestId('plus-opening')).not.toBeInTheDocument();
       expect(screen.queryByText(/You don’t need to pay again/)).not.toBeInTheDocument();
     });
@@ -549,784 +462,496 @@ describe('Billing', () => {
     });
   });
 
-  it('lets a subscriber switch billing cycle on their current plan via the plan grid', async () => {
-    // Plan cards gate "Current Plan" on plan code alone would make a monthly→yearly switch on the
-    // SAME plan unreachable -- the button must stay live whenever the Monthly/Yearly toggle above
-    // the grid differs from the subscriber's actual billingCycle.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-    }));
-    vi.mocked(billingApi.changePlan).mockResolvedValue(null);
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('current-plan-name');
-
-    await user.click(screen.getByRole('button', { name: 'Yearly' }));
-    await user.click(screen.getByRole('button', { name: 'Switch to Yearly billing' }));
-
-    await waitFor(() => expect(billingApi.changePlan).toHaveBeenCalledWith('PLUS', 'YEARLY'));
-  });
-
-  it('updates the displayed plan price when the Monthly/Yearly toggle is switched', async () => {
-    // Bug: the toggle used to only change what a checkout charged (subscribeToPlan's own
-    // targetCycle argument) without ever changing what the card claimed the price was -- a
-    // visitor could toggle to Yearly, read "₹249/month", and be charged ₹1,999 instead.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('current-plan-name');
-
-    expect(screen.getByTestId('plan-price-plus')).toHaveTextContent('₹249/month');
-    expect(screen.getByTestId('plan-price-premium')).toHaveTextContent('₹799/month');
-    // Prices include GST (nothing is added at checkout), and the in-app card says so, as the
-    // landing page does -- Free has no GST note because nothing is charged.
-    expect(screen.getByTestId('plan-gst-plus')).toHaveTextContent('Incl. GST');
-    expect(screen.queryByTestId('plan-gst-free')).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Yearly' }));
-
-    expect(screen.getByTestId('plan-price-plus')).toHaveTextContent('₹1,999/year');
-    expect(screen.getByTestId('plan-price-premium')).toHaveTextContent('₹8,000/year');
-    // Free has no secondaryPriceNote -- unaffected by the toggle either way.
-    expect(screen.getByTestId('plan-price-free')).toHaveTextContent('₹0/month');
-
-    await user.click(screen.getByRole('button', { name: 'Monthly' }));
-
-    expect(screen.getByTestId('plan-price-plus')).toHaveTextContent('₹249/month');
-    expect(screen.getByTestId('plan-price-premium')).toHaveTextContent('₹799/month');
-  });
-
-  it("defaults the cycle toggle to whatever the landing page's toggle carried through, then clears it", async () => {
-    // See INTENDED_BILLING_CYCLE_KEY's own doc comment (plans.ts): a one-time carry-through from
-    // Pricing.tsx's own toggle, read once and cleared so it never reasserts on a later visit.
-    localStorage.setItem(INTENDED_BILLING_CYCLE_KEY, 'yearly');
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    renderPage();
-    await screen.findByTestId('current-plan-name');
-
-    expect(screen.getByTestId('plan-price-plus')).toHaveTextContent('₹1,999/year');
-    await waitFor(() => expect(localStorage.getItem(INTENDED_BILLING_CYCLE_KEY)).toBeNull());
-  });
-
-  it("never lets a stale landing-page carry-through override an existing subscriber's real billing cycle", async () => {
-    // Bug found in review: the carry-through above ignores what the visitor's real subscription
-    // already is. A YEARLY Plus subscriber who idly toggled the marketing page's switch to
-    // Monthly, then opened Billing, would otherwise see their OWN plan card lose "Current Plan"
-    // in favour of an enabled "Switch to Monthly billing" button -- clicking it calls the real
-    // changePlan() API and would actually change their subscription's cycle.
-    localStorage.setItem(INTENDED_BILLING_CYCLE_KEY, 'monthly');
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'YEARLY', hasBillingSubscription: true,
-    }));
-    renderPage();
-    await screen.findByTestId('current-plan-name');
-
-    // Must snap to the real YEARLY cycle despite the stale MONTHLY carry-through. Waited for: the
-    // card is on screen with the carried-through monthly price first, and the snap is a later
-    // render. Reading the price as soon as the card exists fails whenever that render is late.
-    await waitFor(() => expect(screen.getByTestId('plan-price-plus')).toHaveTextContent('₹1,999/year'));
-    expect(screen.getByRole('button', { name: 'Current plan' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: /switch to monthly billing/i })).not.toBeInTheDocument();
-  });
-
-  it('cancelling calls the cancel endpoint after confirmation', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-    }));
-    vi.mocked(billingApi.cancel).mockResolvedValue({ message: 'Cancelled' });
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('current-plan-name');
-
-    await user.click(screen.getByRole('button', { name: /cancel subscription/i }));
-    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel subscription' }));
-
-    await waitFor(() => expect(billingApi.cancel).toHaveBeenCalled());
-  });
-
-  it('shows a Pause action in Account Controls for an active paid plan', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-    }));
-    renderPage();
-
-    await screen.findByTestId('current-plan-name');
-    expect(screen.getByText('Pause subscription')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
-    expect(screen.queryByText('Resume subscription')).not.toBeInTheDocument();
-  });
-
-  it('pausing calls the pause endpoint after confirmation', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-    }));
-    vi.mocked(billingApi.pause).mockResolvedValue({ message: 'Paused' });
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('current-plan-name');
-
-    await user.click(screen.getByRole('button', { name: 'Pause' }));
-    // The trigger button and the confirm dialog's own confirm button are both labelled "Pause" --
-    // scoped to the dialog so this doesn't ambiguously match the trigger still visible behind it.
-    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: /^pause$/i }));
-
-    await waitFor(() => expect(billingApi.pause).toHaveBeenCalled());
-  });
-
-  it('shows a paused message and a Resume action instead of Pause/Cancel while paused', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      status: 'PAUSED', renewalDate: '2026-11-01',
-    }));
-    renderPage();
-
-    await screen.findByTestId('current-plan-name');
-    expect(screen.getAllByText(/paused/i).length).toBeGreaterThan(0);
-    expect(screen.getByText('Resume subscription')).toBeInTheDocument();
-    expect(screen.queryByText('Pause subscription')).not.toBeInTheDocument();
-    expect(screen.queryByText('Cancel subscription')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /cancel subscription/i })).not.toBeInTheDocument();
-    // The stale pre-pause renewalDate must not render as if it were still accurate.
-    expect(screen.queryByText(/renews/i)).not.toBeInTheDocument();
-  });
-
-  it('while a renewal payment is being retried, says payment is due, keeps Plus and blocks plan changes', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      paymentProvider: 'RAZORPAY', status: 'PAST_DUE', renewalDate: '2026-11-01',
-      paymentMethod: { cardLast4: '4366', cardNetwork: 'Visa', cardType: 'credit', razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
-    }));
-    renderPage();
-
-    const planNameEl = await screen.findByTestId('current-plan-name');
-    const kpiCard = planNameEl.closest('.h-full') as HTMLElement;
-    expect(within(kpiCard).getByText('Payment due')).toBeInTheDocument();
-    expect(within(kpiCard).queryByText('Active')).not.toBeInTheDocument();
-    expect(screen.getByText(/your last payment didn't go through\. it will be tried again, and you keep your/i)).toBeInTheDocument();
-    expect(screen.getByText(/check that your card can be charged, or update it below/i)).toBeInTheDocument();
-    // The unpaid renewal date must not read as an upcoming renewal.
-    expect(screen.queryByText(/renews/i)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /update payment method/i })).toBeInTheDocument();
-    screen.getAllByRole('button', { name: /choose|switch to/i }).forEach((btn) => expect(btn).toBeDisabled());
-  });
-
-  it('a past-due store subscription is pointed to the App Store or Google Play', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      paymentProvider: 'REVENUECAT', status: 'PAST_DUE', renewalDate: '2026-11-01',
-    }));
-    renderPage();
-
-    await screen.findByTestId('current-plan-name');
-    expect(screen.getByText(/check your payment details in the app store or google play/i)).toBeInTheDocument();
-  });
-
-  it('shows Paused, not Active, on the top Current Plan KPI badge while paused', async () => {
-    // Bug found in review: this badge was hardcoded to isFree ? 'Free' : 'Active' with no PAUSED
-    // case, so it kept showing a green "Active" badge while the membership card right below it
-    // correctly said "Paused" -- two elements on the same page disagreeing.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      status: 'PAUSED',
-    }));
-    renderPage();
-
-    const planNameEl = await screen.findByTestId('current-plan-name');
-    const kpiCard = planNameEl.closest('.h-full') as HTMLElement;
-    expect(within(kpiCard).getByText('Paused')).toBeInTheDocument();
-    expect(within(kpiCard).queryByText('Active')).not.toBeInTheDocument();
-  });
-
-  it('resuming calls the resume endpoint directly, with no confirmation dialog', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      status: 'PAUSED',
-    }));
-    vi.mocked(billingApi.resume).mockResolvedValue({ message: 'Resumed' });
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('current-plan-name');
-
-    await user.click(screen.getByRole('button', { name: 'Resume' }));
-
-    await waitFor(() => expect(billingApi.resume).toHaveBeenCalled());
-  });
-
-  it('disables plan-switch buttons and explains why while paused', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      status: 'PAUSED',
-    }));
-    renderPage();
-
-    await screen.findByTestId('current-plan-name');
-    expect(screen.getByText(/resume your subscription to change plans/i)).toBeInTheDocument();
-    // Every plan card's own switch/upgrade button must be disabled while paused, not just hidden --
-    // same "always visible, never a dead end" posture the RevenueCat-owned path already uses.
-    screen.getAllByRole('button', { name: /current plan|choose|switch to/i }).forEach((btn) => {
-      expect(btn).toBeDisabled();
-    });
-  });
-
-  it('renders payment history', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    vi.mocked(billingApi.history).mockResolvedValue([entry()]);
-    renderPage();
-
-    expect(await screen.findByText('₹499')).toBeInTheDocument();
-  });
-
-  it('opens the invoice PDF in a new tab when View is clicked on a successful payment', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    vi.mocked(billingApi.history).mockResolvedValue([entry({ status: 'SUCCESS' })]);
-    const blob = new Blob(['%PDF-fake'], { type: 'application/pdf' });
-    vi.mocked(billingApi.invoicePdf).mockResolvedValue(blob);
-    const createObjectURL = vi.fn().mockReturnValue('blob:fake-url');
-    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL: vi.fn() });
-    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
-    renderPage();
-
-    await screen.findByText('₹499');
-    await userEvent.click(screen.getByRole('button', { name: 'View' }));
-
-    await waitFor(() => expect(billingApi.invoicePdf).toHaveBeenCalledWith('payment-1'));
-    expect(createObjectURL).toHaveBeenCalledWith(blob);
-    expect(openSpy).toHaveBeenCalledWith('blob:fake-url', '_blank');
-    vi.unstubAllGlobals();
-  });
-
-  it('downloads the invoice PDF when Download is clicked on a successful payment', async () => {
-    const { downloadBlob } = await import('../lib/download');
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    vi.mocked(billingApi.history).mockResolvedValue([entry({ status: 'SUCCESS' })]);
-    const blob = new Blob(['%PDF-fake'], { type: 'application/pdf' });
-    vi.mocked(billingApi.invoicePdf).mockResolvedValue(blob);
-    renderPage();
-
-    await screen.findByText('₹499');
-    await userEvent.click(screen.getByRole('button', { name: 'Download' }));
-
-    await waitFor(() => expect(billingApi.invoicePdf).toHaveBeenCalledWith('payment-1'));
-    expect(downloadBlob).toHaveBeenCalledWith(blob, 'fynora-invoice-payment-.pdf');
-  });
-
-  it('keeps View/Download disabled for a payment that is not yet successful', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    vi.mocked(billingApi.history).mockResolvedValue([entry({ status: 'PENDING' })]);
-    renderPage();
-
-    await screen.findByText('₹499');
-    expect(screen.getByRole('button', { name: 'View' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Download' })).toBeDisabled();
-    expect(billingApi.invoicePdf).not.toHaveBeenCalled();
-  });
-
-  it('keeps View/Download enabled for a refunded payment -- its invoice is still the record of the sale', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    vi.mocked(billingApi.history).mockResolvedValue([entry({ status: 'REFUNDED' })]);
-    renderPage();
-
-    await screen.findByText('₹499');
-    expect(screen.getByRole('button', { name: 'View' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Download' })).toBeEnabled();
-  });
-
-  it('shows the card on file with an Update Payment Method button for a Razorpay subscriber', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      paymentProvider: 'RAZORPAY',
-      paymentMethod: { cardLast4: '4366', cardNetwork: 'Visa', cardType: 'credit', razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
-    }));
-    renderPage();
-
-    expect(await screen.findByText(/visa.*4366/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /update payment method/i })).toBeInTheDocument();
-  });
-
-  it('hides the Update Payment Method button when no card is on file yet (e.g. a UPI mandate)', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      paymentProvider: 'RAZORPAY',
-      paymentMethod: { cardLast4: null, cardNetwork: null, cardType: null, razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
-    }));
-    renderPage();
-
-    await screen.findByTestId('current-plan-name');
-    expect(screen.queryByRole('button', { name: /update payment method/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/payments are handled by razorpay/i)).toBeInTheDocument();
-    // A UPI or e-mandate subscription has no card, so there is no card number to reassure about.
-    expect(screen.queryByText(/full card number/i)).not.toBeInTheDocument();
-  });
-
-  it('clicking Update Payment Method opens Razorpay Checkout against the existing subscription', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      paymentProvider: 'RAZORPAY',
-      paymentMethod: { cardLast4: '4366', cardNetwork: 'Visa', cardType: 'credit', razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
-    }));
-    vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByRole('button', { name: /update payment method/i });
-
-    await user.click(screen.getByRole('button', { name: /update payment method/i }));
-
-    await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalledWith(
-      expect.objectContaining({ key: 'rzp_test', subscription_id: 'sub_existing' })
-    ));
-    // Not a new checkout -- billingApi.checkout() must never be called for this flow.
-    expect(billingApi.checkout).not.toHaveBeenCalled();
-  });
-
-  it('does not refetch the subscription if the Update Payment Method checkout is dismissed', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      paymentProvider: 'RAZORPAY',
-      paymentMethod: { cardLast4: '4366', cardNetwork: 'Visa', cardType: 'credit', razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
-    }));
-    vi.mocked(openRazorpayCheckout).mockResolvedValue(null); // dismissed, per its own documented contract
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByRole('button', { name: /update payment method/i });
-
-    await user.click(screen.getByRole('button', { name: /update payment method/i }));
-
-    await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalled());
-    expect(billingApi.mySubscription).toHaveBeenCalledTimes(1); // no refetch triggered
-  });
-
-  it('disables Update Payment Method while a plan-change checkout is already in flight', async () => {
-    // Matches the existing cross-flow guard between subscribeToPlan and resumePendingOrder (see
-    // isSubmitting's own comment) -- Update Payment Method must join the SAME guard, not race it
-    // with an independent flag, or two Razorpay widgets could open at once.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      paymentProvider: 'RAZORPAY',
-      paymentMethod: { cardLast4: '4366', cardNetwork: 'Visa', cardType: 'credit', razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
-    }));
-    let resolveChangePlan: (v: { razorpaySubscriptionId: string; keyId: string }) => void;
-    vi.mocked(billingApi.changePlan).mockReturnValue(new Promise((resolve) => { resolveChangePlan = resolve; }));
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByRole('button', { name: /update payment method/i });
-
-    // The redesign replaced the "Choose a plan" dropdown + Subscribe button with one button per
-    // plan card -- an upgrade from PLUS reads "Choose Premium" (see subscribeToPlan's own button
-    // label logic: TIER_RANK[code] > TIER_RANK[current] -> "Choose", else "Switch to").
-    await user.click(screen.getByRole('button', { name: /choose premium/i }));
-
-    expect(screen.getByRole('button', { name: /update payment method/i })).toBeDisabled();
-    resolveChangePlan!({ razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' });
-  });
-
-  it('disables Update Payment Method while an upgrade is activating', async () => {
-    // After an upgrade's checkout succeeds, subscription.paymentMethod still points at the OLD
-    // razorpaySubscriptionId until useActivationPoll's refetch lands (RazorpayWebhookDispatcher.
-    // handleActivated cancels that old subscription once the new one activates) -- clicking Update
-    // Payment Method in that window would re-authenticate a mandate about to be cancelled. Matches
-    // Subscribe/Resume's own activatingPlanCode guard.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      paymentProvider: 'RAZORPAY',
-      paymentMethod: { cardLast4: '4366', cardNetwork: 'Visa', cardType: 'credit', razorpaySubscriptionId: 'sub_old', keyId: 'rzp_test' },
-    }));
-    vi.mocked(billingApi.changePlan).mockResolvedValue({ razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' });
-    vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByRole('button', { name: /update payment method/i });
-
-    await user.click(screen.getByRole('button', { name: /choose premium/i }));
-
-    await waitFor(() => expect(screen.getByText(/activating your premium plan/i)).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: /update payment method/i })).toBeDisabled();
-  });
-
-  it('hides Update Payment Method while the subscription is paused', async () => {
-    // Razorpay's own docs: "You can only update Subscriptions in the authenticated and active
-    // states" -- a paused subscription's card can't be updated this way, matching how the rest of
-    // this page (the plan grid, the auto-renew toggle) already disables itself while paused.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      paymentProvider: 'RAZORPAY', status: 'PAUSED',
-      paymentMethod: { cardLast4: '4366', cardNetwork: 'Visa', cardType: 'credit', razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
-    }));
-    renderPage();
-
-    await screen.findByTestId('current-plan-name');
-    expect(screen.queryByRole('button', { name: /update payment method/i })).not.toBeInTheDocument();
-  });
-
-  it('hides Update Payment Method for a cancelled-but-not-yet-swept subscription', async () => {
-    // handleCancelled never clears paymentProvider/razorpaySubscriptionId/card fields -- this row
-    // still has hasBillingSubscription=true and a card on file until the reconciliation sweep
-    // later moves it to Free (design spec's own "access continues untouched" invariant). But the
-    // underlying Razorpay mandate is genuinely cancelled at this point (that's exactly what fired
-    // subscription.cancelled), so Razorpay's "authenticated and active states" restriction on this
-    // flow excludes it too, same as PAUSED.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      paymentProvider: 'RAZORPAY', status: 'CANCELLED', autoRenew: false,
-      paymentMethod: { cardLast4: '4366', cardNetwork: 'Visa', cardType: 'credit', razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
-    }));
-    renderPage();
-
-    await screen.findByTestId('current-plan-name');
-    expect(screen.queryByRole('button', { name: /update payment method/i })).not.toBeInTheDocument();
-  });
-
-  it('shows Update Payment Method while past due -- Razorpay\'s own documented card-recovery flow', async () => {
-    // Razorpay's docs: "To move the Subscription back to the active state from the pending state,
-    // the customer needs to authenticate another card" -- PAST_DUE (Fynora's name for Razorpay's
-    // "pending", set by handlePending mid-retry) is the ONE non-active status where this flow is
-    // not just allowed but the documented way out, so it must not be hidden here.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      paymentProvider: 'RAZORPAY', status: 'PAST_DUE',
-      paymentMethod: { cardLast4: '4366', cardNetwork: 'Visa', cardType: 'credit', razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
-    }));
-    renderPage();
-
-    expect(await screen.findByRole('button', { name: /update payment method/i })).toBeInTheDocument();
-  });
-
-  it('shows the current card as a styled card-art visual with a Default badge', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      paymentProvider: 'RAZORPAY',
-      paymentMethod: { cardLast4: '4366', cardNetwork: 'Visa', cardType: 'credit', razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
-    }));
-    renderPage();
-
-    const cardArt = await screen.findByTestId('payment-method-card-art');
-    expect(within(cardArt).getByText(/visa/i)).toBeInTheDocument();
-    expect(within(cardArt).getByText(/4366/)).toBeInTheDocument();
-    expect(within(cardArt).getByText(/default/i)).toBeInTheDocument();
-    // Fynora keeps only the last 4 digits, network and type, so the claim is about the full number.
-    expect(screen.getByText("Payments are handled by Razorpay. Fynora doesn't store your full card number.")).toBeInTheDocument();
-  });
-
-  it('does not show the card-art visual or a Default badge when there is no card on file', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-      paymentProvider: 'RAZORPAY',
-      paymentMethod: { cardLast4: null, cardNetwork: null, cardType: null, razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
-    }));
-    renderPage();
-
-    await screen.findByTestId('current-plan-name');
-    expect(screen.queryByTestId('payment-method-card-art')).not.toBeInTheDocument();
-    expect(screen.queryByText(/default/i)).not.toBeInTheDocument();
-  });
-
-  it('does not show any Payment Method card for a RevenueCat-owned subscription', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PREMIUM', planName: 'Premium', billingCycle: 'MONTHLY',
-      hasBillingSubscription: true, paymentProvider: 'REVENUECAT', paymentMethod: null,
-    }));
-    renderPage();
-
-    // The redesign shows this same RevenueCat message in two separate places on the page, so
-    // findByText (which requires exactly one match) would throw -- findAllByText tolerates that.
-    await waitFor(() => expect(screen.getAllByText(/managed through the App Store or Google Play/i).length).toBeGreaterThan(0));
-    expect(screen.queryByRole('button', { name: /update payment method/i })).not.toBeInTheDocument();
-    expect(screen.queryByText(/payments are handled by razorpay/i)).not.toBeInTheDocument();
-  });
-
-  it('shows disabled plan controls with a store-managed note for a RevenueCat-owned subscription', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PREMIUM', planName: 'Premium', billingCycle: 'MONTHLY',
-      renewalDate: '2026-10-06', autoRenew: true, hasBillingSubscription: true,
-      paymentProvider: 'REVENUECAT',
-    }));
-    renderPage();
-
-    expect(await screen.findAllByText(/managed through the App Store or Google Play/i)).not.toHaveLength(0);
-    expect(screen.queryByRole('button', { name: /cancel subscription/i })).not.toBeInTheDocument();
-    // Every plan card's own change-plan control is disabled, not hidden -- design spec §2's
-    // "Option 2": a user who knows they're paying should always see what they're paying for.
-    expect(screen.getByRole('button', { name: 'Current plan' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Switch to Plus' })).toBeDisabled();
-  });
-
-  it('disables the downgrade button (not upgrade) while a cancellation is pending, with an explanation', async () => {
-    // Bug found in a second bug-hunt pass, post-merge: changePlan()'s downgrade path can schedule a
-    // Razorpay plan-change on a subscription that also has a pending, not-yet-dispatched
-    // cancellation -- the backend now refuses this. Mirrored here per this page's own "disabled
-    // controls, not hidden" philosophy. Upgrade must stay enabled -- it's unaffected on the backend.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PREMIUM', planName: 'Premium', billingCycle: 'MONTHLY',
-      hasBillingSubscription: true, paymentProvider: 'RAZORPAY', autoRenew: false,
-    }));
-    renderPage();
-
-    await screen.findByTestId('current-plan-name');
-    const downgradeButton = screen.getByRole('button', { name: 'Switch to Plus' });
-    expect(downgradeButton).toBeDisabled();
-    expect(screen.getByText(/turn auto-renewal back on first to switch to a cheaper plan/i)).toBeInTheDocument();
-  });
-
-  it('leaves the upgrade button enabled while a cancellation is pending', async () => {
-    // Companion to the downgrade test above -- upgrade must stay clickable in the same state,
-    // matching the backend's own unblocked upgrade path.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY',
-      hasBillingSubscription: true, paymentProvider: 'RAZORPAY', autoRenew: false,
-    }));
-    renderPage();
-
-    await screen.findByTestId('current-plan-name');
-    expect(screen.getByRole('button', { name: 'Choose Premium' })).not.toBeDisabled();
-    expect(screen.queryByText(/turn auto-renewal back on first to switch to a cheaper plan/i)).not.toBeInTheDocument();
-  });
-
-  it('recognizes an admin-granted (complimentary) plan as current and never opens real checkout for it', async () => {
-    // Bug found in review: SubscriptionService.changePlan's ADMIN_GRANT path only ever sets planId
-    // -- billingCycle stays null and hasBillingSubscription stays false, exactly like a genuine
-    // Free/never-subscribed user. Comparing billing cycles to decide "is this my current plan"
-    // made a comped Premium subscriber's own plan card render as an enabled "Switch to Monthly
-    // billing" button that, if clicked, opened a real Razorpay checkout and charged them for a
-    // plan they already had for free.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PREMIUM', planName: 'Premium', billingCycle: null, hasBillingSubscription: false,
-    }));
-    renderPage();
-
-    expect(await screen.findByRole('button', { name: 'Current plan' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: /switch to (monthly|yearly) billing/i })).not.toBeInTheDocument();
-    // Every place the page tells the user how they're billed must reflect the same truth: they
-    // aren't. Second review pass caught two more spots making the same false "Razorpay" claim the
-    // membership card's own Payment method row was first fixed for.
-    expect(screen.getByText('Free access (no charge)')).toBeInTheDocument();
-    expect(screen.getByText('Free access')).toBeInTheDocument();
-    expect(screen.getByText("Your current plan doesn't need a payment method.")).toBeInTheDocument();
-    expect(screen.queryByText('Payments are handled by Razorpay.')).not.toBeInTheDocument();
-  });
-
-  it('hides the Premium Benefits Summary card for a Free-plan user', async () => {
-    // Bug found in review: this card (a static ₹8,450 "value received" claim) rendered
-    // unconditionally, including for Free users who hadn't unlocked any of it.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    renderPage();
-
-    await screen.findByTestId('current-plan-name');
-    expect(screen.queryByText('Premium Benefits Summary')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Earned from referrals').length).toBeGreaterThan(0);
-  });
-
-  // The page used to show every user "₹1,250 earned", "Pending ₹250" and a "₹8,450 Value Received"
-  // panel, all hard-coded (the code's own comments called them illustrative placeholders). The
-  // itemised "Benefits Summary" also didn't add up (1,200 + 2,000 + 500 + 1,250 is 4,950) and billed
-  // "Priority support", which has no implementation.
-  it('shows no invented rupee figures to a paid user with no referrals', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY',
-      renewalDate: '2026-11-01', hasBillingSubscription: true,
-    }));
-    renderPage();
-
-    await screen.findByTestId('current-plan-name');
-    const text = document.body.textContent ?? '';
-    for (const invented of ['8,450', '1,250', '₹250', '1,200', '₹2,000', '₹500']) {
-      expect(text, `found invented figure ${invented}`).not.toContain(invented);
-    }
-    expect(text).not.toMatch(/value received|benefits summary|pending rewards/i);
-    expect(text).not.toMatch(/priority support/i);
-    // The real number for someone who has referred nobody is zero, shown as such.
-    expect(screen.getByText('₹0 earned')).toBeInTheDocument();
-  });
-
-  it('shows the amount referrals actually paid out: REWARDED entries only, summed', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    vi.mocked(referralsApi.mine).mockResolvedValue({
-      code: 'ADA123', walletBalance: 500, referralCount: 3,
-      plusMilestoneCounter: 0, premiumMilestoneCounter: 0, canApplyCode: false, grants: [],
-      referrals: [
-        { referralId: 'r1', referredUserFullName: 'A', status: 'REWARDED', reward: 300, createdAt: '2026-09-01T00:00:00Z' },
-        { referralId: 'r2', referredUserFullName: 'B', status: 'REWARDED', reward: 1200, createdAt: '2026-09-02T00:00:00Z' },
-        // Subscribed but not yet rewarded: no payout exists to count.
-        { referralId: 'r3', referredUserFullName: 'C', status: 'SUBSCRIBED', reward: null, createdAt: '2026-09-03T00:00:00Z' },
-      ],
-    });
-    renderPage();
-
-    expect(await screen.findByText('₹1,500 earned')).toBeInTheDocument();
-    expect(screen.getAllByText('₹1,500').length).toBeGreaterThan(0);
-  });
-
-  // "₹0" is a claim ("you have earned nothing"). While the referrals request is pending, or after it
-  // fails, the total is unknown, and showing ₹0 would tell someone who has earned money that they
-  // have not.
-  it('shows a dash, not ₹0, while the referral total is still loading', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    vi.mocked(referralsApi.mine).mockReturnValue(new Promise(() => {})); // never settles
-    renderPage();
-
-    await screen.findByTestId('current-plan-name');
-    // Scoped to the referral figures: "₹0" legitimately appears elsewhere on this page (the Free
-    // plan card's price).
-    expect(screen.queryByText(/₹[\d,]+ earned/)).not.toBeInTheDocument();
-    expect(screen.getByText('Earned from referrals', { selector: 'p.uppercase' }).parentElement).toHaveTextContent('Earned from referrals—');
-  });
-
-  it('shows a dash, not ₹0, when the referral request fails', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    vi.mocked(referralsApi.mine).mockRejectedValue(new Error('boom'));
-    renderPage();
-
-    await screen.findByTestId('current-plan-name');
-    await waitFor(() => expect(referralsApi.mine).toHaveBeenCalled());
-    expect(screen.queryByText(/₹[\d,]+ earned/)).not.toBeInTheDocument();
-    expect(screen.getByText('Earned from referrals', { selector: 'p.uppercase' }).parentElement).toHaveTextContent('Earned from referrals—');
-  });
-
-  it('shows the real Smart Insights view count instead of a hardcoded number', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    vi.mocked(usageApi.viewCount).mockResolvedValue({ viewCount: 12 });
-    renderPage();
-
-    await screen.findByTestId('current-plan-name');
-    expect(usageApi.viewCount).toHaveBeenCalledWith('insights');
-    expect(await screen.findByText('12')).toBeInTheDocument();
-    expect(screen.queryByText('142')).not.toBeInTheDocument();
-  });
-
-  // Unlike Goals Created/Budgets Managed/Connected Accounts (naturally small, hand-created
-  // counts), a view count grows on every visit with no ceiling -- same shape as Transactions
-  // Imported, which already gets comma formatting for exactly this reason.
-  it('comma-formats the Smart Insights view count once it grows past 999', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    vi.mocked(usageApi.viewCount).mockResolvedValue({ viewCount: 12345 });
-    renderPage();
-
-    await screen.findByTestId('current-plan-name');
-    expect(await screen.findByText('12,345')).toBeInTheDocument();
-  });
-
-  it('opens the feature comparison modal from the plan-grid link and closes it on Escape', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('current-plan-name');
-
-    await user.click(screen.getByRole('button', { name: /compare all features/i }));
-
-    const dialog = await screen.findByRole('dialog', { name: /compare plans/i });
-    // Spot-check one row from COMPARISON actually renders, not just the dialog chrome -- scoped to
-    // the dialog since "Unlimited accounts" also appears in a plan card's own feature bullet list.
-    expect(within(dialog).getByText('Unlimited accounts')).toBeInTheDocument();
-
-    await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog', { name: /compare plans/i })).not.toBeInTheDocument();
-  });
-
-  it('opens the same feature comparison modal from the usage-grid link', async () => {
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('current-plan-name');
-
-    await user.click(screen.getByRole('button', { name: /see all features/i }));
-
-    expect(await screen.findByRole('dialog', { name: /compare plans/i })).toBeInTheDocument();
-  });
-
-  it('traps Tab focus inside the feature comparison modal instead of leaking to the page behind it', async () => {
-    // Bug found in review: the modal's Close button was its only focusable element and there was
-    // no Tab handling at all, so Tab walked straight out to whatever the page's underlying DOM
-    // put next -- e.g. the "Cancel Subscription" button behind the backdrop, the exact class of
-    // bug design-system/ConfirmDialog.tsx's own focus trap exists to prevent.
-    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
-    }));
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByTestId('current-plan-name');
-
-    await user.click(screen.getByRole('button', { name: /compare all features/i }));
-    const dialog = await screen.findByRole('dialog', { name: /compare plans/i });
-    const closeButton = within(dialog).getByRole('button', { name: /close/i });
-    expect(closeButton).toHaveFocus();
-
-    await user.tab();
-
-    expect(closeButton).toHaveFocus();
-    expect(screen.queryByRole('button', { name: /cancel subscription/i })).not.toHaveFocus();
-  });
-
-  describe('while Premium is hidden', () => {
-    beforeEach(() => {
-      premiumVisibility.visible = false;
-    });
-    afterEach(() => {
-      premiumVisibility.visible = true;
-    });
-
-    it('offers only the Free and Plus plan cards, with no "Most Popular" badge', async () => {
-      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+  describe('on Plus', () => {
+    beforeEach(() => { premiumVisibility.visible = false; });
+    afterEach(() => { premiumVisibility.visible = true; });
+
+    it('offers the card, pause and cancel, and never a cycle switch the server refuses', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription());
       renderPage();
-      await screen.findByTestId('current-plan-name');
-
-      expect(screen.getByTestId('plan-price-plus')).toBeInTheDocument();
-      expect(screen.getByTestId('plan-price-free')).toBeInTheDocument();
-      expect(screen.queryByTestId('plan-price-premium')).not.toBeInTheDocument();
-      expect(screen.queryByText(/most popular/i)).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /choose premium/i })).not.toBeInTheDocument();
+      expect(await band()).toHaveTextContent(/Plus renews on 1.November.2099 for ₹249\./);
+      expect(buttons()).toEqual(['Update card', 'Pause', 'Cancel Plus']);
+      expect(screen.getByText(/takes a small payment and refunds it/)).toBeInTheDocument();
+      expect(screen.getByText('Want to pay yearly?')).toBeInTheDocument();
     });
 
-    it('has exactly one upgrade button, it says Plus, and it checks out Plus, never Premium', async () => {
-      const user = userEvent.setup();
-      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-      vi.mocked(billingApi.checkout).mockRejectedValue(new Error('stop after the call'));
+    it('does not suggest yearly to someone who pays yearly', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ billingCycle: 'YEARLY' }));
       renderPage();
-      await screen.findByTestId('current-plan-name');
-
-      const upgradeButtons = screen.getAllByRole('button', { name: /^upgrade to/i });
-      expect(upgradeButtons.map((b) => b.textContent)).toEqual(['Upgrade to Plus']);
-
-      await user.click(upgradeButtons[0]);
-      await waitFor(() => expect(billingApi.checkout).toHaveBeenCalled());
-      expect(vi.mocked(billingApi.checkout).mock.calls[0][0]).toBe('PLUS');
+      expect(await band()).toHaveTextContent('for ₹1,999.');
+      expect(screen.queryByText('Want to pay yearly?')).not.toBeInTheDocument();
     });
 
-    it('names Plus, not Premium, in the generic upgrade and membership copy for a Free user', async () => {
-      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
-      renderPage();
-      await screen.findByTestId('current-plan-name');
-
-      expect(document.body.textContent ?? '').not.toMatch(/premium/i);
-    });
-
-    it('names a Premium holder Plus, but keeps their real price and their real downgrade option', async () => {
-      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
-        planCode: 'PREMIUM', planName: 'Premium', billingCycle: 'MONTHLY',
-        renewalDate: '2026-11-01', hasBillingSubscription: true,
+    it('has no card button without a card', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({
+        paymentMethod: { cardLast4: null, cardNetwork: null, cardType: null, razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
       }));
       renderPage();
-
-      // The name is masked, the real price is not -- bug found in review: an earlier version of
-      // this looked up the price by the displayed code, so a Premium subscriber's KPI card showed
-      // Plus's ₹399 instead of the ₹799 they are actually billed.
-      expect(await screen.findByTestId('current-plan-name')).toHaveTextContent('Plus');
-      expect(screen.getByText('₹799/month')).toBeInTheDocument();
-      expect(document.body.textContent ?? '').not.toMatch(/premium/i);
-
-      // Neither visible card is their real plan, so Plus stays an enabled downgrade -- bug found in
-      // review: the earlier version marked the Plus card "Current Plan" (disabled), leaving a real
-      // Premium subscriber no way to downgrade to Plus through this page at all.
-      expect(screen.getByRole('button', { name: 'Switch to Plus' })).not.toBeDisabled();
+      expect(await screen.findByText('Paid through Razorpay without a card. It can’t be changed here.')).toBeInTheDocument();
+      expect(buttons()).toEqual(['Pause', 'Cancel Plus']);
     });
 
-    it('drops the Premium column from the feature comparison', async () => {
+    it.each([
+      ['Cancel Plus', 'Cancel Plus', 'cancel'], ['Pause', 'Pause', 'pause'],
+    ] as const)('%s asks first', async (button, confirm, call) => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription());
+      vi.mocked(billingApi[call]).mockResolvedValue({ message: 'Done' });
       const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: button }));
+      expect(billingApi[call]).not.toHaveBeenCalled();
+      await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: confirm }));
+      await waitFor(() => expect(billingApi[call]).toHaveBeenCalled());
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    });
+
+    it('shows the server’s reason when it refuses to pause, and drops it on the next try', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription());
+      vi.mocked(billingApi.pause).mockRejectedValueOnce({ response: { data: { message: 'You can pause once your regular billing starts.' } } });
+      const user = userEvent.setup();
+      renderPage();
+      const pause = async () => {
+        await user.click(await screen.findByRole('button', { name: 'Pause' }));
+        await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Pause' }));
+      };
+      await pause();
+      expect(await screen.findByRole('alert')).toHaveTextContent('You can pause once your regular billing starts.');
+      vi.mocked(billingApi.pause).mockResolvedValue({ message: 'Paused' });
+      await pause();
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    });
+
+    it('once cancelled can be kept, directly', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ autoRenew: false, autoRenewResumable: true }));
+      vi.mocked(billingApi.undoCancellation).mockResolvedValue({ message: 'Auto-renewal resumed' });
+      const user = userEvent.setup();
+      renderPage();
+      expect(await band()).toHaveTextContent('You won’t be charged again.');
+      expect(buttons()).toEqual(['Keep Plus']);
+      await user.click(screen.getByRole('button', { name: 'Keep Plus' }));
+      await waitFor(() => expect(billingApi.undoCancellation).toHaveBeenCalled());
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+
+    it('offers no way back once the cancellation has gone to Razorpay', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ autoRenew: false }));
+      renderPage();
+      expect(await band()).toHaveTextContent('too late to undo this');
+      expect(buttons()).toEqual([]);
+      expect(screen.queryByText(/takes a small payment and refunds it/)).not.toBeInTheDocument();
+    });
+
+    it('paused has one button, and it resumes directly', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ status: 'PAUSED' }));
+      vi.mocked(billingApi.resume).mockResolvedValue({ message: 'Resumed' });
+      const user = userEvent.setup();
+      renderPage();
+      await band();
+      expect(buttons()).toEqual(['Resume Plus']);
+      await user.click(screen.getByRole('button', { name: 'Resume Plus' }));
+      await waitFor(() => expect(billingApi.resume).toHaveBeenCalled());
+    });
+
+    it('with a failed renewal offers the card, Razorpay’s own way to recover, and a way out', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ status: 'PAST_DUE' }));
+      renderPage();
+      expect(await band()).toHaveTextContent('Your last payment didn’t go through.');
+      expect(buttons()).toEqual(['Update card', 'Cancel Plus']);
+    });
+
+    it.each(['ACTIVE', 'PAUSED', 'PAST_DUE'])('bought in a phone app is read-only here: %s', async (status) => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({
+        paymentProvider: 'REVENUECAT', paymentMethod: null, storePlatform: 'IOS', status,
+      }));
+      renderPage();
+      expect(await band()).toHaveTextContent('the App Store');
+      expect(buttons()).toEqual([]);
+      expect(document.body).not.toHaveTextContent(/razorpay/i);
+    });
+
+    it('given by Fynora has nothing to buy, change or cancel', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({
+        billingCycle: null, hasBillingSubscription: false, paymentProvider: 'ADMIN_GRANT', paymentMethod: null, renewalDate: null,
+      }));
+      renderPage();
+      expect(await band()).toHaveTextContent('You have Plus, free of charge.');
+      expect(buttons()).toEqual([]);
+      expect(document.body).not.toHaveTextContent(/razorpay/i);
+    });
+
+    it('on a hidden Premium plan can move to the Plus price', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ planCode: 'PREMIUM', planName: 'Premium' }));
+      vi.mocked(billingApi.changePlan).mockResolvedValue(null);
+      const user = userEvent.setup();
+      renderPage();
+      expect(await band()).toHaveTextContent('for ₹799.');
+      expect(document.body).not.toHaveTextContent(/premium/i);
+      await user.click(screen.getByRole('button', { name: 'Switch to Plus' }));
+      await waitFor(() => expect(billingApi.changePlan).toHaveBeenCalledWith('PLUS', 'MONTHLY'));
+      expect(openRazorpayCheckout).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a change is already scheduled', { pendingChange: { toPlanCode: 'PLUS', toPlanName: 'Plus', effectiveAt: '2099-11-01T00:00:00Z' } }],
+      ['the plan is ending', { autoRenew: false, autoRenewResumable: true }],
+    ])('does not offer the Plus price when %s', async (_when, overrides) => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ planCode: 'PREMIUM', planName: 'Premium', ...overrides }));
+      renderPage();
+      await band();
+      expect(screen.queryByRole('button', { name: 'Switch to Plus' })).not.toBeInTheDocument();
+    });
+
+    it('clicking Update card opens Razorpay Checkout against the existing subscription', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
+        planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
+        paymentProvider: 'RAZORPAY',
+        paymentMethod: { cardLast4: '4366', cardNetwork: 'Visa', cardType: 'credit', razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
+      }));
+      vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
+      const user = userEvent.setup();
+      renderPage();
+      await screen.findByRole('button', { name: 'Update card' });
+
+      await user.click(screen.getByRole('button', { name: 'Update card' }));
+
+      await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalledWith(
+        expect.objectContaining({ key: 'rzp_test', subscription_id: 'sub_existing' })
+      ));
+      // Not a new checkout -- billingApi.checkout() must never be called for this flow.
+      expect(billingApi.checkout).not.toHaveBeenCalled();
+    });
+
+    it('does not refetch the subscription if that window is dismissed', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
+        planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
+        paymentProvider: 'RAZORPAY',
+        paymentMethod: { cardLast4: '4366', cardNetwork: 'Visa', cardType: 'credit', razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
+      }));
+      vi.mocked(openRazorpayCheckout).mockResolvedValue(null); // dismissed, per its own documented contract
+      const user = userEvent.setup();
+      renderPage();
+      await screen.findByRole('button', { name: 'Update card' });
+
+      await user.click(screen.getByRole('button', { name: 'Update card' }));
+
+      await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalled());
+      expect(billingApi.mySubscription).toHaveBeenCalledTimes(1); // no refetch triggered
+    });
+  });
+
+  describe('upgrading to Premium, when it is visible', () => {
+    beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+    afterEach(() => { vi.useRealTimers(); });
+    const start = async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription());
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: 'Choose Premium' }));
+    };
+
+    it('opens one payment window at a time', async () => {
+      let resolveChange!: (v: { razorpaySubscriptionId: string; keyId: string }) => void;
+      vi.mocked(billingApi.changePlan).mockReturnValue(new Promise((resolve) => { resolveChange = resolve; }));
+      vi.mocked(openRazorpayCheckout).mockResolvedValue(null);
+      await start();
+      expect(screen.getByRole('button', { name: 'Update card' })).toBeDisabled();
+      resolveChange({ razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Update card' })).toBeEnabled());
+      expect(openRazorpayCheckout).toHaveBeenCalledTimes(1);
+    });
+
+    it('while it is confirmed, changes nothing else; when slow, never asks to pay again', async () => {
+      vi.mocked(billingApi.changePlan).mockResolvedValue({ razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' });
+      vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
+      await start();
+      expect(await screen.findByText('Activating your Premium plan…')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Update card' })).toBeDisabled();
+      // The order stays pending on the server until the webhook lands.
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ pendingOrder: pendingPremium }));
+      await vi.advanceTimersByTimeAsync(33_000);
+      expect(await screen.findByText(/You don’t need to pay again/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Continue payment' })).not.toBeInTheDocument();
+
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ planCode: 'PREMIUM', planName: 'Premium' }));
+      await vi.advanceTimersByTimeAsync(16_000);
+      await waitFor(() => expect(screen.queryByText(/You don’t need to pay again/)).not.toBeInTheDocument());
+      expect(screen.getByRole('button', { name: 'Update card' })).toBeEnabled();
+    });
+  });
+
+  describe('payment history', () => {
+    it('is left out for someone who has never paid here', async () => {
       vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
       renderPage();
-      await screen.findByTestId('current-plan-name');
-
-      await user.click(screen.getByRole('button', { name: /compare all features/i }));
-      const dialog = await screen.findByRole('dialog', { name: /compare plans/i });
-      const headers = within(dialog).getAllByRole('columnheader').map((h) => h.textContent);
-      expect(headers).toEqual(['Feature', 'Free', 'Plus']);
+      await band();
+      expect(screen.queryByText('Payment history')).not.toBeInTheDocument();
     });
+
+    it('says when it could not be loaded, and loads on the next try', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.history).mockRejectedValueOnce(new Error('offline')).mockResolvedValue([entry()]);
+      const user = userEvent.setup();
+      renderPage();
+      expect(await screen.findByText('We couldn’t load your payments.')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(await screen.findByText('₹499')).toBeInTheDocument();
+    });
+
+    it('gives a failed payment no amount and no invoice', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.history).mockResolvedValue([entry({ status: 'FAILED', amount: 0 })]);
+      renderPage();
+      expect(await screen.findByText('Failed')).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent('₹0');
+      expect(screen.queryByRole('button', { name: /invoice/ })).not.toBeInTheDocument();
+    });
+
+    it('keeps the invoice of a refunded payment: it is still the record of the sale', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.history).mockResolvedValue([entry({ status: 'REFUNDED' })]);
+      renderPage();
+      expect(await screen.findByText('Refunded')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^View invoice/ })).toBeEnabled();
+    });
+
+    it('opens the invoice PDF in a new tab when View is clicked on a successful payment', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.history).mockResolvedValue([entry({ status: 'SUCCESS' })]);
+      const blob = new Blob(['%PDF-fake'], { type: 'application/pdf' });
+      vi.mocked(billingApi.invoicePdf).mockResolvedValue(blob);
+      const createObjectURL = vi.fn().mockReturnValue('blob:fake-url');
+      vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL: vi.fn() });
+      const tab = { location: { href: '' }, close: vi.fn() };
+      const openSpy = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+      renderPage();
+
+      await screen.findByText('₹499');
+      await userEvent.click(screen.getByRole('button', { name: /^View invoice/ }));
+
+      await waitFor(() => expect(billingApi.invoicePdf).toHaveBeenCalledWith('payment-1'));
+      expect(createObjectURL).toHaveBeenCalledWith(blob);
+      await waitFor(() => expect(tab.location.href).toBe('blob:fake-url'));
+      // Before the PDF was fetched, while the browser still counts it as the person's own click.
+      expect(openSpy.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(billingApi.invoicePdf).mock.invocationCallOrder[0]);
+      vi.unstubAllGlobals();
+    });
+
+    it('downloads the invoice when the browser allows no new tab', async () => {
+      const { downloadBlob } = await import('../lib/download');
+      vi.mocked(downloadBlob).mockClear();
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.history).mockResolvedValue([entry()]);
+      const blob = new Blob(['%PDF-fake'], { type: 'application/pdf' });
+      vi.mocked(billingApi.invoicePdf).mockResolvedValue(blob);
+      vi.spyOn(window, 'open').mockReturnValue(null);
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: /^View invoice/ }));
+      await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(blob, 'fynora-invoice-payment-.pdf'));
+    });
+
+    it('closes the empty tab when the invoice cannot be fetched', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.history).mockResolvedValue([entry()]);
+      vi.mocked(billingApi.invoicePdf).mockRejectedValue(new Error('offline'));
+      const tab = { location: { href: '' }, close: vi.fn() };
+      vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: /^View invoice/ }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('We couldn\'t open this invoice.');
+      expect(tab.close).toHaveBeenCalled();
+    });
+
+    it('downloads the invoice PDF when Download is clicked on a successful payment', async () => {
+      const { downloadBlob } = await import('../lib/download');
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      vi.mocked(billingApi.history).mockResolvedValue([entry({ status: 'SUCCESS' })]);
+      const blob = new Blob(['%PDF-fake'], { type: 'application/pdf' });
+      vi.mocked(billingApi.invoicePdf).mockResolvedValue(blob);
+      renderPage();
+
+      await screen.findByText('₹499');
+      await userEvent.click(screen.getByRole('button', { name: /^Download invoice/ }));
+
+      await waitFor(() => expect(billingApi.invoicePdf).toHaveBeenCalledWith('payment-1'));
+      expect(downloadBlob).toHaveBeenCalledWith(blob, 'fynora-invoice-payment-.pdf');
+    });
+  });
+
+  describe('catches up by itself', () => {
+    beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+    afterEach(() => { vi.useRealTimers(); });
+    const plusOrder = { ...pendingPremium, planCode: 'PLUS', planName: 'Plus' };
+
+    it('when a cancelled plan has ended and the server has not yet moved it to Free', async () => {
+      vi.mocked(billingApi.mySubscription).mockRejectedValue({ response: { status: 404 } });
+      renderPage();
+      expect(await screen.findByText(/Your paid plan has ended/)).toBeInTheDocument();
+      expect(screen.queryByText(/Nothing about it has changed/)).not.toBeInTheDocument();
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      await vi.advanceTimersByTimeAsync(61_000);
+      expect(await band()).toHaveTextContent('You’re on Free.');
+    });
+
+    it('when an unfinished payment turns out to be paid', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({ pendingOrder: plusOrder }));
+      renderPage();
+      expect(await band()).toHaveTextContent('isn’t finished');
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription());
+      await vi.advanceTimersByTimeAsync(16_000);
+      await waitFor(async () => expect(await band()).toHaveTextContent('Plus renews on'));
+    });
+
+    it('when the payment is reported after the plan', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({ pendingOrder: plusOrder }));
+      renderPage();
+      await band();
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription());
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(await screen.findByText('Payments show here once Razorpay confirms them.')).toBeInTheDocument();
+      vi.mocked(billingApi.history).mockResolvedValue([entry()]);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(await screen.findByText('₹499')).toBeInTheDocument();
+    });
+
+    it('when a new card settles a failed renewal', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ status: 'PAST_DUE' }));
+      vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: 'Update card' }));
+      expect(await screen.findByText(/once the payment is confirmed/)).toBeInTheDocument();
+      expect(openRazorpayCheckout).toHaveBeenLastCalledWith(expect.objectContaining({
+        subscription_id: 'sub_existing', subscription_card_change: true,
+      }));
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription());
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(await screen.findByText('Your payment went through.')).toBeInTheDocument();
+    });
+
+    it('and never says a payment went through when the plan fell to Free instead', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ status: 'PAST_DUE' }));
+      vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: 'Update card' }));
+      await screen.findByText(/once the payment is confirmed/);
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+      await vi.advanceTimersByTimeAsync(16_000);
+      await waitFor(async () => expect(await band()).toHaveTextContent('You’re on Free.'));
+      expect(screen.queryByText('Your payment went through.')).not.toBeInTheDocument();
+    });
+  });
+
+  it('after the payment window is closed unpaid, shows the unfinished payment the server now holds', async () => {
+    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+    vi.mocked(billingApi.checkout).mockImplementation(async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({ pendingOrder: { ...pendingPremium, planCode: 'PLUS', planName: 'Plus' } }));
+      return { razorpaySubscriptionId: 'sub_new', keyId: 'rzp_test' };
+    });
+    vi.mocked(openRazorpayCheckout).mockResolvedValue(null);
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /^Get Plus for/ }));
+    await waitFor(async () => expect(await band()).toHaveTextContent('Your Plus payment isn’t finished.'));
+  });
+
+  it('takes the note about a new card down once the plan is ending: there is no next payment', async () => {
+    vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription());
+    vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
+    vi.mocked(billingApi.cancel).mockImplementation(async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ autoRenew: false, autoRenewResumable: true }));
+      return { message: 'Cancelled' };
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Update card' }));
+    expect(await screen.findByText(/after your next payment/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel Plus' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel Plus' }));
+    await waitFor(async () => expect(await band()).toHaveTextContent('You won’t be charged again.'));
+    expect(screen.queryByText(/after your next payment/)).not.toBeInTheDocument();
+  });
+
+  describe('cancelling after a renewal payment failed', () => {
+    const cancelInDialog = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancel Plus' }));
+      const dialog = await screen.findByRole('alertdialog');
+      expect(dialog).toHaveTextContent('you move to Free straight away and the payment won’t be tried again');
+      // Nothing is left of a paid period, so nothing may promise one.
+      expect(dialog).not.toHaveTextContent(/You keep Plus until/);
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel Plus' }));
+    };
+
+    it('moves to Free, and reads the features and payments again', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ status: 'PAST_DUE' }));
+      vi.mocked(billingApi.cancel).mockImplementation(async () => {
+        vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
+        return { message: 'Cancelled' };
+      });
+      renderPage();
+      await cancelInDialog();
+      await waitFor(async () => expect(await band()).toHaveTextContent('You’re on Free.'));
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(billingApi.history).toHaveBeenCalledTimes(2);
+    });
+
+    it('says why when it could not be cancelled, and can be tried again', async () => {
+      const message = 'We couldn\'t confirm the cancellation with Razorpay. Please try again in a minute.';
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ status: 'PAST_DUE' }));
+      vi.mocked(billingApi.cancel).mockRejectedValue({ response: { status: 503, data: { message } } });
+      renderPage();
+      await cancelInDialog();
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(await screen.findByRole('button', { name: 'Cancel Plus' })).toBeEnabled();
+    });
+
+    it('is offered to someone who does not pay by card, who has nothing else to press', async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({
+        status: 'PAST_DUE', paymentMethod: { cardLast4: null, cardNetwork: null, cardType: null, razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
+      }));
+      renderPage();
+      expect(await screen.findByRole('button', { name: 'Cancel Plus' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Update card' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('cancelling close to the renewal', () => {
+    const inDays = (n: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + n);
+      return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((v) => String(v).padStart(2, '0')).join('-');
+    };
+    it.each([
+      [2, false, 'You won’t be charged again.'],
+      [1, true, 'You won’t be charged again.'],
+      [0, true, 'Today’s payment may have started already. If it has, it can still go through.'],
+    ])('%i days before: says it cannot be undone: %s', async (days, final, text) => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ renewalDate: inDays(days) }));
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancel Plus' }));
+      const dialog = await screen.findByRole('alertdialog');
+      expect(dialog).toHaveTextContent(text);
+      expect(dialog.textContent!.includes('This can’t be undone')).toBe(final);
+      if (days === 0) expect(dialog).not.toHaveTextContent('You won’t be charged again.');
+    });
+  });
+
+  it('after a refusal, shows what the server knows', async () => {
+    vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ autoRenew: false, autoRenewResumable: true }));
+    vi.mocked(billingApi.undoCancellation).mockImplementation(async () => {
+      vi.mocked(billingApi.mySubscription).mockResolvedValue(plusSubscription({ autoRenew: false }));
+      throw Object.assign(new Error('409'), { response: { status: 409, data: { message: 'Your subscription is set to end and can no longer be resumed.' } } });
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /^Keep/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('can no longer be resumed');
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Keep/ })).not.toBeInTheDocument());
+  });
+
+  it('says so when the plan cannot be loaded, and loads on the next try', async () => {
+    vi.mocked(billingApi.mySubscription).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(subscription());
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText(/We couldn’t load your plan/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await band()).toHaveTextContent('You’re on Free.');
   });
 });

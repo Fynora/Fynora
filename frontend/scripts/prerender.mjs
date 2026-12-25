@@ -23,6 +23,7 @@ import {
   templateForHomepage,
   templateForNotFound,
   templateForPage,
+  templateForPass,
   withStructuredData,
 } from './prerenderTitle.mjs';
 import { SPA_SHELL_FILE, spaShellHtml } from './spaShell.mjs';
@@ -83,6 +84,10 @@ const OUTPUT_FILES = {
 // path with index.html and 200 and the name 404.html means nothing. Use
 // `npx wrangler pages dev dist`, and a PR's Pages preview for the final word.
 const NOT_FOUND_FILE = '404.html';
+
+// The sealed pass a friend opens (/pass?c=CODE). Like the not-found page it is noindex, so it is not
+// one of the routes above; unlike it, it is a real address. See templateForPass.
+const PASS_FILE = 'pass.html';
 
 /**
  * Builds src/signupCapture.ts into its own classic (non-module) script and writes it to
@@ -181,7 +186,7 @@ async function main() {
     logLevel: 'warn',
   });
 
-  const { routes, pageCollections, notFoundPage, structuredDataFor, jsonLdScripts, llmsTxt, llmsFullTxt, playQrPath, playQrLinkForFile } = await import(pathToFileURL(path.join(ssrOutDir, 'ssr-entry.mjs')));
+  const { routes, pageCollections, notFoundPage, passPage, PASS_PREVIEW_TITLE, WHAT_FYNORA_IS, structuredDataFor, jsonLdScripts, llmsTxt, llmsFullTxt, playQrPath, playQrLinkForFile } = await import(pathToFileURL(path.join(ssrOutDir, 'ssr-entry.mjs')));
 
   const template = fs.readFileSync(path.join(distDir, 'index.html'), 'utf-8');
   if (!template.includes(ROOT_DIV)) {
@@ -263,6 +268,13 @@ async function main() {
     const pageTemplate = templateForNotFound(template, { title, description });
     fs.writeFileSync(path.join(distDir, NOT_FOUND_FILE), pageTemplate.replace(ROOT_DIV, `<div id="root">${appHtml}</div>`));
     console.log(`prerender: not-found page -> dist/${NOT_FOUND_FILE} (${appHtml.length} chars of markup)`);
+  }
+
+  {
+    const pageTemplate = templateForPass(template, { title: PASS_PREVIEW_TITLE, description: WHAT_FYNORA_IS, earlyCaptureSrc });
+    const appHtml = passPage();
+    fs.writeFileSync(path.join(distDir, PASS_FILE), pageTemplate.replace(ROOT_DIV, `<div id="root">${appHtml}</div>`));
+    console.log(`prerender: sealed pass -> dist/${PASS_FILE} (${appHtml.length} chars of markup)`);
   }
 
   // The plain-text description for AI assistants (llmstxt.org), at the site root. Built from the

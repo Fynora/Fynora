@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { AVAILABILITY_LABEL, COMPARISON, PLANS, PRICING_CARDS } from './plans';
+import { AVAILABILITY_LABEL, LANDING_COMPARISON, PLANS, PRICING_CARDS } from './plans';
 import { SETTINGS_CATEGORIES } from '../settings/SettingsNav';
 import { askFyn, beforeAfter, capabilities, faq, footer, hero, importSection, security, trust } from './landing-config';
 import { APP_STORE_URL } from '../../lib/openInApp';
@@ -128,7 +128,7 @@ export function describeLandingClaims(name: string, renderPage: () => void, opts
     it('never presents investment tracking as something a plan includes', () => {
       const planCopy = PLANS.flatMap((p) => [p.blurb, p.promise, p.stage.outcome, ...p.features]);
       // The comparison table's rows only count on a page that shows the table.
-      const comparisonLabels = opts.has.comparison ? COMPARISON.map((row) => row.label) : [];
+      const comparisonLabels = opts.has.comparison ? LANDING_COMPARISON.map((row) => row.label) : [];
       expect(
         [...planCopy, ...comparisonLabels].filter((text) => /invest/i.test(text)),
         'Investments are not a plan feature. Do not list them in a tier or the comparison table.'

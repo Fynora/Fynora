@@ -18,6 +18,8 @@ vi.mock('../lib/premiumVisibility', () => ({
 
 vi.mock('../api/endpoints', () => ({
   referralsApi: { myCode: vi.fn(), mine: vi.fn(), redeem: vi.fn(), applyCode: vi.fn() },
+  // The sealed pass is off here: SealedPassScreen.test.tsx covers it on.
+  passApi: { mine: vi.fn().mockResolvedValue({ enabled: false }) },
 }));
 
 function renderPage() {

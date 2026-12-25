@@ -779,6 +779,14 @@ app:
     # needed only rarely. See RateLimitFilter's own comment on dataExportLimiter for why this is
     # 5, not the original 3 -- this filter runs before the controller and cannot tell a wrong
     # password from a right one, so the ceiling needs enough headroom for a mistyped retry.
+    # A sealed pass looked up by its code, with no sign-in: one mobile network can put hundreds
+    # of people behind one address, and no such number of tries guesses a 10-character code.
+    pass-preview:
+      max: ${RATE_LIMIT_PASS_PREVIEW_MAX:600}
+      window-seconds: ${RATE_LIMIT_PASS_PREVIEW_WINDOW_SECONDS:3600}
+    pass-claim:
+      max: ${RATE_LIMIT_PASS_CLAIM_MAX:60}
+      window-seconds: ${RATE_LIMIT_PASS_CLAIM_WINDOW_SECONDS:3600}
     data-export:
       max: ${RATE_LIMIT_DATA_EXPORT_MAX:5}
       window-seconds: ${RATE_LIMIT_DATA_EXPORT_WINDOW_SECONDS:86400}
@@ -1040,6 +1048,10 @@ app:
     # broken after 24 h, working again). Off by default: watch the page for a day for false alarms,
     # then set APP_BACKGROUND_JOB_ALERTS_ENABLED=true.
     enabled: ${APP_BACKGROUND_JOB_ALERTS_ENABLED:false}
+    # The few jobs that affect customers' money (BackgroundJobCatalog.MONEY_JOBS) email even while the
+    # switch above is off: from 2026-11-24 to 2026-12-24 no cancellation could reach Razorpay and
+    # nobody was told. Set to false to silence these too.
+    money-jobs-enabled: ${APP_BACKGROUND_JOB_MONEY_ALERTS_ENABLED:true}
     interval-ms: ${APP_BACKGROUND_JOB_ALERTS_INTERVAL_MS:300000}
     initial-delay-ms: ${APP_BACKGROUND_JOB_ALERTS_INITIAL_DELAY_MS:120000}
   background-jobs:

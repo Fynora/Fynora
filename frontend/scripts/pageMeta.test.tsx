@@ -88,7 +88,7 @@ describe('index.html description and social tags', () => {
     expect(indexHtml).not.toContain('fonts.googleapis.com');
     expect(indexHtml).not.toContain('fonts.gstatic.com');
     const fonts = fs.readFileSync(path.join(root, 'src/fonts.ts'), 'utf-8');
-    for (const face of ['inter/400', 'inter/800', 'manrope/600', 'manrope/800', 'caveat/600']) {
+    for (const face of ['inter/400', 'inter/800', 'manrope/600', 'manrope/800']) {
       expect(fonts).toContain(`@fontsource/${face}.css`);
     }
     // The per-subset files (latin-400.css) have no unicode-range and no rupee glyph; the rupee sign
