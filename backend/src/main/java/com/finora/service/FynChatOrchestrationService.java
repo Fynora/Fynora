@@ -262,17 +262,18 @@ public class FynChatOrchestrationService {
         userRow.setContent(userMessage);
         messageRepository.save(userRow);
 
-        // People's names never reach the model: every text going out is shielded and the reply
-        // coming back unshielded (FynNameShield), so the user still reads the real names.
-        FynNameShield shield = nameShields.forUser(userId);
-        List<LlmMessage> history = new ArrayList<>(loadHistory(conversation.getId()).stream()
-                .map(m -> LlmMessage.ROLE_USER.equals(m.role())
-                        ? LlmMessage.user(shield.shield(m.content()))
-                        : LlmMessage.assistant(shield.shield(m.content())))
-                .toList());
-        List<String> toolsUsedThisTurn = new ArrayList<>();
-
+        // From here on the question is saved, so whatever fails has to mark it and leave a reply.
         try {
+            // People's names never reach the model: every text going out is shielded and the reply
+            // coming back unshielded (FynNameShield), so the user still reads the real names.
+            FynNameShield shield = nameShields.forUser(userId);
+            List<LlmMessage> history = new ArrayList<>(loadHistory(conversation.getId()).stream()
+                    .map(m -> LlmMessage.ROLE_USER.equals(m.role())
+                            ? LlmMessage.user(shield.shield(m.content()))
+                            : LlmMessage.assistant(shield.shield(m.content())))
+                    .toList());
+            List<String> toolsUsedThisTurn = new ArrayList<>();
+
             for (int round = 1; round <= MAX_TOOL_ROUNDS; round++) {
                 ModelCall modelCall = callModel(userId, conversation.getId(), history);
                 LlmCompletion completion = modelCall.completion();
@@ -304,16 +305,16 @@ public class FynChatOrchestrationService {
         } catch (RuntimeException e) {
             // Each on its own: neither may hide the error the person should see, and a question that
             // could not be marked must still get its fallback reply.
-            saveAfterFailure("mark the question as failed", () -> {
+            tryToSave("mark the question as failed", () -> {
                 userRow.setOutcome(ChatMessage.OUTCOME_FAILED);
                 messageRepository.save(userRow);
             });
-            saveAfterFailure("save the fallback reply", () -> persistFailureReply(conversation));
+            tryToSave("save the fallback reply", () -> persistFailureReply(conversation));
             throw e;
         }
     }
 
-    private static void saveAfterFailure(String what, Runnable save) {
+    private static void tryToSave(String what, Runnable save) {
         try {
             save.run();
         } catch (RuntimeException e) {
@@ -414,7 +415,8 @@ public class FynChatOrchestrationService {
         if (conversation.getTitle() == null) {
             conversation.setTitle(deriveTitle(replyText));
         }
-        conversationRepository.save(conversation);
+        // The answer is saved and paid for: a title or a time that could not be kept must not lose it.
+        tryToSave("save the chat's title and time", () -> conversationRepository.save(conversation));
 
         return new ChatTurnResult(conversation.getId(), replyText, assistantRow.getId());
     }

@@ -851,4 +851,40 @@ class FynChatOrchestrationServiceTest {
 
         assertThat(service.sendMessage(userId, null, "hi").reply()).isEqualTo("ok");
     }
+
+    /** Reading the names to hide, and the earlier turns, comes after the question is saved. */
+    @Test
+    void aQuestionThatFailsBeforeTheModelIsAskedIsMarkedAndAnsweredToo() {
+        when(messageRepository.findByConversationIdOrderByCreatedAtAsc(any())).thenThrow(new IllegalStateException("database"));
+
+        assertThatThrownBy(() -> service.sendMessage(userId, null, "hi")).isInstanceOf(IllegalStateException.class);
+
+        verify(llmClient, never()).complete(any());
+        assertThat(savedQuestion().getOutcome()).isEqualTo(ChatMessage.OUTCOME_FAILED);
+        assertThat(savedReplies()).containsExactly("Sorry, I couldn't answer that. Please try asking again.");
+    }
+
+    /** The person has their answer once it is saved: the chat's title and time are not worth losing it for. */
+    @Test
+    void anAnswerIsStillGivenWhenOnlyTheChatsTitleCouldNotBeSaved() {
+        UUID conversationId = UUID.randomUUID();
+        ChatConversation conversation = new ChatConversation();
+        conversation.setUserId(userId);
+        ReflectionTestUtils.setField(conversation, "id", conversationId);
+        when(conversationRepository.findById(conversationId)).thenReturn(Optional.of(conversation));
+        org.mockito.Mockito.doThrow(new IllegalStateException("database")).when(conversationRepository).save(any());
+        when(llmClient.complete(any())).thenReturn(textCompletion("You have enough."));
+
+        assertThat(service.sendMessage(userId, conversationId, "hi").reply()).isEqualTo("You have enough.");
+
+        assertThat(savedReplies()).containsExactly("You have enough.");
+        assertThat(savedQuestion().getOutcome()).isNull();
+    }
+
+    private List<String> savedReplies() {
+        var captor = org.mockito.ArgumentCaptor.forClass(ChatMessage.class);
+        verify(messageRepository, org.mockito.Mockito.atLeastOnce()).save(captor.capture());
+        return captor.getAllValues().stream().filter(m -> ChatMessage.ROLE_ASSISTANT.equals(m.getRole()))
+                .map(ChatMessage::getContent).toList();
+    }
 }
