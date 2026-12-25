@@ -48,8 +48,8 @@
 
 **Produces:** `enum InsightsQuestion { HIGHER, LOWER, NEW, MOST_GO, MOST_OFTEN, MONEY_BACK }`; `record InsightAnswerFacts.Answer(InsightsQuestion id, String question, String answer, FactSheet facts)`; `InsightsPageMath.answers(Input): List<Answer>`; `InsightsPageService.answers(UUID, String): List<Answer>`; `InsightsAnswer(String id, String question, String answer)`; `Period.EARLIER`; metric `change` (rupees, with a direction).
 
-- [ ] Failing tests: each question's facts, displays and model JSON; no payee or customer-made category name in any model JSON; every existing question sentence unchanged.
-- [ ] Build, run `InsightsPageMathTest,InsightAnswerFactsTest,AiInsightFactsTest`, commit.
+- [x] Failing tests: each question's facts, displays and model JSON; no payee or customer-made category name in any model JSON; every existing question sentence unchanged.
+- [x] Build, run `InsightsPageMathTest,InsightAnswerFactsTest,AiInsightFactsTest`, commit.
 
 ### Task 2: Prompt and checks
 
@@ -57,8 +57,8 @@
 
 **Produces:** `AiInsightAnswerChecker.check(AiInsightTemplate, FactSheet, InsightsQuestion): AiInsightReason`, `POLICY_VERSION`; `AiInsightGenerator.generateAnswer(UUID, InsightsQuestion, FactSheet, String planCode)`, `ANSWER_PROMPT_VERSION = "ai-answer-v1"`, audit tool name `AI_INSIGHT_ANSWER`; reason `INCOMPLETE`.
 
-- [ ] Failing tests: one passing template per question; one rejected template per rule; story and "Why?" prompts byte for byte as before.
-- [ ] Build, run the checker and generator tests, commit.
+- [x] Failing tests: one passing template per question; one rejected template per rule; story and "Why?" prompts byte for byte as before.
+- [x] Build, run the checker and generator tests, commit.
 
 ### Task 3: Service, endpoint and table
 
@@ -66,18 +66,18 @@
 
 **Produces:** `POST /api/v1/insights/page/answer` with `{month, question}`, returning `{status, text, writtenByAi, answer}`; `InsightsPageDto.aiAnswers`.
 
-- [ ] Failing tests: refused, allowed, stored, failed (allowance given back), used up, budget spent, question gone, consent off, parallel taps make one call.
-- [ ] Build, run them, commit.
+- [x] Failing tests: refused, allowed, stored, failed (allowance given back), used up, budget spent, question gone, consent off, parallel taps make one call.
+- [x] Build, run them, commit.
 
 ### Task 4: Web and phone
 
 **Files:** `AskMonth` in both `MonthSections.tsx`, both `endpoints.ts` and generated types, `Insights.tsx`, `InsightsScreen.tsx`; Privacy page and its test.
 
-- [ ] Failing tests: rules answer at once; AI text and label after a tap; nothing sent on load, with the flag off, or twice; error, "generating" and a changed answer keep the rules text and show no label.
-- [ ] Build both, run both apps' Insights tests, types and lint, commit.
+- [x] Failing tests: rules answer at once; AI text and label after a tap; nothing sent on load, with the flag off, or twice; error, "generating" and a changed answer keep the rules text and show no label.
+- [x] Build both, run both apps' Insights tests, types and lint, commit.
 
 ### Task 5: Evaluation, review, checks
 
-- [ ] `AiInsightsEvaluationIT` also writes and checks the answers. Do not run the paid part.
-- [ ] Review the whole diff against section 12, then full backend, web and phone suites.
-- [ ] Open the PR and stop.
+- [x] `AiInsightsEvaluationIT` also writes and checks the answers. Do not run the paid part.
+- [x] Review the whole diff against section 12, then full backend, web and phone suites.
+- [x] Open the PR and stop.
