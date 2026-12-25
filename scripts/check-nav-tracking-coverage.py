@@ -108,6 +108,8 @@ EXCLUSIONS = [
     ("mobile/src/navigation/useAppPathDeepLink.ts",
      "// A tab, not a More screen. Untracked: an emailed link enters from outside the app."),
     ("frontend/src/App.tsx", "Untracked: an emailed link enters from outside the app. */}"),
+    ("frontend/src/pages/Fyn.tsx",
+     "// Not reported to navigation analytics: nobody chose to go Home, Ask Fyn is switched off."),
 ]
 
 WEB_NAV = re.compile(r"""(?:to|href)=["'](/app[a-z/\-]*)(?:\?[^"']*)?["']|navigate\(\s*[`"'](/app[a-z/\-]*)""")

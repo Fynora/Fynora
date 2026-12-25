@@ -56,6 +56,7 @@ function PastChats({ chat }: { chat: FynChat }) {
 export default function Fyn() {
   const { on, known, chat } = useFyn();
   if (!known) return <PageLoading />;
+  // Not reported to navigation analytics: nobody chose to go Home, Ask Fyn is switched off.
   if (!on || !chat) return <Navigate to="/app" replace />;
   return (
     <div className="dash-page fyn-page">
