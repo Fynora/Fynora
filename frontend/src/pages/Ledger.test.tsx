@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation, useNavigate, MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Ledger from './Ledger';
-import { peopleApi, transactionsApi, categoriesApi, accountsApi, budgetsApi, onboardingApi, dashboardApi } from '../api/endpoints';
+import { inflowApi, peopleApi, transactionsApi, categoriesApi, accountsApi, budgetsApi, onboardingApi, dashboardApi } from '../api/endpoints';
 import type { Transaction } from '../types';
 
 // Ledger has no prior test file -- this covers only what this change adds (the "Why this
@@ -21,6 +21,8 @@ vi.mock('../api/endpoints', () => ({
     unmarkTransfer: vi.fn(),
     acknowledgeBankCorrection: vi.fn(),
     correctionHistory: vi.fn(),
+    linkRefund: vi.fn(),
+    unlinkRefund: vi.fn(),
   },
   categoriesApi: { list: vi.fn(), options: vi.fn(), create: vi.fn() },
   // Redesign added the KPI row's account column and "This Month" budget card -- both fetch
@@ -352,6 +354,68 @@ describe('Ledger — Status column', () => {
 
     await screen.findByText('You set this category yourself.');
     expect(screen.queryByText(/matched as a/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('Ledger — refund details', () => {
+  const none = { purchase: null, refunds: [], youPaid: null, splitBill: false, reason: null, unlinkedByYou: false, lowersSpending: false };
+  const why = { decisionSource: 'MANUAL', summary: 'You set this category yourself.', evidence: [] };
+  const refund = txn({ id: 'r1', type: 'INCOME', reconciliationStatus: 'REFUND', description: 'REFUND EXAMPLETRIP', date: '2026-10-20', amount: 1205 });
+  const linked = {
+    ...why,
+    reconciliation: { status: 'REFUND' as const, matchedTransactionId: 'p1', summary: 'Matched as a refund of an earlier purchase.', evidence: ['Refund word'] },
+    refund: { ...none, purchase: { id: 'p1', label: 'Exampletrip', date: '2026-10-11', amount: 1346 }, reason: 'It came from the same shop.' },
+  };
+
+  beforeEach(() => {
+    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
+    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({ content: [refund], page: 0, size: 10, totalElements: 1, totalPages: 1 });
+    vi.mocked(transactionsApi.explanation).mockReset();
+    vi.mocked(transactionsApi.unlinkRefund).mockReset().mockResolvedValue({} as never);
+    vi.mocked(inflowApi.kinds).mockReset().mockResolvedValue([]);
+    vi.mocked(inflowApi.countsAs).mockClear();
+  });
+
+  it('opens the purchase in the same panel, though it is not on this page of the list', async () => {
+    vi.mocked(transactionsApi.explanation).mockImplementation(async (id) => id === 'p1'
+      ? { ...why, summary: 'Matched a rule.', refund: { ...none, refunds: [{ id: 'r1', date: '2026-10-20', amount: 1205 }], youPaid: 141 } }
+      : linked);
+    renderLedger();
+    await userEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+
+    // The purchase and the plain reason take the place of the old line.
+    const open = await screen.findByRole('button', { name: 'Refund for Exampletrip, 11 Oct' });
+    expect(screen.queryByText(/Matched as a refund/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Refund word')).not.toBeInTheDocument();
+    await userEvent.click(open);
+
+    expect(await screen.findByText('You paid: ₹141')).toBeInTheDocument();
+    expect(screen.getByText('Exampletrip · 11 Oct 2026 · ₹1,346')).toBeInTheDocument();
+    expect(screen.queryByText('Counts as')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+    // The list keeps the amount the bank printed.
+    expect(screen.getByText('REFUND EXAMPLETRIP').closest('tr')).toHaveTextContent('1,205');
+  });
+
+  it('reads everything again after "Not this purchase", and More choices opens the picker below', async () => {
+    vi.mocked(transactionsApi.explanation).mockResolvedValueOnce(linked)
+      .mockResolvedValue({ ...why, refund: { ...none, unlinkedByYou: true } });
+    renderLedger();
+    await userEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Not this purchase' }));
+
+    expect(await screen.findByText('Not linked to a purchase')).toBeInTheDocument();
+    await waitFor(() => expect(inflowApi.countsAs).toHaveBeenCalledTimes(2));
+    await userEvent.click(await screen.findByRole('button', { name: 'More choices' }));
+    expect(await screen.findByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+  });
+
+  it('keeps the old line for a refund whose purchase the server did not name', async () => {
+    vi.mocked(transactionsApi.explanation).mockResolvedValue({ ...linked, refund: undefined });
+    renderLedger();
+    await userEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+    expect(await screen.findByText('Matched as a refund of an earlier purchase.')).toBeInTheDocument();
   });
 });
 

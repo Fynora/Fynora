@@ -13,11 +13,13 @@ export function messageOf(e: unknown, fallback: string): string {
  * "What was it?" for one payment that is not the refund we guessed. Saves for this payment only, never
  * for every payment from its sender: the user was asked about one.
  */
-export function WhatWasIt({ transactionId, kinds, onDone, onMoreChoices }: {
+export function WhatWasIt({ transactionId, kinds, onDone, onMoreChoices, onNotSure }: {
   transactionId: string;
   kinds: InflowKind[];
   onDone: (answer: Answer) => void;
   onMoreChoices: () => void;
+  /** Where the payment is already marked as no refund, "Not sure" has nothing left to save. */
+  onNotSure?: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -63,9 +65,9 @@ export function WhatWasIt({ transactionId, kinds, onDone, onMoreChoices }: {
         )}
         <Button size="sm" variant="secondary" disabled={saving} onClick={onMoreChoices}>More choices</Button>
         <Button size="sm" variant="secondary" disabled={saving}
-          onClick={() => save(() => transactionsApi.unlinkRefund(transactionId), {
+          onClick={onNotSure ?? (() => save(() => transactionsApi.unlinkRefund(transactionId), {
             message: 'It stays in this list.', undo: () => transactionsApi.unlinkRefund(transactionId, true),
-          })}>
+          }))}>
           Not sure
         </Button>
       </div>
