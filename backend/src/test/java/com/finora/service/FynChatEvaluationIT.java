@@ -58,6 +58,7 @@ class FynChatEvaluationIT extends AbstractIntegrationTest {
     private static final Logger log = LoggerFactory.getLogger(FynChatEvaluationIT.class);
 
     @Autowired private FynChatOrchestrationService orchestrationService;
+    @Autowired private FynTypedAnswerService typedAnswers;
     @Autowired private ChatMessageRepository chatMessageRepository;
     @Autowired private UserRepository userRepository;
     @Autowired private AccountRepository accountRepository;
@@ -155,6 +156,43 @@ class FynChatEvaluationIT extends AbstractIntegrationTest {
         byCategory.forEach((category, counts) -> log.info("  {}: {}/{}", category, counts[0], counts[1]));
 
         // Deliberately no threshold assertion -- see this class's own doc comment for why.
+    }
+
+    /** The older tool that answers a prompt, to the lookup that does now. */
+    private static final Map<String, String> LOOKUPS = Map.of("GET_BALANCE", FynLookupTools.BALANCE,
+            "GET_BUDGET_STATUS", FynLookupTools.BUDGETS, "GET_SPEND_BY_CATEGORY", FynLookupTools.SPENDING,
+            "GET_RECENT_TRANSACTIONS_SUMMARY", FynLookupTools.SPENDING);
+
+    /** The same prompts through the answers with cards. Reports how often the right lookup was picked, and how often the
+     *  AI's own sentence could be proved. Every figure is the server's whatever it reports, so there is none to grade. */
+    @Test
+    void runsTheBenchmarkForTypedAnswersWithCards() throws Exception {
+        int correct = 0;
+        int total = 0;
+        int worded = 0;
+        int spendingAnswers = 0;
+        for (EvalPrompt p : loadPrompts()) {
+            total++;
+            ChatMessage reply;
+            try {
+                UUID chat = typedAnswers.answer(userId, null, p.prompt()).conversationId();
+                reply = chatMessageRepository.findByConversationIdOrderByCreatedAtAsc(chat).get(1);
+            } catch (Exception e) {
+                log.warn("Fyn typed eval FAILED (exception) [{}] \"{}\": {}", p.category(), p.prompt(), e.toString());
+                continue;
+            }
+            List<?> tools = (List<?>) reply.getToolCallsJson().get("tools");
+            boolean ok = Boolean.TRUE.equals(p.expectDecline()) ? reply.getContent().startsWith("I can't give advice")
+                    : p.expectedTool() == null || tools.contains(LOOKUPS.get(p.expectedTool()));
+            if (ok) correct++;
+            else log.warn("Fyn typed eval: \"{}\" used {}: {}", p.prompt(), tools, reply.getContent());
+            if (tools.equals(List.of(FynLookupTools.SPENDING))) {
+                spendingAnswers++;
+                if (!FynReplay.ANSWERED.equals(reply.getAiReplay().get("said"))) worded++;
+            }
+        }
+        log.info("Fyn typed evaluation: {}/{} right lookup; {}/{} spending answers in the AI's words", correct, total,
+                worded, spendingAnswers);
     }
 
     /** Structural checks only -- this cannot judge prose quality, only whether the model picked

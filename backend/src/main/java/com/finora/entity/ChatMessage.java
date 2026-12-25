@@ -60,10 +60,17 @@ public class ChatMessage {
     @Column(length = 20)
     private String outcome;
 
-    /** A tapped answer's figures, as JSON text: mapped as a Map, the amounts would come back as doubles. */
+    /** The figures under a tapped or typed answer, as JSON text: mapped as a Map, the amounts would come back as doubles. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "answer_json", columnDefinition = "jsonb")
     private String answerJson;
+
+    /** What a later question tells the AI about this answer, in place of {@link #content}, which can name shops
+     *  and accounts: {@code {"calls": [{"name", "input"}], "said": "..."}}. Written with an answer that came from a
+     *  lookup; a row that has it is never sent by the older chat. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "ai_replay", columnDefinition = "jsonb")
+    private Map<String, Object> aiReplay;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
@@ -83,5 +90,7 @@ public class ChatMessage {
     public void setOutcome(String outcome) { this.outcome = outcome; }
     public String getAnswerJson() { return answerJson; }
     public void setAnswerJson(String answerJson) { this.answerJson = answerJson; }
+    public Map<String, Object> getAiReplay() { return aiReplay; }
+    public void setAiReplay(Map<String, Object> aiReplay) { this.aiReplay = aiReplay; }
     public Instant getCreatedAt() { return createdAt; }
 }

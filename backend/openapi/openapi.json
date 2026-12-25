@@ -27065,6 +27065,9 @@
                         "type": "string",
                         "maxLength": 2000,
                         "minLength": 0
+                    },
+                    "cards": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -27112,70 +27115,15 @@
                     "messageId": {
                         "type": "string",
                         "format": "uuid"
-                    }
-                }
-            },
-            "FynAskRequest": {
-                "type": "object",
-                "properties": {
-                    "lookup": {
-                        "type": "string",
-                        "enum": [
-                            "SPENDING",
-                            "BUDGETS",
-                            "BALANCE"
-                        ]
                     },
-                    "categories": {
+                    "answer": {
+                        "$ref": "#/components/schemas/FynAnswer"
+                    },
+                    "next": {
                         "type": "array",
                         "items": {
-                            "type": "string",
-                            "maxLength": 100,
-                            "minLength": 0
-                        },
-                        "maxItems": 20,
-                        "minItems": 0
-                    },
-                    "from": {
-                        "type": "string"
-                    },
-                    "to": {
-                        "type": "string"
-                    },
-                    "conversationId": {
-                        "type": "string",
-                        "format": "uuid"
-                    }
-                },
-                "required": [
-                    "lookup"
-                ]
-            },
-            "ApiResponseFynAskResponse": {
-                "type": "object",
-                "properties": {
-                    "success": {
-                        "type": "boolean"
-                    },
-                    "message": {
-                        "type": "string"
-                    },
-                    "data": {
-                        "$ref": "#/components/schemas/FynAskResponse"
-                    },
-                    "timestamp": {
-                        "type": "string",
-                        "format": "date-time"
-                    },
-                    "errorCode": {
-                        "type": "string"
-                    },
-                    "requestId": {
-                        "type": "string"
-                    },
-                    "details": {
-                        "type": "object",
-                        "additionalProperties": {}
+                            "$ref": "#/components/schemas/FynQuestion"
+                        }
                     }
                 }
             },
@@ -27195,34 +27143,6 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/FynCard"
-                        }
-                    }
-                }
-            },
-            "FynAskResponse": {
-                "type": "object",
-                "properties": {
-                    "conversationId": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
-                    "messageId": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
-                    "question": {
-                        "type": "string"
-                    },
-                    "reply": {
-                        "type": "string"
-                    },
-                    "answer": {
-                        "$ref": "#/components/schemas/FynAnswer"
-                    },
-                    "next": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/FynQuestion"
                         }
                     }
                 }
@@ -27353,6 +27273,98 @@
                     },
                     "to": {
                         "type": "string"
+                    }
+                }
+            },
+            "FynAskRequest": {
+                "type": "object",
+                "properties": {
+                    "lookup": {
+                        "type": "string",
+                        "enum": [
+                            "SPENDING",
+                            "BUDGETS",
+                            "BALANCE"
+                        ]
+                    },
+                    "categories": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "maxLength": 100,
+                            "minLength": 0
+                        },
+                        "maxItems": 20,
+                        "minItems": 0
+                    },
+                    "from": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "string"
+                    },
+                    "conversationId": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                "required": [
+                    "lookup"
+                ]
+            },
+            "ApiResponseFynAskResponse": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/FynAskResponse"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "FynAskResponse": {
+                "type": "object",
+                "properties": {
+                    "conversationId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "messageId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "question": {
+                        "type": "string"
+                    },
+                    "reply": {
+                        "type": "string"
+                    },
+                    "answer": {
+                        "$ref": "#/components/schemas/FynAnswer"
+                    },
+                    "next": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FynQuestion"
+                        }
                     }
                 }
             },

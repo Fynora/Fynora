@@ -1,5 +1,6 @@
 package com.finora.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -13,14 +14,26 @@ public class FynChatDtos {
      *                        the caller.
      *  @param message        the user's turn. Size-bounded the same way any other free-text input
      *                        this API accepts is -- not a Fyn-specific limit, just the standing
-     *                        convention (see e.g. HeldStatementService's notes fields). */
+     *                        convention (see e.g. HeldStatementService's notes fields).
+     *  @param cards          true from an app that can draw the figures under an answer. Without it, and
+     *                        while typed answers are switched off, the answer is in words alone. */
     public record ChatRequest(
             UUID conversationId,
-            @NotBlank(message = "Message is required") @Size(max = 2000, message = "Message is too long") String message) {}
+            @NotBlank(message = "Message is required") @Size(max = 2000, message = "Message is too long") String message,
+            Boolean cards) {}
 
     /** @param messageId the persisted assistant row's id -- a client needs this to later call
-     *                    {@code PATCH /chat/messages/{messageId}/feedback} on this specific reply. */
-    public record ChatResponse(UUID conversationId, String reply, UUID messageId) {}
+     *                    {@code PATCH /chat/messages/{messageId}/feedback} on this specific reply.
+     *  @param reply      a full answer on its own, whether or not there is an {@code answer}
+     *  @param answer     the same answer with its figures; left out of an answer in words alone
+     *  @param next       up to four questions to offer under it; left out with {@code answer} */
+    public record ChatResponse(UUID conversationId, String reply, UUID messageId,
+                               @JsonInclude(JsonInclude.Include.NON_NULL) FynAskDtos.FynAnswer answer,
+                               @JsonInclude(JsonInclude.Include.NON_NULL) List<FynAskDtos.FynQuestion> next) {
+        public ChatResponse(UUID conversationId, String reply, UUID messageId) {
+            this(conversationId, reply, messageId, null, null);
+        }
+    }
 
     /** One persisted turn, for {@code GET /chat/history} -- {@code role} is lowercase
      *  ("user"/"assistant"), matching the client's own {@code ChatTurn} shape directly rather than

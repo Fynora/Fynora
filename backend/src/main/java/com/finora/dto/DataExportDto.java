@@ -210,7 +210,8 @@ public final class DataExportDto {
     public record ChatMessageExportDto(
             UUID id, UUID conversationId, String role, String content,
             Map<String, Object> toolCallsJson, String feedback, Instant createdAt,
-            // The figures under a tapped answer, as they were kept.
+            // The figures under an answer, as they were kept. ai_replay is left out: it only repeats which figures
+            // these are, in the form a later question gives them to the AI.
             @JsonInclude(JsonInclude.Include.NON_NULL) @JsonRawValue String answer
     ) {
         public static ChatMessageExportDto from(ChatMessage m) {
