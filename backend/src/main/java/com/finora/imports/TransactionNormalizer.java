@@ -69,7 +69,7 @@ public class TransactionNormalizer {
     // RowKind's own doc comment: the classification reads which COLUMN produced the amount, never
     // the row's description text, so it does not depend on -- or need to enumerate -- how any
     // particular bank phrases its balance rows.
-    private static final String[] TRANSACTION_AMOUNT_HINTS = {"amount", "debit", "credit",
+    static final String[] TRANSACTION_AMOUNT_HINTS = {"amount", "debit", "credit",
             "dr amount", "cr amount", "debit amount", "credit amount",
             "withdrawal amt", "withdrawal amount", "deposit amt", "deposit amount",
             "deposit", "withdrawal", "deposits", "withdrawals"};
@@ -77,7 +77,7 @@ public class TransactionNormalizer {
     // A row that gets its figure that way is classified BALANCE_MARKER, never staged as a transaction.
     private static final String[] AMOUNT_HINTS =
             Stream.concat(Stream.of(TRANSACTION_AMOUNT_HINTS), BalanceColumns.HEADINGS.stream()).toArray(String[]::new);
-    private static final String[] CREDIT_HINTS =
+    static final String[] CREDIT_HINTS =
             {"credit", "cr amount", "credit amount", "deposit amt", "deposit amount", "deposit", "deposits"};
     // Bug fix, verified against a real Bandhan Bank savings statement: its direction column is
     // headed literally "Dr / Cr" -- the marker itself as the column name, with no "Type" anywhere

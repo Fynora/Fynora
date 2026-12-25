@@ -58,10 +58,36 @@ public class FynBudgetsLookup {
                 // The fullest first: the one a person asking this wants to see.
                 .sorted(Comparator.comparing(FynBudgetsLookup::used, Comparator.reverseOrder())
                         .thenComparing(BudgetDto::categoryName))
-                .map(b -> new Row(b.categoryName(), b.spentThisMonth(), b.monthlyLimit(), null, detail(left(b)), false))
+                .map(FynBudgetsLookup::row)
                 .toList();
         return new FynLookupResult(true, sentence, new FynCard("BUDGETS", "Budgets in " + period, period, Shape.BARS,
                 rows, List.of(), null, List.of(), coverage, today));
+    }
+
+    /** The same for one category's budget. */
+    @Transactional(readOnly = true)
+    public FynLookupResult answer(UUID userId, String category) {
+        BudgetDto budget = budgetService.listForUser(userId).stream()
+                .filter(b -> b.categoryName().equalsIgnoreCase(category)).findFirst().orElse(null);
+        if (budget == null) return FynLookupResult.notAnswered("You have no budget for " + category + ".");
+
+        LocalDate today = coverageReader.today(userId);
+        YearMonth month = YearMonth.from(today);
+        String period = FynDates.months(month, month);
+        FynCoverage held = coverageReader.forMonths(userId, month, month, true);
+        FynCoverage coverage = new FynCoverage(held.status(), held.note(), budget.spendRecordedThrough(), held.offerStatement());
+        String name = budget.categoryName();
+        boolean nothingRecorded = held.status() == FynCoverage.CoverageStatus.NO_STATEMENT
+                && budget.spentThisMonth().signum() == 0;
+        String sentence = nothingRecorded ? held.note()
+                : FynRupees.of(budget.spentThisMonth()) + " of your " + FynRupees.of(budget.monthlyLimit()) + " " + name
+                        + " budget is used in " + period + ": " + detail(left(budget)) + ".";
+        return new FynLookupResult(true, sentence, new FynCard("BUDGETS", name + " budget in " + period, period, Shape.BARS,
+                List.of(row(budget)), List.of(), null, List.of(), coverage, today));
+    }
+
+    private static Row row(BudgetDto b) {
+        return new Row(b.categoryName(), b.spentThisMonth(), b.monthlyLimit(), null, detail(left(b)), false);
     }
 
     private static BigDecimal left(BudgetDto b) {

@@ -10,8 +10,10 @@ import com.finora.exception.ApiException;
 import com.finora.exception.ErrorCode;
 import com.finora.security.CurrentUser;
 import com.finora.service.EntitlementService;
+import com.finora.service.FeatureFlagService;
 import com.finora.service.FynChatOrchestrationService;
 import com.finora.service.FynScreenshotOcrService;
+import com.finora.service.FynTypedAnswerService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,17 +38,24 @@ import java.util.UUID;
 @RequestMapping("/api/v1/fyn")
 public class ChatController {
 
+    static final String TYPED_ANSWERS = "FYN_TYPED_ANSWERS";
+
     private final FynChatOrchestrationService orchestrationService;
     private final EntitlementService entitlementService;
     private final CurrentUser currentUser;
     private final FynScreenshotOcrService screenshotOcrService;
 
     private final com.finora.uploads.UploadScanGate uploadScanGate;
+    private final FynTypedAnswerService typedAnswers;
+    private final FeatureFlagService featureFlags;
 
     public ChatController(FynChatOrchestrationService orchestrationService,
                            EntitlementService entitlementService, CurrentUser currentUser,
                            FynScreenshotOcrService screenshotOcrService,
-                           com.finora.uploads.UploadScanGate uploadScanGate) {
+                           com.finora.uploads.UploadScanGate uploadScanGate,
+                           FynTypedAnswerService typedAnswers, FeatureFlagService featureFlags) {
+        this.typedAnswers = typedAnswers;
+        this.featureFlags = featureFlags;
         this.uploadScanGate = uploadScanGate;
         this.orchestrationService = orchestrationService;
         this.entitlementService = entitlementService;
@@ -70,6 +79,12 @@ public class ChatController {
     public ApiResponse<ChatResponse> chat(@Valid @RequestBody ChatRequest request) {
         if (!entitlementService.hasEntitlement(currentUser.id(), FeatureEntitlement.FYN_CHAT)) {
             throw new ApiException(ErrorCode.ENTITLEMENT_REQUIRED);
+        }
+        if (Boolean.TRUE.equals(request.cards()) && featureFlags.isEnabled(FynController.FLAG)
+                && featureFlags.isEnabled(TYPED_ANSWERS)) {
+            var answered = typedAnswers.answer(currentUser.id(), request.conversationId(), request.message());
+            return ApiResponse.ok(new ChatResponse(answered.conversationId(), answered.reply(), answered.messageId(),
+                    answered.answer(), answered.next()));
         }
         var result = orchestrationService.sendMessage(currentUser.id(), request.conversationId(), request.message());
         return ApiResponse.ok(new ChatResponse(result.conversationId(), result.reply(), result.messageId()));

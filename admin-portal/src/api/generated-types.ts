@@ -11132,6 +11132,7 @@ export interface components {
             /** Format: uuid */
             conversationId?: string;
             message: string;
+            cards?: boolean;
         };
         ApiResponseChatResponse: {
             success?: boolean;
@@ -11151,43 +11152,14 @@ export interface components {
             reply?: string;
             /** Format: uuid */
             messageId?: string;
-        };
-        FynAskRequest: {
-            /** @enum {string} */
-            lookup: "SPENDING" | "BUDGETS" | "BALANCE";
-            categories?: string[];
-            from?: string;
-            to?: string;
-            /** Format: uuid */
-            conversationId?: string;
-        };
-        ApiResponseFynAskResponse: {
-            success?: boolean;
-            message?: string;
-            data?: components["schemas"]["FynAskResponse"];
-            /** Format: date-time */
-            timestamp?: string;
-            errorCode?: string;
-            requestId?: string;
-            details?: {
-                [key: string]: unknown;
-            };
+            answer?: components["schemas"]["FynAnswer"];
+            next?: components["schemas"]["FynQuestion"][];
         };
         FynAnswer: {
             sentence?: string;
             note?: string;
             offerStatement?: boolean;
             cards?: components["schemas"]["FynCard"][];
-        };
-        FynAskResponse: {
-            /** Format: uuid */
-            conversationId?: string;
-            /** Format: uuid */
-            messageId?: string;
-            question?: string;
-            reply?: string;
-            answer?: components["schemas"]["FynAnswer"];
-            next?: components["schemas"]["FynQuestion"][];
         };
         FynCard: {
             kind?: string;
@@ -11227,6 +11199,37 @@ export interface components {
             categories?: string[];
             from?: string;
             to?: string;
+        };
+        FynAskRequest: {
+            /** @enum {string} */
+            lookup: "SPENDING" | "BUDGETS" | "BALANCE";
+            categories?: string[];
+            from?: string;
+            to?: string;
+            /** Format: uuid */
+            conversationId?: string;
+        };
+        ApiResponseFynAskResponse: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["FynAskResponse"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        FynAskResponse: {
+            /** Format: uuid */
+            conversationId?: string;
+            /** Format: uuid */
+            messageId?: string;
+            question?: string;
+            reply?: string;
+            answer?: components["schemas"]["FynAnswer"];
+            next?: components["schemas"]["FynQuestion"][];
         };
         FeedbackCreateRequest: {
             /** @enum {string} */
