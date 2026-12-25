@@ -476,7 +476,7 @@ public class FynChatOrchestrationService {
     /** First line, truncated -- a cheap, good-enough conversation title, same idea as most chat
      *  products; not derived from the user's own message to avoid echoing back anything that could
      *  itself carry sensitive phrasing into a list view. */
-    private String deriveTitle(String replyText) {
+    static String deriveTitle(String replyText) {
         String firstLine = replyText.lines().findFirst().orElse(replyText);
         return firstLine.length() > 60 ? firstLine.substring(0, 60) + "…" : firstLine;
     }

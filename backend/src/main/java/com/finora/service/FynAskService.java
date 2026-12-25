@@ -81,7 +81,8 @@ public class FynAskService {
         List<FynQuestion> next = questions.after(userId, lookup, categories, from, to);
         ChatMessage replied = tapped(ChatMessage.ROLE_ASSISTANT, replyOf(result, answer));
         replied.setAnswerJson(FynAnswerJson.write(answer));
-        String title = result.card() != null ? result.card().title() : question.text();
+        String title = FynChatOrchestrationService.deriveTitle(
+                result.card() != null ? result.card().title() : question.text());
 
         transaction.executeWithoutResult(status -> save(userId, chat, title, asked, replied));
         return new FynAskResponse(replied.getConversationId(), replied.getId(), question.text(), replied.getContent(),

@@ -146,6 +146,35 @@ class FynControllerIT extends AbstractIntegrationTest {
         assertThat(ask(Map.of("lookup", "BALANCE")).at("/answer/cards/0/kind").asText()).isEqualTo("BALANCE");
     }
 
+    /** The words alone must say it: an app may leave the card out. */
+    @Test
+    void aBalanceNoStatementGaveIsSaidInTheReply() {
+        buy("300", OCT.atDay(2), "Transport");
+
+        JsonNode answer = ask(Map.of("lookup", "BALANCE"));
+
+        String warning = "No statement gave a balance for your Sample Savings, so its figure is only its payments added up.";
+        assertThat(answer.at("/answer/note").asText()).isEqualTo(warning);
+        assertThat(answer.get("reply").asText()).endsWith(". " + warning);
+    }
+
+    @Test
+    void aLongTitleIsCut() {
+        List<String> names = List.of("Transport and everything about it", "Groceries for the whole house", "Rent and repairs");
+        names.forEach(this::category);
+
+        String chat = ask(Map.of("lookup", "SPENDING", "categories", names, "from", "2025-10")).get("conversationId").asText();
+
+        assertThat(data(get("/fyn/chats/" + chat)).get("title").asText()).hasSize(61).endsWith("…");
+    }
+
+    @Test
+    void anAccountWithNothingInItYetIsStillARecord() {
+        account("Sample Cash", Account.Type.WALLET);
+
+        assertThat(data(get("/fyn/home")).get("hasRecords").asBoolean()).isTrue();
+    }
+
     @Test
     void anUnknownCategoryIsAnswered() {
         octoberIsWhole();

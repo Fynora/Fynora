@@ -3,6 +3,7 @@ package com.finora.service;
 import com.finora.dto.FynAskDtos.FynHome;
 import com.finora.dto.LookAtRowDto;
 import com.finora.people.PeopleSuggestions;
+import com.finora.repository.AccountRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.HashSet;
@@ -20,15 +21,15 @@ public class FynHomeService {
 
     private final AiInsightService insights;
     private final FynCoverageReader coverageReader;
-    private final AnalyticsService analytics;
+    private final AccountRepository accounts;
     private final FynQuestions questions;
     private final FynChatOrchestrationService typedChat;
 
-    FynHomeService(AiInsightService insights, FynCoverageReader coverageReader, AnalyticsService analytics,
+    FynHomeService(AiInsightService insights, FynCoverageReader coverageReader, AccountRepository accounts,
                    FynQuestions questions, FynChatOrchestrationService typedChat) {
         this.insights = insights;
         this.coverageReader = coverageReader;
-        this.analytics = analytics;
+        this.accounts = accounts;
         this.questions = questions;
         this.typedChat = typedChat;
     }
@@ -36,7 +37,7 @@ public class FynHomeService {
     public FynHome home(UUID userId) {
         List<LookAtRowDto> checks = insights.lookAt(userId, null, ALL_ROWS).rows();
         String covered = coverageReader.covered(userId);
-        boolean hasRecords = covered != null || analytics.reportingPeriod(userId).month() != null;
+        boolean hasRecords = !accounts.findByUserId(userId).isEmpty();
         return new FynHome(hasRecords, checks.stream().limit(CHECKS_SHOWN).toList(), checks.size(), covered,
                 questions.ready(userId), typedChat.typed(userId));
     }
