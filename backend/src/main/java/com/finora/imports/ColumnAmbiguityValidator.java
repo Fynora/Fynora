@@ -32,11 +32,11 @@ import java.util.regex.Pattern;
  * <p><b>Deliberately does not re-run the parser's direction cascade.</b> {@link
  * TransactionNormalizer} decides direction from a Type column, then a credit column, then a
  * trailing Dr/Cr marker, then a leading plus, and finally defaults to an expense when nothing said
- * otherwise. That last default is also a guess, and a fair thing to want reported — but detecting
- * it here would mean duplicating the whole cascade, and a copy that drifts would report ambiguity
- * on rows the parser read confidently, or stay silent on rows it did not. What this checks instead
- * is decidable from the row alone: a cell that holds two amounts, and two direction columns that
- * both claim the money. Reporting the silent default belongs with the code that performs it.
+ * otherwise. A copy of that cascade here would drift, and then report ambiguity on rows the parser
+ * read confidently, or stay silent on rows it did not. So what this checks is decidable from the
+ * columns: a cell that holds two amounts, two direction columns that both claim the money, and one
+ * case of that last default, {@link #DIRECTION_NOT_STATED}, for which the cascade itself is asked
+ * ({@link TransactionNormalizer#statedDirection}).
  */
 @Component
 public class ColumnAmbiguityValidator {
@@ -57,6 +57,10 @@ public class ColumnAmbiguityValidator {
     /** A date that reads as two different days, day-first or month-first, in a file whose other
      *  dates did not say which -- see {@link #check(List, List, int[], CsvDateOrder.Decision)}. */
     public static final String DATE_ORDER_NOT_SETTLED = "DATE_ORDER_NOT_SETTLED";
+
+    /** An amount printed without a sign in a column that signs its money out -- see
+     *  {@link #rowsWithNoStatedDirection}. */
+    public static final String DIRECTION_NOT_STATED = "DIRECTION_NOT_STATED";
 
     /** A located row that did not become one of the rows the client is shown. */
     public static final int NOT_SHOWN = -1;
@@ -170,6 +174,7 @@ public class ColumnAmbiguityValidator {
             return new ImportDto.VerificationFinding(RULE, "NOT_APPLICABLE", details);
         }
 
+        Map<Integer, String> noStatedDirection = rowsWithNoStatedDirection(rawRows);
         List<Ambiguity> found = new ArrayList<>();
         for (int i = 0; i < rawRows.size(); i++) {
             Map<String, String> row = rawRows.get(i);
@@ -193,6 +198,10 @@ public class ColumnAmbiguityValidator {
                 if (dateOrder.leavesUnsettled(dateCell)) {
                     found.add(new Ambiguity(shownAt, DATE_ORDER_NOT_SETTLED, dateColumnOf(row), dateCell.trim()));
                 }
+            }
+            if (noStatedDirection.containsKey(i)) {
+                String column = noStatedDirection.get(i);
+                found.add(new Ambiguity(shownAt, DIRECTION_NOT_STATED, column, row.get(column).trim()));
             }
             String creditColumn = null, debitColumn = null;
             BigDecimal credit = null, debit = null;
@@ -328,6 +337,81 @@ public class ColumnAmbiguityValidator {
             }
             taken[position] = true;
         }
+    }
+
+    /**
+     * The rows whose direction neither their own cells nor the running balance settles, in a table
+     * with one Amount column where some amounts carry a minus: row index to that column's heading.
+     *
+     * <p>Such a column prints money out as "-800.00" and money in as a plain "390.00", or, on a card,
+     * the other way round. A plain amount is read as money out, and the balance check contradicts a
+     * wrong one on every row but the oldest, which has no earlier balance to compare with. Measured
+     * on synthetic statements (2026-12-25): a receipt on the oldest row was read as a payment, every
+     * check passed, and the statement imported. So a plain amount counts as settled only when the
+     * balance fell by exactly that amount. {@code SignedAmountColumn} marks the credits it proves
+     * with a "+", which states their direction, so they are not reported. It marks none in a CSV, in
+     * a statement whose product is not known, or in one with too few rows (its MIN_PAIRS).
+     *
+     * <p>With no minus anywhere the column gives no reason to doubt the default, and with no balance
+     * column nothing here can settle a row either way; both are left to the other checks.
+     */
+    private static Map<Integer, String> rowsWithNoStatedDirection(List<Map<String, String>> rows) {
+        java.util.Set<String> headings = new java.util.LinkedHashSet<>();
+        for (Map<String, String> row : rows) if (row != null) headings.addAll(row.keySet());
+        headings.remove(null);
+        String amountColumn = null;
+        for (String heading : headings) {
+            String name = CsvParser.normalizeHeaderCell(heading).toLowerCase(Locale.ROOT);
+            if (CREDIT_HINTS.contains(name) || DEBIT_HINTS.contains(name)) return Map.of();
+            if (name.equals("amount")) amountColumn = heading;
+        }
+        String balanceColumn = BalanceColumns.columnIn(headings);
+        if (amountColumn == null || balanceColumn == null) return Map.of();
+
+        // The balance before each row's transaction is on the row above it, or the row below when
+        // the statement prints newest first. The signed amounts, whose direction is known, say which.
+        List<Integer> withBalance = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            Map<String, String> row = rows.get(i);
+            if (row != null && CsvParser.parseNumeric(row.get(balanceColumn)) != null) withBalance.add(i);
+        }
+        Map<Integer, Integer> above = new java.util.HashMap<>(), below = new java.util.HashMap<>();
+        for (int k = 1; k < withBalance.size(); k++) {
+            above.put(withBalance.get(k), withBalance.get(k - 1));
+            below.put(withBalance.get(k - 1), withBalance.get(k));
+        }
+        List<Integer> unsigned = new ArrayList<>();
+        int signedOut = 0, provenByAbove = 0, provenByBelow = 0;
+        for (int i = 0; i < rows.size(); i++) {
+            Map<String, String> row = rows.get(i);
+            BigDecimal amount = row == null ? null : CsvParser.parseNumeric(row.get(amountColumn));
+            if (amount == null || amount.signum() == 0
+                    || TransactionNormalizer.statedDirection(row, row.get(amountColumn), null) != null) continue;
+            if (amount.signum() > 0) {
+                unsigned.add(i);
+                continue;
+            }
+            signedOut++;
+            if (balanceFellBy(amount.negate(), rows, above.get(i), i, balanceColumn)) provenByAbove++;
+            if (balanceFellBy(amount.negate(), rows, below.get(i), i, balanceColumn)) provenByBelow++;
+        }
+        if (signedOut == 0) return Map.of();
+
+        Map<Integer, Integer> before = provenByBelow > provenByAbove ? below : above;
+        Map<Integer, String> unsettled = new LinkedHashMap<>();
+        for (int i : unsigned) {
+            BigDecimal amount = CsvParser.parseNumeric(rows.get(i).get(amountColumn));
+            if (!balanceFellBy(amount, rows, before.get(i), i, balanceColumn)) unsettled.put(i, amountColumn);
+        }
+        return unsettled;
+    }
+
+    private static boolean balanceFellBy(BigDecimal amount, List<Map<String, String>> rows, Integer from, int to,
+                                         String balanceColumn) {
+        if (from == null) return false;
+        BigDecimal start = CsvParser.parseNumeric(rows.get(from).get(balanceColumn));
+        BigDecimal end = CsvParser.parseNumeric(rows.get(to).get(balanceColumn));
+        return start != null && end != null && start.subtract(amount).compareTo(end) == 0;
     }
 
     /** Checked by value rather than by column name: a summary block's text lands in whichever

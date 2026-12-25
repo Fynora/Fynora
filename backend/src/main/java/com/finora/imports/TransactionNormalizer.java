@@ -367,6 +367,76 @@ public class TransactionNormalizer {
     }
 
     /**
+     * Which way the row itself says its money moved: true for money in, false for money out, null
+     * when it does not say. {@code amountRaw} is the cell the amount was read from.
+     */
+    static Boolean statedDirection(Map<String, String> row, String amountRaw, DocumentContext ctx) {
+        String typeRaw = CsvParser.firstNonBlank(row, TYPE_HINTS);
+        // Raw-key fallback for RUPEE_ARTIFACT_TYPE_COLUMN -- see that constant's own doc comment
+        // for why this can't go through the normalized-header-name path TYPE_HINTS above uses.
+        if (typeRaw == null) {
+            String artifactValue = row.get(RUPEE_ARTIFACT_TYPE_COLUMN);
+            if (artifactValue != null && !artifactValue.isBlank()) typeRaw = artifactValue;
+        }
+        // A Debit/Credit-style statement has BOTH column headers present on every row (the map
+        // built by CsvParser always has an entry per header regardless of whether that row's
+        // value is blank), so what actually indicates income is a *non-blank* value in the
+        // credit column, not just the column's presence.
+        // Same non-numeric-match skip as firstParseableAmount above, for the same reason: a
+        // summary row's "Closing Balance"/"Opening Balance" label sitting in the Deposits column
+        // must not be read as "this row has a credit," any more than it should be read as this
+        // row's actual amount.
+        // Non-zero deliberately: the direction check below treats any credit value as proof of
+        // income, and a separate-columns layout prints 0.00 in the side that did NOT move.
+        String creditRaw = firstNonZeroAmount(row, CREDIT_HINTS);
+        // Bug fix: a unified Amount + Type column layout (one amount column, a separate Type
+        // column holding literally "DR"/"CR" -- e.g. PNB ONE's PDF/CSV exports) has neither a
+        // "credit" column nor a Type value containing the literal word "income", so every row
+        // silently fell through to the `creditRaw != null` check, which is always null for this
+        // layout -- every credit transaction on a real PNB-style statement was misclassified as
+        // an EXPENSE (with the sign flattened to positive by the .abs() above, so it displayed as
+        // a debit in the ledger). Checked ahead of the credit-column-presence fallback since it's
+        // the more specific, more authoritative signal when a Type column exists at all.
+        //
+        // Lowest-priority fallback: a single Amount column with no separate Type/Credit column at
+        // all (Axis's "37.94 Dr" / "10,081.99 Cr", HDFC's leading "+" for a credit) -- neither of
+        // the checks above ever fires for this shape, since there's no Type/Credit column to find,
+        // so every row would otherwise default to EXPENSE regardless of its actual sign. Only
+        // consulted once every more specific column-based signal has already come up empty.
+        String typeNormalized = typeRaw == null ? null : typeRaw.trim().toLowerCase();
+        // Bare "c"/"d" (RUPEE_ARTIFACT_TYPE_COLUMN's own shorthand, per the SBI statement's own
+        // printed legend "C=Credit ; D=Debit") alongside the existing "cr"/"dr" abbreviations --
+        // the same single-letter convention, one character shorter.
+        if ("cr".equals(typeNormalized) || "credit".equals(typeNormalized) || "c".equals(typeNormalized)) {
+            return true;
+        } else if ("dr".equals(typeNormalized) || "debit".equals(typeNormalized) || "d".equals(typeNormalized)) {
+            return false;
+        } else if (typeRaw != null && typeRaw.toLowerCase().contains("income")) {
+            return true;
+        } else if (creditRaw != null) {
+            return true;
+        } else if (CsvParser.isSignedCardExport(row)) {
+            // ICICI Bank's credit-card export with no CR marker. One real upload (2026-10-21) put
+            // the signed amount itself in BillingAmountSign instead of CR or a blank -- a spend
+            // positive, a payment or refund negative -- so the type hint above read no direction
+            // and the fallback below read each credit as a spend. Scoped to the export's own
+            // columns: on a bank export a minus sign would mean money out, so the sign alone says
+            // nothing about direction there, and other layouts keep their reading.
+            BigDecimal parsedAmount = CsvParser.parseNumeric(amountRaw);
+            return parsedAmount != null && parsedAmount.signum() < 0;
+        } else {
+            Boolean signFromAmount = CsvParser.detectSignFromRawAmount(amountRaw);
+            if (ctx != null && signFromAmount != null) {
+                // Distinguishes the two real shapes detectSignFromRawAmount covers: a trailing
+                // Dr/Cr marker already recorded DR_CR_SUFFIX above if present on this exact cell,
+                // so a "+"-prefixed amount with no such marker is the OTHER capability.
+                ctx.record(amountRaw.trim().startsWith("+") ? "LEADING_PLUS_CREDIT" : "DR_CR_SUFFIX");
+            }
+            return signFromAmount;
+        }
+    }
+
+    /**
      * True when this row carries a non-blank value under a column name none of this class's hint
      * lists (date/amount/credit/type/description/category/reference/balance --
      * {@link #recognizedColumnNames()}) recognize at all.
@@ -792,69 +862,9 @@ public class TransactionNormalizer {
         if (parsedAmount == null || date == null) return null;
         BigDecimal amount = parsedAmount.abs();
 
-        String typeRaw = CsvParser.firstNonBlank(row, TYPE_HINTS);
-        // Raw-key fallback for RUPEE_ARTIFACT_TYPE_COLUMN -- see that constant's own doc comment
-        // for why this can't go through the normalized-header-name path TYPE_HINTS above uses.
-        if (typeRaw == null) {
-            String artifactValue = row.get(RUPEE_ARTIFACT_TYPE_COLUMN);
-            if (artifactValue != null && !artifactValue.isBlank()) typeRaw = artifactValue;
-        }
-        // A Debit/Credit-style statement has BOTH column headers present on every row (the map
-        // built by CsvParser always has an entry per header regardless of whether that row's
-        // value is blank), so what actually indicates income is a *non-blank* value in the
-        // credit column, not just the column's presence.
-        // Same non-numeric-match skip as firstParseableAmount above, for the same reason: a
-        // summary row's "Closing Balance"/"Opening Balance" label sitting in the Deposits column
-        // must not be read as "this row has a credit," any more than it should be read as this
-        // row's actual amount.
-        // Non-zero deliberately: the direction check below treats any credit value as proof of
-        // income, and a separate-columns layout prints 0.00 in the side that did NOT move.
-        String creditRaw = firstNonZeroAmount(row, CREDIT_HINTS);
-        // Bug fix: a unified Amount + Type column layout (one amount column, a separate Type
-        // column holding literally "DR"/"CR" -- e.g. PNB ONE's PDF/CSV exports) has neither a
-        // "credit" column nor a Type value containing the literal word "income", so every row
-        // silently fell through to the `creditRaw != null` check, which is always null for this
-        // layout -- every credit transaction on a real PNB-style statement was misclassified as
-        // an EXPENSE (with the sign flattened to positive by the .abs() above, so it displayed as
-        // a debit in the ledger). Checked ahead of the credit-column-presence fallback since it's
-        // the more specific, more authoritative signal when a Type column exists at all.
-        //
-        // Lowest-priority fallback: a single Amount column with no separate Type/Credit column at
-        // all (Axis's "37.94 Dr" / "10,081.99 Cr", HDFC's leading "+" for a credit) -- neither of
-        // the checks above ever fires for this shape, since there's no Type/Credit column to find,
-        // so every row would otherwise default to EXPENSE regardless of its actual sign. Only
-        // consulted once every more specific column-based signal has already come up empty.
-        boolean isIncome;
-        String typeNormalized = typeRaw == null ? null : typeRaw.trim().toLowerCase();
-        // Bare "c"/"d" (RUPEE_ARTIFACT_TYPE_COLUMN's own shorthand, per the SBI statement's own
-        // printed legend "C=Credit ; D=Debit") alongside the existing "cr"/"dr" abbreviations --
-        // the same single-letter convention, one character shorter.
-        if ("cr".equals(typeNormalized) || "credit".equals(typeNormalized) || "c".equals(typeNormalized)) {
-            isIncome = true;
-        } else if ("dr".equals(typeNormalized) || "debit".equals(typeNormalized) || "d".equals(typeNormalized)) {
-            isIncome = false;
-        } else if (typeRaw != null && typeRaw.toLowerCase().contains("income")) {
-            isIncome = true;
-        } else if (creditRaw != null) {
-            isIncome = true;
-        } else if (CsvParser.isSignedCardExport(row)) {
-            // ICICI Bank's credit-card export with no CR marker. One real upload (2026-10-21) put
-            // the signed amount itself in BillingAmountSign instead of CR or a blank -- a spend
-            // positive, a payment or refund negative -- so the type hint above read no direction
-            // and the fallback below read each credit as a spend. Scoped to the export's own
-            // columns: on a bank export a minus sign would mean money out, so the sign alone says
-            // nothing about direction there, and other layouts keep their reading.
-            isIncome = parsedAmount.signum() < 0;
-        } else {
-            Boolean signFromAmount = CsvParser.detectSignFromRawAmount(amountRaw);
-            if (ctx != null && signFromAmount != null) {
-                // Distinguishes the two real shapes detectSignFromRawAmount covers: a trailing
-                // Dr/Cr marker already recorded DR_CR_SUFFIX above if present on this exact cell,
-                // so a "+"-prefixed amount with no such marker is the OTHER capability.
-                ctx.record(amountRaw.trim().startsWith("+") ? "LEADING_PLUS_CREDIT" : "DR_CR_SUFFIX");
-            }
-            isIncome = Boolean.TRUE.equals(signFromAmount);
-        }
+        // Nothing said which way the money moved: read as money out. ColumnAmbiguityValidator reports
+        // the case where that default is contradicted by the column's own signs.
+        boolean isIncome = Boolean.TRUE.equals(statedDirection(row, amountRaw, ctx));
         String type = isIncome ? "INCOME" : "EXPENSE";
 
         // "remarks"/"particulars" are the transaction-detail column name on several real Indian

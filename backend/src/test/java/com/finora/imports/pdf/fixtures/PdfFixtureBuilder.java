@@ -1669,6 +1669,24 @@ public final class PdfFixtureBuilder {
         return render(List.of(page));
     }
 
+    /** A ledger with one signed AMOUNT column (debits negative, credits unsigned) whose own words do
+     *  not say what kind of account it is, and which prints no opening balance. Its first row is a
+     *  credit, so no earlier balance can show which way that amount moved. Values invented. */
+    public static byte[] buildSignedAmountLedgerOfUnknownProductSample(String balanceHeading) throws IOException {
+        float[] col = {LEFT_MARGIN, 120f, 330f, 420f};
+        PageBuilder page = new PageBuilder();
+        page.line("SAMPLE BANK LIMITED")
+                .line("Account No : XXXXXXXX1234")
+                .blankLine()
+                .row(col, "Date", "Remarks", "Amount", balanceHeading)
+                .row(col, "02-03-2026", "SYNTHETIC RECEIPT", "390.00", "15,390.00")
+                .row(col, "03-03-2026", "SYNTHETIC RENT", "-800.00", "14,590.00")
+                .row(col, "04-03-2026", "SYNTHETIC GROCERIES", "-90.00", "14,500.00")
+                .row(col, "05-03-2026", "SYNTHETIC FUEL", "-500.00", "14,000.00")
+                .row(col, "06-03-2026", "SYNTHETIC PHONE", "-100.00", "13,900.00");
+        return render(List.of(page));
+    }
+
     /** The slice shape over two pages, as the real statement prints it: the period and a page
      *  counter ("1/2", "2/2") top right of BOTH pages at one height, no header on page 2, and a
      *  narration wrapped by width straight through an IFSC. Values invented. */

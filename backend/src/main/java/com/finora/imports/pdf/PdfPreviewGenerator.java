@@ -936,7 +936,9 @@ public class PdfPreviewGenerator {
         var verification = importVerifier.verify(documentOrder,
                 detected == null ? null : detected.openingBalance(),
                 detected == null ? null : detected.closingBalance(),
-                printedSummary, section.rows(), unparseable, section.evidence().droppedTransactionCandidates(),
+                // sectionRows, not section.rows(): a credit the balances proved is marked there, and an
+                // unmarked one would be reported as a direction the statement never settled.
+                printedSummary, sectionRows, unparseable, section.evidence().droppedTransactionCandidates(),
                 sectionCardSummary,
                 section.evidence().headerReconstructionFindings(), ctx.textSource(), ctx.contentDamage(),
                 displayedPositionOf, displayedPositionOfLocatedRow);

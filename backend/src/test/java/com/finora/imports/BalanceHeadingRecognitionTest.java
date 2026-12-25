@@ -213,6 +213,74 @@ class BalanceHeadingRecognitionTest {
         assertThat(result.unparseableRows()).hasSize(2);
     }
 
+    // ------------------------------------- a direction the statement did not settle, beside a balance
+
+    /** One amount column, money out printed with a minus and money in unsigned. An unsigned amount is
+     *  read as money out, and the balances contradict that on every row except the oldest: nothing
+     *  comes before it to compare. A wrong direction there must not import as confirmed. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Balance", "Closing Balance", "Bal", "Closing Bal"})
+    void anUnsignedFirstAmountBesideSignedOnesIsHeld(String heading) throws Exception {
+        String header = "Date,Narration,Amount," + heading + "\n";
+        List<String> rows = List.of("02/03/2026,SYNTHETIC RECEIPT,390.00,15390.00\n",
+                "13/03/2026,SYNTHETIC RENT,-800.00,14590.00\n",
+                "14/03/2026,SYNTHETIC GROCERIES,-90.00,14500.00\n",
+                "15/03/2026,SYNTHETIC FUEL,-500.00,14000.00\n");
+
+        for (List<String> order : List.of(rows, rows.reversed())) {
+            HoldDecision decision = hold(csv(header + String.join("", order)).verification());
+
+            assertThat(decision.categories()).containsExactly(TrustPredicate.Category.COLUMN_AMBIGUITY);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Balance", "Closing Balance", "Bal", "Closing Bal"})
+    void anUnsignedFirstAmountIsHeldInAPdfOfUnknownProduct(String heading) throws Exception {
+        StagedAccountSection section = pdf(PdfFixtureBuilder.buildSignedAmountLedgerOfUnknownProductSample(heading));
+
+        assertThat(amounts(section.rows())).containsExactly(money("390.00", "800.00", "90.00", "500.00", "100.00"));
+        // Read correctly, or held: never a wrong direction that imports.
+        assertThat(section.rows().get(0).type().equals("INCOME") || hold(section.verification()).hold()).isTrue();
+        assertThat(section.rows().subList(1, 5)).extracting(StagedRow::type).containsOnly("EXPENSE");
+    }
+
+    /** Three rows whose product the parser does not settle: the salary on the first one is read as
+     *  money out, and every other amount check passes. */
+    @Test
+    void anUnsignedSalaryOnTheFirstRowOfAShortLedgerIsHeld() throws Exception {
+        StagedAccountSection section = pdf(PdfFixtureBuilder.buildFuturePeriodLedgerSample());
+
+        assertThat(section.rows()).extracting(StagedRow::type).containsOnly("EXPENSE");
+        assertThat(hold(section.verification()).categories())
+                .containsExactly(TrustPredicate.Category.COLUMN_AMBIGUITY);
+    }
+
+    /** A savings ledger whose credits the balances proved is settled, so it is not held. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Balance", "Closing Balance", "Bal", "Closing Bal"})
+    void aSignedLedgerWhoseCreditsTheBalancesProveIsConfirmed(String heading) throws Exception {
+        StagedAccountSection section = pdf(PdfFixtureBuilder.buildSignedAmountLedgerWithBalanceHeadingSample(heading));
+
+        assertThat(section.rows()).extracting(StagedRow::type).containsExactly("INCOME", "INCOME", "EXPENSE", "EXPENSE");
+        assertThat(hold(section.verification()).hold()).isFalse();
+    }
+
+    /** Nothing here is unsettled: every amount signed, every unsigned one shown to be money out by the
+     *  balance above it, or a column of unsigned payments with no sign to read a meaning from. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "13/03/2026,A,-100.00,900.00\n14/03/2026,B,-50.00,850.00\n15/03/2026,C,-50.00,800.00\n",
+            "13/03/2026,A,-100.00,900.00\n14/03/2026,B,50.00,850.00\n15/03/2026,C,-50.00,800.00\n",
+            "13/03/2026,A,100.00,900.00\n14/03/2026,B,50.00,850.00\n15/03/2026,C,50.00,800.00\n",
+            "13/03/2026,A,+100.00,900.00\n14/03/2026,B,-50.00,850.00\n15/03/2026,C,-50.00,800.00\n",
+            "13/03/2026,A,100.00 Dr,900.00\n14/03/2026,B,-50.00,850.00\n15/03/2026,C,-50.00,800.00\n"})
+    void aSettledDirectionBesideTheBalanceIsNotHeld(String rows) throws Exception {
+        StagingResponse result = csv("Date,Narration,Amount,Bal\n" + rows);
+
+        assertThat(hold(result.verification()).hold()).isFalse();
+    }
+
     // ------------------------------------------------------------- headings that are not the balance
 
     /** An available balance can count a credit limit or leave out uncleared money, so beside a closing
