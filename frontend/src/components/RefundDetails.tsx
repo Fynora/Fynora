@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { inflowApi, transactionsApi, type InflowKind, type RefundPurchase, type RefundView } from '../api/endpoints';
 import { Button } from '../design-system';
 import { dayMonth } from '../lib/people';
+import { softenCapitals } from '../lib/rowTitle';
 import { exactRupees } from '../lib/shareAmount';
 import { formatDate } from '../utils/date';
 import { messageOf, WhatWasIt, type Answer } from './inflow/WhatWasIt';
@@ -95,7 +96,7 @@ export function RefundDetails({ transactionId, date, refund, onOpenPurchase, onC
       <div className="space-y-2">
         <button type="button" onClick={() => onOpenPurchase(purchase)}
           className="text-left text-sm font-medium text-ink underline underline-offset-2 break-words hover:text-muted">
-          {`Refund for ${purchase.label}, ${when(purchase.date, date)}`}
+          {`Refund for ${softenCapitals(purchase.label)}, ${when(purchase.date, date)}`}
         </button>
         {refund.reason && <p className="text-xs text-muted">{refund.reason}</p>}
         <Button size="sm" variant="secondary" loading={saving}

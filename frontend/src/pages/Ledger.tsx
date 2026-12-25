@@ -24,7 +24,7 @@ import { MerchantLogo } from '../components/MerchantLogo';
 import { BankLogo } from '../components/BankLogo';
 import type { Transaction } from '../types';
 import { counterpartyLabel } from '../lib/counterpartyLabel';
-import { rowTitle } from '../lib/rowTitle';
+import { rowTitle, softenCapitals } from '../lib/rowTitle';
 import { trackNavigation } from '../lib/trackNavigation';
 import {
   NO_ANCHORS, asWholeListPage, pagingSignature, rememberAnchors, requestFor, type PageAnchors,
@@ -1396,7 +1396,7 @@ function ExplanationModal({ transaction, onClose }: { transaction: Transaction; 
     setPickKind(false);
     setShown({
       id: purchase.id, date: purchase.date, isCredit: false,
-      line: `${purchase.label} · ${formatDate(purchase.date)} · ${exactRupees(purchase.amount)}`,
+      line: `${softenCapitals(purchase.label)} · ${formatDate(purchase.date)} · ${exactRupees(purchase.amount)}`,
     });
     heading.current?.focus(); // the link that was pressed is gone
   }
@@ -1482,7 +1482,7 @@ function ExplanationModal({ transaction, onClose }: { transaction: Transaction; 
               {/* Plan 2: what this credit counts as (income, family support, not counted yet...)
                   and the user's way to change it. Money going out has no kind. */}
               {shown.isCredit && (
-                <div className="pb-4 border-b border-border">
+                <div className="pb-4 border-b border-border empty:hidden">
                   <CountsAsSection key={version} transactionId={shown.id} startOpen={pickKind} onChanged={() => void load(shown.id)} />
                 </div>
               )}

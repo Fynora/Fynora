@@ -74,6 +74,11 @@ describe('RefundDetails', () => {
     expect(onOpenPurchase).toHaveBeenCalledWith(linked.purchase);
   });
 
+  it('writes the shop as the list does', () => {
+    render(view({ ...linked, purchase: { ...linked.purchase!, label: 'EXAMPLETRIP PRIVATE LIMITED' } }));
+    expect(button('Refund for Exampletrip Private Limited, 11 Oct')).toBeInTheDocument();
+  });
+
   it('gives the year of a purchase from another year', () => {
     render(view(linked, '2027-01-05'));
     expect(button('Refund for Exampletrip, 11 Oct 2026')).toBeInTheDocument();
