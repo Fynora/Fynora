@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RefundQuestion } from './RefundQuestion';
 import { inflowApi, transactionsApi, type UnresolvedSender } from '../../api/endpoints';
@@ -52,7 +52,8 @@ describe('RefundQuestion', () => {
 
   it('links once on Yes, even on a double click, says what it cost, and undoes', async () => {
     ask();
-    await userEvent.dblClick(button('Yes, refund'));
+    // Both before React draws the button as disabled, which is what a fast double click can do.
+    act(() => { const yes = button('Yes, refund'); yes.click(); yes.click(); });
     const result = await screen.findByText('Done. This now cost you ₹141.');
     expect(transactionsApi.linkRefund).toHaveBeenCalledTimes(1);
     expect(transactionsApi.linkRefund).toHaveBeenCalledWith('c1', 'p1');

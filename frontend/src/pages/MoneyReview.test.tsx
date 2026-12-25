@@ -111,6 +111,15 @@ describe('MoneyReview', () => {
       expect(screen.queryByText('No payments waiting for review')).not.toBeInTheDocument();
     });
 
+    it('lets an undone question go once the list no longer has it', async () => {
+      vi.mocked(inflowApi.unresolved).mockResolvedValueOnce([{ ...trainApp, rows: [credit] }]).mockResolvedValue([]);
+      renderAt(url);
+      await userEvent.click(await screen.findByRole('button', { name: 'Yes, refund' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+      expect(await screen.findByText('No payments waiting for review')).toBeInTheDocument();
+      expect(screen.queryByTestId('refund-question')).not.toBeInTheDocument();
+    });
+
     it('Not sure lists the payment with its sender again', async () => {
       const asked = { ...trainApp, rows: [{ ...credit, refundSuggestion: null }, other] };
       vi.mocked(inflowApi.unresolved).mockResolvedValueOnce([trainApp]).mockResolvedValue([asked]);
