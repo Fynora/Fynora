@@ -308,6 +308,22 @@ describe('Insights: regular payments and people', () => {
     expect((await screen.findAllByText('sample tv')).length).toBeGreaterThan(0);
   });
 
+  it('brings back only the one that was not saved, when another was dismissed after it', async () => {
+    const [first] = await recurringApi.list();
+    const gym = { ...first, merchant: 'sample gym' };
+    vi.mocked(recurringApi.list).mockResolvedValueOnce([first, gym]).mockResolvedValue([first]);
+    let fail!: () => void;
+    vi.mocked(recurringApi.dismiss).mockImplementation((merchant) =>
+      (merchant === 'sample gym' ? new Promise(() => {}) : new Promise((_, reject) => { fail = () => reject(new Error('offline')); })));
+    draw();
+    await userEvent.click(await screen.findByRole('button', { name: 'See all regular payments' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Not recurring: dismiss sample tv' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Not recurring: dismiss sample gym' }));
+    fail();
+    expect(await screen.findByRole('button', { name: 'Not recurring: dismiss sample tv' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Not recurring: dismiss sample gym' })).not.toBeInTheDocument();
+  });
+
   it('reads "Worth a look" again after a dismissal, so it stops asking about that payment', async () => {
     vi.mocked(recurringApi.dismiss).mockResolvedValue(undefined as never);
     draw(['/app/insights#paid-regularly']);

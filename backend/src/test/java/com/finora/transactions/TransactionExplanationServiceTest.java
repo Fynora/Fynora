@@ -34,6 +34,7 @@ class TransactionExplanationServiceTest {
     private MerchantRepository merchantRepository;
     private CategoryRepository categoryRepository;
     private com.finora.people.PersonServiceTags personServiceTags;
+    private RefundViewService refundViews;
     private TransactionExplanationService service;
 
     private final UUID userId = UUID.randomUUID();
@@ -47,9 +48,10 @@ class TransactionExplanationServiceTest {
         categoryRepository = mock(CategoryRepository.class);
         // Unstubbed: serviceTagFor() answers Optional.empty(), so no payee is tagged.
         personServiceTags = mock(com.finora.people.PersonServiceTags.class);
+        refundViews = mock(RefundViewService.class); // unstubbed: nothing to show about a refund
         service = new TransactionExplanationService(
                 transactionRepository, categoryRuleRepository, merchantRepository, categoryRepository, personServiceTags,
-                mock(com.finora.repository.PersonRelationshipFilingRepository.class));
+                mock(com.finora.repository.PersonRelationshipFilingRepository.class), refundViews);
     }
 
     @Test
@@ -466,6 +468,44 @@ class TransactionExplanationServiceTest {
         assertThat(reconciliation.matchedTransactionId()).isEqualTo(expenseId);
         assertThat(reconciliation.summary()).contains("refund").contains("based on its wording");
         assertThat(reconciliation.evidence()).contains("Full refund");
+    }
+
+    private String summaryOfARefundOn(java.time.LocalDate refunded, java.time.LocalDate bought) {
+        Transaction t = transaction(Transaction.DecisionSource.MANUAL, null, Transaction.Source.CSV_IMPORT);
+        t.setReconciliationStatus(Transaction.ReconciliationStatus.REFUND);
+        t.setRefundOfTransactionId(UUID.randomUUID());
+        t.setTxnDate(refunded);
+        RefundViewDto view = new RefundViewDto(new RefundViewDto.Purchase(t.getRefundOfTransactionId(), "Exampletrip",
+                bought, java.math.BigDecimal.TEN), java.util.List.of(), null, false, "You told us this.", false, false);
+        when(transactionRepository.findById(txnId)).thenReturn(Optional.of(t));
+        when(refundViews.viewOf(t, "Matched as a refund of an earlier purchase.")).thenReturn(view);
+
+        TransactionExplanationDto result = service.explain(userId, txnId);
+
+        assertThat(result.refund()).isEqualTo(view);
+        assertThat(result.reconciliation().matchedTransactionId()).isEqualTo(t.getRefundOfTransactionId());
+        return result.reconciliation().summary();
+    }
+
+    /** Phone apps already installed show this text, so they name the purchase with no update. */
+    @Test
+    void summary_namesThePurchase() {
+        java.time.LocalDate refunded = java.time.LocalDate.of(2026, 1, 20);
+        assertThat(summaryOfARefundOn(refunded, java.time.LocalDate.of(2026, 1, 2))).isEqualTo("Refund for Exampletrip, 2 Jan");
+        assertThat(summaryOfARefundOn(refunded, java.time.LocalDate.of(2025, 10, 11)))
+                .isEqualTo("Refund for Exampletrip, 11 Oct 2025");
+    }
+
+    @Test
+    void missingPurchase_showsTheOldSummary_withoutAnError() {
+        Transaction t = transaction(Transaction.DecisionSource.MANUAL, null, Transaction.Source.CSV_IMPORT);
+        t.setReconciliationStatus(Transaction.ReconciliationStatus.REFUND);
+        when(transactionRepository.findById(txnId)).thenReturn(Optional.of(t));
+
+        TransactionExplanationDto result = service.explain(userId, txnId);
+
+        assertThat(result.refund()).isNull();
+        assertThat(result.reconciliation().summary()).isEqualTo("Matched as a refund of an earlier purchase.");
     }
 
     @Test

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STYLES_WAIT_MS, whenStylesAreIn } from './stylesReady';
 
-/** A page whose body ends with a stylesheet link, the way the new home page's file does. */
+/** A page whose body ends with a stylesheet link, the way the home page's file does. */
 function pageWith(...links: { loaded: boolean; inHead?: boolean }[]) {
   const doc = document.implementation.createHTMLDocument('t');
   doc.body.innerHTML = '<div id="root"></div>';

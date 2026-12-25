@@ -219,9 +219,9 @@ export function withStructuredData(templateHtml, scriptsHtml) {
   return templateHtml.replace('</head>', () => `${scriptsHtml}\n</head>`);
 }
 
-// The face the homepage hero's headline is set in: `.m-display` is Manrope 800 (src/index.css), and
-// every character of the headline is in the latin subset (@fontsource's unicode-range split, see
-// src/fonts.ts).
+// The face the home page's headline is set in: Manrope 800 (`.home-film :is(h1, h2, h3)` in
+// src/pages/landing/home/home.css), and every character of the headline is in the latin subset
+// (@fontsource's unicode-range split, see src/fonts.ts).
 const HERO_FONT_FILE = /^manrope-latin-800-normal-[\w-]+\.woff2$/;
 
 /**
@@ -237,13 +237,12 @@ export function heroFontAsset(assetFileNames) {
 }
 
 /**
- * Preloads the homepage hero's headline font, right after <title> so it is requested alongside the
- * stylesheet rather than after it. Without it the browser only finds the font once the stylesheet
- * has been parsed and the headline laid out, so the first paint sets the prerendered headline in
- * the fallback face. React's headline, painted later in Manrope, is then larger and becomes the
- * page's Largest Contentful Paint, which is the delay the prerendered first frame removes (see
- * src/pages/HomeCrawlerFallback.tsx). `crossorigin` is required: fonts are always fetched in CORS
- * mode, and a preload without it is not reused.
+ * Preloads the home page headline's font, right after <title> so it is requested before anything
+ * else. Without it the browser only finds the font once the page's font rules have been read and
+ * the headline laid out, so the prerendered headline (src/pages/Landing.tsx, written into
+ * dist/index.html) is first painted in the fallback face and painted again when Manrope arrives.
+ * The later that second paint, the later the page's Largest Contentful Paint. `crossorigin` is
+ * required: fonts are always fetched in CORS mode, and a preload without it is not reused.
  */
 export function withFontPreload(templateHtml, href) {
   if (!templateHtml.includes('</title>')) {

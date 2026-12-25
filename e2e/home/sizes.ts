@@ -1,5 +1,5 @@
 /**
- * The screen sizes the new home page is checked at, width by height.
+ * The screen sizes the home page is checked at, width by height.
  *
  * The first block is every size the approved mock-up's own check was ever run at (seventy of
  * them; the list is in the design doc, docs/superpowers/specs/2026-12-22-home-page-statement-film-design.md,

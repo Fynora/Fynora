@@ -941,7 +941,7 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       if (leans) window.removeEventListener('pointermove', moved);
       // No scrolling here: the page is being left, and where the next one opens is not the
       // film's to say. Where the visitor was is noted, for when they come back (see `left`).
-      // The page ends the film before the app scrolls for the next page (HomeFilm.tsx), so the
+      // The page ends the film before the app scrolls for the next page (Landing.tsx), so the
       // height is still the visitor's.
       left = leaving();
       awaited = null;

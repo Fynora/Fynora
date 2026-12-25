@@ -6222,7 +6222,11 @@ public class PdfTableLocator {
                 // column's own span instead of measured on its own. Same "a decimal point is what a
                 // real amount always has, a bare digit run is more likely an identifier" reasoning
                 // bucketRow's own existing OFFSET_COLUMN_ANCHORS redirects already rely on.
-                if (text.contains(".") && CsvParser.parseNumeric(text) != null) {
+                //
+                // A ledger that prints whole rupees has no decimal point to show, so there the cell's
+                // place decides instead -- see isAWholeFigureInAnAmountColumn.
+                if (CsvParser.parseNumeric(text) != null && (text.contains(".")
+                        || isAWholeFigureInAnAmountColumn(cells, i, headerNames, headerAnchors, headerEnds))) {
                     amountCellIndex = i;
                     break;
                 }
@@ -6297,6 +6301,46 @@ public class PdfTableLocator {
             }
         }
         return spans;
+    }
+
+    /**
+     * True when the number at {@code index}, printed without a decimal point, is one of the row's own
+     * figures: it stands in an amount column, where {@link #bucketRow} would put it.
+     *
+     * <p>Without this, a ledger printed in whole rupees never showed {@link #measureTextColumnSpans}
+     * where its narration ended. The amount, its Dr/Cr marker and the balance were all measured as
+     * narration, so the narration column claimed the width of the page, and every marker was then moved
+     * out of its own column into the description. Each payment lost its direction and was read as money
+     * out. The balances contradict that on every row but the oldest, which has none before it, so an
+     * oldest receipt was imported as a payment.
+     *
+     * <p>Two numbers are still identifiers here, not figures: one shaped like a reference that starts in
+     * a reference column, and one with another number after it in the same column, since a cell holds a
+     * single amount.
+     */
+    private boolean isAWholeFigureInAnAmountColumn(List<PositionedText> cells, int index, List<String> headerNames,
+                                                   List<Float> headerAnchors, List<Float> headerEnds) {
+        PositionedText cell = cells.get(index);
+        int startsIn = nearestColumn(cell.x(), headerAnchors);
+        if (isReferenceColumn(headerNames.get(startsIn)) && looksLikeReferenceToken(cell.text())) return false;
+        int column = columnOfFigure(cell, headerNames, headerAnchors, headerEnds);
+        if (!isAmountColumn(headerNames.get(column))) return false;
+        for (PositionedText later : cells.subList(index + 1, cells.size())) {
+            if (CsvParser.parseNumeric(later.text().trim()) != null
+                    && columnOfFigure(later, headerNames, headerAnchors, headerEnds) == column) return false;
+        }
+        return true;
+    }
+
+    /** The column a number belongs to by RIGHT_ALIGNED_AMOUNTS' rule in {@link #bucketRow}: its right
+     *  edge when that points at an amount column, its left edge otherwise. */
+    private int columnOfFigure(PositionedText figure, List<String> headerNames, List<Float> headerAnchors,
+                               List<Float> headerEnds) {
+        if (figure.width() > 0 && headerEnds != null) {
+            int byRightEdge = nearestColumn(figure.endX(), headerEnds);
+            if (isAmountColumn(headerNames.get(byRightEdge))) return byRightEdge;
+        }
+        return nearestColumn(figure.x(), headerAnchors);
     }
 
     private void accumulateColumnSpanSample(int headerIndex, PositionedText cell, float[] minLeft,

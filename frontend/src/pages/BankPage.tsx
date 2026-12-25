@@ -104,9 +104,9 @@ export function BankPageView({ page }: { page: BankPageData }) {
               <li>Fynora reads PDF and CSV files. Excel files can't be uploaded.</li>
             </ul>
             <p className="mt-5">
-              {/* The app's own primary button, not the landing page's m-btn-primary: that one reads
-                  --m-brand, which only exists inside the landing page's .marketing wrapper, so here
-                  it had no background and its white text vanished on the light theme. */}
+              {/* The app's own primary button, in the app's own colours. The home page's --m-*
+                  colours exist only inside its .marketing wrapper: a button that read one here had
+                  no background, and its white text vanished on the light theme. */}
               <Link
                 to="/auth"
                 className="inline-flex items-center bg-primary hover:bg-primary-dark text-on-primary rounded-lg px-4 py-2.5 text-sm font-semibold"

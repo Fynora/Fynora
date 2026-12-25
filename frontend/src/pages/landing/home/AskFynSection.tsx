@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { askFyn } from '../landing-config';
-import { homeCopy } from './homeCopy';
+import { askFyn, home } from '../landing-config';
 import { SAMPLE_ANSWERS, rupees } from './sampleMonth';
 import { SplitHeading } from './SplitHeading';
 
@@ -26,10 +25,10 @@ export function AskFynSection() {
       <div className="hf-wrap">
         <SplitHeading>{askFyn.title}</SplitHeading>
         <p className="hf-lead">{askFyn.blurb}</p>
-        <div className="hf-questions" role="group" aria-label={homeCopy.names.examples}>
+        <div className="hf-questions" role="group" aria-label={home.names.examples}>
           <i className="hf-phone" aria-hidden="true">
-            <b>{homeCopy.phone.name}</b>
-            <span>{homeCopy.phone.field}</span>
+            <b>{home.phone.name}</b>
+            <span>{home.phone.field}</span>
           </i>
           {askFyn.examples.map((question, i) => (
             <div key={question} className="hf-question" data-asked={asked === i ? '' : undefined}>
@@ -49,7 +48,7 @@ export function AskFynSection() {
           ))}
         </div>
         <p className="hf-small">
-          {homeCopy.sample.answersNote} {askFyn.points[1]}
+          {home.sample.answersNote} {askFyn.points[1]}
         </p>
         <p className="hf-sr" aria-live="polite">
           {asked === null ? null : `${figure(asked)}. ${SAMPLE_ANSWERS[asked].line}`}

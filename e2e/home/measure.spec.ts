@@ -4,29 +4,32 @@ import { expect, test, type Browser } from '@playwright/test';
 import { ROOT } from './open';
 
 /**
- * Speed and size of the home page, before and after: the page visitors get today against the new
- * one, each from its own finished build served the way Cloudflare Pages serves it.
+ * Speed and size of the home page, before and after a change: the page as the change found it
+ * against the page with the change, each from its own finished build served the way Cloudflare
+ * Pages serves it. First used to hold the statement film to the page it replaced.
  *
  * Not part of the run in CI: a timing on a shared machine says little, and this needs two builds.
- * It runs only when told where the page of today is served.
+ * It runs only when told where the page from before the change is served.
  *
  * Run from frontend/, wrangler serves frontend/dist whatever folder it is handed: the build leaves
- * a note in frontend/.wrangler/deploy that sends it there. So today's page is served from a
- * second folder laid out like frontend/ (here ../../before, outside the repository), with the
+ * a note in frontend/.wrangler/deploy that sends it there. So the page from before is served from
+ * a second folder laid out like frontend/ (here ../../before, outside the repository), with the
  * web app's own wrangler:
  *
- *     (in frontend/)     npm run build
+ *     (the commit the change starts from, in frontend/)
+ *                        npm run build
  *                        mkdir -p ../../before/.wrangler
  *                        cp -R dist functions wrangler.jsonc ../../before/
  *                        cp -R .wrangler/deploy ../../before/.wrangler/
  *     (in ../../before)  <path to frontend>/node_modules/.bin/wrangler pages dev dist --port 4174
- *     (in frontend/)     FINORA_HOME_FILM=true npm run build
+ *     (the change, in frontend/)
+ *                        npm run build
  *     (in e2e/)          HOME_MEASURE_BEFORE=http://localhost:4174 npm run test:home -- measure.spec.ts --project=chromium
  *
- * The check refuses a "before" that turns out to be the new page, which is what a wrong folder
- * gives. The new page is taken from this run's own server unless HOME_MEASURE_AFTER names
- * another, such as a preview on Cloudflare. The table is printed and written to the test's output
- * folder.
+ * The check refuses a "before" that fetches the very same files as the "after", which is what a
+ * wrong folder gives: one build served twice. The page with the change is taken from this run's
+ * own server unless HOME_MEASURE_AFTER names another, such as a preview on Cloudflare. The table
+ * is printed and written to the test's output folder.
  *
  * What a visitor is taken to be: a phone 390x800 on Android (so the "Get the app" strip shows),
  * a processor four times slower than this machine's, and a line of 1.6 Mbps down and 150 ms there
@@ -68,7 +71,8 @@ interface Run {
   allFiles: number;
   /** Fetched after first paint: for the reader, no bar. */
   later: { path: string; gzip: number }[];
-  newPage: boolean;
+  /** Whether the page is the statement film's page. One from before the film was not. */
+  filmPage: boolean;
   strip: boolean;
   refused: string[];
 }
@@ -133,8 +137,8 @@ async function load(browser: Browser, url: string): Promise<Run> {
   await session.send('Emulation.setCPUThrottlingRate', { rate: SLOWER });
 
   await page.goto(url, { waitUntil: 'load', timeout: 120_000 });
-  const newPage = (await page.locator(ROOT).count()) > 0;
-  if (newPage) {
+  const filmPage = (await page.locator(ROOT).count()) > 0;
+  if (filmPage) {
     await page.waitForFunction(() => performance.getEntriesByName('home-film-ready').length > 0, null, { timeout: 60_000 }).catch(() => {});
   }
   await page.waitForLoadState('networkidle', { timeout: 60_000 }).catch(() => {});
@@ -186,7 +190,7 @@ async function load(browser: Browser, url: string): Promise<Run> {
     shift: read.shift,
     ready: read.ready !== null && read.words !== null ? read.ready - read.words : null,
     files,
-    newPage,
+    filmPage,
     strip,
     refused,
   };
@@ -205,12 +209,12 @@ function table(before: Run[], after: Run[]): string {
   const files = (runs: Run[]) => list(runs[0].files);
   const later = (runs: Run[]) => list(runs[0].later);
   return [
-    `| Middle of ${RUNS} runs (each run) | Today's page | New page |`,
+    `| Middle of ${RUNS} runs (each run) | Before | After |`,
     '| --- | --- | --- |',
     row('Time to the headline', (runs) => each(runs, (run) => run.headline, seconds)),
     row('First paint', (runs) => each(runs, (run) => run.firstPaint, seconds)),
     row('The page file arrived', (runs) => each(runs, (run) => run.page, seconds)),
-    // Today's page cannot paint before this. The new page carries its first rules and does not wait.
+    // The page carries its first rules and does not wait for this. One from before the film did.
     row('Its stylesheet arrived', (runs) => each(runs, (run) => run.styles, seconds)),
     row('Layout shift, app strip showing', (runs) => each(runs, (run) => run.shift, (n) => n.toFixed(4))),
     row('Fetched before first paint, gzip', (runs) => `${each(runs, weight, kb)} in ${runs[0].files.length} files`),
@@ -218,20 +222,20 @@ function table(before: Run[], after: Run[]): string {
     row('First words to film on', (runs) => (runs.some((run) => run.ready === null) ? 'no film' : each(runs, (run) => run.ready ?? 0, seconds))),
     row('What the headline time is of', (runs) => runs[0].headlineIs),
     '',
-    `Today's page, files fetched before first paint (first run):\n${files(before)}`,
+    `Before, files fetched before first paint (first run):\n${files(before)}`,
     '',
-    `New page, files fetched before first paint (first run):\n${files(after)}`,
+    `After, files fetched before first paint (first run):\n${files(after)}`,
     '',
-    `Today's page, files fetched after first paint (first run):\n${later(before)}`,
+    `Before, files fetched after first paint (first run):\n${later(before)}`,
     '',
-    `New page, files fetched after first paint (first run):\n${later(after)}`,
+    `After, files fetched after first paint (first run):\n${later(after)}`,
   ].join('\n');
 }
 
 test.describe('speed and size, before and after @measure', () => {
-  test.skip(!BEFORE, 'only when told where the page of today is served (HOME_MEASURE_BEFORE)');
+  test.skip(!BEFORE, 'only when told where the page from before the change is served (HOME_MEASURE_BEFORE)');
 
-  test('the new page is no slower to its headline, no heavier to first paint and moves no more', async ({ browser, browserName, baseURL }) => {
+  test('the page is no slower to its headline, no heavier to first paint and moves no more than before', async ({ browser, browserName, baseURL }) => {
     test.skip(browserName !== 'chromium', 'the slowed processor and line, and the two timings, are Chromium’s');
     test.setTimeout(15 * 60_000);
 
@@ -248,9 +252,11 @@ test.describe('speed and size, before and after @measure', () => {
     await test.info().attach('measure.md', { body: report, contentType: 'text/markdown' });
     console.log(`\n${report}\n`);
 
-    for (const run of before) expect.soft(run.newPage, 'HOME_MEASURE_BEFORE serves the page of today').toBe(false);
+    // One build served twice fetches the same files, named by their contents, both times.
+    const fetched = (run: Run) => [...run.files, ...run.later].map((file) => file.path).sort().join('\n');
+    expect.soft(fetched(before[0]), 'HOME_MEASURE_BEFORE serves another build than the one measured against it').not.toBe(fetched(after[0]));
     for (const run of after) {
-      expect.soft(run.newPage, 'the other server has the new page').toBe(true);
+      expect.soft(run.filmPage, 'the page with the change is the home page').toBe(true);
       expect.soft(run.ready, 'the film came on').not.toBeNull();
     }
     for (const run of [...before, ...after]) {

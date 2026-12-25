@@ -445,7 +445,7 @@ public class ReportService {
         return RefundNetting.withSpendLeft(txns.stream()
                 .filter(spend::countsAsSpend)
                 .collect(Collectors.groupingBy(
-                        t -> categoriesById.containsKey(t.getCategoryId()) ? categoriesById.get(t.getCategoryId()).getName() : "Uncategorized",
+                        t -> categoryName(t, categoriesById),
                         Collectors.reducing(BigDecimal.ZERO, spend::spendAmount, BigDecimal::add))));
     }
 
@@ -468,6 +468,81 @@ public class ReportService {
         List<Transaction> txns = reader.rows().reportable(rows, com.finora.people.ReportRows.Window.NONE);
         return largestFirst(spendByCategory(txns, reader.refunds().withUnlinkedOffsets(txns, reader.flow()),
                 reader.categoriesById()));
+    }
+
+    /**
+     * Spending by category for each calendar month from {@code from} to {@code to}, oldest first, a month
+     * with nothing in it included. Each month's categories, their order and its spending are the ones
+     * {@link #forMonth} gives for that month. Worked out month by month, never as one range: a refund that
+     * matches no purchase comes off its own month only.
+     */
+    @Transactional(readOnly = true)
+    public List<MonthSpend> spendByMonth(UUID userId, YearMonth from, YearMonth to) {
+        RangeReader reader = readerFor(userId);
+        Map<String, String> givenNames = com.finora.people.PersonNames.namesOrNone(personNames, userId);
+        List<MonthSpend> months = new java.util.ArrayList<>();
+        for (YearMonth m = from; !m.isAfter(to); m = m.plusMonths(1)) {
+            List<Transaction> txns = reportableIn(reader, m.atDay(1), m.atEndOfMonth());
+            RefundNetting spend = reader.refunds().withUnlinkedOffsets(txns, reader.flow());
+            Map<String, List<Transaction>> paymentsByCategory = txns.stream()
+                    .filter(t -> t.getTxnType() == Transaction.Type.EXPENSE && spend.spendAmount(t).signum() > 0)
+                    .collect(Collectors.groupingBy(t -> categoryName(t, reader.categoriesById())));
+            List<CategoryLine> categories = largestFirst(spendByCategory(txns, spend, reader.categoriesById())).stream()
+                    .map(c -> {
+                        List<Transaction> payments = paymentsByCategory.getOrDefault(c.category(), List.of());
+                        return new CategoryLine(c.category(), c.amount(), payments.size(), payeesOf(payments, spend, givenNames));
+                    })
+                    .toList();
+            BigDecimal spending = spend.spendTotal(RefundNetting.excludingInvestmentTransfers(txns));
+            BigDecimal listed = categories.stream().map(CategoryLine::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            months.add(new MonthSpend(m, categories, spending, listed.subtract(spending)));
+        }
+        return months;
+    }
+
+    /** One month's spending. {@code categories} holds investments too, as the Reports category list does, and
+     *  {@code spending} leaves them out, as its total does; {@code movedToInvestments} is the difference. */
+    public record MonthSpend(YearMonth month, List<CategoryLine> categories, BigDecimal spending,
+                             BigDecimal movedToInvestments) {}
+
+    /** {@code payments} counts purchases with something left after their own refunds. A refund that matches no
+     *  purchase comes off {@code amount} but off no payee, so the payees can add up to more than it. */
+    public record CategoryLine(String category, BigDecimal amount, int payments, List<PayeeLine> payees) {}
+
+    /** Largest first; named as the Reports page names a purchase. */
+    public record PayeeLine(String payee, BigDecimal amount, int payments) {}
+
+    private static List<PayeeLine> payeesOf(List<Transaction> payments, RefundNetting spend, Map<String, String> givenNames) {
+        Map<String, List<Transaction>> byPayee = payments.stream()
+                .collect(Collectors.groupingBy(t -> spendLabel(t, givenNames)));
+        return byPayee.entrySet().stream()
+                .map(e -> new PayeeLine(e.getKey(),
+                        e.getValue().stream().map(spend::spendAmount).reduce(BigDecimal.ZERO, BigDecimal::add),
+                        e.getValue().size()))
+                // Amount, then name, so a tie cannot reshuffle between two requests.
+                .sorted(Comparator.comparing(PayeeLine::amount, Comparator.reverseOrder()).thenComparing(PayeeLine::payee))
+                .toList();
+    }
+
+    private static String categoryName(Transaction t, Map<UUID, Category> categoriesById) {
+        Category category = categoriesById.get(t.getCategoryId());
+        return category == null ? "Uncategorized" : category.getName();
+    }
+
+    /**
+     * Whether this credit lowers what the user spent in its own month: the month's spending with it is
+     * less than without it. Not a question about its wording. Spending goes down category by category and
+     * never below zero ({@link RefundNetting#spendTotal}), so a refund in a category with nothing spent
+     * that month lowers nothing.
+     */
+    @Transactional(readOnly = true)
+    public boolean lowersSpending(Transaction credit) {
+        RangeReader reader = readerFor(credit.getUserId());
+        java.time.YearMonth month = java.time.YearMonth.from(credit.getTxnDate());
+        List<Transaction> rows = reportableIn(reader, month.atDay(1), month.atEndOfMonth());
+        List<Transaction> without = rows.stream().filter(t -> !credit.getId().equals(t.getId())).toList();
+        return totalsOf(rows, reader.refunds(), reader.flow()).expense()
+                .compareTo(totalsOf(without, reader.refunds(), reader.flow()).expense()) < 0;
     }
 
     /** What {@link #forRange} needs besides the rows of its range, none of which depends on the range. */

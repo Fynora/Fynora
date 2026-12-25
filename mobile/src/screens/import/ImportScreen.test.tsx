@@ -548,9 +548,10 @@ describe('ImportScreen — "View in Ledger" (Track C/C6)', () => {
       aiInsightsApi.lookAt.mockResolvedValueOnce({
         orderedByAi: false,
         rows: [{
-          kind: 'running-high', key: 'high-Food', ackKind: 'CATEGORY_HIGH', ackItemKey: 'Food', month: '2026-09',
+          kind: 'price-change', key: 'PRICE_CHANGE|x', ackKind: 'PRICE_CHANGE', ackItemKey: 'x', month: null,
           total: null, count: null, cardName: null, cardLast4: null, people: null, recurring: null, merchant: null,
-          category: 'Food', latestAmount: null, latestDate: null, current: 9400, priorAverage: 6300, whyAvailable: null,
+          category: null, latestAmount: null, latestDate: null, current: null, priorAverage: null, whyAvailable: null,
+          title: 'Sample TV went up by ₹100.', detail: 'From ₹549 to ₹649.', payments: [],
         }],
       });
       await reachSummary(base);

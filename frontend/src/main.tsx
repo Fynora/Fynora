@@ -31,7 +31,7 @@ captureSignupAttribution(window);
 // Before render: components read these values as they first render.
 replaceStoredEmails();
 
-// At once on every page but the new home page, whose file links the full stylesheet at its end.
+// At once on every page but the home page, whose file links the full stylesheet at its end.
 // See the file for why the app waits for that one.
 whenStylesAreIn(document, () => {
   ReactDOM.createRoot(document.getElementById('root')!).render(

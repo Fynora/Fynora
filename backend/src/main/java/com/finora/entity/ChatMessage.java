@@ -26,6 +26,12 @@ public class ChatMessage {
     public static final String FEEDBACK_HELPFUL = "HELPFUL";
     public static final String FEEDBACK_NOT_HELPFUL = "NOT_HELPFUL";
 
+    /** Why a question does not count towards the daily limit; null when it counts. */
+    public static final String OUTCOME_FAILED = "FAILED";
+    public static final String OUTCOME_NOT_ANSWERED = "NOT_ANSWERED";
+    /** "Thank you", "hello": neither a question used up nor one that went unanswered. */
+    public static final String OUTCOME_GREETING = "GREETING";
+
     @Id
     @GeneratedValue
     private UUID id;
@@ -46,6 +52,10 @@ public class ChatMessage {
     @Column(length = 20)
     private String feedback;
 
+    /** USER rows only: one of the {@code OUTCOME_} values, or null while the question counts. */
+    @Column(length = 20)
+    private String outcome;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -60,5 +70,7 @@ public class ChatMessage {
     public void setToolCallsJson(Map<String, Object> toolCallsJson) { this.toolCallsJson = toolCallsJson; }
     public String getFeedback() { return feedback; }
     public void setFeedback(String feedback) { this.feedback = feedback; }
+    public String getOutcome() { return outcome; }
+    public void setOutcome(String outcome) { this.outcome = outcome; }
     public Instant getCreatedAt() { return createdAt; }
 }

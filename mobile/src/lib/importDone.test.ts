@@ -3,22 +3,25 @@ import type { LookAtRow } from './insightsFeed';
 import type { PeopleSuggestion, RecurringItem } from '../api/endpoints';
 
 const card: LookAtRow = {
+  key: 'CARD_STATEMENT_MISSING|2026-09', saved: false,
   kind: 'card-statement', month: '2026-09', total: 4200, count: 2, cardName: 'Sample Card', cardLast4: '0002',
   ackKind: 'CARD_STATEMENT_MISSING', ackItemKey: '2026-09',
 };
 const recurring: LookAtRow = {
+  key: 'NEW_RECURRING|sample gym', saved: false,
   kind: 'new-recurring',
   item: { merchant: 'Sample Gym', label: 'Monthly', averageAmount: 999, occurrences: 3, lastDate: '2026-09-03', nextEstimate: '2026-10-03' } as RecurringItem,
 };
 const changed: LookAtRow = {
+  key: 'AMOUNT_CHANGED|sample tv', saved: false,
   kind: 'amount-changed', merchant: 'Sample Tv', category: 'Subscriptions', latestAmount: 649, latestDate: '2026-09-05',
-  state: 'AMOUNT_CHANGED', ackKind: 'AMOUNT_CHANGED', ackItemKey: 'Sample Tv',
+  ackKind: 'AMOUNT_CHANGED', ackItemKey: 'Sample Tv',
 };
-const high: LookAtRow = {
-  kind: 'running-high', category: 'Food', current: 9400, priorAverage: 6300, month: '2026-09',
-  ackKind: 'CATEGORY_HIGH', ackItemKey: 'Food',
+const charge: LookAtRow = {
+  key: 'BANK_CHARGE|x', saved: false, kind: 'finding', finding: 'bank-charge', title: 'Your bank took ₹590 in charges.',
+  detail: 'A low balance fee, on 12 September.', accountName: null, payments: [], ackKind: 'BANK_CHARGE', ackItemKey: 'x',
 };
-const people: LookAtRow = { kind: 'people', item: { kind: 'SHARE_OF_BILL' } as unknown as PeopleSuggestion };
+const people: LookAtRow = { key: 'SHARE_CHECK|t-1', saved: false, kind: 'people', item: { kind: 'SHARE_OF_BILL' } as unknown as PeopleSuggestion };
 
 describe('doneLines', () => {
   it('words a card bill with no card statement', () => {
@@ -39,15 +42,15 @@ describe('doneLines', () => {
     expect(doneLines([changed])[0]).toMatchObject({ title: 'Amount changed: Sample Tv', detail: 'Now ₹649' });
   });
 
-  it('words a category running high as Insights does', () => {
-    expect(doneLines([high])[0]).toMatchObject({
-      title: 'Food is ₹3,100 above your usual month', detail: '₹9,400 vs ₹6,300',
+  it("gives a finding the server's own words", () => {
+    expect(doneLines([charge])[0]).toMatchObject({
+      title: 'Your bank took ₹590 in charges.', detail: 'A low balance fee, on 12 September.',
     });
   });
 
   it('leaves out people rows and keeps three, in order', () => {
-    const lines = doneLines([people, high, changed, recurring, card]);
-    expect(lines.map((l) => l.kind)).toEqual(['running-high', 'amount-changed', 'new-recurring']);
+    const lines = doneLines([people, charge, changed, recurring, card]);
+    expect(lines.map((l) => l.kind)).toEqual(['finding', 'amount-changed', 'new-recurring']);
     expect(new Set(lines.map((l) => l.key)).size).toBe(3);
   });
 });

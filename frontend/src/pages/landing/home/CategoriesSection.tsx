@@ -1,4 +1,4 @@
-import { homeCopy } from './homeCopy';
+import { home } from '../landing-config';
 import { CATEGORY_ROWS } from './sampleMonth';
 
 /**
@@ -15,7 +15,7 @@ import { CATEGORY_ROWS } from './sampleMonth';
 export function CategoriesSection() {
   return (
     <section id="categories" className="hf-band">
-      <h2 className="hf-sr">{homeCopy.names.categories}</h2>
+      <h2 className="hf-sr">{home.names.categories}</h2>
       {CATEGORY_ROWS.map((row, i) => (
         <ul key={row[0]} className="hf-drift" data-drift={i}>
           {row.map((name) => (

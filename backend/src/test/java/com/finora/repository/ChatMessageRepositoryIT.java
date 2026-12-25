@@ -49,9 +49,14 @@ class ChatMessageRepositoryIT extends AbstractIntegrationTest {
      *  AiAuditLogRepositoryIT's own {@code row()} helper uses, so boundary tests can place a
      *  message precisely in or out of the "since" window. */
     private void saveMessage(UUID conversationId, String role, Instant createdAt) {
+        saveMessage(conversationId, role, createdAt, null);
+    }
+
+    private void saveMessage(UUID conversationId, String role, Instant createdAt, String outcome) {
         ChatMessage message = new ChatMessage();
         message.setConversationId(conversationId);
         message.setRole(role);
+        message.setOutcome(outcome);
         message.setContent("test message");
         ChatMessage saved = messageRepository.save(message);
         jdbcTemplate.update("UPDATE chat_messages SET created_at = ? WHERE id = ?",
@@ -109,5 +114,49 @@ class ChatMessageRepositoryIT extends AbstractIntegrationTest {
         long count = messageRepository.countUserMessagesSince(UUID.randomUUID(), Instant.now().minusSeconds(86_400));
 
         assertThat(count).isZero();
+    }
+
+    // -- Questions that got no answer --
+
+    /** One question with no outcome (it counts) beside one with {@code outcome}, both an hour old. */
+    private UUID aCountedQuestionAndOneWith(String outcome) {
+        UUID userId = UUID.randomUUID();
+        UUID conversationId = newConversation(userId);
+        Instant anHourAgo = Instant.now().minusSeconds(3600);
+        saveMessage(conversationId, ChatMessage.ROLE_USER, anHourAgo);
+        saveMessage(conversationId, ChatMessage.ROLE_USER, anHourAgo, outcome);
+        return userId;
+    }
+
+    private void assertCounts(UUID userId, long counted, long unanswered) {
+        Instant since = Instant.now().minusSeconds(86_400);
+        assertThat(messageRepository.countUserMessagesSince(userId, since)).as("counts towards the limit").isEqualTo(counted);
+        assertThat(messageRepository.countUnansweredSince(userId, since)).as("unanswered").isEqualTo(unanswered);
+    }
+
+    @Test
+    void aFailedQuestionIsNotCounted() {
+        assertCounts(aCountedQuestionAndOneWith(ChatMessage.OUTCOME_FAILED), 1, 1);
+    }
+
+    @Test
+    void anUnansweredQuestionIsNotCounted() {
+        assertCounts(aCountedQuestionAndOneWith(ChatMessage.OUTCOME_NOT_ANSWERED), 1, 1);
+    }
+
+    @Test
+    void aGreetingCountsNowhere() {
+        assertCounts(aCountedQuestionAndOneWith(ChatMessage.OUTCOME_GREETING), 1, 0);
+    }
+
+    @Test
+    void unansweredIgnoresOldRowsAndOtherPeople() {
+        UUID userId = UUID.randomUUID();
+        saveMessage(newConversation(userId), ChatMessage.ROLE_USER, Instant.now().minusSeconds(90_000),
+                ChatMessage.OUTCOME_FAILED); // 25 hours ago
+        saveMessage(newConversation(UUID.randomUUID()), ChatMessage.ROLE_USER, Instant.now().minusSeconds(60),
+                ChatMessage.OUTCOME_FAILED);
+
+        assertCounts(userId, 0, 0);
     }
 }

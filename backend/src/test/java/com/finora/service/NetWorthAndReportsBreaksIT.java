@@ -187,8 +187,8 @@ class NetWorthAndReportsBreaksIT extends AbstractIntegrationTest {
     void aRefundDatedInTheFuture_doesNotCancelAPurchaseYet() throws Exception {
         User user = createUser();
         UUID acc = account(user, "SAVINGS", "100000");
-        txn(user, acc, "2026-09-10", "3000", "EXPENSE", "AMAZON order", "Shopping");
-        UUID refund = txn(user, acc, "2026-09-14", "3000", "INCOME", "AMAZON REFUND order", "Refunds");
+        txn(user, acc, "2026-09-10", "3000", "EXPENSE", "UPI-AMAZON-AMAZON@YAPL-YESB0XXXXXX-111111111111-UPI", "Shopping");
+        UUID refund = txn(user, acc, "2026-09-14", "3000", "INCOME", "UPI-AMAZON-AMAZON@YAPL-YESB0XXXXXX-222222222222-REFUND", "Refunds");
         assertThat(transactionRepository.findById(refund).orElseThrow().getReconciliationStatus())
                 .isEqualTo(Transaction.ReconciliationStatus.REFUND);
         moveToDate(refund, today(user).plusYears(70));
@@ -204,8 +204,8 @@ class NetWorthAndReportsBreaksIT extends AbstractIntegrationTest {
         UUID acc = account(user, "SAVINGS", "100000");
         txn(user, acc, "2026-09-01", "40000", "INCOME", "SALARY ACME", "Salary");
         txn(user, acc, "2026-09-12", "1200", "EXPENSE", "grocer", "Groceries");
-        txn(user, acc, "2026-09-21", "500", "EXPENSE", "CROMA store", "Electronics");
-        UUID refund = txn(user, acc, "2026-09-24", "500", "INCOME", "CROMA REFUND", "Refunds");
+        txn(user, acc, "2026-09-21", "500", "EXPENSE", "UPI-CROMA-CROMA@ICICI-ICIC0XXXXXX-111111111111-UPI", "Electronics");
+        UUID refund = txn(user, acc, "2026-09-24", "500", "INCOME", "UPI-CROMA-CROMA@ICICI-ICIC0XXXXXX-222222222222-REFUND", "Refunds");
         assertThat(transactionRepository.findById(refund).orElseThrow().getReconciliationStatus())
                 .isEqualTo(Transaction.ReconciliationStatus.REFUND);
 

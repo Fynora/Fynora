@@ -1,6 +1,6 @@
 # The home page's film
 
-The home page (`../../../HomeFilm.tsx`) is a plain page: ordinary markup and CSS, complete
+The home page (`../../../Landing.tsx`) is a plain page: ordinary markup and CSS, complete
 without any of this folder. The code here lays a film over that markup after the page is drawn,
 where the screen and the visitor allow it. It creates two elements, both canvases (see "The
 background canvas" and "The dots"), and no other. Apart from that it only writes styles and a
@@ -89,7 +89,7 @@ The film holds the screen still for 4.35 screens of scrolling. That is a setting
 - **Shorter or longer:** change the times in `FILM`, then `PINS.film` and the `535svh` in
   `home.css` to match.
 - **Off on phones:** set `PHONES_PLAIN` to `true` in `decide.ts`. Phones get the plain page.
-- **Off for everyone:** stop calling `startHomeMotion` in `HomeFilm.tsx` (the effect commented
+- **Off for everyone:** stop calling `startHomeMotion` in `Landing.tsx` (the effect commented
   "The film"). Nothing else changes: the plain page, with the four steps one under another, is
   the film's off state and is complete without it.
 
@@ -107,7 +107,7 @@ run.
 A visitor who leaves the home page with the film showing and comes back with Back is put by the
 browser at the height they left at. The page starts plain, and the plain page is shorter, so the
 same height is a different place. `index.ts` notes the place as the film ends and scrolls the
-plain page to it (`left`). `HomeFilm.tsx` ends the film in a layout effect's cleanup so that the
+plain page to it (`left`). `Landing.tsx` ends the film in a layout effect's cleanup so that the
 note is taken before the app scrolls for the next page.
 
 A reload is the same trap, and nothing in memory outlives it. Seen before it was handled, at
@@ -237,7 +237,7 @@ Three things about it have three owners:
   buttons, because the row is always on the page and the buttons arrive a moment after the film
   starts.
 - **Where a press goes** is the film's to say (`HomeMotion.yForStep`, from `FILM.jumpTo`), so the
-  press is taken by the page, which holds the film (`HomeFilm.tsx`). The address does not change:
+  press is taken by the page, which holds the film (`Landing.tsx`). The address does not change:
   a step of the film has no address of its own.
 
 The foot row is as wide as the words column there, and the four steps share what Skip leaves of
@@ -549,7 +549,7 @@ the visitor is reading stays where it is on the screen.
   strip's height. The film must not take that for scrolling, so the loop trails the scroll
   position measured from where the film starts (`loop.ts`, `origin`), which `index.ts` reads
   afresh on every frame the film is on. Before this the statement slid 18px and back.
-- A strip above the page: `useTopShiftGuard` (used by `HomeFilm.tsx`) scrolls by as much as the
+- A strip above the page: `useTopShiftGuard` (used by `Landing.tsx`) scrolls by as much as the
   page's start moved. It also covers the visitor who scrolled the server's page before the script
   ran: the script draws the page again with the strip above it in one go, and the guard scrolls
   by the difference before the frame is drawn. Not after a reload, Back or Forward.

@@ -353,6 +353,11 @@ public record TransactionDto(
             @NotNull(message = "The paired transaction is required.")
             UUID pairedTransactionId) {}
 
+    /** POST /{id}/link-refund's body -- the purchase the money in the path came back for. */
+    public record LinkRefundRequest(
+            @NotNull(message = "The purchase is required.")
+            UUID purchaseTransactionId) {}
+
     /** GET /{id}/correction-history's response shape (Plan 6, Track B) -- one AuditLog row,
      *  narrowed to just the fields the correction-detail view needs. Deliberately not the raw
      *  AuditLog entity: {@code requestId} and {@code redactedAt} are internal audit-trail concerns

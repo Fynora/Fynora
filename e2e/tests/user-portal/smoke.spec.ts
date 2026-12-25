@@ -19,7 +19,10 @@ test.describe('public pages', () => {
     // (this audit already corrected several such strings), but the route it points at is the
     // actual behaviour worth asserting. Marketing CTAs route through the unified /auth entry
     // screen rather than /register directly.
-    await expect(page.locator('a[href="/auth"]').first()).toBeVisible();
+    //
+    // The first one shown, not the first in the page: the header's "Sign in" comes first and is
+    // hidden below 1000px wide, where the phone project runs.
+    await expect(page.locator('a[href="/auth"]:visible').first()).toBeVisible();
   });
 
   test('the register step opens with its Terms and Privacy links safely configured', async ({ page }) => {

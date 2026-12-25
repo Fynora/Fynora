@@ -15,7 +15,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The admin totals. Every date is in 2020, away from the rows other tests leave in the shared tables. */
+/**
+ * The admin totals. Passes are cleared before each test and every date is in 2020, away from most rows
+ * other tests leave in the shared tables. Users are not cleared, and another class may leave some in the
+ * same weeks, so a count of ordinary sign-ups is compared with the count before the test added its own.
+ */
 class SealedPassTotalsIT extends SealedPassTestBase {
 
     /** A Wednesday, noon in India. */
@@ -154,6 +158,8 @@ class SealedPassTotalsIT extends SealedPassTestBase {
 
     @Test
     void ordinarySignUpsAreTheOtherCustomersOfTheSameWeeks() {
+        row(sender(), null, CLAIMED, null); // opens the week, so users already in it are in the first count
+        JsonNode before = totals();
         row(sender(), joined(CLAIMED), CLAIMED, CLAIMED.plusSeconds(60));
         Instant monday = Instant.parse("2020-03-01T18:30:00Z"); // Monday 00:00 in India
         User saved = joined(monday);
@@ -165,7 +171,8 @@ class SealedPassTotalsIT extends SealedPassTestBase {
         jdbc.update("UPDATE users SET internal_account = true WHERE id = ?", internal.getId());
         User gone = joined(monday);
         jdbc.update("UPDATE users SET status = 'DELETED' WHERE id = ?", gone.getId());
-        counts(totals(), "othersJoined", 2, "othersSavedWithinAWeek", 1);
+        counts(totals(), "othersJoined", before.get("othersJoined").asInt() + 2,
+                "othersSavedWithinAWeek", before.get("othersSavedWithinAWeek").asInt() + 1);
     }
 
     @Test
