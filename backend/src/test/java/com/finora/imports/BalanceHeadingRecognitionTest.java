@@ -140,7 +140,7 @@ class BalanceHeadingRecognitionTest {
      *  what tells them apart. Merged into one row, two of them would be lost while the balances that
      *  were left still agreed. */
     @ParameterizedTest
-    @ValueSource(strings = {"Balance", "Bal", "Closing Bal"})
+    @ValueSource(strings = {"Balance", "Running Balance", "Closing Balance", "CLOSING BALANCE (INR)", "Bal", "Closing Bal"})
     void paymentsSharingOnePrintedDateStaySeparateWithThisBalanceHeading(String heading) throws Exception {
         StagedAccountSection section = pdf(PdfFixtureBuilder.buildAmountOnLastLineSampleEveryAmountRead(heading));
 
@@ -151,6 +151,116 @@ class BalanceHeadingRecognitionTest {
                 .containsExactly(money("58000.00", "57000.00", "56500.00", "56000.00", "54000.00"));
         assertThat(section.unparseableRows()).isEmpty();
         assertThat(hold(section.verification()).hold()).isFalse();
+    }
+
+    /** The same when each payment is one line. Merged, a payment could also take the next day's date. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Balance", "Running Balance", "Closing Balance", "Bal", "Closing Bal"})
+    void oneLinePaymentsUnderOneDateKeepTheirAmountsAndTheirDay(String heading) throws Exception {
+        StagedAccountSection section = pdf(PdfFixtureBuilder.buildOneLinePaymentsUnderOneDateSample(heading));
+
+        assertThat(section.rows()).extracting(r -> r.date() + " " + r.type() + " " + r.amount() + " " + r.balanceAfter()
+                + " " + r.description()).containsExactly(
+                "2026-03-03 EXPENSE 1000.00 9000.00 SYNTHETIC RENT",
+                "2026-03-04 EXPENSE 75.00 8925.00 SYNTHETIC GROCERIES",
+                "2026-03-04 INCOME 250.00 9175.00 SYNTHETIC REFUND",
+                "2026-03-04 EXPENSE 175.00 9000.00 SYNTHETIC FUEL",
+                "2026-03-04 EXPENSE 300.00 8700.00 SYNTHETIC BOOKS",
+                "2026-03-06 EXPENSE 400.00 8300.00 SYNTHETIC ELECTRICITY");
+        assertThat(section.unparseableRows()).isEmpty();
+        assertThat(hold(section.verification()).hold()).isFalse();
+    }
+
+    /** A summary box under the last payment prints its closing figure in the balance column. It is not
+     *  one more payment of that day, so nothing read from it carries the payment's date. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Balance", "Running Balance", "Closing Balance", "Bal", "Closing Bal"})
+    void aSummaryBoxUnderTheLedgerIsNotAnotherPaymentOfTheLastDay(String heading) throws Exception {
+        for (boolean inTheLedgersColumns : new boolean[] {false, true}) {
+            StagedAccountSection section =
+                    pdf(PdfFixtureBuilder.buildLedgerWithSummaryBoxUnderItSample(heading, inTheLedgersColumns));
+
+            assertThat(section.rows()).extracting(r -> r.date() + " " + r.type() + " " + r.amount() + " " + r.balanceAfter())
+                    .containsExactly("2026-01-13 INCOME 9000.00 9000.00", "2026-01-14 EXPENSE 1000.00 8000.00",
+                            "2026-01-14 EXPENSE 75.00 7925.00");
+            assertThat(section.unparseableRows()).noneMatch(row -> row.raw().containsValue("14/01/2026"));
+            assertThat(hold(section.verification()).hold()).isFalse();
+        }
+    }
+
+    /** The same summary on one line, each label beside its figure, is not a payment either, and none of
+     *  it goes into the last payment's description. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Balance", "Running Balance", "Closing Balance", "Bal", "Closing Bal"})
+    void aOneLineSummaryUnderTheLedgerIsNotAnotherPaymentOfTheLastDay(String heading) throws Exception {
+        for (boolean withTotals : new boolean[] {false, true}) {
+            StagedAccountSection section =
+                    pdf(PdfFixtureBuilder.buildLedgerWithOneLineSummaryUnderItSample(heading, withTotals));
+
+            assertThat(section.rows()).extracting(r -> r.date() + " " + r.type() + " " + r.amount() + " "
+                    + r.balanceAfter() + " " + r.description()).containsExactly(
+                    "2026-01-13 EXPENSE 1000.00 9000.00 SYNTHETIC RENT",
+                    "2026-01-14 EXPENSE 75.00 8925.00 SYNTHETIC GROCERIES");
+            assertThat(section.unparseableRows()).isEmpty();
+            assertThat(section.detectedAccount().openingBalance()).isEqualByComparingTo("10000.00");
+            assertThat(section.detectedAccount().closingBalance()).isEqualByComparingTo("8925.00");
+            assertThat(hold(section.verification()).hold()).isFalse();
+        }
+    }
+
+    /** A payment whose narration names both balances is a payment, and must not be set aside as a summary. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Balance", "Running Balance", "Closing Balance"})
+    void aPaymentThatMentionsBothBalancesIsStillRead(String heading) throws Exception {
+        StagedAccountSection section = pdf(PdfFixtureBuilder.buildPaymentThatMentionsBothBalancesSample(heading));
+
+        assertThat(section.rows()).extracting(r -> r.date() + " " + r.amount() + " " + r.balanceAfter())
+                .containsExactly("2026-01-13 1000.00 9000.00", "2026-01-14 75.00 8925.00", "2026-01-14 50.00 8875.00");
+    }
+
+    /** A ledger that prints whole rupees gives a balance no decimal point to know it by. The payments are
+     *  told apart by the balances themselves: each is the one beside it, moved by one amount. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Balance", "Running Balance", "Closing Balance", "Bal", "Closing Bal"})
+    void wholeRupeePaymentsUnderOneDateStaySeparate(String heading) throws Exception {
+        for (boolean newestFirst : new boolean[] {false, true}) {
+            StagedAccountSection section =
+                    pdf(PdfFixtureBuilder.buildWholeRupeePaymentsUnderOneDateSample(heading, newestFirst));
+
+            assertThat(section.rows()).extracting(r -> r.date() + " " + r.type() + " " + r.amount() + " "
+                    + r.balanceAfter() + " " + r.description()).containsExactlyInAnyOrder(
+                    "2026-03-03 EXPENSE 1000 9000 SYNTHETIC RENT",
+                    "2026-03-04 EXPENSE 75 8925 SYNTHETIC GROCERIES",
+                    "2026-03-04 INCOME 250 9175 SYNTHETIC REFUND",
+                    "2026-03-04 EXPENSE 175 9000 SYNTHETIC FUEL",
+                    "2026-03-04 EXPENSE 300 8700 SYNTHETIC BOOKS",
+                    "2026-03-06 EXPENSE 400 8300 SYNTHETIC ELECTRICITY");
+            assertThat(section.unparseableRows()).isEmpty();
+            assertThat(hold(section.verification()).hold()).isFalse();
+        }
+    }
+
+    /** Loose digits under a whole-rupee ledger are not a payment: they do not follow from the balance. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Balance", "Closing Balance"})
+    void looseDigitsUnderAWholeRupeeLedgerAreNotAPayment(String heading) throws Exception {
+        StagedAccountSection section = pdf(PdfFixtureBuilder.buildWholeRupeeLedgerWithDigitsUnderItSample(heading));
+
+        assertThat(section.rows()).extracting(r -> r.amount() + " " + r.balanceAfter())
+                .containsExactly("1000 9000", "75 8925");
+    }
+
+    /** A ledger can have an opening balance column of its own. Its header then names both balances, as a
+     *  summary box does, and the payment under it must still be read. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Balance", "Running Balance", "Closing Balance", "Closing Bal"})
+    void aPaymentUnderAHeaderThatNamesBothBalancesIsStillRead(String heading) throws Exception {
+        StagedAccountSection section = pdf(PdfFixtureBuilder.buildLedgerWithAnOpeningBalanceColumnSample(heading));
+
+        assertThat(section.rows()).extracting(r -> r.date() + " " + r.amount() + " " + r.balanceAfter())
+                .containsExactly("2026-01-13 1000.00 9000.00", "2026-01-14 75.00 8925.00",
+                        "2026-01-14 300.00 8625.00", "2026-01-15 250.00 8875.00");
+        assertThat(section.unparseableRows()).isEmpty();
     }
 
     /** A figure with no balance beside it, on a ledger that prints one for every payment, is not a
