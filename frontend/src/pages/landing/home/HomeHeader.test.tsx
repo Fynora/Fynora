@@ -2,6 +2,9 @@ import { useRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { APP_STORE_URL } from '../../../lib/openInApp';
+import { playQrPath, playStoreLink } from '../../../lib/playStoreLink';
+import { footer, home } from '../landing-config';
 import { HomeHeader } from './HomeHeader';
 
 const show = (controls?: React.ReactNode) =>
@@ -17,14 +20,16 @@ describe('HomeHeader', () => {
   it('offers five section links, sign in and one sign-up label', () => {
     show();
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(nav).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+    // The links of the bar itself. "Get the app" comes after them and holds two more, to the stores.
+    const sections = [...nav.querySelectorAll(':scope > a')];
+    expect(sections.map((a) => a.getAttribute('href'))).toEqual([
       '#features',
       '#ask-fyn',
       '#trust',
       '#pricing',
       '#faq',
     ]);
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual([
+    expect(sections.map((a) => a.textContent)).toEqual([
       'Features',
       'Ask Fyn',
       'Trust',
@@ -47,7 +52,90 @@ describe('HomeHeader', () => {
     expect(menu).not.toBeNull();
     expect(menu).not.toHaveAttribute('open');
     expect(menu?.querySelector('summary')).toHaveAccessibleName('Menu');
-    expect(within(menu as HTMLElement).getAllByRole('link', { hidden: true })).toHaveLength(6);
+    // Five sections, sign in, and the two stores.
+    expect(within(menu as HTMLElement).getAllByRole('link', { hidden: true })).toHaveLength(8);
+  });
+
+  describe('Get the app', () => {
+    const getApp = () => document.querySelector('.hf-header-nav details.hf-getapp') as HTMLDetailsElement;
+
+    it('sits in the bar after the section links, closed, and holds both stores with a code each', () => {
+      show();
+      const details = getApp();
+      expect(details).not.toBeNull();
+      expect(details.open).toBe(false);
+      expect(details.previousElementSibling).toHaveAttribute('href', '#faq');
+      expect(details.querySelector('summary')).toHaveTextContent(footer.appLabel);
+      expect(details).toHaveTextContent(home.nav.scanHint);
+
+      const inside = within(details);
+      const play = inside.getByRole('link', { name: footer.playStoreCta, hidden: true });
+      const apple = inside.getByRole('link', { name: footer.appStoreCta, hidden: true });
+      // Its own placement, so installs from the bar are counted apart from the footer's.
+      expect(play).toHaveAttribute('href', playStoreLink('/', 'header'));
+      expect(apple).toHaveAttribute('href', APP_STORE_URL);
+      for (const link of [play, apple]) {
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      }
+      expect(inside.getByAltText(footer.playQrAlt)).toHaveAttribute('src', playQrPath('/'));
+      expect(inside.getByAltText(footer.appStoreQrAlt).getAttribute('src')).toBeTruthy();
+    });
+
+    // The store opens in a new tab. Coming back, the visitor finds the page, not a panel over it.
+    it('closes once one of its store links is followed', () => {
+      show();
+      const details = getApp();
+      details.open = true;
+      const link = within(details).getByRole('link', { name: footer.appStoreCta, hidden: true });
+      link.addEventListener('click', (event) => event.preventDefault());
+      fireEvent.click(link.querySelector('img')!);
+      expect(details.open).toBe(false);
+    });
+
+    it('closes on Escape and hands focus back to its button', () => {
+      show();
+      const details = getApp();
+      details.open = true;
+      fireEvent.keyDown(within(details).getByRole('link', { name: footer.playStoreCta, hidden: true }), { key: 'Escape' });
+      expect(details.open).toBe(false);
+      expect(details.querySelector('summary')).toHaveFocus();
+    });
+
+    it('closes when something outside it is pressed, and stays open for a press inside it', () => {
+      show();
+      const details = getApp();
+      details.open = true;
+      fireEvent.pointerDown(details.querySelector('.hf-getapp-panel')!);
+      expect(details.open).toBe(true);
+      fireEvent.pointerDown(screen.getByRole('banner'));
+      expect(details.open).toBe(false);
+    });
+
+    it('closes when the keyboard moves on past it, and not when focus only leaves the page', () => {
+      show();
+      const details = getApp();
+      details.open = true;
+      const last = within(details).getByRole('link', { name: footer.appStoreCta, hidden: true });
+      fireEvent.focusOut(last, { relatedTarget: null });
+      expect(details.open).toBe(true);
+      fireEvent.focusOut(last, { relatedTarget: within(details).getByRole('link', { name: footer.playStoreCta, hidden: true }) });
+      expect(details.open).toBe(true);
+      fireEvent.focusOut(last, { relatedTarget: screen.getAllByRole('link', { name: 'Sign in' })[0] });
+      expect(details.open).toBe(false);
+    });
+
+    it('is in the phone menu as the two store links, with no codes: a phone cannot scan itself', () => {
+      show();
+      const menu = within(document.querySelector('details.hf-menu') as HTMLElement);
+      expect(menu.getByRole('link', { name: footer.playStoreCta, hidden: true })).toHaveAttribute(
+        'href',
+        playStoreLink('/', 'header'),
+      );
+      expect(menu.getByRole('link', { name: footer.appStoreCta, hidden: true })).toHaveAttribute('href', APP_STORE_URL);
+      expect(menu.queryByAltText(footer.playQrAlt)).toBeNull();
+      expect(menu.queryByAltText(footer.appStoreQrAlt)).toBeNull();
+    });
   });
 
   it('renders the controls slot in the bar and in the phone menu', () => {
