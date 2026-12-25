@@ -85,6 +85,7 @@ export function lineOf(card: FynCard, row: FynCardRow, largest: number | null): 
     limit == null ? null : `of ${rupees(limit)}`,
     payments ? `${payments} ${payments === 1 ? 'payment' : 'payments'}` : null,
     detail,
+    partial && amount != null ? 'part of the month' : null,
   ].filter(Boolean).join(', ');
   const whole = limit ?? largest ?? 0;
   const bar = amount == null || amount <= 0 ? 0 : whole <= 0 ? 100 : Math.min(100, (amount / whole) * 100);

@@ -78,6 +78,10 @@ describe('linesOf', () => {
   it('says when an amount is not known, never ₹0', () => {
     expect(linesOf(card({ rows: [cardRow('June 2026', null)] }))[0]).toMatchObject({ amount: null, bar: 0 });
   });
+  it('says when a month is only partly there, once its amount is known', () => {
+    const months = [cardRow('May 2026', null, { partial: true }), cardRow('June 2026', 300, { partial: true, payments: 2 })];
+    expect(linesOf(card({ shape: 'MONTHS', months }), months).map((l) => l.words)).toEqual([null, '2 payments, part of the month']);
+  });
   it('draws no bar when nothing is above zero', () => {
     expect(linesOf(card({ rows: [cardRow('A', 0), cardRow('B', -5)] })).map((l) => l.bar)).toEqual([0, 0]);
   });
