@@ -8,6 +8,7 @@ import com.finora.util.MoneyBackWords;
 
 import java.math.BigDecimal;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -81,11 +82,12 @@ public final class RefundEvidence {
      *                           the user answers, where a wrong guess changes nothing.
      */
     public static List<Purchase> atSameShop(Transaction credit, List<Purchase> purchases, boolean needsMoneyBackWord) {
-        long shopsNamed = purchases.stream().filter(p -> isNamedInText(credit, p.row(), needsMoneyBackWord))
+        List<String> runs = runsThatCanName(credit, needsMoneyBackWord);
+        long shopsNamed = purchases.stream().filter(p -> isNamedInText(runs, p.row(), needsMoneyBackWord))
                 .map(p -> p.row().getMerchant().trim().toLowerCase(Locale.ROOT)).distinct().count();
         return purchases.stream()
                 .filter(p -> hasSameShopLabel(credit, p.row())
-                        || (shopsNamed == 1 && isNamedInText(credit, p.row(), needsMoneyBackWord)))
+                        || (shopsNamed == 1 && isNamedInText(runs, p.row(), needsMoneyBackWord)))
                 .toList();
     }
 
@@ -105,15 +107,26 @@ public final class RefundEvidence {
         return !CounterpartyIdentity.identifiesOnePayee("name:" + merchant.trim().toLowerCase(Locale.ROOT));
     }
 
-    private static boolean isNamedInText(Transaction credit, Transaction purchase, boolean needsMoneyBackWord) {
-        if (purchase.getCounterpartyType() != CounterpartyType.BUSINESS || credit.getDescription() == null) return false;
+    /** The runs of letters in the credit's text that could name a shop. Read once per credit, and
+     *  none for most credits, so a long ledger costs nothing here. */
+    private static List<String> runsThatCanName(Transaction credit, boolean needsMoneyBackWord) {
+        if (credit.getDescription() == null) return List.of();
+        return Arrays.stream(letterRuns(credit.getDescription()))
+                .filter(run -> !needsMoneyBackWord || holdsMoneyBackWord(run)).toList();
+    }
+
+    private static boolean holdsMoneyBackWord(String letters) {
+        return letters.contains("refund") || letters.contains("revers");
+    }
+
+    private static boolean isNamedInText(List<String> runs, Transaction purchase, boolean needsMoneyBackWord) {
+        if (runs.isEmpty() || purchase.getCounterpartyType() != CounterpartyType.BUSINESS) return false;
         String shop = firstWord(purchase.getMerchant());
         if (shop.length() < ReconciliationPolicy.MIN_SHOP_WORD_LETTERS || isGatewayName(purchase.getMerchant())) return false;
-        for (String run : letterRuns(credit.getDescription())) {
+        for (String run : runs) {
             if (!run.startsWith(shop)) continue;
             // After the shop's name, so a shop whose own name holds the word is not read as refunding.
-            String rest = run.substring(shop.length());
-            if (!needsMoneyBackWord || rest.contains("refund") || rest.contains("revers")) return true;
+            if (!needsMoneyBackWord || holdsMoneyBackWord(run.substring(shop.length()))) return true;
         }
         return false;
     }

@@ -170,7 +170,8 @@ final class ReconciliationExplanation {
      */
     /** @param sharedReference the 12-digit reference both rows print, or null when none linked them */
     static Map<String, Object> refund(Transaction income, Transaction purchase,
-                                      boolean refundKeyword, boolean sameMerchant, String sharedReference) {
+                                      boolean refundKeyword, boolean sameMerchant, String sharedReference,
+                                      RefundEvidence.Kind evidence) {
         Map<String, Object> reason = new LinkedHashMap<>();
         reason.put("sameAccount", income.getAccountId().equals(purchase.getAccountId()));
         reason.put("dateDifferenceDays", daysBetween(purchase.getTxnDate(), income.getTxnDate()));
@@ -180,6 +181,7 @@ final class ReconciliationExplanation {
         reason.put("purchaseAmount", purchase.getAmount().toPlainString());
         reason.put("partialRefund", income.getAmount().compareTo(purchase.getAmount()) < 0);
         if (sharedReference != null) reason.put("sharedReference", sharedReference);
+        if (evidence != null) reason.put("evidence", evidence.name());
         return envelope("REFUND", purchase.getId(), reason);
     }
 
@@ -195,13 +197,14 @@ final class ReconciliationExplanation {
      */
     static Map<String, Object> reversal(Transaction income, Transaction purchase, boolean sameMerchant,
                                         String sharedReference) {
-        return reversal(income, purchase, sameMerchant, sharedReference, true, false);
+        return reversal(income, purchase, sameMerchant, sharedReference, true, false, null);
     }
 
     /** @param emiConversion the credit is the card converting this purchase to instalments -- see
      *                       FlowClassifier.namesEmiConversion */
     static Map<String, Object> reversal(Transaction income, Transaction purchase, boolean sameMerchant,
-                                        String sharedReference, boolean reversalKeyword, boolean emiConversion) {
+                                        String sharedReference, boolean reversalKeyword, boolean emiConversion,
+                                        RefundEvidence.Kind evidence) {
         Map<String, Object> reason = new LinkedHashMap<>();
         reason.put("sameAccount", income.getAccountId().equals(purchase.getAccountId()));
         reason.put("dateDifferenceDays", daysBetween(purchase.getTxnDate(), income.getTxnDate()));
@@ -212,6 +215,7 @@ final class ReconciliationExplanation {
         reason.put("purchaseAmount", purchase.getAmount().toPlainString());
         reason.put("partialReversal", income.getAmount().compareTo(purchase.getAmount()) < 0);
         if (sharedReference != null) reason.put("sharedReference", sharedReference);
+        if (evidence != null) reason.put("evidence", evidence.name());
         return envelope("REVERSAL", purchase.getId(), reason);
     }
 
