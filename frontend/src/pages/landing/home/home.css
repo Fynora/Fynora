@@ -442,7 +442,7 @@
 .home-film .hf-header-signin {
   display: none;
 }
-.home-film .hf-header-nav a,
+.home-film .hf-header-nav > a,
 .home-film .hf-header-signin {
   padding: 10px 9px; /* the 9px each side makes the shortest link, "FAQ", 44px wide */
   color: var(--m-text-2);
@@ -451,9 +451,59 @@
   white-space: nowrap;
   transition: color 0.3s;
 }
-.home-film .hf-header-nav a:hover,
+.home-film .hf-header-nav > a:hover,
 .home-film .hf-header-signin:hover {
   color: var(--m-text);
+}
+
+/* "Get the app": the last item of the wide bar, and the panel of store codes it opens. Its words
+   are brighter than the section links beside it: it is the one item that is not a place on the page. */
+.home-film .hf-getapp {
+  position: relative;
+}
+.home-film .hf-getapp summary {
+  padding: 10px 9px;
+  border-radius: 8px;
+  color: var(--m-text);
+  font-size: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+  list-style: none;
+}
+.home-film .hf-getapp summary::-webkit-details-marker {
+  display: none;
+}
+/* The section links brighten under the pointer. This one is bright already, so it is underlined. */
+.home-film .hf-getapp summary:hover,
+.home-film .hf-getapp[open] summary {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+}
+.home-film .hf-getapp-panel {
+  position: absolute;
+  top: calc(100% + 16px);
+  left: 50%;
+  translate: -50% 0;
+  padding: 16px 18px 18px;
+  border-radius: 14px;
+  background: rgb(25 28 34 / 0.98);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.11), 0 20px 40px -20px rgb(5 6 8 / 0.9);
+}
+.home-film .hf-getapp-panel p {
+  margin: 0 0 12px;
+  color: var(--m-text-2);
+  font-size: 13px;
+}
+/* Side by side always: the panel is as wide as its two codes, and has nothing to wrap for. */
+.home-film .hf-getapp-panel .hf-stores {
+  flex-wrap: nowrap;
+}
+/* As in the footer: each badge centred in a link at least 44px tall. */
+.home-film .hf-getapp-panel .hf-stores a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 /* Below 1000px the button and the menu sit at the right end. */
@@ -495,6 +545,10 @@
   color: var(--m-text);
   font-size: 16px;
   text-decoration: none;
+}
+/* The two store badges, under the menu's links. */
+.home-film .hf-menu-panel .hf-stores {
+  padding: 6px 0;
 }
 .home-film .hf-menu-controls {
   display: flex;
@@ -616,6 +670,22 @@
   }
   .home-film .hf-menu {
     display: none;
+  }
+}
+
+/* The narrowest wide bars. With "Get the app" the bar's items need 1028px at the gaps above, and
+   from 1000px to 1068px the bar has less (960px at 1000px): the button ran off its end and the page
+   scrolled sideways. Closer gaps and a slightly narrower button bring the items to 940px, so they
+   fit from 1000px with 20px to spare. Each link's own 9px of padding still keeps the words apart. */
+@media (min-width: 1000px) and (max-width: 1079.98px) {
+  .home-film .hf-header-bar {
+    gap: 11px;
+  }
+  .home-film .hf-header-nav {
+    gap: 0;
+  }
+  .home-film .hf-header-bar > .hf-btn-small {
+    padding: 0 10px;
   }
 }
 
@@ -3157,7 +3227,7 @@
   .home-film .hf-strip i,
   .home-film .hf-btn,
   .home-film .hf-header-bar,
-  .home-film .hf-header-nav a,
+  .home-film .hf-header-nav > a,
   .home-film .hf-header-signin,
   .home-film .hf-motion,
   .home-film .hf-motion i,

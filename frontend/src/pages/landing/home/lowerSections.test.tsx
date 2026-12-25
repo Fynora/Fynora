@@ -252,7 +252,7 @@ describe('SiteFooter', () => {
     expect(within(root).getByText('Logos provided by Logo.dev')).toBeInTheDocument();
   });
 
-  // The sizes are the ones the stores' rules and a scanner need; SiteFooter.tsx says why.
+  // The sizes are the ones the stores' rules and a scanner need; StoreLinks.tsx says why.
   it('shows both store badges and both codes at their sizes', () => {
     const root = footerRoot();
     const pictures = all(root, 'img').map((img) => [img.getAttribute('alt'), img.getAttribute('width'), img.getAttribute('height')]);

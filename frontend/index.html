@@ -20,10 +20,15 @@
        The homepage does get both, in the built file only: the build adds them to dist/index.html
        (templateForHomepage in scripts/prerenderTitle.mjs), which production serves only at "/"
        (see "Which document a path gets" in the deployment guide).
-       og:image is public/og-image.png, a 1200x630 card (the hero headline and a sample statement,
-       both taken from the landing page's own copy and demo), so the card type is the large-image
-       one. The absolute URL is deliberate: link-preview crawlers do not resolve relative paths.
-       Every page shares this one image. It replaced the 256x256 logo. -->
+       og:image is public/og-image.png, a 1200x630 card, so the card type is the large-image one.
+       It is the home page's own first screen, dark, as a visitor meets it: the mark, the headline,
+       the sample statement in its starting pose, and one line from the hero's lead. It is a picture
+       of the built page (taken at 1200x630 with the bar, the lead, the buttons and the ticks
+       hidden), then cut to a 128-colour palette, which is what keeps it under the 300 KB that
+       scripts/pageMeta.test.tsx holds it to. If the first screen's look or headline changes, take
+       it again; the file keeps its name, so links already shared do not lose their picture.
+       The absolute URL is deliberate: link-preview crawlers do not resolve relative paths.
+       Every page shares this one image. -->
   <meta name="description" content="Fynora reads PDF and CSV statements from Indian banks and credit cards, checks its own work, and sorts your transactions." />
   <meta property="og:site_name" content="Fynora" />
   <meta property="og:type" content="website" />
@@ -33,7 +38,7 @@
   <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="Fynora. Upload a bank statement. See where every rupee went. A sample statement with each transaction sorted into a category." />
+  <meta property="og:image:alt" content="Fynora. Upload a bank statement. See where every rupee went. PDF and CSV statements from Indian banks and credit cards. Beside the words, a sample bank statement on a dark background." />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="icon" type="image/png" href="/favicon.png" sizes="256x256" />

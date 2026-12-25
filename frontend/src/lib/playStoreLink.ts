@@ -17,7 +17,7 @@ import { PLAY_STORE_URL } from './openInApp';
  *   utm_medium   the page type: bank_page, help_article, statement_code, converter, ...
  *   utm_content  the page's slug: hdfc-bank-statement, upi, ...
  *   utm_campaign <page type>-<slug>, the one Play Console shows per page
- *   utm_term     where on the page: badge_top, badge_bottom, sidebar, qr, banner, ...
+ *   utm_term     where on the page: badge_top, badge_bottom, sidebar, qr, banner, header, ...
  *
  * Everything is derived from the page's address, so the prerendered HTML and the browser render
  * produce the same link, and a page added later is attributed without an edit here.
@@ -38,6 +38,7 @@ export type PlayPlacement =
   | 'result'
   | 'banner'
   | 'footer'
+  | 'header'
   | 'text';
 
 export interface PageAttribution {

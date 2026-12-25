@@ -124,6 +124,27 @@ class InflowReviewServiceTest {
     }
 
     @Test
+    void eachRowCarriesItsOwnSuggestion() {
+        Account savings = new Account();
+        ReflectionTestUtils.setField(savings, "id", UUID.randomUUID());
+        Transaction one = credit(savings, "280.00", LocalDate.of(2026, 8, 3), "UPI TRAIN APP", "vpa:trainapp");
+        Transaction two = credit(savings, "90.00", LocalDate.of(2026, 8, 4), "UPI TRAIN APP", "vpa:trainapp");
+        ReportService reports = mock(ReportService.class);
+        when(reports.unresolvedInflows(userId, from, to))
+                .thenReturn(new ReportService.UnresolvedRows(List.of(one, two), List.of(savings)));
+        InflowDtos.RefundSuggestionDto suggestion = new InflowDtos.RefundSuggestionDto(UUID.randomUUID(), "Train App",
+                LocalDate.of(2026, 8, 1), new BigDecimal("421.00"), new BigDecimal("141.00"));
+        RefundSuggestions suggestions = mock(RefundSuggestions.class);
+        when(suggestions.forCredits(userId, List.of(one, two), List.of(savings)))
+                .thenReturn(java.util.Map.of(one.getId(), suggestion));
+        InflowReviewService service = new InflowReviewService(reports, mock(TransactionRepository.class));
+        service.setRefundSuggestions(suggestions);
+
+        assertThat(service.groups(userId, from, to)).singleElement().satisfies(g ->
+                assertThat(g.rows()).extracting(InflowDtos.UnresolvedRowDto::refundSuggestion).containsExactly(null, suggestion));
+    }
+
+    @Test
     void groupsForImportIsEmptyForAnotherUsersImport() {
         Account theirs = new Account();
         ReflectionTestUtils.setField(theirs, "id", UUID.randomUUID());

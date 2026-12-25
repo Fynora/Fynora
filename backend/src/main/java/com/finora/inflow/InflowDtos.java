@@ -42,7 +42,19 @@ public final class InflowDtos {
 
     public record SenderRuleDto(UUID id, String label, InflowKindDto kind, long rowCount) {}
 
-    public record UnresolvedRowDto(UUID id, LocalDate date, BigDecimal amount, String description, String accountName) {}
+    /** @param refundSuggestion the purchase to ask "Is this a refund for ...?" about, or null for none */
+    public record UnresolvedRowDto(UUID id, LocalDate date, BigDecimal amount, String description, String accountName,
+                                   RefundSuggestionDto refundSuggestion) {}
+
+    /**
+     * A purchase this credit may give money back for. A guess: nothing is linked until the user says yes.
+     *
+     * @param label     the shop's name
+     * @param amount    what the purchase cost when it was made
+     * @param costAfter what it will have cost after this credit, and any refund already linked to it
+     */
+    public record RefundSuggestionDto(UUID purchaseTransactionId, String label, LocalDate date, BigDecimal amount,
+                                      BigDecimal costAfter) {}
 
     /**
      * One sender in the review list. Identified by any of its row ids (a SENDER choice on one of

@@ -1176,8 +1176,8 @@ for (const [width, height] of [
   });
 }
 
-// The bar is at its fullest on the narrowest screen that has one: every link, the switch, Sign in
-// and the button, on one line.
+// The bar is at its fullest on the narrowest screen that has one: every link, "Get the app", the
+// switch, Sign in and the button, on one line.
 test.describe('the header with the switch in it, at 1000x700', () => {
   test.skip(WRITING, 'the baseline is being written');
   test.use({ viewport: { width: 1000, height: 700 }, contextOptions: { reducedMotion: 'no-preference' } });
@@ -1189,7 +1189,7 @@ test.describe('the header with the switch in it, at 1000x700', () => {
     const bar = () =>
       page.evaluate(() => {
         const el = document.querySelector<HTMLElement>('[data-home-film] .hf-header-bar')!;
-        const things = [...el.querySelectorAll<HTMLElement>('a, button')].filter((thing) => thing.getClientRects().length > 0);
+        const things = [...el.querySelectorAll<HTMLElement>('a, button, summary')].filter((thing) => thing.getClientRects().length > 0);
         const boxes = things.map((thing) => thing.getBoundingClientRect());
         const frame = el.getBoundingClientRect();
         const faults: string[] = [];
@@ -1210,14 +1210,14 @@ test.describe('the header with the switch in it, at 1000x700', () => {
     // drawn, and is taken away where the film cannot run: nothing beside it may move for that.
     const places = () =>
       page.evaluate(() =>
-        [...document.querySelectorAll<HTMLElement>('[data-home-film] .hf-header-bar :is(.hf-header-nav a, .hf-header-signin, .hf-btn)')]
+        [...document.querySelectorAll<HTMLElement>('[data-home-film] .hf-header-bar :is(.hf-header-nav > a, .hf-getapp summary, .hf-header-signin, .hf-btn)')]
           .filter((el) => el.getClientRects().length > 0)
           .map((el) => Math.round(el.getBoundingClientRect().left * 10) / 10),
       );
     await expect(toggle).toHaveText('Motion on');
     expect(await bar(), 'with the switch reading "Motion on"').toEqual([]);
     const withOn = await places();
-    expect(withOn.length, 'links and buttons in the bar').toBe(7);
+    expect(withOn.length, 'links and buttons in the bar').toBe(8);
     await toggle.click();
     await expect(toggle).toHaveText('Motion off');
     expect(await bar(), 'with the switch reading "Motion off"').toEqual([]);

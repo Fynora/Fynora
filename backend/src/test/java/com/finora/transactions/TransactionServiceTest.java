@@ -445,6 +445,27 @@ class TransactionServiceTest {
         verify(transactionRepository, never()).saveAll(any());
     }
 
+    /** Counted as a refund too, a friend's share would lower spending twice. */
+    @Test
+    void linkRefund_isRefused_forMoneyAlreadyConfirmedAsSomeonesShareOrLoan() {
+        UUID account = UUID.randomUUID();
+        Transaction credit = transferLeg(UUID.randomUUID(), account, Transaction.Type.INCOME, BigDecimal.TEN);
+        Transaction purchase = transferLeg(UUID.randomUUID(), account, Transaction.Type.EXPENSE, BigDecimal.TEN);
+        credit.setTxnDate(LocalDate.of(2026, 7, 5));
+        purchase.setTxnDate(LocalDate.of(2026, 7, 1));
+        when(transactionRepository.findById(credit.getId())).thenReturn(Optional.of(credit));
+        when(transactionRepository.findById(purchase.getId())).thenReturn(Optional.of(purchase));
+        com.finora.service.InflowChoiceService answers = mock(com.finora.service.InflowChoiceService.class);
+        when(answers.confirmedWithAPerson(userId, credit)).thenReturn(true);
+        transactionService.setInflowChoices(answers);
+
+        assertThatThrownBy(() -> transactionService.linkRefund(userId, credit.getId(), purchase.getId()))
+                .hasMessage("You already said this payment was from a person you share money with. Change that first.");
+
+        assertThat(credit.getRefundOfTransactionId()).isNull();
+        verify(transactionRepository, never()).save(any());
+    }
+
     @Test
     void create_runsRecurringDetection_alongsideReconciliation() {
         // See docs/team-message-financial-intelligence-v1-closeout.md -- Transaction.recurring
