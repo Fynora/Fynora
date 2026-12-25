@@ -6,6 +6,8 @@ import com.finora.dto.FynAskDtos.Lookup;
 import com.finora.entity.Category;
 import com.finora.entity.ChatConversation;
 import com.finora.entity.ChatMessage;
+import com.finora.exception.ApiException;
+import com.finora.exception.ErrorCode;
 import com.finora.integrations.anthropic.LlmClient;
 import com.finora.integrations.anthropic.LlmClient.LlmMessage;
 import com.finora.integrations.anthropic.LlmClient.LlmRequest;
@@ -16,6 +18,7 @@ import com.finora.repository.ChatConversationRepository;
 import com.finora.repository.ChatMessageRepository;
 import com.finora.service.FynLookupTools.Choice;
 import com.finora.service.FynLookupTools.Wanted;
+import com.finora.util.DefaultCategories;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,6 +31,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -41,6 +45,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /**
  * Answers a typed question with the cards a tapped one gets. The AI chooses what to look up; the server looks it up,
@@ -55,11 +61,12 @@ public class FynTypedAnswerService {
 
     private static final Logger log = LoggerFactory.getLogger(FynTypedAnswerService.class);
 
-    private static final String PROMPT_VERSION = "typed-v1";
+    public static final String FLAG = "FYN_TYPED_ANSWERS";
+
+    private static final String PROMPT_VERSION = "typed-v2";
     private static final int MAX_CHOICE_TOKENS = 400;
     private static final int MAX_WORDING_TOKENS = 150;
-    private static final int MAX_HISTORY_TURNS = 10;
-    private static final int MAX_CATEGORIES_TOLD = 150;
+    private static final int MAX_HISTORY_TURNS = 3;
     private static final int MAX_NEXT = 2;
     private static final int MAX_OPTIONS = 4;
 
@@ -105,6 +112,7 @@ public class FynTypedAnswerService {
     private final ChatConversationRepository conversations;
     private final ChatMessageRepository messages;
     private final FynNameShields nameShields;
+    private final FynAvailabilityGuard guard;
     private final FynAiCalls aiCalls;
     private final TransactionTemplate transaction;
     /** For the wording alone, so that it can be given up on: the call itself waits up to half a minute. */
@@ -115,7 +123,8 @@ public class FynTypedAnswerService {
     FynTypedAnswerService(FynChatOrchestrationService chats, FynSpendingLookup spending, FynBudgetsLookup budgets,
                           FynBalanceLookup balance, FynQuestions questions, FynCoverageReader coverage, CategoryRepository categories,
                           ChatConversationRepository conversations, ChatMessageRepository messages, AiAuditLogRepository auditLog,
-                          FynNameShields nameShields, LlmClient llmClient, PlatformTransactionManager transactionManager) {
+                          FynNameShields nameShields, LlmClient llmClient,
+                          FynAvailabilityGuard guard, PlatformTransactionManager transactionManager) {
         this.chats = chats;
         this.spending = spending;
         this.budgets = budgets;
@@ -126,6 +135,7 @@ public class FynTypedAnswerService {
         this.conversations = conversations;
         this.messages = messages;
         this.nameShields = nameShields;
+        this.guard = guard;
         this.aiCalls = new FynAiCalls(llmClient, auditLog, PROMPT_VERSION);
         this.transaction = new TransactionTemplate(transactionManager);
     }
@@ -144,6 +154,7 @@ public class FynTypedAnswerService {
     /** @param conversationId the chat to add to, or null for a new one */
     public Result answer(UUID userId, UUID conversationId, String message) {
         chats.preflightChat(userId);
+        if (!guard.noticeAgreed(userId)) throw new ApiException(ErrorCode.FYN_NOTICE_NOT_AGREED);
         ChatConversation chat = chats.chatFor(userId, conversationId);
         ChatMessage asked = row(chat, ChatMessage.ROLE_USER, message);
         messages.save(asked);
@@ -179,11 +190,14 @@ public class FynTypedAnswerService {
         LocalDate today = coverage.today(userId);
         Map<String, String> own = ownCategories(userId, shield);
         String question = shield.shield(message);
-        List<LlmMessage> history = history(chatId, shield);
-        history.add(LlmMessage.user(question));
+        List<Past> past = past(chatId, shield);
+        List<LlmMessage> conversation = new ArrayList<>(past.stream().flatMap(p -> p.sent().stream()).toList());
+        conversation.add(LlmMessage.user(question));
+        Predicate<String> mayTell = mayTell(message, past);
+        List<String> told = own.values().stream().filter(mayTell).map(n -> oneLine(shield.shield(n))).toList();
 
-        FynAiCalls.Call call = aiCalls.call(userId, chatId, LlmRequest.withTools(CHOICE_PROMPT + context(today, own.values().stream().map(n -> oneLine(shield.shield(n))).toList()),
-                history, MAX_CHOICE_TOKENS, FynLookupTools.TOOLS));
+        FynAiCalls.Call call = aiCalls.call(userId, chatId, LlmRequest.withTools(CHOICE_PROMPT + context(today, told),
+                conversation, MAX_CHOICE_TOKENS, FynLookupTools.TOOLS));
         List<ToolUse> uses = call.completion().requestsToolUse() ? call.completion().toolUses() : List.of();
         Map<String, Object> found = new LinkedHashMap<>();
         Choice choice;
@@ -204,15 +218,14 @@ public class FynTypedAnswerService {
         if (choice.reason() != null) return nothingToLookUp(userId, choice);
 
         List<Wanted> wanted = choice.lookups();
-        String template = null;
         String sentence = null;
         if (results.size() == 1 && choice.unclear().isEmpty() && wanted.get(0).lookup() == Lookup.SPENDING) {
-            FynFacts facts = FynFacts.of(results.get(0), wanted.get(0).categories(), shield::shield).orElse(null);
-            template = facts == null || !facts.worthWording() ? null : worded(userId, chatId, question, facts);
+            FynFacts facts = FynFacts.of(results.get(0), wanted.get(0).categories(),
+                    c -> mayTell.test(c) ? shield.shield(c) : FynFacts.UNSEEN).orElse(null);
+            String template = facts == null || !facts.worthWording() ? null : worded(userId, chatId, question, facts);
             sentence = template == null ? null : FynSentenceChecker.render(template, facts).orElse(null);
         }
         if (sentence == null) {
-            template = null;
             List<String> sentences = new ArrayList<>(results.stream().map(FynLookupResult::sentence).toList());
             sentences.addAll(choice.unclear());
             sentence = String.join(" ", sentences);
@@ -226,7 +239,7 @@ public class FynTypedAnswerService {
         List<FynReplay.Call> calls = wanted.isEmpty() ? List.of(noLookup("OTHER")) : wanted.stream()
                 .map(w -> FynLookupTools.call(w.lookup(), w.categories(), w.from(), w.to())).toList();
         String title = shown.stream().filter(r -> r.card() != null).map(r -> r.card().title()).findFirst().orElse(null);
-        return new Turn(FynReply.of(shown, sentence), FynReplay.of(calls, template == null ? FynReplay.ANSWERED : template),
+        return new Turn(FynReply.of(shown, sentence), FynReplay.of(calls, FynReplay.ANSWERED),
                 calls.stream().map(FynReplay.Call::name).toList(), next, title,
                 answered ? null : ChatMessage.OUTCOME_NOT_ANSWERED);
     }
@@ -274,7 +287,7 @@ public class FynTypedAnswerService {
         StringBuilder context = new StringBuilder("\nToday is ").append(today).append(". For \"this month\", or when no month is ")
                 .append("named, leave from and to out. For \"last month\" or \"last three months\", work the months out from today. ")
                 .append("For a month named without a year give only its number, for example 10 for October.\n\nThe user's categories:\n");
-        categoriesToldAs.stream().limit(MAX_CATEGORIES_TOLD).forEach(name -> context.append("- ").append(name).append('\n'));
+        categoriesToldAs.forEach(name -> context.append("- ").append(name).append('\n'));
         return context.toString();
     }
 
@@ -297,7 +310,8 @@ public class FynTypedAnswerService {
                 said = CAN_SHOW;
                 outcome = ChatMessage.OUTCOME_GREETING;
             }
-            case "ADVICE" -> said = "I can't give advice or say what will happen. " + CAN_SHOW;
+            case "ADVICE" -> said = "I can't give advice or say what will happen. A licensed financial advisor can help with that. "
+                    + CAN_SHOW;
             case "WHICH_CATEGORY" -> {
                 said = "Which category do you mean?";
                 next = choice.options().stream().limit(MAX_OPTIONS)
@@ -331,10 +345,23 @@ public class FynTypedAnswerService {
 
     // ------------------------------------------------------------------ what is kept
 
-    private List<LlmMessage> history(UUID chatId, FynNameShield shield) {
-        List<List<LlmMessage>> turns = new ArrayList<>();
+    /** An earlier typed question of this chat: what is sent of it, and the words in it before names were hidden. */
+    private record Past(List<LlmMessage> sent, String said) {}
+
+    /**
+     * The last few typed questions, for a follow-up. A tapped one never goes to the AI: it may have been asked while AI
+     * features were off. What was typed before it is left out as well, or "and September?" would be read as following on
+     * from the wrong question.
+     */
+    private List<Past> past(UUID chatId, FynNameShield shield) {
+        List<Past> turns = new ArrayList<>();
         ChatMessage asked = null;
         for (ChatMessage m : messages.findByConversationIdOrderByCreatedAtAsc(chatId)) {
+            if (ChatMessage.OUTCOME_TAPPED.equals(m.getOutcome())) {
+                turns.clear();
+                asked = null;
+                continue;
+            }
             if (ChatMessage.ROLE_USER.equals(m.getRole())) {
                 asked = m;
                 continue;
@@ -343,15 +370,14 @@ public class FynTypedAnswerService {
             if (asked != null && m.getAiReplay() != null) {
                 List<LlmMessage> reply = FynReplay.messages(m.getAiReplay(), "before_" + turns.size(), shield::shield);
                 if (!reply.isEmpty()) {
-                    List<LlmMessage> turn = new ArrayList<>(List.of(LlmMessage.user(shield.shield(asked.getContent()))));
-                    turn.addAll(reply);
-                    turns.add(turn);
+                    List<LlmMessage> sent = new ArrayList<>(List.of(LlmMessage.user(shield.shield(asked.getContent()))));
+                    sent.addAll(reply);
+                    turns.add(new Past(sent, asked.getContent() + " " + m.getAiReplay().get("calls")));
                 }
             }
             asked = null;
         }
-        return new ArrayList<>(turns.subList(Math.max(0, turns.size() - MAX_HISTORY_TURNS), turns.size()).stream()
-                .flatMap(List::stream).toList());
+        return turns.subList(Math.max(0, turns.size() - MAX_HISTORY_TURNS), turns.size());
     }
 
     private static ChatMessage row(ChatConversation chat, String role, String content) {
@@ -397,6 +423,24 @@ public class FynTypedAnswerService {
 
     private static String key(String name) {
         return oneLine(name).toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Which category names the AI is told: the ones everybody has, and one the person made only when they named it, here
+     * or in the questions sent along. What they call their own can be private ("Divorce lawyer"), and hiding people's
+     * names does not help with that.
+     */
+    private static Predicate<String> mayTell(String message, List<Past> past) {
+        String said = words(message) + past.stream().map(p -> words(p.said())).collect(Collectors.joining());
+        return name -> name.equals(FynSpendingLookup.UNCATEGORIZED) || DefaultCategories.canonical(name).isPresent()
+                || !words(name).isBlank() && said.contains(words(name));
+    }
+
+    /** Whole words with a space on both sides, so that "Art" is not in "party". One and several are the same. */
+    private static String words(String text) {
+        return " " + Arrays.stream(text.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{M}\\p{N}]+")).filter(w -> !w.isEmpty())
+                .map(w -> w.length() > 1 && w.endsWith("s") ? w.substring(0, w.length() - 1) : w)
+                .collect(Collectors.joining(" ")) + " ";
     }
 
     private static String oneLine(String text) {

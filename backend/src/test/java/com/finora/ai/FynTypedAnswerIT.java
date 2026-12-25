@@ -18,6 +18,7 @@ import com.finora.repository.RefreshTokenRepository;
 import com.finora.repository.TransactionRepository;
 import com.finora.repository.UserRepository;
 import com.finora.security.JwtService;
+import com.finora.service.FynNotice;
 import com.finora.service.SubscriptionService;
 import com.finora.testsupport.TestSessions;
 import com.finora.util.CounterpartyType;
@@ -104,6 +105,7 @@ class FynTypedAnswerIT extends AbstractIntegrationTest {
         user.setAccountScope(User.SCOPE_USER);
         user.setPhoneVerified(true);
         user.recordAiProcessingConsent(true, Instant.now());
+        user.recordFynNotice(FynNotice.CURRENT_VERSION, Instant.now());
         user = users.save(user);
         subscriptions.provisionFreeSubscription(user.getId());
 
@@ -199,6 +201,58 @@ class FynTypedAnswerIT extends AbstractIntegrationTest {
             assertThat(sent.get(0).tools()).extracting(LlmClient.LlmTool::name).contains("GET_BALANCE");
             if (!off.equals("no cards")) flag(off, true);
         }
+    }
+
+    @Test
+    void nothingIsSentUntilThePersonAgreesToWhatIsSent() throws Exception {
+        user.recordFynNotice(null, null);
+        user = users.save(user);
+        choice = List.of(spending(List.of("Household"), "10"));
+        assertThat(typedState()).isEqualTo("AGREE_FIRST");
+
+        ResponseEntity<String> refused = chat(Map.of("message", "household in october", "cards", true));
+
+        assertThat(refused.getStatusCode().value()).isEqualTo(403);
+        assertThat(refused.getBody()).contains("PRIVACY_004");
+        assertThat(sent).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_conversations WHERE user_id = ?", Integer.class, user.getId())).isZero();
+
+        // An app still showing an earlier wording cannot agree to this one.
+        ResponseEntity<String> old = post("/api/v1/fyn/agree", Map.of("version", "2020-01"));
+        assertThat(old.getStatusCode().value()).isEqualTo(409);
+        assertThat(old.getBody()).contains("PRIVACY_005");
+        assertThat(post("/api/v1/fyn/agree", Map.of()).getStatusCode().value()).isEqualTo(400);
+        assertThat(typedState()).isEqualTo("AGREE_FIRST");
+
+        assertThat(post("/api/v1/fyn/agree", Map.of("version", FynNotice.CURRENT_VERSION)).getStatusCode().value()).isEqualTo(200);
+        assertThat(typedState()).isEqualTo("READY");
+        assertThat(chat(Map.of("message", "household in october", "cards", true)).getStatusCode().value()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT metadata::text FROM audit_logs WHERE user_id = ? AND action = 'FYN_NOTICE_AGREED'",
+                String.class, user.getId())).contains(FynNotice.CURRENT_VERSION);
+    }
+
+    @Test
+    void turningAiOffTakesTheAgreementBack() throws Exception {
+        assertThat(post("/api/v1/users/me/consent", Map.of("aiProcessing", false)).getStatusCode().value()).isEqualTo(200);
+        assertThat(typedState()).isEqualTo("AI_OFF");
+        ResponseEntity<String> refused = post("/api/v1/fyn/agree", Map.of("version", FynNotice.CURRENT_VERSION));
+        assertThat(refused.getStatusCode().value()).as("agreeing here does not turn AI on everywhere").isEqualTo(403);
+        assertThat(refused.getBody()).contains("PRIVACY_001");
+
+        assertThat(post("/api/v1/users/me/consent", Map.of("aiProcessing", true)).getStatusCode().value()).isEqualTo(200);
+        assertThat(typedState()).isEqualTo("AGREE_FIRST");
+    }
+
+    @Test
+    void whileTypedAnswersAreOff_nobodyIsAsked() throws Exception {
+        user.recordFynNotice(null, null);
+        user = users.save(user);
+        flag("FYN_TYPED_ANSWERS", false);
+        assertThat(typedState()).isEqualTo("READY");
+    }
+
+    private String typedState() throws Exception {
+        return data(rest.exchange("/api/v1/fyn/home", HttpMethod.GET, new HttpEntity<>(headers()), String.class)).at("/typed/state").asText();
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.finora.controller;
 
 import com.finora.dto.ApiResponse;
+import com.finora.dto.FynAskDtos.FynAgreeRequest;
 import com.finora.dto.FynAskDtos.FynAskRequest;
 import com.finora.dto.FynAskDtos.FynAskResponse;
 import com.finora.dto.FynAskDtos.FynChat;
@@ -15,6 +16,7 @@ import com.finora.service.FeatureFlagService;
 import com.finora.service.FynAskService;
 import com.finora.service.FynChatsService;
 import com.finora.service.FynHomeService;
+import com.finora.service.TermsConsentService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -44,15 +46,18 @@ public class FynController {
     private final FeatureFlagService featureFlags;
     private final EntitlementService entitlements;
     private final CurrentUser currentUser;
+    private final TermsConsentService consent;
 
     public FynController(FynAskService askService, FynHomeService homeService, FynChatsService chatsService,
-                         FeatureFlagService featureFlags, EntitlementService entitlements, CurrentUser currentUser) {
+                         FeatureFlagService featureFlags, EntitlementService entitlements, CurrentUser currentUser,
+                         TermsConsentService consent) {
         this.askService = askService;
         this.homeService = homeService;
         this.chatsService = chatsService;
         this.featureFlags = featureFlags;
         this.entitlements = entitlements;
         this.currentUser = currentUser;
+        this.consent = consent;
     }
 
     @PostMapping("/ask")
@@ -63,6 +68,13 @@ public class FynController {
     @GetMapping("/home")
     public ApiResponse<FynHome> home() {
         return ApiResponse.ok(homeService.home(allowedUser()));
+    }
+
+    /** The person agreed to what a typed question sends to the AI: needed once, before the first one. */
+    @PostMapping("/agree")
+    public ApiResponse<Void> agree(@Valid @RequestBody FynAgreeRequest request) {
+        consent.agreeToFynNotice(allowedUser(), request.version());
+        return ApiResponse.ok(null, "Saved");
     }
 
     @GetMapping("/chats")

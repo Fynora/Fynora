@@ -78,7 +78,6 @@ public class FynAskService {
         FynReply reply = FynReply.of(result);
         List<FynQuestion> next = questions.after(userId, lookup, categories, from, to);
         ChatMessage replied = tapped(ChatMessage.ROLE_ASSISTANT, reply.text());
-        replied.setAiReplay(FynReplay.of(List.of(FynLookupTools.call(lookup, categories, from, to)), FynReplay.ANSWERED));
         replied.setAnswerJson(FynAnswerJson.write(reply.answer()));
         String title = FynChatOrchestrationService.deriveTitle(
                 result.card() != null ? result.card().title() : question.text());
