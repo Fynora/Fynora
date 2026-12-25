@@ -52,6 +52,7 @@ export const OBSERVE_FILTERED_PARAMS: readonly string[] = [
   'email',
   'phoneNumber',
   'referralCode',
+  'passCode',
   'token',
   // MoreStackParamList
   'start',
@@ -73,6 +74,7 @@ export const OBSERVE_FILTERED_PARAMS: readonly string[] = [
   // Query keys of finora:// links (lib/appLinks.ts). React Navigation's own `linking` turns a
   // link's query into route params when its path names a screen; `token` and `sessionId` are above.
   'ref',
+  'c',
   // React Navigation's nested-navigation keys
   'screen',
   'params',

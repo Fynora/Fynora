@@ -20,8 +20,7 @@ import { GMAIL_SYNC_UI_ENABLED } from './lib/features';
 import { useDocumentTitle } from './hooks/useDocumentTitle';
 // Landing stays eagerly imported: it is the first paint for an unauthenticated visitor, so making
 // it lazy would ADD a round trip to the most common entry point rather than removing one.
-// Imported through homePage.ts so the build switch can choose which home page is bundled.
-import Landing from './pages/homePage';
+import Landing from './pages/Landing';
 
 // Everything else is route-split. Measured from the pre-split bundle's sourcemap, the two heaviest
 // dependencies were chart.js (20.9% of source bytes) and firebase (~25%, counting @firebase/*) --
@@ -89,8 +88,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   // The tab shows the product's name inside the app, not index.html's search-result title.
   useDocumentTitle('Fynora');
   const { pathname } = useLocation();
-  // The dashboard only. Routes match in any letter case, with or without the last slash.
-  const glass = /^\/app\/?$/i.test(pathname);
+  // The dashboard and Insights. Routes match in any letter case, with or without the last slash.
+  const glass = /^\/app(\/insights)?\/?$/i.test(pathname);
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   // Any route change closes the phone menu, the browser's back button included.

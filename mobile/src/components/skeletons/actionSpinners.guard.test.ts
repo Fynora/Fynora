@@ -11,7 +11,7 @@ const KEEP: Record<string, { count: number; why: string }> = {
   'components/Button.tsx': { count: 1, why: 'a button whose action is running' },
   'screens/AccountsScreen.tsx': { count: 1, why: 'an account being deleted' },
   'components/ledger/LedgerDayCard.tsx': { count: 1, why: 'a transaction being deleted' },
-  'screens/PaywallScreen.tsx': { count: 1, why: 'a plan being bought' },
+  'components/billing/StatusBand.tsx': { count: 1, why: 'a paused plan being resumed' },
   'components/ImportProgressCard.tsx': { count: 1, why: 'import progress' },
   'components/SendFromComputerSheet.tsx': { count: 1, why: 'a send-from-computer code being issued after a tap' },
   'screens/LedgerScreen.tsx': { count: 1, why: 'the next page of transactions' },

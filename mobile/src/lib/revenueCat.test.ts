@@ -2,7 +2,7 @@
 // configureRevenueCat() throws when the key for the current Platform.OS is missing.
 import { Platform } from 'react-native';
 import Purchases from 'react-native-purchases';
-import { configureRevenueCat, purchasePlan } from './revenueCat';
+import { configureRevenueCat, purchaseFailure, purchasePlan } from './revenueCat';
 
 // __esModule: true is required here -- without it, TS's default-import interop for `import
 // Purchases from 'react-native-purchases'` resolves to the whole mock object (with `default`
@@ -10,6 +10,7 @@ import { configureRevenueCat, purchasePlan } from './revenueCat';
 // throws "Cannot read properties of undefined".
 jest.mock('react-native-purchases', () => ({
   __esModule: true,
+  PURCHASES_ERROR_CODE: jest.requireActual('@revenuecat/purchases-typescript-internal').PURCHASES_ERROR_CODE,
   default: {
     configure: jest.fn(),
     getOfferings: jest.fn(),
@@ -256,4 +257,14 @@ describe('playIntroOffer', () => {
 
     await expect(fresh('PLUS', 'MONTHLY')).resolves.toBeNull();
   });
+});
+
+it.each([
+  ['1', 'cancelled'], ['20', 'pending'], ['6', 'owned'], ['10', 'offline'], ['35', 'offline'], ['2', 'other'],
+])('reads the store error with code %s as %s', (code, kind) => {
+  expect(purchaseFailure(Object.assign(new Error('for developers'), { code }))).toBe(kind);
+});
+
+it('reads an error with no code as other', () => {
+  expect([purchaseFailure(new Error('x')), purchaseFailure(null)]).toEqual(['other', 'other']);
 });

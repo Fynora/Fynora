@@ -131,9 +131,8 @@ export function PublicLayout({
 
 /**
  * The footer every public page carries: the legal and policy links Google's OAuth-branding
- * verification looks for (see scripts/prerender.mjs). Exported for HomeCrawlerFallback, the
- * homepage's prerendered first frame, which uses the landing page's own hero instead of this
- * layout's header but must keep the same links.
+ * verification looks for (see scripts/prerender.mjs). The home page has its own footer
+ * (pages/landing/SiteFooter.tsx) with the same links. Exported for LogoCredit.test.tsx.
  */
 export function PublicFooter() {
   return (

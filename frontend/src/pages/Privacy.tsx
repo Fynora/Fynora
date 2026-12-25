@@ -87,6 +87,11 @@ export default function Privacy() {
                 <td className="py-1 align-top">Recorded at sign-up on the website</td>
               </tr>
               <tr>
+                <td className="py-1 pr-3 align-top">Inviting friends</td>
+                <td className="py-1 pr-3 align-top">The passes and referral codes you send or use, and when</td>
+                <td className="py-1 align-top">Optional (see Inviting Friends)</td>
+              </tr>
+              <tr>
                 <td className="py-1 pr-3 align-top">Keeping your account secure</td>
                 <td className="py-1 pr-3 align-top">Security audit logs of account activity</td>
                 <td className="py-1 align-top">Kept for every account (see Data Retention)</td>
@@ -312,8 +317,7 @@ export default function Privacy() {
 
       <PublicSection title="AI insights">
         <p>
-          On the Insights page, in the app and on the website, Fynora can write a short story of your month,
-          and in the app it can explain why spending in a category is higher than usual. For these, Fynora sends
+          On the Insights page in the app, Fynora can write a short story of your month and explain why spending in a category is higher than usual. For these, Fynora sends
           Anthropic's Claude only figures and category names from your own history: the month's amounts, counts and
           percentages, and the names of Fynora's built-in categories. It never sends payee or people's names, the names of categories you create
           (each is sent as a placeholder, and Fynora puts the name back before you see it), account details or
@@ -368,10 +372,18 @@ export default function Privacy() {
           difficult. These records are linked to your account and are deleted if you delete your account.
         </p>
         <p>
+          In the same way we record the dates on which you opened the Insights page, opened a category or its
+          payments there, marked something done, undid that or kept it for later, tapped a question, or tapped
+          to import a statement from it. We record the date only, never the time, an amount, a name or which
+          item it was, so we can see which parts of the page are useful. These records are linked to your
+          account and are deleted if you delete your account.
+        </p>
+        <p>
           After a statement import, Fynora may ask whether you'd like to invite a friend. We record
           how many times we asked, the last date we asked, and the date you tapped Share or Not now, so we
           don't keep asking. The date only, never the time, and nothing about who you share with or whether
           you sent anything. This record is linked to your account and is deleted if you delete your account.
+          A pass you make is recorded separately, as described under Inviting Friends below.
         </p>
         <p>
           If your paid plan ends, Fynora may ask why you did not continue. Answering is voluntary, and
@@ -419,6 +431,35 @@ export default function Privacy() {
           Fynora records when, from which app, and which wording of the switch the app showed, as evidence of
           your choice. These records are included in your data export, and kept after you delete your account
           as described under Data Deletion below.
+        </p>
+      </PublicSection>
+
+      <PublicSection id="inviting-friends" title="Inviting Friends">
+        <p>
+          Where passes are available, you can send a friend a pass: a link with one question that their own bank
+          statement answers. We record the question, when you made the pass, whether and when its link was opened
+          or "I don't have it yet" was tapped, which account joined with it, when that person saved their first
+          statement, and which statement it was, with a fingerprint of its file so that one file cannot earn free Plus
+          twice. We use this to answer the question, to give both of you the
+          free Plus described in the Terms, to stop misuse, and to count how well passes work.
+        </p>
+        <p>
+          Your friend's name is optional, is used only on your own device to write the message, and is never sent
+          to Fynora. Anyone with the link can see your first name and the question. You never see your friend's
+          answer, statement or spending, and Fynora does not tell you their name. We do tell you when a pass was
+          used, and we tell your friend that, so they know you may guess it was them. Your friend knows who sent the
+          pass.
+        </p>
+        <p>
+          If you delete your account, a pass you sent that nobody has joined with is deleted. For a pass someone
+          has joined with, we keep the question and the dates, with no link to the person who deleted their
+          account, so that a link is used only once and free Plus is not given twice.
+        </p>
+        <p>
+          If you join with a friend's referral code, that friend can see your name, the date you joined and
+          whether you have paid for Plus. We compare the network addresses both accounts signed in from, to stop
+          people referring themselves. The record of who referred whom is deleted if either of you deletes your
+          account.
         </p>
       </PublicSection>
 

@@ -238,6 +238,33 @@ describe('startHomeMotion', () => {
     motion.stop();
   });
 
+  // Measuring has the film's layout on for a moment, and a browser that holds on to what is on
+  // the screen while a page changes can leave the page somewhere else for it (seen in Chromium
+  // for a visitor sent to /#faq on a phone-sized screen, e2e/home/film.spec.ts).
+  it('leaves a visitor further down where they were, on the plain page, when measuring moved the page', () => {
+    clock.y = 7541;
+    measure.mockImplementation(() => {
+      clock.y = 5807;
+      return { scale: 1, layout: LAYOUT };
+    });
+    start();
+    expect(root).not.toHaveAttribute('data-film');
+    expect(clock.y).toBe(7541);
+    expect(last()).toMatchObject({ film: false, reason: 'scrolled' });
+  });
+
+  it('does not start the film under a visitor further down whose page measuring moved to the top', () => {
+    clock.y = 7541;
+    measure.mockImplementation(() => {
+      clock.y = 0;
+      return { scale: 1, layout: LAYOUT };
+    });
+    start();
+    expect(root).not.toHaveAttribute('data-film');
+    expect(clock.y).toBe(7541);
+    expect(last()).toMatchObject({ film: false, reason: 'scrolled' });
+  });
+
   // The design doc, "The canvases are optional at every step".
   describe('the background canvas', () => {
     const fakeSilk = () => ({ frame: vi.fn<Silk['frame']>(), resize: vi.fn<Silk['resize']>(), stop: vi.fn<Silk['stop']>() });

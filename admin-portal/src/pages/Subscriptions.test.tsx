@@ -231,12 +231,14 @@ describe('Subscriptions', () => {
     mockAuth(['SUBSCRIPTION_MANAGEMENT_VIEW']);
     vi.mocked(adminSubscriptionsApi.list).mockResolvedValue(pageOf(
       subscription({ freeGrant: { ...gift, source: 'REFERRAL', endsAt: null } }),
+      subscription({ subscriptionId: 'pass', userId: 'pass', freeGrant: { ...gift, source: 'SEALED_PASS' } }),
     ));
     renderPage();
 
     expect(await screen.findByText('Plus (referral reward)')).toBeInTheDocument();
+    expect(screen.getByText('Plus (sealed pass)')).toBeInTheDocument();
     expect(screen.getByText('Free with no end date')).toBeInTheDocument();
-    expect(screen.getByText('FREE')).toBeInTheDocument();
+    expect(screen.getAllByText('FREE')).toHaveLength(2);
   });
 
   it('shows no gift wording for a user without one', async () => {

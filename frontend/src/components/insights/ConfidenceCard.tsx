@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { dashboardApi } from '../../api/endpoints';
-import { FinoraCard, SectionHeader } from '../../design-system';
+import { monthLabelLong } from '../../pages/reportSections/reportFormat';
+import { GlassPanel } from '../GlassPanel';
 
 /** The same steps and words as the health score, so one 0 to 100 scale never means two things. */
 function tier(score: number): { word: string; colour: string } {
@@ -10,32 +11,33 @@ function tier(score: number): { word: string; colour: string } {
   return { word: 'Needs attention', colour: 'text-danger' };
 }
 
+interface Confidence { score: number; count: number; month: string }
+
 /**
- * How sure Fynora was, on average, about the categories it chose in the newest month with data. The
- * server sends no score for a handful of payments, and then nothing is shown.
+ * How sure Fynora was, on average, about the categories it chose in the newest month with data. Null while it
+ * is read, and for a handful of payments, which the server gives no score.
  */
-export function ConfidenceCard() {
+export function useConfidence(): Confidence | null {
   // The same cache entry as the top bar and the dashboard, so this costs no request of its own.
   const { data } = useQuery({ queryKey: ['dashboard-summary'], queryFn: () => dashboardApi.summary() });
   const score = data?.categorizationConfidenceScore;
   if (data == null || score == null || !data.reportingMonth) return null;
+  return { score, count: data.categorizationConfidenceTransactionCount, month: data.reportingMonth };
+}
+
+export function ConfidenceCard({ id, score, count, month }: Confidence & { id: string }) {
   const { word, colour } = tier(score);
-  const count = data.categorizationConfidenceTransactionCount;
-  const [y, m] = data.reportingMonth.split('-').map(Number);
-  const month = new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   return (
-    <FinoraCard>
-      <div data-testid="confidence-card">
-        <SectionHeader title="How sure the categories are" />
-        <div className="flex items-baseline gap-2">
-          <span className="text-xl font-semibold text-ink">{score}</span>
-          <span className="text-xs text-muted">out of 100</span>
-          <span className={`ml-auto text-sm font-medium ${colour}`}>{word}</span>
-        </div>
-        <p className="mt-1 text-xs text-muted">
-          {`Based on ${count} automatically categorized transaction${count === 1 ? '' : 's'} in ${month}`}
-        </p>
+    <GlassPanel id={id} aria-label="How sure the categories are" className="mb-[18px] max-w-md">
+      <h2 className="font-display text-base font-semibold text-ink">How sure the categories are</h2>
+      <div className="mt-2 flex items-baseline gap-2">
+        <span className="text-xl font-semibold text-ink">{score}</span>
+        <span className="text-sm text-muted">out of 100</span>
+        <span className={`ml-auto text-sm font-medium ${colour}`}>{word}</span>
       </div>
-    </FinoraCard>
+      <p className="mt-1 text-sm text-muted">
+        {`Based on ${count} automatically categorized transaction${count === 1 ? '' : 's'} in ${monthLabelLong(month)}`}
+      </p>
+    </GlassPanel>
   );
 }

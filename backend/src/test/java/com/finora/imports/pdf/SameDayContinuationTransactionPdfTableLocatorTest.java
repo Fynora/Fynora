@@ -2,6 +2,8 @@ package com.finora.imports.pdf;
 
 import com.finora.imports.DocumentContext;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -94,5 +96,44 @@ class SameDayContinuationTransactionPdfTableLocatorTest {
         assertThat(rows.get(2)).containsEntry("Date", "02 Jun 2026")
                 .containsEntry("Withdrawals", "200.00")
                 .containsEntry("Balance", "500.00");
+    }
+
+    /** A summary box's labels are one line naming both balances, with no figure, on the page of the row
+     *  below. A line that falls short of that in any one way leaves the payment under it its own row. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "holds its own figures, Opening Balance, Closing Balance, true, 0",
+            "is on the page before, Opening Balance, Closing Balance, false, 1",
+            "names only an opening balance, Opening Balance, , false, 0",
+            "names only a closing balance, Closing Balance, , false, 0"})
+    void aPaymentIsKeptWhenTheLineAboveIt(String how, String first, String second, boolean withFigures, int paymentPage) {
+        List<PositionedText> runs = new ArrayList<>();
+        String[] header = {"Date", "Details", "Withdrawals", "Deposits", "Closing Balance"};
+        float[] x = {30f, 90f, 300f, 400f, 500f};
+        for (int i = 0; i < header.length; i++) runs.add(run(header[i], x[i], x[i] + 40f, 100f));
+
+        runs.add(run("01 Jun 2026", 30f, 80f, 120f));
+        runs.add(run("Payee X", 90f, 160f, 120f));
+        runs.add(run("200.00", 300f, 360f, 120f));
+        runs.add(run("1500.00", 500f, 560f, 120f));
+        runs.add(run(first, 90f, 170f, 132f));
+        if (second != null) runs.add(run(second, 300f, 380f, 132f));
+        if (withFigures) {
+            runs.add(run("1700.00", 180f, 230f, 132f));
+            runs.add(run("1500.00", 400f, 450f, 132f));
+        }
+
+        float y = paymentPage == 0 ? 144f : 60f;
+        runs.add(new PositionedText("Acme Corp", 90f, y, paymentPage, 70f));
+        runs.add(new PositionedText("800.00", 300f, y, paymentPage, 60f));
+        runs.add(new PositionedText("700.00", 500f, y, paymentPage, 60f));
+
+        List<Map<String, String>> rows = new PdfTableLocator().locateAll(runs,
+                new DocumentContext("PDF", "SameDayContinuationTransactionPdfTableLocatorTest")).sections().get(0).rows();
+
+        assertThat(rows).hasSize(2);
+        assertThat(rows.get(0)).containsEntry("Closing Balance", "1500.00");
+        assertThat(rows.get(1)).containsEntry("Date", "01 Jun 2026")
+                .containsEntry("Withdrawals", "800.00").containsEntry("Closing Balance", "700.00");
     }
 }

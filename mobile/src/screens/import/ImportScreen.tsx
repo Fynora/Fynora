@@ -14,6 +14,7 @@ import { Button } from '../../components/Button';
 import { QuickSortCta } from '../../components/QuickSortCta';
 import { ImportMoneyInCard } from '../../components/inflow/ImportMoneyInCard';
 import { AiSortCard } from '../../components/AiSortCard';
+import { AnswerFirst, PassForImport } from '../../sealed-pass/PassImport';
 import { InviteFriendCard } from '../../components/InviteFriendCard';
 import { Card, SectionHeading } from '../../components/Card';
 import { StatementHandlingPanel } from '../../components/StatementHandlingPanel';
@@ -25,7 +26,7 @@ import { UploadProgressPanel, type UploadPanelState } from '../../components/Upl
 import { StagedRowCard } from './StagedRowCard';
 import { StatementFileHeading } from './StatementFileHeading';
 import {
-  accountsApi, categoriesApi, importApi, importJobsApi, inflowApi, invitePromptApi, sendCodesApi, statementImportsApi,
+  accountsApi, categoriesApi, importApi, importJobsApi, inflowApi, invitePromptApi, passApi, sendCodesApi, statementImportsApi,
   type ActivationMoment, type InvitePromptCheck, type FreePlanLimitNotice, type ImportJobProgress, type PreviousImport, type RNFile, type StagingResult,
 } from '../../api/endpoints';
 import {
@@ -298,6 +299,10 @@ export function ImportScreen() {
   const [resumingId, setResumingId] = useState<string | null>(null);
   const [discardingId, setDiscardingId] = useState<string | null>(null);
 
+  // Held here, not only by PassForImport: that card is off screen while a statement is being checked, and
+  // a long check would outlast the cache. As it was before saving, which is what uses the pass.
+  const { data: passes } = useQuery({ queryKey: ['passes-mine'], queryFn: () => passApi.mine() });
+  const answersAPass = passes?.received?.used === false;
   // The unfinished-import list. The server has persisted every staged session since ADR-0002 --
   // rows, detected account and the original bytes -- and already exposes list/get/discard. Mobile
   // had all three wired in its API layer with no caller, so an interrupted review looked like total
@@ -1489,8 +1494,9 @@ export function ImportScreen() {
       // it. Not on a re-import (it replaces a statement already there), not when nothing was added,
       // and not when the summary has warnings to read (a missing statement period, rows left out):
       // the rating sheet would cover them. Nor when the done step asks what some payments were
-      // (importAsksAboutMoneyIn). How often anyone is asked is decided inside maybeAskForStoreReview.
-      if (!reimport && result.imported > 0 && !result.warnings?.length) {
+      // (importAsksAboutMoneyIn), nor over the answer to a friend's question. How often anyone is asked
+      // is decided inside maybeAskForStoreReview.
+      if (!reimport && !answersAPass && result.imported > 0 && !result.warnings?.length) {
         cancelStoreReviewAsk();
         const ask = {};
         storeReviewAsk.current = ask;
@@ -1936,6 +1942,7 @@ export function ImportScreen() {
               ))}
             </Card>
           ) : null}
+          <PassForImport />
 
           {/* A code from "My statement is on my computer" that is still unused after its sheet
               closed: keep listening for the file (WaitingForComputerFile's own comment). Not while
@@ -2134,6 +2141,7 @@ export function ImportScreen() {
     )).length;
     const doneCounts = doneCountsLine(summary.skipped, summary.duplicatesDetected, alreadyInFynora);
     return (
+      <AnswerFirst key={summary.statementImportId ?? 'import'} saved={summary.statementImportId ? [summary.statementImportId] : []}>
       <GlassScreen style={[styles.flex, {paddingTop: insets.top + spacing.md }]}>
         {/* Scrolls: the warnings list has no fixed length, and the screen runs under the floating
             tab pill, so a long list (or large text) would otherwise leave the last buttons under it. */}
@@ -2250,6 +2258,7 @@ export function ImportScreen() {
           </View>
         </ScrollView>
       </GlassScreen>
+      </AnswerFirst>
     );
   }
 

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { filmStep, onFilmStep } from './filmStep';
-import { homeCopy } from './homeCopy';
+import { home } from '../landing-config';
 import type { MotionState } from './motion';
 
 /**
@@ -21,9 +21,9 @@ export function MotionSwitch({ state, onChange }: { state: MotionState; onChange
   if (!state.canRun) return null;
   const on = state.reason !== 'motion-off';
   return (
-    <button type="button" role="switch" className="hf-motion" aria-checked={on} aria-label={homeCopy.motion.name} onClick={() => onChange(on)}>
+    <button type="button" role="switch" className="hf-motion" aria-checked={on} aria-label={home.motion.name} onClick={() => onChange(on)}>
       <i aria-hidden="true" />
-      {on ? homeCopy.motion.on : homeCopy.motion.off}
+      {on ? home.motion.on : home.motion.off}
     </button>
   );
 }
@@ -43,15 +43,15 @@ const firstStep = () => 0;
  * filmStep. How far each step has run is drawn by the stylesheet from numbers the film writes on
  * the foot row (motion/film.ts): the empty element in each button is that mark. And where a press
  * goes is the film's to say, so the press is taken by the page, which holds the film
- * (HomeFilm.tsx); a button here does nothing by itself.
+ * (Landing.tsx); a button here does nothing by itself.
  */
 export function StepRail() {
   const at = useSyncExternalStore(onFilmStep, filmStep, firstStep);
   return (
     // The role is said outright: a list drawn without its numbers is not read out as a list by
     // every screen reader.
-    <ol className="hf-rail" role="list" aria-label={homeCopy.names.rail}>
-      {homeCopy.steps.map((name, i) => (
+    <ol className="hf-rail" role="list" aria-label={home.names.rail}>
+      {home.steps.map((name, i) => (
         <li key={name}>
           <button type="button" data-rail={i} aria-current={at === i ? 'step' : undefined}>
             {name}
@@ -79,8 +79,8 @@ export function SkipButton({ to }: { to: string }) {
     window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY });
   };
   return (
-    <button type="button" className="hf-skip-part" aria-label={homeCopy.skip.name} onClick={skip}>
-      <span>{homeCopy.skip.label}</span>
+    <button type="button" className="hf-skip-part" aria-label={home.skip.name} onClick={skip}>
+      <span>{home.skip.label}</span>
     </button>
   );
 }

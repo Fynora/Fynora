@@ -47,6 +47,8 @@ export function ReferralCodePrompt() {
       hapticSuccess();
       dismissReferralPrompt();
       void queryClient.invalidateQueries({ queryKey: ['referrals-mine'] });
+      // The same box takes a sealed pass's code.
+      void queryClient.invalidateQueries({ queryKey: ['passes-mine'] });
     },
     onError: (err) => {
       hapticError();

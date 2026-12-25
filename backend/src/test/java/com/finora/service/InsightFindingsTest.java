@@ -1,5 +1,6 @@
 package com.finora.service;
 
+import com.finora.dto.InsightsPageDto.InsightsPaymentRow;
 import com.finora.dto.LookAtRowDto;
 import com.finora.entity.Account;
 import com.finora.entity.Transaction;
@@ -150,6 +151,51 @@ class InsightFindingsTest {
         assertThat(equal()).isEmpty();
         for (Transaction t : pair()) t.setTxnDate(LocalDate.of(2026, 10, 9));
         assertThat(equal()).isEmpty();
+    }
+
+    /** "See payments" shows the rows behind the sentence, so they have to add up to it. */
+    private static void rowsAddUp(LookAtRowDto r) {
+        assertThat(r.payments().stream().map(InsightsPaymentRow::amount).reduce(BigDecimal.ZERO, BigDecimal::add))
+                .isEqualByComparingTo(r.total());
+    }
+
+    @Test
+    void equalPayments_carryBothRows() {
+        Transaction[] p = pair();
+        assertThat(equal().get(0).payments()).extracting(InsightsPaymentRow::id, InsightsPaymentRow::name)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(p[0].getId(), "Fit Sample Gym"),
+                        org.assertj.core.groups.Tuple.tuple(p[1].getId(), "Fit Sample Gym"));
+    }
+
+    @Test
+    void aPriceThatWentUp_carriesItsLastThreePayments_newestFirst() {
+        price("499", "499", "649");
+        assertThat(prices().get(0).payments()).extracting(r -> r.amount().toPlainString()).containsExactly("649", "499", "499");
+        assertThat(prices().get(0).payments().get(0).date()).isEqualTo(LocalDate.of(2026, 11, 5));
+    }
+
+    @Test
+    void chargesCarryTheFeeTheTaxAndWhatCameBack() {
+        charge("SMS CHARGES", "15", "2026-11-10");
+        charge("MIN BAL CHG", "500", "2026-11-18");
+        charge("GST", "90", "2026-11-19");
+        credit("MIN BAL CHG REVERSAL", "200", "2026-12-02");
+        credit("GST REVERSAL", "36", "2026-12-02");
+        LookAtRowDto row = charges().get(0);
+        assertThat(row.payments()).extracting(InsightsPaymentRow::name)
+                .containsExactly("SMS alert fee", "Low balance fee", "GST", "Given back", "Given back");
+        assertThat(row.payments()).extracting(r -> r.amount().toPlainString()).containsExactly("15", "500", "90", "-200", "-36");
+        rowsAddUp(row);
+    }
+
+    @Test
+    void aCreditLargerThanTheFeeShowsOnlyWhatItTookOff() {
+        charge("SMS CHARGES", "15", "2026-11-10");
+        charge("MIN BAL CHG", "500", "2026-11-18");
+        credit("SMS CHARGES REVERSAL", "40", "2026-11-25");
+        assertThat(charges().get(0).total()).isEqualByComparingTo("500");
+        rowsAddUp(charges().get(0));
+        assertThat(charges().get(0).payments()).as("a fee fully given back is not in the sentence").hasSize(1);
     }
 
     // ---- bank charges

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import type { LookAtServerRow, PeopleSuggestion, RecurringItem, ReportTrendPoint } from '../api/endpoints';
-import { ackEntry, comingUp, isAcked, lookAtRowsFromServer, monthLine, paidRegularly, rowLabel } from './insightsFeed';
+import type { LookAtServerRow, PeopleSuggestion, RecurringItem } from '../api/endpoints';
+import { ackEntry, comingUp, isAcked, lookAtRowsFromServer, paidRegularly, rowLabel, savedRef } from './insightsFeed';
 
 // Ported from mobile/src/lib/insightsFeed.test.ts: the two apps apply the same rules. Every name and
 // amount here is invented.
@@ -26,13 +26,15 @@ const person: PeopleSuggestion = {
   label: 'Flatmate A', amount: 9000, date: '2026-10-04', category: 'Rent', bills: [], owed: null,
 };
 
+const equal = row({
+  kind: 'equal-payments', key: 'EQUAL_PAYMENTS|sample gym|2026-09-09|1299', ackKind: 'EQUAL_PAYMENTS',
+  ackItemKey: 'sample gym|2026-09-09|1299', title: 'Two payments of ₹1,299 to Sample Gym.',
+  detail: 'Both went out on 9 September.',
+});
+
 describe('lookAtRowsFromServer', () => {
   it("keeps every kind, in the server's order", () => {
     const rows = lookAtRowsFromServer([
-      row({
-        kind: 'running-high', key: 'CATEGORY_HIGH|Food|2026-09', ackKind: 'CATEGORY_HIGH', ackItemKey: 'Food|2026-09',
-        month: '2026-09', category: 'Food', current: 9400, priorAverage: 6300, whyAvailable: true,
-      }),
       row({
         kind: 'card-statement', key: 'CARD_STATEMENT_MISSING|2026-09', ackKind: 'CARD_STATEMENT_MISSING',
         ackItemKey: '2026-09', month: '2026-09', total: 21400, count: 2, cardName: 'Sample Card', cardLast4: '0001',
@@ -42,23 +44,26 @@ describe('lookAtRowsFromServer', () => {
       row({
         kind: 'amount-changed', key: 'AMOUNT_CHANGED|sample tv|2026-09-12', ackKind: 'AMOUNT_CHANGED',
         ackItemKey: 'sample tv|2026-09-12', merchant: 'Sample TV', category: 'Subscriptions', latestAmount: 649,
-        latestDate: '2026-09-12',
+        latestDate: '2026-09-12', saved: true,
       }),
+      equal,
     ]);
     expect(rows).toEqual([
       {
-        kind: 'running-high', category: 'Food', current: 9400, priorAverage: 6300, month: '2026-09',
-        ackKind: 'CATEGORY_HIGH', ackItemKey: 'Food|2026-09',
-      },
-      {
-        kind: 'card-statement', month: '2026-09', total: 21400, count: 2, cardName: 'Sample Card', cardLast4: '0001',
+        key: 'CARD_STATEMENT_MISSING|2026-09', saved: false, kind: 'card-statement', month: '2026-09', total: 21400, count: 2, cardName: 'Sample Card', cardLast4: '0001',
         ackKind: 'CARD_STATEMENT_MISSING', ackItemKey: '2026-09',
       },
-      { kind: 'people', item: person },
-      { kind: 'new-recurring', item: recurring({ state: 'NEEDS_ANSWER' }) },
+      { key: 'SHARE_CHECK|t-1', saved: false, kind: 'people', item: person },
+      { key: 'NEW_RECURRING|sample gym', saved: false, kind: 'new-recurring', item: recurring({ state: 'NEEDS_ANSWER' }) },
       {
-        kind: 'amount-changed', merchant: 'Sample TV', category: 'Subscriptions', latestAmount: 649,
-        latestDate: '2026-09-12', ackKind: 'AMOUNT_CHANGED', ackItemKey: 'sample tv|2026-09-12',
+        key: 'AMOUNT_CHANGED|sample tv|2026-09-12', saved: true, kind: 'amount-changed', merchant: 'Sample TV',
+        category: 'Subscriptions', latestAmount: 649, latestDate: '2026-09-12', ackKind: 'AMOUNT_CHANGED',
+        ackItemKey: 'sample tv|2026-09-12',
+      },
+      {
+        key: 'EQUAL_PAYMENTS|sample gym|2026-09-09|1299', saved: false, kind: 'finding', finding: 'equal-payments',
+        title: 'Two payments of ₹1,299 to Sample Gym.', detail: 'Both went out on 9 September.', accountName: null,
+        payments: [], ackKind: 'EQUAL_PAYMENTS', ackItemKey: 'sample gym|2026-09-09|1299',
       },
     ]);
   });
@@ -67,7 +72,9 @@ describe('lookAtRowsFromServer', () => {
     expect(lookAtRowsFromServer([
       row({ kind: 'some-new-kind' as LookAtServerRow['kind'], key: 'X|1' }),
       row({ kind: 'people', key: 'SHARE_CHECK|t-1' }),
+      // The category bars say this now; an older server may still send it.
       row({ kind: 'running-high', key: 'CATEGORY_HIGH|Food|2026-09', category: 'Food' }),
+      row({ kind: 'bank-charge', key: 'BANK_CHARGE|x', ackKind: 'BANK_CHARGE', ackItemKey: 'x', title: 'Only a title.' }),
       row({ kind: 'card-statement', key: 'CARD_STATEMENT_MISSING|2026-09', month: '2026-09' }),
       row({ kind: 'new-recurring', key: 'NEW_RECURRING|x' }),
     ])).toEqual([]);
@@ -83,20 +90,17 @@ describe('lookAtRowsFromServer', () => {
 });
 
 describe('isAcked', () => {
-  const [high, people, fresh] = lookAtRowsFromServer([
-    row({
-      kind: 'running-high', key: 'k1', ackKind: 'CATEGORY_HIGH', ackItemKey: 'Food|2026-09', month: '2026-09',
-      category: 'Food', current: 9400, priorAverage: 6300,
-    }),
+  const [pair, people, fresh] = lookAtRowsFromServer([
+    equal,
     row({ kind: 'people', key: 'k2', people: person }),
     row({ kind: 'new-recurring', key: 'k3', recurring: recurring({ state: 'NEEDS_ANSWER' }) }),
   ]);
 
   it('reads each row by its own "Got it" kind and key; a people row by its suggestion', () => {
-    const acks = new Set([ackEntry('CATEGORY_HIGH', 'Food|2026-09'), ackEntry('SHARE_CHECK', 't-1')]);
-    expect(isAcked(high, acks)).toBe(true);
+    const acks = new Set([ackEntry('EQUAL_PAYMENTS', 'sample gym|2026-09-09|1299'), ackEntry('SHARE_CHECK', 't-1')]);
+    expect(isAcked(pair, acks)).toBe(true);
     expect(isAcked(people, acks)).toBe(true);
-    expect(isAcked(high, new Set([ackEntry('CATEGORY_HIGH', 'Food|2026-08')]))).toBe(false);
+    expect(isAcked(pair, new Set([ackEntry('EQUAL_PAYMENTS', 'sample gym|2026-08-09|1299')]))).toBe(false);
   });
 
   it('never hides a new repeating payment: it is answered, not dismissed', () => {
@@ -104,13 +108,20 @@ describe('isAcked', () => {
   });
 });
 
+describe('savedRef', () => {
+  it("splits the server's key at its first bar, so a payee may hold one", () => {
+    const [pair, fresh] = lookAtRowsFromServer([
+      equal, row({ kind: 'new-recurring', key: 'NEW_RECURRING|a | b', recurring: recurring({ state: 'NEEDS_ANSWER' }) }),
+    ]);
+    expect(savedRef(pair)).toEqual({ kind: 'EQUAL_PAYMENTS', itemKey: 'sample gym|2026-09-09|1299' });
+    expect(savedRef(fresh)).toEqual({ kind: 'NEW_RECURRING', itemKey: 'a | b' });
+  });
+});
+
 describe('rowLabel', () => {
-  it('names each row in a few words, for "Hidden: ..." and screen readers', () => {
+  it('names each row in a few words, for "Done: ..." and screen readers', () => {
     const rows = lookAtRowsFromServer([
-      row({
-        kind: 'running-high', key: 'k1', ackKind: 'CATEGORY_HIGH', ackItemKey: 'Food|2026-09', month: '2026-09',
-        category: 'Food', current: 9400, priorAverage: 6300,
-      }),
+      equal,
       row({
         kind: 'card-statement', key: 'k2', ackKind: 'CARD_STATEMENT_MISSING', ackItemKey: '2026-09', month: '2026-09',
         total: 21400, count: 2,
@@ -122,7 +133,7 @@ describe('rowLabel', () => {
       }),
     ]);
     expect(rows.map(rowLabel)).toEqual([
-      'Food above your usual month', 'Card statement for September 2026', 'Flatmate A', 'Amount changed: Sample TV',
+      'Two payments of ₹1,299 to Sample Gym', 'Card statement for September 2026', 'Flatmate A', 'Amount changed: Sample TV',
     ]);
   });
 });
@@ -168,7 +179,7 @@ describe('paidRegularly', () => {
     expect(monthlyTotal).toBe(10500);
   });
 
-  it('turns each cadence into a monthly amount and totals the month and the year', () => {
+  it('turns each cadence into a monthly amount and totals the month', () => {
     const result = paidRegularly([
       recurring({ merchant: 'milk', label: 'Weekly', averageAmount: 100 }),
       recurring({ merchant: 'insurance', label: 'Quarterly', averageAmount: 900 }),
@@ -180,7 +191,7 @@ describe('paidRegularly', () => {
     expect(monthlyOf('insurance')).toBeCloseTo(300, 2);
     expect(monthlyOf('tv')).toBeCloseTo(649, 2);
     expect(monthlyOf('cleaner')).toBeCloseTo(1300, 2);
-    expect(result.yearlyTotal).toBeCloseTo(result.monthlyTotal * 12, 6);
+    expect(result.monthlyTotal).toBeCloseTo(2682.33, 2);
   });
 
   it('lists the largest monthly amount first and marks one whose latest payment went up', () => {
@@ -193,38 +204,6 @@ describe('paidRegularly', () => {
   });
 
   it('is empty with nothing repeating', () => {
-    expect(paidRegularly([])).toEqual({ rows: [], monthlyTotal: 0, yearlyTotal: 0 });
-  });
-});
-
-describe('monthLine', () => {
-  const point = (month: string, expense: number, complete = true): ReportTrendPoint => ({
-    month, income: 0, expense, transactionCount: 1, complete,
-  });
-
-  it('says what was spent and the change from the month before, as the phone does', () => {
-    expect(monthLine('2026-09', [point('2026-08', 40000), point('2026-09', 48200)]))
-      .toBe('You spent ₹48,200 in September 2026, 21% more than August.');
-    expect(monthLine('2026-09', [point('2026-08', 50000), point('2026-09', 40000)]))
-      .toBe('You spent ₹40,000 in September 2026, 20% less than August.');
-    expect(monthLine('2026-09', [point('2026-08', 40000), point('2026-09', 40100)]))
-      .toBe('You spent ₹40,100 in September 2026, the same as August.');
-  });
-
-  it('gives no comparison without a month before, and says "so far" for a month still coming in', () => {
-    expect(monthLine('2026-09', [point('2026-09', 48200)])).toBe('You spent ₹48,200 in September 2026.');
-    expect(monthLine('2026-09', [point('2026-08', 0), point('2026-09', 48200)])).toBe('You spent ₹48,200 in September 2026.');
-    expect(monthLine('2026-10', [point('2026-09', 40000), point('2026-10', 9000, false)]))
-      .toBe("You've spent ₹9,000 in October 2026 so far.");
-  });
-
-  it('compares January with the December before it', () => {
-    expect(monthLine('2027-01', [point('2026-12', 10000), point('2027-01', 15000)]))
-      .toBe('You spent ₹15,000 in January 2027, 50% more than December.');
-  });
-
-  it('is nothing without the month in the trend', () => {
-    expect(monthLine('2026-09', [point('2026-08', 40000)])).toBeNull();
-    expect(monthLine(null, [point('2026-09', 40000)])).toBeNull();
+    expect(paidRegularly([])).toEqual({ rows: [], monthlyTotal: 0 });
   });
 });

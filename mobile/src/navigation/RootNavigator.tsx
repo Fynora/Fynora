@@ -6,6 +6,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { AuthEntryScreen } from '../screens/AuthEntryScreen';
 import { LoginScreen } from '../screens/LoginScreen';
 import { SuspendedAccountScreen } from '../screens/SuspendedAccountScreen';
+import { PassScreen } from '../screens/PassScreen';
 import { RegisterScreen } from '../screens/RegisterScreen';
 import { ForgotPasswordScreen } from '../screens/ForgotPasswordScreen';
 import { ResetPasswordScreen } from '../screens/ResetPasswordScreen';
@@ -27,6 +28,7 @@ import { useEmailChangeDeepLink } from './useEmailChangeDeepLink';
 import { useEmailVerificationDeepLink } from './useEmailVerificationDeepLink';
 import { useResetPasswordDeepLink } from './useResetPasswordDeepLink';
 import { useReferralDeepLink } from './useReferralDeepLink';
+import { usePassDeepLink } from './usePassDeepLink';
 import { usePushNotificationNavigation } from './usePushNotificationNavigation';
 import { useChangePolling } from '../lib/useChangePolling';
 import { useSetupLanding } from './useSetupLanding';
@@ -110,6 +112,7 @@ export function RootNavigator() {
   const { onNavigationReady: onPushNotificationReady } =
     usePushNotificationNavigation(navigationRef, isAppTabsActive, token !== null);
   const { onNavigationReady: onAppPathReady } = useAppPathDeepLink(navigationRef, isAppTabsActive, token !== null);
+  const { onNavigationReady: onPassReady } = usePassDeepLink(navigationRef, isAppTabsActive, token !== null);
   const { onNavigationReady: onShareIntentReady } = useShareIntentDeepLink(navigationRef, isAppTabsActive, token !== null);
   // Needs no navigator or auth state -- see the hook's own doc comment.
   useEmailVerificationDeepLink();
@@ -127,6 +130,7 @@ export function RootNavigator() {
     onReferralReady();
     onPushNotificationReady();
     onAppPathReady();
+    onPassReady();
     onShareIntentReady();
     onResetPasswordReady();
   }
@@ -239,6 +243,17 @@ export function RootNavigator() {
             name="SuspendedAccount"
             component={SuspendedAccountScreen}
             getId={({ params }) => params.token}
+          />
+          {/* With a header, so there is a way back to signing in. getId: a second friend's link opens its own pass. */}
+          <AuthStack.Screen
+            name="Pass"
+            component={PassScreen}
+            getId={({ params }) => params.passCode}
+            options={{
+              // Without a name iOS shows the route's own, "AuthEntry".
+              headerShown: true, title: '', headerBackTitle: 'Sign in', headerShadowVisible: false, headerTintColor: c.ink,
+              headerStyle: { backgroundColor: c.bg /* glass-exempt: native-stack header, as in AppTabs' MoreNavigator */ },
+            }}
           />
         </AuthStack.Navigator>
       ) : !phoneVerified ? (

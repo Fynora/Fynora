@@ -166,7 +166,8 @@ test.describe('public surface', () => {
 
   test('the landing page renders and offers a route to register', async ({ page }) => {
     await visit(page, '/');
-    await expect(page.getByRole('link', { name: /get started|register|sign up/i }).first())
+    // The home page's one sign-up label (hero.primaryCta in landing-config.ts).
+    await expect(page.getByRole('link', { name: /import a statement/i }).first())
       .toBeVisible();
   });
 

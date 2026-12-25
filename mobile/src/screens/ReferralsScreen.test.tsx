@@ -22,6 +22,9 @@ function axiosErrorWithResponse(status: number, data: unknown): AxiosError {
   return err;
 }
 
+// For the sealed pass half of the screen, which is off here (its own tests are in sealed-pass/).
+jest.mock('../context/AuthContext', () => ({ useAuth: () => ({ fullName: 'Asha Verma' }) }));
+
 // Premium is hidden in the app (lib/premiumVisibility.ts). These tests default it to visible so the
 // Premium paths that still exist stay tested; individual tests turn it off.
 const mockPremium = { visible: true };
@@ -38,6 +41,8 @@ jest.mock('../lib/useLargeFontScale', () => ({
 
 jest.mock('../api/endpoints', () => ({
   referralsApi: { myCode: jest.fn(), mine: jest.fn(), redeem: jest.fn(), applyCode: jest.fn() },
+  // The sealed pass is switched off here; sealed-pass/SealedPassScreen.test.tsx covers it on.
+  passApi: { mine: jest.fn(async () => ({ enabled: false })) },
 }));
 
 jest.mock('expo-clipboard', () => ({

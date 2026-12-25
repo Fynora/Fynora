@@ -12,11 +12,11 @@ import {
   underHeader,
 } from './geometry';
 import { QUERIES, layoutMode } from '../../frontend/src/pages/landing/home/motion/mode';
-import { FONT_DRIFT, ROOT, open } from './open';
+import { FONT_DRIFT, FONT_NUDGE, ROOT, open } from './open';
 import { SIZES, layoutOf } from './sizes';
 
 /**
- * The new home page as a plain page, at every screen size in sizes.ts.
+ * The home page as a plain page, at every screen size in sizes.ts.
  *
  * Reduced motion is asked for throughout, so the page stays plain once the film exists too. Each
  * rule is a soft expectation: one run names every rule a size breaks, not only the first.
@@ -168,7 +168,11 @@ for (const [width, height] of [
       // by itself: Chromium holds the page as far down as a half-arrived page allows (3611 of a
       // 6826px page, in this check's record) and goes to 5000 as the page finishes loading.
       if (browserName === 'chromium') {
-        expect(y, `where the page was after the reload: ${record}`).toBe(5000);
+        // Exact until the page's file carried its first rules. Now the page is laid out, and put
+        // back, before its fonts are in, and the browser holds what is on the screen where it is
+        // as they come (FONT_NUDGE says what was seen). The faults this check caught in Chromium
+        // were 28px and 2530px.
+        expect(Math.abs(y - 5000), `how far from 5000 the page ended, more than fonts can move it: ${record}`).toBeLessThanOrEqual(FONT_NUDGE);
       } else {
         // WebKit puts the page back as soon as it is tall enough, which on a slow machine is
         // before the fonts have arrived: the page is then laid out in the fallback font, taller,
@@ -187,6 +191,29 @@ for (const [width, height] of [
     // the reader where they were.
     test('a reload at the foot of the page leaves it at the foot', async ({ page, browserName }) => {
       const fromFoot = () => page.evaluate(() => Math.round(document.documentElement.scrollHeight - window.innerHeight - window.scrollY));
+      // What the page went through, for the message of a failure, as in the check above. Seen only
+      // on the CI machine, in Chromium at 390x800: the page ended 1px from its foot, twice running,
+      // and the two numbers alone could not say why.
+      await page.addInitScript((root) => {
+        const seen: string[] = [];
+        (window as unknown as { footSeen: string[] }).footSeen = seen;
+        const began = performance.now();
+        const note = () => {
+          const el = document.querySelector(root);
+          const now = [
+            `y${window.scrollY.toFixed(2)}`,
+            `h${document.documentElement.scrollHeight}`,
+            `d${document.documentElement.getBoundingClientRect().height.toFixed(2)}`,
+            `i${window.innerHeight}`,
+            `f${[...document.fonts].filter((font) => font.status === 'loaded').length}`,
+            !el ? 'none' : Object.keys(el).some((key) => key.startsWith('__react')) ? 'app' : 'pre',
+            el?.getAttribute('data-film') ?? '-',
+          ].join(' ');
+          if (seen.length < 60 && seen[seen.length - 1]?.split('ms ')[1] !== now) seen.push(`${Math.round(performance.now() - began)}ms ${now}`);
+        };
+        setInterval(note, 10);
+      }, ROOT);
+      const seen = () => page.evaluate(() => (window as unknown as { footSeen: string[] }).footSeen.join(' | '));
       await open(page);
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await expect.poll(fromFoot).toBe(0);
@@ -198,7 +225,14 @@ for (const [width, height] of [
       }, ROOT);
       await page.waitForTimeout(500);
       // Late fonts may move a page WebKit has already put back: see the check above.
-      expect(await fromFoot(), 'how far from its foot the page ended').toBeLessThanOrEqual(browserName === 'chromium' ? 0 : FONT_DRIFT);
+      const record = await seen();
+      // Chromium was exact here until the CI machine showed otherwise, in this check's own record:
+      // with the prerendered page still in place the page grew shorter three times as the fonts
+      // came (10533, 10457, then 10429.95px as their count went 3, 8, 26). It followed its foot
+      // the first two times and ended 1px above it the third, where the height is not a whole
+      // number. On a Mac it ends on the foot. Fonts moving the page is what FONT_NUDGE allows for
+      // in the check above; the fault this check is for was 2530px.
+      expect(await fromFoot(), `how far from its foot the page ended: ${record}`).toBeLessThanOrEqual(browserName === 'chromium' ? FONT_NUDGE : FONT_DRIFT);
     });
 
     for (const id of ['pricing', 'faq', 'how']) {

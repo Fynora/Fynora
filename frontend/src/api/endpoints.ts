@@ -1044,8 +1044,12 @@ export const onboardingApi = {
     api.post<void>(`/onboarding/checklist/${itemKey}/complete`, {}),
 };
 
-/** Gate 2a spec §3: the three import-funnel moments. The server refuses any other name. */
-export type FunnelEvent = 'IMPORT_SCREEN_OPENED' | 'FILE_CHOSEN' | 'REVIEW_OPENED';
+/** Gate 2a spec §3: the import-funnel moments, and what was used on the Insights page. The server
+ *  refuses any other name. */
+export type FunnelEvent = 'IMPORT_SCREEN_OPENED' | 'FILE_CHOSEN' | 'REVIEW_OPENED' | InsightsEvent;
+export type InsightsEvent =
+  | 'INSIGHTS_OPENED' | 'INSIGHTS_CATEGORY_OPENED' | 'INSIGHTS_PAYMENTS_OPENED' | 'INSIGHTS_ROW_DONE'
+  | 'INSIGHTS_ROW_UNDONE' | 'INSIGHTS_ROW_SAVED' | 'INSIGHTS_QUESTION_TAPPED' | 'INSIGHTS_IMPORT_TAPPED';
 
 /** Gate 2a spec §4: the moments Fynora asks "What stopped you?", and the fixed answers. Taken from
  *  the generated API types, so a server-side change to either list fails the type check here. */
@@ -1188,43 +1192,96 @@ export const recurringApi = {
     api.post<void>('/recurring/categorize', { merchant, category }).then((r) => r.data),
 };
 
+/** One payment behind a step or a finding. A refund is a negative amount. */
+export interface InsightsPayment { id: string; date: string; name: string; amount: number }
+export interface InsightsAmount { name: string; amount: number; count: number | null }
+/** One category that moved. `reason` and `figures` come together or not at all. */
+export interface InsightsStep {
+  categoryId: string | null;
+  category: string;
+  change: number;
+  current: number;
+  average: number;
+  newThisMonth: boolean;
+  reason: string | null;
+  figures: string | null;
+  payees: InsightsAmount[];
+  /** All of the category's payments; `payments` holds the newest 50. */
+  paymentCount: number;
+  payments: InsightsPayment[];
+}
+/** current - average = difference = the steps' changes + everythingElse. */
+export interface InsightsComparison {
+  months: string[];
+  averageLabel: string;
+  average: number;
+  current: number;
+  difference: number;
+  cardBillsNote: string | null;
+  steps: InsightsStep[];
+  everythingElse: number;
+}
+export interface InsightsSmallPayments { count: number; total: number; headline: string; detail: string; rows: InsightsAmount[] }
+export interface InsightsMoneyBack { headline: string; dates: string; effect: string }
+export interface InsightsAnswer { question: string; answer: string }
+/** The Insights page (docs/superpowers/specs/2026-12-24-insights-redesign-design.md): the server's
+ *  sentences and figures, drawn as sent. */
+export interface InsightsPage {
+  state: 'EMPTY' | 'FIRST' | 'UNFINISHED' | 'COMPARE_ONE' | 'COMPARE';
+  /** Null for someone with no spending in any month. */
+  month: string | null;
+  headline: string;
+  headlineReason: string | null;
+  total: number;
+  /** The newest whole month and its sentence, only while this one is unfinished. */
+  fullMonth: string | null;
+  fullMonthNote: string | null;
+  coveredFrom: string | null;
+  coveredThrough: string | null;
+  missingStatements: string | null;
+  comparison: InsightsComparison | null;
+  smallPayments: InsightsSmallPayments | null;
+  moneyBack: InsightsMoneyBack[];
+  stoodOut: string[];
+  questions: InsightsAnswer[];
+}
+// A field renamed on the server fails the type check here (FieldsOf is defined with the people shapes).
+const _insightsPageShapesMatchTheServer: [
+  FieldsOf<InsightsPage, GeneratedSchemas['InsightsPageDto']>,
+  FieldsOf<InsightsComparison, GeneratedSchemas['InsightsComparison']>,
+  FieldsOf<InsightsStep, GeneratedSchemas['InsightsStep']>,
+  FieldsOf<InsightsAmount, GeneratedSchemas['InsightsAmountRow']>,
+  FieldsOf<InsightsPayment, GeneratedSchemas['InsightsPaymentRow']>,
+  FieldsOf<InsightsSmallPayments, GeneratedSchemas['InsightsSmallPayments']>,
+  FieldsOf<InsightsMoneyBack, GeneratedSchemas['InsightsMoneyBack']>,
+  FieldsOf<InsightsAnswer, GeneratedSchemas['InsightsAnswer']>,
+] = [true, true, true, true, true, true, true, true];
+void _insightsPageShapesMatchTheServer;
+
 export const insightsApi = {
   get: (month?: string) => api.get<InsightsData>('/insights', { params: { month } }).then((r) => r.data),
+  page: (month?: string) => api.get<InsightsPage>('/insights/page', { params: { month } }).then((r) => r.data),
   // The rows this user marked "Got it", on any device (V277). Mirrors mobile.
   acknowledgements: () =>
     api.get<InsightAcknowledgement[]>('/insights/acknowledgements').then((r) => r.data),
   acknowledge: (kind: AckKind, itemKey: string) =>
     api.post<void>('/insights/acknowledgements', { kind, itemKey }).then((r) => r.data),
+  // The key can name a payee, so these send it in the body, never in the address.
+  undoAcknowledge: (kind: AckKind, itemKey: string) =>
+    api.delete<void>('/insights/acknowledgements', { data: { kind, itemKey } }).then(() => undefined),
+  /** "Check later" and "Open" (V388). */
+  saveRow: (row: InsightSavedRow) => api.put<void>('/insights/saved', row).then(() => undefined),
+  unsaveRow: (row: InsightSavedRow) => api.delete<void>('/insights/saved', { data: row }).then(() => undefined),
 };
 
-// ---- AI insights (docs/superpowers/specs/2026-10-22-ai-insights-foundation-design.md §8.1, §8.4).
-// The website shows the month story only. Every refusal comes back as rules text or "none", never an
-// error; months are "YYYY-MM", omitted = the newest reporting month. Mirrors mobile's aiInsightsApi.
+// ---- Insights' "Worth a look" rows. The AI month story is in the phone app only.
 
-/** "ready": `text` to show (AI or rules). "none": nothing to show, keep the page's own sentences.
- *  "generating": another request is writing it, ask again shortly. */
-export type AiTextStatus = 'ready' | 'none' | 'generating';
-export type AiFeedbackRating = 'HELPFUL' | 'NOT_HELPFUL';
-export type AiFeedbackReason = 'WRONG_NUMBER' | 'NOT_USEFUL' | 'CONFUSING';
-export interface AiStory {
-  status: AiTextStatus;
-  /** The stored text's id, for thumbs; null on rules text and "none". */
-  id: string | null;
-  text: string | null;
-  writtenByAi: boolean;
-  /** What the text compares against, written by the server ("Compared with your usual month (Jul–Sep)"). */
-  basis: string | null;
-  /** POST /story is worth calling. */
-  canGenerate: boolean;
-  /** The thumb this user saved on the text; null when none is saved and on rules text. */
-  rating: AiFeedbackRating | null;
-  /** Only with NOT_HELPFUL. */
-  ratingReason: AiFeedbackReason | null;
-}
-/** One "To look at" row as the server builds it (LookAtRowDto, AI insights spec §8.2); each kind fills
+/** Findings that arrive already worded, in `title` and `detail`. */
+export type FindingKind = 'equal-payments' | 'bank-charge' | 'price-change';
+/** One "Worth a look" row as the server builds it (LookAtRowDto, AI insights spec §8.2); each kind fills
  *  only its own fields. */
 export interface LookAtServerRow {
-  kind: 'card-statement' | 'people' | 'new-recurring' | 'amount-changed' | 'running-high';
+  kind: 'card-statement' | 'people' | 'new-recurring' | 'amount-changed' | 'running-high' | FindingKind;
   key: string;
   ackKind: AckKind | null;
   ackItemKey: string | null;
@@ -1242,6 +1299,13 @@ export interface LookAtServerRow {
   current: number | null;
   priorAverage: number | null;
   whyAvailable: boolean | null;
+  // Left out of the response when empty.
+  title?: string;
+  detail?: string;
+  accountName?: string;
+  payments?: InsightsPayment[];
+  /** Kept with "Check later". */
+  saved?: boolean;
 }
 export interface LookAtResponse {
   rows: LookAtServerRow[];
@@ -1249,11 +1313,10 @@ export interface LookAtResponse {
 }
 // A field renamed on the server fails the type check here (FieldsOf is defined with the people shapes).
 const _aiInsightShapesMatchTheServer: [
-  FieldsOf<AiStory, GeneratedSchemas['StoryDto']>,
   FieldsOf<LookAtServerRow, GeneratedSchemas['LookAtRowDto']>,
   FieldsOf<LookAtResponse, GeneratedSchemas['LookAtDto']>,
   FieldsOf<RecurringItem, GeneratedSchemas['RecurringDto']>,
-] = [true, true, true, true];
+] = [true, true, true];
 void _aiInsightShapesMatchTheServer;
 
 // People Part 14: "With people" in Reports. A field renamed on the server fails the type check here.
@@ -1264,27 +1327,27 @@ const _withPeopleShapesMatchTheServer: [
 ] = [true, true, true];
 void _withPeopleShapesMatchTheServer;
 
+const LOOK_AT_ALSO = 'PAGE_V2,EQUAL_PAYMENTS,BANK_CHARGE,PRICE_CHANGE,REPAY_CHECK,SETTLE_OWED,PART_CHECK,REPEAT_CHECK';
+
 export const aiInsightsApi = {
-  /** Reads only; never makes the server call the model. */
-  story: (month?: string) =>
-    api.get<AiStory>('/insights/story', { params: month ? { month } : {} }).then((r) => r.data),
-  /** Writes the story if it may. Idempotent: a repeat returns the stored or in-progress text. */
-  generateStory: (month?: string) =>
-    api.post<AiStory>('/insights/story', { month }).then((r) => r.data),
-  /** "To look at", in the order to show it, less what was marked "Got it". Never calls the model. */
+  /** "Worth a look", in the order to show it, less what was marked done, saved rows last. */
   lookAt: (month?: string) =>
-    // `also`: the people kinds this build has a screen for, held back from an app that does not ask.
-    api.get<LookAtResponse>('/insights/look-at', { params: { ...(month ? { month } : {}), also: 'REPAY_CHECK,SETTLE_OWED,PART_CHECK,REPEAT_CHECK' } })
+    // `also`: what this build has a screen for, held back from an app that does not ask.
+    api.get<LookAtResponse>('/insights/look-at', { params: { ...(month ? { month } : {}), also: LOOK_AT_ALSO } })
       .then((r) => r.data),
-  /** Thumbs on an AI text: null clears it; a reason goes only with NOT_HELPFUL. */
-  feedback: (id: string, rating: AiFeedbackRating | null, reason: AiFeedbackReason | null) =>
-    api.patch<void>(`/insights/ai-texts/${id}/feedback`, { rating, reason }).then(() => undefined),
 };
 
 /** What an Insights "Got it" names (V277, V281); the people kinds carry their key from the server. */
 export type AckKind = 'CATEGORY_HIGH' | 'AMOUNT_CHANGED' | 'CARD_STATEMENT_MISSING' | PeopleSuggestionKind
   // People Part 15: the after-upload card, keyed by the upload.
-  | 'UPLOAD_NEWS';
+  | 'UPLOAD_NEWS'
+  // The new Insights page's findings (V388).
+  | 'EQUAL_PAYMENTS' | 'BANK_CHARGE' | 'PRICE_CHANGE';
+/** A row to "Check later": every kind that can be marked done, plus a new repeating payment. */
+export interface InsightSavedRow {
+  kind: Exclude<AckKind, 'UPLOAD_NEWS'> | 'NEW_RECURRING';
+  itemKey: string;
+}
 export interface InsightAcknowledgement {
   kind: AckKind;
   itemKey: string;
@@ -1295,7 +1358,7 @@ export interface InsightAcknowledgement {
 // Amounts are rupees; dates are "YYYY-MM-DD". Each shape is checked against the generated API types
 // below, so a field renamed on the server fails the type check here.
 
-/** The To look at rows about people (spec §6 A-G); each is also the "Got it" kind (V281). */
+/** The "Worth a look" rows about people (spec §6 A-G); each is also the "Got it" kind (V281). */
 export type PeopleSuggestionKind =
   | 'SHARE_CHECK' | 'LEFTOVER_CHECK' | 'PAYBACK_CHECK' | 'EVERY_MONTH' | 'ALWAYS_PERSON' | 'LENT_CHECK' | 'SETTLE'
   // Sent only because suggestions() asks for them (`also`): an app without a screen for a kind never gets it.
@@ -1926,7 +1989,7 @@ export const peopleApi = {
   list: () => api.get<PersonBalance[]>('/people').then((r) => r.data),
   /** The People list: everyone the apps treat as a person, newest payment first. */
   all: () => api.get<PeopleListItem[]>('/people/all').then((r) => r.data),
-  /** The To look at rows about people, and the shares expected in for Coming up. */
+  /** The "Worth a look" rows about people, and the shares expected in for Coming up. */
   // Asks for the kinds this build has a screen for (REPAY_CHECK, SETTLE_OWED, PART_CHECK, REPEAT_CHECK); the server holds them back
   // from an app that does not ask. Every caller shares the ['people', 'suggestions'] cache, so all ask alike.
   suggestions: () =>
@@ -2899,7 +2962,7 @@ export interface FreePlanGrant {
   planCode: string;
   planName: string;
   endsAt: string;
-  source: 'REFERRAL' | 'ADMIN_GIFT';
+  source: 'REFERRAL' | 'ADMIN_GIFT' | 'SEALED_PASS';
 }
 
 // Mirrors backend BillingDtos.CheckoutResponseDto exactly. `null` from changePlan() means the

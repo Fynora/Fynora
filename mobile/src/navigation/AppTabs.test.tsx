@@ -101,6 +101,8 @@ jest.mock('../screens/InsightsScreen', () => ({ InsightsScreen: () => null }));
 jest.mock('../screens/InvestmentsScreen', () => ({ InvestmentsScreen: () => null }));
 jest.mock('../screens/ProfileScreen', () => ({ ProfileScreen: () => null }));
 jest.mock('../screens/ReferralsScreen', () => ({ ReferralsScreen: () => null }));
+jest.mock('../screens/PassScreen', () => ({ PassScreen: () => null }));
+jest.mock('../screens/PassAnswerScreen', () => ({ PassAnswerScreen: () => null }));
 jest.mock('../screens/SettingsScreen', () => ({ SettingsScreen: () => null }));
 // Settings redesign: SettingsGeneralScreen and SettingsAccountScreen import the real
 // AuthContext (for setOnboardingCompleted/logout), which imports revenueCat.ts, which imports

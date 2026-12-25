@@ -67,58 +67,99 @@ export function dotCount(width: number): number {
 }
 
 // ---------- The rupee sign ----------
-// Drawn from its five strokes, in a box one unit tall round its middle. Read off a font instead,
-// it would be whichever font had arrived, and a browser that blurs what a page reads back from a
-// drawing (as some do against tracking) would hand back noise.
+// The sign of the page's heading font at its heaviest (Manrope 800): its outline, read off the font
+// file once and kept here as four shapes, in a box one unit tall and seven tenths as wide round
+// the sign's middle. Read off the font in the browser instead, it would be whichever font had
+// arrived, and a browser that blurs what a page reads back from a drawing (as some do against
+// tracking) would hand back noise.
 
-interface Stroke {
-  length: number;
-  at(t: number): [number, number];
+/** The bowl with its two arms, the leg, the second bar, and the top bar past the bowl: x, y, x, y… */
+const OUTLINE: readonly (readonly number[])[] = [
+  [
+    -0.35, -0.5, -0.093, -0.5, -0.047, -0.496, -0.004, -0.489, 0.048, -0.473, 0.094, -0.45, 0.132, -0.42, 0.163, -0.384,
+    0.188, -0.344, 0.213, -0.275, 0.224, -0.197, 0.223, -0.129, 0.21, -0.054, 0.184, 0.012, 0.166, 0.041, 0.145, 0.068,
+    0.12, 0.091, 0.091, 0.112, 0.059, 0.128, 0.024, 0.142, -0.043, 0.157, -0.097, 0.161, -0.35, 0.161, -0.35, -0.015,
+    -0.115, -0.015, -0.076, -0.019, -0.049, -0.026, -0.018, -0.043, 0.01, -0.074, 0.027, -0.112, 0.035, -0.169, 0.027,
+    -0.227, 0.01, -0.265, -0.018, -0.296, -0.049, -0.313, -0.076, -0.32, -0.115, -0.323, -0.35, -0.324,
+  ],
+  [-0.35, 0.161, -0.142, 0.118, 0.287, 0.5, 0.025, 0.5],
+  [-0.344, -0.099, -0.344, -0.24, 0.35, -0.24, 0.35, -0.099],
+  [-0.142, -0.36, -0.142, -0.5, 0.344, -0.5, 0.344, -0.36],
+];
+/** Half the width and half the height of the sign's box. */
+const HALF_WIDE = 0.35;
+const HALF_TALL = 0.5;
+/** The most a dot stands off its own place, so the sign's edge is dust and not a ruled line. */
+const GRAIN = 0.012;
+/** How much of its own square of the sign a dot may stand anywhere in: under 1, no two dots meet. */
+const LOOSE = 0.7;
+
+/** Whether a place is on a stroke of the rupee sign. */
+export function inRupeeSign(x: number, y: number): boolean {
+  if (Math.abs(x) > HALF_WIDE || Math.abs(y) > HALF_TALL) return false;
+  for (const shape of OUTLINE) {
+    let inside = false;
+    for (let i = 0, j = shape.length - 2; i < shape.length; j = i, i += 2) {
+      const [ax, ay, bx, by] = [shape[i], shape[i + 1], shape[j], shape[j + 1]];
+      if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) inside = !inside;
+    }
+    if (inside) return true;
+  }
+  return false;
 }
 
-const line = (x0: number, y0: number, x1: number, y1: number): Stroke => ({
-  length: Math.hypot(x1 - x0, y1 - y0),
-  at: (t) => [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t],
-});
-
-/** Half the length of the two bars; the heights of the top bar, the foot of the bowl and the foot of the leg. */
-const BAR = 0.3;
-const TOP = -0.5;
-const WAIST = -0.02;
-const FOOT = 0.5;
-/** The bowl: half an oval from the top bar round to the waist. The second bar runs through its middle. */
-const BOWL = { x: -0.04, y: (TOP + WAIST) / 2, rx: 0.27, ry: (WAIST - TOP) / 2 };
-/** How thick a stroke is. */
-const NIB = 0.09;
-
-const STROKES: readonly Stroke[] = [
-  line(-BAR, TOP, BAR, TOP),
-  line(-BAR, BOWL.y, BAR, BOWL.y),
-  {
-    length: Math.PI * Math.sqrt((BOWL.rx * BOWL.rx + BOWL.ry * BOWL.ry) / 2),
-    at: (t) => {
-      const angle = (t - 0.5) * Math.PI;
-      return [BOWL.x + BOWL.rx * Math.cos(angle), BOWL.y + BOWL.ry * Math.sin(angle)];
-    },
-  },
-  line(-BAR, WAIST, BOWL.x, WAIST),
-  line(-BAR, WAIST, 0.2, FOOT),
-];
-const INK = STROKES.reduce((sum, stroke) => sum + stroke.length, 0);
-
-/** One point of the rupee sign, as likely to be on any stretch of it as on any other of that length. */
-export function rupeeSign(random: () => number = Math.random): [number, number] {
-  let along = random() * INK;
-  let stroke = STROKES[STROKES.length - 1];
-  for (const next of STROKES) {
-    if (along < next.length) {
-      stroke = next;
-      break;
+/** The middles of the squares of side `step` that are on the sign, row by row: x, y, x, y… */
+function squares(step: number): number[] {
+  const found: number[] = [];
+  const across = Math.ceil((HALF_WIDE * 2) / step);
+  const down = Math.ceil((HALF_TALL * 2) / step);
+  for (let row = 0; row < down; row += 1) {
+    const y = (row + 0.5 - down / 2) * step;
+    for (let column = 0; column < across; column += 1) {
+      const x = (column + 0.5 - across / 2) * step;
+      if (inRupeeSign(x, y)) found.push(x, y);
     }
-    along -= next.length;
   }
-  const [x, y] = stroke.at(Math.min(1, along / stroke.length));
-  return [x + (random() - 0.5) * NIB, y + (random() - 0.5) * NIB];
+  return found;
+}
+
+/** How much of its box the sign covers, measured once. */
+let inked = 0;
+const ink = (): number => {
+  if (inked === 0) inked = (squares(0.004).length / 2) * 0.004 * 0.004;
+  return inked;
+};
+
+/**
+ * A place in the rupee sign for each of `count` dots (x, y, x, y…), spread evenly over it: the
+ * sign is cut into as many squares as there are dots, and each dot has a square to itself. Thrown
+ * at it by chance instead, the dots clump and leave holes, and a phone's few make half a sign.
+ * Which dot has which square is by chance, so dots that fly in together fill it all over.
+ */
+export function rupeeSigns(count: number, random: () => number = Math.random): Float32Array {
+  const places = new Float32Array(Math.max(0, count) * 2);
+  if (count <= 0) return places;
+  // The squares never come out at exactly the number asked for: they are made a little smaller
+  // until there are enough, and the few over are left empty.
+  let step = Math.sqrt(ink() / count);
+  let found = squares(step);
+  for (let tries = 0; found.length / 2 < count && tries < 60; tries += 1) {
+    step *= 0.99;
+    found = squares(step);
+  }
+  const total = found.length / 2;
+  const order = Array.from({ length: total }, (_, i) => i);
+  for (let i = total - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const loose = Math.min(step * LOOSE, GRAIN);
+  for (let i = 0; i < count; i += 1) {
+    const square = order[i % total];
+    places[i * 2] = found[square * 2] + (random() - 0.5) * loose;
+    places[i * 2 + 1] = found[square * 2 + 1] + (random() - 0.5) * loose;
+  }
+  return places;
 }
 
 // ---------- Which row each dot belongs to ----------
@@ -141,6 +182,7 @@ const SHARES: readonly { row: number; share: number }[] = (() => {
  */
 export function dustHomes(count: number, random: () => number = Math.random): Float32Array {
   const homes = new Float32Array(count * 4);
+  const signs = rupeeSigns(count, random);
   for (let i = 0; i < count; i += 1) {
     let pick = random();
     let row = SHARES[SHARES.length - 1].row;
@@ -151,11 +193,10 @@ export function dustHomes(count: number, random: () => number = Math.random): Fl
       }
       pick -= next.share;
     }
-    const [x, y] = rupeeSign(random);
     homes[i * 4] = row;
     homes[i * 4 + 1] = PART_OF_ROW[row];
-    homes[i * 4 + 2] = x;
-    homes[i * 4 + 3] = y;
+    homes[i * 4 + 2] = signs[i * 2];
+    homes[i * 4 + 3] = signs[i * 2 + 1];
   }
   return homes;
 }

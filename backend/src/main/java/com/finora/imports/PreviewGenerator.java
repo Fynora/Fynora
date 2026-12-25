@@ -103,10 +103,12 @@ public class PreviewGenerator {
             ctx.recordUnparseable(unparseable);
             return new CsvGenerationResult(new StagingResponse(staged, 0, 0, empty, unparseable), ctx);
         }
-        String[] headerRow = allRows.get(headerIdx);
-        rejectIfSeveralAccounts(headerRow, allRows, headerIdx);
         ctx.recordTables(1);
-        ctx.recordHeaders(List.of(headerRow));
+        // Recorded as printed: the layout's fingerprint is made from the file's own headings.
+        ctx.recordHeaders(List.of(allRows.get(headerIdx)));
+        String[] headerRow = DrCrAmountColumns.headingsToRead(allRows, headerIdx);
+        allRows = DrCrAmountColumns.rowsToRead(allRows, headerIdx);
+        rejectIfSeveralAccounts(headerRow, allRows, headerIdx);
 
         // Whether the file's numeric dates are day-first or month-first, decided once from every
         // row's date cell before any row is read, so every row is read the same way (CsvDateOrder).

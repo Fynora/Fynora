@@ -322,6 +322,26 @@ export interface AdminReferralSummaryDto {
   createdAt: string;
 }
 
+/** Mirrors backend SealedPassTotalsDto, which says what each count covers. */
+export interface SealedPassTotalsDto {
+  enabled: boolean;
+  made: number;
+  opened: number;
+  notReady: number;
+  claimed: number;
+  claimedAWeekAgo: number;
+  savedWithinAWeek: number;
+  saved: number;
+  savedAMonthAgo: number;
+  savedAgain: number;
+  bought: number;
+  othersJoined: number;
+  othersSavedWithinAWeek: number;
+  firstSaved: number;
+  /** YYYY-MM-DD; null until the first link is made. */
+  reviewBy: string | null;
+}
+
 /** D-28 PR4-A. Mirrors backend BillingDtos.SubscriptionSummaryDto exactly -- one row per user's
  *  current subscription, joined with their plan and account details for the admin list. */
 export interface SubscriptionSummaryDto {
@@ -347,7 +367,7 @@ export interface FreePlanGrantDto {
   planCode: string;
   planName: string;
   endsAt: string | null;
-  source: 'REFERRAL' | 'ADMIN_GIFT';
+  source: 'REFERRAL' | 'ADMIN_GIFT' | 'SEALED_PASS';
 }
 
 /** Plan 3 review. Mirrors backend BillingDtos.SubscriptionHealthDto exactly -- see that record's

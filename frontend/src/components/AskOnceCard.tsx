@@ -97,6 +97,8 @@ export function AskOnceCard() {
       void queryClient.invalidateQueries({ queryKey: ['recent-transactions'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
       void queryClient.invalidateQueries({ queryKey: ['insights'] });
+      void queryClient.invalidateQueries({ queryKey: ['ai-insights'] });
+      void queryClient.invalidateQueries({ queryKey: ['recurring'] });
       void queryClient.invalidateQueries({ queryKey: ['budgets'] });
     } catch {
       // Roll back: put the row back exactly where it was, not appended at the end -- the

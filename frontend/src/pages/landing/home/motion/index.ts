@@ -755,6 +755,8 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     const was = kept && !wasOn ? kept.place : place();
     const can = isSupported() && !failed;
     const calm = reducedMotion.matches || printing;
+    // How far the page is scrolled, read before measuring changes anything (see below).
+    const before = clock.scrollY();
 
     // Measuring wants a stage the film has not drawn on, and a browser that lacks what the film
     // needs is not measured at all. A visitor who switched movement off is still measured for:
@@ -767,7 +769,8 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       motionOff: motionOff(),
       // Where nothing was measured, the size is not what keeps the page plain.
       scale: can && !calm ? measured.scale : 1,
-      scrollY: clock.scrollY(),
+      // Where the visitor was, not where measuring may have left the page (see `before` below).
+      scrollY: before,
       // A film that is already showing is not taken away because the visitor has scrolled.
       trigger: wasOn ? 'resize' : asked,
       supported: can,
@@ -793,6 +796,13 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
     size = readSize();
     readGeometry();
     restore(was, wasOn || still);
+    // A page that was plain and stays plain is the page it was, so the visitor is where they
+    // were. Measuring had the film's layout on for a moment all the same, and a browser that
+    // holds on to what is on the screen while a page changes (scroll anchoring) can end somewhere
+    // else for it. Seen in Chromium at 390x800 for a visitor sent to /#faq: as the film measured,
+    // 7541 became 5807, the section before the one they came for. Nothing above set them right:
+    // `restore` is for a page that changed.
+    if (!on && !wasOn && !still && Math.abs(clock.scrollY() - before) >= 1) window.scrollTo({ top: before, behavior: 'instant' });
     // Started once the visitor is at their place: which headings are still to come is judged
     // from where they are on the screen.
     if (on && mode) {
@@ -931,7 +941,7 @@ export function startHomeMotion(root: HTMLElement, onState: (state: MotionState)
       if (leans) window.removeEventListener('pointermove', moved);
       // No scrolling here: the page is being left, and where the next one opens is not the
       // film's to say. Where the visitor was is noted, for when they come back (see `left`).
-      // The page ends the film before the app scrolls for the next page (HomeFilm.tsx), so the
+      // The page ends the film before the app scrolls for the next page (Landing.tsx), so the
       // height is still the visitor's.
       left = leaving();
       awaited = null;

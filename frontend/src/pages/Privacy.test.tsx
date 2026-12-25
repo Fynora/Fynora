@@ -220,6 +220,8 @@ describe('Privacy policy matches what the product does', () => {
   it('describes AI insights: what is sent and never sent, history not advice, storage, and the provider terms', () => {
     const t = policyText();
     // FactSheet.modelJson: the month, subjects (built-in names or placeholders), facts' display forms.
+    // The website's page has no AI text.
+    expect(t).toMatch(/On the Insights page in the app, Fynora can write a short story of your month/i);
     expect(t).toMatch(/only figures and category names from your own history: the month's amounts, counts and\s+percentages, and the names of Fynora's built-in categories/i);
     // ai_insight_usage counts both stories and "Why?" answers; AiInsightGenerator writes an
     // ai_audit_log row per request with no prompt or reply text; both go with the account.
@@ -321,6 +323,13 @@ describe('Privacy policy matches what the product does', () => {
     expect(t).toMatch(/where adding a statement gets\s+difficult/i);
   });
 
+  // V388: import_funnel_days also holds the Insights page's events (FunnelEvent), one row a day.
+  it('discloses the Insights page dates: what is recorded, the date only, and deletion with the account', () => {
+    const t = policyText();
+    expect(t).toMatch(/dates on which you opened the Insights page, opened a category or its\s+payments there, marked something done, undid that or kept it for later, tapped a question, or tapped\s+to import a statement/i);
+    expect(t).toMatch(/date only, never the time, an amount, a name or which\s+item it was/i);
+  });
+
   // V312: the invite-a-friend card's record (InvitePromptService).
   it('discloses the invite card record: dates only, nothing about who was shared with, deleted with the account', () => {
     const t = policyText();
@@ -328,6 +337,23 @@ describe('Privacy policy matches what the product does', () => {
     expect(t).toMatch(/the date you tapped Share or Not now/i);
     expect(t).toMatch(/nothing about who you share with or whether\s+you sent anything/i);
     expect(t).toMatch(/This record is linked to your account and is deleted if you delete your account/i);
+  });
+
+  // V387: sealed_passes, and what each side can see (SealedPassService, SealedPassRepository.forgetFriend).
+  it('discloses what a pass records, who sees what, and what stays after an account is deleted', () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    expect(t).toMatch(/friend's name is optional, is used only on your own device to write the message, and is never sent to Fynora/);
+    expect(t).toMatch(/Anyone with the link can see your first name and the question/);
+    expect(t).toMatch(/You never see your friend's answer, statement or spending, and Fynora does not tell you their name/);
+    expect(t).toMatch(/so they know you may guess it was them/);
+    expect(t).toMatch(/a pass you sent that nobody has joined with is deleted/);
+    expect(t).toMatch(/we keep the question and the dates, with no link to the person who deleted their account/);
+  });
+
+  // referralParts.tsx lists the friend by full name with their status.
+  it('discloses that a friend whose referral code you use sees your name and whether you paid', () => {
+    expect(policyText().replace(/\s+/g, ' ')).toMatch(
+      /If you join with a friend's referral code, that friend can see your name, the date you joined and whether you have paid for Plus/);
   });
 
   // Gate 2a spec §8: the deletion reason is kept unlinked, so the page says it outlives the account.
@@ -438,7 +464,7 @@ describe('Privacy policy matches what the product does', () => {
       const table = document.querySelector('#purposes table');
       expect(table).not.toBeNull();
       const rows = Array.from(table!.querySelectorAll('tbody tr')).map((r) => r.textContent ?? '');
-      expect(rows).toHaveLength(9);
+      expect(rows).toHaveLength(10);
       expect(rows.find((r) => r.startsWith('AI features'))).toMatch(/Optional: off until you turn it on/);
       expect(rows.find((r) => r.startsWith('Offers and news'))).toMatch(/Optional: off until you turn it on/);
     });

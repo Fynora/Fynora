@@ -333,6 +333,22 @@ describe('usePushNotificationNavigation', () => {
     expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Subscription', initial: false });
   });
 
+  it.each([
+    // A friend used a pass: the count and the earned days are on Refer and earn.
+    ['SEALED_PASS_USED', 'Referrals'],
+    // The receiver's free Plus: Subscription says until when.
+    ['SEALED_PASS_PLUS_STARTED', 'Subscription'],
+  ])('opens the right screen for %s', async (type, screen) => {
+    const navigationRef = fakeNavigationRef();
+    const messaging = fakeMessaging();
+    renderHook(() => usePushNotificationNavigation(navigationRef, true, true, { messaging }));
+    await Promise.resolve();
+
+    messaging.__emitOpened(readyMessage(type));
+
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen, initial: false });
+  });
+
   it('does nothing for a type this app does not know how to route', async () => {
     const navigationRef = fakeNavigationRef();
     const messaging = fakeMessaging();

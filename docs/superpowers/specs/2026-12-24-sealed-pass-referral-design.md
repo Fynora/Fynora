@@ -1,6 +1,8 @@
 # Sealed pass: the new Refer and earn
 
-Status: approved by Sid on 2026-12-24. The server part is built, switched off; the rest is not. Sid chose the full design over a
+Status: approved by Sid on 2026-12-24. The server, web and phone parts are
+built, all behind one switch that is off. The admin numbers and the legal pages are written. "Before switch-on"
+says which checks are still open. Sid chose the full design over a
 hand-run test first. Mock-up: https://claude.ai/artifact/3rCUFSkiNwEKFWTQfnuxAh
 
 ## Why
@@ -229,10 +231,25 @@ statement, switch it off and rethink.
 
 ## Before switch-on
 
-- Check the three answers over real statements (above).
-- Confirm Apple and Google allow free Plus given this way. Not established.
+- Check the three answers over real statements (above). Done on 2026-12-25 over the 7 real statements left in
+  the collection, imported the way a customer's are. In all 7 the total equals a plain sum of the spending rows.
+  Small payments answered 5, "Where did most of the money go?" 4 and eating out 2; the rest showed plain facts.
+  In the two files traced, a small payment missing from the count was one paid back in full. Whether each
+  payment has the right category was not checked, so how often Dining is wrong is still not established.
+- Apple and Google allowing free Plus given this way: not confirmed, and a real risk on iPhone. Apple's rule
+  3.1.1 says apps may not use their own mechanisms to unlock content or functionality, and developers report
+  rejections under it for referral codes (https://developer.apple.com/forums/thread/764715). App Review has
+  also told a developer that rewarding the sender is acceptable but rewarding the invited person for
+  downloading or registering is not (https://developer.apple.com/forums/thread/674832). Google's payments
+  policy page says nothing about free rewards. Sid decided on 2026-12-25 to submit and see, without asking first.
+- Let the reviewer see it. Apple's rule 2.3.1(a) wants new features described in the review notes and open to
+  the reviewer. Mark the review account internal on the admin user page, put its id in
+  `SEALED_PASS_TEST_ACCOUNT_IDS` on the server, and explain the pass in the notes. Links that account makes
+  work for the new account they are tried with. Everyone else still sees nothing.
 - Have the notice wording and privacy points checked under Indian law. Not established.
-- Update Terms and the Privacy Policy, checked against the live site.
+- Update Terms and the Privacy Policy, checked against the live site. Written; check them on the live site after
+  the merge. The version people agree to (`LegalTerms.CURRENT_VERSION`) was not raised: raising it asks every
+  customer to agree again, which is Sid's decision with the lawyer.
 - Try the whole flow on a real iPhone and Android phone, from a real WhatsApp message: web with email and with
   Google, coming back a day later, and app install with the link and with the code.
 

@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { askFyn } from '../landing-config';
-import { homeCopy } from './homeCopy';
+import { askFyn, home } from '../landing-config';
 import { SAMPLE_ANSWERS, rupees } from './sampleMonth';
 import { SplitHeading } from './SplitHeading';
 
@@ -11,9 +10,11 @@ const figure = (i: number) => `${rupees(SAMPLE_ANSWERS[i].amount)}${SAMPLE_ANSWE
  * Ask Fyn: the four example questions, each with a sample answer worked out from the sample month.
  * There is one set of elements: the plain page shows them as a list of questions and answers, and
  * with the film the stylesheet shows the same elements as a chat in a phone (`data-question`,
- * `data-answer`), one answer at a time. What the chat needs besides them is drawn here too and is
- * nothing to a screen reader: the phone's frame, and each question said again above its answer.
- * Neither is shown on the plain page.
+ * `data-answer`): beside the questions on a wide screen, the newest answer under the earlier ones,
+ * and with the questions inside it in one column, the whole conversation. What the chat needs
+ * besides them is drawn here too and is nothing to a screen reader: the phone's frame with its
+ * name and its box to type in, and (for the wide screen) each question said again above its
+ * answer. None of it is shown on the plain page.
  * Pressing a question marks it and repeats its answer for a screen reader.
  */
 export function AskFynSection() {
@@ -24,8 +25,11 @@ export function AskFynSection() {
       <div className="hf-wrap">
         <SplitHeading>{askFyn.title}</SplitHeading>
         <p className="hf-lead">{askFyn.blurb}</p>
-        <div className="hf-questions" role="group" aria-label={homeCopy.names.examples}>
-          <i className="hf-phone" aria-hidden="true" />
+        <div className="hf-questions" role="group" aria-label={home.names.examples}>
+          <i className="hf-phone" aria-hidden="true">
+            <b>{home.phone.name}</b>
+            <span>{home.phone.field}</span>
+          </i>
           {askFyn.examples.map((question, i) => (
             <div key={question} className="hf-question" data-asked={asked === i ? '' : undefined}>
               <button type="button" data-question={i} aria-pressed={asked === i} onClick={() => setAsked((now) => (now === i ? null : i))}>
@@ -44,7 +48,7 @@ export function AskFynSection() {
           ))}
         </div>
         <p className="hf-small">
-          {homeCopy.sample.answersNote} {askFyn.points[1]}
+          {home.sample.answersNote} {askFyn.points[1]}
         </p>
         <p className="hf-sr" aria-live="polite">
           {asked === null ? null : `${figure(asked)}. ${SAMPLE_ANSWERS[asked].line}`}

@@ -48,7 +48,7 @@ describe('UploadNewsCard', () => {
     const card = await screen.findByRole('region', { name: 'From your latest upload' });
     expect(within(card).getByText('Matched 2 shares of Rent (Oct) to payments received')).toBeInTheDocument();
     expect(within(card).getByText('+₹15,000')).toBeInTheDocument();
-    expect(within(card).getByText('2 payments with people to review below.')).toBeInTheDocument();
+    expect(within(card).getByText('2 payments with people to review in Worth a look.')).toBeInTheDocument();
     expect(within(card).getByText("No payment from Flatmate A for their share of Rent has shown up in your statements yet.")).toBeInTheDocument();
     expect(within(card).getByText('Usually comes on 4 Oct')).toBeInTheDocument();
     expect(within(card).getByText("No payment from Friend K for their part of Food has shown up in your statements yet.")).toBeInTheDocument();
@@ -64,7 +64,7 @@ describe('UploadNewsCard', () => {
     });
     show();
     expect(await screen.findByText('Matched 1 share of Rent (Oct) to payments received')).toBeInTheDocument();
-    expect(screen.getByText('1 payment with people to review below.')).toBeInTheDocument();
+    expect(screen.getByText('1 payment with people to review in Worth a look.')).toBeInTheDocument();
   });
 
   it('shows nothing with nothing to say, or on a server without it', async () => {

@@ -3117,6 +3117,96 @@ export const referralsApi = {
   applyCode: (code: string) => api.post<void>('/referrals/apply-code', { code }).then(() => undefined),
 };
 
+// The sealed pass: the same types and calls as frontend/src/api/endpoints.ts.
+export type PassQuestion = 'SMALL_PAYMENTS' | 'WHERE_IT_WENT' | 'EATING_OUT';
+
+export interface PassLink {
+  code: string;
+  question: PassQuestion;
+  /** The last India day the link can be opened, YYYY-MM-DD. */
+  lastDay: string;
+}
+
+export interface CreatedPass extends PassLink {
+  friendDays: number;
+  senderDays: number;
+  passesLeft: number;
+}
+
+/** The pass this person opened from a friend. senderFirstName is null once the sender has left Fynora. */
+export interface ReceivedPass {
+  question: PassQuestion;
+  senderFirstName: string | null;
+  friendDays: number;
+  senderDays: number;
+  /** True once their first statement is saved. */
+  used: boolean;
+}
+
+export interface MyPasses {
+  enabled: boolean;
+  canSend: boolean;
+  blockedReason: 'PHONE' | 'STATEMENT' | 'NONE_LEFT' | null;
+  passesLeft: number;
+  nextPassesOn: string;
+  sentThisMonth: number;
+  usedThisMonth: number;
+  rewardsThisYear: number;
+  rewardLimit: number;
+  /** What a pass made now would give each side. */
+  friendDays: number;
+  senderDays: number;
+  received: ReceivedPass | null;
+  links: PassLink[];
+}
+
+/** What anyone holding the link may see. Closed for any reason: every other field is null. */
+export interface PassPreview {
+  open: boolean;
+  senderFirstName: string | null;
+  question: PassQuestion | null;
+  friendDays: number | null;
+  senderDays: number | null;
+  lastDay: string | null;
+}
+
+export interface PassAnswerDetail {
+  certain: boolean;
+  amount: number | null;
+  categoryName: string | null;
+  categoryId: string | null;
+  count: number | null;
+  sharePct: number | null;
+  totalSpent: number;
+  payments: number;
+  largest: number | null;
+  largestOn: string | null;
+}
+
+export interface PassAnswer {
+  state: 'NO_PASS' | 'SEALED' | 'READY' | 'REMOVED';
+  question: PassQuestion | null;
+  answer: PassAnswerDetail | null;
+  from: string | null;
+  to: string | null;
+  plusUntil: string | null;
+  plusWaiting: boolean;
+  plusGiven: boolean;
+  statementImportIds: string[];
+}
+
+// The sealed pass (docs/superpowers/specs/2026-12-24-sealed-pass-referral-design.md).
+export const passApi = {
+  mine: () => api.get<MyPasses>('/passes/mine').then((r) => r.data),
+  create: (question: PassQuestion) => api.post<CreatedPass>('/passes', { question }).then((r) => r.data),
+  claim: (code: string) => api.post<ReceivedPass>('/passes/claim', { code }).then((r) => r.data),
+  answer: () => api.get<PassAnswer>('/passes/answer').then((r) => r.data),
+  // Public: the friend has no account yet.
+  preview: (code: string) => api.get<PassPreview>(`/passes/${encodeURIComponent(code)}`).then((r) => r.data),
+  seen: (code: string, step: 'OPENED' | 'NOT_READY') =>
+    api.post<void>(`/passes/${encodeURIComponent(code)}/seen`, { step }).then(() => undefined),
+};
+
 /** Subscription billing V4. Mirrors frontend's EntitlementsDto exactly -- backend endpoint
  *  (GET /api/v1/entitlements) is unchanged; this is the mobile client that never existed before. */
 export interface EntitlementsDto {
@@ -3139,6 +3229,14 @@ export interface MySubscription {
   renewalDate: string | null;
   autoRenew: boolean;
   hasBillingSubscription: boolean;
+  // Optional: older backends do not send these four.
+  pendingChange?: { toPlanCode: string; toPlanName: string; effectiveAt: string } | null;
+  /** A payment started on the website and not finished. It cannot be continued here. */
+  pendingOrder?: { planCode: string; planName: string; billingCycle: string } | null;
+  /** Razorpay plans only. The card is null until a payment names one, and always for UPI. */
+  paymentMethod?: { cardLast4: string | null; cardNetwork: string | null } | null;
+  /** A cancellation that can still be undone (on the website). */
+  autoRenewResumable?: boolean;
   paymentProvider: string | null;
   // 'IOS' or 'ANDROID' for an App Store / Google Play subscription (paymentProvider REVENUECAT),
   // null otherwise. Deleting the account cannot cancel a store subscription, so the delete
@@ -3167,15 +3265,13 @@ export interface FreePlanGrant {
   planCode: string;
   planName: string;
   endsAt: string;
-  source: 'REFERRAL' | 'ADMIN_GIFT';
+  source: 'REFERRAL' | 'ADMIN_GIFT' | 'SEALED_PASS';
 }
 
-// Per-user, per-feature view counts (backend FeatureUsageController) -- same two calls as
-// frontend's usageApi. Insights is the only feature that records a view today.
+// Per-user, per-feature view counts (backend FeatureUsageController). Insights is the only feature
+// that records a view today.
 export const usageApi = {
   recordView: (feature: string) => api.post<void>(`/usage/${feature}/view`).then(() => undefined),
-  viewCount: (feature: string) =>
-    api.get<{ viewCount: number }>(`/usage/${feature}/view-count`).then((r) => r.data),
 };
 
 /** Mirrors backend BillingDtos.BillingHistoryEntryDto exactly (same as frontend's copy). Only a

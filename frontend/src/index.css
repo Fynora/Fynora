@@ -88,24 +88,6 @@
   --color-fixed-dark: #262A33;
   --color-fixed-light: #F4F1EC;
 
-  /* Shared with the marketing surface's dark sections (.m-section-deep below -- "How Finora
-     Thinks" / "What Finora Will Never Do") and SiteFooter. Hoisted to :root, not `.marketing`,
-     specifically so both can reference the same value instead of each hardcoding its own
-     near-duplicate. (PublicLayout used to share this too before it moved to the app's real
-     theme tokens -- see its own file.)
-
-     Value is `--m-brand-deep`'s hex restated as a fixed token: same warm-graphite family as
-     `--color-fixed-dark`/`--m-brand` (#262A33), just its darkest shade, rather than the cool
-     navy (#0B1220) this used to be. That navy was a leftover from before the Phase 4 palette
-     rollout (see the `:root` comment above) -- Phase 4 only touched the app's own toggling
-     tokens, so this always-dark, non-toggling one kept the old hue while Hero/Nav/SiteFooter
-     (the only things that read it) quietly stayed on two different color languages. */
-  --color-deep-surface: #15171C;
-  /* Warm paper tone, matching `--color-fixed-light`/`--m-brand-wash` (#F4F1EC) -- was a cool
-     slate-200 (#E2E8F0) paired with the navy above; moved to the same family for the same
-     reason. Contrast against the new surface: ~15.9:1, still comfortably past white-on-black. */
-  --color-deep-ink: #F4F1EC;
-
   /* A fixed 3-tier text scale for Sidebar's own always-dark surface -- same non-toggling
      reasoning as fixed-dark/-light above, mirroring the marketing surface's own --m-ink/-2/-3
      pattern for a fixed surface that needs more than one text weight. Values are unchanged from
@@ -171,17 +153,17 @@
   --color-sidebar: #1B1A18;
   --color-sidebar-hover: #2E2D2A;
 
-  /* Warm-graphite family, matching --color-deep-surface/--m-brand/--m-brand-deep (the same
-     values Landing's Hero/Trust/FinalCta/SiteFooter already use, and --color-on-primary just
-     below already used as a one-off) rather than this near-neutral near-black -- requested after
-     a side-by-side of Landing's dark sections against the app's own dark mode (e.g. PublicLayout,
-     Auth) showed two different dark tones on the same site. --color-sidebar above is unaffected
+  /* Warm-graphite family, matching --m-brand and its darkest shade #15171C (the values the home
+     page's dark sections used when this was set, and --color-on-primary just below already used
+     as a one-off) rather than this near-neutral near-black -- requested after a side-by-side of
+     the home page's dark sections against the app's own dark mode (e.g. PublicLayout, Auth)
+     showed two different dark tones on the same site. --color-sidebar above is unaffected
      (it's fixed across both themes, and was already close enough to the new --color-bg that
      nothing seams at that boundary -- verified: contrast(#1B1A18, #15171C) = 1.03).
      card/border/surface started from --color-bg's old relative-lightness ratios (card/bg ~1.42x,
      surface/bg ~1.87x, border/bg ~2.46x per channel), re-based on this hue -- card reuses
-     --color-fixed-dark's value (#262A33) and border reuses Hero's own gradient glow (#414757,
-     itself #262A33 scaled the same ~1.7x Hero's gradient already used) rather than inventing two
+     --color-fixed-dark's value (#262A33) and border reuses the glow of the home page's first hero
+     (#414757, itself #262A33 scaled the same ~1.7x that hero's gradient used) rather than inventing two
      more one-off hex values. Contrast re-verified against the new background: ink 15.3:1/12.3:1
      and muted 6.1:1/4.9:1 (bg/card respectively), both still clear of the 4.5:1 AA floor.
 
@@ -301,56 +283,9 @@ input, textarea, select {
   :is(input, textarea):is(.text-2xs, .text-xs, .text-sm)::placeholder { font-size: 0.875rem; }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Landing page animation primitives                                  */
-/*  Kept here (not Tailwind config) since these are @keyframes, which  */
-/*  Tailwind's `extend.keyframes` also supports, but plain CSS is      */
-/*  simpler for a handful of one-off animations used on a single page. */
-/* ------------------------------------------------------------------ */
-
-@keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(24px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-/* Applied via a small IntersectionObserver hook (useScrollReveal in Landing.tsx) rather than
-   firing on mount — an above-the-fold hero shouldn't play a "reveal" animation the user never
-   gets to see start, and it would be wasted cost on every element on first paint. */
-.reveal {
-  opacity: 0;
-}
-.reveal.reveal-visible {
-  animation: fadeInUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-/* Animated gradient text/background — background-size larger than the box plus a position
-   animation is the standard trick for a moving (not just static) gradient. */
-@keyframes gradientShift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-.animated-gradient-text {
-  background-size: 200% 200%;
-  animation: gradientShift 6s ease infinite;
-}
-
-/* ImportSection's StatementDemo -- a highlight band sweeping top-to-bottom over the sample
-   statement while its "scanning" stage is active (see StatementDemo.tsx). Only ever rendered
-   during that stage, and that stage itself is only reached via a click StatementDemo already
-   skips under prefers-reduced-motion, so this animation doesn't need its own reduced-motion
-   guard. */
-@keyframes statement-scan {
-  0% { top: 0; opacity: 0; }
-  15% { opacity: 1; }
-  85% { opacity: 1; }
-  100% { top: calc(100% - 24px); opacity: 0; }
-}
-
 /* D-25 PR3-C. Dashboard's "Your Financial Journey" timeline -- each milestone row fades/slides
    in on mount, staggered via an inline animation-delay per row (FinancialJourney.tsx). Fires on
-   mount rather than on scroll-into-view like .reveal above: this sits well within the first
-   screenful, unlike the landing page's hero content. */
+   mount rather than on scroll-into-view: this sits well within the first screenful. */
 @keyframes journeyReveal {
   from { opacity: 0; transform: translateX(-6px); }
   to { opacity: 1; transform: translateX(0); }
@@ -404,10 +339,10 @@ input, textarea, select {
 }
 .referral-glow-border.playing { animation: referralGlowWave 1.4s ease-out forwards; }
 
-/* Respect reduced-motion preferences — the reveal/gradient animations are decoration,
-   not information, so it's safe to just skip them entirely rather than degrade gracefully. */
+/* Respect reduced-motion preferences — these animations are decoration, not information, so
+   it's safe to just skip them entirely rather than degrade gracefully. */
 @media (prefers-reduced-motion: reduce) {
-  .reveal, .reveal.reveal-visible, .animated-gradient-text, .journey-reveal-item {
+  .journey-reveal-item {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
@@ -418,69 +353,28 @@ input, textarea, select {
 }
 
 /* ==================================================================
-   MARKETING SURFACE (landing page only)
+   MARKETING SURFACE (the home page only)
    ==================================================================
 
-   The app tokens above and these now share one brand: the same blue, the same warm neutrals.
-   That was a deliberate later decision -- the landing page originally ran its own palette, which
-   meant the product a visitor saw advertised and the product they signed into looked like two
-   different companies.
+   The colours of the home page (pages/Landing.tsx, pages/landing/home/home.css), which wraps
+   itself in `.marketing`. No other page does, so nothing outside the home page can read these.
 
-   Resynced 2026-09-12 (design-track Phase 5) after Phase 4's warm-neutral rollout changed
-   --color-bg, --color-border, --color-ink and --color-muted above without updating these --
-   exactly the drift this comment already warned against. --m-surface, the --m-brand family, and
-   --m-success/--m-warning were untouched by Phase 4 (primary/success/warning didn't move) and
-   stay as they were.
+   The page does not follow the app's light/dark toggle: it is one dark page with a white paper
+   statement on it, in either theme.
 
-   --m-ink-2 has no --color-* counterpart to sync against (the app only has a two-step ink
-   scale), so it can't just be copied over like the other three -- but leaving it at its old
-   cool #475569 wasn't actually safe either: SectionHeading (primitives.tsx), used by 9 of
-   landing's 11 major sections, renders exactly this value as the blurb directly under an
-   `.m-h2` heading now in the new warm --m-ink. A visibly cool-blue paragraph under a warm
-   near-black heading, repeated across most of the page -- caught during Phase 5's own review,
-   not at authoring time. Derived a warm replacement the same way ink-2 always related to
-   ink/ink-3: proportionally, at the same ~0.66 position ink-2 originally sat at between the old
-   ink/ink-3 (computed from the actual old RGB triples, not eyeballed).
-
-   This scope still exists because a marketing surface needs things a dashboard does not: a deep
-   band surface for the dark sections, a three-step ink scale for editorial hierarchy, larger
-   radii and shadows, and Manrope display type. Changing a --color-* above and a --m-* here
-   independently is how the two drift apart again; when you change a brand value, change both.
-
-   Light-only, on purpose. The page is art-directed around three deliberate dark surfaces --
-   Hero (the opening cinematic reveal), LearningSection and Trust -- bracketed by a brand-colored
-   final CTA; if the whole page could also go dark, none of those would read as intentional
-   anymore. The principle is "dark surfaces are intentional and limited," not "exactly two" --
-   Hero was added as a third in the 2026-08-22 cinematic reveal (see
-   docs/superpowers/specs/2026-08-22-hero-cinematic-reveal-design.md) and the count changed on
-   purpose. The app's own light/dark toggle is untouched -- this scope simply doesn't participate.
-
-   Values come from the V3 brief's palette. Headings use Manrope, body stays Inter. */
+   The first five are the app's light-theme brand values restated: --m-line is --color-border,
+   --m-ink is --color-ink and --m-brand is --color-fixed-dark; --m-ink-2 sits between the app's
+   ink and muted, which has no --color-* counterpart. The white statement and the light panels on
+   the page read them. Changing a --color-* above and a --m-* here independently is how the two
+   drift apart; when you change a brand value, change both. */
 .marketing {
-  --m-surface:      #FFFFFF;
-  --m-surface-alt:  #FAFAF8;
-  --m-line:         #E3E2DE;
+  --m-surface: #FFFFFF;
+  --m-line:    #E3E2DE;
+  --m-ink:     #161513;
+  --m-ink-2:   #4E4D49;
+  --m-brand:   #262A33;
 
-  --m-ink:   #161513;
-  --m-ink-2: #4E4D49;
-  --m-ink-3: #6B6A65;
-
-  --m-brand:      #262A33;
-  --m-brand-deep: #15171C;
-  --m-brand-wash: #F4F1EC;
-
-  --m-success: #16A34A;
-  --m-warning: #F59E0B;
-
-  --m-r:    14px;
-  --m-r-lg: 20px;
-  --m-shadow:      0 1px 2px rgb(15 23 42 / .04), 0 8px 24px -12px rgb(15 23 42 / .10);
-  --m-shadow-lift: 0 1px 2px rgb(15 23 42 / .04), 0 18px 40px -18px rgb(15 23 42 / .18);
-  --m-shadow-hero: 0 40px 80px -32px rgb(15 23 42 / .28);
-
-  /* The redesigned home page (pages/HomeFilm.tsx, pages/landing/home/home.css): a dark page with a
-     paper statement on it. Declared here so every marketing colour stays in one block; nothing on
-     the other marketing pages reads them. Each text colour is measured against --m-graphite, and
+  /* The dark page and what sits on it. Each text colour is measured against --m-graphite, and
      each category tag's text against the bar part that fills it, in
      pages/landing/home/homeColours.test.ts. */
   --m-graphite: #111317;
@@ -505,148 +399,13 @@ input, textarea, select {
   color: var(--m-ink-2);
 }
 
-/* The prerendered homepage (pages/HomeCrawlerFallback.tsx) reserves the space where the hero's
-   dashboard and score row fade in once the bundle runs, and on a tall screen keeps its prose below
-   the fold until the real sections arrive. With scripting off nothing arrives, so both would be
-   empty space between the hero copy and the page below it. */
-@media (scripting: none) {
-  [data-hero-pending] { display: none; }
-  [data-hero-fold] { min-height: 0; }
-}
-
 @layer components {
-  /* The small uppercase label above a section heading. Carries more of the "designed" feel
-     than any other single element in the layout. */
-  .m-eyebrow {
-    font-size: .6875rem;
-    font-weight: 700;
-    letter-spacing: .09em;
-    text-transform: uppercase;
-    color: var(--m-brand);
-  }
-
-  /* Vertical rhythm. The page breathes because sections are ~112px tall, not 80px. */
-  .m-section     { padding-block: 7rem; background: var(--m-surface); }
-  .m-section-alt { padding-block: 7rem; background: var(--m-surface-alt); }
-  .m-section-deep {
-    padding-block: 7rem;
-    color: var(--color-deep-ink);
-    /* The radial wash is what stops a dark band reading as a flat black rectangle. A dark
-       graphite glow would vanish against this surface, so the wash borrows the brand's paper
-       tone instead — same family, the one value from it with any presence here. */
-    background:
-      radial-gradient(58% 76% at 76% 40%, rgb(244 241 236 / .08), transparent 62%),
-      var(--color-deep-surface);
-  }
-
-  /* Manrope, tight tracking, heavy. Most of the typographic difference lives here. */
-  .m-display {
-    font-family: 'Manrope', 'Inter', system-ui, sans-serif;
-    /* Max lowered from 3.75rem: at that size the hero's two-sentence headline (see Hero.tsx's own
-       comment on its column width) wrapped to 4 lines total on desktop, twice the 2-line budget a
-       hero headline should fit. 2.75rem, paired with that wider column, gets each sentence onto
-       exactly one line -- measured directly (getBoundingClientRect height / line-height) at
-       1440px after fonts loaded, not assumed from a screenshot. */
-    font-size: clamp(2.5rem, 5.2vw, 2.75rem);
-    font-weight: 800;
-    letter-spacing: -.035em;
-    line-height: 1.03;
-    color: var(--m-ink);
-  }
-  .m-h2 {
-    font-family: 'Manrope', 'Inter', system-ui, sans-serif;
-    font-size: clamp(1.875rem, 3.2vw, 2.5rem);
-    font-weight: 800;
-    letter-spacing: -.025em;
-    line-height: 1.12;
-    color: var(--m-ink);
-  }
-  .m-h3 {
-    font-family: 'Manrope', 'Inter', system-ui, sans-serif;
-    font-weight: 700;
-    letter-spacing: -.015em;
-    color: var(--m-ink);
-  }
-  .m-lead { font-size: 1.0625rem; line-height: 1.7; color: var(--m-ink-2); }
-
-  /* Flat, thin-bordered, barely shadowed -- not the app's elevated card. */
-  .m-card {
-    background: var(--m-surface);
-    border: 1px solid var(--m-line);
-    border-radius: var(--m-r);
-    box-shadow: var(--m-shadow);
-    transition: box-shadow .25s ease, transform .25s ease;
-  }
-  .m-card-hover:hover { box-shadow: var(--m-shadow-lift); transform: translateY(-3px); }
-
-  /* A node in the import / learning flow diagrams. */
-  .m-node {
-    display: inline-flex;
-    align-items: center;
-    gap: .5rem;
-    padding: .625rem .875rem;
-    background: var(--m-surface);
-    border: 1px solid var(--m-line);
-    border-radius: 10px;
-    font-size: .8125rem;
-    font-weight: 500;
-    color: var(--m-ink);
-    box-shadow: 0 1px 2px rgb(15 23 42 / .05);
-  }
-  .m-section-deep .m-node {
-    background: rgb(255 255 255 / .06);
-    border-color: rgb(255 255 255 / .12);
-    color: var(--color-deep-ink);
-    box-shadow: none;
-  }
-
-  /* Touch-target floor for text links (nav, footer). Measured on a 375px viewport, footer links
-     were 17px tall -- a column of those, tightly stacked, is genuinely hard to hit. Applied only
-     below md: on a pointer device 17px is a fine link, and forcing 44px there would stretch the
-     footer columns for no benefit. Height only, so nothing shifts horizontally. */
+  /* Touch-target floor for the logo link in the header and the footer (pages/landing/Logo.tsx).
+     Applied only below md: on a pointer device the link's own height is fine. Height only, so
+     nothing shifts horizontally. */
   @media (max-width: 767px) {
     .m-tap { display: inline-flex; align-items: center; min-height: 44px; }
   }
-
-  .m-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: .5rem;
-    /* 48px floor: the brief asks for large tap targets, and this is the control it applies to. */
-    min-height: 48px;
-    padding-inline: 1.5rem;
-    border-radius: 10px;
-    font-weight: 600;
-    font-size: .9375rem;
-    transition: background-color .2s ease, box-shadow .2s ease, transform .2s ease;
-  }
-  .m-btn-primary { background: var(--m-brand); color: #fff; box-shadow: 0 8px 20px -10px rgb(38 42 51 / .8); }
-  .m-btn-primary:hover { background: var(--m-brand-deep); transform: translateY(-1px); }
-  .m-btn-ghost { background: var(--m-surface); color: var(--m-ink); border: 1px solid var(--m-line); }
-  .m-btn-ghost:hover { border-color: #CBD5E1; transform: translateY(-1px); }
-
-  /* Sticky mobile action bar. Hidden at md+, where the hero CTAs are still reachable. */
-  .m-mobile-cta {
-    position: fixed;
-    inset-inline: 0;
-    bottom: 0;
-    z-index: 40;
-    padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom));
-    background: rgb(255 255 255 / .92);
-    backdrop-filter: blur(12px);
-    border-top: 1px solid var(--m-line);
-  }
-}
-
-/* Line charts that draw themselves as they scroll into view (brief: "line charts draw
-   themselves on scroll"). Paired with a dash-array set inline to the path's own length. */
-@keyframes drawLine { to { stroke-dashoffset: 0; } }
-.m-draw { animation: drawLine 1.6s ease forwards; }
-
-@media (prefers-reduced-motion: reduce) {
-  .m-draw { animation: none !important; stroke-dashoffset: 0 !important; }
-  .m-card-hover:hover, .m-btn-primary:hover, .m-btn-ghost:hover { transform: none; }
 }
 
 /* Advanced Reports' "Print / PDF" (pages/advancedReports/PrintSheet.tsx). The printable report is
@@ -864,6 +623,46 @@ input, textarea, select {
 .dash-columns { display: grid; gap: 18px; margin-top: 18px; }
 .dash-columns > div { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 @media (min-width: 1024px) { .dash-columns { grid-template-columns: 1.25fr 1fr; align-items: start; } }
+
+/* Insights: the headline card's two halves, its bars, and one dot for each small payment (components/insights). */
+.headline-card { display: flex; flex-wrap: wrap; gap: 28px 56px; }
+.headline-words { flex: 1 1 min(320px, 100%); min-width: 0; }
+.headline-beside { flex: 1 1 min(400px, 100%); min-width: 0; }
+.step-amount { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.step-amount.is-up { color: #f87171; }
+.step-amount.is-down { color: #8ED3AE; }
+.step-track { display: block; position: relative; height: 12px; margin-top: 8px; border-radius: 3px; background: #ffffff14; }
+.step-bar { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.step-bar.is-up { background: #f87171; }
+.step-bar.is-down { background: #8ED3AE; }
+.dot-row {
+  --dot: var(--color-danger);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 14px;
+  padding: 11px 0; border-top: 1px solid rgb(var(--color-ink) / 0.09); font-size: 15px;
+}
+.flow-hero .dot-row { --dot: #f87171; border-color: #ffffff21; }
+.dot-name { min-width: 0; overflow-wrap: anywhere; }
+.dot-times { margin-left: 8px; white-space: nowrap; color: var(--color-muted); }
+.flow-hero .dot-times { color: #B5B2A9; }
+.dot-dots { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 4px; }
+.dot-dots:empty { display: none; }
+.dot-dots i { width: 12px; height: 12px; border-radius: 50%; background: var(--dot); }
+.dot-amount { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--dot); text-align: right; }
+@media (min-width: 560px) {
+  .dot-row { grid-template-columns: minmax(0, 1fr) 172px minmax(62px, auto); }
+  .dot-dots { grid-column: 2; grid-row: 1; }
+  .dot-dots:empty { display: flex; }
+}
+/* A finding's buttons, and the questions about people and repeating payments that other pages draw smaller. */
+/* A whole fingertip, over the smaller heights of the links and buttons this page shares. */
+.dash-page .tap { min-height: 44px; }
+.look-row { padding: 14px 0; border-top: 1px solid rgb(var(--color-ink) / 0.09); }
+.look-row:focus { outline: 0; }
+.look-row button, .look-row a { min-height: 44px; }
+.look-row > .border-b { border: 0; padding-block: 0; }
+.look-text { padding: 8px 4px; font-size: 14px; font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; border-radius: 4px; }
+.ask-pill { min-height: 44px; padding: 8px 15px; border-radius: 22px; border: 1px solid rgb(var(--color-ink) / 0.18); font-size: 14px; font-weight: 500; text-align: left; }
+.ask-pill[aria-pressed='true'] { background: rgb(var(--color-ink)); color: var(--color-card); border-color: transparent; }
 
 /* The one notice. The cards that speak here bring a frame of their own; in the slot they share its one. */
 .notice-slot:not([hidden]) { display: flex; align-items: flex-start; gap: 4px 20px; flex-wrap: wrap; padding-block: 16px; }

@@ -46,7 +46,7 @@ export function linkToShare(path: string): string {
  * actionable on a phone -- nobody retypes a URL from memory of a popup -- so "Copy Link" puts it
  * on the clipboard via expo-clipboard (already a dependency, same API ReferralsScreen.tsx's own
  * share flow already uses) so the user can paste it into any browser themselves.
- * MySubscriptionScreen's two Linking.openURL calls don't go through this helper for the same
+ * SubscriptionScreen's two Linking.openURL calls don't go through this helper for the same
  * reason as before: that screen already has its own visible error UI (setError, matching
  * pause/resume) and a plain Alert here would just duplicate it.
  *

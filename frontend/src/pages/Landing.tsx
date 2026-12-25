@@ -1,113 +1,83 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
-import { Nav } from './landing/Nav';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { NavigationType, useNavigationType } from 'react-router-dom';
 import { OfferBanner } from './landing/OfferBanner';
-import { MagneticLink } from './landing/MagneticLink';
-import { Hero } from './landing/Hero';
-import { Problem } from './landing/Problem';
-import { ImportSection } from './landing/ImportSection';
-import { LearningSection } from './landing/LearningSection';
-import { BeforeAfter } from './landing/BeforeAfter';
-import { Trust } from './landing/Trust';
-import { Security } from './landing/Security';
-import { Capabilities } from './landing/Capabilities';
-import { AskFyn } from './landing/AskFyn';
-import { TrustStrip } from './landing/TrustStrip';
-import { Everywhere } from './landing/Everywhere';
-import { UseCases } from './landing/UseCases';
-import { Pricing } from './landing/Pricing';
-import { Faq } from './landing/Faq';
-import { FinalCta } from './landing/FinalCta';
 import { SiteFooter } from './landing/SiteFooter';
-import { Transition } from './landing/primitives';
+import { AskFynSection } from './landing/home/AskFynSection';
+import { CategoriesSection } from './landing/home/CategoriesSection';
+import { EndingSection } from './landing/home/EndingSection';
+import { FaqSection } from './landing/home/FaqSection';
+import { FilmSection } from './landing/home/FilmSection';
+import { HomeHeader } from './landing/home/HomeHeader';
+import { NeverSection } from './landing/home/NeverSection';
+import { PricingSection } from './landing/home/PricingSection';
+import { RemembersSection } from './landing/home/RemembersSection';
+import { MotionSwitch } from './landing/home/controls';
+import { setFilmStep } from './landing/home/filmStep';
+import { home } from './landing/landing-config';
+import type { HomeMotion, MotionState } from './landing/home/motion';
+import { setMotionOff } from './landing/home/motionChoice';
+import { useTopShiftGuard } from './landing/home/useTopShiftGuard';
 import { useCanonical } from '../hooks/useCanonical';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { usePageDescription } from '../hooks/usePageDescription';
 import { useRobotsNoindex } from '../hooks/useRobotsNoindex';
 import { HOME_TITLE, SITE_DESCRIPTION } from '../lib/siteUrl';
+import './landing/home/home.css';
+
+/** For `useSyncExternalStore`: whether this is a browser never changes, so nothing to listen to. */
+const neverChanges = () => () => {};
+
+/** What the page knows before the film has looked at the screen: plain, and no film to offer. */
+const NO_FILM: MotionState = { film: false, canRun: false, reason: null, step: 0 };
 
 /**
- * The landing page, as composition only.
+ * The home page. `data-home-film` marks its root for the build checks and the browser checks.
  *
- * Every section is its own file under ./landing so copy, layout and animation can be changed --
- * or A/B tested, or replaced entirely -- without opening a thousand-line component. This file is
- * the running order and nothing else; if you are here to edit words, you are in the wrong file.
+ * This is the plain page: ordinary markup and CSS, every word on it visible, nothing that needs
+ * script to be read. The film (landing/home/motion) is laid over this markup after the page is
+ * drawn, where the screen and the visitor allow it, and creates no markup of its own.
  *
- * THE RUNNING ORDER IS THE ARGUMENT. It is not a list of things the product does, it is one
- * continuous claim, and each section only makes sense in its position:
- *
- *   Hero .............. upload a statement, see where every rupee went
- *   Trust strip ....... is it safe to upload it here?         <- the anxiety, answered first
- *   Problem ........... reading it is the hard part          <- their month, named
- *   Read correctly .... so hand it over once, and we check   <- the lead story and its proof
- *   Learning .......... and it remembers your corrections
- *   Before / After .... this is what changes                 <- the payoff, stated plainly
- *   Capabilities ...... everything the statement can tell you
- *   Ask Fyn ........... and you can ask about it
- *   Trust ............. here is why we won't abuse it        <- the objection, met
- *   Security .......... and here is how it is protected
- *   Everywhere ........ wherever you are
- *   Use cases ......... whoever you are
- *   Pricing ........... free to start, Plus for more
- *   FAQ ............... the last few doubts
- *   Final CTA ......... your next statement is already coming
- *
- * Reordering sections breaks the argument even though nothing will error. Before moving one, work
- * out which question it answers and whether that question has been raised yet.
- *
- * The <Transition> bands are why this reads as one page rather than fourteen. Each interpolates
- * the surface it leaves into the surface it enters, so no boundary lands as a hard edge -- most
- * of all where the page falls into a dark band, which without the bleed reads as a slide change.
- * Their colours must match the adjoining sections' `tone`; a mismatch shows as a visible seam.
- *
- * Claim discipline, carried forward and non-negotiable on a financial product: no invented
- * testimonials, no fabricated counters, no customer logos, and nothing described as available
- * that isn't. Where a capability is real but unreleased -- the native apps, the paid tiers -- the
- * copy says so. Several sections carry a comment recording exactly what was verified; keep those
- * up to date rather than deleting them.
+ * Everything at the top level sits in a landmark: the skip link, an `aside` for the offer strip,
+ * the header, `main` and the footer. There is no fixed bar at the bottom of a phone screen and no
+ * spacer for one.
  */
-
-const WHITE = '#FFFFFF';
-const ALT = 'var(--m-surface-alt)'; // what `tone="alt"` paints (index.css); a hex copy drifted from it
-const DEEP = '#15171C'; // --color-deep-surface -- see index.css's comment on that token
-
-// Nav.tsx's own h-16 (64px) header height -- the rootMargin below shrinks the observer's
-// effective viewport by exactly this much, so overHero flips the moment Hero's bottom edge
-// scrolls up behind the navbar, not the literal top of the viewport.
-const NAV_HEIGHT_PX = 64;
-
 export default function Landing() {
-  // The homepage says what it is in the head, like every other page, instead of relying on the
-  // document it happens to be shown in. That document is index.html only on a direct visit. Reached
-  // from inside the app it is whatever was opened first, and the tab went on reading "Terms &
-  // Conditions — Fynora" over the homepage (measured in Chrome on production, 2026-10-10).
+  // The header is clear only while this mark, at the very top of the page, is on screen.
+  const top = useRef<HTMLSpanElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+
+  // The build's page for "/" is prerendered, and the app replaces it with this one when it
+  // starts. Seen in WebKit: on that replacement the browser's scroll anchoring moved the reader
+  // 2530px down, so a reload never came back to its place and a link to a section sometimes
+  // ended far past it. So this page arrives marked `data-swap`, for which home.css switches
+  // anchoring off, and with nothing in the new page to hold on to the browser stays where it is.
+  // The prerendered page is never marked (it is written with the server's answer, false):
+  // measured in Chromium, switching anchoring off there too left a reload 28px out, because the
+  // browser could no longer keep the reader's place while the fonts arrived.
+  const inBrowser = useSyncExternalStore(neverChanges, () => true, () => false);
+
+  // A strip above this page that opens or closes after the visitor has scrolled (the app shell's
+  // "Get the app" strip) keeps its place at the top, and what they are reading keeps its place
+  // on the screen. The offer strip is inside this page, and there the browser keeps the place.
+  // The same for a visitor who scrolled the server's page before this one took its place with
+  // the strip above it: the server's page is found by the mark both carry.
+  useTopShiftGuard(root, '[data-home-film]');
+
   useCanonical('/');
   useDocumentTitle(HOME_TITLE);
   usePageDescription(HOME_TITLE, SITE_DESCRIPTION);
   useRobotsNoindex(false);
-  const heroRef = useRef<HTMLDivElement | null>(null);
-  // Hero fills (or exceeds) the viewport at page load -- see the global chrome design spec's note
-  // on why observing the Hero element itself (rather than a 1px sentinel at its trailing edge)
-  // makes isIntersecting already correct without extra boundingClientRect math -- so `true` is
-  // the honest initial value before the observer's first callback fires.
-  const [overHero, setOverHero] = useState(true);
 
+  // A visitor can arrive with a fragment already in the address: a shared link such as /#pricing,
+  // or a tap on a link in the prerendered page before this one mounted. The browser looked for
+  // that id before these sections existed, so it is honoured here. A fragment that names nothing
+  // on this page, such as the retired #difference, does nothing.
+  //
+  // First the page drops the mark it arrived with (see `data-swap` below): it is in place now.
+  // The mark is taken off the element itself. React does not put it back, because the value it
+  // was given for it never changes.
   useEffect(() => {
-    const node = heroRef.current;
-    if (!node) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => setOverHero(entry.isIntersecting),
-      { rootMargin: `-${NAV_HEIGHT_PX}px 0px 0px 0px`, threshold: 0 }
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-
-  // A visitor can arrive with a fragment already in the URL: a shared link such as /#pricing, or a
-  // tap on "See how it works" in the prerendered first frame (HomeCrawlerFallback) before this page
-  // mounted. The browser looked for that id before these sections existed and found nothing, or
-  // found the first frame's own section, which this page has just replaced. So it is honoured here.
-  useEffect(() => {
+    root.current?.removeAttribute('data-swap');
     const fragment = window.location.hash.slice(1);
     if (!fragment) return;
     let id: string;
@@ -119,82 +89,133 @@ export default function Landing() {
     document.getElementById(id)?.scrollIntoView();
   }, []);
 
+  // The film. Its code is asked for a frame after the page is drawn, so the page never waits for
+  // it, and whatever goes wrong with it (the file not arriving, an error as it starts) leaves the
+  // plain page, which is complete without it. This effect comes after the one above on purpose:
+  // a visitor sent to a section further down is already there when the film looks, and the film
+  // does not start under a visitor who is not at the top.
+  //
+  // While the film shows, its four steps are not one under another on the page: they share one
+  // screen and scrolling moves between them. So a link to one of them cannot be left to the
+  // browser, which would scroll to where the element happens to be drawn. The film says where
+  // that step is; every other link, and every link while the page is plain, stays the browser's.
+  //
+  // The film is ended in a layout effect's cleanup, not this effect's. As it ends it notes where
+  // the visitor was, for when they come back with Back, and the app scrolls the next page to its
+  // top in a layout effect of its own (ScrollToTop). Seen in Chromium: ended from this effect's
+  // cleanup, the film read a page already scrolled to 0.
+  //
+  // What the film says about itself is kept here for the controls that depend on it: the motion
+  // switch, which is offered only where the film can run, and the rail and Skip, which are drawn
+  // only while the film is on. The step the film is at changes as the visitor scrolls, and only
+  // the rail reads it: it goes to filmStep, which the rail listens to, so a change of step alone
+  // draws the rail again and not the page.
+  const [motion, setMotion] = useState<MotionState>(NO_FILM);
+  const running = useRef<HomeMotion | undefined>(undefined);
+  // How the visitor came to this page, noted once: only after Back or Forward does the browser
+  // put them at the height they left at, and the film is told so.
+  const back = useRef(useNavigationType() === NavigationType.Pop);
+  useLayoutEffect(
+    () => () => {
+      running.current?.stop();
+      running.current = undefined;
+    },
+    [],
+  );
+  useEffect(() => {
+    const page = root.current;
+    if (!page) return;
+    let gone = false;
+
+    const told = (next: MotionState) => {
+      if (gone) return;
+      setFilmStep(next.film ? next.step : 0);
+      setMotion((was) => (was.film === next.film && was.canRun === next.canRun && was.reason === next.reason ? was : next));
+    };
+    const frame = requestAnimationFrame(() => {
+      import('./landing/home/motion')
+        .then((film) => {
+          if (!gone) running.current = film.startHomeMotion(page, told, { back: back.current });
+        })
+        .catch(() => {});
+    });
+
+    const follow = (event: MouseEvent) => {
+      const film = running.current;
+      if (!film || event.defaultPrevented || event.button !== 0) return;
+      // A step of the rail. Its buttons do nothing by themselves: only the film knows where a
+      // step is. The address is left alone, since a step of the film has no address of its own.
+      const part = event.target instanceof Element ? event.target.closest('[data-rail]') : null;
+      if (part) {
+        const step = Number(part.getAttribute('data-rail'));
+        const y = film.yForStep(step);
+        if (y === null) return;
+        window.scrollTo({ top: y });
+        // At the first step the rail is not on the screen, and a button left holding the
+        // keyboard's focus would be a hidden one: the next Tab would start from wherever the
+        // browser then chose. So the keyboard goes to what that step shows, the headline.
+        if (step === 0) page.querySelector<HTMLElement>('[data-scene="hero"] h1')?.focus({ preventScroll: true });
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="#"]') : null;
+      const href = link?.getAttribute('href');
+      if (!link || !href || link.target === '_blank') return;
+      let id: string;
+      try {
+        id = decodeURIComponent(href.slice(1));
+      } catch {
+        return;
+      }
+      const y = film.yFor(id);
+      if (y === null) return;
+      event.preventDefault();
+      // What the browser would have done with the address, so Back and a copied link still work.
+      if (window.location.hash !== href) window.history.pushState(window.history.state, '', href);
+      window.scrollTo({ top: y });
+      // And the other thing the browser would have done: the keyboard goes where the link went.
+      // The link itself is about to leave the screen with its step.
+      document.getElementById(id)?.querySelector<HTMLElement>('h1, h2')?.focus({ preventScroll: true });
+    };
+    page.addEventListener('click', follow);
+
+    return () => {
+      gone = true;
+      setFilmStep(0);
+      cancelAnimationFrame(frame);
+      page.removeEventListener('click', follow);
+      running.current?.stop();
+      running.current = undefined;
+    };
+  }, []);
+
   return (
-    <div className="marketing">
-      {/* Keyboard/screen-reader users otherwise have to tab through the entire nav (5 anchors +
-          2 CTAs) before reaching any page content, on a page with 15 sections below it. Visually
-          hidden until focused, per the standard sr-only/focus:not-sr-only pattern. */}
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[var(--m-brand)] focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white"
-      >
-        Skip to content
+    <div ref={root} className="marketing home-film" data-home-film="" data-swap={inBrowser ? '' : undefined}>
+      <a href="#main-content" className="hf-skip">
+        {home.nav.skipToContent}
       </a>
-      <OfferBanner />
-      <Nav overHero={overHero} />
-
+      {/* The offer strip. Empty, and so not drawn, while no offer is live. */}
+      <aside className="hf-strips">
+        <OfferBanner />
+      </aside>
+      {/* The switch is offered only where the film can run. Where it cannot, the header is given
+          nothing: its bar keeps the switch's place empty (so the links never move), and its menu
+          gets no row for it. */}
+      <HomeHeader top={top} controls={motion.canRun ? <MotionSwitch state={motion} onChange={setMotionOff} /> : undefined} />
       <main id="main-content">
-        <div ref={heroRef}>
-          <Hero />
-        </div>
-        {/* Hero's dark radial-gradient background bottoms out at #15171C (see Hero.tsx) -- this
-            bridges that into white, the same way every other section boundary on this page does.
-            Hero does not own any of its own exit fade; this band is the single place that does. */}
-        <Transition from="#15171C" to={WHITE} height={80} />
-
-        <TrustStrip />
-        <Problem />
-        <Transition from={WHITE} to={WHITE} height={0} />
-
-        <ImportSection />
-        <Transition from={WHITE} to={DEEP} height={112} />
-
-        <LearningSection />
-        <Transition from={DEEP} to={ALT} height={112} />
-
-        <BeforeAfter />
-        <Transition from={ALT} to={WHITE} />
-
-        <Capabilities />
-        <Transition from={WHITE} to={ALT} />
-
-        <AskFyn />
-        <Transition from={ALT} to={DEEP} height={112} />
-
-        <Trust />
-        <Transition from={DEEP} to={ALT} height={112} />
-
-        <Security />
-        <Transition from={ALT} to={WHITE} />
-
-        <Everywhere />
-        <Transition from={WHITE} to={ALT} />
-
-        {/* UseCases, Pricing and Faq are all the alt tone, so they meet without a band. A white
-            band between Pricing and Faq showed as a pale stripe between two identical surfaces. */}
-        <UseCases />
-        <Pricing />
-        <Faq />
-        <Transition from={ALT} to="var(--m-brand)" height={72} />
-
-        {/* No <Transition> needed here: FinalCta's gradient ends at #15171C, the same value
-            --color-deep-surface now resolves to, so SiteFooter's background already picks up
-            exactly where FinalCta leaves off. (This boundary used to need a bridge -- see PR
-            #1419 -- back when --color-deep-surface was still the old cool-navy hex.) */}
-        <FinalCta />
+        {/* Inside main so that nothing at the top level is outside a landmark. It is placed
+            against the page root, not main, so it still marks the very top of the page. */}
+        <span ref={top} className="hf-top-sentinel" aria-hidden="true" />
+        <FilmSection film={motion.film} />
+        <CategoriesSection />
+        <RemembersSection film={motion.film} />
+        <AskFynSection />
+        <NeverSection />
+        <PricingSection />
+        <FaqSection />
+        <EndingSection />
       </main>
       <SiteFooter />
-
-      {/* Sticky mobile action bar. Phone-only: at md+ the hero CTAs and the nav button are both
-          still in reach, so a permanent bar would only cover content. An <aside>, not a <div>: it
-          sits outside <main>, and a plain div there is content no landmark holds (axe `region`). */}
-      <aside aria-label="Get started" className="m-mobile-cta md:hidden">
-        <MagneticLink to="/auth" className="m-btn m-btn-primary w-full">
-          Import your first statement <ArrowRight size={16} />
-        </MagneticLink>
-      </aside>
-      {/* Reserves the space the fixed bar covers so the footer's last line stays reachable. */}
-      <div className="h-20 md:hidden" aria-hidden="true" />
     </div>
   );
 }

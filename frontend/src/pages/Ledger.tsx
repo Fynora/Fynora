@@ -605,7 +605,8 @@ export default function Ledger() {
     // since Ledger doesn't render that chart itself, but an edit/delete here changes exactly
     // the per-month totals that chart is built from. 'transactions-stats' is this page's own
     // KPI/chip aggregation query (above) -- an edit/delete changes exactly what it's built from.
-    ['transactions', 'transactions-stats', 'dashboard-summary', 'accounts', 'recent-transactions', 'budgets', 'goals', 'insights', 'report-months', 'report']
+    ['transactions', 'transactions-stats', 'dashboard-summary', 'accounts', 'recent-transactions', 'budgets', 'goals', 'insights', 'ai-insights', 'recurring',
+      'report-months', 'report']
       .forEach((key) => { void queryClient.invalidateQueries({ queryKey: [key] }); });
   }
 

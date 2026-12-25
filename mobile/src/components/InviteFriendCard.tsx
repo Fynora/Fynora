@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Share, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import { invitePromptApi, referralsApi, type InvitePromptEvent } from '../api/endpoints';
+import { useNavigation } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { invitePromptApi, passApi, referralsApi, type InvitePromptEvent } from '../api/endpoints';
 import { withShareSuppression } from '../lib/appLock';
 import { inviteMessage } from '../lib/inviteLink';
+import { trackNavigation } from '../lib/trackNavigation';
+import type { AppTabParamList } from '../navigation/types';
 import { spacing, typography, useTheme } from '../theme';
 import { Button } from './Button';
 import { Card } from './Card';
@@ -46,20 +50,33 @@ export function reportInviteEvent(event: InvitePromptEvent) {
  * and there is no native modal to stack under the store-rating sheet (a nested native Modal can
  * freeze iOS touches). ImportScreen does not ask for a rating on an import that shows this card.
  *
+ * While sealed passes are on it offers those instead, and leads to Refer and earn, where the question is
+ * picked.
+ *
  * Share opens the OS share sheet with the person's referral message (lib/inviteLink.ts).
  */
 export function InviteFriendCard({ style }: { style?: ViewStyle }) {
   const c = useTheme();
+  const navigation = useNavigation<BottomTabNavigationProp<AppTabParamList>>();
   const [code, setCode] = useState<string | null>(null);
+  /** Sealed passes are on, and this person has one to send. */
+  const [pass, setPass] = useState(false);
   const [state, setState] = useState<'asking' | 'shared' | 'dismissed'>('asking');
   const reported = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
-    referralsApi.myCode()
-      .then((mine) => {
-        if (cancelled || !mine?.code) return;
-        setCode(mine.code);
+    passApi.mine()
+      .then(async (passes) => {
+        // Someone with no pass left to send is not asked, and it does not count as asking.
+        if (passes.enabled) return passes.canSend ? { code: null } : null;
+        const { code: mine } = await referralsApi.myCode();
+        return mine ? { code: mine } : null;
+      })
+      .then((show) => {
+        if (cancelled || !show) return;
+        if (show.code) setCode(show.code);
+        else setPass(true);
         if (!reported.current) {
           reported.current = true;
           reportInviteEvent('SHOWN');
@@ -69,7 +86,7 @@ export function InviteFriendCard({ style }: { style?: ViewStyle }) {
     return () => { cancelled = true; };
   }, []);
 
-  if (!code || state === 'dismissed') return null;
+  if ((!code && !pass) || state === 'dismissed') return null;
 
   if (state === 'shared') {
     return (
@@ -100,6 +117,25 @@ export function InviteFriendCard({ style }: { style?: ViewStyle }) {
   function notNow() {
     reportInviteEvent('DISMISSED');
     setState('dismissed');
+  }
+
+  if (pass) {
+    return (
+      <Card testID="invite-friend-card" style={{ ...styles.card, ...style }}>
+        <View style={styles.head}>
+          <Text accessibilityRole="header" style={[typography.labelM, { color: c.ink }]}>Send a friend a question about their money</Text>
+          <Text style={[typography.bodyS, { color: c.ink }]}>Their own bank statement has the answer. Only they see it.</Text>
+        </View>
+        <View style={styles.actions}>
+          <Button label="Pick a question" variant="secondary" onPress={() => {
+            reportInviteEvent('SHARE_TAPPED');
+            trackNavigation('referrals', 'contextual');
+            navigation.navigate('More', { screen: 'Referrals', initial: false });
+          }} />
+          <Button label="Not now" variant="link" onPress={notNow} testID="invite-friend-not-now" />
+        </View>
+      </Card>
+    );
   }
 
   return (

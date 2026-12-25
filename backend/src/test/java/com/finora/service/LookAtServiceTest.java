@@ -287,7 +287,7 @@ class LookAtServiceTest {
     // ---- the new page's list (Insights redesign, design section 8)
 
     private static LookAtRowDto finding(String kind, String ackKind, String key, String merchant) {
-        return LookAtRowDto.finding(kind, ackKind, key, merchant, new BigDecimal("100"), "Sample.", "Sample detail.", null);
+        return LookAtRowDto.finding(kind, ackKind, key, merchant, new BigDecimal("100"), "Sample.", "Sample detail.", null, List.of());
     }
 
     private static final List<LookAtRowDto> FINDINGS = List.of(

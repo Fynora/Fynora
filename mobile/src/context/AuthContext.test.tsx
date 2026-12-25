@@ -1059,6 +1059,27 @@ describe('AuthContext foreground push wiring', () => {
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
+  it.each(['SEALED_PASS_USED', 'SEALED_PASS_PLUS_STARTED'])('refreshes what %s is about, with no pop-up over the answer', async (type) => {
+    mockedShowSystemNotification.mockResolvedValue(true);
+    mockedAuthApi.login.mockResolvedValue({ data: SESSION } as never);
+    const invalidate = jest.spyOn(QueryClient.prototype, 'invalidateQueries');
+    const view = renderAuth();
+    await settle(view);
+    await act(async () => {
+      await auth.login('someone@example.com', 'pw');
+    });
+
+    await act(async () => {
+      latestHandler()({ messageId: 'm-pass', notification: { title: 'A title', body: 'A body.' }, data: { type } } as never);
+    });
+
+    expect(mockedShowSystemNotification).toHaveBeenCalledWith('A title', 'A body.', 'm-pass', { type });
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['passes-mine'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['entitlements'] });
+    invalidate.mockRestore();
+  });
+
   // People Part 17 PR 2: reminders are news too; the ref goes with the copy so a tap opens the person.
   it.each(['PEOPLE_DUE_PASSED', 'PEOPLE_REPAY_DUE_PASSED', 'PEOPLE_OWED_A_WHILE', 'PEOPLE_REIMBURSEMENT_WAITING'])(
     'posts the %s reminder as a system notification with its ref, with no pop-up', async (type) => {
