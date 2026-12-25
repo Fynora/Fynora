@@ -11,11 +11,13 @@ interface Props {
   onImportStatement: () => void;
   onAddTransaction: () => void;
   onAddGoal: () => void;
+  /** Left out while Ask Fyn's ready answers are off. */
+  onAskFyn?: () => void;
 }
 
-/** The bottom-nav floating "+" button's action sheet. Three destinations, same icons the
+/** The bottom-nav floating "+" button's action sheet. Its destinations use the same icons the
  *  existing Quick Actions card already uses for the same actions, for visual consistency. */
-export function QuickActionSheet({ visible, onClose, onImportStatement, onAddTransaction, onAddGoal }: Props) {
+export function QuickActionSheet({ visible, onClose, onImportStatement, onAddTransaction, onAddGoal, onAskFyn }: Props) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -35,6 +37,7 @@ export function QuickActionSheet({ visible, onClose, onImportStatement, onAddTra
             { icon: 'cloud-upload-outline', label: 'Import statement', onPress: () => pick(onImportStatement) },
             { icon: 'add-circle-outline', label: 'Add transaction', onPress: () => pick(onAddTransaction) },
             { icon: 'flag-outline', label: 'Add Goal', onPress: () => pick(onAddGoal) },
+            ...(onAskFyn ? [{ icon: 'chatbubble-outline', label: 'Ask Fyn', onPress: () => pick(onAskFyn) }] as const : []),
           ] as const
         ).map((row) => (
           <Pressable key={row.label} onPress={row.onPress} style={styles.row} accessibilityRole="button" accessibilityLabel={row.label}>

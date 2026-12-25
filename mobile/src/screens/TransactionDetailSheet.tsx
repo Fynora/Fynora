@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { transactionsApi } from '../api/endpoints';
+import { transactionsApi, type FynQuestion } from '../api/endpoints';
+import { monthOf, spendingIn } from '../lib/fyn';
 import { AppModal } from '../components/AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -48,6 +49,8 @@ interface Props {
   onTransactionChanged: (transaction: Transaction) => void;
   /** What this money was, from the full "Counts as" picker. The host closes this sheet first. */
   onPickKind: () => void;
+  /** Opens Ask Fyn with this question. Left out while its ready answers are off. The host closes this sheet first. */
+  onAskFyn?: (question: FynQuestion) => void;
 }
 
 /**
@@ -73,7 +76,7 @@ export function TransactionDetailSheet({
   transaction: t, onClose, onChangeCategory, onEdit, onViewSource, onExplainCategory,
   onMarkTransfer, onUnmarkTransfer, unmarking, onViewCorrection, onDelete, deleting,
   onShareOfABill, onSplit, onSplitBill, onOpenPerson, onOpenEvent,
-  onOpenPurchase, onTransactionChanged, onPickKind,
+  onOpenPurchase, onTransactionChanged, onPickKind, onAskFyn,
 }: Props) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
@@ -282,6 +285,16 @@ export function TransactionDetailSheet({
                 disabled={busy}
                 testID={`explain-button-${t.id}`}
               />
+              {/* Only for a payment that counts as spending, in a category of its own. */}
+              {onAskFyn && t.type === 'EXPENSE' && t.reconciliationStatus === 'OK' && t.categoryId ? (
+                <ActionRow
+                  icon="chatbubble-outline"
+                  label={`Ask Fyn about ${t.categoryName} in ${monthOf(t.date.slice(0, 7))}`}
+                  onPress={() => onAskFyn(spendingIn(t.date.slice(0, 7), t.categoryName))}
+                  disabled={busy}
+                  testID={`ask-fyn-button-${t.id}`}
+                />
+              ) : null}
               {t.reconciliationStatus === 'TRANSFER' ? (
                 <ActionRow
                   icon="swap-horizontal"

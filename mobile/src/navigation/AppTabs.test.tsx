@@ -15,6 +15,9 @@ const mockNavigate = jest.fn();
 // value here keeps the tab bar free of a query client.
 let mockLookAtCount = 0;
 jest.mock('../lib/useInsightsLookAtCount', () => ({ useInsightsLookAtCount: () => mockLookAtCount }));
+const mockFyn = { on: false };
+const mockOpenFyn = jest.fn();
+jest.mock('../components/fyn/useFyn', () => ({ useFynOn: () => ({ on: mockFyn.on, known: true }), useOpenFyn: () => mockOpenFyn }));
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: mockNavigate }),
   // The floating pill builds its navigate action with this, same as the library's own bar.
@@ -93,6 +96,7 @@ jest.mock('../screens/PersonScreen', () => ({ PersonScreen: () => null }));
 jest.mock('../screens/EventScreen', () => ({ EventScreen: () => null }));
 jest.mock('../screens/GmailReviewScreen', () => ({ GmailReviewScreen: () => null }));
 jest.mock('../screens/AdvancedReportsScreen', () => ({ AdvancedReportsScreen: () => null }));
+jest.mock('../screens/FynScreen', () => ({ FynScreen: () => null }));
 jest.mock('../screens/BudgetsScreen', () => ({ BudgetsScreen: () => null }));
 jest.mock('../screens/SubscriptionScreen', () => ({ SubscriptionScreen: () => null }));
 jest.mock('../screens/GoalsScreen', () => ({ GoalsScreen: () => null }));
@@ -201,6 +205,15 @@ describe('AppTabs floating + button', () => {
     fireEvent.press(screen.getByLabelText('Quick actions'));
     fireEvent.press(screen.getByText('Add Goal'));
     expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Goals', initial: false });
+  });
+
+  it('offers Ask Fyn while that is on', () => {
+    mockFyn.on = true;
+    render(<TourTargetProvider><AppTabs /></TourTargetProvider>);
+    fireEvent.press(screen.getByLabelText('Quick actions'));
+    fireEvent.press(screen.getByText('Ask Fyn'));
+    expect(mockOpenFyn).toHaveBeenCalledWith(undefined, 'fab');
+    mockFyn.on = false;
   });
 
   it('ticks once on "+", and not again for the row that opens a screen', () => {

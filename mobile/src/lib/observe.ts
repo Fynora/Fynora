@@ -63,6 +63,7 @@ export const OBSERVE_FILTERED_PARAMS: readonly string[] = [
   'linkId',
   'sessionId',
   'ticketId',
+  'ask',
   // AppTabParamList
   'openAddTransaction',
   'nonce',

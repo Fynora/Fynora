@@ -18,6 +18,8 @@ import { toUserMessage } from '../lib/apiError';
 import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
 import { spacing, radius, useTheme } from '../theme';
 import { GlassScreen } from '../components/GlassScreen';
+import { useFynOn } from '../components/fyn/useFyn';
+import { FynAnswersScreen } from './FynAnswersScreen';
 import { useTabBarSpace } from '../navigation/useTabBarSpace';
 import { useKeyboardVisible } from '../lib/useKeyboardVisible';
 
@@ -53,6 +55,14 @@ const SUGGESTED_QUESTIONS = [
  *  user who reaches this many answers is asked the same way, whatever they thought of them. */
 const REVIEW_PROMPT_AFTER_ANSWERS = 3;
 
+/** Ask Fyn: with tapped answers once the server switches them on, the chat before them until then. */
+export function FynScreen() {
+  usePreventScreenCapture();
+  const { on, known } = useFynOn();
+  if (!known) return <GlassScreen style={styles.flex}>{null}</GlassScreen>;
+  return on ? <FynAnswersScreen /> : <TypedFynScreen />;
+}
+
 /**
  * Mobile counterpart to frontend/src/components/FynWidget.tsx -- same FYN_CHAT gate, same
  * resume-on-mount conversation continuity (GET /fyn/chat/history), same screenshot attach and
@@ -62,8 +72,7 @@ const REVIEW_PROMPT_AFTER_ANSWERS = 3;
  * usePreventScreenCapture, like InsightsScreen/AdvancedReportsScreen: Fyn narrates real balance,
  * spend, and budget figures, the same screenshot/recording exposure those screens already guard.
  */
-export function FynScreen() {
-  usePreventScreenCapture();
+function TypedFynScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
@@ -99,7 +108,7 @@ function UpgradePrompt() {
   const c = useTheme();
   return (
     <Card style={styles.upgradePrompt}>
-      <EmptyState message="Ask Fyn is a premium feature -- a chat assistant that answers questions about your own balance, spending, and budgets, built from your real transaction history." />
+      <EmptyState message="Ask Fyn isn't included in your plan right now. It answers questions about your own balance, spending and budgets from your statements." />
       <Text style={[styles.upgradeHint, { color: c.primary }]}>Open Settings › Subscription to view plans.</Text>
     </Card>
   );

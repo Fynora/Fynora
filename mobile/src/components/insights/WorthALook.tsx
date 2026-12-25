@@ -27,6 +27,8 @@ import type { TrackInsights } from './useInsightsEvents';
 
 /** How many rows show before "Show all". Rows kept for later come after and are always shown. */
 export const FIRST_ROWS = 5;
+/** How many Ask Fyn shows before it sends the person to Insights for the rest. */
+const BRIEF_ROWS = 3;
 
 const DONE_WORDS = { 'equal-payments': 'Both are right', 'bank-charge': 'Got it', 'price-change': 'Got it' } as const;
 
@@ -79,18 +81,24 @@ function Finding({ row, buttons, track }: { row: FindingRow; buttons: (done: str
  * "Worth a look": findings to check and questions to answer, in the server's order. The section is not drawn
  * with nothing to say.
  */
-export function WorthALook({ month, track, visit, onImport }: {
+export function WorthALook({ month, track, visit, onImport, brief }: {
   /** The picked month (YYYY-MM), or null for the newest. */
   month: string | null;
   track: TrackInsights;
   /** What was marked done on this visit, kept by the screen while the month changes. */
   visit: VisitMemory;
   onImport: () => void;
+  /** Ask Fyn's opening screen: the first few rows under a heading that counts them all, and a link to Insights
+   *  for the rest. `covered` says how far the statements reach. */
+  brief?: { covered: string | null };
 }) {
   const c = useTheme();
   const navigation = useNavigation<Tabs>();
   const { status, rows, error, retry, done, undo, answered, later, reopen } = useWorthALook(month, track, visit);
   const [all, setAll] = useState(false);
+  const first = brief ? BRIEF_ROWS : FIRST_ROWS;
+  /** Rows kept for later here. In Ask Fyn those kept earlier stay in Insights. */
+  const [keptHere, setKeptHere] = useState<Set<string>>(new Set());
 
   // The built-in Paid back kind, which "Always do this for <person>" remembers the sender with.
   const kindsQ = useQuery({ queryKey: ['inflow-kinds'], queryFn: () => inflowApi.kinds(), retry: false });
@@ -108,7 +116,11 @@ export function WorthALook({ month, track, visit, onImport }: {
 
   // The button that was pressed goes away, so a screen reader is told what took its place.
   function markDone(row: LookAtRow) { done(row); AccessibilityInfo.announceForAccessibility(`Done: ${rowLabel(row)}`); }
-  function keepForLater(row: LookAtRow) { later(row); AccessibilityInfo.announceForAccessibility(`Saved for later: ${rowLabel(row)}`); }
+  function keepForLater(row: LookAtRow) {
+    setKeptHere((now) => new Set(now).add(row.key));
+    later(row);
+    AccessibilityInfo.announceForAccessibility(`Saved for later: ${rowLabel(row)}`);
+  }
 
   const doneButton = (row: LookAtRow, words: string) => (
     <OutlineButton label={words} spokenLabel={`${words}: ${rowLabel(row)}`} onPress={() => markDone(row)} />
@@ -173,17 +185,17 @@ export function WorthALook({ month, track, visit, onImport }: {
 
   const left = rows.filter((r) => r.state === 'open').length;
   const saved = rows.filter((r) => r.state === 'saved').length;
-  if (status === 'ready' && rows.length === 0 && !prompt && !picking && !splitting) return null;
+  if (!brief && status === 'ready' && rows.length === 0 && !prompt && !picking && !splitting) return null;
 
   // Only rows still to look at are held back; a done or saved line is short, and hiding it would lose its Undo.
   let open = 0;
-  const visible = rows.filter((r) => r.state !== 'open' || ++open <= FIRST_ROWS || all);
+  const visible = rows.filter((r) =>
+    r.state === 'open' ? ++open <= first || all : r.state === 'done' || !brief || keptHere.has(r.row.key));
   const count = status !== 'ready' ? undefined : [left > 0 ? `${left} left` : saved > 0 ? '' : 'All done', saved > 0 ? `${saved} saved for later` : '']
     .filter(Boolean).join(', ');
 
-  return (
-    <DashboardCard testID="worth-a-look">
-      <DashboardSectionHeader title="Worth a look" caption={count} />
+  const content = (
+    <>
       {status === 'loading' ? <RowsLoading label="Loading what is worth a look" count={3} />
         : status === 'error' ? <SectionFailed text="We couldn't load what is worth a look." onRetry={retry} />
           : visible.map(({ row, state }, i) => (
@@ -200,7 +212,10 @@ export function WorthALook({ month, track, visit, onImport }: {
               )}
             </View>
           ))}
-      {status === 'ready' && left > FIRST_ROWS && !all ? <TextLink label={`Show all ${left}`} onPress={() => setAll(true)} /> : null}
+      {brief && status === 'ready' && left > first ? (
+        <TextLink label={`See all ${left} in Insights`} onPress={() => { trackNavigation('insights', 'contextual'); navigation.navigate('Insights'); }} />
+      ) : null}
+      {!brief && status === 'ready' && left > FIRST_ROWS && !all ? <TextLink label={`Show all ${left}`} onPress={() => setAll(true)} /> : null}
       {error ? <Text accessibilityRole="alert" style={[typography.bodyM, { color: c.dangerInk }]}>{error}</Text> : null}
       {prompt}
       {picking && picking.txnId ? (
@@ -220,12 +235,32 @@ export function WorthALook({ month, track, visit, onImport }: {
           onLinkIt={() => { const item = splitting; setSplitting(null); openDay(item); }}
         />
       ) : null}
+    </>
+  );
+
+  if (brief) {
+    const nothing = status === 'ready' && visible.length === 0 && !error;
+    return (
+      <View testID="worth-a-look">
+        <Text accessibilityRole="header" style={[typography.screenTitle, { color: c.ink }]}>
+          {status !== 'ready' ? 'Things to check' : left > 0 ? `${left} ${left === 1 ? 'thing' : 'things'} to check` : 'All checked'}
+        </Text>
+        {brief.covered ? <Text style={[typography.bodyM, styles.detail, { color: c.mutedInk }]}>{brief.covered}</Text> : null}
+        {nothing ? content : <DashboardCard style={styles.brief}>{content}</DashboardCard>}
+      </View>
+    );
+  }
+  return (
+    <DashboardCard testID="worth-a-look">
+      <DashboardSectionHeader title="Worth a look" caption={count} />
+      {content}
     </DashboardCard>
   );
 }
 
 const styles = StyleSheet.create({
   row: { paddingVertical: spacing.ms },
+  brief: { marginTop: spacing.ms, paddingVertical: spacing.xs },
   detail: { marginTop: spacing.xs },
   proof: { marginTop: spacing.sm, borderRadius: radius.md, paddingHorizontal: spacing.ms, paddingVertical: spacing.xs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.md, rowGap: spacing.xs, marginTop: spacing.sm },
