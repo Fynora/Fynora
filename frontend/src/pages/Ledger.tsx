@@ -1370,6 +1370,7 @@ function ExplanationModal({ transaction, onClose }: { transaction: Transaction; 
   const [pickKind, setPickKind] = useState(false);
   const [version, setVersion] = useState(0); // reloads "Counts as" after a refund answer
   const invalidateMoneyFigures = useInvalidateMoneyFigures();
+  const queryClient = useQueryClient();
   const heading = useRef<HTMLHeadingElement>(null);
 
   const latest = useRef(0); // only the last request sent may fill the panel
@@ -1402,6 +1403,7 @@ function ExplanationModal({ transaction, onClose }: { transaction: Transaction; 
 
   async function refundChanged() {
     invalidateMoneyFigures();
+    void queryClient.invalidateQueries({ queryKey: ['transactions-stats'] }); // this page's own totals
     await load(shown.id);
     setPickKind(false);
     setVersion((v) => v + 1);
