@@ -250,7 +250,8 @@ export function RootNavigator() {
             component={PassScreen}
             getId={({ params }) => params.passCode}
             options={{
-              headerShown: true, title: '', headerShadowVisible: false, headerTintColor: c.ink,
+              // Without a name iOS shows the route's own, "AuthEntry".
+              headerShown: true, title: '', headerBackTitle: 'Sign in', headerShadowVisible: false, headerTintColor: c.ink,
               headerStyle: { backgroundColor: c.bg /* glass-exempt: native-stack header, as in AppTabs' MoreNavigator */ },
             }}
           />

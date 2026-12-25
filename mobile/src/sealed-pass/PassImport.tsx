@@ -84,6 +84,6 @@ export function AnswerFirst({ saved, children }: { saved: string[]; children: Re
 }
 
 const styles = StyleSheet.create({
-  card: { gap: spacing.xs },
+  card: { gap: spacing.xs, marginBottom: spacing.md },
   waiting: { flex: 1, padding: spacing.md, gap: spacing.md },
 });

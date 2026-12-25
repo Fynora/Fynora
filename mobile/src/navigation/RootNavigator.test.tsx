@@ -97,7 +97,10 @@ jest.mock('./useShareIntentDeepLink', () => ({
 // Onboarding/AppTabs) is selected -- the thing this test file is actually about.
 // Every rendered <Screen>'s props are recorded by route name, so a test can assert on options the
 // rendering itself doesn't exercise (getId).
-const mockScreenProps: Record<string, { getId?: (arg: { params?: { token?: string } }) => string | undefined }> = {};
+const mockScreenProps: Record<string, {
+  getId?: (arg: { params?: { token?: string } }) => string | undefined;
+  options?: { headerBackTitle?: string };
+}> = {};
 jest.mock('@react-navigation/native-stack', () => ({
   createNativeStackNavigator: () => ({
     Navigator: ({ children }: { children: ReactNode }) => children,
@@ -431,6 +434,12 @@ describe('RootNavigator', () => {
     expect(getId).toBeDefined();
     expect(getId?.({ params: { token: 'first-link' } })).toBe('first-link');
     expect(getId?.({ params: { token: 'second-link' } })).toBe('second-link');
+  });
+
+  it('names the way back from a pass in words, not by the internal name of the sign-in screen', () => {
+    mockedUseAuth.mockReturnValue(authState({ token: null }));
+    render(<RootNavigator />);
+    expect(mockScreenProps.Pass.options?.headerBackTitle).toBe('Sign in');
   });
 
   it('hands the reset-link hook the real auth state and logout, so a signed-in phone can be signed out first', () => {

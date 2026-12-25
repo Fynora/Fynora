@@ -98,18 +98,21 @@ export function PassCard({ closed = false, question, from, days, note, onOpen }:
   ) : <View style={styles.pass}>{body}</View>;
 }
 
-/** The ivory paper, behind whatever is drawn on it. Its parent clips the corners. */
+/** The ivory paper, behind whatever is drawn on it. Its parent clips the corners. In a View of its own: a
+ *  drawing 100% wide is measured inside the parent's padding, and would stop short of the edge. */
 export function Ivory() {
   return (
-    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
-      <Defs>
-        <LinearGradient id="pass-ivory" x1="0.35" y1="0" x2="0.65" y2="1">
-          <Stop offset="0" stopColor="#FBF6EC" />
-          <Stop offset="1" stopColor="#E6DCC9" />
-        </LinearGradient>
-      </Defs>
-      <Rect width="100%" height="100%" fill="url(#pass-ivory)" />
-    </Svg>
+    <View style={StyleSheet.absoluteFill}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id="pass-ivory" x1="0.35" y1="0" x2="0.65" y2="1">
+            <Stop offset="0" stopColor="#FBF6EC" />
+            <Stop offset="1" stopColor="#E6DCC9" />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#pass-ivory)" />
+      </Svg>
+    </View>
   );
 }
 
