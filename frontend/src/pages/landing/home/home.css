@@ -108,6 +108,82 @@
   unicode-range: U+0000-00FF, U+2000-206F, U+20B9;
 }
 
+/* ---------- The rupee sign ---------- */
+
+/* The sign is this page's only character outside the fonts' "latin" files. One sign was enough to
+   make a browser fetch the whole "latin-ext" file of every weight it is set in: five files, 121 KB,
+   before first paint (e2e/home/measure.spec.ts). These files hold the sign alone, cut from those
+   same latin-ext files with every layout feature kept (fonttools: pyftsubset <file>
+   --unicodes=U+20B9 --layout-features='*' --flavor=woff2), so it draws as it did, from under a
+   kilobyte. One face for each weight src/fonts.ts ships. The family goes first in every font
+   list of this file, ahead of the family it was cut from, whose own latin-ext face would otherwise
+   be asked for the sign; homeFonts.test.ts checks both. It never sets a line's height: a face
+   without the space character is not the first available font. */
+@font-face {
+  font-family: 'Inter Rupee';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/inter-rupee-400.woff2') format('woff2');
+  unicode-range: U+20B9;
+}
+@font-face {
+  font-family: 'Inter Rupee';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('./fonts/inter-rupee-500.woff2') format('woff2');
+  unicode-range: U+20B9;
+}
+@font-face {
+  font-family: 'Inter Rupee';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/inter-rupee-600.woff2') format('woff2');
+  unicode-range: U+20B9;
+}
+@font-face {
+  font-family: 'Inter Rupee';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/inter-rupee-700.woff2') format('woff2');
+  unicode-range: U+20B9;
+}
+@font-face {
+  font-family: 'Inter Rupee';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('./fonts/inter-rupee-800.woff2') format('woff2');
+  unicode-range: U+20B9;
+}
+@font-face {
+  font-family: 'Manrope Rupee';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/manrope-rupee-600.woff2') format('woff2');
+  unicode-range: U+20B9;
+}
+@font-face {
+  font-family: 'Manrope Rupee';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/manrope-rupee-700.woff2') format('woff2');
+  unicode-range: U+20B9;
+}
+@font-face {
+  font-family: 'Manrope Rupee';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('./fonts/manrope-rupee-800.woff2') format('woff2');
+  unicode-range: U+20B9;
+}
+
 /* ---------- Page base ---------- */
 
 .marketing.home-film {
@@ -115,7 +191,7 @@
   display: flow-root; /* the header's top margin stays inside the page; none of the body shows above it */
   background: var(--m-graphite);
   color: var(--m-text-2);
-  font-family: 'Inter', 'Inter as Arial', 'Inter as Roboto', system-ui, sans-serif;
+  font-family: 'Inter Rupee', 'Inter', 'Inter as Arial', 'Inter as Roboto', system-ui, sans-serif;
   font-size: 17px;
   line-height: 1.6;
 }
@@ -200,7 +276,7 @@
 
 .home-film :is(h1, h2, h3) {
   margin: 0;
-  font-family: 'Manrope', 'Manrope as Arial', 'Manrope as Roboto', 'Inter', system-ui, sans-serif;
+  font-family: 'Manrope Rupee', 'Manrope', 'Manrope as Arial', 'Manrope as Roboto', 'Inter', system-ui, sans-serif;
   font-weight: 800;
   line-height: 1.05;
   letter-spacing: -0.04em;
@@ -664,7 +740,7 @@
   height: 42px;
 }
 .home-film .hf-sheet-head b {
-  font: 700 15px 'Manrope', 'Inter', system-ui, sans-serif;
+  font: 700 15px 'Manrope Rupee', 'Manrope', 'Inter', system-ui, sans-serif;
 }
 .home-film .hf-sheet-head span,
 .home-film .hf-sheet-line {
@@ -813,7 +889,7 @@
 .home-film .hf-meter dd {
   margin: 0;
   color: var(--m-text);
-  font: 700 30px/1.25 'Manrope', 'Inter', system-ui, sans-serif;
+  font: 700 30px/1.25 'Manrope Rupee', 'Manrope', 'Inter', system-ui, sans-serif;
   letter-spacing: -0.03em;
 }
 
@@ -2099,46 +2175,68 @@
      movement code marks the list data-phone only where the questions stand beside it and the phone
      and every answer fit on the screen; without the mark this is the plain list.
 
-     The questions go down the left, far enough apart that each has the screen to itself for a
-     while. The phone stays on the screen beside them (sticky) and shows one answer: that of the
-     question marked data-turn, which is the one scrolled to until the visitor presses one, and
-     the pressed one after that. The frame and all four answers stand in the same place; an answer
-     that is not shown is only not drawn, so a screen reader still reads all four. */
+     The questions go down the left in large words, each two fifths of the screen tall, so each has
+     the middle of the screen to itself for a while; the one being asked (data-turn) is lit and a
+     little larger. The phone stays on the screen beside them (sticky), from the top of the
+     section's words (data-beside keeps those to the questions' column, --hf-lift is how far up
+     the phone starts), and turns as the section passes (--hf-pose).
+
+     The frame and all four answers stand in the same place. Each answer is its question said again
+     and Fyn's reply, at the foot of the phone's screen. The newest is that of the question marked
+     data-turn: the one scrolled to until the visitor presses one, and the pressed one after that.
+     Those asked before it (data-old) stay above it, fainter, each moved up by what was said after
+     it (--hf-up); those not asked yet are only not drawn, so a screen reader still reads all four.
+     One asked going forward (data-new) comes in, its reply a moment after its question. */
   .home-film[data-film] .hf-questions[data-phone] {
     /* The phone's height: what the screen has under the header, up to a phone's own. */
     --hf-phone-h: clamp(380px, calc(100svh - 150px), 624px);
-    grid-template-columns: minmax(0, 1fr) 304px;
-    gap: 0 clamp(32px, 7vw, 120px);
+    /* The phone's column is never narrower than the phone. */
+    grid-template-columns: minmax(0, 1.15fr) minmax(304px, 1fr);
+    gap: 0 clamp(24px, 4.2vw, 60px);
     align-items: start;
+    margin-top: 6svh;
+  }
+  /* The section's words keep to the questions' column: 1.15 parts of 2.15, or what the phone's own
+     304px leaves where the screen is narrow. */
+  .home-film[data-film] .hf-wrap[data-beside] > h2 {
+    max-width: min((100% - clamp(24px, 4.2vw, 60px)) * 0.535, 100% - 304px - clamp(24px, 4.2vw, 60px));
+  }
+  .home-film[data-film] .hf-wrap[data-beside] > .hf-lead {
+    max-width: min(24em, (100% - clamp(24px, 4.2vw, 60px)) * 0.535, 100% - 304px - clamp(24px, 4.2vw, 60px));
+  }
+  .home-film[data-film] .hf-wrap[data-beside] > .hf-small {
+    max-width: min(40em, (100% - clamp(24px, 4.2vw, 60px)) * 0.535, 100% - 304px - clamp(24px, 4.2vw, 60px));
   }
   .home-film[data-film] .hf-questions[data-phone] .hf-question {
     display: contents;
   }
   .home-film[data-film] .hf-questions[data-phone] .hf-question button {
     grid-column: 1;
-    justify-self: start;
-    width: auto;
-    margin-bottom: clamp(110px, 24svh, 240px);
-    /* A question reached with Tab is brought to where the phone is whole beside it, not left at
-       the screen's edge with the phone half off it. */
-    scroll-margin: 30svh 0 55svh;
-    padding-left: 22px;
-    box-shadow: inset 3px 0 rgb(255 255 255 / 0.15);
-    font-size: clamp(26px, 3.4vw, 46px);
+    display: flex;
+    align-items: center;
+    min-height: 42svh;
+    /* A question reached with Tab is brought to the middle of the screen, where it is asked. */
+    scroll-margin: 29svh 0;
+    color: var(--m-text-3);
+    font-size: clamp(30px, 3.9vw, 58px);
+    line-height: 1.08;
+    letter-spacing: -0.045em;
+    transform-origin: 0 50%;
+    transition:
+      color 0.45s,
+      transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
   }
-  /* The first question stands level with the middle of the phone, so the phone is whole on the
-     screen by the time that question is half-way up it. The last has room under it for the phone
-     to stay where it is until that question has had its turn: without it the list's end pushed
-     the phone up under the header (19px from the top of a 1024x700 screen). */
-  .home-film[data-film] .hf-questions[data-phone] .hf-question:first-of-type button {
-    margin-top: calc(var(--hf-phone-h, 520px) / 2 - 30px);
+  .home-film[data-film] .hf-questions[data-phone] .hf-question button:hover {
+    color: var(--m-text-2);
   }
+  /* The last has room under it for the phone to stay where it is until that question is in the
+     middle of the screen: without it the list's end pushed the phone up under the header. */
   .home-film[data-film] .hf-questions[data-phone] .hf-question:last-of-type button {
-    margin-bottom: calc(var(--hf-phone-h, 520px) / 2 + 16svh + 36px);
+    margin-bottom: max(0px, var(--hf-phone-h, 520px) / 2 + 36px - 21svh);
   }
   .home-film[data-film] .hf-questions[data-phone] .hf-question[data-turn] button {
     color: var(--m-text);
-    box-shadow: inset 3px 0 var(--m-mint);
+    transform: scale(1.04);
   }
   .home-film[data-film] .hf-questions[data-phone] .hf-phone,
   .home-film[data-film] .hf-questions[data-phone] .hf-question p {
@@ -2147,75 +2245,193 @@
     top: calc(36px + (100svh - var(--hf-phone-h, 520px)) / 2);
     grid-column: 2;
     grid-row: 1 / span 4;
+    justify-self: center;
     box-sizing: border-box;
+    width: 304px;
     height: var(--hf-phone-h, 520px);
-    margin: 0;
+    margin: calc(-1 * var(--hf-lift, 0px)) 0 0;
+    /* The frame and the answers are one phone: each is turned the same way about the same middle. */
+    transform: perspective(1500px) var(--hf-pose, rotateY(-12deg) rotateX(4deg) rotateZ(1.5deg));
+    will-change: transform;
   }
-  .home-film[data-film] .hf-questions[data-phone] .hf-phone {
+  .home-film[data-film] .hf-questions:is([data-phone], [data-chat]) .hf-phone {
     display: block;
-    border: 1px solid rgb(255 255 255 / 0.15);
-    border-radius: 42px;
-    background: var(--m-graphite-2);
+    padding: 11px;
+    border-radius: 52px;
+    /* The screen, inside the frame's 11px. */
+    background:
+      linear-gradient(var(--m-graphite-2), var(--m-graphite-2)) content-box,
+      var(--m-graphite);
     box-shadow:
-      inset 0 0 0 6px var(--m-graphite),
-      0 50px 90px -40px rgb(0 0 0 / 0.7);
+      inset 0 0 0 2px rgb(255 255 255 / 0.24),
+      0 70px 100px -40px rgb(0 0 0 / 0.8);
+    font-style: normal;
   }
-  .home-film[data-film] .hf-questions[data-phone] .hf-phone::before {
+  .home-film[data-film] .hf-questions:is([data-phone], [data-chat]) .hf-phone::before {
     content: '';
     position: absolute;
-    top: 20px;
+    top: 24px;
     left: 50%;
-    width: 76px;
-    height: 20px;
-    margin-left: -38px;
-    border-radius: 10px;
+    width: 86px;
+    height: 25px;
+    margin-left: -43px;
+    border-radius: 14px;
     background: var(--m-graphite);
+  }
+  /* The phone's name on its screen, and its box to type in: drawn, for the look of a chat. */
+  .home-film[data-film] .hf-questions:is([data-phone], [data-chat]) .hf-phone b {
+    position: absolute;
+    top: 63px;
+    left: 29px;
+    color: var(--m-text);
+    font: 800 22px/1.2 'Manrope Rupee', 'Manrope', 'Inter', system-ui, sans-serif;
+    letter-spacing: -0.03em;
+  }
+  .home-film[data-film] .hf-questions:is([data-phone], [data-chat]) .hf-phone span {
+    position: absolute;
+    right: 29px;
+    bottom: 29px;
+    left: 29px;
+    padding: 11px 14px;
+    border-radius: 14px;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
+    color: var(--m-text-2);
+    font-size: 14px;
+    line-height: 1.45;
   }
   .home-film[data-film] .hf-questions[data-phone] .hf-question p {
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    gap: 12px;
-    padding: 60px 22px 32px;
+    justify-content: flex-end;
+    gap: 10px;
+    /* Under the phone's name and the fade below it, and above its box. The movement code shows the
+       phone only where the tallest answer fits in what is left, so the newest is never in the fade. */
+    padding: 128px 29px 89px;
+    overflow: hidden;
+    /* An earlier answer goes out under the phone's name. */
+    -webkit-mask-image: linear-gradient(transparent 92px, rgb(0 0 0) 128px);
+    mask-image: linear-gradient(transparent 92px, rgb(0 0 0) 128px);
     /* Four answers stand on one another: none of them may take a press meant for the page. */
     pointer-events: none;
   }
+  /* Not asked yet: not drawn, and a little below and smaller, where it comes in from. */
   .home-film[data-film] .hf-questions[data-phone] .hf-question p > span {
+    flex: none;
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(26px) scale(0.94);
     transition:
-      opacity 0.3s,
-      transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+      opacity 0.4s,
+      transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .home-film[data-film] .hf-questions[data-phone] .hf-question[data-old] p > span {
+    opacity: 0.45;
+    transform: translateY(var(--hf-up, 0px));
   }
   .home-film[data-film] .hf-questions[data-phone] .hf-question[data-turn] p > span {
     opacity: 1;
     transform: none;
   }
-  /* The answer comes a moment after the question. */
-  .home-film[data-film] .hf-questions[data-phone] .hf-question[data-turn] p > .hf-fyn {
-    transition-delay: 0.16s;
+  /* Asked going forward: the reply comes a moment after the question. */
+  .home-film[data-film] .hf-questions[data-phone] .hf-question[data-new] p > .hf-fyn {
+    transition-delay: 0.42s;
   }
   .home-film[data-film] .hf-questions[data-phone] .hf-question p .hf-me {
     display: block;
     align-self: flex-end;
-    max-width: 86%;
-    padding: 10px 14px;
-    border-radius: 18px 18px 4px;
-    background: var(--m-mint);
+    max-width: 88%;
+    padding: 12px 15px;
+    border-radius: 18px 18px 5px;
+    background: var(--m-paper);
     color: var(--m-ink);
-    font-weight: 600;
-    line-height: 1.35;
   }
   .home-film[data-film] .hf-questions[data-phone] .hf-question p .hf-fyn {
     align-self: flex-start;
-    max-width: 94%;
-    padding: 14px 16px 16px;
-    border-radius: 18px 18px 18px 4px;
-    background: var(--m-paper);
-    color: var(--m-ink-2);
+    max-width: 88%;
+    padding: 12px 15px;
+    border-radius: 18px 18px 18px 5px;
+    background: var(--m-brand);
+    color: var(--m-text);
   }
   .home-film[data-film] .hf-questions[data-phone] .hf-question p .hf-fyn b {
+    margin-bottom: 4px;
+  }
+
+  /* ---------- The Ask Fyn phone, in one column ----------
+     One column has no room for the questions beside a phone, so they go inside it (data-chat): the
+     same four buttons and answers, drawn as one conversation. A question is the visitor's bubble,
+     on the right, and still the button it was; its answer is Fyn's, on the left. The phone is as
+     tall as the conversation. Each question comes in with its answer as it comes up the screen
+     (data-said, from the movement code) and stays; one that has the keyboard is always shown. */
+  .home-film[data-film] .hf-questions[data-chat] {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    box-sizing: border-box;
+    width: min(304px, 100%);
+    margin-inline: auto;
+    /* Under the phone's name, and above its box. */
+    padding: 108px 29px 95px;
+  }
+  .home-film[data-film] .hf-questions[data-chat] .hf-phone {
+    position: absolute;
+    inset: 0;
+  }
+  .home-film[data-film] .hf-questions[data-chat] .hf-question {
+    /* Over the phone's frame, which is drawn behind the conversation. */
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+  .home-film[data-film] .hf-questions[data-chat] .hf-question > :is(button, p) {
+    transition:
+      opacity 0.3s,
+      transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  /* The answer comes a moment after the question. */
+  .home-film[data-film] .hf-questions[data-chat] .hf-question > p {
+    transition-delay: 0.16s;
+  }
+  .home-film[data-film] .hf-questions[data-chat] .hf-question:not([data-said], :focus-within) > :is(button, p) {
+    opacity: 0;
+    transform: translateY(14px);
+    pointer-events: none;
+  }
+  .home-film[data-film] .hf-questions[data-chat] .hf-question button {
+    align-self: flex-end;
+    width: auto;
+    max-width: 88%;
+    padding: 12px 15px;
+    border-radius: 18px 18px 5px;
+    background: var(--m-paper);
     color: var(--m-ink);
+    font: inherit;
+    font-size: 15px;
+    line-height: 1.45;
+    letter-spacing: normal;
+  }
+  .home-film[data-film] .hf-questions[data-chat] .hf-question button:active {
+    transform: scale(0.98);
+  }
+  .home-film[data-film] .hf-questions[data-chat] .hf-question p {
+    align-self: flex-start;
+    max-width: 88%;
+    margin: 0;
+    padding: 12px 15px;
+    border-radius: 18px 18px 18px 5px;
+    background: var(--m-brand);
+    color: var(--m-text);
+  }
+  .home-film[data-film] .hf-questions[data-chat] .hf-question p b {
+    margin-bottom: 4px;
+  }
+  /* The pressed question: its answer is ringed. */
+  .home-film[data-film] .hf-questions[data-chat] .hf-question[data-asked] p {
+    box-shadow: 0 0 0 2px var(--m-mint);
   }
 }
 
@@ -2264,7 +2480,7 @@
   margin: 0 auto;
   padding: 0;
   color: var(--m-text);
-  font: 800 clamp(28px, 6.2vw, 76px) / 1.15 'Manrope', 'Inter', system-ui, sans-serif;
+  font: 800 clamp(28px, 6.2vw, 76px) / 1.15 'Manrope Rupee', 'Manrope', 'Inter', system-ui, sans-serif;
   letter-spacing: -0.05em;
   list-style: none;
 }
@@ -2348,7 +2564,6 @@
   margin: 8px 0 0;
   color: var(--m-ink-2);
   font-size: 13px;
-  font-weight: 500;
   line-height: 1.35;
 }
 .home-film .hf-month ul {
@@ -2385,7 +2600,7 @@
   border: 0;
   background: none;
   color: var(--m-text-2);
-  font: 800 clamp(21px, 5.6vw, 30px) / 1.15 'Manrope', 'Inter', system-ui, sans-serif;
+  font: 800 clamp(21px, 5.6vw, 30px) / 1.15 'Manrope Rupee', 'Manrope', 'Inter', system-ui, sans-serif;
   letter-spacing: -0.04em;
   text-align: left;
   cursor: pointer;
@@ -2405,7 +2620,7 @@
 }
 .home-film .hf-question p b {
   color: var(--m-text);
-  font: 800 31px/1.2 'Manrope', 'Inter', system-ui, sans-serif;
+  font: 800 31px/1.2 'Manrope Rupee', 'Manrope', 'Inter', system-ui, sans-serif;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
 }
@@ -2432,7 +2647,7 @@
 .home-film .hf-never-list li {
   padding: 0.2em 0;
   color: var(--m-text);
-  font: 800 clamp(28px, 5.2vw, 78px) / 1.12 'Manrope', 'Inter', system-ui, sans-serif;
+  font: 800 clamp(28px, 5.2vw, 78px) / 1.12 'Manrope Rupee', 'Manrope', 'Inter', system-ui, sans-serif;
   letter-spacing: -0.045em;
 }
 .home-film .hf-never-list span {
@@ -2445,7 +2660,7 @@
   max-width: 23em;
   margin: clamp(56px, 10vw, 150px) 0 0;
   color: var(--m-text);
-  font: 700 clamp(22px, 3.3vw, 46px) / 1.25 'Manrope', 'Inter', system-ui, sans-serif;
+  font: 700 clamp(22px, 3.3vw, 46px) / 1.25 'Manrope Rupee', 'Manrope', 'Inter', system-ui, sans-serif;
   letter-spacing: -0.035em;
 }
 .home-film .hf-keep {
@@ -2543,7 +2758,7 @@
   gap: 0 8px;
   margin: 14px 0 2px;
   color: var(--m-text);
-  font: 800 clamp(54px, 6.4vw, 92px) / 1.1 'Manrope', 'Inter', system-ui, sans-serif;
+  font: 800 clamp(54px, 6.4vw, 92px) / 1.1 'Manrope Rupee', 'Manrope', 'Inter', system-ui, sans-serif;
   letter-spacing: -0.06em;
   font-variant-numeric: tabular-nums;
 }
@@ -2552,7 +2767,7 @@
 }
 .home-film .hf-price :is(small, s) {
   color: var(--m-text-2);
-  font: 500 16px/1.2 'Inter', system-ui, sans-serif;
+  font: 400 16px/1.2 'Inter Rupee', 'Inter', system-ui, sans-serif;
   letter-spacing: 0;
 }
 .home-film .hf-price s {
@@ -2622,7 +2837,7 @@
   align-self: center;
   width: 28px;
   height: 28px;
-  font: 400 28px/1 'Inter', system-ui, sans-serif;
+  font: 400 28px/1 'Inter Rupee', 'Inter', system-ui, sans-serif;
   text-align: center;
   transition: rotate 0.4s;
 }
@@ -2691,7 +2906,6 @@
 .home-film .hf-footer-principles {
   margin: 20px 0 8px;
   font-size: 13px;
-  font-weight: 500;
 }
 .home-film .hf-footer-principles p {
   margin: 0;
@@ -2937,7 +3151,9 @@
   .home-film .hf-footer a,
   .home-film .hf-question,
   .home-film .hf-question button,
+  .home-film[data-film] .hf-questions[data-phone] .hf-question button,
   .home-film[data-film] .hf-questions[data-phone] .hf-question p > span,
+  .home-film[data-film] .hf-questions[data-chat] .hf-question > :is(button, p),
   .home-film .hf-strip i,
   .home-film .hf-btn,
   .home-film .hf-header-bar,

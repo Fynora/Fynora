@@ -9,6 +9,15 @@ export const ROOT = '[data-home-film]';
  * screen where it is as the fonts come, which leaves the reader that far from their place.
  */
 export const FONT_DRIFT = 150;
+/**
+ * The same for Chromium, in px. Since the page's file carries its first rules (task 24), Chromium
+ * too lays the page out, in the stand-in fonts, and puts it back before the fonts have arrived.
+ * Seen on a Mac in every one of 12 runs at 1440x860: 5000 became 4997 as the first font came, the
+ * prerendered page still in place, with no section and no block on the screen changing its place
+ * or its height, only the boxes of the words themselves. At 390x800 the page stayed at 5000. With
+ * the stylesheet linked from the head again, the same build stayed at 5000 at 1440x860.
+ */
+export const FONT_NUDGE = 10;
 
 /**
  * The motion switch a visitor can reach: in the bar on a wide screen, in the menu on a narrower

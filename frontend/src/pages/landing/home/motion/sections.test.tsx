@@ -9,7 +9,7 @@ import { homeCopy } from '../homeCopy';
 import { NeverSection } from '../NeverSection';
 import { PricingSection } from '../PricingSection';
 import { layoutMode } from './mode';
-import { COUNT_MS, countTo, createSections, driftOffset, neverReveal, planEnter, reasonReveal } from './sections';
+import { COUNT_MS, countTo, createSections, driftOffset, neverReveal, phonePose, planEnter, reasonReveal } from './sections';
 
 describe('driftOffset', () => {
   const W = 1800;
@@ -167,6 +167,39 @@ describe('planEnter', () => {
     for (const h of [0, -1, Number.NaN]) expect(planEnter(300, h, 0)).toBe(1);
     expect(planEnter(Number.NaN, H, 0)).toBe(1);
     expect(planEnter(300, H, Number.NaN)).toBe(1);
+  });
+});
+
+describe('phonePose', () => {
+  it('comes up from below turned well away, rests a little turned, and turns away again at the end', () => {
+    expect(phonePose(0)).toEqual({ y: 90, ry: 50, rx: 22, rz: -9 });
+    expect(phonePose(0.05)).toEqual({ y: 90, ry: 50, rx: 22, rz: -9 });
+    for (const p of [0.3, 0.5, 0.8]) expect(phonePose(p)).toEqual({ y: 0, ry: -12, rx: 4, rz: 1.5 });
+    expect(phonePose(1)).toEqual({ y: 0, ry: -48, rx: 4, rz: 1.5 });
+  });
+
+  it('never jumps on the way, and stays inside its ends', () => {
+    let last = phonePose(0);
+    for (let p = 0; p <= 1.0001; p += 0.005) {
+      const now = phonePose(p);
+      expect(Math.abs(now.ry - last.ry)).toBeLessThan(2.5);
+      expect(Math.abs(now.y - last.y)).toBeLessThan(4);
+      expect(now.ry).toBeGreaterThanOrEqual(-48);
+      expect(now.ry).toBeLessThanOrEqual(50);
+      last = now;
+    }
+  });
+
+  it('leans towards where a mouse is: up to 8 degrees across and 5 up', () => {
+    expect(phonePose(0.5, 1, 1)).toEqual({ y: 0, ry: -4, rx: -1, rz: 1.5 });
+    expect(phonePose(0.5, -1, -1)).toEqual({ y: 0, ry: -20, rx: 9, rz: 1.5 });
+    // More than the whole way is the whole way.
+    expect(phonePose(0.5, 7, -7)).toEqual({ y: 0, ry: -4, rx: 9, rz: 1.5 });
+  });
+
+  it('is the pose at rest for a place that is not a number', () => {
+    expect(phonePose(Number.NaN)).toEqual({ y: 0, ry: -12, rx: 4, rz: 1.5 });
+    expect(phonePose(0.5, Number.NaN, Number.NaN)).toEqual({ y: 0, ry: -12, rx: 4, rz: 1.5 });
   });
 });
 

@@ -102,6 +102,41 @@ const FLOOD_REACH = 0.62;
 const PHONE_CLEAR = 112;
 /** How far down the screen a question has to come to be asked, as a share of its height. */
 const ASK_LINE = 0.5;
+/** The first question is asked sooner: once its top is this far down the screen or higher. */
+const FIRST_LINE = 0.72;
+/**
+ * In the one-column chat a question is said when its top is this far down the screen or higher:
+ * low enough that it comes in as the visitor reaches it, high enough that its coming in is seen.
+ */
+const SAY_LINE = 0.86;
+/** What stands between one answer in the phone and the next question, in px. */
+const PAIR_GAP = 16;
+/** The newest answer's figure: how long it waits for its bubble to come in, then how long it counts, in ms. */
+const SAID = { wait: 420, count: 900 };
+/** The most the phone turns towards a mouse, in degrees: side to side, and up and down. */
+const LOOK = { across: 8, up: 5 };
+/** How much of the way to the mouse the phone's look goes in one frame at 60 a second. */
+const LOOK_EASE = 0.07;
+
+/**
+ * How the Ask Fyn phone stands for `p`, the way through its section (0 as the section's top comes
+ * on to the foot of the screen, 1 as its foot leaves the top). It comes up from 90px below, turned
+ * well away, and faces the visitor by 0.3; it rests a little turned; from 0.8 it turns away again.
+ * `lookX` and `lookY` are where a mouse is, from -1 to 1 across and down the screen: the phone
+ * leans a little towards it. `y` is in px, the turns in degrees.
+ */
+export function phonePose(p: number, lookX = 0, lookY = 0): { y: number; ry: number; rx: number; rz: number } {
+  const at = Number.isFinite(p) ? clamp(p) : 0.5;
+  const towards = (look: number): number => (Number.isFinite(look) ? Math.min(1, Math.max(-1, look)) : 0);
+  const away = 1 - smooth(part(at, 0.05, 0.3));
+  const leaving = smooth(part(at, 0.8, 1));
+  return {
+    y: rounded(90 * away, 2),
+    ry: rounded(-12 + 62 * away - 36 * leaving + LOOK.across * towards(lookX), 3),
+    rx: rounded(4 + 18 * away - LOOK.up * towards(lookY), 3),
+    rz: rounded(1.5 - 10.5 * away, 3),
+  };
+}
 
 /**
  * The pinned months, `p` (0 to 1) of the way through their pin: how far the row of cards has slid
@@ -344,9 +379,15 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
   };
 
   // ---- The Ask Fyn phone. Where the questions stand beside it and it fits on the screen, the
-  // stylesheet shows the same questions and answers as a chat in a phone, one answer at a time:
-  // that of the question marked data-turn. Scrolling asks them in turn until the visitor presses
-  // one; from then on only presses change it. Elsewhere the list is left as the plain page has it.
+  // stylesheet shows the same questions and answers as a chat in a phone. The newest is the
+  // question marked data-turn; those before it (data-old) stay above it, each moved up by what was
+  // said after it (--hf-up). Scrolling asks them in turn until the visitor presses one; from then
+  // on only presses change it. A question asked going forward arrives (data-new) and its figure
+  // counts up. The phone stands beside the section's heading (data-beside on the section's words,
+  // --hf-lift) and turns as the section passes (--hf-pose).
+  // In one column there is no room beside a phone, so the questions go inside it (data-chat): the
+  // whole conversation, each question and its answer coming in as they come up the screen
+  // (data-said), and staying. A wide screen too short for the phone keeps the plain page's list.
   const asking = root.querySelector<HTMLElement>('#ask-fyn .hf-questions');
   const handset = asking?.querySelector<HTMLElement>('.hf-phone') ?? null;
   const questions = asking ? [...asking.querySelectorAll<HTMLElement>('.hf-question')] : [];
@@ -356,43 +397,149 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
   const askedNow = (): number => questions.findIndex((question) => question.hasAttribute('data-asked'));
   /** The questions are shown beside a phone. */
   let phone = false;
-  /** The question whose answer the phone shows. */
-  let shown = Math.max(0, askedNow());
+  /** The question whose answer is the newest in the phone; -1 while none has been asked. */
+  let shown = askedNow();
   /** The visitor has pressed a question: scrolling asks nothing from now on. */
   let pressed = askedNow() >= 0;
-  const show = (i: number): void => {
+  const askSection = root.querySelector<HTMLElement>('#ask-fyn');
+  const askWords = asking?.closest<HTMLElement>('.hf-wrap') ?? null;
+  /** How tall each question is with its answer inside the phone, in px. */
+  let pairs = questions.map(() => 0);
+
+  /** The figure that is counting up, and what it is counting to. */
+  let counting: { i: number; el: HTMLElement; lead: string; value: number; tail: string; real: string; t0: number | null } | null = null;
+  const endCount = (): void => {
+    if (!counting) return;
+    marks.text(counting.el, counting.real);
+    marks.attr(counting.el, 'aria-hidden', null);
+    counting = null;
+  };
+  const beginCount = (i: number): void => {
+    endCount();
+    const el = replies[i]?.querySelector<HTMLElement>('b');
+    const real = el?.textContent ?? '';
+    // A figure as the page writes it: a sign, the rupees, and perhaps a word after.
+    const found = /^(\D*)(\d[\d,]*)(\D*)$/.exec(real);
+    if (!el || !found || el.childElementCount > 0) return;
+    const value = Number(found[2].replace(/,/g, ''));
+    if (!Number.isSafeInteger(value) || value === 0 || `${found[1]}${grouped(value)}${found[3]}` !== real) return;
+    counting = { i, el, lead: found[1], value, tail: found[3], real, t0: null };
+    marks.text(el, `${found[1]}0${found[3]}`);
+    // A number part-way through a count is not read out.
+    marks.attr(el, 'aria-hidden', 'true');
+  };
+  const countAnswer = (t: number): void => {
+    if (!counting) return;
+    counting.t0 ??= t + SAID.wait;
+    const through = (t - counting.t0) / SAID.count;
+    if (!(through < 1)) {
+      endCount();
+      return;
+    }
+    marks.text(counting.el, `${counting.lead}${grouped(countTo(0, counting.value, through))}${counting.tail}`);
+  };
+
+  /** Shows question `i` as the newest. `arrived`: it was asked going forward, so it comes in. */
+  const show = (i: number, arrived = false): void => {
     shown = i;
-    questions.forEach((question, n) => marks.attr(question, 'data-turn', n === i ? '' : null));
+    let above = 0;
+    const up = questions.map(() => 0);
+    for (let n = i - 1; n >= 0; n--) {
+      above += pairs[n + 1] + PAIR_GAP;
+      up[n] = above;
+    }
+    questions.forEach((question, n) => {
+      marks.attr(question, 'data-turn', n === i ? '' : null);
+      marks.attr(question, 'data-old', n < i ? '' : null);
+      marks.attr(question, 'data-new', arrived && n === i ? '' : null);
+      const reply = replies[n];
+      if (reply) marks.style(reply, '--hf-up', n < i ? `-${Math.round(up[n])}px` : '0px');
+    });
+    if (counting && counting.i !== i) endCount();
+    if (arrived && counting?.i !== i) beginCount(i);
+  };
+
+  /** The questions are shown as a chat inside the phone: the sections are in one column. */
+  let chat = false;
+  /** Which questions of the chat have come up the screen. */
+  let spoken = questions.map(() => false);
+  /** Takes every mark off the questions: they are the plain page's list again. */
+  const plainList = (): void => {
+    if (!asking) return;
+    endCount();
+    marks.forget(asking);
+    if (askWords) marks.forget(askWords);
+    for (const question of questions) marks.forget(question);
+    for (const reply of replies) if (reply) marks.forget(reply);
+    spoken = questions.map(() => false);
   };
 
   const fitPhone = (): void => {
+    const wasChat = chat;
     phone = false;
+    chat = false;
     if (!asking || !handset || questions.length === 0) return;
-    if (!oneColumn) {
-      // Measured as a phone: the stylesheet lays it out, and the sizes are read.
-      marks.attr(asking, 'data-phone', '');
-      const room = view.innerHeight - PHONE_CLEAR;
-      phone = handset.offsetHeight > 0 && handset.offsetHeight <= room && replies.every((reply) => reply !== null && reply.scrollHeight <= reply.clientHeight);
-    }
-    if (!phone) {
-      marks.forget(asking);
-      for (const question of questions) marks.forget(question);
+    if (oneColumn) {
+      if (!wasChat) plainList();
+      chat = true;
+      marks.attr(asking, 'data-chat', '');
       return;
     }
+    if (wasChat) plainList();
+    // Measured as a phone: the stylesheet lays it out, and the sizes are read.
+    marks.attr(asking, 'data-phone', '');
+    if (askWords) marks.attr(askWords, 'data-beside', '');
+    const room = view.innerHeight - PHONE_CLEAR;
+    pairs = replies.map((reply) => {
+      const me = reply?.querySelector<HTMLElement>('.hf-me');
+      const fyn = reply?.querySelector<HTMLElement>('.hf-fyn');
+      return me && fyn ? fyn.offsetTop + fyn.offsetHeight - me.offsetTop : 0;
+    });
+    // Each question must fit with its answer in what the phone's screen has between its name and
+    // its field: the earlier ones may go off its top, the newest may not.
+    const fits = (reply: HTMLElement | null, i: number): boolean => {
+      if (!reply) return false;
+      const css = view.getComputedStyle(reply);
+      return pairs[i] <= reply.clientHeight - px(css.paddingTop) - px(css.paddingBottom);
+    };
+    phone = handset.offsetHeight > 0 && handset.offsetHeight <= room && replies.every(fits);
+    if (!phone) {
+      plainList();
+      return;
+    }
+    // The phone starts level with the section's heading, not with the first question.
+    const head = askWords?.firstElementChild;
+    const lift = head && head !== asking ? asking.getBoundingClientRect().top - head.getBoundingClientRect().top : 0;
+    marks.style(asking, '--hf-lift', `${Number.isFinite(lift) && lift > 0 ? Math.round(lift) : 0}px`);
     show(shown);
+  };
+
+  const sayInTurn = (tall: number): void => {
+    if (!chat || !asking || spoken.every(Boolean)) return;
+    // The chat is still below the screen: none of it has come up.
+    if (!(asking.getBoundingClientRect().top < tall)) return;
+    askers.forEach((asker, i) => {
+      if (spoken[i] || !asker || !(asker.getBoundingClientRect().top <= tall * SAY_LINE)) return;
+      spoken[i] = true;
+      marks.attr(questions[i], 'data-said', '');
+    });
   };
 
   const askInTurn = (tall: number): void => {
     if (!phone || pressed || !asking) return;
     const box = asking.getBoundingClientRect();
-    if (!(box.top < tall && box.bottom > 0)) return;
-    // The last question to have reached the middle of the screen. Before the first one has, it is
-    // the first: the phone is never empty.
-    let turn = 0;
-    askers.forEach((asker, i) => {
-      if (asker && asker.getBoundingClientRect().top <= tall * ASK_LINE) turn = i;
-    });
-    if (turn !== shown) show(turn);
+    // Gone off the top: the phone went with them, and keeps what it showed.
+    if (!(box.bottom > 0)) return;
+    // The first question is asked once it is well on the screen, and each one after it as it
+    // reaches the middle. Until the first is asked the phone's chat is empty, as it is again when
+    // the visitor goes back above it.
+    let turn = -1;
+    if (box.top < tall) {
+      askers.forEach((asker, i) => {
+        if (asker && asker.getBoundingClientRect().top <= tall * (i === 0 ? FIRST_LINE : ASK_LINE)) turn = i;
+      });
+    }
+    if (turn !== shown) show(turn, turn > shown);
   };
 
   // React marks the pressed question (data-asked). Un-pressing it leaves the phone on its answer.
@@ -401,12 +548,38 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
       ? new MutationObserver(() => {
           if (!alive) return;
           pressed = true;
+          const before = shown;
           const now = askedNow();
           if (now >= 0) shown = now;
-          if (phone) show(shown);
+          if (phone) show(shown, shown > before);
         })
       : null;
   if (asking) askWatch?.observe(asking, { attributes: true, subtree: true, attributeFilter: ['data-asked'] });
+
+  // Where a mouse is, from -1 to 1 across and down the screen, and where the phone's look has got to.
+  const aim = { x: 0, y: 0 };
+  const look = { x: 0, y: 0 };
+  const follow = (event: PointerEvent): void => {
+    if (!alive || event.pointerType === 'touch') return;
+    const across = (event.clientX / view.innerWidth - 0.5) * 2;
+    const down = (event.clientY / view.innerHeight - 0.5) * 2;
+    if (Number.isNaN(across) || Number.isNaN(down)) return;
+    aim.x = Math.min(1, Math.max(-1, across));
+    aim.y = Math.min(1, Math.max(-1, down));
+  };
+  const follows = env.leans === true && asking !== null;
+  if (follows) root.addEventListener('pointermove', follow, { passive: true });
+
+  const turnPhone = (tall: number, dt: number): void => {
+    if (!phone || !asking || !askSection) return;
+    const box = askSection.getBoundingClientRect();
+    if (!(box.top < tall && box.bottom > 0)) return;
+    const step = 1 - (1 - LOOK_EASE) ** ((Number.isFinite(dt) && dt > 0 ? dt : 0) / (1000 / 60));
+    look.x += (aim.x - look.x) * step;
+    look.y += (aim.y - look.y) * step;
+    const { y, ry, rx, rz } = phonePose((tall - box.top) / (box.height + tall), look.x, look.y);
+    marks.style(asking, '--hf-pose', `translateY(${y}px) rotateY(${ry}deg) rotateX(${rx}deg) rotateZ(${rz}deg)`);
+  };
 
   const measure = (): void => {
     fitMonths();
@@ -593,6 +766,9 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
       moveMonths(tall);
       moveEnding(tall);
       askInTurn(tall);
+      sayInTurn(tall);
+      turnPhone(tall, f.dt);
+      countAnswer(f.t);
 
       if (band && rows.length > 0) {
         const box = band.getBoundingClientRect();
@@ -675,7 +851,10 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
       lastHeld = false;
       endingSeen = false;
       askWatch?.disconnect();
+      if (follows) root.removeEventListener('pointermove', follow);
+      counting = null;
       phone = false;
+      chat = false;
       marks.clear();
     },
   };

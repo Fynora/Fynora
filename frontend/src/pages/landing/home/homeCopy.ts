@@ -55,6 +55,8 @@ export const homeCopy = {
     filled: 'Filled in by Fynora',
   },
   sample: { statement: 'Sample statement', answers: 'Sample answers', answersNote: 'Sample answers.' },
+  /** Drawn on the Ask Fyn phone's screen, for the look of a chat only: its name, and its box to type in. */
+  phone: { name: 'Ask Fyn', field: 'Ask about your money' },
   pricingHeading: 'Simple pricing. GST included.',
   skip: { label: 'Skip', name: 'Skip this part' },
   motion: { on: 'Motion on', off: 'Motion off', name: 'Motion' },

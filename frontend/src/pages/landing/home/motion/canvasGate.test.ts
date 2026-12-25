@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BAR_PARTS, PART_OF_ROW, SAMPLE_ROWS, TOTALS } from '../sampleMonth';
 import { canvasAllowed, createFrameWatch, SLOW } from './canvasGate';
-import { createDust, dotCount, DUST_COLOURS, DUST_PARTS, dustHomes, dustRects, dustValues, rupeeSign } from './dust';
+import { createDust, dotCount, DUST_COLOURS, DUST_PARTS, dustHomes, dustRects, dustValues, inRupeeSign, rupeeSigns } from './dust';
 import { alarmAt, BEAM_ABOVE, filmPose, type FilmLayout } from './filmPose';
 import { createSilk, drawnByProcessor, greenAt, readColour, SILK_COLOURS } from './silk';
 import { CHECK, DUST, FILM, SILK } from './timeline';
@@ -710,29 +710,117 @@ describe('dotCount', () => {
   });
 });
 
-describe('rupeeSign', () => {
-  const random = seeded();
-  const points = Array.from({ length: 6000 }, () => rupeeSign(random));
+describe('rupeeSigns', () => {
+  // A phone's share of the dots: the sign has to read as whole with these.
+  const count = 2400;
+  const flat = rupeeSigns(count, seeded());
+  const points = Array.from({ length: count }, (_, i): [number, number] => [flat[i * 2], flat[i * 2 + 1]]);
   const some = (test: (x: number, y: number) => boolean) => points.filter(([x, y]) => test(x, y)).length;
 
-  it('stays inside a box one unit tall, round its middle', () => {
+  it('gives every dot a place inside a box one unit tall and seven tenths as wide, round its middle', () => {
+    expect(flat).toHaveLength(count * 2);
     for (const [x, y] of points) {
       expect(Math.abs(x)).toBeLessThanOrEqual(0.36);
-      expect(Math.abs(y)).toBeLessThanOrEqual(0.56);
+      expect(Math.abs(y)).toBeLessThanOrEqual(0.51);
+    }
+    // And it fills that box from side to side and from top to bottom.
+    expect(some((x) => x < -0.33)).toBeGreaterThan(0);
+    expect(some((x) => x > 0.33)).toBeGreaterThan(0);
+    expect(some((_, y) => y < -0.48)).toBeGreaterThan(0);
+    expect(some((_, y) => y > 0.48)).toBeGreaterThan(0);
+  });
+
+  it('has two heavy bars that reach past the bowl, with a clear line between them', () => {
+    expect(some((x, y) => x > 0.26 && y > -0.49 && y < -0.37)).toBeGreaterThan(20);
+    expect(some((x, y) => x > 0.26 && y > -0.23 && y < -0.11)).toBeGreaterThan(20);
+    expect(some((x, y) => x > 0.26 && y > -0.34 && y < -0.26)).toBe(0);
+  });
+
+  it('has a bowl that is open inside, above the second bar and below it', () => {
+    // Left of where the inside of the bowl starts to curve.
+    expect(some((x, y) => x > -0.33 && x < -0.1 && y > -0.31 && y < -0.255)).toBe(0);
+    expect(some((x, y) => x > -0.33 && x < -0.1 && y > -0.085 && y < -0.03)).toBe(0);
+    // The bowl itself, at its widest.
+    expect(some((x, y) => x > 0.06 && x < 0.2 && y > -0.2 && y < -0.14)).toBeGreaterThan(10);
+  });
+
+  it('has a heavy leg that runs down to the right, with nothing beside it', () => {
+    expect(some((x, y) => y > 0.4 && x > 0.0)).toBeGreaterThan(40);
+    expect(some((x, y) => x < -0.22 && y > 0.3)).toBe(0);
+    expect(some((x, y) => x > 0.15 && y > 0.2 && y < 0.3)).toBe(0);
+  });
+
+  it('puts every dot in the sign, to within the grain of its edge', () => {
+    const grain = 0.008;
+    for (const [x, y] of points) {
+      const near = [
+        [0, 0],
+        [grain, 0],
+        [-grain, 0],
+        [0, grain],
+        [0, -grain],
+      ].some(([dx, dy]) => inRupeeSign(x + dx, y + dy));
+      expect(near, `${x}, ${y}`).toBe(true);
     }
   });
 
-  it('has its two bars across the top, the second one reaching past the bowl', () => {
-    expect(some((x, y) => y < -0.44 && x < -0.2)).toBeGreaterThan(20);
-    expect(some((x, y) => y < -0.44 && x > 0.2)).toBeGreaterThan(20);
-    expect(some((x, y) => Math.abs(y + 0.26) < 0.05 && x > 0.25)).toBeGreaterThan(10);
+  it('spreads the dots evenly: no two on top of one another', () => {
+    // Scattered by chance, some pairs of 2,400 dots land many times nearer than this, and the sign
+    // is clumps and holes.
+    let nearest = Infinity;
+    for (let a = 0; a < count; a += 1) {
+      for (let b = a + 1; b < count; b += 1) {
+        const d = Math.hypot(points[a][0] - points[b][0], points[a][1] - points[b][1]);
+        if (d < nearest) nearest = d;
+      }
+    }
+    expect(nearest).toBeGreaterThan(0.003);
   });
 
-  it('has a leg that runs down to the right, with nothing beside it', () => {
-    expect(some((x, y) => y > 0.4 && x > 0.05)).toBeGreaterThan(20);
-    // Under the bowl on the left, and under it on the right, the sign is empty.
-    expect(some((x, y) => x < -0.2 && y > 0.25)).toBe(0);
-    expect(some((x, y) => x > 0.1 && y > 0.05 && y < 0.2)).toBe(0);
+  it('spreads the dots evenly: no hole anywhere in the sign', () => {
+    // Every place well inside the sign has a dot near it.
+    const reach = 0.022;
+    let probes = 0;
+    for (let y = -0.5; y <= 0.5; y += 0.02) {
+      for (let x = -0.35; x <= 0.35; x += 0.02) {
+        const inside = inRupeeSign(x, y) && inRupeeSign(x + 0.01, y) && inRupeeSign(x - 0.01, y) && inRupeeSign(x, y + 0.01) && inRupeeSign(x, y - 0.01);
+        if (!inside) continue;
+        probes += 1;
+        expect(
+          points.some(([px, py]) => Math.hypot(px - x, py - y) <= reach),
+          `${x.toFixed(2)}, ${y.toFixed(2)}`,
+        ).toBe(true);
+      }
+    }
+    expect(probes).toBeGreaterThan(500);
+  });
+
+  it('is as whole with a wide screen’s dots, and gives none for none', () => {
+    const many = rupeeSigns(9000, seeded());
+    expect(many).toHaveLength(18000);
+    for (let i = 0; i < 9000; i += 1) {
+      expect(Math.abs(many[i * 2])).toBeLessThanOrEqual(0.36);
+      expect(Math.abs(many[i * 2 + 1])).toBeLessThanOrEqual(0.51);
+    }
+    expect(rupeeSigns(0)).toHaveLength(0);
+    expect(rupeeSigns(1, seeded())).toHaveLength(2);
+  });
+});
+
+describe('inRupeeSign', () => {
+  it('knows the strokes of the sign from the spaces in it and round it', () => {
+    // The top bar, the second bar, the bowl at its widest, the leg.
+    expect(inRupeeSign(0.3, -0.43)).toBe(true);
+    expect(inRupeeSign(0.3, -0.17)).toBe(true);
+    expect(inRupeeSign(0.13, -0.3)).toBe(true);
+    expect(inRupeeSign(0.1, 0.4)).toBe(true);
+    // Between the bars, inside the bowl, beside the leg, outside the box.
+    expect(inRupeeSign(0.3, -0.3)).toBe(false);
+    expect(inRupeeSign(-0.2, -0.28)).toBe(false);
+    expect(inRupeeSign(-0.3, 0.4)).toBe(false);
+    expect(inRupeeSign(0.3, 0.3)).toBe(false);
+    expect(inRupeeSign(0.5, 0)).toBe(false);
+    expect(inRupeeSign(0, 0.6)).toBe(false);
   });
 });
 
@@ -762,8 +850,24 @@ describe('dustHomes', () => {
   it('gives every dot a place in the rupee sign', () => {
     for (let i = 0; i < count; i += 1) {
       expect(Math.abs(homes[i * 4 + 2])).toBeLessThanOrEqual(0.36);
-      expect(Math.abs(homes[i * 4 + 3])).toBeLessThanOrEqual(0.56);
+      expect(Math.abs(homes[i * 4 + 3])).toBeLessThanOrEqual(0.51);
     }
+  });
+
+  it('gives each row’s dots places all over the sign, not one corner of it', () => {
+    // A row's dots fly to the sign together: were they one patch of it, the sign would be drawn
+    // patch by patch. The biggest row's dots reach every quarter of the box.
+    const rows = new Map<number, [number, number][]>();
+    for (let i = 0; i < count; i += 1) {
+      const list = rows.get(homes[i * 4]) ?? [];
+      list.push([homes[i * 4 + 2], homes[i * 4 + 3]]);
+      rows.set(homes[i * 4], list);
+    }
+    const biggest = [...rows.values()].sort((a, b) => b.length - a.length)[0];
+    expect(biggest.some(([x, y]) => x < 0 && y < 0)).toBe(true);
+    expect(biggest.some(([x, y]) => x > 0 && y < 0)).toBe(true);
+    expect(biggest.some(([x, y]) => x < 0 && y > 0)).toBe(true);
+    expect(biggest.some(([x, y]) => x > 0 && y > 0.2)).toBe(true);
   });
 });
 

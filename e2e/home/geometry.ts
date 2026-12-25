@@ -491,9 +491,11 @@ export function filmFaults(q: FilmQuestions): string[] {
  *   not pinned they are the plain grid.
  * - final (the ending), at the end of its pin: the paper is whole, the heading is up, the button
  *   is on the screen and can be pressed.
- * - ask-fyn, with question `at` brought to the middle of the screen: the phone is whole, on the
- *   screen and clear of the header, and shows that question and its whole answer and no other.
- *   Where the questions are a list, every answer is shown under its own question.
+ * - ask-fyn, with question `at` brought to the middle of the screen (-1: none asked yet): the
+ *   phone is whole, on the screen and clear of the header, with its name and its box to type in;
+ *   it shows that question and its whole answer between them, the ones asked before it fainter
+ *   above it, and none of those after it. Where the questions are a list, every answer is shown
+ *   under its own question.
  */
 export function sectionFaults(id: 'categories' | 'trust' | 'pricing' | 'features' | 'final' | 'ask-fyn', at = 0): string[] {
   const out: string[] = [];
@@ -653,6 +655,52 @@ export function sectionFaults(id: 'categories' | 'trust' | 'pricing' | 'features
     const strength = (el: Element) => Number(getComputedStyle(el).opacity);
     const turns = questions.map((question, i) => (question.hasAttribute('data-turn') ? i : -1)).filter((i) => i >= 0);
 
+    if (list.hasAttribute('data-chat')) {
+      // One column: the whole conversation inside the phone, each question on the right with its
+      // answer under it on the left. A question that has come up the screen is said, and stays.
+      const phone = frame.getBoundingClientRect();
+      if (list.hasAttribute('data-phone')) out.push('the questions are marked as a chat and as beside a phone at once');
+      if (!drawn(frame) || phone.height < 300) out.push('the phone frame is not drawn round the chat');
+      if (phone.left < -0.5 || phone.right > vw + 0.5) out.push('the phone runs off the side of the screen');
+      if (phone.width > 304.5) out.push(`the phone is ${phone.width.toFixed(0)}px wide`);
+      if (turns.length > 0) out.push('a question is marked as the phone’s one answer, though the chat shows them all');
+      // The chat is between the phone's name and its box to type in.
+      const name = frame.querySelector('b')?.getBoundingClientRect();
+      const field = frame.querySelector('span')?.getBoundingClientRect();
+      if (!name || !field || name.height < 10 || field.height < 20) out.push('the phone’s name or its box to type in is not drawn');
+      for (const [what, part] of [['name', name], ['box to type in', field]] as const) {
+        if (part && (part.top < phone.top + 8 || part.bottom > phone.bottom - 8 || part.left < phone.left + 8 || part.right > phone.right - 8)) out.push(`the phone’s ${what} is not inside the phone`);
+      }
+      let foot = name ? name.bottom : phone.top + 40;
+      questions.forEach((question, i) => {
+        const button = question.querySelector<HTMLElement>('button')!;
+        const reply = question.querySelector<HTMLElement>('p')!;
+        const asked = button.getBoundingClientRect();
+        const box = reply.getBoundingClientRect();
+        if (drawn(question.querySelector('.hf-me'))) out.push(`question ${i} is said twice in the chat`);
+        if (asked.height < 43.5) out.push(`question ${i} is ${asked.height.toFixed(0)}px tall: too small to press`);
+        if (box.height < 20) out.push(`answer ${i} is not drawn in the chat`);
+        if (asked.top < foot - 0.5) out.push(`question ${i} is on what stands above it in the chat`);
+        if (box.top < asked.bottom - 0.5) out.push(`answer ${i} is on its question in the chat`);
+        foot = box.bottom;
+        for (const [name, part] of [['question', asked], ['answer', box]] as const) {
+          if (part.left < phone.left + 8 || part.right > phone.right - 8) out.push(`${name} ${i} is not inside the phone: ${part.left.toFixed(0)} to ${part.right.toFixed(0)}`);
+        }
+        if (asked.right < box.right - 0.5 || asked.left < box.left - 0.5) out.push(`question ${i} is not to the right of its answer`);
+        for (const [name, el] of [['question', button], ['answer', reply]] as const) {
+          if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) out.push(`${name} ${i} is cut off in its bubble`);
+        }
+        const said = question.hasAttribute('data-said') || question.contains(document.activeElement);
+        const shown = Math.min(strength(button), strength(reply));
+        const hidden = Math.max(strength(button), strength(reply));
+        if (said && shown < 0.999) out.push(`question ${i} has been said and is faint`);
+        if (!said && hidden > 0.001) out.push(`question ${i} shows before it has been said`);
+        if (!said && asked.top <= vh * 0.86 - 2) out.push(`question ${i} is ${asked.top.toFixed(0)}px down the screen and has not been said`);
+      });
+      if (foot > (field ? field.top : phone.bottom - 8)) out.push('the last answer runs on to the phone’s box to type in');
+      return out;
+    }
+
     if (!list.hasAttribute('data-phone')) {
       // The plain page's list: no phone, and every answer under its own question.
       if (drawn(frame)) out.push('the phone frame is drawn, though the questions are a list');
@@ -672,18 +720,44 @@ export function sectionFaults(id: 'categories' | 'trust' | 'pricing' | 'features
     // The phone: `at` is the question that was brought to the middle of the screen.
     const phone = frame.getBoundingClientRect();
     if (!drawn(frame) || phone.height < 300) out.push('the phone frame is not drawn');
-    if (phone.top < header - 0.5) out.push(`the phone is under the header by ${(header - phone.top).toFixed(0)}px`);
-    if (phone.bottom > vh + 0.5) out.push(`the phone is cut off at the foot of the screen by ${(phone.bottom - vh).toFixed(0)}px`);
+    // Before the first question is asked the phone is still coming up the screen with the section.
+    if (at >= 0 && phone.top < header - 0.5) out.push(`the phone is under the header by ${(header - phone.top).toFixed(0)}px`);
+    if (at >= 0 && phone.bottom > vh + 0.5) out.push(`the phone is cut off at the foot of the screen by ${(phone.bottom - vh).toFixed(0)}px`);
     if (phone.left < -0.5 || phone.right > vw + 0.5) out.push('the phone runs off the side of the screen');
-    if (turns.length !== 1 || turns[0] !== at) out.push(`the phone shows question ${turns.join(' and ') || 'none'}, not ${at}`);
+    if (at < 0 ? turns.length > 0 : turns.length !== 1 || turns[0] !== at) out.push(`the phone's newest question is ${turns.join(' and ') || 'none'}, not ${at < 0 ? 'none' : at}`);
+    // Its name at the top of its screen and its box to type in at the foot: the chat is between them.
+    const name = frame.querySelector('b')?.getBoundingClientRect();
+    const field = frame.querySelector('span')?.getBoundingClientRect();
+    if (!name || !field || name.height < 10 || field.height < 20) out.push('the phone’s name or its box to type in is not drawn');
+    for (const [what, part] of [['name', name], ['box to type in', field]] as const) {
+      if (part && (part.top < phone.top + 8 || part.bottom > phone.bottom - 8 || part.left < phone.left + 8 || part.right > phone.right - 8)) out.push(`the phone’s ${what} is not inside the phone`);
+    }
+    // The phone is turned, so what stands on what inside it is asked of the layout, not of the
+    // boxes on the screen: the four answers lie in boxes of one size in one place.
+    const newest = questions[at]?.querySelector<HTMLElement>('.hf-me');
+    const lower = (el: HTMLElement) => el.offsetTop + el.offsetHeight;
     questions.forEach((question, i) => {
       const said = question.querySelector<HTMLElement>('.hf-me')!;
       const reply = question.querySelector<HTMLElement>('.hf-fyn')!;
-      if (i !== at) {
-        if (strength(said) > 0.001 || strength(reply) > 0.001) out.push(`answer ${i} shows in the phone with answer ${at}`);
+      if (i > at) {
+        if (strength(said) > 0.001 || strength(reply) > 0.001) out.push(`answer ${i} shows in the phone before its question is asked`);
+        return;
+      }
+      if (i < at) {
+        // Asked before: it stays, fainter, above the newest.
+        for (const [what, el] of [['question', said], ['answer', reply]] as const) {
+          const faint = strength(el);
+          if (faint < 0.44 || faint > 0.46) out.push(`earlier ${what} ${i} is drawn at ${faint} in the phone, not faintly`);
+        }
+        const up = Number.parseFloat(question.querySelector<HTMLElement>('p')!.style.getPropertyValue('--hf-up'));
+        if (!(up < 0)) out.push(`earlier answer ${i} is not moved up in the phone`);
+        if (newest && lower(reply) + up > newest.offsetTop - 8) out.push(`earlier answer ${i} is on the newest question in the phone`);
+        if (lower(said) > reply.offsetTop + 0.5) out.push(`earlier question ${i} is on its answer in the phone`);
         return;
       }
       if (strength(said) < 0.999 || strength(reply) < 0.999) out.push(`answer ${i} is faint in the phone`);
+      if (name && said.getBoundingClientRect().top < name.bottom - 2) out.push(`question ${i} is on the phone’s name`);
+      if (field && reply.getBoundingClientRect().bottom > field.top + 2) out.push(`answer ${i} is on the phone’s box to type in`);
       for (const [name, el] of [['the question', said], ['the answer', reply]] as const) {
         const box = el.getBoundingClientRect();
         if (box.height < 20) out.push(`${name} ${i} is not drawn in the phone`);
@@ -693,7 +767,7 @@ export function sectionFaults(id: 'categories' | 'trust' | 'pricing' | 'features
         // Every line of it is inside its bubble.
         if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) out.push(`${name} ${i} is cut off in its bubble`);
       }
-      if (said.getBoundingClientRect().bottom > reply.getBoundingClientRect().top + 0.5) out.push(`question ${i} is on its answer in the phone`);
+      if (lower(said) > reply.offsetTop + 0.5) out.push(`question ${i} is on its answer in the phone`);
       const button = question.querySelector('button')!.getBoundingClientRect();
       if (button.right > phone.left + 0.5) out.push(`question ${i} runs under the phone`);
       if (button.left < -0.5) out.push(`question ${i} runs off the side of the screen`);

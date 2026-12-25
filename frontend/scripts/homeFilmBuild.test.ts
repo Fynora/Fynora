@@ -81,6 +81,15 @@ describe.skipIf(mode !== 'off')('switch off', () => {
     }
     expect(found).toEqual([]);
   });
+
+  // The new page's own way of loading its styles (scripts/firstPaintCss.mjs) is not today's page's.
+  it('links the stylesheet from the head of the home page, as before', () => {
+    const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    expect(doc.head.querySelectorAll('link[rel="stylesheet"]')).toHaveLength(1);
+    expect(doc.body.querySelectorAll('link[rel="stylesheet"]')).toHaveLength(0);
+    expect(html).not.toContain('data-first-paint');
+  });
 });
 
 describe.skipIf(mode !== 'on')('switch on', () => {
@@ -116,6 +125,48 @@ describe.skipIf(mode !== 'on')('switch on', () => {
     const early = [...doc.querySelectorAll('link[rel="preload"][as="image"]')].map((link) => link.getAttribute('href'));
     expect(early).toEqual([]);
     expect(doc.querySelectorAll('[data-home-film] img').length).toBeGreaterThanOrEqual(4);
+  });
+
+  // The first paint does not wait for the app's whole stylesheet: the page file carries the rules
+  // it can use, and the link to the full stylesheet is the last thing in the body, where it holds
+  // up nothing above it. scripts/firstPaintCss.mjs says why; e2e/home/first-paint.spec.ts checks
+  // in a browser that the page looks the same before that stylesheet arrives as after.
+  it('carries the home page’s first-paint rules, and links the full stylesheet last', () => {
+    const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    expect(doc.head.querySelectorAll('link[rel="stylesheet"]')).toHaveLength(0);
+    const rules = doc.head.querySelector('style[data-first-paint]')?.textContent ?? '';
+    // Asked as yes or no: a failure then prints one word, not the page's whole stylesheet.
+    expect(rules.includes('.home-film .hf-header')).toBe(true);
+    expect(rules.includes('Inter Rupee')).toBe(true);
+    const links = doc.body.querySelectorAll('link[rel="stylesheet"]');
+    expect(links).toHaveLength(1);
+    expect(doc.body.lastElementChild).toBe(links[0]);
+    // A fraction of the full stylesheet, or the page file would have grown for nothing.
+    const full = fs.readFileSync(path.join(dist, links[0].getAttribute('href')!.replace(/^\//, '')), 'utf8');
+    expect(rules.length).toBeLessThan(full.length / 2);
+    // No rule for a state only the page's script sets: that script runs after the full stylesheet.
+    expect(full.includes('[data-swap]')).toBe(true);
+    expect(rules.includes('[data-swap]')).toBe(false);
+  });
+
+  // Found in the first build with them: at under a kilobyte each, the build wrote all eight
+  // rupee-only font files into the stylesheet as text, 5.8 KB more for every page whether it sets
+  // the sign or not. As files, a browser fetches only the weights a page sets the sign in.
+  it('ships the rupee-only fonts as files, not as text in the stylesheet', () => {
+    const fonts = fs.readdirSync(path.join(dist, 'assets')).filter((name) => /-rupee-\d+-[\w-]+\.woff2$/.test(name));
+    expect(fonts).toHaveLength(8);
+    const stylesheet = files().find(([name]) => /^assets[\\/]index-[^\\/]*\.css$/.test(name))![1];
+    for (const font of fonts) expect(stylesheet.includes(`/assets/${font}`), font).toBe(true);
+  });
+
+  it('leaves every other page’s stylesheet link in its head', () => {
+    for (const name of ['privacy.html', 'help.html', '404.html', 'spa-shell.html']) {
+      const html = fs.readFileSync(path.join(dist, name), 'utf8');
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      expect(doc.head.querySelectorAll('link[rel="stylesheet"]'), name).toHaveLength(1);
+      expect(html, name).not.toContain('data-first-paint');
+    }
   });
 
   // The page is built twice, once for the browser and once for the prerender. Both must have
