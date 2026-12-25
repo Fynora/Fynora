@@ -1,6 +1,8 @@
 package com.finora.service;
 
 import com.finora.config.FynProperties;
+import com.finora.dto.FynAskDtos.FynTyped;
+import com.finora.dto.FynAskDtos.TypedState;
 import com.finora.dto.FynChatDtos;
 import com.finora.entity.AiAuditLog;
 import com.finora.entity.ChatConversation;
@@ -917,5 +919,40 @@ class FynChatOrchestrationServiceTest {
         m.setContent(content);
         m.setOutcome(outcome);
         return m;
+    }
+
+    // -- what the opening screen says about typing a question: never an invitation to a refusal --
+
+    @Test
+    void typed_countsDownOnAFreePlan() {
+        when(entitlementService.planCodeFor(userId)).thenReturn("FREE");
+        when(messageRepository.countUserMessagesSince(eq(userId), any())).thenReturn(1L);
+
+        assertThat(service.typed(userId)).isEqualTo(new FynTyped(TypedState.READY, 2, 3));
+    }
+
+    @Test
+    void typed_hasNoCountWithoutADailyLimit() {
+        assertThat(service.typed(userId)).isEqualTo(new FynTyped(TypedState.READY, null, null));
+    }
+
+    @Test
+    void typed_limitReached_andNeverBelowZero() {
+        when(entitlementService.planCodeFor(userId)).thenReturn("FREE");
+        when(messageRepository.countUserMessagesSince(eq(userId), any())).thenReturn(4L);
+
+        assertThat(service.typed(userId)).isEqualTo(new FynTyped(TypedState.LIMIT_REACHED, 0, 3));
+    }
+
+    @Test
+    void typed_tryLater_aiOff_andUnavailable_inTheOrderAQuestionIsRefused() {
+        when(messageRepository.countUnansweredSince(eq(userId), any())).thenReturn(10L);
+        assertThat(service.typed(userId).state()).isEqualTo(TypedState.TRY_LATER);
+
+        when(availabilityGuard.chatAvailableFor(userId)).thenReturn(false);
+        assertThat(service.typed(userId).state()).isEqualTo(TypedState.UNAVAILABLE);
+
+        when(availabilityGuard.aiConsentGiven(userId)).thenReturn(false);
+        assertThat(service.typed(userId).state()).isEqualTo(TypedState.AI_OFF);
     }
 }

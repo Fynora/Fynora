@@ -7,6 +7,7 @@ import com.finora.entity.Account;
 import com.finora.entity.Budget;
 import com.finora.entity.Category;
 import com.finora.entity.ChatMessage;
+import com.finora.entity.Merchant;
 import com.finora.entity.StatementImport;
 import com.finora.entity.Transaction;
 import com.finora.entity.User;
@@ -14,6 +15,7 @@ import com.finora.repository.AccountRepository;
 import com.finora.repository.BudgetRepository;
 import com.finora.repository.CategoryRepository;
 import com.finora.repository.ChatMessageRepository;
+import com.finora.repository.MerchantRepository;
 import com.finora.repository.RefreshTokenRepository;
 import com.finora.repository.StatementImportRepository;
 import com.finora.repository.TransactionRepository;
@@ -21,6 +23,7 @@ import com.finora.repository.UserRepository;
 import com.finora.security.JwtService;
 import com.finora.service.SubscriptionService;
 import com.finora.testsupport.TestSessions;
+import com.finora.util.CounterpartyType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,6 +61,7 @@ class FynControllerIT extends AbstractIntegrationTest {
     @Autowired private SubscriptionService subscriptions;
     @Autowired private AccountRepository accounts;
     @Autowired private BudgetRepository budgets;
+    @Autowired private MerchantRepository merchants;
     @Autowired private CategoryRepository categoryRows;
     @Autowired private TransactionRepository transactions;
     @Autowired private StatementImportRepository statements;
@@ -227,6 +231,8 @@ class FynControllerIT extends AbstractIntegrationTest {
         flag(false);
 
         assertThat(post(Map.of("lookup", "BALANCE")).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(List.of("/fyn/home", "/fyn/chats", "/fyn/chats/" + UUID.randomUUID()))
+                .allSatisfy(path -> assertThat(get(path).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
     }
 
     @Test
@@ -237,6 +243,8 @@ class FynControllerIT extends AbstractIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(mapper.readTree(response.getBody()).get("errorCode").asText()).isEqualTo("ENTITLEMENT_001");
+        assertThat(List.of("/fyn/home", "/fyn/chats", "/fyn/chats/" + UUID.randomUUID()))
+                .allSatisfy(path -> assertThat(get(path).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     @Test
@@ -244,6 +252,191 @@ class FynControllerIT extends AbstractIntegrationTest {
         assertThat(ask(Map.of("lookup", "BALANCE")).get("reply").asText()).isEqualTo("Add a statement and I can start checking.");
         assertThat(ask(Map.of("lookup", "BUDGETS")).get("reply").asText()).isEqualTo("You have not set any budgets yet.");
         assertThat(ask(Map.of("lookup", "SPENDING")).get("reply").asText()).startsWith("No statement covers ");
+    }
+
+    // ------------------------------------------------------------------ past chats
+
+    @Test
+    void chatsAreNewestFirstAndOnlyMine() {
+        octoberIsWhole();
+        String older = ask(Map.of("lookup", "BALANCE")).get("conversationId").asText();
+        String newer = ask(Map.of("lookup", "SPENDING", "from", "2025-10")).get("conversationId").asText();
+        assertThat(ids(data(get("/fyn/chats")))).containsExactly(newer, older);
+
+        ask(Map.of("lookup", "BUDGETS", "conversationId", older));
+
+        JsonNode list = data(get("/fyn/chats"));
+        assertThat(ids(list)).as("a chat used again comes first").containsExactly(older, newer);
+        assertThat(list.at("/chats/1/title").asText()).isEqualTo("Spending in October 2025");
+        assertThat(list.at("/chats/1/updatedAt").asText()).isNotBlank();
+        assertThat(list.get("more").asBoolean()).isFalse();
+        user = person();
+        assertThat(ids(data(get("/fyn/chats")))).isEmpty();
+    }
+
+    @Test
+    void twentyAPage() {
+        for (int i = 0; i < 21; i++) {
+            jdbc.update("INSERT INTO chat_conversations (user_id, title, updated_at) VALUES (?, ?, now() - make_interval(mins => ?))",
+                    user.getId(), i == 0 ? null : "Chat " + i, i);
+        }
+
+        JsonNode first = data(get("/fyn/chats"));
+        JsonNode second = data(get("/fyn/chats?page=1"));
+
+        assertThat(first.get("chats")).hasSize(20);
+        assertThat(first.get("more").asBoolean()).isTrue();
+        assertThat(first.at("/chats/0/title").asText()).as("a chat with no title yet").isEqualTo("Chat");
+        assertThat(second.get("chats")).hasSize(1);
+        assertThat(second.at("/chats/0/title").asText()).isEqualTo("Chat 20");
+        assertThat(second.get("more").asBoolean()).isFalse();
+        assertThat(data(get("/fyn/chats?page=99")).get("chats")).isEmpty();
+        assertThat(get("/fyn/chats?page=-1").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(get("/fyn/chats?page=x").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(data(get("/fyn/chats?page=" + Integer.MAX_VALUE)).get("chats")).isEmpty();
+    }
+
+    @Test
+    void anOldCardKeepsItsFigures() {
+        octoberIsWhole();
+        JsonNode given = ask(Map.of("lookup", "SPENDING", "from", "2025-10"));
+        buy("5000", OCT.atDay(20), "Transport");
+
+        JsonNode chat = data(get("/fyn/chats/" + given.get("conversationId").asText()));
+
+        assertThat(chat.get("title").asText()).isEqualTo("Spending in October 2025");
+        assertThat(chat.at("/turns/0/role").asText()).isEqualTo("user");
+        assertThat(chat.at("/turns/0/answer").isNull()).isTrue();
+        assertThat(chat.at("/turns/1/role").asText()).isEqualTo("assistant");
+        assertThat(chat.at("/turns/1/createdAt").asText()).isNotBlank();
+        assertThat(chat.at("/turns/1/answer")).isEqualTo(given.get("answer"));
+    }
+
+    @Test
+    void aCardThatCannotBeReadLeavesTheWords() {
+        JsonNode given = ask(Map.of("lookup", "BUDGETS"));
+        jdbc.update("UPDATE chat_messages SET answer_json = '{\"cards\": 7}' WHERE id = ?::uuid", given.get("messageId").asText());
+
+        JsonNode turn = data(get("/fyn/chats/" + given.get("conversationId").asText())).at("/turns/1");
+
+        assertThat(turn.get("content").asText()).isEqualTo("You have not set any budgets yet.");
+        assertThat(turn.get("answer").isNull()).isTrue();
+    }
+
+    @Test
+    void anotherPersonsChatCannotBeOpened() {
+        String chat = ask(Map.of("lookup", "BUDGETS")).get("conversationId").asText();
+        user = person();
+
+        assertThat(get("/fyn/chats/" + chat).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(get("/fyn/chats/" + UUID.randomUUID()).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    /** An installed app opens on its latest chat, which can now hold tapped turns. */
+    @Test
+    void anOldAppReadsATappedTurnAsWords() {
+        JsonNode given = ask(Map.of("lookup", "BUDGETS"));
+
+        JsonNode turn = data(get("/fyn/chat/history")).at("/turns/1");
+
+        assertThat(turn.properties()).extracting(Map.Entry::getKey).containsExactlyInAnyOrder("id", "role", "content", "feedback");
+        assertThat(turn.get("content").asText()).isEqualTo(given.get("reply").asText());
+    }
+
+    // ------------------------------------------------------------------ the opening screen
+
+    @Test
+    void aNewPersonGetsAnEmptyOpeningScreen() {
+        JsonNode home = data(get("/fyn/home"));
+
+        assertThat(home.get("hasRecords").asBoolean()).isFalse();
+        assertThat(home.get("checks")).isEmpty();
+        assertThat(home.get("checksTotal").asInt()).isZero();
+        assertThat(home.get("covered").isNull()).isTrue();
+        assertThat(home.get("questions")).isEmpty();
+        assertThat(home.at("/typed/state").asText()).isEqualTo("AI_OFF");
+        assertThat(home.at("/typed/left").asInt()).isEqualTo(3);
+        assertThat(home.at("/typed/limit").asInt()).isEqualTo(3);
+    }
+
+    @Test
+    void readyQuestionsHaveAnswers() {
+        octoberIsWhole();
+        budget("Transport", "500");
+
+        JsonNode home = data(get("/fyn/home"));
+
+        assertThat(home.get("hasRecords").asBoolean()).isTrue();
+        assertThat(home.get("covered").asText()).isEqualTo("From your statements: Sample Savings to 31 October 2025.");
+        assertThat(home.get("questions")).extracting(q -> q.get("text").asText()).containsExactly(
+                "How much did I spend in October 2025?", "How much went to Groceries in October 2025?",
+                "Am I over any budget?", "What is my balance?");
+        for (JsonNode question : home.get("questions")) {
+            Map<String, Object> body = mapper.convertValue(question, new com.fasterxml.jackson.core.type.TypeReference<>() {});
+            JsonNode answer = ask(body);
+            assertThat(answer.get("question")).isEqualTo(question.get("text"));
+            assertThat(answer.at("/answer/cards")).as(question.toString()).hasSize(1);
+        }
+    }
+
+    @Test
+    void aQuestionWithoutAnAnswerIsNotOffered() {
+        bank = account("Sample Card", Account.Type.CREDIT_CARD);
+        buy("300", OCT.atDay(2), "Transport");
+
+        assertThat(data(get("/fyn/home")).get("questions")).extracting(q -> q.get("text").asText()).containsExactly(
+                "How much did I spend in October 2025?", "How much went to Transport in October 2025?");
+    }
+
+    @Test
+    void theChecksAreTheInsightsRows() {
+        insightFlag(true);
+        try {
+            statement(OCT.atDay(1), OCT.atEndOfMonth());
+            for (String shop : List.of("Alpha", "Bravo", "Delta", "Gamma")) {
+                Merchant m = new Merchant();
+                m.setUserId(user.getId());
+                m.setCanonicalName("Sample " + shop);
+                UUID merchant = merchants.save(m).getId();
+                for (String reference : List.of("REF-A", "REF-B")) {
+                    Transaction t = buy("900", OCT.atDay(5), shop);
+                    t.setMerchantId(merchant);
+                    t.setCounterpartyType(CounterpartyType.BUSINESS);
+                    t.setReferenceNumber(reference);
+                    transactions.save(t);
+                }
+            }
+            JsonNode insights = data(get("/insights/look-at?also=PAGE_V2,EQUAL_PAYMENTS,BANK_CHARGE,PRICE_CHANGE,"
+                    + "REPAY_CHECK,SETTLE_OWED,PART_CHECK,REPEAT_CHECK")).get("rows");
+            assertThat(insights.size()).as("enough rows to fold").isGreaterThan(3);
+
+            JsonNode home = data(get("/fyn/home"));
+
+            assertThat(home.get("checksTotal").asInt()).isEqualTo(insights.size());
+            assertThat(home.get("checks")).hasSize(3);
+            for (int i = 0; i < 3; i++) assertThat(home.get("checks").get(i)).isEqualTo(insights.get(i));
+
+            JsonNode done = insights.get(0);
+            rest.exchange("/api/v1/insights/acknowledgements", HttpMethod.POST, new HttpEntity<>(Map.of(
+                    "kind", done.get("ackKind").asText(), "itemKey", done.get("ackItemKey").asText()), bearer()), String.class);
+
+            JsonNode after = data(get("/fyn/home"));
+            assertThat(after.get("checksTotal").asInt()).isEqualTo(insights.size() - 1);
+            assertThat(after.at("/checks/0/key")).isEqualTo(insights.get(1).get("key"));
+        } finally {
+            insightFlag(false);
+        }
+    }
+
+    private void insightFlag(boolean on) {
+        jdbc.update("UPDATE feature_flags SET enabled = ? WHERE key = 'INSIGHT_EQUAL_PAYMENTS'", on);
+        caches.getCache(com.finora.config.CacheConfig.FEATURE_FLAGS_CACHE).evict("INSIGHT_EQUAL_PAYMENTS");
+    }
+
+    private static List<String> ids(JsonNode list) {
+        List<String> ids = new ArrayList<>();
+        list.get("chats").forEach(c -> ids.add(c.get("id").asText()));
+        return ids;
     }
 
     // ------------------------------------------------------------------ helpers
@@ -334,7 +527,7 @@ class FynControllerIT extends AbstractIntegrationTest {
         });
     }
 
-    private void buy(String amount, LocalDate day, String category) {
+    private Transaction buy(String amount, LocalDate day, String category) {
         Transaction t = new Transaction();
         t.setUserId(user.getId());
         t.setAccountId(bank());
@@ -345,7 +538,7 @@ class FynControllerIT extends AbstractIntegrationTest {
         t.setMerchant("Sample " + category + " Shop");
         t.setCategoryId(category(category));
         t.setSource(Transaction.Source.MANUAL);
-        transactions.save(t);
+        return transactions.save(t);
     }
 
     private void budget(String category, String limit) {

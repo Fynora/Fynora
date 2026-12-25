@@ -1,6 +1,8 @@
 package com.finora.service;
 
 import com.finora.config.FynProperties;
+import com.finora.dto.FynAskDtos.FynTyped;
+import com.finora.dto.FynAskDtos.TypedState;
 import com.finora.dto.FynChatDtos;
 import com.finora.entity.AiAuditLog;
 import com.finora.entity.ChatConversation;
@@ -238,6 +240,28 @@ public class FynChatOrchestrationService {
         }
     }
 
+    /** Whether {@link #preflightChat} would let a typed question through, and why not, asked in its order:
+     *  the opening screen must not invite a question that would be refused. */
+    public FynTyped typed(UUID userId) {
+        Integer limit = null;
+        Integer left = null;
+        if (!uncapped(userId)) {
+            limit = properties.getFreeDailyQuestionLimit();
+            left = (int) Math.max(0, limit - askedToday(userId));
+        }
+        TypedState state;
+        if (!availabilityGuard.aiConsentGiven(userId)) {
+            state = TypedState.AI_OFF;
+        } else if (!availabilityGuard.chatAvailableFor(userId)) {
+            state = TypedState.UNAVAILABLE;
+        } else if (messageRepository.countUnansweredSince(userId, Instant.now().minusSeconds(86_400)) >= MAX_UNANSWERED_A_DAY) {
+            state = TypedState.TRY_LATER;
+        } else {
+            state = left != null && left == 0 ? TypedState.LIMIT_REACHED : TypedState.READY;
+        }
+        return new FynTyped(state, left, limit);
+    }
+
     /**
      * Not {@code @Transactional} for the same reason {@code FynImportDiagnosisService
      * .suggestDiagnosis} and {@code AiInsightGenerator.generate} aren't: this makes
@@ -437,12 +461,16 @@ public class FynChatOrchestrationService {
      *  bounds regardless -- a handful of extra ~₹0.25 messages changes nothing about worst-case
      *  exposure. */
     private boolean freeDailyQuestionLimitReached(UUID userId) {
+        return !uncapped(userId) && askedToday(userId) >= properties.getFreeDailyQuestionLimit();
+    }
+
+    private boolean uncapped(UUID userId) {
         String planCode = entitlementService.planCodeFor(userId);
-        if (planCode != null && UNCAPPED_PLANS.contains(planCode)) {
-            return false;
-        }
-        long askedToday = messageRepository.countUserMessagesSince(userId, Instant.now().minusSeconds(86_400));
-        return askedToday >= properties.getFreeDailyQuestionLimit();
+        return planCode != null && UNCAPPED_PLANS.contains(planCode);
+    }
+
+    private long askedToday(UUID userId) {
+        return messageRepository.countUserMessagesSince(userId, Instant.now().minusSeconds(86_400));
     }
 
     /** First line, truncated -- a cheap, good-enough conversation title, same idea as most chat

@@ -37,7 +37,7 @@ public class FynBalanceLookup {
         List<Account> accounts = accountRepository.findByUserId(userId);
         if (accounts.isEmpty()) return new FynLookupResult(true, "Add a statement and I can start checking.", null);
         List<Account> counted = accounts.stream()
-                .filter(a -> a.getAccountType() == Account.Type.SAVINGS || a.getAccountType() == Account.Type.WALLET)
+                .filter(FynBalanceLookup::counts)
                 .sorted(Comparator.comparing(Account::getBalance, Comparator.reverseOrder())
                         .thenComparing(a -> FynCoverageReader.nameOf(a.getName())))
                 .toList();
@@ -63,6 +63,11 @@ public class FynBalanceLookup {
         return new FynLookupResult(true, sentence, new FynCard("BALANCE", "Balance", asOf(through), Shape.ROWS, rows,
                 List.of(), Row.of("Balance", balance, null), notes,
                 new FynCoverage(FynCoverage.CoverageStatus.NOT_KNOWN, null, through, false), coverageReader.today(userId)));
+    }
+
+    /** Whether an account is in the balance at all: bank accounts and wallets. */
+    static boolean counts(Account a) {
+        return a.getAccountType() == Account.Type.SAVINGS || a.getAccountType() == Account.Type.WALLET;
     }
 
     private static String asOf(LocalDate day) {

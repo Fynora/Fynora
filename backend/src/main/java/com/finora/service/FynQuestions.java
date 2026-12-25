@@ -1,7 +1,9 @@
 package com.finora.service;
 
+import com.finora.budgets.BudgetService;
 import com.finora.dto.FynAskDtos.FynQuestion;
 import com.finora.dto.FynAskDtos.Lookup;
+import com.finora.repository.AccountRepository;
 import com.finora.service.ReportService.CategoryLine;
 import com.finora.service.ReportService.MonthSpend;
 import org.springframework.stereotype.Component;
@@ -19,10 +21,15 @@ class FynQuestions {
 
     private final ReportService reportService;
     private final FynSpendingLookup spending;
+    private final BudgetService budgetService;
+    private final AccountRepository accountRepository;
 
-    FynQuestions(ReportService reportService, FynSpendingLookup spending) {
+    FynQuestions(ReportService reportService, FynSpendingLookup spending, BudgetService budgetService,
+                 AccountRepository accountRepository) {
         this.reportService = reportService;
         this.spending = spending;
+        this.budgetService = budgetService;
+        this.accountRepository = accountRepository;
     }
 
     /** @param from null, with {@code to}, for a lookup that is not about a month */
@@ -36,6 +43,20 @@ class FynQuestions {
         };
         return new FynQuestion(text, lookup, categories, from == null ? null : from.toString(),
                 to == null ? null : to.toString());
+    }
+
+    /** Up to four for the opening screen, about the month the dashboard reports on. */
+    List<FynQuestion> ready(UUID userId) {
+        YearMonth month = spending.reportingMonth(userId);
+        MonthSpend spend = reportService.spendByMonth(userId, month, month).get(0);
+        List<FynQuestion> ready = new ArrayList<>();
+        if (hasSpending(spend)) ready.add(of(Lookup.SPENDING, List.of(), month, month));
+        largestCategory(spend).ifPresent(name -> ready.add(of(Lookup.SPENDING, List.of(name), month, month)));
+        if (!budgetService.listForUser(userId).isEmpty()) ready.add(of(Lookup.BUDGETS, List.of(), null, null));
+        if (accountRepository.findByUserId(userId).stream().anyMatch(FynBalanceLookup::counts)) {
+            ready.add(of(Lookup.BALANCE, List.of(), null, null));
+        }
+        return List.copyOf(ready);
     }
 
     /** Up to two questions that follow from this one. */

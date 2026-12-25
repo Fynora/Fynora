@@ -1,6 +1,8 @@
 package com.finora.repository;
 
 import com.finora.entity.ChatConversation;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -13,6 +15,8 @@ import java.util.UUID;
 public interface ChatConversationRepository extends JpaRepository<ChatConversation, UUID> {
 
     List<ChatConversation> findByUserIdOrderByUpdatedAtDesc(UUID userId);
+
+    Slice<ChatConversation> findByUserIdOrderByUpdatedAtDescIdDesc(UUID userId, Pageable page);
 
     /** Empty for another person's chat as well as for one that does not exist: the caller answers both with
      *  the same 404. */

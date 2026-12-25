@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.StringJoiner;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -175,6 +176,20 @@ public class FynCoverageReader {
         StatementReachService.WholeMonths whole = statementReach.wholeMonths(userId,
                 accountRepository.findByUserId(userId).stream().map(Account::getId).toList(), reportRows.latestDate(userId));
         return month -> month.atEndOfMonth().isBefore(today) && whole.isWhole(month);
+    }
+
+    /** How far each account's statements reach: "From your statements: Sample Savings to 20 December." An account
+     *  no statement speaks for is not named, and this never says "all your accounts". Null when there is none. */
+    @Transactional(readOnly = true)
+    public String covered(UUID userId) {
+        Map<UUID, LocalDate> reach = accountCoverage.latestCoverageEnds(userId);
+        LocalDate today = today(userId);
+        String accounts = accountRepository.findByUserId(userId).stream()
+                .filter(a -> reach.get(a.getId()) != null)
+                .sorted(Comparator.comparing((Account a) -> nameOf(a.getName())).thenComparing(Account::getId))
+                .map(a -> nameOf(a.getName()) + " to " + FynDates.day(reach.get(a.getId()), today))
+                .collect(Collectors.joining(", "));
+        return accounts.isEmpty() ? null : "From your statements: " + accounts + ".";
     }
 
     /** Today, where the person is. */

@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -52,4 +53,33 @@ public class FynAskDtos {
      */
     public record FynAskResponse(UUID conversationId, UUID messageId, String question, String reply, FynAnswer answer,
                                  List<FynQuestion> next) {}
+
+    /** Whether a question can be typed now, and if not, why. */
+    public enum TypedState { READY, AI_OFF, UNAVAILABLE, TRY_LATER, LIMIT_REACHED }
+
+    /** @param left  typed questions left in 24 hours; null, with {@code limit}, on a plan without a daily limit */
+    public record FynTyped(TypedState state, Integer left, Integer limit) {}
+
+    /**
+     * Fyn's opening screen. An empty part is not drawn.
+     *
+     * @param hasRecords  false for someone with nothing in Fynora yet: ask for a statement and show nothing else
+     * @param checks      the first three rows of "Worth a look" on Insights, the same rows in the same order
+     * @param checksTotal how many there are in all
+     * @param covered     how far each account's statements reach, as a sentence; null when none says
+     * @param questions   up to four, each with an answer
+     */
+    public record FynHome(boolean hasRecords, List<LookAtRowDto> checks, int checksTotal, String covered,
+                          List<FynQuestion> questions, FynTyped typed) {}
+
+    /** Newest first. */
+    public record FynChatList(List<FynChatItem> chats, boolean more) {}
+
+    public record FynChatItem(UUID id, String title, Instant updatedAt) {}
+
+    public record FynChat(UUID id, String title, List<FynTurn> turns) {}
+
+    /** @param role   "user" or "assistant"
+     *  @param answer the figures a tapped answer was given with, as they were then; null for any other turn */
+    public record FynTurn(UUID id, String role, String content, String feedback, FynAnswer answer, Instant createdAt) {}
 }
