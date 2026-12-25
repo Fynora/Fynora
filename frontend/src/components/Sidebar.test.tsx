@@ -23,7 +23,7 @@ vi.mock('../lib/premiumVisibility', () => ({
 
 vi.mock('../api/endpoints', () => ({
   entitlementsApi: { mine: vi.fn().mockResolvedValue({ planCode: null, planName: null, features: {} }) },
-  // Insights' "To look at" rows, for the dot. Default: nothing to look at.
+  // Insights' "Worth a look" rows, for the dot. Default: nothing to look at.
   aiInsightsApi: { lookAt: vi.fn().mockResolvedValue({ rows: [], orderedByAi: false }) },
   insightsApi: { acknowledgements: vi.fn().mockResolvedValue([]) },
 }));
@@ -212,13 +212,13 @@ describe('Sidebar — plan badge while Premium is hidden', () => {
   });
 });
 
-// Web Insights spec, "Sidebar dot": the Insights item shows a dot while "To look at" has rows.
+// Web Insights spec, "Sidebar dot": the Insights item shows a dot while "Worth a look" has rows.
 describe('Sidebar — Insights dot', () => {
-  const high: LookAtServerRow = {
-    kind: 'running-high', key: 'CATEGORY_HIGH|Food|2026-09', ackKind: 'CATEGORY_HIGH', ackItemKey: 'Food|2026-09',
-    month: '2026-09', total: null, count: null, cardName: null, cardLast4: null, people: null, recurring: null,
-    merchant: null, category: 'Food', latestAmount: null, latestDate: null, current: 9400, priorAverage: 6300,
-    whyAvailable: null,
+  const charge: LookAtServerRow = {
+    kind: 'bank-charge', key: 'BANK_CHARGE|a-1|2026-09|590', ackKind: 'BANK_CHARGE', ackItemKey: 'a-1|2026-09|590',
+    month: null, total: 590, count: null, cardName: null, cardLast4: null, people: null, recurring: null,
+    merchant: null, category: null, latestAmount: null, latestDate: null, current: null, priorAverage: null,
+    whyAvailable: null, title: 'Your bank took ₹590 in charges.', detail: 'A low balance fee.',
   };
 
   beforeEach(() => {
@@ -228,19 +228,27 @@ describe('Sidebar — Insights dot', () => {
   });
 
   it('shows a dot, and says so, while something needs a look', async () => {
-    vi.mocked(aiInsightsApi.lookAt).mockResolvedValue({ rows: [high], orderedByAi: false });
+    vi.mocked(aiInsightsApi.lookAt).mockResolvedValue({ rows: [charge], orderedByAi: false });
     renderSidebar();
     expect(await screen.findByRole('link', { name: 'Insights, something to look at' })).toBeInTheDocument();
     expect(screen.getByTestId('insights-dot')).toBeInTheDocument();
   });
 
   it('shows no dot with nothing to look at, or a row already marked "Got it"', async () => {
-    vi.mocked(aiInsightsApi.lookAt).mockResolvedValue({ rows: [high], orderedByAi: false });
-    vi.mocked(insightsApi.acknowledgements).mockResolvedValue([{ kind: 'CATEGORY_HIGH', itemKey: 'Food|2026-09' }]);
+    vi.mocked(aiInsightsApi.lookAt).mockResolvedValue({ rows: [charge], orderedByAi: false });
+    vi.mocked(insightsApi.acknowledgements).mockResolvedValue([{ kind: 'BANK_CHARGE', itemKey: 'a-1|2026-09|590' }]);
     renderSidebar();
     await waitFor(() => expect(insightsApi.acknowledgements).toHaveBeenCalled());
     await waitFor(() => expect(aiInsightsApi.lookAt).toHaveBeenCalled());
     expect(screen.getByRole('link', { name: 'Insights' })).toBeInTheDocument();
+    expect(screen.queryByTestId('insights-dot')).not.toBeInTheDocument();
+  });
+
+  it('shows no dot for a row kept for later', async () => {
+    vi.mocked(aiInsightsApi.lookAt).mockResolvedValue({ rows: [{ ...charge, saved: true }], orderedByAi: false });
+    renderSidebar();
+    await waitFor(() => expect(aiInsightsApi.lookAt).toHaveBeenCalled());
+    await waitFor(() => expect(insightsApi.acknowledgements).toHaveBeenCalled());
     expect(screen.queryByTestId('insights-dot')).not.toBeInTheDocument();
   });
 
@@ -253,7 +261,7 @@ describe('Sidebar — Insights dot', () => {
 
   it('keeps the dot on the collapsed sidebar', async () => {
     localStorage.setItem('finora_sidebar_collapsed', 'true');
-    vi.mocked(aiInsightsApi.lookAt).mockResolvedValue({ rows: [high], orderedByAi: false });
+    vi.mocked(aiInsightsApi.lookAt).mockResolvedValue({ rows: [charge], orderedByAi: false });
     renderSidebar();
     expect(await screen.findByTestId('insights-dot')).toBeInTheDocument();
   });

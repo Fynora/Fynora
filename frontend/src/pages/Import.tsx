@@ -215,6 +215,9 @@ function invalidateImportRelatedQueries(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: ['recent-transactions'] });
   void queryClient.invalidateQueries({ queryKey: ['goals'] });
   void queryClient.invalidateQueries({ queryKey: ['insights'] });
+  // Insights' "Worth a look" with its sidebar dot, and the repeating payments: this may be the statement they asked for.
+  void queryClient.invalidateQueries({ queryKey: ['ai-insights'] });
+  void queryClient.invalidateQueries({ queryKey: ['recurring'] });
   void queryClient.invalidateQueries({ queryKey: ['statement-imports'] });
   void queryClient.invalidateQueries({ queryKey: ['budgets'] });
   void queryClient.invalidateQueries({ queryKey: ['report-months'] });

@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import { dashboardApi } from '../api/endpoints';
 import { loadReadNotifications, saveReadNotifications } from '../lib/readNotifications';
 import { AddTransactionModal } from './AddTransactionModal';
+import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
 import { FeedbackModal } from './FeedbackModal';
 import { FynWidget } from './FynWidget';
 import { trackNavSearch, trackNavigation } from '../lib/trackNavigation';
@@ -34,6 +35,7 @@ type OpenMenu = 'theme' | 'notifications' | 'help' | null;
 export function TopBar({ onOpenMenu, glass = false }: { onOpenMenu?: () => void; glass?: boolean }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const invalidateMoneyFigures = useInvalidateMoneyFigures();
   const { email } = useAuth();
   const { theme, resolvedTheme, setTheme } = useTheme();
 
@@ -294,10 +296,8 @@ export function TopBar({ onOpenMenu, glass = false }: { onOpenMenu?: () => void;
             // any /app/* page (Ledger, Reports, ...), each with its own view of transaction data
             // under its own query key. ['transactions'] as a prefix catches Ledger's
             // ['transactions', filters] regardless of which filters are active.
-            void queryClient.invalidateQueries({ queryKey: ['recent-transactions'] });
-            void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+            invalidateMoneyFigures();
             void queryClient.invalidateQueries({ queryKey: ['accounts'] });
-            void queryClient.invalidateQueries({ queryKey: ['transactions'] });
           }}
         />
       )}

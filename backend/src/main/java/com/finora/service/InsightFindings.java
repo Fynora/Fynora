@@ -1,5 +1,6 @@
 package com.finora.service;
 
+import com.finora.dto.InsightsPageDto.InsightsPaymentRow;
 import com.finora.dto.LookAtRowDto;
 import com.finora.entity.Account;
 import com.finora.entity.Transaction;
@@ -91,7 +92,7 @@ final class InsightFindings {
                             payee, twin.amount(), "Two payments of " + Rupees.format(twin.amount()) + " to " + payee + ".",
                             "Both went out on " + twin.date().format(DAY_MONTH)
                                     + (bothReferences ? ", with different reference numbers." : "."),
-                            accountName(in, twin.accountId())));
+                            accountName(in, twin.accountId()), List.of(payment(a, payee), payment(b, payee))));
                 });
         return out;
     }
@@ -119,11 +120,31 @@ final class InsightFindings {
         final BankChargeWords.Kind kind;
         BigDecimal fee;
         BigDecimal gst = BigDecimal.ZERO;
+        /** The fee, its GST and what came back: they add up to {@link #total()}. */
+        final List<InsightsPaymentRow> payments = new ArrayList<>();
 
         Charge(Transaction row, BankChargeWords.Kind kind, BigDecimal fee) {
             this.row = row;
             this.kind = kind;
             this.fee = fee;
+            // "a low balance fee" is "Low balance fee" on a line of its own.
+            String name = kind.words().replaceFirst("^an? ", "");
+            payments.add(new InsightsPaymentRow(row.getId(), row.getTxnDate(),
+                    Character.toUpperCase(name.charAt(0)) + name.substring(1), fee));
+        }
+
+        void addGst(Transaction tax, BigDecimal amount) {
+            gst = gst.add(amount);
+            payments.add(new InsightsPaymentRow(tax.getId(), tax.getTxnDate(), "GST", amount));
+        }
+
+        void giveBack(Transaction credit, BigDecimal fromFee, BigDecimal fromGst) {
+            fee = fee.subtract(fromFee);
+            gst = gst.subtract(fromGst);
+            BigDecimal back = fromFee.add(fromGst);
+            if (back.signum() > 0) {
+                payments.add(new InsightsPaymentRow(credit.getId(), credit.getTxnDate(), "Given back", back.negate()));
+            }
         }
 
         BigDecimal total() { return fee.add(gst); }
@@ -156,7 +177,7 @@ final class InsightFindings {
         for (Transaction tax : taxes) {
             charges.stream().filter(c -> c.takesGst(tax))
                     .min(Comparator.comparingLong(c -> Math.abs(ChronoUnit.DAYS.between(c.row.getTxnDate(), tax.getTxnDate()))))
-                    .ifPresent(c -> c.gst = c.gst.add(in.netting().spendAmount(tax)));
+                    .ifPresent(c -> c.addGst(tax, in.netting().spendAmount(tax)));
         }
         in.allRows().stream()
                 .filter(t -> t.getTxnType() == Transaction.Type.INCOME && t.getRefundOfTransactionId() == null
@@ -174,7 +195,8 @@ final class InsightFindings {
             out.add(LookAtRowDto.finding("bank-charge", "BANK_CHARGE",
                     accountId + "|" + in.month() + "|" + total.stripTrailingZeros().toPlainString(), null, total,
                     "Your " + (isCard(in, accountId) ? "card" : "bank") + " took " + Rupees.format(total) + " in charges.",
-                    sentence(list), accountName(in, accountId)));
+                    sentence(list), accountName(in, accountId),
+                    list.stream().flatMap(c -> c.payments.stream()).toList()));
         });
         out.sort(Comparator.comparing(LookAtRowDto::total).reversed());
         return out;
@@ -193,14 +215,10 @@ final class InsightFindings {
                 || (!tax && c.total().compareTo(credit.getAmount()) == 0);
         before.sort(Comparator.comparing((Charge c) -> !exact.test(c)));
         for (Charge c : before) {
-            if (!tax) {
-                BigDecimal fromFee = left.min(c.fee);
-                c.fee = c.fee.subtract(fromFee);
-                left = left.subtract(fromFee);
-            }
-            BigDecimal fromGst = left.min(c.gst);
-            c.gst = c.gst.subtract(fromGst);
-            left = left.subtract(fromGst);
+            BigDecimal fromFee = tax ? BigDecimal.ZERO : left.min(c.fee);
+            BigDecimal fromGst = left.subtract(fromFee).min(c.gst);
+            c.giveBack(credit, fromFee, fromGst);
+            left = left.subtract(fromFee).subtract(fromGst);
         }
     }
 
@@ -242,13 +260,18 @@ final class InsightFindings {
                     payee + " went from " + Rupees.format(before) + " to " + Rupees.format(now) + ".",
                     "It was " + Rupees.format(before) + " in " + (first.equals(second) ? first : first + " and " + second)
                             + ", and " + Rupees.format(now) + " in " + latest.getTxnDate().format(MONTH) + ".",
-                    accountName(in, latest.getAccountId())));
+                    accountName(in, latest.getAccountId()),
+                    last.reversed().stream().map(t -> payment(t, payee)).toList()));
         });
         out.sort(Comparator.comparing(LookAtRowDto::total).reversed());
         return out;
     }
 
     // ---- shared
+
+    private static InsightsPaymentRow payment(Transaction t, String payee) {
+        return new InsightsPaymentRow(t.getId(), t.getTxnDate(), payee, t.getAmount());
+    }
 
     private static boolean isIn(YearMonth month, Transaction t) {
         return YearMonth.from(t.getTxnDate()).equals(month);

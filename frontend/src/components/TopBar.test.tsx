@@ -25,8 +25,7 @@ vi.mock('../api/endpoints', () => ({
   entitlementsApi: { mine: vi.fn() },
 }));
 
-function renderTopBar() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderTopBar(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
@@ -65,6 +64,22 @@ describe('TopBar — Add Transaction', () => {
 
     expect(await screen.findByRole('heading', { name: /add transaction/i })).toBeInTheDocument();
     expect(await screen.findByText('HDFC Savings')).toBeInTheDocument();
+  });
+
+  it('has the insights and the month totals read again with the new payment', async () => {
+    vi.mocked(transactionsApi.create).mockResolvedValue({} as any);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    const user = userEvent.setup();
+    renderTopBar(client);
+    await user.click(screen.getByRole('button', { name: /add transaction/i }));
+    const modal = within((await screen.findByRole('heading', { name: /add transaction/i })).closest('.bg-card') as HTMLElement);
+    await user.type(modal.getByLabelText(/description/i), 'Coffee');
+    await user.type(modal.getByLabelText(/amount/i), '150');
+    await user.click(modal.getByRole('button', { name: /^add transaction$/i }));
+
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['insights'] }));
+    for (const key of ['ai-insights', 'report-months', 'transactions', 'accounts']) expect(invalidate).toHaveBeenCalledWith({ queryKey: [key] });
   });
 
   it('creates a transaction and closes the modal on success', async () => {

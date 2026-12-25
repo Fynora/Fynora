@@ -17,14 +17,21 @@ import java.util.UUID;
  * @param headlineReason  the second sentence, or null
  * @param fullMonth       the newest whole month, with {@code fullMonthNote}; only in {@code UNFINISHED}
  * @param coveredFrom     the first and last day the figures cover; null when the month has no payments
+ * @param missingStatements the days of the month an account has no statement for, as a sentence; null when none is known
  * @param comparison      only in {@code COMPARE_ONE} and {@code COMPARE}
  * @param smallPayments   null when there are too few to mention
  * @param stoodOut        only in {@code FIRST}
  */
 public record InsightsPageDto(State state, String month, String headline, String headlineReason, BigDecimal total,
                               String fullMonth, String fullMonthNote, LocalDate coveredFrom, LocalDate coveredThrough,
+                              String missingStatements,
                               InsightsComparison comparison, InsightsSmallPayments smallPayments,
                               List<InsightsMoneyBack> moneyBack, List<String> stoodOut, List<InsightsAnswer> questions) {
+
+    public InsightsPageDto withMissingStatements(String sentence) {
+        return new InsightsPageDto(state, month, headline, headlineReason, total, fullMonth, fullMonthNote, coveredFrom,
+                coveredThrough, sentence, comparison, smallPayments, moneyBack, stoodOut, questions);
+    }
 
     public enum State {
         /** No spending in the month. */

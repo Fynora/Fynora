@@ -1984,6 +1984,9 @@ describe('Import — duplicate review gates the import', () => {
 
     expect(await screen.findByText(/import complete/i)).toBeInTheDocument();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['people'] });
+    // "Worth a look" may have been asking for this very statement.
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['ai-insights'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['recurring'] });
   });
 
   /**

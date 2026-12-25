@@ -312,8 +312,7 @@ export default function Privacy() {
 
       <PublicSection title="AI insights">
         <p>
-          On the Insights page, in the app and on the website, Fynora can write a short story of your month,
-          and in the app it can explain why spending in a category is higher than usual. For these, Fynora sends
+          On the Insights page in the app, Fynora can write a short story of your month and explain why spending in a category is higher than usual. For these, Fynora sends
           Anthropic's Claude only figures and category names from your own history: the month's amounts, counts and
           percentages, and the names of Fynora's built-in categories. It never sends payee or people's names, the names of categories you create
           (each is sent as a placeholder, and Fynora puts the name back before you see it), account details or
@@ -366,6 +365,13 @@ export default function Privacy() {
           an import's review, and any answer you tap when Fynora asks what stopped you. We record the date
           only, never the time, the file or anything in it, so we can see where adding a statement gets
           difficult. These records are linked to your account and are deleted if you delete your account.
+        </p>
+        <p>
+          In the same way we record the dates on which you opened the Insights page, opened a category or its
+          payments there, marked something done, undid that or kept it for later, tapped a question, or tapped
+          to import a statement from it. We record the date only, never the time, an amount, a name or which
+          item it was, so we can see which parts of the page are useful. These records are linked to your
+          account and are deleted if you delete your account.
         </p>
         <p>
           After a statement import, Fynora may ask whether you'd like to invite a friend. We record

@@ -89,8 +89,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   // The tab shows the product's name inside the app, not index.html's search-result title.
   useDocumentTitle('Fynora');
   const { pathname } = useLocation();
-  // The dashboard only. Routes match in any letter case, with or without the last slash.
-  const glass = /^\/app\/?$/i.test(pathname);
+  // The dashboard and Insights. Routes match in any letter case, with or without the last slash.
+  const glass = /^\/app(\/insights)?\/?$/i.test(pathname);
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   // Any route change closes the phone menu, the browser's back button included.
