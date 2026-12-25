@@ -34,9 +34,14 @@ import java.util.stream.Stream;
  * comma that ends every row, and a column the bank prints under no heading. The second is told by no row
  * lacking it and at least one reading as printed with it; it is then taken as part of the table.
  *
+ * <p>A balance printed to the left of the narration is not moved with the amounts. It says which reading is
+ * right when the row before it is there, and nothing about the oldest row, where only a cell more than the
+ * other rows have, blank or not, tells that the row was moved.
+ *
  * <p>What this cannot tell: a row with no balance beside it to check against, whose narration ends in a
  * number or a dash and whose last cells the bank left out or damaged. "SHOP NO,12,,75,9325" is then 12
- * paid as much as 75 received, and is read as printed.
+ * paid as much as 75 received, and is read as printed. The same goes for the oldest row of a table with the
+ * balance on the left, when the bank ends each row at its last value and the narration ends in a comma.
  *
  * <p>Only dated rows are looked at. The notes under a table have commas in them too, and are not payments.
  */
@@ -80,6 +85,8 @@ final class CommaMovedRows {
     private final int narration;
     /** Whether commas can have moved the amounts at all: not when the narration is to the right of them. */
     private final boolean canMove;
+    /** Whether the balance is to the left of the narration, where no comma in it can move it. */
+    private final boolean balanceStays;
     /** How many columns the table has: a comma after the last heading does not make another. */
     private final int headedColumns;
 
@@ -103,6 +110,8 @@ final class CommaMovedRows {
         this.balance = balanceColumn;
         this.narration = narrationColumn;
         this.canMove = narrationColumn >= 0 || !narrationIsRightOfTheAmounts;
+        this.balanceStays = balanceColumn >= 0
+                && balanceColumn < (narrationColumn >= 0 ? narrationColumn : Math.min(debit, credit));
         this.headedColumns = columns;
     }
 
@@ -156,28 +165,63 @@ final class CommaMovedRows {
     }
 
     private int[] commasIn(List<String[]> payments, int columns) {
+        // The only row there is cannot show whether every row ends in a comma.
+        int cellsInAnyRow = payments.size() == 1 ? header.length : payments.stream().mapToInt(c -> c.length).min().orElse(0);
+        int[] commas = commasIn(payments, columns, cellsInAnyRow);
+        // Every row may have been moved: a row now read with a comma had one cell fewer without it.
+        int cellsUnmoved = cellsInAnyRow;
+        for (int p = 0; p < commas.length; p++) cellsUnmoved = Math.min(cellsUnmoved, payments.get(p).length - Math.max(0, commas[p]));
+        return cellsUnmoved < cellsInAnyRow ? commasIn(payments, columns, cellsUnmoved) : commas;
+    }
+
+    private int[] commasIn(List<String[]> payments, int columns, int cellsInAnyRow) {
         List<List<Reading>> readings = payments.stream().map(this::readingsOf).toList();
         int[] commas = new int[payments.size()];
+        int unlikeTheOthers = onlyRowThatPrintsItsUnusedCell(payments);
         for (int p = 0; p < commas.length; p++) {
-            List<Reading> beside = new ArrayList<>();
-            if (p > 0) beside.addAll(readings.get(p - 1));
-            if (p + 1 < commas.length) beside.addAll(readings.get(p + 1));
+            List<List<Reading>> besideRows = new ArrayList<>();
+            if (p > 0) besideRows.add(readings.get(p - 1));
+            if (p + 1 < commas.length) besideRows.add(readings.get(p + 1));
             String[] cells = payments.get(p);
-            commas[p] = commasIn(cells, Math.max(0, printedLength(cells) - columns), columns > headedColumns,
-                    readings.get(p), beside);
+            // The amounts may be the last columns here, and the one pushed past the end the blank one.
+            int extra = balanceStays && canMove ? cells.length - Math.max(columns, cellsInAnyRow) : 0;
+            extra = Math.max(extra, Math.max(0, printedLength(cells) - columns));
+            int longerThanAnyRow = cells.length - Math.max(header.length, cellsInAnyRow);
+            if (p == unlikeTheOthers && extra == 0 && readings.get(p).stream().noneMatch(r -> isProvenBeside(r, besideRows))
+                    && (balanceStays || CsvParser.parseNumeric(cellAt(cells, balance)) == null)) {
+                commas[p] = UNPLACED;
+                continue;
+            }
+            commas[p] = commasIn(cells, extra, longerThanAnyRow, columns > headedColumns, readings.get(p), besideRows);
         }
         return commas;
     }
 
-    private int commasIn(String[] cells, int extra, boolean extraCellInEveryRow, List<Reading> readings, List<Reading> beside) {
+    private int commasIn(String[] cells, int extra, int longerThanAnyRow, boolean extraCellInEveryRow, List<Reading> readings,
+                         List<List<Reading>> besideRows) {
+        List<Reading> beside = besideRows.stream().flatMap(List::stream).toList();
         Reading asPrinted = readings.isEmpty() || readings.getFirst().commas() > 0 ? null : readings.getFirst();
         boolean isPaymentAsPrinted = asPrinted != null && asPrinted.moved().signum() != 0;
+        if (isPaymentAsPrinted && beside.isEmpty() && !extraCellInEveryRow && mayBeAReference(cells, asPrinted)) return UNPLACED;
+        // A balance that stays is the same in every reading, so whether a row starts from it is known already. That
+        // row comes after this one, and says nothing about this one's amount, though two equal payments in a row
+        // would look as if it did.
+        List<Reading> before = !balanceStays || readings.isEmpty() ? beside : besideRows.stream()
+                .filter(row -> row.stream().noneMatch(b -> follows(readings.getFirst(), b))).flatMap(List::stream).toList();
+        boolean fitsAsPrinted = asPrinted != null && before.stream().anyMatch(b -> follows(b, asPrinted));
+        if (balanceStays && isPaymentAsPrinted && !fitsAsPrinted) {
+            Reading fits = onlyOne(readings, r -> before.stream().anyMatch(b -> follows(b, r)));
+            if (fits != null) return placeable(fits.commas());
+            if (extraCellInEveryRow && readings.size() > 1) return UNPLACED;
+        }
         if (extra == 0 && isPaymentAsPrinted) {
             return beside.isEmpty() && !extraCellInEveryRow && readings.stream().anyMatch(this::isAsGoodAsPrinted) ? UNPLACED : 0;
         }
 
-        Reading proven = onlyOne(readings, r -> beside.stream().anyMatch(b -> follows(b, r)));
-        if (proven == null) {
+        Reading proven = onlyOne(readings, r -> before.stream().anyMatch(b -> follows(b, r)));
+        // Money past the table's end is not a balance restated, though a wrong reading of the row beside may say so.
+        if (proven != null && proven.moved().signum() == 0 && extra > 0 && readings.size() > 1) proven = null;
+        if (proven == null && !balanceStays) {
             // The next row starting from this one's balance says nothing about this one's amount, so an amount
             // that may be damaged must not pass for a part of the narration on that alone. The row's extra
             // cells say it was moved.
@@ -188,6 +232,9 @@ final class CommaMovedRows {
 
         boolean moneyAsPrinted = hasMoneyOnOneSide(cells, 0);
         if (extra == 0) {
+            // A row without its balance, whose only sign of having been moved is a blank cell more than the others have.
+            boolean restatesABalance = asPrinted != null && (fitsAsPrinted || beside.stream().anyMatch(b -> follows(asPrinted, b)));
+            if (!restatesABalance && hasMoneyWithSomeCommas(cells, longerThanAnyRow)) return UNPLACED;
             if (asPrinted != null || !hasWordsBesideAnAmount(cells)) return 0;
             // An amount beside words may still be a payment with a remark in the unused column: when its own balance
             // is where it should be or, in a table without balances, no blank cell was pushed past the end.
@@ -195,29 +242,68 @@ final class CommaMovedRows {
             return readings.isEmpty() && nothingPushed ? 0 : UNPLACED;
         }
         List<Reading> likely = readings.stream().filter(r -> r.commas() <= extra).toList();
-        if (likely.size() == 1 && isPaymentAsPrinted) return 0;
         boolean mayBeDamaged = mayHaveADamagedAmount(cells, extra);
+        if (likely.size() == 1 && isPaymentAsPrinted) return balanceStays && mayBeDamaged ? UNPLACED : 0;
         if (likely.size() == 1 && asPrinted == null) {
             int commas = likely.getFirst().commas();
-            // Rows beside it that print their balances speak against it, for it fits neither.
-            boolean contradicted = moneyAsPrinted || !beside.isEmpty();
-            return contradicted || mayBeDamaged || splitsANumber(cells, commas) ? UNPLACED : placeable(commas);
+            // Rows beside it that print their balances speak against it, for it fits neither. A balance that
+            // stays where it is may still be the one the next row starts from, as the oldest row's is.
+            boolean contradicted = moneyAsPrinted || !beside.isEmpty()
+                    && !(balanceStays && beside.stream().anyMatch(b -> follows(likely.getFirst(), b)));
+            boolean doubtful = beside.isEmpty() && mayBeAReference(cells, likely.getFirst());
+            return contradicted || doubtful || mayBeDamaged || splitsANumber(cells, commas) ? UNPLACED : placeable(commas);
         }
         if (likely.size() > 1 || mayBeDamaged) return UNPLACED;
         // No payment here has everything, as when the bank left the balance out. Kept as printed only if no
         // comma could have put this money where it is.
         if (readings.stream().anyMatch(r -> r.commas() > 0)) return UNPLACED;
-        for (int commas = 1; canMove && commas <= extra; commas++) {
-            if (hasMoneyOnOneSide(cells, commas) && !readsACode(cells, commas)) return UNPLACED;
-        }
+        if (hasMoneyWithSomeCommas(cells, Math.max(extra, longerThanAnyRow))) return UNPLACED;
         return moneyAsPrinted || isNothing(cells, debit) && isNothing(cells, credit) ? 0 : UNPLACED;
     }
 
     /** For a row with no balance beside it to check against. In whole rupees the other balance could be a code,
      *  which most tables print there; under "Available Balance" it belongs where it is. */
     private boolean isAsGoodAsPrinted(Reading other) {
-        return other.commas() > 0 && other.balance() != null && other.balance().scale() > 0
+        return !balanceStays && other.commas() > 0 && other.balance() != null && other.balance().scale() > 0
                 && !CsvParser.normalizeHeaderCell(cellAt(header, balance + other.commas())).contains("balance");
+    }
+
+    /** Whether a balance beside it says which way {@code read}'s money went. */
+    private static boolean isProvenBeside(Reading read, List<List<Reading>> besideRows) {
+        return besideRows.stream().filter(row -> row.stream().noneMatch(b -> follows(read, b)))
+                .flatMap(List::stream).anyMatch(b -> follows(b, read));
+    }
+
+    /** The one row with a dash or a zero before its amount where every other payment has a blank: "PAID,-,75.00"
+     *  among rows like "REFUND,,250.00", in a file whose rows end at their last value. -1 when there is none. */
+    private int onlyRowThatPrintsItsUnusedCell(List<String[]> payments) {
+        int only = -1;
+        int blank = 0;
+        for (int p = 0; canMove && p < payments.size(); p++) {
+            String[] cells = payments.get(p);
+            if (!hasMoneyOnOneSide(cells, 0)) continue;
+            int unused = isAmount(cells, debit) ? credit : debit;
+            if (cellAt(cells, unused).isBlank()) blank++;
+            else if (only >= 0 || unused != Math.min(debit, credit)) return -1;
+            else only = p;
+        }
+        return blank > 0 ? only : -1;
+    }
+
+    private boolean hasMoneyWithSomeCommas(String[] cells, int mostCommas) {
+        for (int commas = 1; canMove && commas <= Math.min(mostCommas, MOST_COMMAS); commas++) {
+            if (hasMoneyOnOneSide(cells, commas) && !readsACode(cells, commas)) return true;
+        }
+        return false;
+    }
+
+    /** For the only row there is, with a cell more than the table: whether the amount this reading gives is written
+     *  as no amount beside its balance is, "000123" or "123" beside "350.00". The balance may then be the amount,
+     *  moved, and the bank may have left the balance out. */
+    private boolean mayBeAReference(String[] cells, Reading read) {
+        String amount = cellAt(cells, (isAmount(cells, debit + read.commas()) ? debit : credit) + read.commas()).trim();
+        return canMove && cells.length > header.length && read.balance() != null
+                && (A_CODE.matcher(amount).matches() || read.moved().scale() <= 0 && read.balance().scale() > 0);
     }
 
     private int placeable(int commas) {
@@ -225,22 +311,27 @@ final class CommaMovedRows {
     }
 
     private List<Reading> readingsOf(String[] cells) {
-        int most = !canMove ? 0 : balance < 0 ? cellsPastTheTable(cells) : printedLength(cells) - 1 - balance;
+        int most = !canMove ? 0 : balance < 0 ? cellsPastTheTable(cells)
+                : printedLength(cells) - 1 - (balanceStays ? Math.min(debit, credit) : balance);
         List<Reading> readings = new ArrayList<>();
         for (int commas = 0; commas <= Math.clamp(most, 0, MOST_COMMAS); commas++) {
-            BigDecimal left = balance < 0 ? null : CsvParser.parseNumeric(cellAt(cells, balance + commas));
+            BigDecimal left = balance < 0 ? null : CsvParser.parseNumeric(cellAt(cells, balanceWith(commas)));
             if (balance >= 0 && left == null || commas > 0 && readsACode(cells, commas)) continue;
             if (hasMoneyOnOneSide(cells, commas)) {
                 BigDecimal moved = isAmount(cells, debit + commas)
                         ? amountAt(cells, debit + commas).negate() : amountAt(cells, credit + commas);
                 // Two balances side by side, as "Balance, Available Balance", are not a payment.
-                if (commas > 0 && left != null && moved.abs().compareTo(left.abs()) == 0) continue;
+                if (commas > 0 && left != null && !balanceStays && moved.abs().compareTo(left.abs()) == 0) continue;
                 readings.add(new Reading(commas, moved, left));
             } else if (commas == 0 && left != null && isNothing(cells, debit) && isNothing(cells, credit)) {
                 readings.add(new Reading(0, BigDecimal.ZERO, left));
             }
         }
         return readings;
+    }
+
+    private int balanceWith(int commas) {
+        return balanceStays ? balance : balance + commas;
     }
 
     /** Whether {@code after}'s own money takes {@code before}'s balance to its own. Whichever way up the
@@ -291,8 +382,8 @@ final class CommaMovedRows {
 
     /** Whether {@code commas} commas would make money of a branch's code. */
     private boolean readsACode(String[] cells, int commas) {
-        return Stream.of(debit, credit, balance).filter(column -> column >= 0)
-                .anyMatch(column -> A_CODE.matcher(cellAt(cells, column + commas).trim()).matches());
+        return Stream.of(debit + commas, credit + commas, balance < 0 ? -1 : balanceWith(commas))
+                .anyMatch(column -> A_CODE.matcher(cellAt(cells, column).trim()).matches());
     }
 
     private boolean hasMoneyOnOneSide(String[] cells, int commas) {
@@ -307,7 +398,7 @@ final class CommaMovedRows {
         for (int commas = 0; balance >= 0 && commas <= (canMove ? mostCommas : 0); commas++) {
             int out = debit + commas;
             int in = credit + commas;
-            String left = cellAt(cells, balance + commas).trim();
+            String left = cellAt(cells, balanceWith(commas)).trim();
             if (CsvParser.parseNumeric(left) == null || A_CODE.matcher(left).matches()) continue;
             if (isDamaged(cells, out) && isNothing(cells, in) || isNothing(cells, out) && isDamaged(cells, in)) return true;
         }

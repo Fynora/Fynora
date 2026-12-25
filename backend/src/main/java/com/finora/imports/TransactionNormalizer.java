@@ -529,6 +529,26 @@ public class TransactionNormalizer {
     }
 
     /**
+     * Whether an amount column holds digits that are not an amount, "7S.00". Stronger than
+     * {@link #hasUnparseableRecognizedAmount}, which also counts a dash or words: this row had an amount,
+     * whatever its other columns say.
+     */
+    public boolean hasDamagedAmount(Map<String, String> row) {
+        return damagedAmountIn(row, TRANSACTION_AMOUNT_HINTS) != null;
+    }
+
+    private static String damagedAmountIn(Map<String, String> row, String[] hints) {
+        for (String hint : hints) {
+            for (Map.Entry<String, String> e : row.entrySet()) {
+                String v = e.getValue();
+                if (v == null || e.getKey() == null || !CsvParser.normalizeHeaderCell(e.getKey()).equalsIgnoreCase(hint)) continue;
+                if (v.chars().anyMatch(Character::isDigit) && CsvParser.parseNumeric(v) == null) return v;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Human-readable reason {@link #normalize} returned null for this row -- callers that
      * implement "never lose information" (see
      * docs/engineering/financial-document-intelligence-principles.md) surface this to the user
@@ -640,9 +660,10 @@ public class TransactionNormalizer {
         String amountRaw = firstNonZeroAmount(row, AMOUNT_HINTS);
         // Falls back so a genuinely zero-amount row still normalizes exactly as before -- the
         // preference above only stops a 0.00 in the unused column from shadowing the real one.
-        if (amountRaw == null) amountRaw = firstParseableAmount(row, AMOUNT_HINTS);
+        String damaged = damagedAmountIn(row, AMOUNT_HINTS);
+        if (amountRaw == null && damaged == null) amountRaw = firstParseableAmount(row, AMOUNT_HINTS);
         if (amountRaw == null) {
-            String anyAmountRaw = CsvParser.firstNonBlank(row, AMOUNT_HINTS);
+            String anyAmountRaw = damaged != null ? damaged : CsvParser.firstNonBlank(row, AMOUNT_HINTS);
             if (anyAmountRaw == null) {
                 return new RowFailure(UnparseableReasons.NO_AMOUNT_COLUMN,
                         hasColumn(row, AMOUNT_HINTS) ? REASON_AMOUNT_COLUMN_EMPTY : REASON_NO_AMOUNT_COLUMN);
@@ -858,7 +879,9 @@ public class TransactionNormalizer {
         String amountRaw = firstNonZeroAmount(row, AMOUNT_HINTS);
         // Falls back so a genuinely zero-amount row still normalizes exactly as before -- the
         // preference above only stops a 0.00 in the unused column from shadowing the real one.
-        if (amountRaw == null) amountRaw = firstParseableAmount(row, AMOUNT_HINTS);
+        // Not when the other column, or the balance, holds a figure that cannot be read: the zero is then not
+        // known to be the payment.
+        if (amountRaw == null && damagedAmountIn(row, AMOUNT_HINTS) == null) amountRaw = firstParseableAmount(row, AMOUNT_HINTS);
         if (dateRaw == null || amountRaw == null) return null;
 
         if (ctx != null && CsvParser.hasDateTimeComponent(dateRaw)) ctx.record("DATE_TIME_COLUMN");
