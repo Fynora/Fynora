@@ -2955,7 +2955,7 @@ export interface FreePlanGrant {
   planCode: string;
   planName: string;
   endsAt: string;
-  source: 'REFERRAL' | 'ADMIN_GIFT';
+  source: 'REFERRAL' | 'ADMIN_GIFT' | 'SEALED_PASS';
 }
 
 // Mirrors backend BillingDtos.CheckoutResponseDto exactly. `null` from changePlan() means the

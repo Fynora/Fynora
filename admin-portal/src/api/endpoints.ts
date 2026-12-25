@@ -9,7 +9,7 @@ import { downloadBlob } from '../lib/download';
 import type { components } from './generated-types';
 import type {
 
-  AccountDto, AdminAuditLogRow, ActivationFunnelDto, BillingOfferAdmin, BillingOfferCreateRequest, BillingOfferEndResult, BillingOfferPlanOption, AppIconNow, AppIconOption, AppIconScheduleEntry, AppIconScheduleSaveRequest, ActivityTrendPointDto, AdminReferralSummaryDto, AdminUpdateUserRequest, AuditLogDto, BankDto, CategoryConfidencePoint,
+  AccountDto, AdminAuditLogRow, ActivationFunnelDto, BillingOfferAdmin, BillingOfferCreateRequest, BillingOfferEndResult, BillingOfferPlanOption, AppIconNow, AppIconOption, AppIconScheduleEntry, AppIconScheduleSaveRequest, ActivityTrendPointDto, AdminReferralSummaryDto, SealedPassTotalsDto, AdminUpdateUserRequest, AuditLogDto, BankDto, CategoryConfidencePoint,
   CoverageDto, PlusGiftState, AdminMemberDto, AddAdminRequest,
   RuleOverviewDto, RuleOverviewFilter, RuleOverviewSort, RulePreviewDto, RulePreviewRequest,
   HeldImportRow, HeldImportDetail, HeldImportSummary,
@@ -544,6 +544,7 @@ export const adminSubscriptionsApi = {
 
 // REFERRAL_MANAGEMENT_VIEW/_MANAGE-gated (V101), same split as adminSubscriptionsApi.
 export const adminReferralsApi = {
+  sealedPassTotals: () => api.get<SealedPassTotalsDto>('/admin/referrals/sealed-passes').then((r) => r.data),
   list: (page: number, size: number) =>
     api.get<PagedResponse<AdminReferralSummaryDto>>('/admin/referrals', { params: { page, size } }).then((r) => r.data),
   creditReward: (referralId: string, amount: number, reason: string) =>

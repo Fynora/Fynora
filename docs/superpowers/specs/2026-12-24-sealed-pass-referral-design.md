@@ -1,7 +1,8 @@
 # Sealed pass: the new Refer and earn
 
 Status: approved by Sid on 2026-12-24. The server, web and phone parts are
-built, all behind one switch that is off. The admin numbers, the legal pages and the checks before switch-on are not done. Sid chose the full design over a
+built, all behind one switch that is off. The admin numbers and the legal pages are written. "Before switch-on"
+says which checks are still open. Sid chose the full design over a
 hand-run test first. Mock-up: https://claude.ai/artifact/3rCUFSkiNwEKFWTQfnuxAh
 
 ## Why
@@ -230,10 +231,20 @@ statement, switch it off and rethink.
 
 ## Before switch-on
 
-- Check the three answers over real statements (above).
-- Confirm Apple and Google allow free Plus given this way. Not established.
+- Check the three answers over real statements (above). Done on 2026-12-25 over the 7 real statements left in
+  the collection, imported the way a customer's are. In all 7 the total equals a plain sum of the spending rows.
+  Small payments answered 5, "Where did most of the money go?" 4 and eating out 2; the rest showed plain facts.
+  In the two files traced, a small payment missing from the count was one paid back in full. Whether each
+  payment has the right category was not checked, so how often Dining is wrong is still not established.
+- Confirm Apple and Google allow free Plus given this way. Still open, and a real risk on iPhone. Apple's rule
+  3.1.1 says apps may not use their own mechanisms to unlock content or functionality. It does not name
+  referrals, but developers report rejections under it for referral codes that unlock paid features
+  (https://developer.apple.com/forums/thread/764715). Google's payments policy page says nothing about free
+  rewards. Read on 2026-12-25. Ask Apple before the switch goes on.
 - Have the notice wording and privacy points checked under Indian law. Not established.
-- Update Terms and the Privacy Policy, checked against the live site.
+- Update Terms and the Privacy Policy, checked against the live site. Written; check them on the live site after
+  the merge. The version people agree to (`LegalTerms.CURRENT_VERSION`) was not raised: raising it asks every
+  customer to agree again, which is Sid's decision with the lawyer.
 - Try the whole flow on a real iPhone and Android phone, from a real WhatsApp message: web with email and with
   Google, coming back a day later, and app install with the link and with the code.
 

@@ -24,6 +24,8 @@ const PLAN_CODES = ['FREE', 'PLUS', 'PREMIUM'];
 
 const PAGE_SIZE = 20;
 
+const GRANT_NAMES = { ADMIN_GIFT: 'gift', REFERRAL: 'referral reward', SEALED_PASS: 'sealed pass' };
+
 /** "until 13 Mar 2027", India time: the same day the customer's page and email name. */
 function grantEnd(grant: FreePlanGrantDto): string {
   return grant.endsAt ? `until ${giftDate(grant.endsAt)}` : 'with no end date';
@@ -156,7 +158,7 @@ function SubscriptionsContent() {
         <div className="space-y-1.5" data-testid="free-grant">
           <div>
             <p className="text-xs font-semibold text-ink">
-              {s.freeGrant.planName} ({s.freeGrant.source === 'ADMIN_GIFT' ? 'gift' : 'referral reward'})
+              {s.freeGrant.planName} ({GRANT_NAMES[s.freeGrant.source]})
             </p>
             <p className="text-[11px] text-muted">Free {grantEnd(s.freeGrant)}</p>
           </div>

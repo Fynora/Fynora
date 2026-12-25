@@ -6644,6 +6644,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/referrals/sealed-passes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sealedPassTotals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/reconciliation/stats": {
         parameters: {
             query?: never;
@@ -16418,6 +16434,49 @@ export interface components {
             totalElements?: number;
             /** Format: int32 */
             totalPages?: number;
+        };
+        ApiResponseSealedPassTotalsDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["SealedPassTotalsDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        SealedPassTotalsDto: {
+            enabled?: boolean;
+            /** Format: int32 */
+            made?: number;
+            /** Format: int32 */
+            opened?: number;
+            /** Format: int32 */
+            notReady?: number;
+            /** Format: int32 */
+            claimed?: number;
+            /** Format: int32 */
+            claimedAWeekAgo?: number;
+            /** Format: int32 */
+            savedWithinAWeek?: number;
+            /** Format: int32 */
+            saved?: number;
+            /** Format: int32 */
+            savedAMonthAgo?: number;
+            /** Format: int32 */
+            savedAgain?: number;
+            /** Format: int32 */
+            bought?: number;
+            /** Format: int32 */
+            othersJoined?: number;
+            /** Format: int32 */
+            othersSavedWithinAWeek?: number;
+            /** Format: int32 */
+            firstSaved?: number;
+            /** Format: date */
+            reviewBy?: string;
         };
         ApiResponseReconciliationStatsDto: {
             success?: boolean;
@@ -30170,6 +30229,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePagedResponseAdminReferralSummaryDto"];
+                };
+            };
+        };
+    };
+    sealedPassTotals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSealedPassTotalsDto"];
                 };
             };
         };

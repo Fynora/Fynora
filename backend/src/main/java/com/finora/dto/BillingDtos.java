@@ -109,7 +109,7 @@ public class BillingDtos {
     public enum GiftSurface { WEB, PHONE }
 
     /** See {@link MySubscriptionDto#freeGrant} and {@link SubscriptionSummaryDto#freeGrant}.
-     *  {@code source}: REFERRAL or ADMIN_GIFT. */
+     *  {@code source}: REFERRAL, ADMIN_GIFT or SEALED_PASS. */
     public record FreePlanGrantDto(String planCode, String planName, Instant endsAt, String source) {}
 
     /** Payment Method card (Billing page). Non-null only when {@code paymentProvider == "RAZORPAY"}
