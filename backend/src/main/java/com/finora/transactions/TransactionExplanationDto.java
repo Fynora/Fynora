@@ -38,8 +38,19 @@ public record TransactionExplanationDto(
          * com.finora.service.ReconciliationService} at match time, via {@link
          * com.finora.service.ReconciliationExplanation} -- this reads it back, it computes nothing.
          */
-        ReconciliationExplanationDto reconciliation
+        ReconciliationExplanationDto reconciliation,
+        /** What this refund was for, or what this refunded purchase cost. Null for every other payment. */
+        RefundViewDto refund
 ) {
+    TransactionExplanationDto(String decisionSource, String summary, List<String> evidence, Integer confidence,
+                              ReconciliationExplanationDto reconciliation) {
+        this(decisionSource, summary, evidence, confidence, reconciliation, null);
+    }
+
+    TransactionExplanationDto withRefund(RefundViewDto refund) {
+        return new TransactionExplanationDto(decisionSource, summary, evidence, confidence, reconciliation, refund);
+    }
+
     /**
      * @param status               {@code Transaction.ReconciliationStatus} name (DUPLICATE,
      *                             TRANSFER, REFUND, or REVERSAL -- never OK, see above).

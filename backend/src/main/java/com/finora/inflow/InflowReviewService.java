@@ -43,6 +43,14 @@ public class InflowReviewService {
         this.joinReader = joinReader;
     }
 
+    /** The purchase to ask about; setter-injected for the same reason. Unset suggests none. */
+    private RefundSuggestions refundSuggestions;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setRefundSuggestions(RefundSuggestions refundSuggestions) {
+        this.refundSuggestions = refundSuggestions;
+    }
+
     /**
      * The money not counted as income among the rows one statement import added -- what the import
      * Done step asks about. By import, not by dates: a CSV statement prints no period, and a date
@@ -77,6 +85,8 @@ public class InflowReviewService {
             bySender.computeIfAbsent(group, g -> new ArrayList<>()).add(t);
         }
 
+        Map<UUID, InflowDtos.RefundSuggestionDto> suggestions = refundSuggestions == null ? Map.of()
+                : refundSuggestions.forCredits(userId, unresolvedRows, accounts);
         List<InflowDtos.UnresolvedSenderDto> out = new ArrayList<>();
         for (Map.Entry<String, List<Transaction>> e : bySender.entrySet()) {
             List<Transaction> rows = new ArrayList<>(e.getValue());
@@ -89,7 +99,7 @@ public class InflowReviewService {
                     total, latest.getTxnDate(),
                     accountNames.get(latest.getAccountId()),
                     rows.stream().map(t -> new InflowDtos.UnresolvedRowDto(t.getId(), t.getTxnDate(), t.getAmount(),
-                            t.getDescription(), accountNames.get(t.getAccountId()))).toList()));
+                            t.getDescription(), accountNames.get(t.getAccountId()), suggestions.get(t.getId()))).toList()));
         }
         out.sort(Comparator.comparing(InflowDtos.UnresolvedSenderDto::total).reversed());
         return out;

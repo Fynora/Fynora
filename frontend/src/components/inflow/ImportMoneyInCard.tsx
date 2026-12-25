@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { inflowApi, type ChoiceScope, type InflowKind, type UnresolvedSender } from '../../api/endpoints';
 import { Button } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
-import { UnresolvedSenderRow } from './UnresolvedSenderRow';
+import { reviewItems, shownItems, type RefundItem } from '../../lib/refundQuestions';
+import { ReviewItems } from './ReviewItems';
 
 const SHOWN = 3;
 
@@ -12,14 +13,14 @@ type ApiErr = { response?: { data?: { message?: string } } };
 /**
  * The import Done step's question: the payments this import added that Fynora does not count as
  * income yet (money from people, unexplained card credits, cash, unnamed senders), asked while the
- * user still remembers them. Up to three senders inline, biggest first; "See all" opens Money
+ * user still remembers them. Up to three questions inline, biggest first; "See all" opens Money
  * Review for the same days. Renders nothing when there is nothing to ask or the list cannot be
  * read -- the import itself succeeded either way.
  */
 export function ImportMoneyInCard({ statementImportIds }: { statementImportIds: string[] }) {
   const [senders, setSenders] = useState<UnresolvedSender[] | null>(null);
   const [kinds, setKinds] = useState<InflowKind[]>([]);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [answered, setAnswered] = useState<RefundItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [undo, setUndo] = useState<{ transactionId: string; scope: ChoiceScope; label: string } | null>(null);
@@ -30,29 +31,30 @@ export function ImportMoneyInCard({ statementImportIds }: { statementImportIds: 
 
   const load = useCallback(() => {
     const ids = idsKey ? idsKey.split(',') : [];
-    Promise.all(ids.map((id) => inflowApi.unresolvedForImport(id)))
-      .then((lists) => setSenders(lists.flat().sort((a, b) => b.total - a.total)))
+    return Promise.all(ids.map((id) => inflowApi.unresolvedForImport(id)))
+      .then((lists) => { setSenders(lists.flat().sort((a, b) => b.total - a.total)); return true; })
       // The first read failing shows nothing; a refresh after an answer failing keeps the list
       // already shown, with the Undo for that answer.
-      .catch(() => setSenders((shown) => shown ?? []));
+      .catch(() => { setSenders((shown) => shown ?? []); return false; });
   }, [idsKey]);
 
   useEffect(() => {
-    load();
+    void load();
     inflowApi.kinds().then(setKinds).catch(() => setKindsFailed(true));
   }, [load]);
 
-  async function apply(transactionId: string, kindId: string, scope: ChoiceScope, label: string) {
+  async function apply(transactionId: string, kindId: string, scope: ChoiceScope, label: string): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
       await inflowApi.setChoice(transactionId, kindId, scope);
       setUndo({ transactionId, scope, label });
-      setOpenId(null);
-      load();
+      void load();
       invalidateMoneyFigures();
+      return true;
     } catch (e: unknown) {
       setError((e as ApiErr)?.response?.data?.message ?? "We couldn't save this choice. Please try again.");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -63,16 +65,26 @@ export function ImportMoneyInCard({ statementImportIds }: { statementImportIds: 
     try {
       await inflowApi.clearChoice(undo.transactionId, undo.scope);
       setUndo(null);
-      load();
+      void load();
       invalidateMoneyFigures();
     } catch {
       setError("We couldn't undo that choice. Please try again.");
     }
   }
 
-  if (skipped || senders === null) return null;
-  if (senders.length === 0 && !undo) return null;
+  /** A refund question stays, with its Undo, after the list drops it; an undone one goes back to the list. */
+  function onAnswered(item: RefundItem, saved: boolean) {
+    if (saved) setAnswered((a) => [...a.filter((x) => x.key !== item.key), item]);
+    invalidateMoneyFigures();
+    void load().then((loaded) => {
+      if (loaded && !saved) setAnswered((a) => a.filter((x) => x.key !== item.key));
+    });
+  }
 
+  if (skipped || senders === null) return null;
+  if (senders.length === 0 && !undo && answered.length === 0) return null;
+
+  const { shown, more } = shownItems(reviewItems(senders), answered, SHOWN);
   const payments = senders.reduce((n, s) => n + s.count, 0);
   const dates = senders.flatMap((s) => s.rows.map((r) => r.date)).sort();
 
@@ -99,25 +111,23 @@ export function ImportMoneyInCard({ statementImportIds }: { statementImportIds: 
       {kindsFailed && (
         <p className="text-sm text-muted">We couldn't load the choices. See all on the Money not counted page.</p>
       )}
-      {!kindsFailed && senders.slice(0, SHOWN).map((s) => (
-        <UnresolvedSenderRow
-          key={s.sampleTransactionId}
-          sender={s}
+      {!kindsFailed && (
+        <ReviewItems
+          items={shown}
           kinds={kinds}
-          open={openId === s.sampleTransactionId}
-          onToggle={() => setOpenId(openId === s.sampleTransactionId ? null : s.sampleTransactionId)}
           busy={busy}
           onApply={apply}
+          onAnswered={onAnswered}
           onCreateKind={async (name, countsAsIncome) => {
             const created = await inflowApi.createKind(name, countsAsIncome);
             setKinds((k) => [...k, created]);
             return created;
           }}
         />
-      ))}
+      )}
       {payments > 0 && (
         <div className="flex items-center justify-end gap-4 text-xs">
-          {(senders.length > SHOWN || kindsFailed) && dates.length > 0 && (
+          {(more || kindsFailed) && dates.length > 0 && (
             <Link to={`/app/money-review?start=${dates[0]}&end=${dates[dates.length - 1]}`} className="text-primary font-medium">
               See all
             </Link>

@@ -76,6 +76,9 @@ class PayeeKeyReadersGuardTest {
             // Only asks whether the payment's own key names one payee ("Whose payment is this?" can be
             // offered); a join links clear keys only, so it never changes that answer.
             Map.entry("transactions/TransactionDto.java", Side.BANK_KEY),
+            // Only asks whether the sender's own key names one payee, so a gateway is not read as a shop;
+            // a join links clear keys only, so it never changes that answer.
+            Map.entry("service/RefundEvidence.java", Side.BANK_KEY),
             Map.entry("entity/LoanEntry.java", Side.BANK_KEY),
             Map.entry("entity/PaymentPerson.java", Side.BANK_KEY),
             Map.entry("entity/PersonSetting.java", Side.BANK_KEY),

@@ -59,6 +59,17 @@ public final class ReconciliationPolicy {
     public static final long REFUND_WINDOW_DAYS = 180;
 
     /**
+     * How soon a reversal must follow the payment when only its wording and exact amount match, with
+     * no reference and no shop in common. Short because an equal amount is weak proof on its own.
+     * Three days is a judgement: the made-up reversals it was tried on all arrived within it.
+     */
+    public static final long REVERSAL_ONLY_WINDOW_DAYS = 3;
+
+    /** How long the first word of a shop's name must be before finding it inside a refund's text
+     *  counts as naming that shop. A shorter one starts too many other words. */
+    public static final int MIN_SHOP_WORD_LETTERS = 5;
+
+    /**
      * How far apart two amounts can be and still count as "the same amount" for transfer matching.
      *
      * <p>Not zero, because a transfer between two of the user's own accounts does not always

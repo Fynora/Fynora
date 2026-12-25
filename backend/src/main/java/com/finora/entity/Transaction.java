@@ -211,6 +211,11 @@ public class Transaction extends BaseEntity {
     @Column(name = "transfer_rejected_at")
     private java.time.Instant transferRejectedAt;
 
+    // Sticky "not this purchase" marker on a credit, same reason as transferRejectedAt above: the
+    // refund pass never links this credit to any purchase by itself again. See V390.
+    @Column(name = "refund_rejected_at")
+    private java.time.Instant refundRejectedAt;
+
     /** The user's own answer to "what was this credit", for this row only -- see InflowChoices.
      *  Null when the row follows its sender's rule or the automatic reading. */
     @Column(name = "inflow_kind_id")
@@ -540,6 +545,8 @@ public class Transaction extends BaseEntity {
     public void setTransferPairId(UUID transferPairId) { this.transferPairId = transferPairId; }
     public java.time.Instant getTransferRejectedAt() { return transferRejectedAt; }
     public void setTransferRejectedAt(java.time.Instant transferRejectedAt) { this.transferRejectedAt = transferRejectedAt; }
+    public java.time.Instant getRefundRejectedAt() { return refundRejectedAt; }
+    public void setRefundRejectedAt(java.time.Instant refundRejectedAt) { this.refundRejectedAt = refundRejectedAt; }
     public UUID getInflowKindId() { return inflowKindId; }
     public void setInflowKindId(UUID inflowKindId) { this.inflowKindId = inflowKindId; }
     public boolean isRecurring() { return isRecurring; }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { inflowApi, type ChoiceScope, type CountsAs, type InflowKind } from '../../api/endpoints';
 import { Button } from '../../design-system/Button';
 import { InflowKindPicker } from './InflowKindPicker';
@@ -8,7 +8,12 @@ type ApiErr = { response?: { data?: { message?: string } } };
 
 /** "Counts as" on a transaction's detail panel: what this credit counts as, and the user's way to
  *  change or clear it (Plan 2). The caller hides it for debits. */
-export function CountsAsSection({ transactionId, onChanged }: { transactionId: string; onChanged?: () => void }) {
+export function CountsAsSection({ transactionId, onChanged, startOpen = false }: {
+  transactionId: string;
+  onChanged?: () => void;
+  /** Opens the picker as soon as the payment has loaded, when the user asked for it elsewhere. */
+  startOpen?: boolean;
+}) {
   const [countsAs, setCountsAs] = useState<CountsAs | null>(null);
   const [kinds, setKinds] = useState<InflowKind[] | null>(null);
   const [editing, setEditing] = useState(false);
@@ -37,6 +42,14 @@ export function CountsAsSection({ transactionId, onChanged }: { transactionId: s
       }
     }
   }
+
+  const opened = useRef(false);
+  const picker = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!startOpen || opened.current || !countsAs?.choosable) return;
+    opened.current = true;
+    void openEditor().then(() => picker.current?.querySelector('button')?.focus());
+  });
 
   async function run(action: () => Promise<CountsAs>) {
     setBusy(true);
@@ -78,7 +91,7 @@ export function CountsAsSection({ transactionId, onChanged }: { transactionId: s
         </div>
       )}
       {editing && kinds && (
-        <div className="space-y-2">
+        <div ref={picker} className="space-y-2">
           <InflowKindPicker
             kinds={kinds}
             selectedId={picked?.id ?? null}
