@@ -4,6 +4,7 @@ import com.finora.dto.AiInsightDtos;
 import com.finora.dto.ApiResponse;
 import com.finora.security.CurrentUser;
 import com.finora.service.AiInsightService;
+import com.finora.service.InsightsQuestion;
 import com.finora.util.MonthParam;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -64,6 +65,14 @@ public class AiInsightController {
                 validMonth(request.month()));
         return ApiResponse.ok(new AiInsightDtos.WhyDto(v.status(), v.id(), v.text(), v.writtenByAi(), v.basis(),
                 v.freeLeftThisMonth(), v.rating(), v.ratingReason()));
+    }
+
+    /** One of the Insights page's answers in AI's words, or "none": the page then keeps the answer it has. */
+    @PostMapping("/page/answer")
+    public ApiResponse<AiInsightDtos.AnswerDto> answer(@Valid @RequestBody AiInsightDtos.AnswerRequest request) {
+        AiInsightService.AnswerView v = aiInsightService.answer(currentUser.id(), InsightsQuestion.valueOf(request.question()),
+                validMonth(request.month()));
+        return ApiResponse.ok(new AiInsightDtos.AnswerDto(v.status(), v.text(), v.writtenByAi(), v.answer()));
     }
 
     @PatchMapping("/ai-texts/{id}/feedback")

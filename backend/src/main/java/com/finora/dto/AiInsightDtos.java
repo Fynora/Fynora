@@ -40,6 +40,16 @@ public final class AiInsightDtos {
             @NotBlank @Size(max = 300) String itemKey,
             @Pattern(regexp = MONTH_PATTERN) String month) {}
 
+    /** An answer of the Insights page in AI's words. {@code status}: ready | none | generating; on anything but
+     *  ready the page keeps its own. {@code answer}: the page's own answer this was written from; the page shows
+     *  {@code text} only in place of that one. */
+    public record AnswerDto(String status, String text, boolean writtenByAi, String answer) {}
+
+    /** {@code question}: an id from the page's own questions. */
+    public record AnswerRequest(
+            @NotNull @Pattern(regexp = "HIGHER|LOWER|NEW|MOST_GO|MOST_OFTEN|MONEY_BACK") String question,
+            @Pattern(regexp = MONTH_PATTERN) String month) {}
+
     /** Thumbs on an AI text: a rating or null (cleared), and a reason only with NOT_HELPFUL. */
     public record AiTextFeedbackRequest(
             @Pattern(regexp = "HELPFUL|NOT_HELPFUL") String rating,

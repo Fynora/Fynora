@@ -56,7 +56,9 @@ public class InsightsController {
     @GetMapping("/page")
     public ApiResponse<InsightsPageDto> insightsPage(@RequestParam(required = false) String month) {
         String requested = month == null || month.isBlank() ? null : com.finora.util.MonthParam.parse(month).toString();
-        return ApiResponse.ok(insightsPageService.page(currentUser.id(), requested));
+        InsightsPageDto page = insightsPageService.page(currentUser.id(), requested);
+        return ApiResponse.ok(page.questions().isEmpty() ? page
+                : page.withAiAnswers(aiInsightService.offersAnswers(currentUser.id())));
     }
 
     /** The rows this user marked "Got it" (V277); the app hides them. */

@@ -90,6 +90,35 @@ class AiInsightGeneratorTest {
     }
 
     @Test
+    void anAnswerIsSentWithoutPayeesOrOwnCategories_andCheckedAndRecordedAsAnAnswer() {
+        com.finora.entity.Category own = new com.finora.entity.Category();
+        UUID id = UUID.randomUUID();
+        org.springframework.test.util.ReflectionTestUtils.setField(own, "id", id);
+        own.setName("Flat with Friend K");
+        InsightAnswerFacts facts = new InsightAnswerFacts(java.time.YearMonth.of(2026, 11), java.util.Map.of(id, own));
+        facts.earlier("October");
+        facts.rupees(facts.category(id, "Flat with Friend K"), "change", new java.math.BigDecimal("1500"));
+        facts.rupees(facts.payee("Friend K"), "change", new java.math.BigDecimal("900"));
+        when(llmClient.complete(any())).thenReturn(reply("""
+                {"sentences":[{"type":"COMPARISON","template":"{category_1} was up {category_1.change} from {earlier}."}]}"""));
+
+        AiInsightGenerator.Result result = generator.generateAnswer(userId, InsightsQuestion.HIGHER, facts.sheet(), "FREE");
+
+        assertThat(result.reason()).as("the payee is left out").isEqualTo(AiInsightReason.INCOMPLETE);
+        assertThat(result.template()).isNull();
+        ArgumentCaptor<LlmRequest> sent = ArgumentCaptor.forClass(LlmRequest.class);
+        verify(llmClient).complete(sent.capture());
+        assertThat(sent.getValue().systemPrompt() + sent.getValue().messages().get(0).content())
+                .doesNotContain("Friend K").contains("[payee-1]").contains("[category-1]").contains("October");
+        assertThat(sent.getValue().maxTokens()).isEqualTo(300);
+        ArgumentCaptor<AiAuditLog> row = ArgumentCaptor.forClass(AiAuditLog.class);
+        verify(auditLog).save(row.capture());
+        assertThat(row.getValue().getToolName()).isEqualTo("AI_INSIGHT_ANSWER");
+        assertThat(row.getValue().getPromptVersion()).isEqualTo("ai-answer-v1");
+        assertThat(row.getValue().getReasonCode()).isEqualTo("INCOMPLETE");
+    }
+
+    @Test
     void storyAndWhyUseTheirOwnPromptsAndLimits() {
         when(llmClient.complete(any())).thenReturn(reply(PASSING_REPLY));
         generator.generate(userId, "STORY", SHEET, true, "PLUS");
