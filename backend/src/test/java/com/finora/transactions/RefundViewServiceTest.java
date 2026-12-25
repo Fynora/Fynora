@@ -169,6 +169,13 @@ class RefundViewServiceTest {
                 .isEqualTo("POS 1234 KIOSK");
     }
 
+    /** Short names are stored in lower case; every screen capitalises them. */
+    @Test
+    void aLowerCaseShopName_isCapitalised() {
+        Transaction bought = row(Transaction.Type.EXPENSE, BOUGHT, "50.00", "POS 1234 TRAINAPP", "train app");
+        assertThat(service.viewOf(refundOf(bought, "50.00", BOUGHT, "SAME_SHOP"), OLD).purchase().label()).isEqualTo("Train App");
+    }
+
     @Test
     void aMissingPurchase_hasNothingToShow_norHasAnotherUsers() {
         Transaction gone = purchase("50.00");

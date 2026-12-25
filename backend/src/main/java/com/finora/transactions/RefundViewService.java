@@ -9,6 +9,7 @@ import com.finora.repository.TransactionRepository;
 import com.finora.service.FlowTotals;
 import com.finora.service.InflowChoiceService;
 import com.finora.service.RefundNetting;
+import com.finora.util.PayeeLabel;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -71,9 +72,8 @@ public class RefundViewService {
         UUID purchaseId = refund.getRefundOfTransactionId();
         Transaction purchase = purchaseId == null ? null : transactions.findById(purchaseId).orElse(null);
         if (purchase == null || !refund.getUserId().equals(purchase.getUserId())) return null;
-        String shop = purchase.getMerchant();
         return new RefundViewDto(new RefundViewDto.Purchase(purchaseId,
-                shop == null || shop.isBlank() ? purchase.getDescription() : shop,
+                PayeeLabel.of(purchase, "an earlier purchase"),
                 purchase.getTxnDate(), purchase.getAmount()),
                 List.of(), null, false, reasonOf(refund, oldReason), false, false);
     }
