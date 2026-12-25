@@ -701,6 +701,9 @@ public class PdfPreviewGenerator {
         // so one index serves both.
         int[] stagedIndexOfLocatedRow = new int[sectionRows.size()];
         java.util.Arrays.fill(stagedIndexOfLocatedRow, ColumnAmbiguityValidator.NOT_SHOWN);
+        // Where each payment is printed, one whose amount could not be read included: what tells a
+        // page's carried balance from the statement's own -- see PrintedBalances.around.
+        List<RowLines.Line> paymentLines = new ArrayList<>();
         // The running balance printed on the most recent located row that printed one -- what a
         // balance marker must repeat to BE a marker (see BALANCE_MOVED_WITHOUT_AN_AMOUNT below).
         BigDecimal previousPrintedBalance = null;
@@ -746,6 +749,7 @@ public class PdfPreviewGenerator {
                 if (reason.startsWith(TransactionNormalizer.REASON_AMOUNT_UNPARSEABLE_PREFIX)) {
                     unreadAmountRows.add(new com.finora.imports.BalanceSequenceResolver.UnreadAmountRow(
                             TransactionNormalizer.dateOf(TransactionNormalizer.dateCellOf(row), ctx), printedBalance));
+                    addLastLine(paymentLines, section, i);
                 }
                 continue;
             }
@@ -762,6 +766,7 @@ public class PdfPreviewGenerator {
             if (parsed.kind() == RowKind.TRANSACTION) {
                 staged.add(parsed);
                 stagedIndexOfLocatedRow[i] = staged.size() - 1;
+                addLastLine(paymentLines, section, i);
             } else if (transactionNormalizer.hasUnrecognizedNonBlankColumn(row)) {
                 // Not a CONFIDENT balance-marker classification: this row also has a non-blank
                 // value under a column name TransactionNormalizer doesn't recognize at all, so
@@ -793,6 +798,7 @@ public class PdfPreviewGenerator {
                 // closing derivation whether an unread row may be first or last.
                 unreadAmountRows.add(new com.finora.imports.BalanceSequenceResolver.UnreadAmountRow(
                         parsed.date(), printedBalance));
+                addLastLine(paymentLines, section, i);
                 continue;
             } else if (printedBalance != null && balanceBeforeThisRow != null && nextPrintedBalance[i] != null
                     && printedBalance.compareTo(balanceBeforeThisRow) != 0
@@ -927,7 +933,7 @@ public class PdfPreviewGenerator {
                 // takes only the balance lines printed inside its own table, and only one that
                 // staged rows -- see PrintedBalanceExtractor.fromLedgerRows.
                 section.rows().isEmpty() ? PrintedBalanceExtractor.PrintedBalances.NONE
-                        : sectionCount == 1 ? printedBalances
+                        : sectionCount == 1 ? printedBalances.around(paymentLines, newestFirst)
                         : staged.isEmpty() ? PrintedBalanceExtractor.PrintedBalances.NONE
                         : PrintedBalanceExtractor.fromLedgerRows(section.rows()),
                 cardFactsApply);
@@ -1075,6 +1081,14 @@ public class PdfPreviewGenerator {
             if (shownAt != ColumnAmbiguityValidator.NOT_SHOWN) byDisplayedRow.put(shownAt, rowLines.get(i));
         }
         return byDisplayedRow;
+    }
+
+    /** Adds the last printed line of the section's row {@code i}, when its lines are known. The last
+     *  one, because a payment split by a page break prints its figures below the carried balance. */
+    private static void addLastLine(List<RowLines.Line> to, PdfTableLocator.LocatedSection section, int i) {
+        if (section.rowLines().size() != section.rows().size()) return;
+        List<RowLines.Line> lines = section.rowLines().get(i).lines();
+        if (!lines.isEmpty()) to.add(lines.get(lines.size() - 1));
     }
 
     private List<PdfTableLocator.LocatedSection> mergeOrphanedInvestmentFragments(

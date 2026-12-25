@@ -178,6 +178,76 @@ class PrintedBalanceExtractorTest {
         assertThat(PrintedBalanceExtractor.extract(runs, null).opening()).isEqualByComparingTo("100.00");
     }
 
+    // around: which carried balances are the statement's own, once the payments are placed.
+
+    private static List<RowLines.Line> paymentsAt(float... ys) {
+        List<RowLines.Line> lines = new java.util.ArrayList<>();
+        for (float y : ys) lines.add(new RowLines.Line(0, Math.round(y * 100)));
+        return lines;
+    }
+
+    /** "Balance Brought Forward" at 100 and 400, "Balance Carried Forward" at 390 and 700. */
+    private static PrintedBalanceExtractor.PrintedBalances carriedTwice() {
+        return PrintedBalanceExtractor.extract(List.of(
+                run("Balance Brought Forward", 120f, 100f), run("8,000.00", 490f, 100f),
+                run("Balance Carried Forward", 120f, 390f), run("57,000.00", 490f, 390f),
+                run("Balance Brought Forward", 120f, 410f), run("57,000.00", 490f, 410f),
+                run("Balance Carried Forward", 120f, 700f), run("56,500.00", 490f, 700f)), null);
+    }
+
+    @Test
+    void carriedBalancesOutsideThePayments_areTheStatementsOwn() {
+        PrintedBalanceExtractor.PrintedBalances printed = carriedTwice().around(paymentsAt(200f, 500f), false);
+
+        assertThat(printed.opening()).isEqualByComparingTo("8000.00");
+        assertThat(printed.closing()).isEqualByComparingTo("56500.00");
+    }
+
+    @Test
+    void carriedBalancesAmongThePayments_areNeither() {
+        PrintedBalanceExtractor.PrintedBalances printed = carriedTwice().around(paymentsAt(50f, 200f, 500f, 800f), false);
+
+        assertThat(printed.opening()).isNull();
+        assertThat(printed.closing()).isNull();
+    }
+
+    @Test
+    void anExplicitOpeningBalancePrintedLater_isReadPastACarriedOne() {
+        PrintedBalanceExtractor.PrintedBalances printed = PrintedBalanceExtractor.extract(List.of(
+                run("Balance Carried Forward", 120f, 300f), run("9,000.00", 490f, 300f),
+                run("Balance Brought Forward", 120f, 320f), run("9,000.00", 490f, 320f),
+                run("Opening Balance", 120f, 600f), run("10,000.00", 490f, 600f)), null)
+                .around(paymentsAt(200f, 400f), false);
+
+        assertThat(printed.opening()).isEqualByComparingTo("10000.00");
+        assertThat(printed.closing()).isNull();
+    }
+
+    @Test
+    void onANewestFirstStatement_theOpeningIsUnderThePaymentsAndTheClosingAboveThem() {
+        List<PositionedText> runs = List.of(
+                run("Balance Carried Forward", 120f, 100f), run("9,000.00", 490f, 100f),
+                run("Balance Brought Forward", 120f, 600f), run("10,000.00", 490f, 600f));
+
+        PrintedBalanceExtractor.PrintedBalances newestFirst =
+                PrintedBalanceExtractor.extract(runs, null).around(paymentsAt(200f, 400f), true);
+        assertThat(newestFirst.opening()).isEqualByComparingTo("10000.00");
+        assertThat(newestFirst.closing()).isEqualByComparingTo("9000.00");
+
+        PrintedBalanceExtractor.PrintedBalances oldestFirst =
+                PrintedBalanceExtractor.extract(runs, null).around(paymentsAt(200f, 400f), false);
+        assertThat(oldestFirst.opening()).isNull();
+        assertThat(oldestFirst.closing()).isNull();
+    }
+
+    @Test
+    void withNoPaymentsPlaced_theBalancesStandAsPrinted() {
+        PrintedBalanceExtractor.PrintedBalances printed = carriedTwice().around(List.of(), false);
+
+        assertThat(printed.opening()).isEqualByComparingTo("8000.00");
+        assertThat(printed.closing()).isEqualByComparingTo("56500.00");
+    }
+
     // fromLedgerRows: the balance lines printed inside one section's own table.
 
     private static java.util.Map<String, String> cells(String... keyValues) {
