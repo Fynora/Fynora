@@ -3,7 +3,7 @@ import type { InsightsPayment } from '../../api/endpoints';
 import { FLOW_TONES } from '../../lib/heroTones';
 import { rupees, signed } from '../../lib/insightsPage';
 import { dayMonth } from '../../lib/personSummary';
-import { useLargeFontScale } from '../../lib/useLargeFontScale';
+import { AMOUNT_MAX_SCALE, useLargeFontScale } from '../../lib/useLargeFontScale';
 import { spacing, typography, type Palette } from '../../theme';
 
 /** The colours a list is written in: on the dark headline card, or on a glass card. */
@@ -24,7 +24,7 @@ export function PaymentLines({ payments, tones }: { payments: InsightsPayment[];
         <View key={`${p.id}|${i}`} accessible testID="payment-line" style={[styles.line, largeText && styles.stacked]}>
           <Text style={[typography.bodyS, styles.date, { color: tones.soft }]}>{dayMonth(p.date)}</Text>
           <Text style={[typography.bodyM, !largeText && styles.name, { color: tones.ink }]}>{p.name}</Text>
-          <Text style={[typography.labelM, { color: p.amount < 0 ? tones.in : tones.out }]}>
+          <Text maxFontSizeMultiplier={AMOUNT_MAX_SCALE} style={[typography.labelM, { color: p.amount < 0 ? tones.in : tones.out }]}>
             {p.amount < 0 ? signed(-p.amount) : rupees(p.amount)}
           </Text>
         </View>

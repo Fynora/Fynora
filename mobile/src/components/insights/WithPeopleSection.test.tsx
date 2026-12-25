@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { peopleApi, type PersonBalance } from '../../api/endpoints';
 import { WithPeopleSection } from './WithPeopleSection';
@@ -24,7 +25,21 @@ beforeEach(() => {
   people.suggestions.mockReset().mockResolvedValue({ items: [], expected: [] });
 });
 
+let dimensions: jest.SpyInstance | undefined;
+function textSize(fontScale: number) {
+  dimensions = jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 320, height: 640, scale: 2, fontScale });
+}
+afterEach(() => { dimensions?.mockRestore(); dimensions = undefined; });
+
 describe('WithPeopleSection', () => {
+  it.each([[1, 'row'], [2, 'column']])('at text size %s puts the amounts in a %s, so no name breaks in the middle', async (size, direction) => {
+    textSize(size);
+    people.list.mockResolvedValue([k]);
+    draw();
+    await screen.findByText('Owed to you');
+    expect(StyleSheet.flatten(screen.getByTestId('person-line').props.style).flexDirection).toBe(direction);
+  });
+
   it('lists who owes the user and whom the user owes, never family, and opens a person', async () => {
     people.list.mockResolvedValue([
       k, person('vpa:friend.a', 'Friend A', 1200), person('vpa:friend.p', 'Friend P', -800), person('vpa:sibling.s', 'Sibling S', 3000, true),

@@ -34,6 +34,14 @@ describe('StillToGoOut', () => {
     expect(screen.getByText('Your latest statement ends 30 Nov. Add a newer one to see which were paid.')).toBeOnTheScreen();
   });
 
+  it('stops every amount growing before it is wider than a small phone', () => {
+    draw([rent, item()]);
+    fireEvent.press(screen.getByRole('button', { name: 'See all regular payments' }));
+    const amounts = screen.getAllByText(/^₹[\d,]+$/);
+    expect(amounts).toHaveLength(4);
+    for (const amount of amounts) expect(amount.props.maxFontSizeMultiplier).toBe(2);
+  });
+
   it('gives no sum when every date is past', () => {
     draw([rent], { latestStatementEnd: null });
     expect(screen.queryByText(/before the end of/)).toBeNull();

@@ -4,6 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { comingUp, paidRegularly } from '../../lib/insightsFeed';
 import { monthName, rupees } from '../../lib/insightsPage';
 import { dayMonth } from '../../lib/personSummary';
+import { AMOUNT_MAX_SCALE } from '../../lib/useLargeFontScale';
 import { spacing, typography, useTheme } from '../../theme';
 import { DashboardCard } from '../dashboard/DashboardCard';
 import { DashboardSectionHeader } from '../dashboard/DashboardSectionHeader';
@@ -71,7 +72,7 @@ export function StillToGoOut({ status, upcoming, regular, today, latestStatement
               {past ? `Expected around ${dayMonth(item.nextEstimate)}, may already be paid` : `Around ${dayMonth(item.nextEstimate)}`}
             </Text>
           </View>
-          <Text style={[typography.numberS, past ? muted : { color: c.dangerInk }]}>{rupees(item.averageAmount)}</Text>
+          <Text maxFontSizeMultiplier={AMOUNT_MAX_SCALE} style={[typography.numberS, past ? muted : { color: c.dangerInk }]}>{rupees(item.averageAmount)}</Text>
         </Row>
       ))}
       {rows.some((r) => r.past) ? (
@@ -95,7 +96,7 @@ export function StillToGoOut({ status, upcoming, regular, today, latestStatement
                 <Text style={[typography.labelM, styles.payee, { color: c.ink }]}>{r.item.merchant}</Text>
                 <Text style={[typography.bodyS, muted]}>{notes(r)}</Text>
               </View>
-              <Text style={[typography.numberS, { color: c.dangerInk }]}>{rupees(r.item.yourShare ?? r.item.averageAmount)}</Text>
+              <Text maxFontSizeMultiplier={AMOUNT_MAX_SCALE} style={[typography.numberS, { color: c.dangerInk }]}>{rupees(r.item.yourShare ?? r.item.averageAmount)}</Text>
             </Row>
           </View>
           <Pressable

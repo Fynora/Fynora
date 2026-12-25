@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { insightsApi, peopleApi, type UploadNews } from '../../api/endpoints';
 import { UploadNewsCard } from './UploadNewsCard';
@@ -37,7 +38,22 @@ beforeEach(() => {
   jest.mocked(insightsApi.acknowledge).mockReset().mockResolvedValue(undefined);
 });
 
+let dimensions: jest.SpyInstance | undefined;
+function textSize(fontScale: number) {
+  dimensions = jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 320, height: 640, scale: 2, fontScale });
+}
+afterEach(() => { dimensions?.mockRestore(); dimensions = undefined; });
+
 describe('UploadNewsCard', () => {
+  it.each([[1, 'row'], [2, 'column']])('at text size %s puts the amounts in a %s, so no word breaks in the middle', async (size, direction) => {
+    textSize(size);
+    show();
+    await screen.findByText('From your latest upload');
+    const lines = screen.getAllByTestId('upload-line');
+    expect(lines).toHaveLength(4);
+    for (const line of lines) expect(StyleSheet.flatten(line.props.style).flexDirection).toBe(direction);
+  });
+
   it('says what the latest upload linked, how many to answer, and what has not come', async () => {
     show();
     await screen.findByText('From your latest upload');

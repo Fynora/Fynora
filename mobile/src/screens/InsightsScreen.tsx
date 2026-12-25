@@ -17,6 +17,7 @@ import { useInsightsEvents } from '../components/insights/useInsightsEvents';
 import type { VisitMemory } from '../components/insights/useWorthALook';
 import { WithPeopleSection } from '../components/insights/WithPeopleSection';
 import { WorthALook } from '../components/insights/WorthALook';
+import { BIG_TEXT_MAX_SCALE } from '../components/moneyFlow/HeroText';
 import {
   accountsApi, insightsApi, onboardingApi, recurringApi, reportsApi, usageApi, type InsightsPage, type RecurringItem,
 } from '../api/endpoints';
@@ -236,7 +237,7 @@ export function InsightsScreen() {
         >
           <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
             <View style={styles.headerText}>
-              <Text accessibilityRole="header" style={[typography.screenTitle, { color: c.ink }]}>Insights</Text>
+              <Text accessibilityRole="header" maxFontSizeMultiplier={BIG_TEXT_MAX_SCALE} style={[typography.screenTitle, { color: c.ink }]}>Insights</Text>
               {shownMonth ? (
                 <Pressable
                   onPress={() => setMonthPickerOpen(true)}

@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { InsightsAmount } from '../../api/endpoints';
 import { rupees } from '../../lib/insightsPage';
-import { useLargeFontScale } from '../../lib/useLargeFontScale';
+import { AMOUNT_MAX_SCALE, useLargeFontScale } from '../../lib/useLargeFontScale';
 import { spacing, typography } from '../../theme';
 import type { LineTones } from './PaymentLines';
 
@@ -28,7 +28,7 @@ export function PaymentDots({ rows, tones }: { rows: InsightsAmount[]; tones: Li
               {row.name}
               {row.count !== null ? <Text style={[typography.bodyS, { color: tones.soft }]}>{`  ${times(row.count)}`}</Text> : null}
             </Text>
-            <Text style={[typography.numberS, { color: tones.out }]}>{rupees(row.amount)}</Text>
+            <Text maxFontSizeMultiplier={AMOUNT_MAX_SCALE} style={[typography.numberS, { color: tones.out }]}>{rupees(row.amount)}</Text>
           </View>
           {row.count !== null && row.count <= MOST_DOTS ? (
             <View testID="dots" style={styles.dots}>

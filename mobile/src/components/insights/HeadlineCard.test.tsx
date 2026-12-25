@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { useNavigation } from '@react-navigation/native';
-import { StyleSheet } from 'react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 import type { InsightsPage, InsightsStep } from '../../api/endpoints';
 import { HeadlineCard, HeadlineWaiting } from './HeadlineCard';
 
@@ -43,7 +43,31 @@ function draw(over: Partial<InsightsPage> = {}) {
   return { onMonth, onImport, track };
 }
 
+let dimensions: jest.SpyInstance | undefined;
+function textSize(fontScale: number) {
+  dimensions = jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 320, height: 640, scale: 2, fontScale });
+}
+afterEach(() => { dimensions?.mockRestore(); dimensions = undefined; });
+
 describe('HeadlineCard', () => {
+  it.each([[1, 'row'], [2, 'column']])('at text size %s puts the amounts in a %s, so no word breaks in the middle', (size, direction) => {
+    textSize(size);
+    draw();
+    fireEvent.press(screen.getByRole('button', { name: 'Food, +₹4,860' }));
+    for (const line of [screen.getByTestId('step-total'), ...screen.getAllByTestId('step-payee')]) {
+      expect(StyleSheet.flatten(line.props.style).flexDirection).toBe(direction);
+    }
+  });
+
+  it('stops every amount growing before it is wider than a small phone', () => {
+    draw();
+    fireEvent.press(screen.getByRole('button', { name: 'Food, +₹4,860' }));
+    fireEvent.press(screen.getByRole('button', { name: 'See payments for Food' }));
+    const amounts = screen.getAllByText(/^[+−]?₹[\d,]+$/);
+    expect(amounts.length).toBeGreaterThanOrEqual(8);
+    for (const amount of amounts) expect(amount.props.maxFontSizeMultiplier).toBe(2);
+  });
+
   it('says the month in one sentence with its reason, and what it is compared with', () => {
     draw();
     expect(screen.getByRole('header', { name: 'November cost ₹8,420 more than usual. Most of it was food.' })).toBeOnTheScreen();

@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { peopleApi, type PersonBalance } from '../../api/endpoints';
 import { fmtCurrency } from '../../lib/format';
 import { expectedPartsDue, expectedSharesIn, waitingReimbursementsDue, withPeople } from '../../lib/insightsFeed';
+import { AMOUNT_MAX_SCALE, useLargeFontScale } from '../../lib/useLargeFontScale';
 import { spacing, typography, useTheme } from '../../theme';
 import { DashboardCard } from '../dashboard/DashboardCard';
 import { DashboardSectionHeader } from '../dashboard/DashboardSectionHeader';
@@ -17,6 +18,7 @@ import { Row } from '../moneyFlow/Section';
  */
 export function WithPeopleSection({ onOpenPerson }: { onOpenPerson: (person: PersonBalance) => void }) {
   const c = useTheme();
+  const largeText = useLargeFontScale();
   const peopleQ = useQuery({ queryKey: ['people'], queryFn: () => peopleApi.list(), retry: false });
   const suggestionsQ = useQuery({ queryKey: ['people', 'suggestions'], queryFn: () => peopleApi.suggestions(), retry: false });
   const { owedToYou, youOwe } = useMemo(() => withPeople(peopleQ.data ?? []), [peopleQ.data]);
@@ -45,8 +47,10 @@ export function WithPeopleSection({ onOpenPerson }: { onOpenPerson: (person: Per
               accessibilityLabel={theyOwe ? `${p.label} owes you ${amount}` : `You owe ${p.label} ${amount}`}
               style={styles.row}
             >
-              <Text style={[typography.labelM, styles.name, { color: c.ink }]}>{p.label}</Text>
-              <Text style={[typography.numberS, { color: theyOwe ? c.successInk : c.dangerInk }]}>{amount}</Text>
+              <View testID="person-line" style={[styles.words, largeText && styles.stacked]}>
+                <Text style={[typography.labelM, !largeText && styles.name, { color: c.ink }]}>{p.label}</Text>
+                <Text maxFontSizeMultiplier={AMOUNT_MAX_SCALE} style={[typography.numberS, { color: theyOwe ? c.successInk : c.dangerInk }]}>{amount}</Text>
+              </View>
               <Ionicons name="chevron-forward" size={16} color={c.mutedInk} />
             </Pressable>
           );
@@ -69,7 +73,7 @@ export function WithPeopleSection({ onOpenPerson }: { onOpenPerson: (person: Per
                 <Text style={[typography.labelM, { color: c.ink }]}>{e.title}</Text>
                 <Text style={[typography.bodyS, { color: e.late ? c.warningInk : c.mutedInk }]}>{e.when}</Text>
               </View>
-              <Text style={[typography.numberS, { color: c.successInk }]}>{`+${fmtCurrency(e.amount)}`}</Text>
+              <Text maxFontSizeMultiplier={AMOUNT_MAX_SCALE} style={[typography.numberS, { color: c.successInk }]}>{`+${fmtCurrency(e.amount)}`}</Text>
             </Row>
           ))}
         </View>
@@ -82,6 +86,8 @@ const styles = StyleSheet.create({
   sideTitle: { paddingTop: spacing.ms },
   // 44pt minimum touch target (Apple HIG).
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
+  words: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
   name: { flex: 1 },
   expected: { flexGrow: 1, flexShrink: 1, gap: 2 },
 });

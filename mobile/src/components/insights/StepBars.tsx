@@ -5,7 +5,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from '
 import type { InsightsComparison, InsightsStep } from '../../api/endpoints';
 import { FLOW_TONES } from '../../lib/heroTones';
 import { monthName, signed, stairs, type Stair } from '../../lib/insightsPage';
-import { useLargeFontScale } from '../../lib/useLargeFontScale';
+import { AMOUNT_MAX_SCALE, useLargeFontScale } from '../../lib/useLargeFontScale';
 import { spacing } from '../../theme';
 import { HeroText } from '../moneyFlow/HeroText';
 import { HeroLink } from '../moneyFlow/MoneyFlowHero';
@@ -36,11 +36,11 @@ function Line({ name, change, note, arrow }: { name: string; change: number; not
   return (
     <View style={styles.line}>
       <View style={[styles.words, largeText && styles.stacked]}>
-        <HeroText type="labelM" tone="text" style={!largeText && styles.name}>
+        <HeroText type="labelM" tone="text" maxFontSizeMultiplier={AMOUNT_MAX_SCALE} style={!largeText && styles.name}>
           {name}
           {note ? <HeroText type="bodyS" tone="soft">{`  ${note}`}</HeroText> : null}
         </HeroText>
-        <HeroText type="numberS" tone={tone(change)}>{signed(change)}</HeroText>
+        <HeroText type="numberS" maxFontSizeMultiplier={AMOUNT_MAX_SCALE} tone={tone(change)}>{signed(change)}</HeroText>
       </View>
       <View style={styles.arrow}>{arrow}</View>
     </View>
@@ -51,6 +51,7 @@ function Step({ step, stair, month, track }: { step: InsightsStep; stair: Stair;
   const [open, setOpen] = useState(false);
   const [listed, setListed] = useState(false);
   const go = useDashboardLinks();
+  const largeText = useLargeFontScale();
   const { category, categoryId, change, payees, payments, paymentCount } = step;
   const isNew = step.newThisMonth ? `New in ${monthName(month)}` : null;
   return (
@@ -69,9 +70,9 @@ function Step({ step, stair, month, track }: { step: InsightsStep; stair: Stair;
         <View style={styles.why}>
           {step.reason ? <HeroText tone="text">{`${step.reason} ${step.figures}`}</HeroText> : null}
           {payees.map((p, i) => (
-            <View key={`${p.name}|${i}`} accessible style={styles.payee}>
-              <HeroText style={styles.name}>{p.name}</HeroText>
-              <HeroText type="labelM">{signed(p.amount)}</HeroText>
+            <View key={`${p.name}|${i}`} accessible testID="step-payee" style={[styles.payee, largeText && styles.stacked]}>
+              <HeroText style={!largeText && styles.name}>{p.name}</HeroText>
+              <HeroText type="labelM" maxFontSizeMultiplier={AMOUNT_MAX_SCALE}>{signed(p.amount)}</HeroText>
             </View>
           ))}
           {payments.length > 0 ? (
@@ -102,6 +103,7 @@ function Step({ step, stair, month, track }: { step: InsightsStep; stair: Stair;
 /** From the usual month to this one, one category at a time. The changes and the last total always add up. */
 export function StepBars({ comparison, month, track }: { comparison: InsightsComparison; month: string; track: TrackInsights }) {
   const { steps, everythingElse, difference, averageLabel } = comparison;
+  const largeText = useLargeFontScale();
   const bars = stairs([...steps.map((s) => s.change), everythingElse]);
   return (
     <View style={styles.steps}>
@@ -119,8 +121,10 @@ export function StepBars({ comparison, month, track }: { comparison: InsightsCom
         </View>
       ) : null}
       <View accessible accessibilityLabel={`${monthName(month)}, ${signed(difference)}`} style={[styles.step, styles.total]}>
-        <HeroText type="labelM" tone="text" style={styles.name}>{monthName(month)}</HeroText>
-        <HeroText type="numberS" tone="text">{signed(difference)}</HeroText>
+        <View testID="step-total" style={[styles.words, largeText && styles.stacked]}>
+          <HeroText type="labelM" tone="text" maxFontSizeMultiplier={AMOUNT_MAX_SCALE} style={!largeText && styles.name}>{monthName(month)}</HeroText>
+          <HeroText type="numberS" maxFontSizeMultiplier={AMOUNT_MAX_SCALE} tone="text">{signed(difference)}</HeroText>
+        </View>
         <View style={styles.arrow} />
       </View>
     </View>
@@ -134,7 +138,7 @@ const styles = StyleSheet.create({
   press: { paddingTop: 11, paddingBottom: spacing.ms, gap: spacing.sm },
   line: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   words: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: spacing.ms },
-  stacked: { flexDirection: 'column', gap: 0 },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
   name: { flex: 1 },
   arrow: { width: 16 },
   track: { height: 12, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' },

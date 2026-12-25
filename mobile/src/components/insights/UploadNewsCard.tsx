@@ -7,6 +7,7 @@ import { DashboardCard } from '../dashboard/DashboardCard';
 import { DashboardSectionHeader } from '../dashboard/DashboardSectionHeader';
 import { fmtCurrency, fromLocalDateString, withSep } from '../../lib/format';
 import { dayMonth } from '../../lib/personSummary';
+import { AMOUNT_MAX_SCALE, useLargeFontScale } from '../../lib/useLargeFontScale';
 import { radius, spacing, typography, useTheme } from '../../theme';
 
 const TITLE = 'From your latest upload';
@@ -38,6 +39,7 @@ function shortMonth(date: string): string {
 export function UploadNewsCard() {
   const c = useTheme();
   const client = useQueryClient();
+  const largeText = useLargeFontScale();
   const newsQ = useQuery({ queryKey: KEY, queryFn: () => peopleApi.uploadNews(), retry: false });
   const [failed, setFailed] = useState(false);
   const news = newsQ.data;
@@ -72,22 +74,26 @@ export function UploadNewsCard() {
       {news.linked.map((l) => (
         <View key={l.billId} style={[styles.row, { borderBottomColor: c.border }]}>
           <Ionicons name="arrow-down" size={16} color={c.primary} />
-          <Text style={[typography.bodyM, styles.text, { color: c.ink }]}>
-            {`Matched ${l.shares} ${l.shares === 1 ? 'share' : 'shares'} of ${l.billLabel} (${shortMonth(l.billDate)}) to payments received`}
-          </Text>
-          <Text style={[typography.numberS, { color: c.successInk }]}>{`+${fmtCurrency(l.amount)}`}</Text>
+          <View testID="upload-line" style={[styles.words, largeText && styles.stacked]}>
+            <Text style={[typography.bodyM, !largeText && styles.text, { color: c.ink }]}>
+              {`Matched ${l.shares} ${l.shares === 1 ? 'share' : 'shares'} of ${l.billLabel} (${shortMonth(l.billDate)}) to payments received`}
+            </Text>
+            <Text maxFontSizeMultiplier={AMOUNT_MAX_SCALE} style={[typography.numberS, { color: c.successInk }]}>{`+${fmtCurrency(l.amount)}`}</Text>
+          </View>
         </View>
       ))}
       {news.missing.map((m, i) => (
         <View key={`${m.kind}|${m.personKey}|${m.billDate}|${i}`} style={[styles.row, { borderBottomColor: c.border }]}>
           <Ionicons name="time-outline" size={16} color={c.warningInk} />
-          <View style={styles.text}>
-            <Text style={[typography.bodyM, { color: c.ink }]}>{missingTitle(m)}</Text>
-            <Text style={[typography.caption, { color: c.mutedInk }]}>
-              {missingWhen(m)}
-            </Text>
+          <View testID="upload-line" style={[styles.words, largeText && styles.stacked]}>
+            <View style={!largeText && styles.text}>
+              <Text style={[typography.bodyM, { color: c.ink }]}>{missingTitle(m)}</Text>
+              <Text style={[typography.caption, { color: c.mutedInk }]}>
+                {missingWhen(m)}
+              </Text>
+            </View>
+            <Text maxFontSizeMultiplier={AMOUNT_MAX_SCALE} style={[typography.numberS, { color: c.mutedInk }]}>{fmtCurrency(m.amount)}</Text>
           </View>
-          <Text style={[typography.numberS, { color: c.mutedInk }]}>{fmtCurrency(m.amount)}</Text>
         </View>
       ))}
       {news.toAnswer > 0 ? (
@@ -113,6 +119,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  // At large text the amount goes under the words: beside it they broke in the middle.
+  words: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
   text: { flex: 1 },
   answer: { marginTop: spacing.sm },
 });

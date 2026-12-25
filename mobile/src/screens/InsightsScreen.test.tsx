@@ -270,6 +270,12 @@ describe('regular payments', () => {
 });
 
 describe('the screen itself', () => {
+  it('stops its title growing before the word breaks on a small phone', async () => {
+    renderScreen();
+    await screen.findByText(HEAD);
+    expect(screen.getByText('Insights').props.maxFontSizeMultiplier).toBe(1.8);
+  });
+
   it('blocks screen capture, and hands its list to a second tap on the tab', async () => {
     renderScreen();
     expect(usePreventScreenCapture).toHaveBeenCalled();
