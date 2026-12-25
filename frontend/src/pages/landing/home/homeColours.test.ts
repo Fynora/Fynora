@@ -192,8 +192,16 @@ describe('home page stylesheet', () => {
     // Below 360px the word is clipped and the mark stands alone: 32px wide, measured at 320px.
     expect(rule('.home-film .hf-logo a')).toMatch(/min-width:\s*44px;/);
     // 29px, the narrowest header link, plus 8px each side is 45px.
-    const pad = /padding:\s*10px (\d+)px;/.exec(rule('.home-film .hf-header-nav a,\n.home-film .hf-header-signin'));
+    const pad = /padding:\s*10px (\d+)px;/.exec(rule('.home-film .hf-header-nav > a,\n.home-film .hf-header-signin'));
     expect(Number(pad?.[1])).toBeGreaterThanOrEqual(8);
+  });
+
+  // The bar's last item, "Get the app", holds two links of its own: the store badges. A rule for
+  // every link under the bar's nav gave them the section links' padding and colour, and moved the
+  // badges off the codes above them.
+  it('styles the bar’s section links as the nav’s own children, not every link under it', () => {
+    expect(homeCss).not.toMatch(/\.hf-header-nav a\b/);
+    expect(homeCss).toMatch(/\.hf-header-nav > a\b/);
   });
 
   // Seen in a browser: with the same layer number as the header, the header (later in the page)
