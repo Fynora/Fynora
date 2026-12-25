@@ -252,13 +252,24 @@ test.describe('at every size', () => {
         // comes in over half a second: here it is asked where it ends up, so that is switched off.
         await page.addStyleTag({ content: '.hf-question button, .hf-question p > span, .hf-question > :is(button, p) { transition: none !important; }' });
         const phone = await page.locator(`${ROOT} .hf-questions[data-phone]`).count();
-        for (const question of phone ? [0, 1, 2, 3] : [0]) {
+        // In one column the phone that fits the screen stays on it: each question has its own
+        // share of the phone's track.
+        const fits = await page.locator(`${ROOT} .hf-questions[data-fit]`).count();
+        for (const question of phone || fits ? [0, 1, 2, 3] : [0]) {
           await page.evaluate(
-            ([n, beside]) => {
-              const el = beside ? document.querySelector(`#ask-fyn button[data-question="${n}"]`)! : document.querySelector('#ask-fyn .hf-questions')!;
+            ([n, beside, onTrack]) => {
+              const list = document.querySelector('#ask-fyn .hf-questions')!;
+              if (onTrack) {
+                const frame = list.querySelector('.hf-phone')!;
+                const track = list.getBoundingClientRect();
+                const share = (track.height - frame.getBoundingClientRect().height) / 3.5;
+                window.scrollTo({ top: track.top + window.scrollY - Number.parseFloat(getComputedStyle(frame).top) + (n + 0.3) * share, behavior: 'instant' });
+                return;
+              }
+              const el = beside ? document.querySelector(`#ask-fyn button[data-question="${n}"]`)! : list;
               window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - window.innerHeight * (beside ? 0.45 : 0.2), behavior: 'instant' });
             },
-            [question, phone > 0] as const,
+            [question, phone > 0, fits > 0] as const,
           );
           await page.waitForTimeout(150);
           expect.soft(await inPage(page, sectionFaults, 'ask-fyn', question), `${size}, at Ask Fyn, question ${question}`).toEqual([]);

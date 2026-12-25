@@ -400,8 +400,14 @@ price block swaps as it does today.
   visitor opens it (owner's decision, 2026-12-24, after seeing all nine open on a phone); every
   answer is in the markup all the same, and all nine are opened for a print.
 - **Ask Fyn on a phone.** In one column, with the film on, the four questions and answers are a
-  conversation inside a drawn phone, each pair coming in as it comes up the screen (owner's
-  decision, 2026-12-24). The plain page keeps the list.
+  conversation inside a drawn phone (owner's decision, 2026-12-24). The plain page keeps the list.
+  The drawn phone is no taller than the screen and stays on it while the visitor scrolls: each
+  stretch of scrolling asks the next question, and the earlier ones go up out of its screen, as
+  on a wide screen (owner's decision, 2026-12-25, after seeing the first build's phone, which held
+  the whole conversation and was longer than a phone's screen). A press there asks nothing, so
+  every question can still be reached by scrolling. Where a phone that fits the screen would have
+  no room for an answer, the long phone with the whole conversation remains, each pair coming in
+  as it comes up the screen.
 - **Ask Fyn on a wide screen** is the mock-up's (owner's decision, 2026-12-25, after seeing the
   build beside the mock-up). The questions go down the left in large words, the one being asked
   lit and a little larger. The phone stands beside the heading, turns in three dimensions as the
