@@ -267,21 +267,32 @@ public class CsvParser {
     }
 
     /** First row containing both a recognizable date column and a recognizable amount column,
-     *  or -1 if nothing in the file looks like a transaction table header. */
+     *  or -1 if nothing in the file looks like a transaction table header. A header whose only amount
+     *  columns are "DR" and "CR" is looked for last, because those two words are only amount headings
+     *  when the cells under them say so ({@link DrCrAmountColumns}). */
     public int findHeaderRowIndex(List<String[]> rows) {
         for (int i = 0; i < rows.size(); i++) {
-            String[] r = rows.get(i);
-            if (r.length < 2) continue;
-            boolean hasDate = false, hasAmount = false;
-            for (String cell : r) {
-                if (cell == null) continue;
-                String norm = normalizeHeaderCell(cell);
-                if (!hasDate && DATE_HEADER_HINTS.contains(norm)) hasDate = true;
-                if (!hasAmount && AMOUNT_HEADER_HINTS.contains(norm)) hasAmount = true;
-            }
-            if (hasDate && hasAmount) return i;
+            if (rows.get(i).length >= 2 && dateColumnIn(rows.get(i)) >= 0 && hasAmountHeading(rows.get(i))) return i;
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            if (DrCrAmountColumns.areAmountsIn(rows, i)) return i;
         }
         return -1;
+    }
+
+    /** The first column whose heading names a date, or -1. */
+    static int dateColumnIn(String[] headerRow) {
+        for (int c = 0; c < headerRow.length; c++) {
+            if (DATE_HEADER_HINTS.contains(normalizeHeaderCell(headerRow[c]))) return c;
+        }
+        return -1;
+    }
+
+    static boolean hasAmountHeading(String[] headerRow) {
+        for (String cell : headerRow) {
+            if (AMOUNT_HEADER_HINTS.contains(normalizeHeaderCell(cell))) return true;
+        }
+        return false;
     }
 
     /** Zips a header row and a data row into a header-keyed map, ignoring any cells beyond the
