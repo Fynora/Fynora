@@ -216,6 +216,17 @@ class AiInsightAnswerCheckerTest {
     }
 
     @Test
+    void aNameThatStartsSmallOrIsBlankCannotOpenASentence() {
+        for (String name : new String[]{"tea & snacks", " "}) {
+            InsightAnswerFacts f = facts();
+            f.earlier("October");
+            FactSheet sheet = f.rupees(f.payee(name), "this_month", rs("800")).sheet();
+            assertThat(AiInsightAnswerChecker.check(template("{payee_1} was new, at {payee_1.this_month}."), sheet, InsightsQuestion.NEW))
+                    .isEqualTo(AiInsightReason.SCHEMA_MISMATCH);
+        }
+    }
+
+    @Test
     void theSharedPolicyIsUnchanged_soNoStoredTextIsWrittenAgain() {
         assertThat(AiInsightChecker.POLICY_VERSION).isEqualTo("policy-v2");
         assertThat(AiInsightGenerator.STORY_PROMPT_VERSION).isEqualTo("ai-story-v2");

@@ -73,7 +73,7 @@ final class AiInsightAnswerChecker {
         }
         if (template.contains("[payee")) return AiInsightReason.UNKNOWN_FACT;
         // "a purchase sent back ...": a name that starts small cannot open a sentence.
-        if (template.strip().startsWith("{") && Character.isLowerCase(shown(tokens.get(0), sheet).charAt(0))) {
+        if (template.strip().startsWith("{") && !startsWell(shown(tokens.get(0), sheet))) {
             return AiInsightReason.SCHEMA_MISMATCH;
         }
 
@@ -218,6 +218,10 @@ final class AiInsightAnswerChecker {
     private static String shown(Token placeholder, FactSheet sheet) {
         String id = placeholder.placeholder();
         return id.contains(".") ? sheet.fact(id).display() : sheet.subject(id).displayName();
+    }
+
+    private static boolean startsWell(String name) {
+        return !name.isBlank() && !Character.isLowerCase(name.strip().charAt(0));
     }
 
     private static List<String> wordsSinceLastPlaceholder(List<Token> tokens, int i) {
