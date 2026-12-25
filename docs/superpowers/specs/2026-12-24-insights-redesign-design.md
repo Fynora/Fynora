@@ -15,7 +15,7 @@ This replaces the page layout in `2026-10-24-web-insights-redesign-design.md` an
 - Its sentences are fixed templates ("In 2026-11, total spend was ₹X across N categories.").
 - It can say a category rose, but not which shop, or whether the person paid more often or paid more each time.
 - It has no check for repeated payments, bank charges or a changed regular price.
-- AI text is limited by default to internal accounts (`FYN_INSIGHTS_AUDIENCE`, default `internal`; the live value was
+- When this was written, AI text was limited to internal accounts (`FYN_INSIGHTS_AUDIENCE`; open to all since 2026-12-26; the live value was
   not checked), so what most people read has to come from rules.
 - Comparisons need history. Someone with one month of data gets the weakest page, and they are the newest customer.
 
