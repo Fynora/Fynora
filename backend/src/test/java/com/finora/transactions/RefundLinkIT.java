@@ -532,6 +532,34 @@ class RefundLinkIT extends AbstractIntegrationTest {
         assertThat(read(credit).getRefundRejectedAt()).isNull();
     }
 
+    private com.fasterxml.jackson.databind.JsonNode explained(Transaction t) throws Exception {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(TestSessions.accessTokenFor(jwt, refreshTokens, user));
+        ResponseEntity<String> response = rest.exchange("/api/v1/transactions/" + t.getId() + "/explanation",
+                HttpMethod.GET, new HttpEntity<>(headers), String.class);
+        assertThat(response.getStatusCode()).as(response.getBody()).isEqualTo(HttpStatus.OK);
+        return new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getBody()).get("data");
+    }
+
+    @Test
+    void theDetails_nameThePurchase_andWhatItCost_untilUndone() throws Exception {
+        Transaction purchase = bought("500.00");
+        Transaction credit = cameBack("300.00");
+        assertThat(explained(purchase).get("refund").isNull()).isTrue();
+        link(credit, purchase);
+
+        var onPurchase = explained(purchase).get("refund");
+        assertThat(onPurchase.get("youPaid").decimalValue()).isEqualByComparingTo("200");
+        assertThat(onPurchase.get("refunds").get(0).get("id").asText()).isEqualTo(credit.getId().toString());
+        assertThat(explained(credit).get("reconciliation").get("summary").asText()).isEqualTo("Refund for Clothes Shop, 10 Jun");
+        assertThat(explained(credit).get("refund").get("reason").asText()).isEqualTo("You told us this.");
+
+        unlink(credit);
+        assertThat(explained(purchase).get("refund").isNull()).isTrue();
+        assertThat(explained(credit).get("refund").get("unlinkedByYou").asBoolean()).isTrue();
+        assertThat(explained(credit).get("refund").get("lowersSpending").asBoolean()).isTrue();
+    }
+
     // ---- what the reports say ----
 
     private void assertMonth(String month, String spent, String earned) {

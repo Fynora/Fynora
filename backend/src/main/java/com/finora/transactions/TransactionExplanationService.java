@@ -34,13 +34,16 @@ public class TransactionExplanationService {
     private final CategoryRepository categoryRepository;
     private final com.finora.people.PersonServiceTags personServiceTags;
     private final com.finora.repository.PersonRelationshipFilingRepository tagFilings;
+    private final RefundViewService refundViews;
 
     public TransactionExplanationService(TransactionRepository transactionRepository,
                                           CategoryRuleRepository categoryRuleRepository,
                                           MerchantRepository merchantRepository,
                                           CategoryRepository categoryRepository,
                                           com.finora.people.PersonServiceTags personServiceTags,
-                                          com.finora.repository.PersonRelationshipFilingRepository tagFilings) {
+                                          com.finora.repository.PersonRelationshipFilingRepository tagFilings,
+                                          RefundViewService refundViews) {
+        this.refundViews = refundViews;
         this.tagFilings = tagFilings;
         this.transactionRepository = transactionRepository;
         this.categoryRuleRepository = categoryRuleRepository;
@@ -52,9 +55,26 @@ public class TransactionExplanationService {
     public TransactionExplanationDto explain(UUID userId, UUID transactionId) {
         Transaction t = OwnershipGuard.requireOwned(
                 transactionRepository.findById(transactionId), Transaction::getUserId, userId, "Transaction");
-        Integer confidence = t.getDecisionConfidence();
         TransactionExplanationDto.ReconciliationExplanationDto reconciliation = reconciliationExplanationFor(t);
+        RefundViewDto refund = refundViews.viewOf(t, reconciliation == null ? null : reconciliation.summary());
+        if (reconciliation != null && refund != null && refund.purchase() != null) {
+            // In the summary as well as in the refund itself: phone apps already installed show only this text.
+            reconciliation = new TransactionExplanationDto.ReconciliationExplanationDto(reconciliation.status(),
+                    reconciliation.matchedTransactionId(), refundFor(refund.purchase(), t.getTxnDate()), reconciliation.evidence());
+        }
+        return categoryExplanation(userId, t, reconciliation).withRefund(refund);
+    }
 
+    /** "Refund for Exampletrip, 11 Oct", with the year only when it is not the refund's own. */
+    private static String refundFor(RefundViewDto.Purchase purchase, java.time.LocalDate refunded) {
+        String pattern = purchase.date().getYear() == refunded.getYear() ? "d MMM" : "d MMM yyyy";
+        return "Refund for " + purchase.label() + ", " + purchase.date().format(
+                java.time.format.DateTimeFormatter.ofPattern(pattern, java.util.Locale.ENGLISH));
+    }
+
+    private TransactionExplanationDto categoryExplanation(UUID userId, Transaction t,
+            TransactionExplanationDto.ReconciliationExplanationDto reconciliation) {
+        Integer confidence = t.getDecisionConfidence();
         return switch (t.getDecisionSource()) {
             case MANUAL -> filedByTagSave(userId, t, confidence, reconciliation).orElseGet(() -> new TransactionExplanationDto(
                     "MANUAL", "You set this category yourself.", List.of(), confidence, reconciliation));
