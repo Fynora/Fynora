@@ -2204,6 +2204,10 @@
   .home-film[data-film] .hf-remembers:not([data-pinned]) .hf-skip-part {
     display: none;
   }
+  /* Once the pin has let go of the months (sections.ts), as the film's own Skip is taken away. */
+  .home-film[data-film] .hf-remembers .hf-skip-part[data-away] {
+    visibility: hidden;
+  }
 
   /* The ending: 2.3 screens tall and dark, its words pinned for 1.3 of them on paper that opens
      from a circle (--hf-flood-clip). The words come up to size with the circle (--hf-end-k), and
@@ -2723,6 +2727,168 @@
   border-top: 1px solid var(--m-line);
   color: var(--m-ink-2);
   font-size: 13px;
+}
+
+/* More than a sorted statement: seven tiles, the block the Features link opens. One column on a
+   phone, two from 600px, and from 1000px three rows of unequal tiles (7 and 5, then 3, 4 and 5,
+   then 5 and 7 of twelve columns), so no row repeats the one above it. Each tile stands on one of
+   four of the page's colours; a tile with no tone is the statement's white. */
+/* One sentence: wide enough to stand on one line where there is room, and where there is not,
+   broken so that no word is left alone on the last line. */
+.home-film .hf-more .hf-lead {
+  max-width: 36em;
+  text-wrap: balance;
+}
+.home-film .hf-more-grid {
+  display: grid;
+  gap: 12px;
+  margin: clamp(28px, 5vw, 56px) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.home-film .hf-more-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: clamp(18px, 2.2vw, 28px);
+  border-radius: 14px;
+  background: var(--m-surface);
+  color: var(--m-ink);
+  font-variant-numeric: tabular-nums;
+}
+.home-film .hf-more-tile h3 {
+  color: inherit;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+.home-film .hf-more-tile p {
+  max-width: 30em;
+  margin: 10px 0 0;
+  color: var(--m-ink-2);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.home-film .hf-more-tile[data-tone="wash"] {
+  background: var(--m-mint-wash);
+}
+.home-film .hf-more-tile[data-tone="mint"] {
+  background: var(--m-mint);
+}
+/* The softer ink is too faint on mint for a sentence: the mint tile is written in ink throughout. */
+.home-film .hf-more-tile[data-tone="mint"] p {
+  color: var(--m-ink);
+}
+.home-film .hf-more-tile[data-tone="dark"] {
+  background: var(--m-graphite-2);
+  color: var(--m-text);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.13);
+}
+.home-film .hf-more-tile[data-tone="dark"] p {
+  color: var(--m-text-2);
+}
+/* The sample rows of the People and Budgets tiles: drawn for the eye, at the foot of the tile. */
+.home-film :is(.hf-more-people, .hf-more-bars) {
+  display: grid;
+  gap: 6px;
+  align-self: stretch;
+  margin: auto 0 0;
+  padding: 22px 0 0;
+  font-size: 13px;
+  list-style: none;
+}
+.home-film .hf-more-people li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--m-surface);
+}
+.home-film .hf-more-people b {
+  color: var(--m-green-ink);
+  font-weight: 600;
+}
+/* Money the visitor owes is red, as money out is everywhere on this page. */
+.home-film .hf-more-people b[data-tone="out"] {
+  color: var(--m-red-ink);
+}
+/* A budget: its name, what is spent of the limit, and under them a bar as wide as the share that
+   is spent. The row has no track behind the bar; the short mark at its far end is the limit. */
+.home-film .hf-more-bars li {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding: 0 0 12px;
+}
+.home-film .hf-more-bars b {
+  color: var(--m-ink-2);
+  font-weight: inherit;
+}
+.home-film .hf-more-bars i {
+  position: absolute;
+  left: 0;
+  bottom: 2px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--m-green-ink);
+}
+.home-film .hf-more-bars li::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 2px;
+  height: 10px;
+  border-radius: 1px;
+  background: var(--m-ink-2);
+}
+/* The one tile that leads somewhere. A finger needs 44px to press. The link is the tile's own
+   ink, so the line under it is what says it is a link. */
+.home-film .hf-more-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: auto;
+  padding-top: 12px;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+@media (min-width: 600px) {
+  .home-film .hf-more-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* The two tiles with rows drawn in them and the one with a link take a row each; the four of
+     words alone stand two by two. */
+  .home-film .hf-more-tile:is([data-tile="people"], [data-tile="budgets"], [data-tile="converter"]) {
+    grid-column: span 2;
+  }
+}
+@media (min-width: 1000px) {
+  .home-film .hf-more-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .home-film .hf-more-tile,
+  .home-film .hf-more-tile[data-tile="budgets"] {
+    min-height: 168px;
+    grid-column: span 5;
+  }
+  .home-film .hf-more-tile:is([data-tile="people"], [data-tile="converter"]) {
+    grid-column: span 7;
+  }
+  .home-film .hf-more-tile[data-tile="goals"] {
+    grid-column: span 3;
+  }
+  .home-film .hf-more-tile[data-tile="reports"] {
+    grid-column: span 4;
+  }
 }
 
 /* Ask Fyn: four questions, each with its sample answer under it. */
@@ -3286,6 +3452,37 @@
   }
 }
 
+/* A tile of the features block that was below the screen when the film started is held out of
+   sight (data-in="wait") and comes up once, when it reaches the screen (data-in="go"): the tiles
+   of one row one after another, by their turn in it (--hf-turn). With no mark a tile is in place. */
+.home-film[data-film] .hf-more-tile[data-in='wait'] {
+  opacity: 0;
+  transform: translateY(48px);
+}
+.home-film[data-film] .hf-more-tile[data-in='go'] {
+  transition:
+    opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--hf-turn, 0) * 110ms);
+}
+/* The bars under Budgets are held empty (data-fill="wait") until they are on the screen, then fill
+   once, one after another (data-fill="go"). With no mark they are full. */
+.home-film[data-film] .hf-more-bars[data-fill] i {
+  transform-origin: 0 50%;
+}
+.home-film[data-film] .hf-more-bars[data-fill='wait'] i {
+  transform: scaleX(0);
+}
+.home-film[data-film] .hf-more-bars[data-fill='go'] i {
+  transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.2s;
+}
+.home-film[data-film] .hf-more-bars[data-fill='go'] li:nth-child(2) i {
+  transition-delay: 0.32s;
+}
+.home-film[data-film] .hf-more-bars[data-fill='go'] li:nth-child(3) i {
+  transition-delay: 0.44s;
+}
+
 /* The film never shows to a visitor who asked for less motion, so its rules below are for the
    moment between the setting changing and the film going. */
 @media (prefers-reduced-motion: reduce) {
@@ -3293,6 +3490,8 @@
   .home-film[data-film] .hf-states > div,
   .home-film[data-film] h2[data-rise='go'] .hf-w > span,
   .home-film[data-film] .hf-plan,
+  .home-film[data-film] .hf-more-tile[data-in='go'],
+  .home-film[data-film] .hf-more-bars[data-fill='go'] i,
   .home-film .hf-cycle button,
   .home-film .hf-faq summary::after,
   .home-film .hf-footer a,

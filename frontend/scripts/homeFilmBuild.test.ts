@@ -32,7 +32,7 @@ describe.skipIf(mode !== 'on')('the built home page', () => {
     expect(doc.querySelectorAll('h1')).toHaveLength(1);
     expect(doc.querySelector('canvas')).toBeNull();
     expect(doc.body.textContent).toContain('You kept ₹51,613 of the ₹1,24,812 that came in.');
-    for (const id of ['film', 'features', 'ask-fyn', 'trust', 'security', 'pricing', 'faq', 'final', 'how'])
+    for (const id of ['film', 'features', 'more-features', 'ask-fyn', 'trust', 'security', 'pricing', 'faq', 'final', 'how'])
       expect(doc.getElementById(id), id).not.toBeNull();
     expect(doc.querySelector('link[rel="preload"][as="font"]')).not.toBeNull();
   });

@@ -314,6 +314,29 @@ export const home = {
     changed: 'Changed by you, once',
     filled: 'Filled in by Fynora',
   },
+  /**
+   * The block the "Features" link opens: what else the product does once the statements are in.
+   * Each sentence says what its screen in the app shows, and was taken through the four questions
+   * (see "The features block" in the marketing claims checklist). Left out on purpose: investments
+   * (not marketed on the public page, owner decision 2026-09-21), the year in review (the web app's
+   * menu has no way in to it) and anything only the paid plan has.
+   */
+  more: {
+    heading: 'More than a sorted statement.',
+    lead: 'Here is what else you can do once your statements are in.',
+    tiles: [
+      { id: 'people', name: 'People', line: 'Fynora finds the people in your payments and shows who owes you and whom you owe.' },
+      { id: 'budgets', name: 'Budgets', line: 'Set a monthly limit for a category. See which are on track and which are heading over.' },
+      { id: 'goals', name: 'Goals', line: 'Set a target, add what you have saved, and see how far along you are.' },
+      { id: 'reports', name: 'Reports', line: 'Where your money went, one month at a time.' },
+      { id: 'insights', name: 'Insights', line: 'One month in a sentence, what is worth a second look, and what is still to go out.' },
+      { id: 'events', name: 'Trips and events', line: "Group a trip's payments to see what it cost and who owes you." },
+      { id: 'converter', name: 'Statement to Excel', line: 'Turn a statement PDF into an Excel or CSV file. Free, and it needs no account.' },
+    ],
+    converterLink: 'Open the statement converter',
+    // Under the block: the rows drawn in the People and Budgets tiles (sampleMonth.ts) are invented.
+    sampleNote: 'Sample figures.',
+  },
   sample: { statement: 'Sample statement', answers: 'Sample answers', answersNote: 'Sample answers.' },
   /** Drawn on the Ask Fyn phone's screen, for the look of a chat only: its name, and its box to type in. */
   phone: { name: 'Ask Fyn', field: 'Ask about your money' },

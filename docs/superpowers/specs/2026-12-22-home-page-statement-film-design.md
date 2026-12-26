@@ -217,12 +217,13 @@ switch already changes the whole screen, so the film may start from there.
 |---|---|---|---|---|
 | 1 | Film | Headline, then Check, Sort and See, on one sample statement | `#how` lands on the Check step | `hero`, `importSection`, new step lines |
 | 2 | Categories | Two rows of category names drifting sideways | none | built-in category names |
-| 3 | It remembers | Six months side by side; one correction made once, then filled in by Fynora every month after | `#features` | `learning` |
-| 4 | Ask Fyn | Four real questions; a phone showing a sample answer to each | `#ask-fyn` | `askFyn`, new sample answers |
-| 5 | Never | Five things Fynora will never do, why, and three of the six things it always does | `#trust`, and `#security` lands here too | `trust` |
-| 6 | Pricing | Free and Plus, monthly or yearly | `#pricing` | `plans.ts`, `offers.ts` |
-| 7 | FAQ | All nine questions with their full answers | `#faq`, directly after pricing | `faq` |
-| 8 | Ending | One line, one button; the page turns from graphite to paper | none | `finalCta` |
+| 3 | It remembers | Six months side by side; one correction made once, then filled in by Fynora every month after | `#features` (no link on the page opens it any more) | `learning` |
+| 4 | More features | Seven tiles: People, Budgets, Goals, Reports, Insights, Trips and events, Statement to Excel (added 2026-12-26) | `#more-features`: "Features" in the top bar and "What it does" in the footer | `home.more`, sample rows in `sampleMonth.ts` |
+| 5 | Ask Fyn | Four real questions; a phone showing a sample answer to each | `#ask-fyn` | `askFyn`, new sample answers |
+| 6 | Never | Five things Fynora will never do, why, and three of the six things it always does | `#trust`, and `#security` lands here too | `trust` |
+| 7 | Pricing | Free and Plus, monthly or yearly | `#pricing` | `plans.ts`, `offers.ts` |
+| 8 | FAQ | All nine questions with their full answers | `#faq`, directly after pricing | `faq` |
+| 9 | Ending | One line, one button; the page turns from graphite to paper | none | `finalCta` |
 | | Footer | Today's footer, on paper | | `footer`, `everywhere.nativeNote` |
 
 `#difference` is retired with its section. Nothing in the web app, the phone app, the admin site or
@@ -325,7 +326,9 @@ statement, the bar or any text. The fit rule in "The two versions" counts the ro
 established: whether that tips any phone size from film into plain. The first size sweep on the
 real page reports it. The mock-up has no Skip, so none of this could be read from it. Pressing
 Skip scrolls to the top of the next section. It is a real button, reachable by keyboard, named
-"Skip this part" for screen readers.
+"Skip this part" for screen readers. The months' Skip is hidden once their pin has let go
+(2026-12-26): a link to the section after them stops 90px down the screen, and before this the
+button's outline showed under the header in that strip.
 
 **Motion switch.** One control in the header, and in the phone menu, that turns all movement off or
 on. Off means the plain version, at once, staying at the same place in the story. On means the
@@ -402,6 +405,26 @@ price block swaps as it does today.
 - **The month cards.** The box behind the remembered row of each card is a pale wash of the
   category chip's mint, not the page's warm paper colour (owner's decision, 2026-12-25, after
   seeing the cards on the live page beside a soft grey and an outline with no fill).
+- **The features block.** "Features" in the top bar used to open "Correct it once", which is one
+  feature. It now opens a block of seven tiles that follows the months (owner's decision,
+  2026-12-26, after seeing three pictures: this block, a Features page of its own, and a menu
+  under the link; he chose the block alone). The tiles are People, Budgets, Goals, Reports, Insights, Trips and events, and
+  Statement to Excel, each with one sentence that says what its screen in the app shows. Left out
+  on purpose: investments (not marketed on the public page, owner's decision 2026-09-21), the
+  year in review (the web app's menu has no way in to it), and anything only the paid plan has
+  (advanced reports, the merchants card). The tiles are unequal on a wide screen (7 and 5 of
+  twelve columns, then 3, 4 and 5, then 5 and 7), two columns from 600px with the three fuller
+  tiles a row each, and one column on a phone. They stand on four of the page's colours: white,
+  the mint wash, mint and the raised panel. The rows drawn under People and the bars under
+  Budgets are invented and hidden from screen readers, and a note under the block says "Sample
+  figures." The block moves a little, by the owner's decision of 2026-12-26: its heading comes up
+  like every other, each tile comes up once when it reaches the screen (the tiles of one row one
+  after another), and the bars under Budgets fill once. A tile already on the screen when the
+  film starts is left alone, and with the film off, under reduced motion and on the plain page
+  every tile is in place with its bars full. `#features` stays on the months, because the movement code finds them by it;
+  the new block is `#more-features`. Skip in the months now goes to this block, the section after
+  them, where it went to Ask Fyn before. Only the converter tile is a link, because the converter
+  is the one of the seven a visitor can open without an account.
 - **Ask Fyn on a phone.** In one column, with the film on, the four questions and answers are a
   conversation inside a drawn phone (owner's decision, 2026-12-24). The plain page keeps the list.
   The drawn phone is no taller than the screen and stays on it while the visitor scrolls: each

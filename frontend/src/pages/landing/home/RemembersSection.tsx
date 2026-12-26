@@ -43,7 +43,7 @@ export function RemembersSection({ film = false }: { film?: boolean }) {
             </article>
           ))}
         </div>
-        {film && <SkipButton to="ask-fyn" />}
+        {film && <SkipButton to="more-features" />}
       </div>
     </section>
   );

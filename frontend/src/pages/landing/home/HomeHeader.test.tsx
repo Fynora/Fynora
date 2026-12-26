@@ -22,8 +22,10 @@ describe('HomeHeader', () => {
     const nav = screen.getByRole('navigation', { name: 'Main' });
     // The links of the bar itself. "Get the app" comes after them and holds two more, to the stores.
     const sections = [...nav.querySelectorAll(':scope > a')];
+    // "Features" opens the block that lists what else the product does, not the one feature
+    // ("Correct it once") whose section happens to carry the name `features`.
     expect(sections.map((a) => a.getAttribute('href'))).toEqual([
-      '#features',
+      '#more-features',
       '#ask-fyn',
       '#trust',
       '#pricing',

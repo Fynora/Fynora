@@ -208,3 +208,27 @@ export const CATEGORY_ROWS: readonly [readonly string[], readonly string[]] = [
   ['Groceries', 'Dining', 'Rent', 'Utilities', 'Transport', 'Shopping'],
   ['Health', 'Education', 'Subscriptions', 'Travel', 'Insurance', 'Entertainment'],
 ];
+
+/**
+ * Drawn in the People tile of the features block: three invented people and what is open with
+ * each, largest first, as the product's own People screen lists them. `in` is money owed to the
+ * visitor, `out` money the visitor owes.
+ */
+export const MORE_PEOPLE: readonly (readonly [name: string, state: string, tone: 'in' | 'out'])[] = [
+  ['Ananya', `owes you ${rupees(1850)}`, 'in'],
+  ['Meenal', `you owe ${rupees(1200)}`, 'out'],
+  ['Kabir', `owes you ${rupees(600)}`, 'in'],
+];
+
+/**
+ * Drawn in the Budgets tile: three built-in categories, what was spent, the month's limit, and
+ * the two as the row says them. All three are under their limit: the tile's bars stop short of the
+ * mark that stands for the limit.
+ */
+export const MORE_BUDGETS: readonly (readonly [category: string, spent: number, limit: number, said: string])[] = (
+  [
+    ['Groceries', 6240, 8000],
+    ['Transport', 1380, 2500],
+    ['Shopping', 3720, 4000],
+  ] as const
+).map(([category, spent, limit]) => [category, spent, limit, `${rupees(spent)} of ${rupees(limit)}`] as const);

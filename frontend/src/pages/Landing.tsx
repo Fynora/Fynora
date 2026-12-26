@@ -10,6 +10,7 @@ import { FilmSection } from './landing/home/FilmSection';
 import { HomeHeader } from './landing/home/HomeHeader';
 import { NeverSection } from './landing/home/NeverSection';
 import { PricingSection } from './landing/home/PricingSection';
+import { MoreSection } from './landing/home/MoreSection';
 import { RemembersSection } from './landing/home/RemembersSection';
 import { MotionSwitch } from './landing/home/controls';
 import { setFilmStep } from './landing/home/filmStep';
@@ -209,6 +210,7 @@ export default function Landing() {
         <FilmSection film={motion.film} />
         <CategoriesSection />
         <RemembersSection film={motion.film} />
+        <MoreSection />
         <AskFynSection />
         <NeverSection />
         <PricingSection />

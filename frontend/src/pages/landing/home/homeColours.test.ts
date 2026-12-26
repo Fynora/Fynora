@@ -104,6 +104,50 @@ describe('home page colours', () => {
     expect(contrast(colour('--m-mint'), colour('--m-mint-wash'))).toBeGreaterThanOrEqual(contrast(colour('--m-mint'), colour('--m-paper')));
   });
 
+  // The block of other features. Its tiles come in four colours: the statement white, the mint
+  // wash, mint itself, and the raised panel. Each sentence is checked on the colour it sits on.
+  it('keeps the features block readable on each of its four tile colours', () => {
+    for (const ground of ['--m-surface', '--m-mint-wash', '--m-mint']) {
+      expect(contrast(colour('--m-ink'), colour(ground)), `a tile's name on ${ground}`).toBeGreaterThanOrEqual(AA_TEXT);
+    }
+    for (const ground of ['--m-surface', '--m-mint-wash']) {
+      expect(contrast(colour('--m-ink-2'), colour(ground)), `a tile's sentence on ${ground}`).toBeGreaterThanOrEqual(AA_TEXT);
+    }
+    for (const name of ['--m-text', '--m-text-2']) {
+      expect(contrast(colour(name), colour('--m-graphite-2')), `${name} on the raised tile`).toBeGreaterThanOrEqual(AA_TEXT);
+    }
+    // The sample rows under People are white, on the wash: owed to you in the statement green,
+    // you owe in its red, the name in ink.
+    for (const name of ['--m-green-ink', '--m-red-ink', '--m-ink']) {
+      expect(contrast(colour(name), colour('--m-surface')), `${name} on a white row`).toBeGreaterThanOrEqual(AA_TEXT);
+    }
+    // The sample bars under Budgets are shapes on white: 3 to 1.
+    expect(contrast(colour('--m-green-ink'), colour('--m-surface'))).toBeGreaterThanOrEqual(3);
+  });
+
+  /** What one rule of home.css declares, by its whole selector. */
+  const rule = (selector: string) =>
+    new RegExp(`${selector.replace(/[.*+?^$()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(homeCss)?.[1] ?? '';
+
+  it('gives each tone of tile its ground, and writes the mint tile in ink throughout', () => {
+    expect(rule('.home-film .hf-more-tile')).toMatch(/background:\s*var\(--m-surface\);/);
+    expect(rule('.home-film .hf-more-tile')).toMatch(/color:\s*var\(--m-ink\);/);
+    expect(rule('.home-film .hf-more-tile p')).toMatch(/color:\s*var\(--m-ink-2\);/);
+    expect(rule('.home-film .hf-more-tile[data-tone="wash"]')).toMatch(/background:\s*var\(--m-mint-wash\);/);
+    expect(rule('.home-film .hf-more-tile[data-tone="mint"]')).toMatch(/background:\s*var\(--m-mint\);/);
+    expect(rule('.home-film .hf-more-tile[data-tone="mint"] p')).toMatch(/color:\s*var\(--m-ink\);/);
+    expect(rule('.home-film .hf-more-tile[data-tone="dark"]')).toMatch(/background:\s*var\(--m-graphite-2\);/);
+    expect(rule('.home-film .hf-more-tile[data-tone="dark"]')).toMatch(/color:\s*var\(--m-text\);/);
+    expect(rule('.home-film .hf-more-tile[data-tone="dark"] p')).toMatch(/color:\s*var\(--m-text-2\);/);
+    expect(rule('.home-film .hf-more-bars i')).toMatch(/background:\s*var\(--m-green-ink\);/);
+  });
+
+  // The link in a tile is the tile's own ink, so its colour does not say it is a link: the line
+  // under it does.
+  it('underlines the one link in the features block', () => {
+    expect(rule('.home-film .hf-more-link')).toMatch(/text-decoration:\s*underline;/);
+  });
+
   it('keeps the not-read line readable: white on the statement red', () => {
     expect(contrast(colour('--m-surface'), colour('--m-red-ink'))).toBeGreaterThanOrEqual(AA_TEXT);
   });

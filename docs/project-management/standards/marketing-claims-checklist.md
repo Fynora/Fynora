@@ -111,6 +111,25 @@ on the page is a measurement of the product.
 | "Get the app" in the header, and "Scan with your phone camera" above its two QR codes (added 2026-12-25) | Yes | Both apps are on their stores (`everywhere.nativeNote`, already reviewed). "Get the app" is the reviewed `footer.appLabel`. The codes and badges are `landing/StoreLinks.tsx`, the same ones the footer shows: the Play code is built from `playStoreLink`, the App Store code encodes `APP_STORE_URL` | No. An instruction for the two codes under it; each code opens the store listing its badge names |
 | The link preview picture, `frontend/public/og-image.png` (replaced 2026-12-25) | Yes | A picture of the home page's own first screen: the reviewed headline, the sample statement under its "Sample statement" label, and "PDF and CSV statements from Indian banks and credit cards", which is the reviewed `hero.blurb` cut to its first claim | No. It says nothing the page does not say, and the statement in it carries its "Sample statement" label |
 
+### The features block, added 2026-12-26
+
+The block the "Features" link opens (`home.more` in `landing-config.ts`). Question 3 is "not a
+future capability" for every row. Investments are left out because of the rule above, and the year
+in review because the web app's menu has no way in to it. Nothing here names a paid-only part:
+advanced reports and the merchants card are behind `PremiumFeatureGate` and are not described.
+
+| String | 1. Implemented? | 2. Where | 4. Could it promise more than we deliver? |
+| --- | --- | --- | --- |
+| "More than a sorted statement." and "Here is what else you can do once your statements are in." | Yes | The seven screens below | No. Neither names a plan or says every feature works from a statement alone: budgets and goals are set by hand, and the sentences under them say so |
+| People: "Fynora finds the people in your payments and shows who owes you and whom you owe." | Yes | `pages/People.tsx` ("Owed to you", "You owe", open balances largest first), `lib/people.ts` | No. The People screen's own empty state says the people Fynora finds in payments show up after a statement is imported; the tile promises no count and no accuracy |
+| Budgets: "Set a monthly limit for a category. See which are on track and which are heading over." | Yes | `pages/Budgets.tsx`: a monthly limit per category, grouped as over, heading over at this pace, and on track | No |
+| Goals: "Set a target, add what you have saved, and see how far along you are." | Yes | `pages/Goals.tsx`: target amount, contributions added by hand, percentage complete | No. "add what you have saved" says the amounts are entered, not found |
+| Reports: "Where your money went, one month at a time." | Yes | `pages/Reports.tsx`, whose own heading is "Where your money went", with a month picker | No. The comparison across years and the merchants card are paid and are not mentioned |
+| Insights: "One month in a sentence, what is worth a second look, and what is still to go out." | Yes | `pages/Insights.tsx`. The month's sentence comes from fixed rules on the server, and that answer stays where AI is not allowed (insights redesign design, "Headline" and the AI section after it) | No. It does not say "AI", so the AI plan lines the claims test holds back stay held back |
+| Trips and events: "Group a trip's payments to see what it cost and who owes you." | Yes | `pages/Events.tsx`, which says the same in its own empty state | No |
+| Statement to Excel: "Turn a statement PDF into an Excel or CSV file. Free, and it needs no account." and the link "Open the statement converter" | Yes | `pages/StatementConverter.tsx` at `/bank-statement-to-excel`; `converter/converterContent.ts` says free and no account | A risk, handled. The converter has hourly and daily limits and refuses a file whose amounts do not add up; its own page says both, and the tile promises neither speed nor every file |
+| The rows under People and Budgets (`MORE_PEOPLE`, `MORE_BUDGETS` in `sampleMonth.ts`) and "Sample figures." | Not a claim | n/a | No. Invented names and amounts, hidden from screen readers, under a note that says they are a sample. The budget categories are built-in names; `middleSections.test.tsx` checks each |
+
 ## What is automated
 
 `frontend/src/pages/landing/landing-claims.test.tsx` renders the real landing page and fails the

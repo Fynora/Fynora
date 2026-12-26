@@ -215,6 +215,8 @@ describe('SiteFooter', () => {
     // The page has one section for trust and security.
     expect(within(root).getByRole('link', { name: 'Security' })).toHaveAttribute('href', '#trust');
     expect(all(root, 'a').map((a) => a.getAttribute('href'))).not.toContain('#security');
+    // "What it does" opens the block that lists the features, as "Features" in the top bar does.
+    expect(within(root).getByRole('link', { name: 'What it does' })).toHaveAttribute('href', '#more-features');
     // The mark at the top of the footer goes home.
     expect(within(root).getByRole('link', { name: 'Fynora' })).toHaveAttribute('href', '/');
   });

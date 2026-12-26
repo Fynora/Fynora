@@ -14,7 +14,9 @@ import { StoreLinks } from '../StoreLinks';
 import { footer, hero, home } from '../landing-config';
 
 const SECTIONS: readonly [label: string, href: string][] = [
-  [home.nav.features, '#features'],
+  // The block that lists the features. `#features` is the section before it, "Correct it once",
+  // which is one feature: the film's code finds that section by its id, so the id stays there.
+  [home.nav.features, '#more-features'],
   [home.nav.askFyn, '#ask-fyn'],
   [home.nav.trust, '#trust'],
   [home.nav.pricing, '#pricing'],

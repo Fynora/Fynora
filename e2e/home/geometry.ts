@@ -489,6 +489,13 @@ export function filmFaults(q: FilmQuestions): string[] {
  *   header, the heading is on no card, Skip is there and on no card; the pin starts with the first
  *   card whole and ends with the last whole and every category filled in. Where the months are
  *   not pinned they are the plain grid.
+ * - more-features (the block the Features link opens): seven tiles, each drawn whole inside the
+ *   screen with its name, its sentence and anything drawn under them inside it and not on top of
+ *   one another; no two tiles overlap, every row of tiles fills the grid from edge to edge at one
+ *   height, no budget bar is wider than its row, and the one link is tall enough to press. A tile
+ *   is never drawn further than 48px below where it stands, and one that has reached the screen
+ *   has come up whole; bars on the screen are not held empty. Tiles take up to a second to come
+ *   up, so ask until the answer is clean.
  * - final (the ending), at the end of its pin: the paper is whole, the heading is up, the button
  *   is on the screen and can be pressed.
  * - ask-fyn, with question `at` brought to the middle of the screen (-1: none asked yet): the
@@ -497,12 +504,79 @@ export function filmFaults(q: FilmQuestions): string[] {
  *   above it, and none of those after it. Where the questions are a list, every answer is shown
  *   under its own question.
  */
-export function sectionFaults(id: 'categories' | 'trust' | 'pricing' | 'features' | 'final' | 'ask-fyn', at = 0): string[] {
+export function sectionFaults(id: 'categories' | 'trust' | 'pricing' | 'features' | 'more-features' | 'final' | 'ask-fyn', at = 0): string[] {
   const out: string[] = [];
   const section = document.getElementById(id);
   if (!section) return [`there is no #${id}`];
   const vw = document.documentElement.clientWidth;
   const vh = window.innerHeight;
+
+  if (id === 'more-features') {
+    const grid = section.querySelector<HTMLElement>('.hf-more-grid');
+    const tiles = [...section.querySelectorAll<HTMLElement>('[data-tile]')];
+    if (!grid || tiles.length !== 7) return [...out, `${tiles.length} tiles, not 7, or no grid for them`];
+    const edge = grid.getBoundingClientRect();
+    // A tile that waits below the screen, or is on its way up, is drawn below where it stands.
+    // `drawn` is where it is on the screen, `boxes` where it stands in the grid: the same box,
+    // moved back up.
+    const drawn = tiles.map((tile) => tile.getBoundingClientRect());
+    const lifts = tiles.map((tile) => new DOMMatrixReadOnly(getComputedStyle(tile).transform).m42);
+    const boxes = drawn.map((box, i) => new DOMRect(box.x, Math.round((box.y - lifts[i]) * 100) / 100, box.width, box.height));
+    const name = (i: number) => `the ${tiles[i].getAttribute('data-tile')} tile`;
+    tiles.forEach((tile, i) => {
+      const box = drawn[i];
+      if (box.width < 1 || box.height < 1) return void out.push(`${name(i)} is not drawn`);
+      if (box.left < -0.5 || box.right > vw + 0.5) out.push(`${name(i)} runs off the side of the screen`);
+      const opacity = Number(getComputedStyle(tile).opacity);
+      if (lifts[i] < -0.5 || lifts[i] > 48.5) out.push(`${name(i)} is drawn ${lifts[i].toFixed(0)}px from where it stands`);
+      // A tile that has reached the screen (tileSeen: its top more than 8% up it) has come up.
+      if (boxes[i].top < vh * 0.92 - 1 && (opacity < 0.999 || Math.abs(lifts[i]) > 0.5)) {
+        out.push(`${name(i)} stands ${boxes[i].top.toFixed(0)}px down a ${vh}px screen and is at ${opacity} of its strength, ${lifts[i].toFixed(0)}px low`);
+      }
+      const parts = [...tile.querySelectorAll<HTMLElement>('h3, p, li, a, b, i')];
+      if (!tile.querySelector('h3') || !tile.querySelector('p')) out.push(`${name(i)} has no name or no sentence`);
+      for (const part of parts) {
+        const inner = part.getBoundingClientRect();
+        // A budget bar that waits to fill is drawn with no width: its own width is what counts.
+        if ((part.tagName === 'I' ? part.offsetWidth : inner.width) < 1 || inner.height < 1) out.push(`${name(i)}: <${part.tagName.toLowerCase()}> is not drawn`);
+        if (inner.left < box.left - 0.5 || inner.right > box.right + 0.5 || inner.top < box.top - 0.5 || inner.bottom > box.bottom + 0.5) {
+          out.push(`${name(i)}: <${part.tagName.toLowerCase()}> "${(part.textContent ?? '').trim().slice(0, 20)}" reaches outside it`);
+        }
+        if (part.scrollWidth > part.clientWidth + 1 && getComputedStyle(part).display !== 'inline') out.push(`${name(i)}: "${(part.textContent ?? '').trim().slice(0, 20)}" is cut off`);
+      }
+      // The name and the sentence of a tile are never on top of its sample rows or its link.
+      const blocks = ([...tile.children] as HTMLElement[]).map((child) => child.getBoundingClientRect());
+      blocks.forEach((a, n) => {
+        if (n > 0 && a.top < blocks[n - 1].bottom - 0.5) out.push(`${name(i)}: its parts overlap`);
+      });
+      for (let j = i + 1; j < tiles.length; j++) {
+        const [one, other] = [boxes[i], boxes[j]];
+        if (one.left < other.right - 0.5 && other.left < one.right - 0.5 && one.top < other.bottom - 0.5 && other.top < one.bottom - 0.5) out.push(`${name(i)} and ${name(j)} overlap`);
+      }
+    });
+    // Every row of tiles runs from one edge of the grid to the other: no cell is left empty.
+    const rows = new Map<number, DOMRect[]>();
+    for (const box of boxes) rows.set(Math.round(box.top), [...(rows.get(Math.round(box.top)) ?? []), box]);
+    for (const [top, row] of rows) {
+      const left = Math.min(...row.map((box) => box.left));
+      const right = Math.max(...row.map((box) => box.right));
+      if (Math.abs(left - edge.left) > 1 || Math.abs(right - edge.right) > 1) out.push(`the row of tiles at ${top} leaves a gap: it runs from ${left.toFixed(0)} to ${right.toFixed(0)}, the grid from ${edge.left.toFixed(0)} to ${edge.right.toFixed(0)}`);
+      // Within half a pixel: a tile that is still coming up is reported a hair shorter or taller
+      // than it stands (WebKit, 172.4995 for 172.5), which whole numbers would call two heights.
+      const heights = row.map((box) => box.height);
+      if (Math.max(...heights) - Math.min(...heights) > 0.5) out.push(`the tiles of the row at ${top} are not one height: ${heights.map((h) => h.toFixed(2)).join(', ')}`);
+    }
+    // A bar is never wider than its row (its own width: while it fills it is drawn shorter), the
+    // bars are not held empty once they are on the screen, and the link is tall enough for a finger.
+    for (const bar of section.querySelectorAll<HTMLElement>('.hf-more-bars i')) {
+      const row = bar.parentElement!.offsetWidth;
+      if (bar.offsetWidth < 4 || bar.offsetWidth > row - 2) out.push(`a budget bar is ${bar.offsetWidth}px wide in a row of ${row}px`);
+    }
+    const bars = section.querySelector<HTMLElement>('.hf-more-bars');
+    if (bars?.getAttribute('data-fill') === 'wait' && bars.getBoundingClientRect().top < vh * 0.88 - 1) out.push('the budget bars are on the screen and still held empty');
+    const link = section.querySelector<HTMLElement>('a');
+    if (!link || link.getBoundingClientRect().height < 44) out.push('the converter link is under 44px tall, or missing');
+  }
 
   if (id === 'categories') {
     const rows = [...section.querySelectorAll<HTMLElement>('[data-drift]')];
@@ -595,7 +669,7 @@ export function sectionFaults(id: 'categories' | 'trust' | 'pricing' | 'features
     const size = new DOMMatrixReadOnly(getComputedStyle(track).transform).a;
     if (size < 0.84 - 0.001 || size > 1.001) out.push(`the months are drawn at ${size.toFixed(3)} of full size`);
     if (Number(getComputedStyle(track).opacity) < 0.999) out.push('the pinned months are not at full strength');
-    const skipBox = skip && getComputedStyle(skip).display !== 'none' ? skip.getBoundingClientRect() : null;
+    const skipBox = skip && getComputedStyle(skip).display !== 'none' && getComputedStyle(skip).visibility === 'visible' ? skip.getBoundingClientRect() : null;
     if (!skipBox || skipBox.width < 43.5 || skipBox.height < 43.5) out.push('Skip is missing from the pinned months, or smaller than 44px');
     else if (skipBox.left < -0.5 || skipBox.right > vw + 0.5 || skipBox.bottom > vh + 0.5) out.push('Skip is off the screen');
     for (const card of cards) {

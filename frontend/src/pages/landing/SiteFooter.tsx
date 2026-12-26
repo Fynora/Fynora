@@ -16,9 +16,10 @@ function InstagramIcon({ size = 17 }: { size?: number }) {
   );
 }
 
-// "Security" goes to #trust: the page has one section for trust and security.
+// "Security" goes to #trust: the page has one section for trust and security. "What it does" goes
+// to the block that lists the features, as "Features" in the top bar does.
 export const COLUMNS: { title: string; links: [string, string][] }[] = [
-  { title: 'Product', links: [['How it works', '#how'], ['What it does', '#features'], ['Ask Fyn', '#ask-fyn'], ['Security', '#trust'], ['Pricing', '#pricing'], ['FAQ', '#faq'], ['Bank statements', '/banks']] },
+  { title: 'Product', links: [['How it works', '#how'], ['What it does', '#more-features'], ['Ask Fyn', '#ask-fyn'], ['Security', '#trust'], ['Pricing', '#pricing'], ['FAQ', '#faq'], ['Bank statements', '/banks']] },
   { title: 'Company', links: [['About', '/about'], ['Careers', '/careers'], ['Contact', '/contact'], ['Help Center', '/help']] },
   { title: 'Legal', links: [['Privacy Policy', '/privacy'], ['Terms of Service', '/terms'], ['Cookie Policy', '/cookie-policy'], ['Trust & Security', '/trust'], ['Your Data', '/your-data'], ['Refund Policy', '/refund-policy'], ['Shipping Policy', '/shipping-policy']] },
 ];
