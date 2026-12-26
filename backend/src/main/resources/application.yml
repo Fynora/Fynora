@@ -536,6 +536,11 @@ app:
       # Two minutes, so a deploy's first pass lands after boot and any migration have settled
       # rather than competing with them.
       initial-delay-ms: ${COUNTERPARTY_BACKFILL_SWEEP_INITIAL_DELAY_MS:120000}
+  refund-link-recheck:
+    # RefundLinkRecheckJob. Judges again, once, the refund links made before a link needed evidence.
+    # off | trial (works everything out, reports counts and percentages, saves nothing) | apply.
+    # Anything else is off. It changes customers' past months, so it is never on by default.
+    mode: ${REFUND_LINK_RECHECK:off}
   quick-sort:
     # QuickSortService. A batch stops once it covers this share of the waiting money, or at
     # max-questions. 0.80 rests on one tester's account (its 10 biggest payees held 78%); the usage

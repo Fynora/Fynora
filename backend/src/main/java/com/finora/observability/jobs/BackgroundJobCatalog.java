@@ -100,6 +100,8 @@ public final class BackgroundJobCatalog {
                 "Re-checks rows waiting for review against the current category rules.");
         put("CounterpartyBackfillSweepService.scheduledSweep", "Counterparty backfill",
                 "Types the counterparty on transactions imported before that existed.");
+        put("RefundLinkRecheckJob.scheduledRun", "Refund link recheck",
+                "Checks refund links made before a link needed evidence. Off unless switched on for this one-time check.");
         put("InterestLabelRecheckSweepService.scheduledSweep", "Interest label recheck",
                 "Gives stored interest credits the label a fresh import gives them now.");
         put("MerchantNobodyDetachSweepService.scheduledSweep", "Nameless merchant cleanup",

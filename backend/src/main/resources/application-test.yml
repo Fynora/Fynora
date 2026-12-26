@@ -142,6 +142,10 @@ app:
   category-suggestion-sweep:
     enabled: false
 
+  # Same again: RefundLinkRecheckJob rewrites refund links. Tests call recheck() directly.
+  refund-link-recheck:
+    mode: off
+
   # Same again: InterestLabelRecheckSweepService rewrites merchant labels on transactions. Tests
   # call sweep() directly, which does not consult this flag.
   interest-label-recheck:
