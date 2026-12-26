@@ -69,10 +69,7 @@ public class TransactionNormalizer {
     // RowKind's own doc comment: the classification reads which COLUMN produced the amount, never
     // the row's description text, so it does not depend on -- or need to enumerate -- how any
     // particular bank phrases its balance rows.
-    static final String[] TRANSACTION_AMOUNT_HINTS = {"amount", "debit", "credit",
-            "dr amount", "cr amount", "debit amount", "credit amount",
-            "withdrawal amt", "withdrawal amount", "deposit amt", "deposit amount",
-            "deposit", "withdrawal", "deposits", "withdrawals"};
+    static final String[] TRANSACTION_AMOUNT_HINTS = AmountColumns.HEADINGS.toArray(String[]::new);
     // Every balance heading last, so a balance is only ever reached when no amount column has a value.
     // A row that gets its figure that way is classified BALANCE_MARKER, never staged as a transaction.
     private static final String[] AMOUNT_HINTS =
