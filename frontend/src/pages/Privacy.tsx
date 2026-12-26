@@ -156,9 +156,14 @@ export default function Privacy() {
           rules. Fynora does not send your statement or its contents to third-party AI services such as
           OpenAI, Anthropic, or Google Gemini as part of importing it. (Ask Fyn, a separate optional feature
           described below, does send data to Anthropic if you turn AI features on — but only your own
-          already-processed transaction data, never a raw statement file.) When an import cannot be processed automatically, it is queued for
-          review, and authorized staff may access the statement to diagnose and fix the problem. Every such
-          access through our admin tools is logged and auditable; see Administrative Access below.
+          already-processed transaction data, never a raw statement file.)
+        </p>
+        <p>
+          We may hold a statement for review by authorized staff if it cannot be read automatically. We may
+          also hold it if Fynora reads it but cannot confirm that the amounts, or whether money came in or
+          went out, are correct. While it is held, nothing from it is added to your account. Staff may open
+          the statement to find and fix the problem. Every such access through our admin tools is logged and
+          auditable; see Administrative Access below.
         </p>
         <p>
           Each time you upload a statement, Fynora also keeps a short technical record of that attempt: when
@@ -229,10 +234,16 @@ export default function Privacy() {
           or delete your Fynora account. We keep a record of when you gave and withdrew this consent.
         </p>
         <p>
-          If a statement whose password you saved is queued for review because we could not read it
-          automatically, authorized staff reviewing it can open an unlocked copy so they can read its contents
+          If a statement whose password you saved is held for review, authorized staff reviewing it can open
+          an unlocked copy so they can read its contents
           and fix the problem. The unlocked copy is created only for that review and is never stored, and every
           such access is logged.
+        </p>
+        <p>
+          If a statement held for review is password-protected and we need its password, we may ask you for
+          it. If you provide it, we store it encrypted, use it only for that review and delete it when the
+          review ends. Our staff cannot see the password. This is separate from choosing to save a statement
+          password.
         </p>
       </PublicSection>
 
@@ -267,18 +278,39 @@ export default function Privacy() {
           is used, and neither the question nor its answer is ever sent to Anthropic.
         </p>
         <p>
-          A question you type is sent to Anthropic's Claude API, so that the AI can work out what to look up and,
-          for some questions, write a sentence about the result. Sent with it are earlier questions you typed in
-          the same chat with what was looked up for them, the names of Fynora's standard categories, and any
-          category you made yourself whose name is in your question or in one of those earlier questions. Where
-          the AI writes the sentence, the totals it is about are sent too. Fynora fills in the amounts, and the
-          list of payments under an answer is not sent.
+          When you type a question, Fynora sends it to Claude, made by Anthropic. The AI uses it to decide
+          what information to look up. For some questions, it also writes a sentence about the result.
+          Fynora also sends:
+        </p>
+        <ul className="list-disc pl-5 space-y-1">
+          <li>
+            Earlier questions you typed in the same chat, and what was looked up for each one.
+          </li>
+          <li>
+            The names of Fynora's standard categories.
+          </li>
+          <li>
+            The names of categories you created, but only if you named them in this question or in one of
+            those earlier questions.
+          </li>
+          <li>
+            The totals a sentence is about, when the AI writes that sentence.
+          </li>
+        </ul>
+        <p>
+          Fynora fills in the amounts itself. The list of payments shown under an answer is not sent to the
+          AI.
         </p>
         <p>
-          If you attach a screenshot, or use an older version of the app, more is sent: the specific account data needed to
-          answer — such as your balance, budget status, recent transactions, or spending by category — and up to
-          ten earlier questions and answers of the same kind from that chat. An older version of
-          the app also sends the example questions you tap.
+          If you attach a screenshot, or use an older version of the app, Fynora sends more: the account
+          data needed to answer, such as your balance, budget status, recent transactions or spending by
+          category, and up to ten earlier questions and answers of the same kind from that chat. An older
+          version of the app also sends the example questions you tap.
+        </p>
+        <p>
+          Before your first typed question, Fynora shows you a notice of what is sent and asks you to agree
+          to it. We record that you agreed, the date and time, and which version of the notice you saw.
+          Older versions of the app do not show this notice.
         </p>
         <p>
           Fyn only reads data already
@@ -602,9 +634,11 @@ export default function Privacy() {
         <p>
           When you delete a statement, its original file stays in our storage for 90 days and is then
           deleted. If an import could not be completed, we keep its file so it can be retried without
-          uploading it again, until you delete your account. The one exception is a password-protected PDF
-          whose password you chose not to save: if its import fails, the file is not kept. When you delete
-          your Fynora account, your statement files are deleted with it.
+          uploading it again, until you delete your account. The exception is a password-protected PDF
+          whose password you chose not to save: if its import fails, we do not keep the file, unless it was held
+          for review. A locked file that was held for review is kept, even if the review ends without an import,
+          until you delete your account. When you delete your Fynora account, your statement files are deleted
+          with it.
         </p>
         <p>
           If you upload a statement and never import it, the copy waiting for your review is deleted 48 hours

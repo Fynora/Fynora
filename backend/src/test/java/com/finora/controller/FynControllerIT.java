@@ -121,7 +121,7 @@ class FynControllerIT extends AbstractIntegrationTest {
         JsonNode answer = ask(Map.of("lookup", "SPENDING", "from", "2025-10"));
 
         String note = answer.at("/answer/note").asText();
-        assertThat(note).contains("stops at 8 October");
+        assertThat(note).contains("ends on 8 October");
         assertThat(answer.get("reply").asText()).isEqualTo(answer.at("/answer/sentence").asText() + " " + note);
         assertThat(answer.at("/answer/offerStatement").asBoolean()).isTrue();
     }
@@ -132,7 +132,7 @@ class FynControllerIT extends AbstractIntegrationTest {
 
         JsonNode answer = ask(Map.of("lookup", "SPENDING", "from", "2025-03"));
 
-        assertThat(answer.get("reply").asText()).isEqualTo("No statement covers March 2025 yet.");
+        assertThat(answer.get("reply").asText()).isEqualTo("We don't have a statement covering March 2025 yet.");
         assertThat(answer.at("/answer/note").isNull()).isTrue();
         assertThat(answer.at("/answer/offerStatement").asBoolean()).isTrue();
     }
@@ -153,7 +153,7 @@ class FynControllerIT extends AbstractIntegrationTest {
 
         JsonNode answer = ask(Map.of("lookup", "BALANCE"));
 
-        String warning = "No statement gave a balance for your Sample Savings, so its figure is only its payments added up.";
+        String warning = "No statement shows a balance for your Sample Savings. Its figure is money in minus money out, using the payments Fynora has.";
         assertThat(answer.at("/answer/note").asText()).isEqualTo(warning);
         assertThat(answer.get("reply").asText()).endsWith(". " + warning);
     }
@@ -181,7 +181,7 @@ class FynControllerIT extends AbstractIntegrationTest {
 
         JsonNode answer = ask(Map.of("lookup", "SPENDING", "categories", List.of("Pets"), "from", "2025-10"));
 
-        assertThat(answer.get("reply").asText()).isEqualTo("You have no category called Pets.");
+        assertThat(answer.get("reply").asText()).isEqualTo("You don't have a category named Pets.");
         assertThat(answer.at("/answer/cards")).isEmpty();
     }
 
@@ -278,9 +278,9 @@ class FynControllerIT extends AbstractIntegrationTest {
 
     @Test
     void aNewPersonGetsWordsNotAnError() {
-        assertThat(ask(Map.of("lookup", "BALANCE")).get("reply").asText()).isEqualTo("Add a statement and I can start checking.");
-        assertThat(ask(Map.of("lookup", "BUDGETS")).get("reply").asText()).isEqualTo("You have not set any budgets yet.");
-        assertThat(ask(Map.of("lookup", "SPENDING")).get("reply").asText()).startsWith("No statement covers ");
+        assertThat(ask(Map.of("lookup", "BALANCE")).get("reply").asText()).isEqualTo("Add a statement to ask me about your spending, budgets and balance.");
+        assertThat(ask(Map.of("lookup", "BUDGETS")).get("reply").asText()).isEqualTo("You haven't set up any budgets yet.");
+        assertThat(ask(Map.of("lookup", "SPENDING")).get("reply").asText()).startsWith("We don't have a statement covering ");
     }
 
     // ------------------------------------------------------------------ past chats
@@ -348,7 +348,7 @@ class FynControllerIT extends AbstractIntegrationTest {
 
         JsonNode turn = data(get("/fyn/chats/" + given.get("conversationId").asText())).at("/turns/1");
 
-        assertThat(turn.get("content").asText()).isEqualTo("You have not set any budgets yet.");
+        assertThat(turn.get("content").asText()).isEqualTo("You haven't set up any budgets yet.");
         assertThat(turn.get("answer").isNull()).isTrue();
     }
 

@@ -100,7 +100,7 @@ public class FynTypedAnswerService {
             {total} went to {subject} in {period}, in {payments}. That is {change}.
             """;
 
-    private static final String CAN_SHOW = "I can show what you spent by category and month, your budgets and your balance.";
+    private static final String CAN_SHOW = "I can show your spending by category and month, your budgets and your balance.";
 
     private final FynChatOrchestrationService chats;
     private final FynSpendingLookup spending;
@@ -310,7 +310,7 @@ public class FynTypedAnswerService {
                 said = CAN_SHOW;
                 outcome = ChatMessage.OUTCOME_GREETING;
             }
-            case "ADVICE" -> said = "I can't give advice or say what will happen. A licensed financial advisor can help with that. "
+            case "ADVICE" -> said = "I can't give advice or tell you what will happen. A licensed financial advisor can help with that. "
                     + CAN_SHOW;
             case "WHICH_CATEGORY" -> {
                 said = "Which category do you mean?";

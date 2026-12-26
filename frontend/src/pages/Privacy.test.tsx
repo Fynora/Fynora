@@ -102,9 +102,10 @@ describe('Privacy policy matches what the product does', () => {
     expect(policyText().replace(/\s+/g, ' ')).toContain(
       'When you delete a statement, its original file stays in our storage for 90 days and is then deleted. '
         + 'If an import could not be completed, we keep its file so it can be retried without uploading it '
-        + 'again, until you delete your account. The one exception is a password-protected PDF whose password '
-        + 'you chose not to save: if its import fails, the file is not kept. When you delete your Fynora '
-        + 'account, your statement files are deleted with it.');
+        + 'again, until you delete your account. The exception is a password-protected PDF whose password '
+        + 'you chose not to save: if its import fails, we do not keep the file, unless it was held for '
+        + 'review. A locked file that was held for review is kept, even if the review ends without an import, '
+        + 'until you delete your account. When you delete your Fynora account, your statement files are deleted with it.');
   });
 
   it('describes the free converter: nothing kept, deleted within 60 seconds, address for 24 hours, no AI, US servers', () => {
@@ -265,6 +266,21 @@ describe('Privacy policy matches what the product does', () => {
     expect(t).toMatch(/to import it,\s+to refresh it, and, if we could not read it automatically, to let authorized staff review it/i);
     expect(t).toMatch(/authorized staff reviewing it can open an unlocked copy so they can read its contents/i);
     expect(t).toMatch(/created only for that review and is never stored, and every\s+such access is logged/i);
+  });
+
+  // StagingTrustGate holds a statement that was read but whose amounts or direction are unproven, not
+  // only one that could not be read; HeldStatementPasswordService keeps a review password for that
+  // review only; and the file of a locked hold stays after a rejected review.
+  it('says when a statement is held, what happens to a review password, and that a held locked file is kept', () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    expect(t).toContain('if it cannot be read automatically. We may also hold it if Fynora reads it but cannot confirm that the amounts, or whether money came in or went out, are correct');
+    expect(t).toContain('use it only for that review and delete it when the review ends');
+    expect(t).toContain('A locked file that was held for review is kept, even if the review ends without an import, until you delete your account');
+  });
+
+  // FynAvailabilityGuard.noticeAgreed reads users.fyn_notice_version, saved with the time agreed.
+  it('says the agreement to the Ask Fyn notice is recorded', () => {
+    expect(policyText().replace(/\s+/g, ' ')).toContain('We record that you agreed, the date and time, and which version of the notice you saw');
   });
 
   it('says a refresh uses the stored files, runs when the user starts it, and keeps their edits', () => {
@@ -449,8 +465,8 @@ describe('Privacy policy matches what the product does', () => {
     it('tells tapped, typed and screenshot questions to Fyn apart, and what each sends', () => {
       const t = policyText().replace(/\s+/g, ' ');
       expect(t).toContain('A question you tap is answered by Fynora itself: no AI is used');
-      expect(t).toContain('any category you made yourself whose name is in your question');
-      expect(t).toContain('If you attach a screenshot, or use an older version of the app, more is sent');
+      expect(t).toContain('The names of categories you created, but only if you named them in this question or in one of those earlier questions');
+      expect(t).toContain('If you attach a screenshot, or use an older version of the app, Fynora sends more');
       expect(t).toContain('up to ten earlier questions and answers of the same kind from that chat. An older version of the app also sends the example questions you tap');
     });
 

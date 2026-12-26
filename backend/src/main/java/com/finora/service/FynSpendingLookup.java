@@ -75,12 +75,12 @@ public class FynSpendingLookup {
         Set<String> asked = new LinkedHashSet<>();
         for (String name : categories) {
             String own = ownNames.get(name.trim().toLowerCase(java.util.Locale.ROOT));
-            if (own == null) return FynLookupResult.notAnswered("You have no category called " + name.trim() + ".");
+            if (own == null) return FynLookupResult.notAnswered("You don't have a category named " + name.trim() + ".");
             asked.add(own);
         }
         if (asked.size() > MAX_CATEGORIES || ChronoUnit.MONTHS.between(first, last) >= MAX_MONTHS) {
             return FynLookupResult.notAnswered("I can show up to " + MAX_CATEGORIES + " categories and " + MAX_MONTHS
-                    + " months at a time. Reports has the rest.");
+                    + " months at once. You can see the rest in Reports.");
         }
 
         List<String> chosen = List.copyOf(asked);

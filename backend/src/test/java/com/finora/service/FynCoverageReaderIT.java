@@ -67,7 +67,7 @@ class FynCoverageReaderIT extends AbstractIntegrationTest {
         FynCoverage november = reader.forMonths(userId, NOV, NOV, true);
 
         assertThat(november).isEqualTo(new FynCoverage(CoverageStatus.NO_STATEMENT,
-                "No statement covers November 2025 yet.", null, true));
+                "We don't have a statement covering November 2025 yet.", null, true));
     }
 
     @Test
@@ -127,7 +127,7 @@ class FynCoverageReaderIT extends AbstractIntegrationTest {
 
         assertThat(card).isNotNull();
         assertThat(october).isEqualTo(new FynCoverage(CoverageStatus.STOPS_EARLY,
-                "Your Sample Card statement stops at 11 October 2025, so the real figures may be higher.",
+                "Your Sample Card statement ends on 11 October 2025, so the real figures may be higher.",
                 OCT.atDay(11), true));
     }
 
@@ -136,7 +136,7 @@ class FynCoverageReaderIT extends AbstractIntegrationTest {
         accountWithABillBehind();
 
         assertThat(reader.forMonths(userId, OCT, OCT, false).note())
-                .isEqualTo("Your Sample Card statement stops at 11 October 2025.");
+                .isEqualTo("Your Sample Card statement ends on 11 October 2025.");
     }
 
     @Test
@@ -207,7 +207,7 @@ class FynCoverageReaderIT extends AbstractIntegrationTest {
         pay(bank, NOV.plusMonths(1).atDay(4));
 
         assertThat(reader.forMonths(userId, SEP, NOV, true)).isEqualTo(new FynCoverage(CoverageStatus.MONTHS_MISSING,
-                "Nothing from October 2025 is in yet, so the real figures may be higher.", null, true));
+                "We have nothing from October 2025 yet, so the real figures may be higher.", null, true));
     }
 
     @Test
@@ -217,7 +217,7 @@ class FynCoverageReaderIT extends AbstractIntegrationTest {
         pay(bank, OCT.atDay(28));
 
         assertThat(reader.forMonths(userId, YearMonth.of(2025, 6), YearMonth.of(2025, 12), true).note()).isEqualTo(
-                "Nothing from June to August 2025 or November to December 2025 is in yet, so the real figures may be higher.");
+                "We have nothing from June to August 2025 or November to December 2025 yet, so the real figures may be higher.");
     }
 
     @Test
@@ -229,10 +229,10 @@ class FynCoverageReaderIT extends AbstractIntegrationTest {
         pay(bank, NOV.atDay(4));
 
         assertThat(reader.forMonths(userId, SEP, NOV, true).note()).isEqualTo(
-                "Nothing from October 2025 is in yet, so the real figures may be higher. "
+                "We have nothing from October 2025 yet, so the real figures may be higher. "
                         + "21 to 24 September 2025 is missing for your Sample Savings.");
         assertThat(reader.forMonths(userId, OCT, NOV, true).note())
-                .isEqualTo("Nothing from October 2025 is in yet, so the real figures may be higher.");
+                .isEqualTo("We have nothing from October 2025 yet, so the real figures may be higher.");
     }
 
     @Test

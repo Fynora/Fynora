@@ -18,8 +18,8 @@ const LINES: { lead: string; rest: string }[] = [
   },
   { lead: 'You check every transaction before any is added.', rest: 'If you cancel, none are added.' },
   {
-    lead: "If it can't be read automatically,",
-    rest: 'our team may open it to fix the problem. Every opening needs a written reason, is logged, and you are told.',
+    lead: "If Fynora can't read or check your statement,",
+    rest: "our team may open it to fix the problem. This includes when it can't confirm the amounts, or whether money came in or went out. Every opening needs a written reason, is logged, and you are told.",
   },
   {
     lead: 'You can delete a statement any time',

@@ -120,7 +120,7 @@ class FynTypedAnswerServiceTest {
                 "Transport in October 2026", "October 2026", Shape.MONTHS,
                 List.of(Row.of("QZX CABS", new BigDecimal("900"), 3), Row.of("QZX METRO", new BigDecimal("300"), 1)), List.of(),
                 Row.of("Total", new BigDecimal("1200"), 4), List.of(),
-                new FynCoverage(CoverageStatus.STOPS_EARLY, "Your Synthetic Savings statement stops at 8 October.", null, true),
+                new FynCoverage(CoverageStatus.STOPS_EARLY, "Your Synthetic Savings statement ends on 8 October.", null, true),
                 LocalDate.of(2026, 12, 25)));
     }
 
@@ -172,7 +172,7 @@ class FynTypedAnswerServiceTest {
 
         verify(spending).answer(userId, List.of("Transport"), OCT, OCT);
         assertThat(result.answer().sentence()).isEqualTo("₹1,200 went to Transport in October 2026. The largest was QZX CABS, at ₹900.");
-        assertThat(result.answer().note()).isEqualTo("Your Synthetic Savings statement stops at 8 October.");
+        assertThat(result.answer().note()).isEqualTo("Your Synthetic Savings statement ends on 8 October.");
         assertThat(result.answer().offerStatement()).isTrue();
         assertThat(result.answer().cards()).hasSize(1);
         assertThat(result.reply()).isEqualTo(result.answer().sentence() + " " + result.answer().note());
@@ -360,13 +360,13 @@ class FynTypedAnswerServiceTest {
         aiSays(List.of(look(List.of(), "9", "9"), look(List.of(), "10", "10"), look(List.of(), "11", "11"), look(List.of(), "12", "12")), GOOD);
         Result four = ask("each of the last four months");
         assertThat(four.answer().cards()).hasSize(3);
-        assertThat(four.answer().sentence()).endsWith("I can look up three things at a time.");
+        assertThat(four.answer().sentence()).endsWith("I can look up only three things at once.");
     }
 
     @Test
     void budgetsForAllAndForOne() {
         when(budgets.answer(userId)).thenReturn(new FynLookupResult(true, "No budget is over.", null));
-        when(budgets.answer(userId, "Dining")).thenReturn(FynLookupResult.notAnswered("You have no budget for Dining."));
+        when(budgets.answer(userId, "Dining")).thenReturn(FynLookupResult.notAnswered("You don't have a budget for Dining."));
 
         aiSays(List.of(new ToolUse("t", "LOOK_UP_BUDGETS", Map.of())), GOOD);
         assertThat(ask("am I over budget").reply()).isEqualTo("No budget is over.");
@@ -374,7 +374,7 @@ class FynTypedAnswerServiceTest {
         assertThat(outcome()).isNull();
 
         aiSays(List.of(new ToolUse("t", "LOOK_UP_BUDGETS", Map.of("category", "dining"))), GOOD);
-        assertThat(ask("dining budget").reply()).isEqualTo("You have no budget for Dining.");
+        assertThat(ask("dining budget").reply()).isEqualTo("You don't have a budget for Dining.");
         assertThat(outcome()).isEqualTo(ChatMessage.OUTCOME_NOT_ANSWERED);
     }
 
@@ -382,15 +382,15 @@ class FynTypedAnswerServiceTest {
     void whatTheAiMadeUpIsNotLookedUpAndNotRepeated() {
         aiSays(List.of(look(List.of("Zebra riding"), "10", "10")), GOOD);
         Result unknown = ask("zebra riding in october");
-        assertThat(unknown.reply()).isEqualTo("I could not match that to one of your categories.");
+        assertThat(unknown.reply()).isEqualTo("I couldn't match that to any of your categories.");
         assertThat(unknown.next()).extracting(FynQuestion::text).containsExactly("one", "two");
         assertThat(outcome()).isEqualTo(ChatMessage.OUTCOME_NOT_ANSWERED);
 
         aiSays(List.of(look(List.of("Transport"), "Octember", "")), GOOD);
-        assertThat(ask("transport in octember").reply()).isEqualTo("I could not tell which month you mean.");
+        assertThat(ask("transport in octember").reply()).isEqualTo("I'm not sure which month you mean.");
 
         aiSays(List.of(look("Transport, please", Map.of("a", 1), List.of())), GOOD);
-        assertThat(ask("nonsense").reply()).isEqualTo("I could not match that to one of your categories.");
+        assertThat(ask("nonsense").reply()).isEqualTo("I couldn't match that to any of your categories.");
 
         aiSays(List.of(new ToolUse("t", "DELETE_EVERYTHING", Map.of())), GOOD);
         assertThat(ask("nonsense").reply()).startsWith("I can't look that up yet.");
@@ -399,14 +399,14 @@ class FynTypedAnswerServiceTest {
 
     @Test
     void aMonthWithoutAStatementDoesNotUseUpAQuestion() {
-        when(spending.answer(eq(userId), anyList(), any(), any())).thenReturn(new FynLookupResult(true, "No statement covers October 2026 yet.",
+        when(spending.answer(eq(userId), anyList(), any(), any())).thenReturn(new FynLookupResult(true, "We don't have a statement covering October 2026 yet.",
                 new FynCard("SPENDING", "Spending in October 2026", "October 2026", Shape.ROWS, List.of(), List.of(), null, List.of(),
-                        new FynCoverage(CoverageStatus.NO_STATEMENT, "No statement covers October 2026 yet.", null, true), LocalDate.of(2026, 12, 25))));
+                        new FynCoverage(CoverageStatus.NO_STATEMENT, "We don't have a statement covering October 2026 yet.", null, true), LocalDate.of(2026, 12, 25))));
         aiSays(List.of(look(List.of(), "10", "10")), GOOD);
 
         Result result = ask("october");
 
-        assertThat(result.reply()).isEqualTo("No statement covers October 2026 yet.");
+        assertThat(result.reply()).isEqualTo("We don't have a statement covering October 2026 yet.");
         assertThat(result.answer().offerStatement()).isTrue();
         assertThat(outcome()).isEqualTo(ChatMessage.OUTCOME_NOT_ANSWERED);
     }
@@ -415,7 +415,7 @@ class FynTypedAnswerServiceTest {
 
     @ParameterizedTest
     @CsvSource({"GREETING,Hello.,GREETING", "THANKS,You're welcome.,GREETING", "HELP,I can show,GREETING",
-            "ADVICE,I can't give advice or say what will happen. A licensed financial advisor can help with that.,NOT_ANSWERED", "OTHER,I can't look that up yet.,NOT_ANSWERED", "SOMETHING,I can't look that up yet.,NOT_ANSWERED"})
+            "ADVICE,I can't give advice or tell you what will happen. A licensed financial advisor can help with that.,NOT_ANSWERED", "OTHER,I can't look that up yet.,NOT_ANSWERED", "SOMETHING,I can't look that up yet.,NOT_ANSWERED"})
     void aFixedReply(String reason, String start, String outcome) {
         aiSays(List.of(none(reason, List.of())), GOOD);
 

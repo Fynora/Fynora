@@ -36,7 +36,7 @@ public class FynBalanceLookup {
     @Transactional(readOnly = true)
     public FynLookupResult answer(UUID userId) {
         List<Account> accounts = accountRepository.findByUserId(userId);
-        if (accounts.isEmpty()) return new FynLookupResult(true, "Add a statement and I can start checking.", null);
+        if (accounts.isEmpty()) return new FynLookupResult(true, "Add a statement to ask me about your spending, budgets and balance.", null);
         List<Account> counted = accounts.stream()
                 .filter(FynBalanceLookup::counts)
                 .sorted(Comparator.comparing(Account::getBalance, Comparator.reverseOrder())
@@ -44,7 +44,7 @@ public class FynBalanceLookup {
                 .toList();
         if (counted.isEmpty()) {
             // The dashboard's figure is ₹0 here, which would read as an empty bank account.
-            return new FynLookupResult(true, "You have no bank account or wallet here yet, so there is no balance to show.", null);
+            return new FynLookupResult(true, "You don't have a bank account or wallet in Fynora yet, so there's no balance to show.", null);
         }
 
         BigDecimal balance = dashboardService.summarize(userId).currentBalance();
@@ -54,14 +54,14 @@ public class FynBalanceLookup {
         boolean sameDay = counted.stream().allMatch(a -> Objects.equals(dates.get(a.getId()), first));
         LocalDate through = sameDay ? first : null;
 
-        String sentence = "Your balance is " + FynRupees.of(balance) + (!sameDay ? ", from the latest balance of each account."
+        String sentence = "Your balance is " + FynRupees.of(balance) + (!sameDay ? ". This uses the latest balance from each account."
                 : through == null ? "." : " as of " + FynDates.full(through) + ".");
         List<Row> rows = counted.stream().map(a -> new Row(FynCoverageReader.nameOf(a.getName()), a.getBalance(), null, null,
                 asOf(dates.get(a.getId())), false)).toList();
         // Told as what is missing, not as a note on the card: it has to be read even where no card is shown.
         String missing = counted.stream().filter(a -> !AmountOwedRule.balanceStated(a))
-                .map(a -> "No statement gave a balance for your " + FynCoverageReader.nameOf(a.getName())
-                        + ", so its figure is only its payments added up.").collect(Collectors.joining(" "));
+                .map(a -> "No statement shows a balance for your " + FynCoverageReader.nameOf(a.getName())
+                        + ". Its figure is money in minus money out, using the payments Fynora has.").collect(Collectors.joining(" "));
         return new FynLookupResult(true, sentence, new FynCard("BALANCE", "Balance", asOf(through), Shape.ROWS, rows,
                 List.of(), Row.of("Balance", balance, null), List.of(),
                 new FynCoverage(FynCoverage.CoverageStatus.NOT_KNOWN, missing.isEmpty() ? null : missing, through, false), coverageReader.today(userId)));

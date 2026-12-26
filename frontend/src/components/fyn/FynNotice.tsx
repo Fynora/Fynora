@@ -29,7 +29,10 @@ export function FynNotice({ onAgreed }: { onAgreed: () => void }) {
       {/* The words scroll in a low window, so that the button stays in reach. */}
       <div className="max-h-[40vh] overflow-y-auto">
         <h2 id="fyn-notice-title" className="font-semibold">{FYN_NOTICE.title}</h2>
-        <p className="mt-1">{FYN_NOTICE.sent}</p>
+        <p className="mt-1">{FYN_NOTICE.intro}</p>
+        <ul className="mt-1 list-disc space-y-1 pl-5">
+          {FYN_NOTICE.sent.map((line) => <li key={line}>{line}</li>)}
+        </ul>
         <p className="mt-2">{FYN_NOTICE.kept}</p>
       </div>
       {error && <p role="alert" className="mt-2 text-danger">{error}</p>}

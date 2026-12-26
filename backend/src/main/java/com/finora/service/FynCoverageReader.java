@@ -71,7 +71,7 @@ public class FynCoverageReader {
         Map<UUID, List<PrintedSpan>> printed = accountCoverage.printedCoverage(userId, accountIds).periods();
         Set<UUID> withRows = accountsWithRows(userId, accountIds, start, end);
         if (withRows.isEmpty() && printed.values().stream().noneMatch(spans -> anyOverlaps(spans, start, end))) {
-            return new FynCoverage(CoverageStatus.NO_STATEMENT, "No statement covers " + FynDates.months(from, to) + " yet.",
+            return new FynCoverage(CoverageStatus.NO_STATEMENT, "We don't have a statement covering " + FynDates.months(from, to) + " yet.",
                     null, !start.isAfter(today));
         }
 
@@ -79,7 +79,7 @@ public class FynCoverageReader {
         List<Missing> found = new ArrayList<>();
         List<YearMonth> nothing = monthsWithNothing(userId, accountIds, printed, from, to, today);
         if (!nothing.isEmpty()) {
-            found.add(new Missing(CoverageStatus.MONTHS_MISSING, "Nothing from " + runs(nothing) + " is in yet", true, null));
+            found.add(new Missing(CoverageStatus.MONTHS_MISSING, "We have nothing from " + runs(nothing) + " yet", true, null));
         }
         List<YearMonth> held = monthsBetween(from, to).filter(m -> !nothing.contains(m)).toList();
 
@@ -102,7 +102,7 @@ public class FynCoverageReader {
                     .filter(Objects::nonNull)
                     .min(Comparator.comparing(StatementBehindDto::coveredThrough))
                     .ifPresent(b -> found.add(new Missing(CoverageStatus.STOPS_EARLY, "Your " + nameOf(b.accountName())
-                            + " statement stops at " + FynDates.day(b.coveredThrough(), today), true, b.coveredThrough())));
+                            + " statement ends on " + FynDates.day(b.coveredThrough(), today), true, b.coveredThrough())));
         }
 
         LocalDate starts = firstDayInsideAMonth(userId, accountIds, printed, wholeMonths.edges().earliest());

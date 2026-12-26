@@ -16,13 +16,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FynAnswerJsonTest {
 
     static final FynAnswer ANSWER = new FynAnswer("₹1,234 went to Transport in October 2025, in 2 payments.",
-            "Your Sample Savings statement stops at 8 October.", true,
+            "Your Sample Savings statement ends on 8 October.", true,
             List.of(new FynCard("SPENDING", "Transport in October 2025", "October 2025", Shape.MONTHS,
                     List.of(Row.of("Sample Metro", new BigDecimal("1234.10"), 2)),
                     List.of(new Row("September 2025", null, null, null, null, true),
                             new Row("October 2025", new BigDecimal("0.05"), new BigDecimal("1234567.25"), null, "x", false)),
                     Row.of("Total", new BigDecimal("1234.10"), 2), List.of("A note."),
-                    new FynCoverage(CoverageStatus.STOPS_EARLY, "Your Sample Savings statement stops at 8 October.",
+                    new FynCoverage(CoverageStatus.STOPS_EARLY, "Your Sample Savings statement ends on 8 October.",
                             LocalDate.of(2025, 10, 8), true),
                     LocalDate.of(2025, 12, 25))));
 
