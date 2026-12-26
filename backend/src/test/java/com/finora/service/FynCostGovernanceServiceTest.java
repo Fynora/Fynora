@@ -137,7 +137,7 @@ class FynCostGovernanceServiceTest {
     void insightsSettingsHaveTheSpecDefaults() {
         FynProperties fresh = new FynProperties();
         assertThat(fresh.getFreeMonthlyBudgetUsd()).isEqualByComparingTo("10.00");
-        assertThat(fresh.getInsightsAudience()).isEqualTo("internal");
+        assertThat(fresh.getInsightsAudience()).isEqualTo("all");
         assertThat(fresh.isInsightsAiRanking()).isFalse();
         assertThat(fresh.getInsightsMaxConcurrent()).isEqualTo(4);
     }

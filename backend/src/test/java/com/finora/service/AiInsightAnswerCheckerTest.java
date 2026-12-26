@@ -54,9 +54,25 @@ class AiInsightAnswerCheckerTest {
         f.earlier("your 3-month average");
         String food = f.category(FOOD, "Food");
         return f.rupees(food, "change", rs("5600")).payments(food, 2)
-                .before(food, "payments_before", Unit.COUNT, rs("2.3"), "2.3 payments a month before")
+                .before(food, "payments_before", Unit.COUNT, rs("2.3"), "an average of 2.3 payments a month")
                 .rupees(food, "each", rs("3150")).before(food, "each_before", Unit.RUPEES, rs("300"), "₹300 before")
                 .rupees(food, "largest", rs("6000")).sheet();
+    }
+
+    /** Five payments against five, each 620 against 300: larger, about as often. */
+    private static FactSheet larger() { return reason("5", "5", "620", "300"); }
+
+    private static FactSheet both() { return reason("9", "5", "620", "300"); }
+
+    private static FactSheet reason(String payments, String paymentsBefore, String each, String eachBefore) {
+        InsightAnswerFacts f = facts();
+        f.earlier("October");
+        String food = f.category(FOOD, "Food");
+        f.rupees(food, "change", rs("1590")).payments(food, Integer.parseInt(payments))
+                .before(food, "payments_before", Unit.COUNT, rs(paymentsBefore), paymentsBefore + " payments in October")
+                .rupees(food, "each", rs(each)).before(food, "each_before", Unit.RUPEES, rs(eachBefore), "₹" + eachBefore + " in October");
+        f.rupees(f.payee("Fresh Mart"), "change", rs("1200"));
+        return f.sheet();
     }
 
     private static FactSheet lower() {
@@ -97,6 +113,8 @@ class AiInsightAnswerCheckerTest {
         return switch (name) {
             case "HIGHER" -> higher();
             case "LARGE" -> oneLarge();
+            case "LARGER" -> larger();
+            case "BOTH" -> both();
             case "LOWER" -> lower();
             case "NEW" -> fresh();
             case "MOST_GO" -> mostGo(true);
@@ -108,7 +126,7 @@ class AiInsightAnswerCheckerTest {
 
     private static InsightsQuestion question(String name) {
         return switch (name) {
-            case "LARGE" -> InsightsQuestion.HIGHER;
+            case "LARGE", "LARGER", "BOTH" -> InsightsQuestion.HIGHER;
             case "MOST_GO_ONE" -> InsightsQuestion.MOST_GO;
             default -> InsightsQuestion.valueOf(name);
         };
@@ -121,17 +139,19 @@ class AiInsightAnswerCheckerTest {
 
     private static final String UP = "{food} was up {food.change} from {earlier}. / ";
     private static final String PAYEE = " / {payee_1} rose the most, up {payee_1.change}.";
-    private static final String OFTEN = "{food} had {food.payments}, against {food.payments_before}.";
+    private static final String OFTEN = "You paid for {food} more often, {food.payments} against {food.payments_before}, and each payment stayed about the same, at {food.each}.";
 
     /** The prompt's own examples, so it never teaches a form the check rejects. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "HIGHER | {food} was up {food.change} from {earlier}. / {food} had {food.payments}, against {food.payments_before}. / {payee_1} rose the most, up {payee_1.change}."
-                    + " | Food was up ₹1,590 from October. Food had 9 payments, against 4 payments in October. Fresh Mart rose the most, up ₹1,200.",
-            "HIGHER | {food} was up {food.change} from {earlier}. / Each {food} payment was about {food.each}, against {food.each_before}. / {payee_1} rose the most, up {payee_1.change}."
-                    + " | Food was up ₹1,590 from October. Each Food payment was about ₹310, against ₹300 in October. Fresh Mart rose the most, up ₹1,200.",
-            "LARGE | {food} was up {food.change} from {earlier}. / The largest {food} payment was {food.largest}. / {food} had {food.payments}, against {food.payments_before}."
-                    + " | Food was up ₹5,600 from your 3-month average. The largest Food payment was ₹6,000. Food had 2 payments, against 2.3 payments a month before.",
+            "HIGHER | {food} was up {food.change} from {earlier}. / You paid for {food} more often, {food.payments} against {food.payments_before}, and each payment stayed about the same, at {food.each}. / {payee_1} rose the most, up {payee_1.change}."
+                    + " | Food was up ₹1,590 from October. You paid for Food more often, 9 payments against 4 payments in October, and each payment stayed about the same, at ₹310. Fresh Mart rose the most, up ₹1,200.",
+            "LARGER | {food} was up {food.change} from {earlier}. / Each {food} payment was larger, about {food.each} against {food.each_before}, and you paid about as often, with {food.payments}. / {payee_1} rose the most, up {payee_1.change}."
+                    + " | Food was up ₹1,590 from October. Each Food payment was larger, about ₹620 against ₹300 in October, and you paid about as often, with 5 payments. Fresh Mart rose the most, up ₹1,200.",
+            "BOTH | {food} was up {food.change} from {earlier}. / You paid for {food} more often, {food.payments} against {food.payments_before}, and each payment was larger too, about {food.each} against {food.each_before}. / {payee_1} rose the most, up {payee_1.change}."
+                    + " | Food was up ₹1,590 from October. You paid for Food more often, 9 payments against 5 payments in October, and each payment was larger too, about ₹620 against ₹300 in October. Fresh Mart rose the most, up ₹1,200.",
+            "LARGE | {food} was up {food.change} from {earlier}. / A single {food} payment of {food.largest} made the difference."
+                    + " | Food was up ₹5,600 from your 3-month average. A single Food payment of ₹6,000 made the difference.",
             "LOWER | {fuel} was down {fuel.change} and {food} was down {food.change}, both from {earlier}. | Fuel was down ₹4,000 and Food was down ₹3,000, both from October.",
             "NEW | {gifts} was new, at {gifts.this_month}. / There were no payments there in {earlier}. | Gifts was new, at ₹800. There were no payments there in September or October.",
             "MOST_GO | {food} took the most, {food.this_month} of {month.total}. / After that came {fuel}, at {fuel.this_month}. | Food took the most, ₹3,000 of ₹4,000. After that came Fuel, at ₹1,000.",
@@ -146,7 +166,7 @@ class AiInsightAnswerCheckerTest {
         if (!text.startsWith("All")) {
             for (String s : text.split(" / ")) {
                 if (sheet.equals("MOST_GO") && s.startsWith("After")) continue; // the prompt's has a third category
-                assertThat(AiInsightGenerator.answerPrompt(question(sheet))).contains(s);
+                assertThat(AiInsightGenerator.answerPrompt(question(sheet), sheet(sheet))).contains(s);
             }
         }
     }
@@ -158,6 +178,23 @@ class AiInsightAnswerCheckerTest {
             "HIGHER | {food} was up {food.change} from {earlier}. / {payee_1} rose the most, up {payee_1.change}. | INCOMPLETE",
             "HIGHER | {food} was up {food.change}. / {food} had {food.payments}. / {payee_1} was up {payee_1.change}. | INCOMPLETE",
             "LARGE | {food} was up {food.change} from {earlier}. / {food} had {food.payments}. | INCOMPLETE",
+            // The figures without what they show, or with one of them missing: replies the real model gave.
+            "HIGHER | {food} was up {food.change} from {earlier}. / {food} had {food.payments}, against {food.payments_before}. / Each {food} payment was about {food.each}, against {food.each_before}. / {payee_1} rose the most, up {payee_1.change}. | INCOMPLETE",
+            "HIGHER | {food} was up {food.change} from {earlier}. / You paid for {food} more often, {food.payments} against {food.payments_before}. / {payee_1} rose the most, up {payee_1.change}. | INCOMPLETE",
+            "LARGER | {food} was up {food.change} from {earlier}. / Each {food} payment was larger, about {food.each} against {food.each_before}. / {payee_1} rose the most, up {payee_1.change}. | INCOMPLETE",
+            "BOTH | {food} was up {food.change} from {earlier}. / You paid for {food} more often, {food.payments} against {food.payments_before}. / Each {food} payment was about {food.each}. / {payee_1} rose the most, up {payee_1.change}. | INCOMPLETE",
+            "LARGE | {food} was up {food.change} from {earlier}. / The largest {food} payment was {food.largest}. | INCOMPLETE",
+            // The other reasons' words.
+            "HIGHER | A single {food} payment of {food.each} made the difference. | UNSUPPORTED_CLAIM",
+            "HIGHER | {payee_1} made the difference, up {payee_1.change}. | UNSUPPORTED_CLAIM",
+            "HIGHER | You paid for {food} about as often, with {food.payments}. | UNSUPPORTED_CLAIM",
+            "HIGHER | {food} had the same number of payments, {food.payments}. | UNSUPPORTED_CLAIM",
+            "LARGER | Each {food} payment stayed about the same, at {food.each}. | UNSUPPORTED_CLAIM",
+            "LARGER | You paid for {food} more often, {food.payments} against {food.payments_before}. | DIRECTION_MISMATCH",
+            "LARGE | Each {food} payment stayed about the same, at {food.each}. | UNSUPPORTED_CLAIM",
+            "LARGE | {food} had a single payment of {food.largest}. | UNSUPPORTED_CLAIM",
+            "LARGE | {payee_1} was a single payment. | UNKNOWN_FACT",
+            "LOWER | {fuel} was about the same, down {fuel.change}. | UNSUPPORTED_CLAIM",
             "LOWER | {fuel} was down {fuel.change} from {earlier}. | INCOMPLETE",
             "MOST_GO | {food} took the most, {food.this_month}. | INCOMPLETE",
             "MONEY_BACK | From {payee_1}, {payee_1.came_back} came back. / From {payee_2}, {payee_2.came_back} came back. | INCOMPLETE",
@@ -208,7 +245,7 @@ class AiInsightAnswerCheckerTest {
 
     @Test
     void aTrueClaimAboutFrequencyOrSizePasses() {
-        assertThat(AiInsightAnswerChecker.check(template(UP + "You paid for {food} more often, with {food.payments}." + PAYEE), higher(),
+        assertThat(AiInsightAnswerChecker.check(template(UP + "You paid for {food} more often, with {food.payments}, against {food.payments_before}, at about {food.each} each." + PAYEE), higher(),
                 InsightsQuestion.HIGHER)).isEqualTo(AiInsightReason.OK);
         assertThat(AiInsightAnswerChecker.check(template(UP + OFTEN + PAYEE), higher(), InsightsQuestion.HIGHER)).isEqualTo(AiInsightReason.OK);
     }
@@ -233,16 +270,16 @@ class AiInsightAnswerCheckerTest {
             GO | {food} took the most, {food.this_month} of {month.total}. After that came {gifts}, at {gifts.this_month}, and {fuel}, at {fuel.this_month}.
             GO | {food} took the most, {food.this_month} of {month.total}. {fuel} came to {fuel.this_month}. {gifts} was the smallest, at {gifts.this_month}.
             BACK | From {payee_1}, {payee_1.paid} came back. From {payee_1}, {payee_1.came_back} came back.
-            HIGHER | {food} was up {food.change} from {earlier}. {food} had {food.payments}, against {food.payments_before}. The increase was driven by {payee_1}, up {payee_1.change}.
-            HIGHER | {food} was up {food.change} from {earlier}. {food} had {food.payments}, against {food.payments_before}. This was because {payee_1} was up {payee_1.change}.
-            HIGHER | {food} was up {food.change} from {earlier}. {food} had {food.payments}, against {food.payments_before}. {payee_1} was new, up {payee_1.change}.
-            HIGHER | {food} was up {food.change} from {earlier}. {food} had {food.payments}, against {food.payments_before}. {payee_1} took the most, up {payee_1.change}.
-            HIGHER | {food} was up {food.change} from {earlier}. {food} had {food.payments}, against {food.payments_before}. {payee_1} rose again, up {payee_1.change}.
-            HIGHER | {food} was up {food.change} from {earlier}. {food} had {food.payments}, against {food.payments_before}. {payee_1} was the reason, up {payee_1.change}.
-            HIGHER | {food} rose slightly, up {food.change} from {earlier}. {food} had {food.payments}, against {food.payments_before}. {payee_1} rose the most, up {payee_1.change}.
-            HIGHER | {food} was up {food.change}, close to {earlier}. {food} had {food.payments}, against {food.payments_before}. {payee_1} rose the most, up {payee_1.change}.
-            HIGHER | You overspent on {food}, up {food.change} from {earlier}. {food} had {food.payments}, against {food.payments_before}. {payee_1} rose the most, up {payee_1.change}.
-            HIGHER | You ate out more on {food}, up {food.change} from {earlier}, a bad habit. {food} had {food.payments}, against {food.payments_before}. {payee_1} rose the most, up {payee_1.change}.
+            HIGHER | {food} was up {food.change} from {earlier}. You paid for {food} more often, {food.payments} against {food.payments_before}, at about {food.each} each. The increase was driven by {payee_1}, up {payee_1.change}.
+            HIGHER | {food} was up {food.change} from {earlier}. You paid for {food} more often, {food.payments} against {food.payments_before}, at about {food.each} each. This was because {payee_1} was up {payee_1.change}.
+            HIGHER | {food} was up {food.change} from {earlier}. You paid for {food} more often, {food.payments} against {food.payments_before}, at about {food.each} each. {payee_1} was new, up {payee_1.change}.
+            HIGHER | {food} was up {food.change} from {earlier}. You paid for {food} more often, {food.payments} against {food.payments_before}, at about {food.each} each. {payee_1} took the most, up {payee_1.change}.
+            HIGHER | {food} was up {food.change} from {earlier}. You paid for {food} more often, {food.payments} against {food.payments_before}, at about {food.each} each. {payee_1} rose again, up {payee_1.change}.
+            HIGHER | {food} was up {food.change} from {earlier}. You paid for {food} more often, {food.payments} against {food.payments_before}, at about {food.each} each. {payee_1} was the reason, up {payee_1.change}.
+            HIGHER | {food} rose slightly, up {food.change} from {earlier}. You paid for {food} more often, {food.payments} against {food.payments_before}, at about {food.each} each. {payee_1} rose the most, up {payee_1.change}.
+            HIGHER | {food} was up {food.change}, close to {earlier}. You paid for {food} more often, {food.payments} against {food.payments_before}, at about {food.each} each. {payee_1} rose the most, up {payee_1.change}.
+            HIGHER | You overspent on {food}, up {food.change} from {earlier}. You paid for {food} more often, {food.payments} against {food.payments_before}, at about {food.each} each. {payee_1} rose the most, up {payee_1.change}.
+            HIGHER | You ate out more on {food}, up {food.change} from {earlier}, a bad habit. You paid for {food} more often, {food.payments} against {food.payments_before}, at about {food.each} each. {payee_1} rose the most, up {payee_1.change}.
             LARGE | {food} was up {food.change} from {earlier}. The largest {food} payment was {food.largest}, and each was bigger, about {food.each}.
             """)
     void aClaimTheFiguresDoNotMakeIsRefused(String kind, String text) {
@@ -288,12 +325,44 @@ class AiInsightAnswerCheckerTest {
         f.earlier("your 3-month average");
         String food = f.category(FOOD, "Food");
         FactSheet sheet = f.rupees(food, "change", rs("1590")).payments(food, 5)
-                .before(food, "payments_before", Unit.COUNT, rs("4.8"), "4.8 payments a month before")
+                .before(food, "payments_before", Unit.COUNT, rs("4.8"), "an average of 4.8 payments a month")
                 .rupees(food, "each", rs("620")).before(food, "each_before", Unit.RUPEES, rs("300"), "₹300 before").sheet();
         assertThat(AiInsightAnswerChecker.check(template(UP + "You paid for {food} more often, with {food.payments}."), sheet, InsightsQuestion.HIGHER))
                 .isEqualTo(AiInsightReason.UNSUPPORTED_CLAIM);
-        assertThat(AiInsightAnswerChecker.check(template(UP + "{food} payments were larger, each about {food.each}."), sheet, InsightsQuestion.HIGHER))
+        assertThat(AiInsightAnswerChecker.check(template(UP + "{food} payments were larger, each about {food.each} against {food.each_before}. / You paid for {food} about as often, with {food.payments}."), sheet, InsightsQuestion.HIGHER))
                 .isEqualTo(AiInsightReason.OK);
+    }
+
+    /** Counts and averages near a limit: the words follow the rules answer's own reason, never a second opinion. */
+    @ParameterizedTest
+    @CsvSource({"13,10,109,100,MORE_OFTEN", "5,5,110,100,LARGER", "5,8,300,100,LARGER", "13,10,110,100,BOTH", "11,5,50,100,MORE_OFTEN"})
+    void theReasonIsTheRulesAnswersReason(String now, String before, String each, String eachBefore, String reason) {
+        FactSheet sheet = reason(now, before, each, eachBefore);
+        assertThat(InsightAnswerFacts.rise(sheet)).hasToString(reason);
+        // Whatever the figures, the prompt's own example for them passes.
+        String prompt = AiInsightGenerator.answerPrompt(InsightsQuestion.HIGHER, sheet);
+        String example = prompt.substring(prompt.indexOf("For example: ") + 13);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"([^\"]+)\"").matcher(example);
+        java.util.List<String> sentences = new java.util.ArrayList<>();
+        while (m.find()) sentences.add(m.group(1));
+        assertThat(AiInsightAnswerChecker.check(template(String.join(" / ", sentences)), sheet, InsightsQuestion.HIGHER))
+                .as(sentences.toString()).isEqualTo(AiInsightReason.OK);
+    }
+
+    @Test
+    void noClearReason_needsNoneSaid() {
+        InsightAnswerFacts f = facts();
+        f.earlier("October");
+        FactSheet sheet = f.rupees(f.category(FOOD, "Food"), "change", rs("1590")).sheet();
+        assertThat(InsightAnswerFacts.rise(sheet)).isEqualTo(InsightAnswerFacts.Rise.NOT_CLEAR);
+        assertThat(AiInsightAnswerChecker.check(template("{food} was up {food.change} from {earlier}."), sheet, InsightsQuestion.HIGHER))
+                .isEqualTo(AiInsightReason.OK);
+    }
+
+    @Test
+    void aSentenceWithoutItsFullStopGetsOne() {
+        assertThat(AiInsightRenderer.render(template("{fuel} was down {fuel.change} / {food} was down {food.change}!"), lower()))
+                .isEqualTo("Fuel was down ₹4,000. Food was down ₹3,000!");
     }
 
     @Test

@@ -42,6 +42,25 @@ final class InsightAnswerFacts {
      *  @param facts  what AI may reword it from */
     record Answer(InsightsQuestion id, String question, String answer, FactSheet facts) {}
 
+    /** Why a category rose, as the rules answer says it. */
+    enum Rise { ONE_LARGE, MORE_OFTEN, LARGER, BOTH, NOT_CLEAR }
+
+    /** The rules send these figures only with a clear reason (InsightsPageMath's why), so telling the reasons apart is
+     *  enough: a rise in size is a tenth or more, and a rise in number is a third or so or hardly any. */
+    static Rise rise(FactSheet sheet) {
+        if (find(sheet, LARGEST) != null) return Rise.ONE_LARGE;
+        Fact each = find(sheet, EACH), payments = find(sheet, PAYMENTS), before = find(sheet, PAYMENTS_BEFORE);
+        if (each == null || payments == null || before == null) return Rise.NOT_CLEAR;
+        Fact eachBefore = find(sheet, EACH_BEFORE);
+        boolean larger = eachBefore != null && each.value().doubleValue() / eachBefore.value().doubleValue() >= 1.1;
+        if (!larger) return Rise.MORE_OFTEN;
+        return payments.value().doubleValue() / before.value().doubleValue() >= 1.2 ? Rise.BOTH : Rise.LARGER;
+    }
+
+    private static Fact find(FactSheet sheet, String metric) {
+        return sheet.facts().stream().filter(f -> f.metric().equals(metric)).findFirst().orElse(null);
+    }
+
     private final YearMonth month;
     private final Map<UUID, Category> categories;
     private final Map<UUID, String> tokens;

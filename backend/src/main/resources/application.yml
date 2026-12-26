@@ -390,7 +390,7 @@ app:
     # AI insights foundation: Free's slice of the monthly budget, who gets AI insights (internal |
     # all), and whether "To look at" is ordered by AI. See FynProperties.
     free-monthly-budget-usd: ${FYN_FREE_MONTHLY_BUDGET_USD:10.00}
-    insights-audience: ${FYN_INSIGHTS_AUDIENCE:internal}
+    insights-audience: ${FYN_INSIGHTS_AUDIENCE:all}
     insights-ai-ranking: ${FYN_INSIGHTS_AI_RANKING:false}
   setup:
     # Empty by default -- BootstrapService generates a random key and writes it to

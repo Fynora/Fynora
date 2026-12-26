@@ -649,6 +649,47 @@ class InsightsPageMathTest {
                 .contains("[payee-1]").contains("[category-").contains("\"direction\":\"UP\"");
     }
 
+    /** Over many months of payments: AI is told the reason the page gives, and what the prompt shows it passes its check. */
+    @Test
+    void whyHigher_aiIsToldTheSameReason_andItsExampleAlwaysPasses() {
+        Map<String, InsightAnswerFacts.Rise> said = Map.of("One large payment made", InsightAnswerFacts.Rise.ONE_LARGE,
+                "More often, not", InsightAnswerFacts.Rise.MORE_OFTEN, "More expensive, not", InsightAnswerFacts.Rise.LARGER,
+                "More payments, and each", InsightAnswerFacts.Rise.BOTH);
+        Map<InsightAnswerFacts.Rise, Integer> seen = new java.util.EnumMap<>(InsightAnswerFacts.Rise.class);
+        java.util.Random random = new java.util.Random(7);
+        UUID mart = shop("Fresh Mart");
+        for (int run = 0; run < 600; run++) {
+            rows.clear();
+            whole.clear();
+            int earlier = 1 + run % 3, usual = 1 + random.nextInt(12), price = 100 + random.nextInt(900);
+            for (int back = earlier; back >= 0; back--) {
+                String m = YearMonth.of(2026, 11).minusMonths(back).toString();
+                wholeMonths(m);
+                int count = back > 0 ? Math.max(1, usual + random.nextInt(3) - 1) : 1 + random.nextInt(2 * usual + 2);
+                int each = back > 0 ? price : price * (60 + random.nextInt(160)) / 100;
+                for (int k = 0; k < count; k++) payShop(food, mart, "" + (each + random.nextInt(9)), m + "-1" + k % 10);
+                if (back == 0 && run % 5 == 0) payShop(food, mart, "" + price * 12, m + "-04");
+            }
+            var found = InsightsPageMath.answers(input()).stream().filter(a -> a.id() == InsightsQuestion.HIGHER).findFirst();
+            if (found.isEmpty()) continue;
+            AiInsightFacts.FactSheet sheet = found.get().facts();
+            InsightAnswerFacts.Rise rise = InsightAnswerFacts.rise(sheet);
+            InsightAnswerFacts.Rise expected = said.entrySet().stream().filter(e -> found.get().answer().contains(e.getKey()))
+                    .map(Map.Entry::getValue).findFirst().orElse(InsightAnswerFacts.Rise.NOT_CLEAR);
+            assertThat(rise).as(found.get().answer()).isEqualTo(expected);
+            seen.merge(rise, 1, Integer::sum);
+
+            String category = sheet.subjects().get(2).id(), prompt = AiInsightGenerator.answerPrompt(InsightsQuestion.HIGHER, sheet);
+            var quoted = java.util.regex.Pattern.compile("\"([^\"]+)\"").matcher(prompt.substring(prompt.indexOf("For example: \"{food}")));
+            List<AiInsightTemplate.Sentence> sentences = new ArrayList<>();
+            while (quoted.find()) sentences.add(new AiInsightTemplate.Sentence("OBSERVATION", quoted.group(1).replace("{food", "{" + category)));
+            AiInsightTemplate example = new AiInsightTemplate(sentences, null);
+            assertThat(AiInsightAnswerChecker.check(example, sheet, InsightsQuestion.HIGHER))
+                    .as(found.get().answer() + " / " + AiInsightRenderer.render(example, sheet)).isEqualTo(AiInsightReason.OK);
+        }
+        assertThat(seen).as("every reason came up: " + seen).hasSize(5);
+    }
+
     @Test
     void whyHigher_againstAnAverage_saysSo_andOneLargePaymentIsAFact() {
         wholeMonths("2026-08", "2026-09", "2026-10", "2026-11");
@@ -662,7 +703,7 @@ class InsightsPageMathTest {
         var a = answer(InsightsQuestion.HIGHER);
         assertThat(a.answer()).contains("One large payment made the difference. 2 payments, average 2.3.");
         assertThat(shown(a)).containsEntry("Food.largest", "₹6,000")
-                .containsEntry("Food.payments_before", "2.3 payments a month before")
+                .containsEntry("Food.payments_before", "an average of 2.3 payments a month")
                 .containsEntry("Food.each_before", "₹300 before");
         assertThat(a.facts().subject("earlier").displayName()).isEqualTo("your 3-month average");
     }

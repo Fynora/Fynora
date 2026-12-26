@@ -42,7 +42,9 @@ public final class AiInsightRenderer {
             }
             m.appendTail(sentence);
             if (!text.isEmpty()) text.append(' ');
-            text.append(sentence.toString().strip());
+            String said = sentence.toString().strip();
+            text.append(said);
+            if (!said.isEmpty() && Character.isLetterOrDigit(said.charAt(said.length() - 1))) text.append('.');
         }
         return text.toString().replaceAll("\\s{2,}", " ");
     }

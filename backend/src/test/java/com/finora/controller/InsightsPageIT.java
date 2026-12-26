@@ -182,11 +182,11 @@ class InsightsPageIT extends AbstractIntegrationTest {
         return restTemplate.exchange("/api/v1/insights/page/answer", HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
     }
 
+    /** The shipped setting, not one this test chose: nobody's figures reach AI before their own yes. */
     @Test
-    void anAnswerInAisWords_isNotOfferedToACustomerOutsideTheAudience_andNeverAnError() throws Exception {
+    void anAnswerInAisWords_isNotOfferedBeforeTheCustomerSaidYes_andNeverAnError() throws Exception {
         twoMonths();
-        user.recordAiProcessingConsent(true, java.time.Instant.now());
-        user = userRepository.save(user);
+        subscriptionService.provisionFreeSubscription(user.getId());
         JsonNode page = data("/api/v1/insights/page?month=2026-09", user);
         assertThat(page.get("questions").get(0).get("id").asText()).isEqualTo("HIGHER");
         assertThat(page.get("aiAnswers").asBoolean()).isFalse();
@@ -203,10 +203,8 @@ class InsightsPageIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void aPageForAnInternalAccountThatSaidYes_offersAiAnswers() throws Exception {
+    void aPageForAnyCustomerThatSaidYes_offersAiAnswers() throws Exception {
         twoMonths();
-        user.setInternalAccount(true);
-        user = userRepository.save(user);
         subscriptionService.provisionFreeSubscription(user.getId());
         assertThat(data("/api/v1/insights/page?month=2026-09", user).get("aiAnswers").asBoolean()).as("no consent yet").isFalse();
         user.recordAiProcessingConsent(true, java.time.Instant.now());

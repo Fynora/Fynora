@@ -47,8 +47,9 @@ public class FynProperties {
     // AI insights foundation (docs/superpowers/specs/2026-10-22-ai-insights-foundation-design.md).
     // §6: the Free plan's own slice of monthlyBudgetUsd, so Free use can never stop paying users' AI.
     private BigDecimal freeMonthlyBudgetUsd = new BigDecimal("10.00");
-    // §7.1: who gets AI insights -- "internal" (users marked internal_account, V279) or "all".
-    private String insightsAudience = "internal";
+    // §7.1: who gets AI insights -- "all", or "internal" (users marked internal_account, V279) to take them back
+    // without a deploy. Open to all since 2026-12-26. A customer who has not said yes to AI never gets any.
+    private String insightsAudience = "all";
     // §7.3: AI ranking of "To look at" stays off until it beats the rules order.
     private boolean insightsAiRanking = false;
     // §5.4: insight model calls allowed at once on one instance; beyond it, rules text.
