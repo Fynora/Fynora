@@ -1,6 +1,8 @@
 # Cleaning up old refund links: the plan
 
-26 December 2026. Step 1 (build the job, switched off) is approved. Steps 2 and 4 each need their own approval.
+**Done on 26 December 2026.** The job was added in #3006, tried, then applied with the owner's approval at each step. The result matched the trial, no customer was skipped, and the count afterwards found no old link without evidence. The job is now removed from the code; it can be read in #3006.
+
+To put a link back, look in `audit_logs` for the action `REFUND_LINK_RECHECKED`. Each row names the refund (`entity_id`) and holds the old purchase, the old status and the new purchase, until the audit details are wiped after the normal retention period.
 
 ## Why
 
