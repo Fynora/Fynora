@@ -17,12 +17,12 @@ disagree with a rule — the Guardian enforces standards, it does not author the
 
 ## Summary
 
-**35 enforced rules**, all currently passing.
+**36 enforced rules**, all currently passing.
 
 | Category | Rules |
 |---|---|
 | BOUNDARY | 3 |
-| CORRECTNESS | 4 |
+| CORRECTNESS | 5 |
 | DEPENDENCY | 7 |
 | HYGIENE | 5 |
 | MIGRATION | 3 |
@@ -140,6 +140,7 @@ Framework misuse that is silently wrong rather than merely untidy.
 | `FG-030` | CORRECTNESS | Every persistent byte[] column is @Basic(fetch = LAZY); an omitted fetch strategy silently loads the whole payload on every query of that entity. | Bug 12: ImportSession.fileContent was eager, so cleanupExpired materialised other users' 10 MB statement uploads purely to delete them | 2026-08-07 | architecture | SELF_TEST | None |
 | `FG-032` | CORRECTNESS | No two Flyway migration files under db/migration declare the same version. | Incident: V75 and V81 each collided twice across independent branches, discovered only after merge as a Flyway startup failure (issue #112) | 2026-09-06 | architecture | SELF_TEST | None |
 | `FG-033` | CORRECTNESS | No two Flyway migration files under db/migration are byte-identical. | Incident: V172/V187 and V173/V188 were each byte-identical duplicates minted by two independent renumbering PRs (#1249, #1254), breaking main's CI and production bootstraps with a duplicate-column error | 2026-09-09 | architecture | SELF_TEST | None |
+| `FG-036` | CORRECTNESS | No two classes' static initialisers need each other; two threads entering from different ends freeze for ever. | Incident: CsvParser and TransactionNormalizer (#2999) froze two main CI runs on 2026-12-26 | 2026-12-26 | architecture | SELF_TEST | None |
 
 ---
 
