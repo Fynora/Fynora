@@ -221,7 +221,7 @@ updates:
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "@react-native/*"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      # Expo pins these four to one exact version per SDK (expo/bundledNativeModules.json), and CI's
+      # Expo pins these five to one exact version per SDK (expo/bundledNativeModules.json), and CI's
       # "Expo SDK package versions" step fails on any other. Even a patch bump moved three of them
       # past Expo's between the 1.2.2 and 1.2.3 store builds (2026-12-06). They move only with
       # `npx expo install --fix` after an Expo update.
@@ -229,6 +229,7 @@ updates:
       - dependency-name: "react-native-worklets"
       - dependency-name: "react-native-svg"
       - dependency-name: "@react-native-community/netinfo"
+      - dependency-name: "react-native-view-shot"
       - dependency-name: "@testing-library/react-native"
         update-types: ["version-update:semver-major"]
       # eslint 10 breaks eslint-config-expo outright, not a lint-rule-tuning issue: PR #1167

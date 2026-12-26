@@ -101,7 +101,10 @@ const config: ExpoConfig = {
   // 1.2.5: iOS 1.2.4 (build 44) and Android 1.2.4 (46) went to store review on 2026-12-14 and a
   // store version string cannot be reused, so the next store build is 1.2.5. No native module moved
   // since 1.2.4 (3a441ab67); the phone changes are JavaScript only (2026-12-16).
-  version: '1.2.5',
+  // 1.2.6: 1.2.5 is live on both stores, and native packages have moved since it was built (Expo
+  // 58.1.5 patches, async-storage 3.2.1, datetimepicker, Sentry 8.40, notify-kit 10.11), so a
+  // bundle from now must never reach a 1.2.5 binary (2026-12-26).
+  version: '1.2.6',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
