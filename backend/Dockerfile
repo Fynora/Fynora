@@ -29,7 +29,7 @@
 # would have merged the same way. scripts/check-java-versions.py, in ci.yml's repo-hygiene job, now
 # fails when these disagree, so a Dependabot PR that moves only one of them fails its own checks
 # and should be closed, not merged. Move all of them together, on purpose, or none.
-FROM maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS build
+FROM maven:3.10.3-eclipse-temurin-25@sha256:76d19431f9ac48f100fc7b0ba10590c643816dfbe302edc8edeca954c4772cbd AS build
 WORKDIR /app
 COPY pom.xml .
 RUN mvn dependency:go-offline -B
