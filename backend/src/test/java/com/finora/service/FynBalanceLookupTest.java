@@ -83,7 +83,7 @@ class FynBalanceLookupTest {
 
         FynLookupResult result = lookup.answer(userId);
 
-        assertThat(result.sentence()).isEqualTo("Your balance is ₹650, from the latest balance of each account.");
+        assertThat(result.sentence()).isEqualTo("Your balance is ₹650. This uses the latest balance from each account.");
         assertThat(result.card().period()).isNull();
         assertThat(result.card().coverage().through()).isNull();
         assertThat(result.card().rows()).extracting(Row::label)
@@ -107,7 +107,7 @@ class FynBalanceLookupTest {
         account("Sample Card", Account.Type.CREDIT_CARD, "900", DEC_20);
 
         assertThat(lookup.answer(userId)).isEqualTo(new FynLookupResult(true,
-                "You have no bank account or wallet here yet, so there is no balance to show.", null));
+                "You don't have a bank account or wallet in Fynora yet, so there's no balance to show.", null));
         verifyNoInteractions(dashboard);
     }
 
@@ -118,7 +118,7 @@ class FynBalanceLookupTest {
         balance("-300");
 
         assertThat(lookup.answer(userId).card().coverage().note()).isEqualTo(
-                "No statement gave a balance for your Sample Savings, so its figure is only its payments added up.");
+                "No statement shows a balance for your Sample Savings. Its figure is money in minus money out, using the payments Fynora has.");
     }
 
     @Test
@@ -134,7 +134,7 @@ class FynBalanceLookupTest {
     @Test
     void noAccounts() {
         assertThat(lookup.answer(userId))
-                .isEqualTo(new FynLookupResult(true, "Add a statement and I can start checking.", null));
+                .isEqualTo(new FynLookupResult(true, "Add a statement to ask me about your spending, budgets and balance.", null));
         verifyNoInteractions(dashboard);
     }
 

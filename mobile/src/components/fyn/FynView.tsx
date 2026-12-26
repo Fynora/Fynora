@@ -53,7 +53,7 @@ function Start({ home, chat, onImport }: { home: FynHome; chat: FynChat; onImpor
   if (!home.hasRecords) {
     return (
       <DashboardCard>
-        <Sentence>Add a statement and I can start checking.</Sentence>
+        <Sentence>Add a statement to ask me about your spending, budgets and balance.</Sentence>
         <View style={styles.next}><OutlineButton label="Add statement" onPress={onImport} /></View>
       </DashboardCard>
     );

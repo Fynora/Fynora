@@ -46,10 +46,11 @@ export function AiFeaturesSection() {
         <div>
           <p className="text-ink font-medium text-sm">AI features</p>
           <p className="text-muted text-2xs mt-1">
-            Ask Fyn, AI insights and AI category suggestions. When on, the question you ask, the account
-            figures needed to answer it, or the description of a transaction you add by hand or ask it to sort are
-            sent to
-            Anthropic (Claude), with names and account numbers Fynora recognises hidden first.
+            Ask Fyn, AI insights and AI category suggestions use Claude, made by Anthropic. When on, Fynora
+            sends the questions you type, the text of any screenshot you attach and the account figures
+            needed to answer, plus amounts and category names for AI insights. It may also send the
+            description of a transaction you add by hand without choosing a category, or ask AI to sort.
+            Before sending, Fynora hides people's names and account numbers it recognises.
           </p>
         </div>
         <button
@@ -69,7 +70,7 @@ export function AiFeaturesSection() {
       {confirmOff && (
         <ConfirmDialog
           title="Turn off AI features?"
-          message="Fynora stops sending anything new to the AI service. The AI insight texts written for you so far are deleted, and the details of past AI requests are cleared. Your Ask Fyn conversations stay. You can turn AI features back on at any time."
+          message="Fynora stops sending new information to AI. It deletes the AI insight texts written for you so far and clears the details of past AI requests. Your Ask Fyn conversations stay. You can turn AI features back on at any time."
           confirmLabel="Turn off"
           danger
           busy={saving}

@@ -32,7 +32,7 @@ function Start({ home, chat, onLeave }: { home: FynHome; chat: FynChat; onLeave:
   if (!home.hasRecords) {
     return (
       <div className="glass-panel">
-        <p className="fyn-sentence">Add a statement and I can start checking.</p>
+        <p className="fyn-sentence">Add a statement to ask me about your spending, budgets and balance.</p>
         <Link to="/app/import" className="dash-button mt-4 min-h-[44px] text-ink"
           onClick={() => { trackNavigation('import-statement', 'contextual'); onLeave(); }}>Add statement</Link>
       </div>

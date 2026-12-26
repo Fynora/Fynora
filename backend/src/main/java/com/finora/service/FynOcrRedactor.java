@@ -174,9 +174,28 @@ final class FynOcrRedactor {
         return LOWERCASE_ALNUM_ID.matcher(redacted).replaceAll("[redacted-id]");
     }
 
+    // One date or year, or two of them side by side ("2026-10-01", "01-10-2026", "2025 2026"), which LONG_NUMBER
+    // would take for an account number. Written with separators only: eight digits in a row stay hidden.
+    private static final String DATE_OR_YEAR = "(?:(?:19|20)\\d\\d[ .\\-](?:0?[1-9]|1[0-2])[ .\\-](?:0?[1-9]|[12]\\d|3[01])"
+            + "|(?:0?[1-9]|[12]\\d|3[01])[ .\\-](?:0?[1-9]|1[0-2])[ .\\-](?:19|20)\\d\\d|(?:19|20)\\d\\d)";
+    private static final Pattern DATES = Pattern.compile(DATE_OR_YEAR + "(?:[ .\\-]{1,2}" + DATE_OR_YEAR + ")?");
+
+    /** {@link #redact} for a question the person typed: the same identifier shapes, but a date or a year is left, since
+     *  the question may be about it. Null-safe and idempotent. */
+    static String redactTyped(String value) {
+        if (value == null) {
+            return null;
+        }
+        String redacted = redactLabelled(ID_LIKE.matcher(value).replaceAll("[redacted-id]"));
+        return LONG_NUMBER.matcher(redacted)
+                .replaceAll(m -> DATES.matcher(m.group()).matches() ? m.group() : "[redacted-number]");
+    }
+
+    private static String redactLabelled(String value) {
+        return LABELLED_REFERENCE.matcher(IFSC.matcher(value).replaceAll("[redacted-ifsc]")).replaceAll("[redacted-number]");
+    }
+
     private static String redactNumbers(String value) {
-        String redacted = IFSC.matcher(value).replaceAll("[redacted-ifsc]");
-        redacted = LABELLED_REFERENCE.matcher(redacted).replaceAll("[redacted-number]");
-        return LONG_NUMBER.matcher(redacted).replaceAll("[redacted-number]");
+        return LONG_NUMBER.matcher(redactLabelled(value)).replaceAll("[redacted-number]");
     }
 }
