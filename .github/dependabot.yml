@@ -105,6 +105,13 @@ updates:
       # typescript-eslint publishes a release whose peer range accepts TS 7.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # @cloudflare/vite-plugin 2 reads only cloudflare.config.ts and writes the build to
+      # .cloudflare/output/ instead of dist/, with no option to keep dist/. Tried 2.2.3 on
+      # 2026-12-26: the prerender step failed ("dist/index.html not found"). Cloudflare Pages and
+      # the post-build scripts all read dist/. Revisit if a v2 release can keep it, or as a
+      # planned move that changes the Pages project and those scripts together.
+      - dependency-name: "@cloudflare/vite-plugin"
+        update-types: ["version-update:semver-major"]
       # NOTE: `ignore` covers version updates only. Dependabot SECURITY updates are exempt from it:
       # PR #2044 proposed tailwindcss 3 -> 4 anyway, as the only route to a patched
       # postcss-selector-parser (alert #40, fixed in 7.1.6; tailwind 3 depends on 6.x).
