@@ -25,8 +25,9 @@ export default function TrustSecurity() {
 
       <PublicSection title="Ask Fyn's limitations">
         <p>
-          Ask Fyn, Fynora's AI assistant, is available on every plan, including Free — a Free
-          account has a small daily question limit; Plus has no daily limit, within fair use. Fyn only answers using
+          Ask Fyn, Fynora's AI assistant, is available on every plan, including Free. Questions you tap are answered without AI and have no
+          daily limit. For questions you type, a Free account has a small daily limit; Plus has no daily limit,
+          within fair use. Fyn only answers using
           your own data already stored in Fynora — your balance, budget status, recent
           transactions, and spending by category — retrieved through a fixed set of lookups each
           time you ask a question. It cannot take any action on your account: it has no way to
@@ -42,7 +43,7 @@ export default function TrustSecurity() {
           was asked for, the figures it returned, and how the call performed. We can switch Ask Fyn off
           if something needs investigating. See{' '}
           <Link to="/privacy" className={INLINE_LINK}>Privacy Policy</Link> for
-          exactly what's sent to Anthropic's Claude, the AI service that writes the response.
+          exactly what's sent to Anthropic's Claude, the AI service used when you type a question.
         </p>
       </PublicSection>
 

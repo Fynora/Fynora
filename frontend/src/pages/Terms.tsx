@@ -93,7 +93,7 @@ export default function Terms() {
           on against your bank's or card issuer's own statement or app. Reading your statements, the rules that
           categorize your transactions, the Financial Health Score and budgets all use rules built into Fynora,
           with no third-party AI service involved. Three features do use a third-party AI service,
-          Anthropic's Claude: Ask Fyn, AI insights on the Insights page, and category suggestions for
+          Anthropic's Claude: Ask Fyn, when you type a question or attach a screenshot, AI insights on the Insights page, and category suggestions for
           transactions you add by hand or ask Fynora to sort after an import. Their answers can be wrong too. The Privacy Policy explains
           what each one sends and how people's names are hidden first.
         </p>

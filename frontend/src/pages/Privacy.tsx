@@ -243,7 +243,8 @@ export default function Privacy() {
           sign up, and you can change your answer at any time in Settings → Data → AI features.
         </p>
         <p>
-          While AI features are off, nothing about you is sent to Anthropic: Ask Fyn does not answer, Insights
+          While AI features are off, nothing about you is sent to Anthropic: Ask Fyn answers only the questions
+          you tap, which Fynora works out itself without AI, Insights
           shows only text Fynora writes with its own rules, and a transaction you add by hand without a
           category is categorised only by your own rules and corrections, Fynora's built-in rules and shared
           suggestions.
@@ -262,9 +263,25 @@ export default function Privacy() {
 
       <PublicSection title="Ask Fyn (AI Assistant)">
         <p>
-          When you use Ask Fyn, Fynora's AI assistant, your question and the specific account data needed to
-          answer it — such as your balance, budget status, recent transactions, or spending by category — are
-          sent to Anthropic's Claude API to generate a response. Fyn only reads data already
+          You can ask Fyn, Fynora's assistant, in two ways. A question you tap is answered by Fynora itself: no AI
+          is used, and neither the question nor its answer is ever sent to Anthropic.
+        </p>
+        <p>
+          A question you type is sent to Anthropic's Claude API, so that the AI can work out what to look up and,
+          for some questions, write a sentence about the result. Sent with it are earlier questions you typed in
+          the same chat with what was looked up for them, the names of Fynora's standard categories, and any
+          category you made yourself whose name is in your question or in one of those earlier questions. Where
+          the AI writes the sentence, the totals it is about are sent too. Fynora fills in the amounts, and the
+          list of payments under an answer is not sent.
+        </p>
+        <p>
+          If you attach a screenshot, or use an older version of the app, more is sent: the specific account data needed to
+          answer — such as your balance, budget status, recent transactions, or spending by category — and up to
+          ten earlier questions and answers of the same kind from that chat. An older version of
+          the app also sends the example questions you tap.
+        </p>
+        <p>
+          Fyn only reads data already
           stored in your account through a fixed set of lookups; it cannot take any action on your account,
           and it is instructed to state only figures it actually retrieved, never to guess or estimate one. It
           is not a financial advisor — if asked for investment advice or a recommendation about a future
