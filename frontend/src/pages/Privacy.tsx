@@ -353,6 +353,11 @@ export default function Privacy() {
           same payee.
         </p>
         <p>
+          Account numbers, card numbers, UPI IDs, email addresses, IFSC codes and phone numbers that Fynora
+          recognises in a question you type are also replaced with placeholders before it is sent. One it does
+          not recognise, such as only the last few digits of an account number, is sent as written.
+        </p>
+        <p>
           In all of these uses, Fynora hides the names of people it can recognise before anything is sent:
           the names on your profile and on your accounts, the people you have paid or been paid by (their
           full names, first names and surnames), names in a screenshot's text, and common first names and

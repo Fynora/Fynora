@@ -7,6 +7,33 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FynOcrRedactorTest {
 
     @Test
+    void aTypedQuestionLosesItsIdentifiers() {
+        assertThat(FynOcrRedactor.redactTyped("Balance of account 123456789012?")) // synthetic-ok
+                .isEqualTo("Balance of account [redacted-number]?");
+        assertThat(FynOcrRedactor.redactTyped("card 4532 1188 2233 4455, phone +91 98765 43210")) // synthetic-ok
+                .isEqualTo("card [redacted-number], phone [redacted-number]");
+        assertThat(FynOcrRedactor.redactTyped("what did I pay priya@okhdfcbank, HDFC0001234, UTR 556677")) // synthetic-ok
+                .isEqualTo("what did I pay [redacted-id], [redacted-ifsc], [redacted-number]");
+        assertThat(FynOcrRedactor.redactTyped("account 20261001")).isEqualTo("account [redacted-number]"); // synthetic-ok
+        assertThat(FynOcrRedactor.redactTyped(null)).isNull();
+    }
+
+    @Test
+    void aTypedQuestionKeepsItsDatesYearsAndAmounts() {
+        for (String asked : java.util.List.of("spent on 2026-10-01?", "spent on 01-10-2026?", "from 1.10.2026 to 31.10.2026",
+                "2026-10-01 - 2026-10-31", "2026-10-01 2026-10-31", "compare 2025 2026", "2025-2026", "groceries in 2026-10",
+                "did I spend over ₹1,00,00,000", "more than 50000 in October 2026", "last 3 months")) {
+            assertThat(FynOcrRedactor.redactTyped(asked)).isEqualTo(asked);
+        }
+    }
+
+    @Test
+    void aTypedQuestionHiddenTwiceIsTheSame() {
+        String once = FynOcrRedactor.redactTyped("a@okaxis 123456789012 HDFC0001234"); // synthetic-ok
+        assertThat(FynOcrRedactor.redactTyped(once)).isEqualTo(once);
+    }
+
+    @Test
     void redactsAnAccountNumber() {
         String result = FynOcrRedactor.redact("A/c No: 123456789012"); // synthetic-ok
 

@@ -189,12 +189,12 @@ public class FynTypedAnswerService {
         FynNameShield shield = nameShields.forUser(userId);
         LocalDate today = coverage.today(userId);
         Map<String, String> own = ownCategories(userId, shield);
-        String question = shield.shield(message);
+        String question = hide(shield, message);
         List<Past> past = past(chatId, shield);
         List<LlmMessage> conversation = new ArrayList<>(past.stream().flatMap(p -> p.sent().stream()).toList());
         conversation.add(LlmMessage.user(question));
         Predicate<String> mayTell = mayTell(message, past);
-        List<String> told = own.values().stream().filter(mayTell).map(n -> oneLine(shield.shield(n))).toList();
+        List<String> told = own.values().stream().filter(mayTell).map(n -> oneLine(hide(shield, n))).toList();
 
         FynAiCalls.Call call = aiCalls.call(userId, chatId, LlmRequest.withTools(CHOICE_PROMPT + context(today, told),
                 conversation, MAX_CHOICE_TOKENS, FynLookupTools.TOOLS));
@@ -203,7 +203,7 @@ public class FynTypedAnswerService {
         Choice choice;
         List<FynLookupResult> results = new ArrayList<>();
         try {
-            choice = FynLookupTools.read(uses, name -> own.get(key(shield.shield(name))),
+            choice = FynLookupTools.read(uses, name -> own.get(key(hide(shield, name))),
                     (from, to) -> FynMonths.resolve(from, to, spending.reportingMonth(userId), YearMonth.from(today),
                             m -> coverage.monthsWithNothing(userId, m, m).isEmpty()));
             for (Wanted wanted : choice.lookups()) {
@@ -221,7 +221,7 @@ public class FynTypedAnswerService {
         String sentence = null;
         if (results.size() == 1 && choice.unclear().isEmpty() && wanted.get(0).lookup() == Lookup.SPENDING) {
             FynFacts facts = FynFacts.of(results.get(0), wanted.get(0).categories(),
-                    c -> mayTell.test(c) ? shield.shield(c) : FynFacts.UNSEEN).orElse(null);
+                    c -> mayTell.test(c) ? hide(shield, c) : FynFacts.UNSEEN).orElse(null);
             String template = facts == null || !facts.worthWording() ? null : worded(userId, chatId, question, facts);
             sentence = template == null ? null : FynSentenceChecker.render(template, facts).orElse(null);
         }
@@ -368,9 +368,9 @@ public class FynTypedAnswerService {
             }
             // Anything else has figures or names in it that were not made to be sent, or no answer at all.
             if (asked != null && m.getAiReplay() != null) {
-                List<LlmMessage> reply = FynReplay.messages(m.getAiReplay(), "before_" + turns.size(), shield::shield);
+                List<LlmMessage> reply = FynReplay.messages(m.getAiReplay(), "before_" + turns.size(), text -> hide(shield, text));
                 if (!reply.isEmpty()) {
-                    List<LlmMessage> sent = new ArrayList<>(List.of(LlmMessage.user(shield.shield(asked.getContent()))));
+                    List<LlmMessage> sent = new ArrayList<>(List.of(LlmMessage.user(hide(shield, asked.getContent()))));
                     sent.addAll(reply);
                     turns.add(new Past(sent, asked.getContent() + " " + m.getAiReplay().get("calls")));
                 }
@@ -417,8 +417,13 @@ public class FynTypedAnswerService {
         Map<String, String> own = new LinkedHashMap<>();
         List<String> names = new ArrayList<>(categories.findByUserId(userId).stream().map(Category::getName).toList());
         names.add(FynSpendingLookup.UNCATEGORIZED);
-        for (String name : names) own.putIfAbsent(key(shield.shield(name)), name);
+        for (String name : names) own.putIfAbsent(key(hide(shield, name)), name);
         return own;
+    }
+
+    /** Everything the person wrote goes out through here: account numbers, UPI IDs and phone numbers first, then names. */
+    private static String hide(FynNameShield shield, String text) {
+        return shield.shield(FynOcrRedactor.redactTyped(text));
     }
 
     private static String key(String name) {

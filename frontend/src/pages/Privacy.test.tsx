@@ -279,6 +279,13 @@ describe('Privacy policy matches what the product does', () => {
   });
 
   // FynAvailabilityGuard.noticeAgreed reads users.fyn_notice_version, saved with the time agreed.
+  // FynOcrRedactor.redactTyped; AiOutboundPayloadIT checks what really leaves.
+  it('says account numbers in a typed question are hidden, and that short ones are not', () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    expect(t).toContain('recognises in a question you type are also replaced with placeholders before it is sent');
+    expect(t).toContain('only the last few digits of an account number, is sent as written');
+  });
+
   it('says the agreement to the Ask Fyn notice is recorded', () => {
     expect(policyText().replace(/\s+/g, ' ')).toContain('We record that you agreed, the date and time, and which version of the notice you saw');
   });

@@ -487,6 +487,22 @@ class FynTypedAnswerServiceTest {
     }
 
     @Test
+    void neitherCallHasANumberThePersonTyped_nowOrEarlierInTheChat() {
+        ChatMessage earlier = message(ChatMessage.ROLE_ASSISTANT, "reply");
+        earlier.setAiReplay(FynReplay.of(List.of(FynLookupTools.call(Lookup.SPENDING, List.of("Transport"), OCT, OCT)), FynReplay.ANSWERED));
+        when(messages.findByConversationIdOrderByCreatedAtAsc(chatId))
+                .thenReturn(List.of(message(ChatMessage.ROLE_USER, "what is in 100000000001"), earlier)); // synthetic-ok
+        aiSays(List.of(look(List.of("Transport"), "10", "10")), GOOD);
+
+        service.answer(userId, chatId, "transport from 100000000002 or shop@okaxis since 2026-10-01"); // synthetic-ok
+
+        assertThat(sent).hasSize(2);
+        assertThat(sent.toString()).doesNotContain("10000000000").doesNotContain("shop@okaxis")
+                .contains("what is in [redacted-number]").contains("since 2026-10-01");
+        assertThat(sent.get(1).toString()).contains("[redacted-number]");
+    }
+
+    @Test
     void aLongChatIsCutAndStillStartsWithAQuestion() {
         List<ChatMessage> rows = new ArrayList<>();
         for (int i = 0; i < 30; i++) {
