@@ -19,7 +19,7 @@ const LINES = [
   'Fynora reads it with its own rules. The file is never sent to AI services.',
   'The original file is kept in your account, so you can download it or have it read again later.',
   'You check every transaction before any is added. If you cancel, none are added.',
-  "If it can't be read automatically, our team may open it to fix the problem. Every opening needs a written reason, is logged, and you are told.",
+  "If Fynora can't read or check your statement, our team may open it to fix the problem. This includes when it can't confirm the amounts, or whether money came in or went out. Every opening needs a written reason, is logged, and you are told.",
   'You can delete a statement any time from Statement History. Its file is deleted from our storage 90 days later.',
   'A PDF password is saved only if you choose, and is stored encrypted.',
 ];

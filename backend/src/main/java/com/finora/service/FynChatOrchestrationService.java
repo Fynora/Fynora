@@ -288,7 +288,8 @@ public class FynChatOrchestrationService {
             FynNameShield shield = nameShields.forUser(userId);
             List<LlmMessage> history = new ArrayList<>(loadHistory(conversation.getId()).stream()
                     .map(m -> LlmMessage.ROLE_USER.equals(m.role())
-                            ? LlmMessage.user(shield.shield(m.content()))
+                            // Only what the person wrote: a figure in Fyn's own reply can be as long as an account number.
+                            ? LlmMessage.user(shield.shield(FynOcrRedactor.redactTyped(m.content())))
                             : LlmMessage.assistant(shield.shield(m.content())))
                     .toList());
             List<String> toolsUsedThisTurn = new ArrayList<>();

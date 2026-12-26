@@ -65,8 +65,8 @@ describe('FynAnswerView', () => {
   });
 
   it('shows what is missing and a way to add it', () => {
-    show({ note: 'Your card statement stops at 8 December, so the real figures may be higher.', offerStatement: true });
-    expect(screen.getByText(/stops at 8 December/)).toBeOnTheScreen();
+    show({ note: 'Your card statement ends on 8 December, so the real figures may be higher.', offerStatement: true });
+    expect(screen.getByText(/ends on 8 December/)).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Add statement' }));
     expect(onImport).toHaveBeenCalledTimes(1);
   });

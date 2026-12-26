@@ -92,7 +92,7 @@ describe('the opening screen', () => {
   it('asks someone with nothing in Fynora for a statement, and shows nothing else', async () => {
     vi.mocked(fynApi.home).mockResolvedValue(home({ hasRecords: false, covered: null, questions: [] }));
     show();
-    expect(await screen.findByText('Add a statement and I can start checking.')).toBeInTheDocument();
+    expect(await screen.findByText('Add a statement to ask me about your spending, budgets and balance.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Add statement' })).toHaveAttribute('href', '/app/import');
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'All checked' })).toBeNull();
@@ -226,9 +226,9 @@ describe('a typed question', () => {
   });
 
   it.each([
-    ['LIMIT_REACHED', 'You have used your 3 free questions for now. Questions you tap are always free.', '/app/billing', 'See Plus'],
-    ['AI_OFF', 'Turn on AI features to type your own question.', '/app/settings?tab=data', 'Open Settings'],
-    ['UNAVAILABLE', "Typing a question isn't available right now. You can still tap one.", null, null],
+    ['LIMIT_REACHED', "You've used your 3 free questions for now. Questions you tap are always free.", '/app/billing', 'See Plus'],
+    ['AI_OFF', 'Turn on AI features to type your own questions.', '/app/settings?tab=data', 'Open Settings'],
+    ['UNAVAILABLE', "You can't type questions right now. You can still tap one.", null, null],
   ] as const)('is replaced by one line while %s, and tapping still works', async (state, words, href, link) => {
     vi.mocked(fynApi.home).mockResolvedValue(home({ typed: { state, left: state === 'LIMIT_REACHED' ? 0 : null, limit: state === 'LIMIT_REACHED' ? 3 : null } }));
     show();
@@ -244,8 +244,8 @@ describe('a typed question', () => {
     vi.mocked(fynApi.agree).mockRejectedValueOnce(refused(409, { errorCode: 'PRIVACY_005', message: 'This text has changed.' }));
     show();
     expect(await screen.findByRole('heading', { name: 'Before you type a question' })).toBeInTheDocument();
-    expect(screen.getByText(/any category of your own that you name/)).toBeInTheDocument();
-    expect(screen.getByText(/Questions you tap are never sent\./)).toBeInTheDocument();
+    expect(screen.getByText(/any category you created if you name it/)).toBeInTheDocument();
+    expect(screen.getByText(/Questions you tap never go to AI\./)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
     expect(screen.queryByRole('textbox')).toBeNull();
 

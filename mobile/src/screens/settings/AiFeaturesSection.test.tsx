@@ -80,7 +80,7 @@ describe('AiFeaturesSection', () => {
 
     await act(async () => { fireEvent(await loadedSwitch(), 'valueChange', false); });
 
-    expect(alert).toHaveBeenCalledWith('Turn off AI features?', expect.stringContaining('AI insight texts written for you so far are deleted'), expect.any(Array));
+    expect(alert).toHaveBeenCalledWith('Turn off AI features?', expect.stringContaining('It deletes the AI insight texts written for you so far'), expect.any(Array));
     expect(consent).not.toHaveBeenCalled();
     const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
     await act(async () => { buttons.find((b) => b.text === 'Turn off')!.onPress!(); });

@@ -5,7 +5,7 @@ import { rupees } from './insightsPage';
  *  a bar is beside the others. */
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const NOT_AVAILABLE = "Typing a question isn't available right now. You can still tap one.";
+const NOT_AVAILABLE = "You can't type questions right now. You can still tap one.";
 
 /** The question the server would offer for this month, in the words it would use. */
 export function spendingIn(month: string, category?: string): FynQuestion {
@@ -26,20 +26,26 @@ export const BUDGETS_QUESTION: FynQuestion = { text: 'Am I over any budget?', lo
 export const FYN_NOTICE = {
   version: '2026-12',
   title: 'Before you type a question',
-  sent: "What you type goes to Claude, an AI service by Anthropic. So do earlier questions you typed in this chat, the names of Fynora's standard categories, any category of your own that you name, and the account details needed to answer. If you attach a screenshot, its text goes too, with any earlier screenshots in this chat and their answers.",
-  kept: 'Names of people and account numbers Fynora recognises are hidden first. Anything else is sent as written. Questions you tap are never sent.',
+  intro: 'When you type a question, Fynora sends this to Claude, made by Anthropic:',
+  sent: [
+    'Your question, and earlier ones you typed in this chat.',
+    "Fynora's standard category names, and any category you created if you name it.",
+    'The account details needed to answer.',
+    'The text in a screenshot you attach, not the image, and in earlier ones in this chat, with their answers.',
+  ],
+  kept: "Fynora first hides people's names and account numbers it recognises. Everything else is sent as written. Questions you tap never go to AI.",
 };
 
 /** The line under the question box, or in its place when nothing can be typed. */
 export function typedLine({ state, left, limit }: FynTyped): string {
   switch (state) {
     case 'READY':
-      return left == null || limit == null ? 'Figures come from your statements. Not financial advice.'
+      return left == null || limit == null ? 'Figures come from your statements. This is not financial advice.'
         : `${left} of ${limit} free questions left today. Questions you tap are free.`;
     case 'LIMIT_REACHED':
-      return `You have used your ${limit == null ? '' : `${limit} `}free questions for now. Questions you tap are always free.`;
-    case 'AI_OFF': return 'Turn on AI features to type your own question.';
-    case 'TRY_LATER': return "Fyn couldn't answer your last typed questions. Please try typing again later. You can still tap one.";
+      return `You've used your ${limit == null ? '' : `${limit} `}free questions for now. Questions you tap are always free.`;
+    case 'AI_OFF': return 'Turn on AI features to type your own questions.';
+    case 'TRY_LATER': return "Fyn couldn't answer your last typed questions. Try again later. You can still tap a question.";
     default: return NOT_AVAILABLE;
   }
 }

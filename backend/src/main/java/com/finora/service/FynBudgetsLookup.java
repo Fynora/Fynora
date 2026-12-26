@@ -30,7 +30,7 @@ public class FynBudgetsLookup {
     @Transactional(readOnly = true)
     public FynLookupResult answer(UUID userId) {
         List<BudgetDto> budgets = budgetService.listForUser(userId);
-        if (budgets.isEmpty()) return new FynLookupResult(true, "You have not set any budgets yet.", null);
+        if (budgets.isEmpty()) return new FynLookupResult(true, "You haven't set up any budgets yet.", null);
 
         LocalDate today = coverageReader.today(userId);
         YearMonth month = YearMonth.from(today);
@@ -69,7 +69,7 @@ public class FynBudgetsLookup {
     public FynLookupResult answer(UUID userId, String category) {
         BudgetDto budget = budgetService.listForUser(userId).stream()
                 .filter(b -> b.categoryName().equalsIgnoreCase(category)).findFirst().orElse(null);
-        if (budget == null) return FynLookupResult.notAnswered("You have no budget for " + category + ".");
+        if (budget == null) return FynLookupResult.notAnswered("You don't have a budget for " + category + ".");
 
         LocalDate today = coverageReader.today(userId);
         YearMonth month = YearMonth.from(today);

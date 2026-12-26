@@ -36,7 +36,13 @@ export function FynNotice() {
       {/* At large text sizes the words scroll, so that the button stays in reach and Fyn in view. */}
       <ScrollView style={{ maxHeight: height * 0.4 }} alwaysBounceVertical={false}>
         <Text accessibilityRole="header" style={[typography.labelM, styles.title, { color: c.ink }]}>{FYN_NOTICE.title}</Text>
-        <Text style={words}>{FYN_NOTICE.sent}</Text>
+        <Text style={words}>{FYN_NOTICE.intro}</Text>
+        {FYN_NOTICE.sent.map((line) => (
+          <View key={line} style={styles.point}>
+            <Text style={words} accessible={false}>•</Text>
+            <Text style={[words, styles.pointWords]}>{line}</Text>
+          </View>
+        ))}
         <Text style={[words, styles.next]}>{FYN_NOTICE.kept}</Text>
         <LegalLink label="Privacy Policy" path="/privacy" />
       </ScrollView>
@@ -50,4 +56,6 @@ const styles = StyleSheet.create({
   card: { borderRadius: 24, paddingHorizontal: spacing.md, paddingVertical: spacing.ms },
   title: { marginBottom: spacing.xs },
   next: { marginTop: spacing.sm },
+  point: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
+  pointWords: { flex: 1 },
 });

@@ -43,7 +43,7 @@ final class FynAiCalls {
         } catch (RuntimeException e) {
             write(userId, conversationId, null, (int) (System.currentTimeMillis() - startedAt), e.getMessage(), null, null);
             if (e instanceof ApiException apiException) throw apiException;
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "Fyn could not answer that right now.");
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "Fyn couldn't answer that right now.");
         }
     }
 

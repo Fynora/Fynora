@@ -81,10 +81,10 @@ describe('reframed landing copy', () => {
 
   it('names the AI vendor in the FAQ answer that says a question leaves Fynora', () => {
     const aiAnswer = faq.items.find(([q]) => /AI on my data/i.test(q));
-    expect(aiAnswer?.[1]).toMatch(/Anthropic/);
+    expect(aiAnswer?.[1]).toMatch(/Claude, made by Anthropic/);
     expect(aiAnswer?.[1]).toMatch(/Importing a statement does not send it/i);
     // All three AI uses the privacy policy lists, not only Ask Fyn.
-    expect(aiAnswer?.[1]).toMatch(/The AI insights on the Insights page are written by Anthropic's Claude/i);
+    expect(aiAnswer?.[1]).toMatch(/The AI insights on the Insights page are written by Claude/i);
     expect(aiAnswer?.[1]).toMatch(/add a transaction by hand/i);
   });
 });

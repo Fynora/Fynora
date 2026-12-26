@@ -23,11 +23,11 @@ export function ConsentNotice() {
       </ul>
       <p className="font-medium">Optional: AI features</p>
       <p className="text-muted">
-        Ask Fyn, AI insights and AI category suggestions send the question you ask, the account figures
-        needed to answer it, or the description of a transaction you add by hand or ask it to sort, to
-        Anthropic (Claude).
-        Names and account numbers Fynora recognises are hidden first. They stay off unless you tick the box
-        below.
+        Ask Fyn, AI insights and AI category suggestions use Claude, made by Anthropic, but stay off unless
+        you tick the box below. When on, Fynora sends the questions you type, the text of any screenshot you
+        attach and the account figures needed to answer, plus amounts and category names for AI insights. It
+        may also send the description of a transaction you add by hand without choosing a category, or ask
+        AI to sort. Before sending, Fynora hides people's names and account numbers it recognises.
       </p>
       <p className="font-medium">Your choices</p>
       <p className="text-muted">

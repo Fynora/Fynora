@@ -133,6 +133,17 @@ class AiOutboundPayloadIT extends AbstractIntegrationTest {
                 .contains("[name-");
     }
 
+    /** The notice before the first typed question says account numbers are hidden: true of both ways a question is answered. */
+    @Test
+    void askFyn_hidesTheNumbersAPersonTypes() {
+        ResponseEntity<String> response = post("/api/v1/fyn/chat", Map.of("message",
+                "What is in account " + ACCOUNT_NUMBER + ", and did 9000000001 or shop@okaxis pay me on 2026-10-01?")); // synthetic-ok
+
+        assertThat(response.getStatusCode().is2xxSuccessful()).as(response.getBody()).isTrue();
+        assertThat(everythingSent()).doesNotContain(ACCOUNT_NUMBER).doesNotContain("9000000001").doesNotContain("shop@okaxis") // synthetic-ok
+                .contains("[redacted-number]").contains("2026-10-01");
+    }
+
     @Test
     void aHandTypedTransaction_sendsNoIdentifiersAndNoNames() {
         String vpa = "qzxhw" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);

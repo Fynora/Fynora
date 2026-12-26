@@ -586,9 +586,9 @@ public enum ErrorCode {
     TERMS_NOT_ACCEPTED("PRIVACY_003", HttpStatus.BAD_REQUEST,
             "Please confirm you are 18 or older and agree to the Terms of Service and Privacy Policy."),
     FYN_NOTICE_NOT_AGREED("PRIVACY_004", HttpStatus.FORBIDDEN,
-            "Before you type a question, please read what is sent and agree to it."),
+            "Before typing a question, please read what we send and agree to it."),
     FYN_NOTICE_OUTDATED("PRIVACY_005", HttpStatus.CONFLICT,
-            "This text has changed. Please update the app or reload the page to read the current one."),
+            "This notice has changed. Update the app or reload the page to read the latest version."),
 
     // Goals. Each contribution can be within the request limit and the running total still pass
     // what the goals table can hold (NUMERIC(14,2)); see GoalService.addContribution.

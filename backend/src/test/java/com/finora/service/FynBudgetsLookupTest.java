@@ -67,16 +67,16 @@ class FynBudgetsLookupTest {
 
         FynLookupResult none = lookup.answer(userId, "Dining");
         assertThat(none.answered()).isFalse();
-        assertThat(none.sentence()).isEqualTo("You have no budget for Dining.");
+        assertThat(none.sentence()).isEqualTo("You don't have a budget for Dining.");
         assertThat(none.card()).isNull();
     }
 
     @Test
     void oneBudgetWithNothingRecordedSaysThat() {
-        covered(new FynCoverage(CoverageStatus.NO_STATEMENT, "No statement covers December 2026 yet.", null, true));
+        covered(new FynCoverage(CoverageStatus.NO_STATEMENT, "We don't have a statement covering December 2026 yet.", null, true));
         has(budget("Groceries", "6000", "0"), budget("Dining", "2000", "0"));
 
-        assertThat(lookup.answer(userId, "Dining").sentence()).isEqualTo("No statement covers December 2026 yet.");
+        assertThat(lookup.answer(userId, "Dining").sentence()).isEqualTo("We don't have a statement covering December 2026 yet.");
     }
 
     @Test
@@ -101,12 +101,12 @@ class FynBudgetsLookupTest {
 
     @Test
     void withNothingFromThisMonthItSaysThat_notThatAllIsWell() {
-        covered(new FynCoverage(CoverageStatus.NO_STATEMENT, "No statement covers December 2026 yet.", null, true));
+        covered(new FynCoverage(CoverageStatus.NO_STATEMENT, "We don't have a statement covering December 2026 yet.", null, true));
         has(budget("Groceries", "6000", "0"));
 
         FynLookupResult result = lookup.answer(userId);
 
-        assertThat(result.sentence()).isEqualTo("No statement covers December 2026 yet.");
+        assertThat(result.sentence()).isEqualTo("We don't have a statement covering December 2026 yet.");
         assertThat(result.card().coverage().offerStatement()).isTrue();
     }
 
@@ -114,7 +114,7 @@ class FynBudgetsLookupTest {
     void noBudgets() {
         has();
 
-        assertThat(lookup.answer(userId)).isEqualTo(new FynLookupResult(true, "You have not set any budgets yet.", null));
+        assertThat(lookup.answer(userId)).isEqualTo(new FynLookupResult(true, "You haven't set up any budgets yet.", null));
     }
 
     private void covered(FynCoverage held) {

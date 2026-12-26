@@ -212,14 +212,14 @@ class FynSpendingLookupIT extends AbstractIntegrationTest {
     void anUnknownCategoryIsNotZero() {
         FynLookupResult result = lookup.answer(userId, List.of("Cabs"), OCT, OCT);
 
-        assertThat(result).isEqualTo(new FynLookupResult(false, "You have no category called Cabs.", null));
+        assertThat(result).isEqualTo(new FynLookupResult(false, "You don't have a category named Cabs.", null));
     }
 
     @Test
     void noStatementIsNotZero() {
         FynLookupResult result = lookup.answer(userId, List.of(), OCT, OCT);
 
-        assertThat(result.sentence()).isEqualTo("No statement covers October 2025 yet.");
+        assertThat(result.sentence()).isEqualTo("We don't have a statement covering October 2025 yet.");
         assertThat(result.card().total()).isNull();
         assertThat(result.card().coverage().offerStatement()).isTrue();
     }
@@ -229,7 +229,7 @@ class FynSpendingLookupIT extends AbstractIntegrationTest {
         buy("80", OCT.atDay(4), "Transport", "Sample Metro");
         YearMonth ahead = YearMonth.now().plusYears(3);
 
-        assertThat(lookup.answer(userId, List.of(), ahead, ahead).sentence()).startsWith("No statement covers ");
+        assertThat(lookup.answer(userId, List.of(), ahead, ahead).sentence()).startsWith("We don't have a statement covering ");
     }
 
     @Test
@@ -248,7 +248,7 @@ class FynSpendingLookupIT extends AbstractIntegrationTest {
         buy("80", OCT.atDay(4), "Transport", "Sample Metro");
         List<String> five = List.of("Transport", "Groceries", "Rent", "Investments", "Fifth");
         List<String> six = List.of("Transport", "Groceries", "Rent", "Investments", "Fifth", "Sixth");
-        String limit = "I can show up to 5 categories and 12 months at a time. Reports has the rest.";
+        String limit = "I can show up to 5 categories and 12 months at once. You can see the rest in Reports.";
 
         assertThat(lookup.answer(userId, five, OCT.minusMonths(11), OCT).answered()).isTrue();
         assertThat(lookup.answer(userId, six, OCT, OCT)).isEqualTo(new FynLookupResult(false, limit, null));
@@ -281,7 +281,7 @@ class FynSpendingLookupIT extends AbstractIntegrationTest {
             assertThat(card.months().get(1).partial()).isTrue();
             assertThat(card.months().get(2).amount()).isEqualByComparingTo("250");
             assertThat(card.coverage().note())
-                    .isEqualTo("Nothing from September 2025 is in yet, so the real figures may be higher.");
+                    .isEqualTo("We have nothing from September 2025 yet, so the real figures may be higher.");
         }
     }
 

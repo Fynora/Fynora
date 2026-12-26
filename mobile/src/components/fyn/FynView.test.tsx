@@ -113,7 +113,7 @@ describe('the opening screen', () => {
   it('asks someone with nothing in Fynora for a statement, and shows nothing else', async () => {
     jest.mocked(fynApi.home).mockResolvedValue(home({ hasRecords: false, covered: null, questions: [] }));
     show();
-    expect(await screen.findByText('Add a statement and I can start checking.')).toBeOnTheScreen();
+    expect(await screen.findByText('Add a statement to ask me about your spending, budgets and balance.')).toBeOnTheScreen();
     await tap('Add statement');
     expect(navigate).toHaveBeenCalledWith('Import');
     expect(screen.queryByLabelText('Ask about your money')).toBeNull();
@@ -225,8 +225,8 @@ describe('before the first typed question', () => {
     jest.mocked(fynApi.agree).mockRejectedValueOnce(refused(409, { errorCode: 'PRIVACY_005', message: 'This text has changed.' }));
     show();
     expect(await screen.findByRole('header', { name: 'Before you type a question' })).toBeOnTheScreen();
-    expect(screen.getByText(/any category of your own that you name/)).toBeOnTheScreen();
-    expect(screen.getByText(/Questions you tap are never sent\./)).toBeOnTheScreen();
+    expect(screen.getByText(/any category you created if you name it/)).toBeOnTheScreen();
+    expect(screen.getByText(/Questions you tap never go to AI\./)).toBeOnTheScreen();
     expect(screen.getByRole('link', { name: 'Privacy Policy' })).toBeOnTheScreen();
     expect(screen.queryByLabelText('Ask about your money')).toBeNull();
 
@@ -282,9 +282,9 @@ describe('a typed question', () => {
   });
 
   it.each([
-    ['LIMIT_REACHED', 'You have used your 3 free questions for now. Questions you tap are always free.', 'Subscription', 'See Plus'],
-    ['AI_OFF', 'Turn on AI features to type your own question.', 'SettingsData', 'Open Settings'],
-    ['UNAVAILABLE', "Typing a question isn't available right now. You can still tap one.", null, null],
+    ['LIMIT_REACHED', "You've used your 3 free questions for now. Questions you tap are always free.", 'Subscription', 'See Plus'],
+    ['AI_OFF', 'Turn on AI features to type your own questions.', 'SettingsData', 'Open Settings'],
+    ['UNAVAILABLE', "You can't type questions right now. You can still tap one.", null, null],
   ] as const)('is replaced by one line while %s, and tapping still works', async (state, words, to, link) => {
     const limited = state === 'LIMIT_REACHED';
     jest.mocked(fynApi.home).mockResolvedValue(home({ typed: { state, left: limited ? 0 : null, limit: limited ? 3 : null } }));

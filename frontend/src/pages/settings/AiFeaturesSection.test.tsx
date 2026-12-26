@@ -76,7 +76,7 @@ describe('AiFeaturesSection', () => {
 
     fireEvent.click(await loadedSwitch());
     expect(screen.getByText('Turn off AI features?')).toBeInTheDocument();
-    expect(screen.getByText(/AI insight texts written for you so far are deleted/)).toBeInTheDocument();
+    expect(screen.getByText(/It deletes the AI insight texts written for you so far/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(userApi.consent).not.toHaveBeenCalled();

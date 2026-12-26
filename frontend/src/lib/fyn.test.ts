@@ -20,16 +20,16 @@ describe('typedLine', () => {
     expect(typed('READY', 0, 3)).toBe('0 of 3 free questions left today. Questions you tap are free.');
   });
   it('says nothing about a limit on a plan without one', () => {
-    expect(typed('READY')).toBe('Figures come from your statements. Not financial advice.');
+    expect(typed('READY')).toBe('Figures come from your statements. This is not financial advice.');
   });
   it('says why nothing can be typed, and what still works', () => {
-    expect(typed('LIMIT_REACHED', 0, 3)).toBe('You have used your 3 free questions for now. Questions you tap are always free.');
-    expect(typed('AI_OFF')).toBe('Turn on AI features to type your own question.');
-    expect(typed('UNAVAILABLE')).toBe("Typing a question isn't available right now. You can still tap one.");
-    expect(typed('TRY_LATER')).toBe("Fyn couldn't answer your last typed questions. Please try typing again later. You can still tap one.");
+    expect(typed('LIMIT_REACHED', 0, 3)).toBe("You've used your 3 free questions for now. Questions you tap are always free.");
+    expect(typed('AI_OFF')).toBe('Turn on AI features to type your own questions.');
+    expect(typed('UNAVAILABLE')).toBe("You can't type questions right now. You can still tap one.");
+    expect(typed('TRY_LATER')).toBe("Fyn couldn't answer your last typed questions. Try again later. You can still tap a question.");
   });
   it('treats a state it does not know as not available', () => {
-    expect(typed('SOMETHING_NEW' as FynTyped['state'])).toBe("Typing a question isn't available right now. You can still tap one.");
+    expect(typed('SOMETHING_NEW' as FynTyped['state'])).toBe("You can't type questions right now. You can still tap one.");
   });
 });
 

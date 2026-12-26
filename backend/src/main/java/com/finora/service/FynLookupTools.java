@@ -29,9 +29,9 @@ final class FynLookupTools {
     static final String NO_LOOKUP = "NO_LOOKUP";
     static final int MAX_LOOKUPS = 3;
 
-    private static final String NO_CATEGORY = "I could not match that to one of your categories.";
-    private static final String NO_MONTH = "I could not tell which month you mean.";
-    private static final String TOO_MANY = "I can look up three things at a time.";
+    private static final String NO_CATEGORY = "I couldn't match that to any of your categories.";
+    private static final String NO_MONTH = "I'm not sure which month you mean.";
+    private static final String TOO_MANY = "I can look up only three things at once.";
 
     private static final Map<String, Object> CATEGORIES = Map.of("type", "array", "items", Map.of("type", "string"),
             "description", "Names from the user's list of categories, exactly as written there. Leave out for all spending.");
