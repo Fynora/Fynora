@@ -51,6 +51,12 @@ if (!window.ResizeObserver) {
       this.callback = callback;
     }
     observe(target: Element) {
+      // recharts 3.11.3 ignores the entry below and reads clientWidth/clientHeight off the element,
+      // which jsdom always reports as 0, so the observed element reports the same size both ways.
+      Object.defineProperties(target, {
+        clientWidth: { configurable: true, value: 400 },
+        clientHeight: { configurable: true, value: 220 },
+      });
       this.callback(
         [{ target, contentRect: { width: 400, height: 220 } } as unknown as ResizeObserverEntry],
         this as unknown as ResizeObserver
