@@ -378,3 +378,12 @@ updates:
     open-pull-requests-limit: 2
     commit-message:
       prefix: "chore(deps)"
+    ignore:
+      # Java moves by hand, everywhere at once (scripts/check-java-versions.py).
+      # The maven tag carries the Java number: Dependabot reads "3.10.3-eclipse-temurin-25" as
+      # version 3.10.3.25, so "3-eclipse-temurin-27" (3.27) looks newer (PR #2955), and no version
+      # range can exclude only the Java part. So this image is not offered at all; move it by hand,
+      # with the Maven version in backend/.mvn/wrapper.
+      - dependency-name: "maven"
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major"]
