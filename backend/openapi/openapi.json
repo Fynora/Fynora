@@ -3313,6 +3313,37 @@
                 }
             }
         },
+        "/api/v1/transactions/{id}/category/undo": {
+            "post": {
+                "tags": [
+                    "transaction-controller"
+                ],
+                "operationId": "undoCategory",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseTransactionDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/transactions/{id}/acknowledge-bank-correction": {
             "post": {
                 "tags": [
@@ -19422,6 +19453,10 @@
                             "SIMILAR",
                             "ONLY_THIS"
                         ]
+                    },
+                    "version": {
+                        "type": "integer",
+                        "format": "int64"
                     }
                 }
             },
@@ -19581,6 +19616,10 @@
                             "DHOBI",
                             "OTHER"
                         ]
+                    },
+                    "version": {
+                        "type": "integer",
+                        "format": "int64"
                     }
                 }
             },

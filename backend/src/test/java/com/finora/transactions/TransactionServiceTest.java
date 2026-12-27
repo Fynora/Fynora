@@ -64,6 +64,7 @@ class TransactionServiceTest {
     private com.finora.service.SharedCorpusService sharedCorpusService;
     private com.finora.service.UserMerchantCategoryResolutionService userMerchantCategoryResolutionService;
     private com.finora.service.GlobalRuleOverrides globalRuleOverrides;
+    private CategoryUndoStore categoryUndo;
     private TransactionService transactionService;
 
     private final UUID userId = UUID.randomUUID();
@@ -113,12 +114,14 @@ class TransactionServiceTest {
         sharedCorpusService = mock(com.finora.service.SharedCorpusService.class);
         userMerchantCategoryResolutionService = mock(com.finora.service.UserMerchantCategoryResolutionService.class);
         globalRuleOverrides = mock(com.finora.service.GlobalRuleOverrides.class);
+        categoryUndo = mock(CategoryUndoStore.class);
         transactionService = new TransactionService(transactionRepository, categoryRepository, accountRepository,
                 statementImportRepository, categorizationService, reconciliationService, recurringService,
                 auditService, auditLogRepository, bankManagementService, userRepository, smsProvider, transactionGroupingService,
                 reconciliationMetrics, transactionGraphService, sharedCorpusService, userMerchantCategoryResolutionService,
                 mock(com.finora.observability.QuickSortMetrics.class), globalRuleOverrides,
-                mock(com.finora.repository.PersonRelationshipFilingRepository.class));
+                mock(com.finora.repository.PersonRelationshipFilingRepository.class),
+                categoryUndo, mock(com.finora.repository.CategoryRuleRepository.class));
 
         dummyCategory = new Category();
         ReflectionTestUtils.setField(dummyCategory, "id", UUID.randomUUID());
@@ -1368,6 +1371,7 @@ class TransactionServiceTest {
         assertThat(existing.isNeedsCategoryReview()).isFalse();
         assertThat(existing.getDecisionSource()).isEqualTo(Transaction.DecisionSource.MANUAL);
         assertThat(existing.getDecisionRuleId()).isNull();
+        verify(categoryUndo).forget(txnId); // a newer choice than any "Only this one" before it
         // categorizationService.learn() is what actually resolves the merchant and calls
         // MerchantLearningService.confirm() internally -- see CategorizationService.learn()'s
         // own doc comment. This is the assertion that ties confirm-category to real merchant

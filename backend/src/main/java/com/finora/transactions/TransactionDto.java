@@ -94,7 +94,10 @@ public record TransactionDto(
         boolean canChoosePerson,
         /** Ideas 5 (2026-12-06): the tag of the person on the other side ("COOK"), RELATIVE for the old family
          *  switch with no tag; null with none, on a row that does not read as a person, and in admin views. */
-        com.finora.people.PersonRelationship relationship
+        com.finora.people.PersonRelationship relationship,
+        /** The payment's version. Sent back with an edit ({@link UpdateRequest#version}), it stops the edit
+         *  from replacing a change made since. Background work raises it too. */
+        long version
 ) {
     public static TransactionDto from(Transaction t, String categoryName) {
         return new TransactionDto(t.getId(), t.getAccountId(), t.getCategoryId(), categoryName, t.getTxnDate(),
@@ -117,7 +120,16 @@ public record TransactionDto(
                 null,
                 t.getReconciliationStatus() == Transaction.ReconciliationStatus.OK
                         && !com.finora.util.CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey()),
-                null);
+                null, t.getVersion() == null ? 0 : t.getVersion());
+    }
+
+    /** This row with the version the database now holds. */
+    TransactionDto withVersion(long stored) {
+        return new TransactionDto(id, accountId, categoryId, categoryName, date, description, merchant, paymentMethod,
+                amount, type, tags, notes, reconciliationStatus, recurring, needsCategoryReview, pendingBankCorrection,
+                categoryManuallySet, counterpartyType, counterpartySetByCustomer, international, foreignCurrency,
+                foreignAmount, awaitingTransferPartner, referenceNumber, balanceAfter, cardInstalment, logoDomain, personName,
+                canChoosePerson, relationship, stored);
     }
 
     /** This row with the user's name for its person (or null). */
@@ -126,7 +138,7 @@ public record TransactionDto(
                 amount, type, tags, notes, reconciliationStatus, recurring, needsCategoryReview, pendingBankCorrection,
                 categoryManuallySet, counterpartyType, counterpartySetByCustomer, international, foreignCurrency,
                 foreignAmount, awaitingTransferPartner, referenceNumber, balanceAfter, cardInstalment, logoDomain, name,
-                canChoosePerson, relationship);
+                canChoosePerson, relationship, version);
     }
 
     /** This row with its person's tag (or null). */
@@ -135,7 +147,7 @@ public record TransactionDto(
                 amount, type, tags, notes, reconciliationStatus, recurring, needsCategoryReview, pendingBankCorrection,
                 categoryManuallySet, counterpartyType, counterpartySetByCustomer, international, foreignCurrency,
                 foreignAmount, awaitingTransferPartner, referenceNumber, balanceAfter, cardInstalment, logoDomain, personName,
-                canChoosePerson, tag);
+                canChoosePerson, tag, version);
     }
 
     /** This row once the user said whose payment it is: the choice can be changed or undone. */
@@ -145,7 +157,7 @@ public record TransactionDto(
                 amount, type, tags, notes, reconciliationStatus, recurring, needsCategoryReview, pendingBankCorrection,
                 categoryManuallySet, counterpartyType, counterpartySetByCustomer, international, foreignCurrency,
                 foreignAmount, awaitingTransferPartner, referenceNumber, balanceAfter, cardInstalment, logoDomain, personName,
-                reconciliationStatus == Transaction.ReconciliationStatus.OK, relationship);
+                reconciliationStatus == Transaction.ReconciliationStatus.OK, relationship, version);
     }
 
     /** Body of {@code PUT /transactions/{id}/counterparty}: PERSON, BUSINESS, FINANCIAL_INSTITUTION or
@@ -206,11 +218,21 @@ public record TransactionDto(
                                  @Size(max = 5000, message = NOTES_SIZE_MESSAGE) String notes,
                                  @Size(max = 20, message = TAGS_COUNT_MESSAGE)
                                  List<@Size(max = 255, message = TAG_SIZE_MESSAGE) String> tags,
-                                 CategoryScope applyTo) {
+                                 CategoryScope applyTo,
+                                 /** The {@link TransactionDto#version} the edit was made from: refused when the
+                                  *  payment has changed since. Null, as from a client that predates it, saves
+                                  *  over whatever is there. */
+                                 Long version) {
+        /** The arity before an edit could name the version it was made from. */
+        public UpdateRequest(LocalDate date, String description, String merchant, BigDecimal amount, String type,
+                             String categoryName, String notes, List<String> tags, CategoryScope applyTo) {
+            this(date, description, merchant, amount, type, categoryName, notes, tags, applyTo, null);
+        }
+
         /** Pre-scope arity: a category change keeps the old behaviour (see {@link CategoryScope}). */
         public UpdateRequest(LocalDate date, String description, String merchant, BigDecimal amount, String type,
                              String categoryName, String notes, List<String> tags) {
-            this(date, description, merchant, amount, type, categoryName, notes, tags, null);
+            this(date, description, merchant, amount, type, categoryName, notes, tags, null, null);
         }
     }
 

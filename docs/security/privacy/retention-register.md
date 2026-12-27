@@ -20,6 +20,7 @@ The Privacy Policy quotes this register, so a change to a rule here must change 
 | Sessions and refresh tokens | Signed-in sessions | 24 h idle, 30 days maximum. Deleted with the account. | Expiry; account purge | Privacy Policy, Data Encryption & Security | | |
 | Email sign-in codes | Sign-in | 24 hours | `EmailLoginOtpRetentionSweepService` | code | | |
 | Send-a-statement codes | Upload from a computer | 24 hours | `StatementSendCodeRetentionSweep` | code (V293) | | |
+| A payment's category before its last "Only this one" change | Undo | Usable for 10 minutes, deleted within a day. Deleted with the account. | `CategoryUndoRetentionSweep`; account purge | code (V399) | | |
 | Terms acceptance records | Proof of consent | Kept after account deletion, linked to the anonymised row | Nothing | V302; not in the purge | | **Yes** (counsel item from WS7/8) |
 | AI consent answer and its history | Proof of consent | The answer is on the user row; each change is an audit row (see Audit logs) | As audit logs | `TermsConsentService` | | |
 | Sign-up source (referrer host, utm tags, first page) | Learn what brings people | Deleted with the account | Account purge | V286, V300 | | |

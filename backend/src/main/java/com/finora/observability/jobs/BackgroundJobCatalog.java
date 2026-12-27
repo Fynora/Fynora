@@ -90,6 +90,8 @@ public final class BackgroundJobCatalog {
                 "Moves stored secrets and statement files onto the current encryption key. Off except during a rotation.");
         put("StatementSendCodeRetentionSweep.sweep", "Send-a-statement code cleanup",
                 "Deletes send-a-statement codes a day after they were issued.");
+        put("CategoryUndoRetentionSweep.sweep", "Category undo cleanup",
+                "Deletes category changes that are too old to undo.");
         put("ImportSessionService.scheduledSweep", "Expired import session cleanup",
                 "Deletes import previews customers never confirmed, once they expire.");
 

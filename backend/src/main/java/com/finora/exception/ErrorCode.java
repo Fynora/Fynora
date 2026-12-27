@@ -87,6 +87,10 @@ public enum ErrorCode {
     /** Payee joins (2026-12-01). TXN_031 on, clear of the People parts still being built. */
     PAYEE_JOIN_SAME_PAYEE("TXN_031", HttpStatus.UNPROCESSABLE_ENTITY, "That's the same payee."),
     PAYEE_JOINS_OFF("TXN_032", HttpStatus.CONFLICT, "Joining payees isn't available yet."),
+    /** Undo of "Only this one": too late, already undone, or the category was chosen another way since. */
+    TXN_UNDO_GONE("TXN_036", HttpStatus.CONFLICT, "This change can't be undone any more."),
+    /** An edit made from an out-of-date copy. A client loads the latest and lets them save again. */
+    TXN_CHANGED_SINCE_OPENED("TXN_037", HttpStatus.CONFLICT, "This payment changed since you opened it."),
     PEOPLE_ALREADY_ANSWERED("TXN_019", HttpStatus.UNPROCESSABLE_ENTITY,
             "This was answered another way since the question was asked. Nothing was changed."),
     /** See {@code ReportableDates}: one row typed with a wrong year took over every money screen. */

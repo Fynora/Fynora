@@ -884,6 +884,8 @@ public class PeopleService {
             Transaction.CategoryChoice before = Transaction.CategoryChoice.of(debit);
             TransactionDto gift = transactionService.updateCategory(userId, debit.getId(), GIFTS_CATEGORY,
                     TransactionDto.CategoryScope.ONLY_THIS);
+            // Undone from People, by deleting the entry: the payment page's Undo would leave the loan let go.
+            transactionService.forgetCategoryUndo(debit.getId());
             LoanEntry letGo = new LoanEntry(userId, lentUnder.getOrDefault(debit.getId(), person), debit.getId(),
                     LoanEntry.Direction.LET_GO, gone);
             letGo.keepCategoryBeforeLetGo(before, gift.categoryId());
