@@ -33895,6 +33895,14 @@
                     },
                     "summaryFileName": {
                         "type": "string"
+                    },
+                    "supersededBy": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "sameFileAs": {
+                        "type": "string",
+                        "format": "uuid"
                     }
                 }
             },
@@ -48280,6 +48288,12 @@
                         "format": "int64"
                     },
                     "delta": {
+                        "type": "number"
+                    },
+                    "balanceBefore": {
+                        "type": "number"
+                    },
+                    "balanceAfter": {
                         "type": "number"
                     }
                 }

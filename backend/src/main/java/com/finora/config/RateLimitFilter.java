@@ -700,7 +700,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
         filterChain.doFilter(request, response);
 
-        if (limiter == importStageLimiter && request.getAttribute(LOCKED_FILE_ATTRIBUTE) != null
+        if (limiter != null && limiter == importStageLimiter && request.getAttribute(LOCKED_FILE_ATTRIBUTE) != null
                 && lockedFileLimiter.allow(ip)) {
             limiter.refund(ip, slot);
         }

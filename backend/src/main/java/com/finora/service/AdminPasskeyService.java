@@ -323,7 +323,7 @@ public class AdminPasskeyService {
             log.info("Passkey sign-in refused: success={} userVerified={}", result.isSuccess(), result.isUserVerified());
             throw signInRefused();
         }
-        AdminPasskey passkey = passkeyRepository.findByCredentialId(result.getCredentialId().getBytes())
+        AdminPasskey passkey = passkeyRepository.findByCredentialId(result.getCredential().getCredentialId().getBytes())
                 .orElseThrow(AdminPasskeyService::signInRefused);
         User user = userRepository.findById(passkey.getUserId())
                 .filter(u -> User.SCOPE_ADMIN.equalsIgnoreCase(u.getAccountScope()))

@@ -66,6 +66,8 @@ if (hasDom && !window.IntersectionObserver) {
     readonly root = null;
     readonly rootMargin = '';
     readonly thresholds: ReadonlyArray<number> = [];
+    // Takes what the real one takes, so app code that passes a callback and options matches.
+    constructor(_callback?: IntersectionObserverCallback, _options?: IntersectionObserverInit) {}
     observe() {}
     unobserve() {}
     disconnect() {}
