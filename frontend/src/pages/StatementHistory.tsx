@@ -219,7 +219,7 @@ export default function StatementHistory() {
       setPasswordPrompt(null);
       navigateToReimport(navigate, {
         reimportId: statement.id, staging: result.staging, accountId: result.accountId,
-        accountName: result.accountName, password,
+        accountName: result.accountName, onlyMonth: result.onlyMonth, password,
       });
     } catch (e: any) {
       const code = e.response?.data?.errorCode;

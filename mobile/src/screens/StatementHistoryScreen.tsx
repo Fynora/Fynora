@@ -163,6 +163,7 @@ export function StatementHistoryScreen() {
             accountId: result.accountId,
             accountName: result.accountName,
             staging: result.staging,
+            onlyMonth: result.onlyMonth,
             password,
             nonce: Date.now(),
           },

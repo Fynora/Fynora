@@ -362,6 +362,31 @@ describe('ImportScreen — re-import confirm attempt key', () => {
   });
 });
 
+describe('ImportScreen — re-importing a statement cut to its latest month', () => {
+  it('says why only that month is offered', async () => {
+    const params = reimportParams('stmt-month', 1);
+    mockRouteParams = {
+      reimport: { ...params.reimport, onlyMonth: { from: '2026-06-01', to: '2026-06-30' } },
+    };
+    render(tree());
+    await settle();
+
+    const notice = await screen.findByTestId('reimport-only-month');
+    expect(within(notice).getByText('Only June 2026 can be re-imported.')).toBeTruthy();
+    expect(within(notice).getByText(/The Free plan imports one month per statement/)).toBeTruthy();
+    expect(within(notice).getByText('See plans')).toBeTruthy();
+  });
+
+  it('says nothing about it for any other re-import', async () => {
+    mockRouteParams = reimportParams('stmt-whole', 2);
+    render(tree());
+    await settle();
+
+    expect(await screen.findByText(/^Import \d+ transaction/)).toBeTruthy();
+    expect(screen.queryByTestId('reimport-only-month')).toBeNull();
+  });
+});
+
 describe('ImportScreen — Cancel disabled during confirm', () => {
   beforeEach(() => {
     mockRouteParams = undefined;

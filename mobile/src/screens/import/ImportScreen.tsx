@@ -87,7 +87,7 @@ import { isUnsupportedStatementFile, pickStatement, type PickedStatement } from 
 import { useAuth } from '../../context/AuthContext';
 import { radius, spacing, useTheme } from '../../theme';
 import type { AppTabParamList } from '../../navigation/types';
-import type { DetectedAccountInfo, ImportSummary, StagedRow, UnparseableRow, VerificationReport } from '../../types';
+import type { DetectedAccountInfo, ImportSummary, ReimportResult, StagedRow, UnparseableRow, VerificationReport } from '../../types';
 import { VerificationPanel } from '../../components/VerificationPanel';
 import { flaggedRows } from '../../components/verificationFlags';
 import { trackNavigation } from '../../lib/trackNavigation';
@@ -553,7 +553,7 @@ export function ImportScreen() {
   // through only for a protected PDF -- see ReimportParams's own doc comment on why it has to
   // survive past staging now, and StatementImportService.confirmReimport's for the incident that
   // made it necessary.
-  const [reimport, setReimport] = useState<{ statementImportId: string; accountId: string; accountName: string; password?: string } | null>(null);
+  const [reimport, setReimport] = useState<{ statementImportId: string; accountId: string; accountName: string; password?: string; onlyMonth?: ReimportResult['onlyMonth'] } | null>(null);
   // The nonce of the re-import already loaded into the review step; see the block below.
   const [consumedReimportNonce, setConsumedReimportNonce] = useState<number | null>(null);
   // A ref, not useState: nothing renders from this value, it exists purely to stop the effect
@@ -704,6 +704,7 @@ export function ImportScreen() {
       accountId: reimportParam.accountId,
       accountName: reimportParam.accountName,
       password: reimportParam.password,
+      onlyMonth: reimportParam.onlyMonth,
     });
     // A new re-import target is a new attempt, never a retry of whatever this screen was doing
     // before -- same reasoning as resetToUpload's identical line. Without this, a key kept after a
@@ -2384,6 +2385,9 @@ export function ImportScreen() {
   const latestMonth = freePlanLimit?.latestMonthFrom
     ? new Date(`${freePlanLimit.latestMonthFrom}T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
     : null;
+  const reimportMonth = reimport?.onlyMonth
+    ? new Date(`${reimport.onlyMonth.from}T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
+    : null;
   const latestMonthRows = freePlanLimit?.latestMonthRows ?? 0;
   const latestMonthCount = `${latestMonthRows} ${latestMonthRows === 1 ? 'transaction' : 'transactions'}`;
 
@@ -2579,6 +2583,16 @@ export function ImportScreen() {
             </View>
             {checksFirst ? checksPanel : null}
 
+            {reimportMonth ? (
+              // Why a re-import lists one month of a longer file. The server sends only that month's rows.
+              <View style={[styles.section, styles.limitNotice]} testID="reimport-only-month" accessibilityRole="text">
+                <Text style={[styles.body, { color: c.ink }]}>{`Only ${reimportMonth} can be re-imported.`}</Text>
+                <Text style={[styles.body, { color: c.muted }]}>
+                  {`You imported only ${reimportMonth} from this statement. The Free plan imports one month per statement, so the other months in this file are left out. With Plus, you can re-import the whole statement.`}
+                </Text>
+                <Button label="See plans" variant="link" onPress={openPlans} />
+              </View>
+            ) : null}
             {freePlanLimit && !reimport && latestMonthOnly && latestMonth ? (
               // Chosen: what is being imported, why the rest is left out, and what Plus would do instead.
               // The keys keep the two notices apart. Without them React reuses the "Import only" button for

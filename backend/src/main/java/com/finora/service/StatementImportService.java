@@ -18,6 +18,8 @@ import com.finora.accounts.AccountBalanceConvention;
 import com.finora.accounts.AccountDto;
 import com.finora.imports.ConfirmedRowIntegrity;
 import com.finora.imports.CoverageWarnings;
+import com.finora.imports.FreeLatestMonth;
+import com.finora.imports.LatestMonthImport;
 import com.finora.imports.ImportService;
 import com.finora.imports.SourceSection;
 import com.finora.imports.naming.StatementName;
@@ -313,7 +315,38 @@ public class StatementImportService {
         Account account = accountRepository.findById(si.getAccountId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
                         "The account this statement was imported into no longer exists."));
-        return new com.finora.dto.StatementImportDto.ReimportResult(staging, account.getId(), account.getName());
+        FreeLatestMonth.Month month = LatestMonthImport.monthOf(si);
+        if (month == null || importService.freePlanLimitNotice(userId, staging, null) == null) {
+            return new com.finora.dto.StatementImportDto.ReimportResult(staging, account.getId(), account.getName(), null);
+        }
+        // Only that month's rows leave the server, so an app version that knows nothing of this limit
+        // reviews and sends back exactly what may be imported.
+        return new com.finora.dto.StatementImportDto.ReimportResult(LatestMonthImport.onlyMonth(staging, month),
+                account.getId(), account.getName(),
+                new com.finora.dto.StatementImportDto.OnlyMonth(month.from(), month.to()));
+    }
+
+    /**
+     * The one month this re-import may bring in, or null when the whole statement may come in.
+     *
+     * <p>A statement imported as only its latest month (V397) may be re-imported as only that month
+     * while the plan has the one-month limit (Sid, 2026-12-27): the stored file holds every month, so
+     * unchecked, a re-import was a way round the limit. One imported in full is never restricted, nor
+     * is anyone whose plan or sealed pass lifts the limit.
+     *
+     * <p>A review opened while limited holds only that month's rows. If the person upgrades before
+     * confirming it, those rows are still what they reviewed, so they are imported as that month
+     * rather than refused for not being the whole file.
+     */
+    private FreeLatestMonth.Month monthToKeepTo(UUID userId, StatementImport original,
+                                                com.finora.dto.ImportDto.StagingResponse fresh,
+                                                List<com.finora.dto.ImportDto.ConfirmedRow> sent) {
+        FreeLatestMonth.Month month = LatestMonthImport.monthOf(original);
+        if (month == null) return null;
+        if (importService.freePlanLimitNotice(userId, fresh, null) != null) return month;
+        boolean sentOnlyTheMonth = sent.size() < fresh.rows().size() && !sent.isEmpty()
+                && sent.stream().allMatch(r -> month.contains(r.date()));
+        return sentOnlyTheMonth ? month : null;
     }
 
     /**
@@ -453,6 +486,15 @@ public class StatementImportService {
         // The guarantee: whatever the client was shown, these bytes are judged again before anything
         // is written. Before the row check, so a held re-read gets this answer, not a row mismatch.
         refuseIfUploadWouldHold(freshStaging);
+        FreeLatestMonth.Month onlyMonth = monthToKeepTo(userId, original, freshStaging, request.rows());
+        if (onlyMonth != null) {
+            LatestMonthImport.requireOnlyMonthTicked(request.rows(), onlyMonth);
+            FreeLatestMonth.Figures figures = FreeLatestMonth.figures(freshStaging.rows(), onlyMonth);
+            freshStaging = LatestMonthImport.onlyMonth(freshStaging, onlyMonth);
+            request = request.withRows(request.rows().stream().filter(r -> onlyMonth.contains(r.date())).toList())
+                    .withMonthFigures(figures.openingBalance(), figures.closingBalance(), onlyMonth.from(),
+                            onlyMonth.to());
+        }
         ConfirmedRowIntegrity.requireSameRows(freshStaging.rows(), request.rows());
         request = request.withRows(ConfirmedRowIntegrity.withStatementFacts(freshStaging.rows(), request.rows()));
 
@@ -465,11 +507,13 @@ public class StatementImportService {
                 request.statementOpeningBalance(), request.statementClosingBalance(), null,
                 request.statementPeriodStart(), request.statementPeriodEnd(),
                 request.totalAmountDue(), request.paymentDueDate());
-        // No Free one-month statement limit here, by decision (2026-10-06): this re-reads a statement
-        // already imported, possibly while on Plus, and a downgrade must not stop someone repairing
-        // their own records. The limit applies to new imports (ImportService.confirmSession);
-        // FreeStatementLimitAfterDowngradeIT pins this.
+        // No Free one-month statement limit on a statement imported in full, by decision (2026-10-06):
+        // this re-reads a statement already imported, possibly while on Plus, and a downgrade must not
+        // stop someone repairing their own records. The limit applies to new imports
+        // (ImportService.confirmSession), and to one imported as only its latest month, above.
+        // FreeStatementLimitAfterDowngradeIT pins both.
         var response = importService.confirm(userId, original.getFileName(), content, scoped, section);
+        if (onlyMonth != null) importService.markLatestMonthOnly(response.statementImportId());
         // The new statement is the same file, so it opens with the same saved password.
         if (response.statementImportId() != null) {
             statementPasswordService.copyToStatement(statementImportId, response.statementImportId());

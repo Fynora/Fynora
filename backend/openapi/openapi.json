@@ -24434,6 +24434,19 @@
                     }
                 }
             },
+            "ReimportOnlyMonth": {
+                "type": "object",
+                "properties": {
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                }
+            },
             "ReimportResult": {
                 "type": "object",
                 "properties": {
@@ -24446,6 +24459,9 @@
                     },
                     "accountName": {
                         "type": "string"
+                    },
+                    "onlyMonth": {
+                        "$ref": "#/components/schemas/ReimportOnlyMonth"
                     }
                 }
             },
