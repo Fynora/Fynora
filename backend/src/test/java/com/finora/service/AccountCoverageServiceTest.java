@@ -86,6 +86,8 @@ class AccountCoverageServiceTest {
         assertThat(dto.hasGaps()).isTrue();
         assertThat(dto.gaps()).hasSize(1);
         assertThat(dto.gaps().get(0).gapStart()).isEqualTo(LocalDate.of(2026, 6, 1));
+        assertThat(dto.gaps().get(0).balanceBefore()).isEqualByComparingTo("2000");
+        assertThat(dto.gaps().get(0).balanceAfter()).isEqualByComparingTo("2500");
     }
 
     private StatementImportRepository.UndatedRange undated(UUID statementId, LocalDate first, LocalDate last) {
