@@ -6,6 +6,7 @@ import com.finora.entity.Transaction;
 import com.finora.repository.AccountRepository;
 import com.finora.repository.CategoryRepository;
 import com.finora.repository.TransactionRepository;
+import com.finora.transactions.TransactionSummaryDto;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -511,6 +512,78 @@ public class ReportService {
 
     /** Largest first; named as the Reports page names a purchase. */
     public record PayeeLine(String payee, BigDecimal amount, int payments) {}
+
+    /**
+     * The totals over some of the user's payments, such as a filtered list: the figures {@link #forRange}
+     * gives when {@code rows} are every payment in a range, by the same rules, and the same again for each
+     * period inside them. Refunds are read from all of the user's payments, never from {@code rows}: a
+     * refund and its purchase can be on different sides of a filter.
+     *
+     * @param rows             the payments, whichever way the money went
+     * @param listed           only payments of this type are in the counts; null for both. Never narrows
+     *                         the money, see {@code TransactionSummaryService}
+     * @param window           whether the spending the People ledger makes is added, and for which dates
+     * @param ledgerCategoryId only ledger spending in this category is added; null for all
+     */
+    @Transactional(readOnly = true)
+    public TransactionSummaryDto summaryOf(UUID userId, List<Transaction> rows, Transaction.Type listed,
+                                           com.finora.people.ReportRows.Window window, UUID ledgerCategoryId,
+                                           java.util.function.Function<LocalDate, String> periodOf) {
+        RangeReader reader = readerFor(userId);
+        List<Transaction> reportable = reader.rows().reportable(rows, window).stream()
+                .filter(t -> !t.isMadeByLedger() || ledgerCategoryId == null || ledgerCategoryId.equals(t.getCategoryId()))
+                .toList();
+        List<Transaction> listedRows = rows.stream().filter(t -> listed == null || t.getTxnType() == listed).toList();
+        java.util.Set<UUID> counted = RefundNetting.excludingInvestmentTransfers(reportable).stream()
+                .map(Transaction::getId).collect(Collectors.toSet());
+        BigDecimal friendBills = reportable.stream().filter(Transaction::isMadeByLedger)
+                .map(Transaction::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        Map<String, List<Transaction>> reportableBy = reportable.stream()
+                .collect(Collectors.groupingBy(t -> periodOf.apply(t.getTxnDate())));
+        Map<String, List<Transaction>> listedBy = listedRows.stream()
+                .collect(Collectors.groupingBy(t -> periodOf.apply(t.getTxnDate())));
+        java.util.SortedSet<String> periods = new java.util.TreeSet<>(listedBy.keySet());
+        periods.addAll(reportableBy.keySet());
+        List<TransactionSummaryDto.Bucket> buckets = new java.util.ArrayList<>();
+        for (String period : periods) {
+            List<Transaction> inPeriod = reportableBy.getOrDefault(period, List.of());
+            List<Transaction> listedInPeriod = listedBy.getOrDefault(period, List.of());
+            RangeTotals totals = totalsOf(inPeriod, reader.refunds(), reader.flow());
+            if (listedInPeriod.isEmpty() && totals.expense().signum() == 0 && totals.income().signum() == 0) continue;
+            buckets.add(new TransactionSummaryDto.Bucket(period, totals.expense(), totals.income(),
+                    listedInPeriod.size(), categoryTotals(inPeriod, listedInPeriod, reader)));
+        }
+
+        RangeTotals totals = totalsOf(reportable, reader.refunds(), reader.flow());
+        return new TransactionSummaryDto(listedRows.size(), totals.expense(), totals.income(),
+                categoryTotals(reportable, listedRows, reader), buckets,
+                new TransactionSummaryDto.NotCounted(
+                        (int) listedRows.stream().filter(t -> !counted.contains(t.getId())).count(),
+                        totals.unresolvedInflow(), totals.unresolvedInflowCount()),
+                friendBills);
+    }
+
+    /** Every category with a listed payment or something spent, largest spending first; the spending adds
+     *  up to {@link #totalsOf}'s expense, which is the sum of the same groups. */
+    private static List<TransactionSummaryDto.CategoryTotal> categoryTotals(List<Transaction> reportable,
+                                                                            List<Transaction> listed, RangeReader reader) {
+        Map<UUID, BigDecimal> spending = reader.refunds().withUnlinkedOffsets(reportable, reader.flow())
+                .spendByCategoryId(RefundNetting.excludingInvestmentTransfers(reportable));
+        // A plain map, not groupingBy: a payment with no category has a null key.
+        Map<UUID, Integer> counts = new java.util.HashMap<>();
+        listed.forEach(t -> counts.merge(t.getCategoryId(), 1, Integer::sum));
+        java.util.Set<UUID> ids = new java.util.HashSet<>(counts.keySet());
+        spending.forEach((id, amount) -> { if (amount.signum() > 0) ids.add(id); });
+        return ids.stream()
+                .map(id -> new TransactionSummaryDto.CategoryTotal(id, spending.getOrDefault(id, BigDecimal.ZERO),
+                        counts.getOrDefault(id, 0)))
+                // Then by count and id, so a tie cannot reshuffle between two requests.
+                .sorted(Comparator.comparing(TransactionSummaryDto.CategoryTotal::spending, Comparator.reverseOrder())
+                        .thenComparing(TransactionSummaryDto.CategoryTotal::count, Comparator.reverseOrder())
+                        .thenComparing(TransactionSummaryDto.CategoryTotal::categoryId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+    }
 
     private static List<PayeeLine> payeesOf(List<Transaction> payments, RefundNetting spend, Map<String, String> givenNames) {
         Map<String, List<Transaction>> byPayee = payments.stream()

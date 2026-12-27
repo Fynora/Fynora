@@ -305,7 +305,8 @@ public class TransactionService {
      * sort are not read here; {@code pageable} says them, and may be unpaged when there is no
      * {@code after}.
      */
-    Page<Transaction> matching(UUID userId, TransactionDto.FilterRequest f, Pageable pageable) {
+    @Transactional(readOnly = true)
+    public Page<Transaction> matching(UUID userId, TransactionDto.FilterRequest f, Pageable pageable) {
         // The Postgres driver (42.7.11, measured) sends a BigDecimal of 1E+131072 or more as 0, so
         // amountMin=1e999999999 came back as an unfiltered list, and throws on 1E-999999999 (a 500).
         // Checked here because a query parameter cannot be refused by a Converter -- see
