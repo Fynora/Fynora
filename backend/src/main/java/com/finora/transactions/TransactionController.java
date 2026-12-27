@@ -24,19 +24,22 @@ public class TransactionController {
     private final TransactionGroupingService transactionGroupingService;
     private final CurrentUser currentUser;
     private final CounterpartyAnswerService counterpartyAnswerService;
+    private final TransactionSummaryService summaryService;
 
     public TransactionController(TransactionService transactionService,
                                   TransactionExplanationService explanationService,
                                   TransactionSourceService sourceService,
                                   TransactionGroupingService transactionGroupingService,
                                   CurrentUser currentUser,
-                                  CounterpartyAnswerService counterpartyAnswerService) {
+                                  CounterpartyAnswerService counterpartyAnswerService,
+                                  TransactionSummaryService summaryService) {
         this.transactionService = transactionService;
         this.explanationService = explanationService;
         this.sourceService = sourceService;
         this.transactionGroupingService = transactionGroupingService;
         this.currentUser = currentUser;
         this.counterpartyAnswerService = counterpartyAnswerService;
+        this.summaryService = summaryService;
     }
 
     /** "Who is this?" from the transaction: sets who the payee is, or with a null type goes back to
@@ -79,11 +82,37 @@ public class TransactionController {
             // See TransactionDto.FilterRequest.
             @RequestParam(required = false) UUID payeeOf,
             // Every payment with this transaction's person, both ways. See TransactionDto.FilterRequest.
-            @RequestParam(required = false) UUID personOf
+            @RequestParam(required = false) UUID personOf,
+            // Only the payments whose category is still to be checked.
+            @RequestParam(required = false) Boolean needsReview
     ) {
         var filter = new TransactionDto.FilterRequest(accountId, categoryId, type, status, dateFrom, dateTo,
-                amountMin, amountMax, keyword, page, size, sortField, sortDir, international, after, payeeOf, personOf);
+                amountMin, amountMax, keyword, page, size, sortField, sortDir, international, after, payeeOf, personOf, needsReview);
         return ApiResponse.ok(transactionService.search(currentUser.id(), filter));
+    }
+
+    /** The totals over the list {@link #search} gives for the same filters: what was spent and received,
+     *  by category, and by month or day ({@code by}). */
+    @GetMapping("/summary")
+    public ApiResponse<TransactionSummaryDto> transactionTotals(
+            @RequestParam(required = false) UUID accountId,
+            @RequestParam(required = false) UUID categoryId,
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate dateTo,
+            @RequestParam(required = false) BigDecimal amountMin,
+            @RequestParam(required = false) BigDecimal amountMax,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Boolean international,
+            @RequestParam(required = false) UUID payeeOf,
+            @RequestParam(required = false) UUID personOf,
+            @RequestParam(required = false) Boolean needsReview,
+            @RequestParam(defaultValue = "month") String by
+    ) {
+        var filter = new TransactionDto.FilterRequest(accountId, categoryId, type, status, dateFrom, dateTo,
+                amountMin, amountMax, keyword, 0, 0, null, null, international, null, payeeOf, personOf, needsReview);
+        return ApiResponse.ok(summaryService.summary(currentUser.id(), filter, by));
     }
 
     /** Backs the "Ask Once, Learn Forever" review queue — see Dashboard's review card.

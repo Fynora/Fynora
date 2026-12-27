@@ -675,9 +675,13 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                         com.finora.entity.Transaction.ReconciliationStatus.REFUND,
                         com.finora.entity.Transaction.ReconciliationStatus.REVERSAL))))))
           AND (:personFilter = 0 OR t.counterpartyKey IN :personKeys OR t.id IN :personTxnIds)
+          AND (:needsReview = false OR (t.needsCategoryReview = true
+               AND t.reconciliationStatus <> com.finora.entity.Transaction.ReconciliationStatus.DUPLICATE))
           AND (:keyword IS NULL
                OR LOWER(t.description) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
                OR LOWER(t.merchant) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
+               OR LOWER(t.referenceNumber) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
+               OR (:keywordAmount = 1 AND t.amount BETWEEN :keywordAmountFrom AND :keywordAmountTo)
                OR t.counterpartyKey IN (
                     SELECT p.personKey FROM com.finora.entity.PersonSetting p
                     WHERE p.userId = :userId AND p.displayName IS NOT NULL
@@ -743,6 +747,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             @Param("personFilter") int personFilter,
             @Param("personKeys") List<String> personKeys,
             @Param("personTxnIds") List<UUID> personTxnIds,
+            @Param("needsReview") boolean needsReview,
+            @Param("keywordAmount") int keywordAmount,
+            @Param("keywordAmountFrom") BigDecimal keywordAmountFrom,
+            @Param("keywordAmountTo") BigDecimal keywordAmountTo,
             @Param("place") int place,
             @Param("placeDate") LocalDate placeDate,
             @Param("placeAmount") BigDecimal placeAmount,
@@ -794,26 +802,38 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                                      Pageable pageable) {
         return search(userId, accountId, categoryId, type, status, dateFrom, dateTo, amountMin, amountMax,
                 keyword, bankIds, categoryIds, liveAccountIds, international, payeeKey, payeeType,
-                payeeKey == null ? List.of("") : List.of(payeeKey), null, pageable);
+                payeeKey == null ? List.of("") : List.of(payeeKey), null, Extra.NONE, pageable);
     }
 
     /**
      * As above, where the payee may be several keys (one payee under every spelling joined to it,
      * {@code payeeKeys}, holding {@code payeeKey}), and optionally narrowed to one person ({@code person},
      * people spec Parts 5 and 9): every row under one of their spellings, and the unclear payments the
-     * user said were theirs. Null {@code person}: no person condition.
+     * user said were theirs. Null {@code person}: no person condition. {@code extra}: see {@link Extra}.
      */
     default Page<Transaction> search(UUID userId, UUID accountId, UUID categoryId, Transaction.Type type,
                                      Transaction.ReconciliationStatus status, LocalDate dateFrom, LocalDate dateTo,
                                      BigDecimal amountMin, BigDecimal amountMax, String keyword,
                                      List<String> bankIds, List<UUID> categoryIds, List<UUID> liveAccountIds,
                                      Boolean international, String payeeKey, Transaction.Type payeeType,
-                                     java.util.Collection<String> payeeKeys, PersonRows person, Pageable pageable) {
+                                     java.util.Collection<String> payeeKeys, PersonRows person, Extra extra,
+                                     Pageable pageable) {
         PersonRows p = PersonRows.orNone(person);
         return searchFromPlace(userId, accountId, categoryId, type, status, dateFrom, dateTo, amountMin, amountMax,
                 keyword, bankIds, categoryIds, liveAccountIds, international, payeeKey, payeeType, payeeKeys,
                 p.filter(), p.keysOrSentinel(), p.idsOrSentinel(),
+                extra.needsReview(), extra.amountFlag(), extra.amountFromOrZero(), extra.amountToOrZero(),
                 WHOLE_LIST, LocalDate.EPOCH, BigDecimal.ZERO, Instant.EPOCH, new UUID(0L, 0L), pageable);
+    }
+
+    /** Two more conditions for the search. {@code needsReview}: only rows whose category is still to be
+     *  checked, without the duplicates, as the review list has it. {@code amountFrom} to {@code amountTo}: the amounts the keyword stands for, matched beside
+     *  its text; null when it is not an amount. Never bound null: PostgreSQL cannot type a bare null. */
+    record Extra(boolean needsReview, BigDecimal amountFrom, BigDecimal amountTo) {
+        public static final Extra NONE = new Extra(false, null, null);
+        public int amountFlag() { return amountFrom == null ? 0 : 1; }
+        public BigDecimal amountFromOrZero() { return amountFrom == null ? BigDecimal.ZERO : amountFrom; }
+        public BigDecimal amountToOrZero() { return amountTo == null ? BigDecimal.ZERO : amountTo; }
     }
 
     /** One person's rows for the search: their payee keys and the payments chosen as theirs. Lists are
