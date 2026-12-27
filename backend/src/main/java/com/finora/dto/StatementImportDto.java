@@ -52,7 +52,14 @@ public class StatementImportDto {
             String displayTitle,
             String displaySubtitle,
             String downloadFileName,
-            String summaryFileName
+            String summaryFileName,
+            // The statement that replaced this one, or null while it counts. See
+            // StatementImportService.supersede.
+            UUID supersededBy,
+            // The first import of this same file into this same account, when this is a later one.
+            // Only the statement list works it out (StatementImportService.sameFileAs): null
+            // elsewhere, for a replaced statement, and for an old row with no file hash.
+            UUID sameFileAs
     ) {
         public static Summary from(StatementImport s, int duplicateCount) {
             return from(s, duplicateCount, null);
@@ -64,7 +71,8 @@ public class StatementImportDto {
                     s.getTransactionsImported(), s.getTransactionsSkipped(), s.getImportedAt(), duplicateCount,
                     s.getStoredSize(),
                     name == null ? null : name.title(), name == null ? null : name.subtitle(),
-                    name == null ? null : name.originalFileName(), name == null ? null : name.summaryFileName());
+                    name == null ? null : name.originalFileName(), name == null ? null : name.summaryFileName(),
+                    s.getSupersededBy(), null);
         }
 
         /** Same mapping as {@link #from(StatementImport, int)}, from the {@code fileContent}-free
@@ -72,17 +80,18 @@ public class StatementImportDto {
          *  {@code StatementImportRepository.StatementMetadata}'s own doc comment for why
          *  {@code DataExportService} needs this overload rather than the entity one. */
         public static Summary from(StatementImportRepository.StatementMetadata s, int duplicateCount) {
-            return from(s, duplicateCount, null);
+            return from(s, duplicateCount, null, null);
         }
 
         public static Summary from(StatementImportRepository.StatementMetadata s, int duplicateCount,
-                                   com.finora.imports.naming.StatementName name) {
+                                   com.finora.imports.naming.StatementName name, UUID sameFileAs) {
             return new Summary(s.getId(), s.getFileName(), s.getStatementPeriodStart(), s.getStatementPeriodEnd(),
                     s.getOpeningBalance(), s.getClosingBalance(), s.getTotalAmountDue(), s.getPaymentDueDate(),
                     s.getTransactionsImported(), s.getTransactionsSkipped(), s.getImportedAt(), duplicateCount,
                     s.getStoredSize(),
                     name == null ? null : name.title(), name == null ? null : name.subtitle(),
-                    name == null ? null : name.originalFileName(), name == null ? null : name.summaryFileName());
+                    name == null ? null : name.originalFileName(), name == null ? null : name.summaryFileName(),
+                    s.getSupersededBy(), sameFileAs);
         }
     }
 

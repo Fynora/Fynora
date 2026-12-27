@@ -1234,6 +1234,30 @@ public final class PdfFixtureBuilder {
     }
 
     /**
+     * Two savings accounts in one PDF, each with a running balance every row agrees with, so
+     * neither section is held for review. For tests that import one of the two again.
+     */
+    public static byte[] buildTwoSavingsAccountsSample() throws IOException {
+        float[] col = {LEFT_MARGIN, 130f, 300f, 380f, 460f};
+
+        PageBuilder page = new PageBuilder();
+        page.line("HSBC")
+                .line("Composite Statement")
+                .blankLine()
+                .line("SAVINGS ACCOUNT-RES  100-111111-002")
+                .row(col, "Date", "Transaction Details", "Deposits", "Withdrawals", "Balance")
+                .row(col, "05/07/2026", "Salary Credit", "55000.00", "", "105000.00")
+                .row(col, "10/07/2026", "Grocery Store", "", "2000.00", "103000.00")
+                .blankLine()
+                .line("SAVINGS ACCOUNT-RES  100-222222-003")
+                .row(col, "Date", "Transaction Details", "Deposits", "Withdrawals", "Balance")
+                .row(col, "06/07/2026", "Book Shop", "", "300.00", "9700.00")
+                .row(col, "12/07/2026", "Rent Received", "4000.00", "", "13700.00");
+
+        return render(List.of(page));
+    }
+
+    /**
      * The same composite statement as {@link #buildMultiSectionCompositeStatementSample}, with one
      * addition: the savings section's own table states its transaction date range inline, the same
      * "Transaction details from X to Y" phrasing {@link TransactionTableDateRangeExtractor} reads

@@ -66,8 +66,16 @@ public final class StatementCoverageAnalyzer {
     public record CoverageSegment(UUID statementImportId, LocalDate periodStart, LocalDate periodEnd,
                                    Classification classification) {}
 
-    /** {@code delta} is null when either bounding statement's balance is unknown -- never guessed. */
-    public record CoverageGap(LocalDate gapStart, LocalDate gapEnd, long daysMissing, BigDecimal delta) {}
+    /** {@code delta} is null when either bounding statement's balance is unknown -- never guessed.
+     *  It has no direction; {@code balanceBefore} (the closing balance of the statement before the
+     *  gap) and {@code balanceAfter} (the opening balance of the one after it) do, and each is null
+     *  on its own when that statement did not state it. */
+    public record CoverageGap(LocalDate gapStart, LocalDate gapEnd, long daysMissing, BigDecimal delta,
+                              BigDecimal balanceBefore, BigDecimal balanceAfter) {
+        public CoverageGap(LocalDate gapStart, LocalDate gapEnd, long daysMissing, BigDecimal delta) {
+            this(gapStart, gapEnd, daysMissing, delta, null, null);
+        }
+    }
 
     public enum OverlapType { EXACT_DUPLICATE, PARTIAL }
 
@@ -195,7 +203,8 @@ public final class StatementCoverageAnalyzer {
                 coveredDays += durationDays(blockStart, blockEnd);
                 LocalDate gapStart = expectedNextStart;
                 LocalDate gapEnd = s.periodStart().minusDays(1);
-                gaps.add(new CoverageGap(gapStart, gapEnd, durationDays(gapStart, gapEnd), delta(blockEndOwner, s)));
+                gaps.add(new CoverageGap(gapStart, gapEnd, durationDays(gapStart, gapEnd), delta(blockEndOwner, s),
+                        blockEndOwner.closingBalance(), s.openingBalance()));
                 blockStart = s.periodStart();
                 blockEnd = s.periodEnd();
                 blockEndOwner = s;

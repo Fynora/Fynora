@@ -85,6 +85,60 @@ class StatementCoverageAnalyzerTest {
         assertThat(report.hasGaps()).isTrue();
     }
 
+    private static CoverageGap onlyGap(StatementPeriod... periods) {
+        var gaps = analyze(List.of(periods)).gaps();
+        assertThat(gaps).hasSize(1);
+        return gaps.get(0);
+    }
+
+    private static StatementPeriod may(BigDecimal closing) {
+        return new StatementPeriod(UUID.randomUUID(), LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31),
+                money("10"), closing);
+    }
+
+    private static StatementPeriod july(BigDecimal opening) {
+        return new StatementPeriod(UUID.randomUUID(), LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31),
+                opening, money("999"));
+    }
+
+    @Test
+    @DisplayName("a gap carries the closing balance before it and the opening balance after it")
+    void aGapCarriesTheBalancesOnEachSide() {
+        CoverageGap rise = onlyGap(may(money("100.00")), july(money("250.00")));
+        assertThat(rise.balanceBefore()).isEqualByComparingTo("100.00");
+        assertThat(rise.balanceAfter()).isEqualByComparingTo("250.00");
+        assertThat(rise.delta()).isEqualByComparingTo("150.00");
+
+        // delta alone cannot tell this from the rise above
+        CoverageGap fall = onlyGap(may(money("250.00")), july(money("100.00")));
+        assertThat(fall.balanceBefore()).isEqualByComparingTo("250.00");
+        assertThat(fall.balanceAfter()).isEqualByComparingTo("100.00");
+        assertThat(fall.delta()).isEqualByComparingTo("150.00");
+    }
+
+    @Test
+    @DisplayName("one unknown balance is left unknown and the other is still given")
+    void oneUnknownBalanceStillGivesTheOther() {
+        CoverageGap noClosing = onlyGap(may(null), july(money("250.00")));
+        assertThat(noClosing.balanceBefore()).isNull();
+        assertThat(noClosing.balanceAfter()).isEqualByComparingTo("250.00");
+        assertThat(noClosing.delta()).isNull();
+
+        CoverageGap noOpening = onlyGap(may(money("100.00")), july(null));
+        assertThat(noOpening.balanceBefore()).isEqualByComparingTo("100.00");
+        assertThat(noOpening.balanceAfter()).isNull();
+        assertThat(noOpening.delta()).isNull();
+    }
+
+    @Test
+    @DisplayName("the balance before a gap comes from the statement that ends last, not the one that starts last")
+    void theBalanceBeforeComesFromTheStatementThatEndsLast() {
+        StatementPeriod shorter = new StatementPeriod(UUID.randomUUID(), LocalDate.of(2026, 5, 5),
+                LocalDate.of(2026, 5, 20), money("10"), money("55.00"));
+        CoverageGap gap = onlyGap(may(money("100.00")), shorter, july(money("250.00")));
+        assertThat(gap.balanceBefore()).isEqualByComparingTo("100.00");
+    }
+
     @Test
     @DisplayName("gap delta is the plain difference between the prior close and the next open, no severity tier (§0.18)")
     void gapDelta_isRawBoundaryDifference() {

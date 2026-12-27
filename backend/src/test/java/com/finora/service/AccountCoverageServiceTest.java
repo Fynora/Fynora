@@ -86,6 +86,26 @@ class AccountCoverageServiceTest {
         assertThat(dto.hasGaps()).isTrue();
         assertThat(dto.gaps()).hasSize(1);
         assertThat(dto.gaps().get(0).gapStart()).isEqualTo(LocalDate.of(2026, 6, 1));
+        assertThat(dto.gaps().get(0).balanceBefore()).isEqualByComparingTo("2000");
+        assertThat(dto.gaps().get(0).balanceAfter()).isEqualByComparingTo("2500");
+    }
+
+    /** Staff check where statements are missing; the customer's balances are not needed for that. */
+    @Test
+    void theAdminView_neverCarriesTheBalancesAroundAGap() {
+        StatementMetadata may = metadata(UUID.randomUUID(), LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31),
+                new BigDecimal("1000"), new BigDecimal("2000"));
+        StatementMetadata july = metadata(UUID.randomUUID(), LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31),
+                new BigDecimal("2500"), new BigDecimal("3000"));
+        when(accountRepository.findById(accountId)).thenReturn(Optional.of(account(accountId, userId)));
+        when(statementImportRepository.findMetadataWithPeriodByUserIdAndAccountId(userId, accountId))
+                .thenReturn(List.of(may, july));
+
+        var gap = service.forAccountAsAdmin(accountId).gaps().get(0);
+
+        assertThat(gap.delta()).isEqualByComparingTo("500");
+        assertThat(gap.balanceBefore()).isNull();
+        assertThat(gap.balanceAfter()).isNull();
     }
 
     private StatementImportRepository.UndatedRange undated(UUID statementId, LocalDate first, LocalDate last) {
