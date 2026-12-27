@@ -1014,7 +1014,11 @@ button.pass { cursor: pointer; border-radius: 1.375rem; }
 /*  glass ones; the bars use the hero's own colours, held by           */
 /*  lib/glassContrast.test.ts.                                         */
 /* ------------------------------------------------------------------ */
-.cover { --bar: 32px; --bar-step: 38px; padding: 24px 28px 20px; }
+.cover {
+  --bar: 32px;
+  --bar-step: 38px;
+  padding: 24px 28px 20px;
+}
 .cover-title { font: 600 1.5rem/1.2 Manrope, Inter, sans-serif; letter-spacing: -0.025em; overflow-wrap: anywhere; }
 .cover-line { margin-top: 5px; font-size: 0.875rem; color: #B5B2A9; }
 .cover-year { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; }
@@ -1060,7 +1064,11 @@ button.pass { cursor: pointer; border-radius: 1.375rem; }
 .cover-icon:disabled { opacity: 0.3; }
 
 @media (max-width: 767.98px) {
-  .cover { --bar: 44px; --bar-step: 50px; padding: 20px 0 14px 18px; }
+  .cover {
+    --bar: 44px;
+    --bar-step: 50px;
+    padding: 20px 0 14px 18px;
+  }
   .cover > *:not(.cover-scroll) { margin-right: 18px; }
   .cover-title { font-size: 1.3rem; }
   /* The account's name stays in view above its own row while the months scroll. */
