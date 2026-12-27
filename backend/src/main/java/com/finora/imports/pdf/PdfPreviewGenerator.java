@@ -1546,7 +1546,7 @@ public class PdfPreviewGenerator {
         // statement is issued by one bank. Before the identity hash below is built from it, so
         // next month's statement matches the same account. A section that names a bank keeps its
         // own, even where the document as a whole reads otherwise.
-        BankRegistry.BankInfo sectionBank = bankFor(bank, ctx == null ? null : ctx.documentBank());
+        BankRegistry.BankInfo sectionBank = bankFor(bank, ctx.documentBank());
         if (sectionBank != bank) {
             bank = sectionBank;
             ctx.record("BANK_FROM_DOCUMENT");

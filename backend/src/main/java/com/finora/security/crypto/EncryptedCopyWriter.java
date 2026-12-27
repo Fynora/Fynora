@@ -194,7 +194,7 @@ public class EncryptedCopyWriter implements PreInsertEventListener, PreUpdateEve
             }
             copies.add(new Copy(clear, encrypted, table.name() + "." + columnOf(type, marker.value())));
         }
-        if (copies.isEmpty()) return null;
+        if (table == null || copies.isEmpty()) return null;
         int userId = names.indexOf("userId");
         if (userId < 0 || persister.getIdentifierType().getReturnedClass() != UUID.class) {
             throw new IllegalStateException(type.getName() + " has encrypted copies but no userId or no UUID id.");
