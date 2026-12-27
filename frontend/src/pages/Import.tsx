@@ -36,9 +36,9 @@ import { ImportTimeline } from '../components/ImportTimeline';
 import { UploadProgressPanel, type UploadPanelState } from '../components/UploadProgressPanel';
 import {
   EMPTY_REVIEW, applyDecisionToSimilar, beginReview, decide, decideAllUnresolved, nothingSelected,
-  setIncluded, toConfirmedRows, unresolvedCount, type DuplicateDecision, type RowReview,
+  setIncluded, unresolvedCount, type DuplicateDecision, type RowReview,
 } from '../lib/importReview';
-import { estimateOpeningBalanceFromTotalDue, toNewAccountPayload } from '../lib/newAccountPayload';
+import { estimateOpeningBalanceFromTotalDue } from '../lib/newAccountPayload';
 import { accountNameForBank, initialBankChoice } from '../lib/importBank';
 import { isHeld } from '../lib/importJob';
 import { AnswerFirst, PassForImport } from '../sealed-pass/PassImport';
@@ -56,7 +56,6 @@ import { trackNavigation } from '../lib/trackNavigation';
 import { trackFunnel, type FunnelEvent } from '../lib/trackFunnel';
 import { WhatStoppedYou } from '../components/activation/WhatStoppedYou';
 import { AmountOwedQuestion } from '../components/AmountOwedQuestion';
-import { amountOwedToSend, shouldAskAmountOwed } from '../lib/amountOwed';
 import { AccountChoiceFields } from './import/AccountPart';
 import { monthName, ReimportOnlyMonthNotice, FreePlanLimitBanner } from './import/FreePlanLimitBanner';
 import { ImportSummaryScreen, MultiImportSummaryScreen } from './import/ImportSummaryScreen';
@@ -66,6 +65,7 @@ import {
   initialSectionState, sectionAsksAmountOwed, amountOwedBlocks, updateSection, sectionLabel,
   type AccountChoice, type SectionState,
 } from './import/importSection';
+import { buildConfirm, buildMultiConfirm, buildReimportConfirm, type SectionToAdd } from './import/confirmRequest';
 
 type Step = 'upload' | 'review' | 'summary';
 
@@ -937,14 +937,8 @@ export default function Import() {
   // overrides (and holderIsMineNow, for "This is my account") sidestep that; the state still exists
   // for the payload sent to the backend below.
   // Never on a re-import: that replaces a statement already on the card, it does not start one.
-  const askAmountOwed = !reimportState && shouldAskAmountOwed({
-    closingBalance: detectedAccount?.closingBalance,
-    existing: accountChoice === 'existing'
-      ? existingAccounts.find((a) => a.id === selectedAccountId) ?? null
-      : null,
-    newType: accountChoice === 'new' ? newType : null,
-    newOpeningBalance: accountChoice === 'new' ? newOpeningBalance : null,
-  });
+  const askAmountOwed = !reimportState && sectionAsksAmountOwed(
+    { detectedAccount, accountChoice, selectedAccountId, newType, newOpeningBalance }, existingAccounts);
 
   async function confirmImport(ownershipAcknowledgedNow = false, holderIsMineNow = false) {
     if (!reimportState && !sessionId) return;
@@ -961,55 +955,16 @@ export default function Import() {
     setConfirming(true);
     clearError();
     try {
-      const rowPayload = toConfirmedRows(rows, review, chosenCategory);
-
-      const existingAccountId = accountChoice === 'existing' ? selectedAccountId : null;
-      // See lib/newAccountPayload.ts for why this is not an object literal here. The multi-account
-      // path below builds its payload with the same function, which is the only thing that stops
-      // the two drifting the way they already did once.
-      const newAccount =
-        accountChoice === 'new'
-          ? toNewAccountPayload(
-              { newName, newType, newOpeningBalance, newCreditLimit, newDueDate, newBankId },
-              detectedAccount,
-            )
-          : null;
-
+      const section: SectionToAdd = {
+        detectedAccount, rows, review, chosenCategory, accountChoice, selectedAccountId,
+        newName, newType, newOpeningBalance, newCreditLimit, newDueDate, newBankId, amountOwed, amountOwedSkipped,
+      };
+      const answers = { ownershipAcknowledged, holderIsMine: mine };
       const result = reimportState
-        ? await statementImportsApi.confirmReimport(reimportState.reimportId, {
-            rows: rowPayload,
-            existingAccountId,
-            statementOpeningBalance: detectedAccount?.openingBalance ?? null,
-            statementClosingBalance: detectedAccount?.closingBalance ?? null,
-            statementPeriodStart: detectedAccount?.statementPeriodStart ?? null,
-            statementPeriodEnd: detectedAccount?.statementPeriodEnd ?? null,
-            totalAmountDue: detectedAccount?.totalAmountDue ?? null,
-            paymentDueDate: detectedAccount?.paymentDueDate ?? null,
-            password: reimportState.password,
-            userConfirmedContinue: ownershipAcknowledged ? true : undefined,
-            holderIsMine: mine ? true : undefined,
-            // Re-import only. Minted once per confirm attempt and reused across retries of that
-            // attempt, so a retry whose predecessor already committed is refused by the server
-            // (V133) instead of posting the whole statement's transactions a second time. The
-            // first-time branch below deliberately sends none: its ImportSession is claimed
-            // atomically server-side, so it cannot be confirmed twice.
-            idempotencyKey: (confirmAttemptKey.current ??= newIdempotencyKey()),
-          })
-        : await confirmFirstImport({
-            sessionId: sessionId!,
-            rows: rowPayload,
-            existingAccountId,
-            newAccount,
-            statementOpeningBalance: detectedAccount?.openingBalance ?? null,
-            statementClosingBalance: detectedAccount?.closingBalance ?? null,
-            statementPeriodStart: detectedAccount?.statementPeriodStart ?? null,
-            statementPeriodEnd: detectedAccount?.statementPeriodEnd ?? null,
-            totalAmountDue: detectedAccount?.totalAmountDue ?? null,
-            paymentDueDate: detectedAccount?.paymentDueDate ?? null,
-            userConfirmedContinue: ownershipAcknowledged ? true : undefined,
-            holderIsMine: mine ? true : undefined,
-            amountOwedToday: amountOwedToSend(askAmountOwed, amountOwed, amountOwedSkipped),
-          });
+        // The key is minted once per attempt and reused when that attempt is retried.
+        ? await statementImportsApi.confirmReimport(reimportState.reimportId, buildReimportConfirm(
+            section, answers, reimportState.password, (confirmAttemptKey.current ??= newIdempotencyKey())))
+        : await confirmFirstImport(buildConfirm(sessionId!, section, { existingAccounts, ...answers }));
       // Only on success: a failed attempt keeps its key so a retry is recognised as the SAME
       // attempt rather than becoming a second one the server would happily import.
       confirmAttemptKey.current = null;
@@ -1026,8 +981,8 @@ export default function Import() {
   }
 
   // Confirms every section of a multi-account PDF staging session together -- the multi-account
-  // counterpart to confirmImport() above. Builds one SectionConfirmPayload per detected account
-  // (in the same order they were staged in) and posts them all in a single request; the backend
+  // counterpart to confirmImport() above. Posts every detected account
+  // (in the same order they were staged in) in a single request; the backend
   // loop-calls the same per-account confirm logic confirmImport()'s single request goes through.
   async function confirmMultiImport() {
     if (!sessionId || !multiSections) return;
@@ -1035,35 +990,7 @@ export default function Import() {
     setConfirming(true);
     clearError();
     try {
-      const sections = multiSections.map((s) => {
-        // The same builder the single-account confirm uses. This section used to hand-roll its own
-        // row payload and omit confirmedNotDuplicate, so even with a review screen in front of it
-        // the user's "import anyway" would have been honoured in the ledger and then reversed by
-        // reconciliation -- the exact defect 55f2db0 fixed for the single-account path.
-        const rowPayload = toConfirmedRows(s.rows, s.review, s.chosenCategory);
-        const existingAccountId = s.accountChoice === 'existing' ? s.selectedAccountId : null;
-        // The same builder the single-account confirm uses. This section used to hand-roll its own
-        // and stopped at ifscCode, dropping detectedProduct, productIdentityHash and all seven
-        // deposit attributes -- so a composite statement's fixed-deposit section was created as an
-        // empty savings account, losing the principal and maturity the review screen had just shown
-        // the user. SectionState satisfies NewAccountForm structurally, so it passes straight in.
-        const newAccount =
-          s.accountChoice === 'new' ? toNewAccountPayload(s, s.detectedAccount) : null;
-        return {
-          rows: rowPayload,
-          existingAccountId,
-          newAccount,
-          statementOpeningBalance: s.detectedAccount.openingBalance ?? null,
-          statementClosingBalance: s.detectedAccount.closingBalance ?? null,
-          statementPeriodStart: s.detectedAccount.statementPeriodStart ?? null,
-          statementPeriodEnd: s.detectedAccount.statementPeriodEnd ?? null,
-          totalAmountDue: s.detectedAccount.totalAmountDue ?? null,
-          paymentDueDate: s.detectedAccount.paymentDueDate ?? null,
-          amountOwedToday: amountOwedToSend(sectionAsksAmountOwed(s, existingAccounts), s.amountOwed, s.amountOwedSkipped),
-        };
-      });
-
-      const result = await importApi.confirmMulti({ sessionId, sections });
+      const result = await importApi.confirmMulti(buildMultiConfirm(sessionId, multiSections, { existingAccounts }));
       setMultiSummary(result.perAccount);
       setStep('summary');
       invalidateImportRelatedQueries(queryClient);

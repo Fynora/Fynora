@@ -86,12 +86,16 @@ export function initialSectionState(section: StagedAccountSection, existingAccou
 
 /** Whether a section is asked "How much do you owe on this card today?" -- the same rule as the
  *  single-account review (lib/amountOwed.ts), over this section's own account choice. */
-export function sectionAsksAmountOwed(s: SectionState, existingAccounts: Account[]): boolean {
+export function sectionAsksAmountOwed(
+  s: Pick<SectionState, 'accountChoice' | 'selectedAccountId' | 'newType' | 'newOpeningBalance'>
+    & { detectedAccount: DetectedAccountInfo | null },
+  existingAccounts: Account[],
+): boolean {
   const existing = s.accountChoice === 'existing'
     ? existingAccounts.find((a) => a.id === s.selectedAccountId) ?? null
     : null;
   return shouldAskAmountOwed({
-    closingBalance: s.detectedAccount.closingBalance,
+    closingBalance: s.detectedAccount?.closingBalance,
     existing,
     newType: s.accountChoice === 'new' ? s.newType : null,
     newOpeningBalance: s.accountChoice === 'new' ? s.newOpeningBalance : null,
