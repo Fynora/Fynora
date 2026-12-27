@@ -94,7 +94,7 @@ public class TransactionController {
     /** The totals over the list {@link #search} gives for the same filters: what was spent and received,
      *  by category, and by month or day ({@code by}). */
     @GetMapping("/summary")
-    public ApiResponse<TransactionSummaryDto> summary(
+    public ApiResponse<TransactionSummaryDto> transactionTotals(
             @RequestParam(required = false) UUID accountId,
             @RequestParam(required = false) UUID categoryId,
             @RequestParam(required = false) String type,

@@ -4676,6 +4676,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/transactions/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["transactionTotals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions/quick-sort": {
         parameters: {
             query?: never;
@@ -13152,6 +13168,50 @@ export interface components {
             accountName?: string;
             rows?: components["schemas"]["UnresolvedRowDto"][];
         };
+        ApiResponseTransactionSummaryDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["TransactionSummaryDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        Bucket: {
+            period?: string;
+            spending?: number;
+            received?: number;
+            /** Format: int32 */
+            count?: number;
+            categories?: components["schemas"]["CategoryTotal"][];
+        };
+        CategoryTotal: {
+            /** Format: uuid */
+            categoryId?: string;
+            spending?: number;
+            /** Format: int32 */
+            count?: number;
+        };
+        NotCounted: {
+            /** Format: int32 */
+            count?: number;
+            waiting?: number;
+            /** Format: int32 */
+            waitingCount?: number;
+        };
+        TransactionSummaryDto: {
+            /** Format: int32 */
+            count?: number;
+            spending?: number;
+            received?: number;
+            categories?: components["schemas"]["CategoryTotal"][];
+            buckets?: components["schemas"]["Bucket"][];
+            notCounted?: components["schemas"]["NotCounted"];
+            friendBills?: number;
+        };
         ApiResponseBatch: {
             success?: boolean;
             message?: string;
@@ -21341,6 +21401,7 @@ export interface operations {
                 after?: string;
                 payeeOf?: string;
                 personOf?: string;
+                needsReview?: boolean;
             };
             header?: never;
             path?: never;
@@ -27900,6 +27961,41 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseListUnresolvedSenderDto"];
+                };
+            };
+        };
+    };
+    transactionTotals: {
+        parameters: {
+            query?: {
+                accountId?: string;
+                categoryId?: string;
+                type?: string;
+                status?: string;
+                dateFrom?: string;
+                dateTo?: string;
+                amountMin?: number;
+                amountMax?: number;
+                keyword?: string;
+                international?: boolean;
+                payeeOf?: string;
+                personOf?: string;
+                needsReview?: boolean;
+                by?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTransactionSummaryDto"];
                 };
             };
         };
