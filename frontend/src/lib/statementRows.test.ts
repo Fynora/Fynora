@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { aGroup, aStatement, aTransaction } from '../test/statementData';
-import { deleteLines, fullName, importAgainBlocked, matches, moneyInOut, newestFirst, orderedGroups, rowLabel, rowName } from './statementRows';
+import { deleteLines, fullName, importAgainBlocked, matches, money, moneyInOut, newestFirst, orderedGroups, returningWith, rowLabel, rowName } from './statementRows';
 
 const named = aStatement('s1', '2026-08-01', '2026-08-31', {
   fileName: 'stmt_download_7.pdf', displayTitle: 'HDFC Savings ••4821', displaySubtitle: 'Aug 2026 statement',
@@ -104,6 +104,12 @@ describe('sums', () => {
   });
 });
 
+it('writes money to the paisa', () => {
+  expect(money(123456.5)).toBe('₹1,23,456.50');
+  expect(money(-20)).toBe('-₹20.00');
+  expect(money(0)).toBe('₹0.00');
+});
+
 describe('import again', () => {
   it('says why not', () => {
     expect(importAgainBlocked(named, group)).toBeNull();
@@ -155,5 +161,7 @@ describe('what a delete does', () => {
   it('brings nothing back from the middle of a chain', () => {
     const middle = { ...replacement, supersededBy: 'newest' };
     expect(deleteLines(middle, [replaced, middle, aStatement('newest', '2026-07-01', '2026-07-31')], 39, 37).comesBack).toBeNull();
+    expect(returningWith(middle, [replaced, middle])).toEqual([]);
+    expect(returningWith(replacement, [replaced, replacement])).toEqual([replaced]);
   });
 });

@@ -6,7 +6,11 @@ export type RowLabel = 'Replaced, not counted' | 'Imported again' | `${number} p
 type Dates = { start: string; end: string };
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-const count = (n: number) => `${n} transaction${n === 1 ? '' : 's'}`;
+export const transactionCount = (n: number) => `${n.toLocaleString('en-IN')} transaction${n === 1 ? '' : 's'}`;
+const count = transactionCount;
+
+/** To the paisa, as the statement printed it. A balance below zero keeps its sign. */
+export const money = (n: number) => `${n < 0 ? '-' : ''}₹${Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** The statement inside its own account: "Aug 2026 statement". The server adds "· Replaced", which the label already says. */
 export function rowName(s: StatementSummary): string {
