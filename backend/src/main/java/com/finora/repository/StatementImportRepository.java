@@ -104,6 +104,35 @@ public interface StatementImportRepository extends JpaRepository<StatementImport
            """)
     List<StatementMetadata> findMetadataByUserIdOrderByImportedAtDesc(@Param("userId") UUID userId);
 
+    /** Which file, and which account section of it, a statement was read from. */
+    interface FileKey {
+        UUID getId();
+        UUID getAccountId();
+        String getContentHash();
+        Integer getSourceSectionIndex();
+    }
+
+    /** This user's live, not replaced statements whose file hash is known, oldest import first --
+     *  what the statement list needs to say a file was already imported into the same account. */
+    @Query("""
+           SELECT s.id AS id, s.accountId AS accountId, s.contentHash AS contentHash,
+                  s.sourceSectionIndex AS sourceSectionIndex
+             FROM StatementImport s
+            WHERE s.userId = :userId AND s.contentHash IS NOT NULL AND s.supersededBy IS NULL
+            ORDER BY s.importedAt, s.id
+           """)
+    List<FileKey> findFileKeys(@Param("userId") UUID userId);
+
+    /** Every live statement this user saved from one file, replaced ones included: see
+     *  {@code SourceSection}. */
+    @Query("""
+           SELECT s.id AS id, s.accountId AS accountId, s.contentHash AS contentHash,
+                  s.sourceSectionIndex AS sourceSectionIndex
+             FROM StatementImport s
+            WHERE s.userId = :userId AND s.contentHash = :contentHash
+           """)
+    List<FileKey> findSectionsOfFile(@Param("userId") UUID userId, @Param("contentHash") String contentHash);
+
     /** How each of a user's live statements moved its account's balance -- all
      *  {@code AmountOwedRule} needs to tell a card summed from zero apart from one a statement or
      *  the user stated. Two columns, one query per user. */

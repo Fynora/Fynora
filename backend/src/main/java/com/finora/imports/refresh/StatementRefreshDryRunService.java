@@ -192,7 +192,7 @@ public class StatementRefreshDryRunService {
         StagingResponse staging;
         try {
             staging = importService.parseAndStageAnyFormat(statement.getUserId(), statement.getSourceFormat(),
-                    statement.getFileName(), content, statement.getSourceSectionIndex(),
+                    statement.getFileName(), content, com.finora.imports.SourceSection.of(statement, statementImportRepository),
                     // A password the user agreed to save (step 4) lets the check run unattended.
                     statementPasswordService.forStatement(statement.getUserId(), statementId).orElse(null));
         } catch (com.finora.reader.StatementReaderUnavailableException e) {

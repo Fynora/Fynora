@@ -21,6 +21,7 @@ import com.finora.imports.CoverageWarnings;
 import com.finora.imports.FreeLatestMonth;
 import com.finora.imports.LatestMonthImport;
 import com.finora.imports.ImportService;
+import com.finora.imports.SourceSection;
 import com.finora.imports.naming.StatementName;
 import com.finora.imports.naming.StatementNames;
 import com.finora.imports.StatementPeriodPolicy;
@@ -144,6 +145,7 @@ public class StatementImportService {
 
         Instant cutoff = Instant.now().minus(DELETED_ACCOUNT_RETENTION);
         Map<UUID, Integer> duplicateCounts = duplicateCountsByStatementImport(userId);
+        Map<UUID, UUID> sameFileAs = sameFileAs(userId);
 
         List<AccountGroup> groups = new ArrayList<>();
         for (var entry : byAccount.entrySet()) {
@@ -164,7 +166,8 @@ public class StatementImportService {
             List<Summary> statements = entry.getValue().stream()
                     .map(s -> Summary.from(s, duplicateCounts.getOrDefault(s.getId(), 0),
                             StatementNames.of(account, bank, s.getStatementPeriodStart(), s.getStatementPeriodEnd(),
-                                    s.getImportedAt(), s.getSourceFormat(), s.getSupersededBy() != null)))
+                                    s.getImportedAt(), s.getSourceFormat(), s.getSupersededBy() != null),
+                            sameFileAs.get(s.getId())))
                     .toList();
             groups.add(new AccountGroup(
                     entry.getKey(), account.getName(), account.getAccountType().name(), bank,
@@ -172,6 +175,32 @@ public class StatementImportService {
                     account.getPrimarySource().name()));
         }
         return groups;
+    }
+
+    /** Each later import of a file into the same account, with the first import of it. A copy saved
+     *  without its section number (see {@link SourceSection}) counts as the one section the account
+     *  has from that file. */
+    private Map<UUID, UUID> sameFileAs(UUID userId) {
+        record AccountFile(UUID accountId, String contentHash) {}
+        record SameFile(AccountFile file, Integer section) {}
+        List<StatementImportRepository.FileKey> keys = statementImportRepository.findFileKeys(userId);
+        Map<AccountFile, Set<Integer>> sections = new HashMap<>();
+        for (var key : keys) {
+            if (key.getSourceSectionIndex() == null) continue;
+            sections.computeIfAbsent(new AccountFile(key.getAccountId(), key.getContentHash()), f -> new HashSet<>())
+                    .add(key.getSourceSectionIndex());
+        }
+        Map<SameFile, UUID> firstByFile = new HashMap<>();
+        Map<UUID, UUID> result = new HashMap<>();
+        for (var key : keys) {
+            AccountFile file = new AccountFile(key.getAccountId(), key.getContentHash());
+            Set<Integer> known = sections.getOrDefault(file, Set.of());
+            Integer section = key.getSourceSectionIndex() == null && known.size() == 1
+                    ? known.iterator().next() : key.getSourceSectionIndex();
+            UUID first = firstByFile.putIfAbsent(new SameFile(file, section), key.getId());
+            if (first != null) result.put(key.getId(), first);
+        }
+        return result;
     }
 
     /** One grouped COUNT query for every statement import this user has, rather than one query
@@ -278,7 +307,7 @@ public class StatementImportService {
         // true: a person asked to re-stage this statement, so the run joins the layout review --
         // see ImportService.parseAndStageAnyFormat. The confirm step below re-parses without it.
         var staging = importService.parseAndStageAnyFormat(userId, si.getSourceFormat(), si.getFileName(), content,
-                si.getSourceSectionIndex(), passwordOrSaved(userId, statementImportId, password), true);
+                SourceSection.of(si, statementImportRepository), passwordOrSaved(userId, statementImportId, password), true);
         // Refused here, not only at confirm, so the user is not asked to review rows that cannot be
         // imported.
         refuseIfUploadWouldHold(staging);
@@ -448,8 +477,11 @@ public class StatementImportService {
         claimReimportAttempt(userId, statementImportId, request.idempotencyKey());
         byte[] content = statementContentService.read(original);
 
+        // The copy keeps the section too: without it, importing the copy again read the file's first
+        // account into this one.
+        Integer section = SourceSection.of(original, statementImportRepository);
         var freshStaging = importService.parseAndStageAnyFormat(userId, original.getSourceFormat(),
-                original.getFileName(), content, original.getSourceSectionIndex(),
+                original.getFileName(), content, section,
                 passwordOrSaved(userId, statementImportId, request.password()));
         // The guarantee: whatever the client was shown, these bytes are judged again before anything
         // is written. Before the row check, so a held re-read gets this answer, not a row mismatch.
@@ -480,7 +512,7 @@ public class StatementImportService {
         // stop someone repairing their own records. The limit applies to new imports
         // (ImportService.confirmSession), and to one imported as only its latest month, above.
         // FreeStatementLimitAfterDowngradeIT pins both.
-        var response = importService.confirm(userId, original.getFileName(), content, scoped);
+        var response = importService.confirm(userId, original.getFileName(), content, scoped, section);
         if (onlyMonth != null) importService.markLatestMonthOnly(response.statementImportId());
         // The new statement is the same file, so it opens with the same saved password.
         if (response.statementImportId() != null) {

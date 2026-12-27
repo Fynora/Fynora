@@ -13581,6 +13581,10 @@ export interface components {
             displaySubtitle?: string;
             downloadFileName?: string;
             summaryFileName?: string;
+            /** Format: uuid */
+            supersededBy?: string;
+            /** Format: uuid */
+            sameFileAs?: string;
         };
         ApiResponseStatementImportSummary: {
             success?: boolean;
@@ -19197,6 +19201,8 @@ export interface components {
             /** Format: int64 */
             daysMissing?: number;
             delta?: number;
+            balanceBefore?: number;
+            balanceAfter?: number;
         };
         Overlap: {
             /** Format: uuid */

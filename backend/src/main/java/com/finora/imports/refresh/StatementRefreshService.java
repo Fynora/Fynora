@@ -241,7 +241,7 @@ public class StatementRefreshService {
         // its latest month stays that month: StatementRefreshInputs.changes.
         try {
             staging = importService.parseAndStageAnyFormat(userId, statement.getSourceFormat(),
-                    statement.getFileName(), content, statement.getSourceSectionIndex(), opener, true);
+                    statement.getFileName(), content, com.finora.imports.SourceSection.of(statement, statementImportRepository), opener, true);
         } catch (com.finora.reader.StatementReaderUnavailableException e) {
             // FYN-04: the reader service was down or restarting. Nothing was read, so nothing is
             // recorded as a failed run; the person is told to try again in a moment.

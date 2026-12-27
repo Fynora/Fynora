@@ -72,7 +72,7 @@ public class AccountCoverageService {
     public CoverageDto forAccountAsAdmin(UUID accountId) {
         Account account = accountRepository.findById(accountId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Account not found"));
-        return buildReport(account.getUserId(), accountId, false);
+        return buildReport(account.getUserId(), accountId, false).withoutGapBalances();
     }
 
     /**
