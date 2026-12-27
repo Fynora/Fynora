@@ -306,8 +306,12 @@ public final class PeopleDtos {
     /** What a client summing raw rows subtracts to count spending as Reports do (ReportRows): a payment
      *  in {@code notSpending} counts nothing (lent, or paid back to someone, and not let go); a bill in
      *  {@code sharedByBill} counts its amount less that much (others' shares, and what came back of a
-     *  let-go loan). Other payments count in full. */
-    public record SpendingAdjustmentsDto(Set<UUID> notSpending, Map<UUID, BigDecimal> sharedByBill) {}
+     *  let-go loan), and so does a purchase in {@code refundedByPurchase} (the refunds linked to it). A
+     *  credit in {@code moneyBack} takes its amount off its own category: a refund no purchase was found
+     *  for, or a card adjustment. Other payments count in full. {@code notSpending} also holds the card
+     *  bills linked to their statement. */
+    public record SpendingAdjustmentsDto(Set<UUID> notSpending, Map<UUID, BigDecimal> sharedByBill,
+                                         Map<UUID, BigDecimal> refundedByPurchase, Set<UUID> moneyBack) {}
 
     public record LinkableDto(UUID id, BigDecimal remaining) {}
 

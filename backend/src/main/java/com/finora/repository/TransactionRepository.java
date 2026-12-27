@@ -457,6 +457,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
      *  than re-deriving it here. */
     List<Transaction> findByUserIdAndAccountIdIn(UUID userId, java.util.Collection<UUID> accountIds);
 
+    /** Like {@link #findByUserIdAndAccountIdIn}, one direction only. */
+    List<Transaction> findByUserIdAndTxnTypeAndAccountIdIn(UUID userId, Transaction.Type type,
+                                                           java.util.Collection<UUID> accountIds);
+
     /** PeopleLedgerService: a split or repayment rule's sender's rows. */
     List<Transaction> findByUserIdAndCounterpartyKeyIn(UUID userId, java.util.Collection<String> counterpartyKeys);
 

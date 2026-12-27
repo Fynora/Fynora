@@ -176,6 +176,37 @@ class RefundEvidenceTest {
                 paid("1500.00", 3, "Exampletrip Cabs", BUSINESS))).isEmpty();
     }
 
+    /** Only its first word is the same: a different payee. */
+    @Test
+    void shopNamedInText_byItsFirstWordOnly_linksNothing() {
+        for (String[] k : new String[][] {{"NEFT SMARTCITYREFUND", "Smart Bazaar"}, {"NEFT NATIONALTESTINGREFUND", "National Pharmacy"},
+                {"UPI INDIANRAILWAYREFUND", "Indian Oil"}, {"NEFT EXAMPLETRIPPERSREFUND", "Exampletrip"},
+                {"NEFT SMARTBAZAARCITYREFUND", "Smart Bazaar"}}) {
+            assertThat(judge(credit("250.00", k[0], null, BUSINESS, null), paid("900.00", 9, k[1], BUSINESS))).as(k[0]).isEmpty();
+        }
+    }
+
+    @Test
+    void shopNamedInText_inFull_cutShort_orWithACommonWord_links() {
+        for (String[] k : new String[][] {{"UPI CLOTHESSHOPREFUND", "Clothes Shop"}, {"UPI CLOTHESSHREFUND", "Clothes Shop"},
+                {"UPI CLOTHESREFUND", "Clothes Shop"}, {"UPI CLOTHESSHOPREFUND", "Clothes Shop Mumbai"}, {"UPI EXAMPLETRIPHOTELSINDIAREFUND", "Exampletrip Hotels Mumbai"},
+                {"UPI EXAMPLETRIPINDIAREFUND", "Exampletrip"}, {"UPI EXAMPLETRIPONLINEORDERREFUND", "Exampletrip"},
+                {"UPI CLOTHESSHOPPVTLTDREFUND", "Clothes Shop"}, {"UPI CLOTHESSHOPREVERSAL", "Clothes-Shop"},
+                {"UPI CLOTHESSHOPREFUNDORDER", "Clothes Shop"}}) {
+            Purchase p = paid("900.00", 9, k[1], BUSINESS);
+            assertThat(judge(credit("250.00", k[0], null, BUSINESS, null), p)).as(k[0] + " / " + k[1])
+                    .isEqualTo(Map.of(id(p), Kind.SHOP_IN_TEXT));
+        }
+    }
+
+    @Test
+    void shopNamedInText_twoShopsWithTheSameFirstWord_linksTheOneNamedInFull() {
+        Purchase hotels = paid("1346.00", 9, "Exampletrip Hotels", BUSINESS);
+
+        assertThat(judge(credit("1300.00", "GATEWAY EXAMPLETRIPHOTELSREFUND", null, BUSINESS, null), hotels,
+                paid("1500.00", 3, "Exampletrip Cabs", BUSINESS))).isEqualTo(Map.of(id(hotels), Kind.SHOP_IN_TEXT));
+    }
+
     @Test
     void shopWordWithoutTheRefundWordInTheSameRun_linksNothing() {
         assertThat(judge(credit("1205.00", "GATEWAY EXAMPLETRIP REFUND", null, BUSINESS, null),

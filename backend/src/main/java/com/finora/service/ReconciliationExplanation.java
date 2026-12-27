@@ -236,6 +236,9 @@ final class ReconciliationExplanation {
         return envelope("INVESTMENT_TRANSFER", null, reason);
     }
 
+    /** {@code reason.evidence} of a refund link the user made or agreed with -- see {@link #manualRefund}. */
+    static final String USER_CONFIRMED = "USER_CONFIRMED";
+
     /** Why this credit is a refund or reversal of {@code purchase}: the user said so. Same keys as the
      *  automatic ones, so the explanation screen needs no second wording. */
     static Map<String, Object> manualRefund(Transaction credit, Transaction purchase, boolean reversal) {
@@ -246,7 +249,7 @@ final class ReconciliationExplanation {
                         sameMerchant, null, null);
         @SuppressWarnings("unchecked")
         Map<String, Object> reason = (Map<String, Object>) explanation.get("reason");
-        reason.put("evidence", "USER_CONFIRMED");
+        reason.put("evidence", USER_CONFIRMED);
         return explanation;
     }
 

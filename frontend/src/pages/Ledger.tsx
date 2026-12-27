@@ -525,8 +525,9 @@ export default function Ledger() {
 
   // Money with people, as Reports count it (ReportRows): a lent or paid-back payment is not spending,
   // and a bill others paid shares of is spending only for the user's part. Without it this card kept
-  // counting a payment This Month had already left out. An older server has no such call: the rows
-  // are then added up as they are.
+  // counting a payment This Month had already left out. Refunds come off here as they do there: a linked
+  // one off its purchase, any other off its own category. An older server has no such call: the rows are
+  // then added up as they are.
   const { data: peopleAdjust } = useQuery({
     queryKey: ['people', 'spending-adjustments'], queryFn: () => peopleApi.spendingAdjustments(), retry: false,
   });
@@ -536,14 +537,17 @@ export default function Ledger() {
     const byDate = new Map<string, { spend: number; count: number }>();
     const notSpending = new Set(peopleAdjust?.notSpending ?? []);
     const shared = peopleAdjust?.sharedByBill ?? {};
-    const spentOf = (t: Transaction) =>
-      !isSpending(t) || notSpending.has(t.id) ? 0 : Math.max(0, t.amount - (shared[t.id] ?? 0));
-    let spend = 0;
+    const refunded = peopleAdjust?.refundedByPurchase ?? {};
+    const moneyBack = new Set(peopleAdjust?.moneyBack ?? []);
+    const spentOf = (t: Transaction) => {
+      if (moneyBack.has(t.id)) return -t.amount;
+      return !isSpending(t) || notSpending.has(t.id) ? 0
+        : Math.max(0, t.amount - (shared[t.id] ?? 0) - (refunded[t.id] ?? 0));
+    };
     for (const t of kpiPage?.content ?? []) {
       const cur = totals.get(t.categoryId) ?? { id: t.categoryId, name: t.categoryName, spend: 0 };
       const counted = spentOf(t);
       cur.spend += counted;
-      spend += counted;
       totals.set(t.categoryId, cur);
 
       // Real daily buckets from the same already-fetched window -- powers the KPI cards' small
@@ -555,6 +559,8 @@ export default function Ledger() {
       dayCur.spend += counted;
       byDate.set(t.date, dayCur);
     }
+    // Money back lowers its own category to nothing at most, as in Reports (RefundNetting.spendTotal).
+    for (const c of totals.values()) c.spend = Math.max(0, c.spend);
     const bySpend = [...totals.values()].sort((a, b) => b.spend - a.spend);
     const top = bySpend[0] ?? null;
     // Ascending by date (oldest -> newest, left -> right) over the last 14 distinct days actually
@@ -562,10 +568,10 @@ export default function Ledger() {
     // be shorter or sparser than that.
     const orderedDates = [...byDate.keys()].sort().slice(-14);
     return {
-      totalSpend: spend,
+      totalSpend: bySpend.reduce((sum, c) => sum + c.spend, 0),
       topCategory: top && top.spend > 0 ? top : null,
       topCategoriesBySpend: bySpend.filter((c) => c.spend > 0).slice(0, 5),
-      dailySpend: orderedDates.map((d) => byDate.get(d)!.spend),
+      dailySpend: orderedDates.map((d) => Math.max(0, byDate.get(d)!.spend)),
       dailyCount: orderedDates.map((d) => byDate.get(d)!.count),
     };
   }, [kpiPage, peopleAdjust]);
@@ -611,7 +617,7 @@ export default function Ledger() {
     // the per-month totals that chart is built from. 'transactions-stats' is this page's own
     // KPI/chip aggregation query (above) -- an edit/delete changes exactly what it's built from.
     ['transactions', 'transactions-stats', 'dashboard-summary', 'accounts', 'recent-transactions', 'budgets', 'goals', 'insights', 'ai-insights', 'recurring',
-      'report-months', 'report']
+      'report-months', 'report', 'people']
       .forEach((key) => { void queryClient.invalidateQueries({ queryKey: [key] }); });
   }
 

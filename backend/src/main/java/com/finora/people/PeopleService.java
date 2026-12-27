@@ -16,6 +16,8 @@ import com.finora.repository.PersonSettingRepository;
 import com.finora.repository.ShareLinkRepository;
 import com.finora.repository.SplitRuleRepository;
 import com.finora.repository.TransactionRepository;
+import com.finora.service.FlowTotals;
+import com.finora.service.RefundLinks;
 import com.finora.transactions.TransactionDto;
 import com.finora.transactions.TransactionService;
 import com.finora.util.CounterpartyIdentity;
@@ -1307,11 +1309,36 @@ public class PeopleService {
     /** At most this many credits in one batch link: the picker lists at most 50 payments. */
     static final int MAX_SHARES_AT_ONCE = 50;
 
-    /** The people answers a raw sum of rows must take out to match Reports (see the DTO). */
+    /** What decides which credits give spending back; setter-injected so nothing that builds this service
+     *  changes. */
+    private ReportRows reportRows;
+    private com.finora.service.InflowChoiceService inflowChoices;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSpendingReaders(ReportRows reportRows, com.finora.service.InflowChoiceService inflowChoices) {
+        this.reportRows = reportRows;
+        this.inflowChoices = inflowChoices;
+    }
+
+    /** What a raw sum of rows must take out to match Reports (see the DTO). */
     @Transactional(readOnly = true)
     public PeopleDtos.SpendingAdjustmentsDto spendingAdjustments(UUID userId) {
         PeopleLedger ledger = ledgers.forUser(userId);
-        return new PeopleDtos.SpendingAdjustmentsDto(ledger.droppedIds(), ledger.sharedByBillId());
+        Set<UUID> notSpending = new HashSet<>(ledger.droppedIds());
+        transactions.findByUserIdAndCardBillLinkedTrue(userId).forEach(t -> notSpending.add(t.getId()));
+
+        List<com.finora.entity.Account> live = accounts.findByUserId(userId);
+        List<Transaction> credits = live.isEmpty() ? List.of() : transactions.findByUserIdAndTxnTypeAndAccountIdIn(
+                userId, Transaction.Type.INCOME, live.stream().map(com.finora.entity.Account::getId).toList());
+        Map<UUID, BigDecimal> refunded = new HashMap<>();
+        for (Transaction t : credits) {
+            if (RefundLinks.isLinked(t)) refunded.merge(t.getRefundOfTransactionId(), t.getAmount(), BigDecimal::add);
+        }
+        FlowTotals.Context flow = inflowChoices.contextFor(userId, live, categories.findByUserId(userId));
+        Set<UUID> moneyBack = reportRows.reportable(userId, credits, ReportRows.Window.NONE).stream()
+                .filter(t -> FlowTotals.offsetsSpend(t, flow)).map(Transaction::getId)
+                .collect(java.util.stream.Collectors.toSet());
+        return new PeopleDtos.SpendingAdjustmentsDto(notSpending, ledger.sharedByBillId(), refunded, moneyBack);
     }
 
     /**

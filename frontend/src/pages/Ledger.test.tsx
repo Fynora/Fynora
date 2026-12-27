@@ -1173,6 +1173,67 @@ describe('Ledger — KPI row and category chips', () => {
     expect(screen.queryByText('₹2,350')).not.toBeInTheDocument();
   });
 
+  // Found break-testing refund links: a 1,000 purchase with 400 back read 1,000 here and 600 beside it.
+  it('takes refunds off Total Spent, as Reports do', async () => {
+    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
+      content: [
+        txn({ id: 'bought', amount: 1000, type: 'EXPENSE', reconciliationStatus: 'OK', categoryId: 'shop', categoryName: 'Shopping' }),
+        txn({ id: 'linked', amount: 400, type: 'INCOME', reconciliationStatus: 'REFUND', categoryId: 'shop', categoryName: 'Shopping' }),
+        txn({ id: 'food', amount: 500, type: 'EXPENSE', reconciliationStatus: 'OK', categoryId: 'food', categoryName: 'Food' }),
+        txn({ id: 'foodBack', amount: 120, type: 'INCOME', reconciliationStatus: 'OK', categoryId: 'food', categoryName: 'Food' }),
+        txn({ id: 'travelBack', amount: 700, type: 'INCOME', reconciliationStatus: 'OK', categoryId: 'travel', categoryName: 'Travel' }),
+        txn({ id: 'over', amount: 50, type: 'EXPENSE', reconciliationStatus: 'OK', categoryId: 'shop', categoryName: 'Shopping' }),
+      ],
+      page: 0, size: 10, totalElements: 6, totalPages: 1,
+    });
+    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(peopleApi.spendingAdjustments).mockResolvedValueOnce({
+      notSpending: [], sharedByBill: { bought: 100, over: 30 }, refundedByPurchase: { bought: 400, over: 40 }, moneyBack: ['foodBack', 'travelBack'],
+    });
+    renderLedger();
+
+    // Shopping 1,000 - 100 - 400 (the 50 purchase never counts below nothing), Food 500 - 120, Travel nothing.
+    expect(await screen.findByText('₹880')).toBeInTheDocument();
+    expect(screen.getByText('₹500 (57%)')).toBeInTheDocument();
+  });
+
+  it('draws a day with more money back than spending as nothing, not as less than nothing', async () => {
+    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
+      content: [
+        txn({ id: 'back', date: '2026-08-14', amount: 300, type: 'INCOME', reconciliationStatus: 'OK' }),
+        txn({ id: 'none', date: '2026-08-15', amount: 40, type: 'INCOME', reconciliationStatus: 'OK' }),
+        txn({ id: 'spent', date: '2026-08-16', amount: 600, type: 'EXPENSE', reconciliationStatus: 'OK' }),
+      ],
+      page: 0, size: 10, totalElements: 3, totalPages: 1,
+    });
+    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(peopleApi.spendingAdjustments).mockResolvedValueOnce({ notSpending: [], sharedByBill: {}, moneyBack: ['back'] });
+    const { container } = renderLedger();
+    await screen.findByText('₹300');
+
+    // The 14th and the 15th sit at the same height: nothing.
+    const [first, second] = container.querySelector('polyline')!.getAttribute('points')!.trim().split(' ').map((p) => p.split(',')[1]);
+    expect(first).toBe(second);
+  });
+
+  it('reads the refunds again after a payment is deleted', async () => {
+    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
+      content: [txn({ id: 'bought', amount: 1000, type: 'EXPENSE', reconciliationStatus: 'OK' })],
+      page: 0, size: 10, totalElements: 1, totalPages: 1,
+    });
+    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(transactionsApi.remove).mockResolvedValueOnce(undefined as never);
+    vi.mocked(peopleApi.spendingAdjustments).mockClear();
+    renderLedger();
+    await screen.findAllByText('₹1,000');
+    const before = vi.mocked(peopleApi.spendingAdjustments).mock.calls.length;
+
+    await userEvent.click(await screen.findByTitle('Delete transaction'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(vi.mocked(peopleApi.spendingAdjustments).mock.calls.length).toBeGreaterThan(before));
+  });
+
   it('adds up the rows as before when the server has no people figures (an older server)', async () => {
     vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
       content: [
