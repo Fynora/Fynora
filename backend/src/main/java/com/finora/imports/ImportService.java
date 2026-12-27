@@ -754,9 +754,10 @@ public class ImportService {
      * is either an edited period or a parse fault (a wrong year guessed for a yearless date, a card
      * row posted weeks late), and the log is how a wrongly refused real statement gets noticed.
      *
-     * <p>Not applied by {@code StatementImportService.confirmReimport} or statement refresh, by
-     * decision: those re-read a statement already imported, possibly while on Plus, and a downgrade
-     * must not stop someone repairing their own records.
+     * <p>Not applied by {@code StatementImportService.confirmReimport} or statement refresh to a
+     * statement imported in full, by decision: those re-read a statement already imported, possibly
+     * while on Plus, and a downgrade must not stop someone repairing their own records. A statement
+     * imported as only its latest month stays that month there ({@link LatestMonthImport}).
      *
      * <p>Bug fix: this used to run in ImportController, against {@code ConfirmRequest}'s
      * client-echoed {@code statementPeriodStart}/{@code End} -- values the client round-trips back
@@ -1477,6 +1478,7 @@ public class ImportService {
                 session.getLayoutMetadataJson(), session.getLayoutFingerprint(), session.getActivatedCapabilitiesJson(),
                 session.getUnparseableSummaryJson(), session.getSource(), importSessionService.readCreditCardSummary(session),
                 detectedAccount == null ? null : detectedAccount.accountHolderName(), session.getParserVersion());
+        if (latestMonthOnly) markLatestMonthOnly(response.statementImportId());
         UUID createdInto = response.statementImportId() == null ? null
                 : statementImportRepository.findById(response.statementImportId()).map(StatementImport::getAccountId).orElse(null);
         recordBankChoice(session.getLayoutFingerprint(), detectedAccount, request, response.accountsCreated(), createdInto);
@@ -1484,6 +1486,16 @@ public class ImportService {
         stampConfirmedAfterCommit(session.getId(), latestMonthOnly);
         tellFirstStatementPass(userId);
         return response;
+    }
+
+    /** Records on the statement itself that it holds only its file's latest month (V397), in this
+     *  confirm's transaction, so a later re-import or refresh of the whole file stays inside it. */
+    public void markLatestMonthOnly(UUID statementImportId) {
+        if (statementImportId == null) return;
+        statementImportRepository.findById(statementImportId).ifPresent(s -> {
+            s.setLatestMonthOnly(true);
+            statementImportRepository.save(s);
+        });
     }
 
     /**

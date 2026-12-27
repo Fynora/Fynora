@@ -2077,6 +2077,7 @@ export default function Import() {
                     statement was originally imported into. We check for duplicates against the transactions already in
                     all your accounts, including those from the earlier import.
                   </p>
+                  {reimportState.onlyMonth && <ReimportOnlyMonthNotice month={monthName(reimportState.onlyMonth.from)} />}
                 </div>
               ) : (
               /* Account: existing vs. auto-created new one */
@@ -2957,6 +2958,27 @@ function TransactionPreviewTable({
 /** "October 2026" from a yyyy-mm-dd date. */
 function monthName(date: string): string {
   return new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+}
+
+/** Why a re-import offers one month of a longer file: it was imported as only its latest month, and
+ *  the Free plan imports one month per statement. The server sends only that month's rows. */
+function ReimportOnlyMonthNotice({ month }: { month: string }) {
+  return (
+    <div data-testid="reimport-only-month" role="status" className="mt-3 pt-3 border-t border-border space-y-1.5">
+      <p className="text-sm text-ink">Only {month} can be re-imported.</p>
+      <p className="text-xs text-muted">
+        You imported only {month} from this statement. The Free plan imports one month per statement, so the other months
+        in this file are left out. With Plus, you can re-import the whole statement.
+      </p>
+      <Link
+        to="/app/billing"
+        onClick={() => trackNavigation('subscription', 'contextual')}
+        className="inline-block text-xs font-semibold underline text-ink"
+      >
+        See Plus
+      </Link>
+    </div>
+  );
 }
 
 function FreePlanLimitBanner({

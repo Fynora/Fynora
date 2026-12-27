@@ -369,6 +369,15 @@ public class StatementImport extends BaseEntity implements com.finora.imports.st
     @Column(name = "user_confirmed_continue")
     private Boolean userConfirmedContinue;
 
+    /** Imported as only its latest full month ("Import only the latest month", V397). The stored file
+     *  still holds every month, so re-import and refresh read this to stay inside the statement's own
+     *  period -- see {@link com.finora.imports.LatestMonthImport}. */
+    @Column(name = "latest_month_only", nullable = false)
+    private boolean latestMonthOnly;
+
+    public boolean isLatestMonthOnly() { return latestMonthOnly; }
+    public void setLatestMonthOnly(boolean latestMonthOnly) { this.latestMonthOnly = latestMonthOnly; }
+
     public UUID getUserId() { return userId; }
     public void setUserId(UUID userId) { this.userId = userId; }
     public UUID getAccountId() { return accountId; }

@@ -6,6 +6,8 @@ import com.finora.dto.ImportDto.StagingResponse;
 import com.finora.entity.StatementImport;
 import com.finora.entity.StatementImportExcludedRow;
 import com.finora.entity.Transaction;
+import com.finora.imports.FreeLatestMonth;
+import com.finora.imports.LatestMonthImport;
 import com.finora.imports.RowKind;
 import com.finora.imports.StatementPeriodPolicy;
 import com.finora.imports.refresh.StatementRefreshDiff.FreshRow;
@@ -204,6 +206,29 @@ public class StatementRefreshInputs {
                 ? b.compareTo(a) == 0 : Objects.equals(before, after);
         if (!same) changes.add(new FactChange(field, before, after));
     }
+
+    /**
+     * What this re-read changes: the diff and the statement-level facts, for the refresh and the dry
+     * run alike. A statement imported as only its latest month (V397) stays that month on every plan
+     * (Sid, 2026-12-27): its file holds the other months too, and without this a refresh added them all
+     * and wrote the whole statement's period and balances over the month's own. Only additions from
+     * other months are dropped; the full re-read is still what its rows are matched against, so a
+     * corrected date, or a row already here from another month, is never taken for a missing one.
+     */
+    public static Changes changes(StatementImport statement, StagingResponse staging, List<KnownRow> known,
+                                  Fresh fresh) {
+        StatementRefreshDiff.Result diff = StatementRefreshDiff.compute(known, fresh.rows());
+        FreeLatestMonth.Month month = LatestMonthImport.monthOf(statement);
+        if (month == null) return new Changes(diff, factChanges(statement, staging.detectedAccount()));
+        List<FreshRow> added = diff.added().stream().filter(row -> month.contains(row.date())).toList();
+        return new Changes(
+                new StatementRefreshDiff.Result(diff.changed(), added, diff.removed(), diff.conflicts(),
+                        diff.unchanged(), diff.staysDeleted(), diff.staysExcluded()),
+                factChanges(statement, LatestMonthImport.onlyMonth(staging, month).detectedAccount()));
+    }
+
+    /** See {@link #changes}. */
+    public record Changes(StatementRefreshDiff.Result diff, List<FactChange> facts) {}
 
     static Map<String, Object> factJson(FactChange f) {
         Map<String, Object> change = new LinkedHashMap<>();

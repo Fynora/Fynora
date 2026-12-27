@@ -237,7 +237,8 @@ public class StatementRefreshService {
         StagingResponse staging;
         // No Free one-month statement limit on a refresh, by decision (2026-10-06): it re-reads a
         // statement already imported, possibly while on Plus -- see StatementImportService
-        // .confirmReimport's matching note and FreeStatementLimitAfterDowngradeIT.
+        // .confirmReimport's matching note and FreeStatementLimitAfterDowngradeIT. One imported as only
+        // its latest month stays that month: StatementRefreshInputs.changes.
         try {
             staging = importService.parseAndStageAnyFormat(userId, statement.getSourceFormat(),
                     statement.getFileName(), content, statement.getSourceSectionIndex(), opener, true);
@@ -300,9 +301,9 @@ public class StatementRefreshService {
             return save(new RunBuilder(statement, version, StatementRefreshRun.Status.FAILED).reason(refusal));
         }
 
-        StatementRefreshDiff.Result diff = StatementRefreshDiff.compute(known, fresh.rows());
-        List<StatementRefreshInputs.FactChange> facts =
-                StatementRefreshInputs.factChanges(statement, staging.detectedAccount());
+        StatementRefreshInputs.Changes changes = StatementRefreshInputs.changes(statement, staging, known, fresh);
+        StatementRefreshDiff.Result diff = changes.diff();
+        List<StatementRefreshInputs.FactChange> facts = changes.facts();
         if (!diff.hasChanges() && facts.isEmpty()) {
             stamp(statement, version);
             return save(new RunBuilder(statement, version, StatementRefreshRun.Status.NO_CHANGES));

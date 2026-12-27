@@ -10105,11 +10105,18 @@ export interface components {
             confidence?: string;
             reason?: string;
         };
+        ReimportOnlyMonth: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+        };
         ReimportResult: {
             staging?: components["schemas"]["StagingResponse"];
             /** Format: uuid */
             accountId?: string;
             accountName?: string;
+            onlyMonth?: components["schemas"]["ReimportOnlyMonth"];
         };
         StagedRow: {
             /** Format: date */

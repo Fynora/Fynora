@@ -885,6 +885,9 @@ export interface ReimportResult {
   };
   accountId: string;
   accountName: string;
+  /** The one month this re-import offers: the statement was imported as only its latest month, and
+   *  the plan still has the one-month limit. `staging` then holds only that month's rows. */
+  onlyMonth?: { from: string; to: string } | null;
 }
 
 // --- Financial Intelligence Workspace (docs/team-message-financial-intelligence-workspace-kickoff.md) ---

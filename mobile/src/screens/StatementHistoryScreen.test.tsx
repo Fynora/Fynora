@@ -169,6 +169,17 @@ describe('StatementHistoryScreen — re-importing a password-protected statement
     expectHaptics({});
   });
 
+  it('passes on the one month a statement cut to its latest month may re-import', async () => {
+    const onlyMonth = { from: '2026-06-01', to: '2026-06-30' };
+    api.reimport.mockResolvedValue({ ...reimportResult(), onlyMonth });
+    renderScreen();
+
+    await tapReimport();
+
+    await waitFor(() => expect(mockNavigateToImport).toHaveBeenCalledTimes(1));
+    expect(mockNavigateToImport.mock.calls[0][1].reimport).toMatchObject({ onlyMonth });
+  });
+
   it('prompts for the password when the stored file turns out to be protected', async () => {
     api.reimport.mockReset().mockRejectedValue(rejectWith(PDF_PASSWORD_REQUIRED));
     renderScreen();

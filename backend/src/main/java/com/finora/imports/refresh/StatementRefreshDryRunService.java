@@ -257,13 +257,14 @@ public class StatementRefreshDryRunService {
 
     private StatementRefreshPreview compare(StatementImport statement, String parserVersion, StagingResponse staging) {
         List<KnownRow> known = inputs.knownRows(statement);
-        List<FreshRow> fresh = StatementRefreshInputs.freshRows(staging).rows();
+        StatementRefreshInputs.Fresh fresh = StatementRefreshInputs.freshRows(staging);
 
-        String refusal = inputs.refusal(statement, staging.detectedAccount(), known, fresh);
+        String refusal = inputs.refusal(statement, staging.detectedAccount(), known, fresh.rows());
         if (refusal != null) return failed(statement, parserVersion, refusal);
 
-        StatementRefreshDiff.Result diff = StatementRefreshDiff.compute(known, fresh);
-        List<StatementRefreshInputs.FactChange> facts = StatementRefreshInputs.factChanges(statement, staging.detectedAccount());
+        StatementRefreshInputs.Changes changes = StatementRefreshInputs.changes(statement, staging, known, fresh);
+        StatementRefreshDiff.Result diff = changes.diff();
+        List<StatementRefreshInputs.FactChange> facts = changes.facts();
 
         // The refresh's own order (StatementRefreshService.apply), so the preview never offers a
         // refresh that would refuse: nothing to change first, then the upload path's hold, then

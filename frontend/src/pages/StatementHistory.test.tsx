@@ -153,6 +153,19 @@ describe('StatementHistory — re-importing a password-protected statement', () 
    *  this route now has three tagged arrival shapes, and this is the one whose own bug (a blind
    *  truthiness cast, fixed in Premium Import Reliability v1 §3.2) motivated tagging all of them
    *  with `kind` in the first place, so it should not be the one shape left unverified. */
+  it('passes on the one month a statement cut to its latest month may re-import', async () => {
+    const onlyMonth = { from: '2026-06-01', to: '2026-06-30' };
+    vi.mocked(statementImportsApi.reimport).mockResolvedValue({ ...reimportResult(), onlyMonth });
+    const user = userEvent.setup();
+    renderPage();
+
+    await clickReimport(user);
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/app/import', {
+      state: expect.objectContaining({ kind: 'reimport', onlyMonth }),
+    }));
+  });
+
   it('navigates with the exact reimport-tagged state shape', async () => {
     const user = userEvent.setup();
     renderPage();

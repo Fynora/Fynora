@@ -109,7 +109,15 @@ public class StatementImportDto {
     /** Result of "Re-import Statement": replays the originally-stored file back through the same
      *  staging pipeline as a fresh upload, but already scoped to the account it was imported into
      *  (no "create new account" choice needed — the account already exists). */
-    public record ReimportResult(ImportDto.StagingResponse staging, UUID accountId, String accountName) {}
+    public record ReimportResult(ImportDto.StagingResponse staging, UUID accountId, String accountName,
+                                 // Set when only one month of the stored file is offered: the statement was
+                                 // imported as only its latest month, and the person's plan still has the
+                                 // one-month limit. staging then holds only that month. Null otherwise.
+                                 OnlyMonth onlyMonth) {}
+
+    /** The one calendar month a re-import offers, first to last day. */
+    @Schema(name = "ReimportOnlyMonth")
+    public record OnlyMonth(LocalDate from, LocalDate to) {}
 
     /**
      * Optional body for "Re-import Statement". Exists only to carry the document password for a
