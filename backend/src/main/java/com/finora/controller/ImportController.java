@@ -224,7 +224,7 @@ public class ImportController {
             @RequestParam(defaultValue = "false") boolean includeMultiAccount) {
         List<ImportSessionSummaryDto> sessions = importSessionService
                 .listResumableSessions(currentUser.id(), includeMultiAccount).stream()
-                .map(this::toSummary)
+                .map(importAnswersService::summary)
                 .toList();
         return ApiResponse.ok(sessions);
     }
@@ -233,7 +233,7 @@ public class ImportController {
     public ApiResponse<StagingSessionResponse> getSession(@PathVariable UUID id) {
         ImportSession session = importSessionService.getOwnedSession(currentUser.id(), id);
         if (ImportSession.KIND_MULTI_ACCOUNT.equals(session.getSessionKind())) {
-            return ApiResponse.ok(withAnswers(multiAccountSession(session), session));
+            return ApiResponse.ok(withWhatIsStored(multiAccountSession(session), session));
         }
         List<StagedRow> rows = importSessionService.readStagedRows(session);
         int dupCount = (int) rows.stream().filter(StagedRow::likelyDuplicate).count();
@@ -241,7 +241,8 @@ public class ImportController {
         // docs/engineering/financial-document-intelligence-principles.md's "Never lose
         // information" section) -- a resumed session shows the rows that DID stage correctly
         // exactly as before, but a row that failed to parse is only visible in the original
-        // staging response, not after a later resume. Accepted trade-off, not an oversight.
+        // staging response, not after a later resume. Accepted trade-off, not an oversight. How many
+        // there were does come back, as unreadLines.
         //
         // verification IS persisted (verification_report_json) and read back here -- see
         // ImportSession.getVerificationReportJson()'s own doc comment. Without this, a resumed
@@ -254,14 +255,15 @@ public class ImportController {
         // to be here as well as on the synchronous staging responses.
         // Same early warning as the staging responses: a queued upload and "Continue Import" both
         // open the review from here. Judged on the plan as it is now, so an upgrade clears it.
-        return ApiResponse.ok(withAnswers(new StagingSessionResponse(session.getId(), staging,
+        return ApiResponse.ok(withWhatIsStored(new StagingSessionResponse(session.getId(), staging,
                 importService.previousImportOf(currentUser.id(), session.getContentHash()))
                 .withFreePlanLimit(importService.freePlanLimitNotice(currentUser.id(), session.getId(), staging, null))
                 .withApprovedAfterReview(importSessionService.wasApprovedAfterReview(session.getId())), session));
     }
 
-    private StagingSessionResponse withAnswers(StagingSessionResponse response, ImportSession session) {
-        return response.withAnswers(importAnswersService.read(session), session.getReviewAnswersRevision());
+    private StagingSessionResponse withWhatIsStored(StagingSessionResponse response, ImportSession session) {
+        return response.withAnswers(importAnswersService.read(session), session.getReviewAnswersRevision())
+                .withUnreadLines(importSessionService.readUnreadLines(session));
     }
 
     /**
@@ -328,14 +330,5 @@ public class ImportController {
                 .withFreePlanLimit(importService.freePlanLimitNotice(currentUser.id(),
                         noticeShownOn(session.getId(), null, true), null, sections))
                 .withApprovedAfterReview(importSessionService.wasApprovedAfterReview(session.getId()));
-    }
-
-    private ImportSessionSummaryDto toSummary(ImportSession session) {
-        boolean multi = ImportSession.KIND_MULTI_ACCOUNT.equals(session.getSessionKind());
-        int rowCount = multi
-                ? importSessionService.readSections(session).stream().mapToInt(s -> s.rows().size()).sum()
-                : importSessionService.readStagedRows(session).size();
-        return new ImportSessionSummaryDto(session.getId(), session.getFileName(), rowCount,
-                session.getCreatedAt(), session.getExpiresAt(), multi);
     }
 }

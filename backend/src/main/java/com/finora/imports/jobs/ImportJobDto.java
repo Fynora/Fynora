@@ -96,7 +96,10 @@ public final class ImportJobDto {
             // Appended for the same reason. A statement held for review that was a locked PDF with
             // no password kept (V258, V379): whether it is still locked and whether its password
             // can be added. Null for every other job, and wherever it was not looked up.
-            LockedHold lockedHold
+            LockedHold lockedHold,
+            // Appended for the same reason. When the 48-hour promise for a held statement ends, on the
+            // server's clock. Null when not held, and for a locked hold until its password arrives.
+            Instant holdDueAt
     ) {
         /** Without the review state: for callers that have no use for it (the data export) and for
          *  a job that is not COMPLETED, where it is always null. */
@@ -109,14 +112,16 @@ public final class ImportJobDto {
         }
 
         public static Progress of(ImportJob job, ReviewState reviewState, LockedHold lockedHold) {
+            return of(job, reviewState, lockedHold, Instant.now());
+        }
+
+        static Progress of(ImportJob job, ReviewState reviewState, LockedHold lockedHold, Instant now) {
             // A locked hold's 48 hours start when its password arrives (owner's decision,
             // 2026-12-15): until then nothing is overdue, and after it the promise is the review's
             // (reviewDueAt) -- also for an upload riding that review, whose own hold time is older.
-            Instant now = Instant.now();
-            boolean overdue = lockedHold == null
-                    ? job.isHoldOverdue(now)
-                    : job.getStatus() == ImportJob.Status.HELD_FOR_TRUST_REVIEW
-                            && lockedHold.reviewDueAt() != null && now.isAfter(lockedHold.reviewDueAt());
+            Instant dueAt = lockedHold == null ? job.holdDueAt()
+                    : job.getStatus() == ImportJob.Status.HELD_FOR_TRUST_REVIEW ? lockedHold.reviewDueAt() : null;
+            boolean overdue = dueAt != null && now.isAfter(dueAt);
             return new Progress(
                     job.getId(),
                     job.getFileName(),
@@ -136,7 +141,8 @@ public final class ImportJobDto {
                     UserFacingImportStatus.of(job.getStatus(), job.getFailureCode()),
                     overdue,
                     job.getStatus() == ImportJob.Status.COMPLETED ? reviewState : null,
-                    lockedHold);
+                    lockedHold,
+                    dueAt);
         }
 
         /**

@@ -727,15 +727,18 @@ public class ImportDto {
                                          // The person's unfinished answers, or null: none, or not readable.
                                          ReviewAnswersDto.ReviewAnswers answers,
                                          // The revision to send with the next save, also when answers is null.
-                                         int answersRevision) {
+                                         int answersRevision,
+                                         // How many lines of the statement could not be read as payments, or
+                                         // null when none were counted. Only the number is kept, not the lines.
+                                         Integer unreadLines) {
         /** See {@link PdfStagingSessionResponse}'s matching constructor. */
         public StagingSessionResponse(UUID sessionId, StagingResponse staging) {
-            this(sessionId, staging, null, null, null, false, false, null, null, 0);
+            this(sessionId, staging, null, null, null, false, false, null, null, 0, null);
         }
 
         /** Every construction site that predates the trust check on this endpoint: not held. */
         public StagingSessionResponse(UUID sessionId, StagingResponse staging, PreviousImport previousImport) {
-            this(sessionId, staging, previousImport, null, null, false, false, null, null, 0);
+            this(sessionId, staging, previousImport, null, null, false, false, null, null, 0, null);
         }
 
         /** A statement covering more than one account, reopened from GET /import/sessions/{id}:
@@ -743,12 +746,12 @@ public class ImportDto {
          *  them when the statement is first staged. */
         public static StagingSessionResponse ofSections(UUID sessionId, List<StagedAccountSection> sections,
                                                         PreviousImport previousImport) {
-            return new StagingSessionResponse(sessionId, null, previousImport, null, null, false, true, sections, null, 0);
+            return new StagingSessionResponse(sessionId, null, previousImport, null, null, false, true, sections, null, 0, null);
         }
 
         public StagingSessionResponse heldForReview(UUID jobId) {
             return new StagingSessionResponse(sessionId, staging, previousImport, jobId, freePlanLimit, approvedAfterReview,
-                    multiAccount, sections, answers, answersRevision);
+                    multiAccount, sections, answers, answersRevision, unreadLines);
         }
 
         /** The Free one-month limit this statement will be refused under at confirm, or null when it
@@ -756,7 +759,7 @@ public class ImportDto {
          *  controller on every response the review screen opens from. */
         public StagingSessionResponse withFreePlanLimit(FreePlanLimitNotice notice) {
             return new StagingSessionResponse(sessionId, staging, previousImport, heldForReviewJobId, notice,
-                    approvedAfterReview, multiAccount, sections, answers, answersRevision);
+                    approvedAfterReview, multiAccount, sections, answers, answersRevision, unreadLines);
         }
 
         /** Gate 2b (spec §5.3): a reviewer released this session after an accuracy hold, so the
@@ -764,13 +767,18 @@ public class ImportDto {
          *  GET /import/sessions/{id}, the one door an approved hold's review opens from. */
         public StagingSessionResponse withApprovedAfterReview(boolean approved) {
             return new StagingSessionResponse(sessionId, staging, previousImport, heldForReviewJobId, freePlanLimit,
-                    approved, multiAccount, sections, answers, answersRevision);
+                    approved, multiAccount, sections, answers, answersRevision, unreadLines);
         }
 
         /** Set by GET /import/sessions/{id} only: an import just staged has none. */
         public StagingSessionResponse withAnswers(ReviewAnswersDto.ReviewAnswers saved, int revision) {
             return new StagingSessionResponse(sessionId, staging, previousImport, heldForReviewJobId, freePlanLimit,
-                    approvedAfterReview, multiAccount, sections, saved, revision);
+                    approvedAfterReview, multiAccount, sections, saved, revision, unreadLines);
+        }
+
+        public StagingSessionResponse withUnreadLines(Integer count) {
+            return new StagingSessionResponse(sessionId, staging, previousImport, heldForReviewJobId, freePlanLimit,
+                    approvedAfterReview, multiAccount, sections, answers, answersRevision, count);
         }
     }
 
@@ -782,7 +790,12 @@ public class ImportDto {
             // A statement covering more than one account: reviewed on the web (its section review);
             // the phone app lists it as one to finish there. Listed only when asked for
             // (GET /import/sessions?includeMultiAccount=true), so older apps never see one.
-            boolean multiAccount
+            boolean multiAccount,
+            // What the statement says about itself, so the person can tell which one it is. Each is null
+            // when not known; bankName and accountType also when the accounts in the file differ.
+            String bankName, String accountType, LocalDate periodStart, LocalDate periodEnd,
+            // Possible duplicates still without an answer, counting the answers saved so far.
+            int openQuestions
     ) {}
 
     /** One entry in "your recent failed imports" -- GET /import/failures (Premium Import

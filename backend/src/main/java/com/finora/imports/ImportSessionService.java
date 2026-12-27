@@ -984,6 +984,12 @@ public class ImportSessionService {
         return readJson(session.getStagedRowsJson(), new TypeReference<List<StagedRow>>() {});
     }
 
+    /** How many of the statement's lines could not be read as payments, or null when none were counted. */
+    public Integer readUnreadLines(ImportSession session) {
+        String json = session.getUnparseableSummaryJson();
+        return json == null ? null : readJson(json, UnparseableRowSummary.class).total();
+    }
+
     public DetectedAccountInfo readDetectedAccount(ImportSession session) {
         requireKind(session, ImportSession.KIND_SINGLE_ACCOUNT);
         return readJson(session.getDetectedAccountJson(), DetectedAccountInfo.class);

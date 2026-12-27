@@ -2,8 +2,12 @@ package com.finora.imports;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.finora.dto.ImportDto.DetectedAccountInfo;
+import com.finora.dto.ImportDto.FreePlanLimitNotice;
+import com.finora.dto.ImportDto.ImportSessionSummaryDto;
 import com.finora.dto.ImportDto.StagedAccountSection;
 import com.finora.dto.ImportDto.StagedRow;
+import com.finora.dto.ImportDto.StagingResponse;
 import com.finora.dto.ReviewAnswersDto.NewAccountAnswers;
 import com.finora.dto.ReviewAnswersDto.ReviewAnswers;
 import com.finora.dto.ReviewAnswersDto.RowAnswer;
@@ -14,16 +18,22 @@ import com.finora.exception.ErrorCode;
 import com.finora.repository.ImportSessionRepository;
 import com.finora.security.crypto.EncryptionException;
 import com.finora.security.crypto.RowEncryptor;
+import com.finora.util.BankRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -98,7 +108,62 @@ public class ImportAnswersService {
         }
     }
 
-    List<List<StagedRow>> rowsBySection(ImportSession session) {
+    /** One line of "your unfinished imports": enough to recognise the statement and see what is left. */
+    public ImportSessionSummaryDto summary(ImportSession session) {
+        boolean multi = ImportSession.KIND_MULTI_ACCOUNT.equals(session.getSessionKind());
+        List<StagedAccountSection> sections = multi ? sessions.readSections(session) : null;
+        List<List<StagedRow>> rows = multi ? sections.stream().map(StagedAccountSection::rows).toList()
+                : List.of(sessions.readStagedRows(session));
+        List<DetectedAccountInfo> detected = (multi ? sections.stream().map(StagedAccountSection::detectedAccount)
+                : Stream.ofNullable(sessions.readDetectedAccount(session))).filter(Objects::nonNull).toList();
+        return new ImportSessionSummaryDto(session.getId(), session.getFileName(),
+                rows.stream().mapToInt(List::size).sum(), session.getCreatedAt(), session.getExpiresAt(), multi,
+                theSameForAll(detected, ImportAnswersService::knownBankName),
+                theSameForAll(detected, DetectedAccountInfo::suggestedAccountType),
+                detected.stream().map(DetectedAccountInfo::statementPeriodStart).filter(Objects::nonNull)
+                        .min(Comparator.naturalOrder()).orElse(null),
+                detected.stream().map(DetectedAccountInfo::statementPeriodEnd).filter(Objects::nonNull)
+                        .max(Comparator.naturalOrder()).orElse(null),
+                openQuestions(session, rows, read(session)));
+    }
+
+    private static String knownBankName(DetectedAccountInfo detected) {
+        return detected.bank() == null || BankRegistry.UNKNOWN_ID.equals(detected.bank().id()) ? null
+                : detected.bank().officialName();
+    }
+
+    private static String theSameForAll(List<DetectedAccountInfo> detected, Function<DetectedAccountInfo, String> value) {
+        List<String> values = detected.stream().map(value).distinct().toList();
+        return values.size() == 1 ? values.get(0) : null;
+    }
+
+    private int openQuestions(ImportSession session, List<List<StagedRow>> rows, ReviewAnswers answers) {
+        Predicate<StagedRow> asked = row -> row.duplicateMatch() != null;
+        if (answers != null && answers.latestMonthOnly()) asked = asked.and(inTheOfferedMonth(session, rows));
+        int open = 0;
+        for (int i = 0; i < rows.size(); i++) {
+            Set<Integer> answered = answers == null || answers.sections().get(i).rows() == null ? Set.of()
+                    : answers.sections().get(i).rows().stream().filter(r -> r.decision() != null)
+                            .map(RowAnswer::position).collect(Collectors.toSet());
+            for (int position = 0; position < rows.get(i).size(); position++) {
+                if (asked.test(rows.get(i).get(position)) && !answered.contains(position)) open++;
+            }
+        }
+        return open;
+    }
+
+    /** The month the Free plan offers. Every row when there is no such offer any more (an upgrade): the
+     *  page then shows the whole statement again. This form does not record the notice as shown. */
+    private Predicate<StagedRow> inTheOfferedMonth(ImportSession session, List<List<StagedRow>> rows) {
+        if (rows.size() != 1) return row -> true;
+        FreePlanLimitNotice notice = importService.freePlanLimitNotice(session.getUserId(), new StagingResponse(
+                rows.get(0), rows.get(0).size(), 0, sessions.readDetectedAccount(session), List.of()), null);
+        if (notice == null || notice.latestMonthFrom() == null) return row -> true;
+        return row -> row.date() != null && !row.date().isBefore(notice.latestMonthFrom())
+                && !row.date().isAfter(notice.latestMonthTo());
+    }
+
+    private List<List<StagedRow>> rowsBySection(ImportSession session) {
         return ImportSession.KIND_MULTI_ACCOUNT.equals(session.getSessionKind())
                 ? sessions.readSections(session).stream().map(StagedAccountSection::rows).toList()
                 : List.of(sessions.readStagedRows(session));
