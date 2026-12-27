@@ -123,6 +123,16 @@ public interface StatementImportRepository extends JpaRepository<StatementImport
            """)
     List<FileKey> findFileKeys(@Param("userId") UUID userId);
 
+    /** Every live statement this user saved from one file, replaced ones included: see
+     *  {@code SourceSection}. */
+    @Query("""
+           SELECT s.id AS id, s.accountId AS accountId, s.contentHash AS contentHash,
+                  s.sourceSectionIndex AS sourceSectionIndex
+             FROM StatementImport s
+            WHERE s.userId = :userId AND s.contentHash = :contentHash
+           """)
+    List<FileKey> findSectionsOfFile(@Param("userId") UUID userId, @Param("contentHash") String contentHash);
+
     /** How each of a user's live statements moved its account's balance -- all
      *  {@code AmountOwedRule} needs to tell a card summed from zero apart from one a statement or
      *  the user stated. Two columns, one query per user. */

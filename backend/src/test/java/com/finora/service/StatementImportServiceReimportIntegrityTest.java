@@ -121,7 +121,7 @@ class StatementImportServiceReimportIntegrityTest {
         // The strongest assertion available: not merely that an exception was thrown, but that the
         // write path was never reached. A guard that throws AFTER persistSection has already run
         // would still fail this test's first assertion and still leave a partial write behind.
-        verify(importService, never()).confirm(any(), anyString(), any(byte[].class), any(ConfirmRequest.class));
+        verify(importService, never()).confirm(any(), anyString(), any(byte[].class), any(ConfirmRequest.class), any());
     }
 
     @Test
@@ -134,7 +134,7 @@ class StatementImportServiceReimportIntegrityTest {
         ConfirmResponse expected = new ConfirmResponse(1, 0, 0, 0, 0, List.of(), java.util.Map.of(),
                 java.util.Map.of(), List.of(), null, BigDecimal.ZERO, new BigDecimal("150.00"), null, null,
                 null, null, 0L, "CSV", UUID.randomUUID(), null);
-        when(importService.confirm(eq(userId), eq("hdfc_statement.csv"), any(byte[].class), any(ConfirmRequest.class)))
+        when(importService.confirm(eq(userId), eq("hdfc_statement.csv"), any(byte[].class), any(ConfirmRequest.class), any()))
                 .thenReturn(expected);
 
         ConfirmResponse result = service.confirmReimport(userId, statementImportId, request);
@@ -148,7 +148,7 @@ class StatementImportServiceReimportIntegrityTest {
         // absent flag becomes an explicit false and nothing else changes.
         verify(importService).confirm(eq(userId), eq("hdfc_statement.csv"), any(byte[].class), argThat(scoped ->
                 scoped.rows().equals(List.of(echoed.withStatementFacts(false, null, null)))
-                        && scoped.existingAccountId().equals(accountId)));
+                        && scoped.existingAccountId().equals(accountId)), any());
     }
 
     @Test
@@ -165,14 +165,14 @@ class StatementImportServiceReimportIntegrityTest {
         ConfirmResponse expected = new ConfirmResponse(1, 0, 0, 0, 0, List.of(), java.util.Map.of(),
                 java.util.Map.of(), List.of(), null, BigDecimal.ZERO, new BigDecimal("150.00"), null, null,
                 null, null, 0L, "CSV", UUID.randomUUID(), null);
-        when(importService.confirm(eq(userId), eq("hdfc_statement.csv"), any(byte[].class), any(ConfirmRequest.class)))
+        when(importService.confirm(eq(userId), eq("hdfc_statement.csv"), any(byte[].class), any(ConfirmRequest.class), any()))
                 .thenReturn(expected);
 
         service.confirmReimport(userId, statementImportId, request);
 
         verify(importService).confirm(eq(userId), eq("hdfc_statement.csv"), any(byte[].class), argThat(scoped ->
                 scoped.totalAmountDue().equals(new BigDecimal("12450.75"))
-                        && scoped.paymentDueDate().equals(LocalDate.of(2026, 8, 5))));
+                        && scoped.paymentDueDate().equals(LocalDate.of(2026, 8, 5))), any());
     }
 
     @Test
@@ -190,7 +190,7 @@ class StatementImportServiceReimportIntegrityTest {
 
         assertThatThrownBy(() -> service.confirmReimport(userId, statementImportId, request))
                 .isInstanceOf(ApiException.class);
-        verify(importService, never()).confirm(any(), anyString(), any(byte[].class), any(ConfirmRequest.class));
+        verify(importService, never()).confirm(any(), anyString(), any(byte[].class), any(ConfirmRequest.class), any());
     }
 
     /**
@@ -234,7 +234,7 @@ class StatementImportServiceReimportIntegrityTest {
         ConfirmResponse expected = new ConfirmResponse(1, 0, 0, 0, 0, List.of(), java.util.Map.of(),
                 java.util.Map.of(), List.of(), null, BigDecimal.ZERO, new BigDecimal("150.00"), null, null,
                 null, null, 0L, "PDF", UUID.randomUUID(), null);
-        when(importService.confirm(eq(userId), eq("sbi_statement.pdf"), any(byte[].class), any(ConfirmRequest.class)))
+        when(importService.confirm(eq(userId), eq("sbi_statement.pdf"), any(byte[].class), any(ConfirmRequest.class), any()))
                 .thenReturn(expected);
 
         ConfirmRequest request = new ConfirmRequest(null, List.of(echoed), null, null, null, null, "AAAA1234");
@@ -281,7 +281,7 @@ class StatementImportServiceReimportIntegrityTest {
                 null, BigDecimal.ZERO, new BigDecimal("150.00"), null, null,
                 LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 1), 0L, "CSV",
                 newStatementImportId, statementImportId);
-        when(importService.confirm(eq(userId), eq("hdfc_statement.csv"), any(byte[].class), any(ConfirmRequest.class)))
+        when(importService.confirm(eq(userId), eq("hdfc_statement.csv"), any(byte[].class), any(ConfirmRequest.class), any()))
                 .thenReturn(expected);
         when(importService.duplicateOverlapsFor(eq(userId), eq(accountId), eq(newStatementImportId), any(), any()))
                 .thenReturn(List.of(new com.finora.imports.CoverageWarnings.DuplicateOverlap(
@@ -335,7 +335,7 @@ class StatementImportServiceReimportIntegrityTest {
                 null, BigDecimal.ZERO, new BigDecimal("150.00"), null, null,
                 LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 1), 0L, "CSV",
                 newStatementImportId, unrelatedStatementId);
-        when(importService.confirm(eq(userId), eq("hdfc_statement.csv"), any(byte[].class), any(ConfirmRequest.class)))
+        when(importService.confirm(eq(userId), eq("hdfc_statement.csv"), any(byte[].class), any(ConfirmRequest.class), any()))
                 .thenReturn(expected);
         when(importService.duplicateOverlapsFor(eq(userId), eq(accountId), eq(newStatementImportId), any(), any()))
                 .thenReturn(List.of(
