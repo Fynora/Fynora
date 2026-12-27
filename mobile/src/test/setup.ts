@@ -435,10 +435,11 @@ jest.mock('expo-local-authentication', () => ({
   authenticateAsync: jest.fn(async () => ({ success: false })),
 }));
 
-// SEC-17. No native module under the runner; this app only ever calls the hook form, so nothing
+// SEC-17. No native module under the runner; only lib/screenCapture calls this package, and nothing
 // under test needs it to actually do anything.
 jest.mock('expo-screen-capture', () => ({
-  usePreventScreenCapture: jest.fn(),
+  preventScreenCaptureAsync: jest.fn(async () => {}),
+  allowScreenCaptureAsync: jest.fn(async () => {}),
 }));
 
 // The screens call lib/screenCapture (the single allow/block switch), not expo-screen-capture, so the
