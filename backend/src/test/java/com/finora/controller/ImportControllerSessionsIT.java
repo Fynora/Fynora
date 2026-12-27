@@ -219,4 +219,130 @@ class ImportControllerSessionsIT extends AbstractIntegrationTest {
 
         assertThat(response.getStatusCode()).isIn(HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN);
     }
+
+    // --- what an unfinished import says about itself (design 2026-12-27, section 8.2) ---
+
+    @Autowired private com.finora.imports.ImportAnswersService importAnswersService;
+    @Autowired private com.finora.service.SubscriptionService subscriptionService;
+    @Autowired private com.finora.repository.ImportSessionRepository importSessionRepository;
+
+    private static DetectedAccountInfo detectedAt(String bankId, LocalDate from, LocalDate to) {
+        var bank = com.finora.accounts.AccountDto.BankDto.from(com.finora.util.BankRegistry.get(bankId));
+        return new DetectedAccountInfo("Test Bank", "SAVINGS", null, null, from, to, null, null, null, null, null,
+                null, null, bank, "SAVINGS", 0.85, false, List.of(), null, null, null, null, null, null, null, null);
+    }
+
+    private static StagedRow possibleDuplicate(LocalDate day, String description) {
+        return new StagedRow(day, description, new BigDecimal("100.00"), "EXPENSE", "Other", "default", null, true,
+                null, null, new com.finora.dto.ImportDto.DuplicateMatch(UUID.randomUUID(), UUID.randomUUID(), day,
+                        description, new BigDecimal("100.00"), "EXPENSE", null, 1, "EXACT", "Same date and amount"));
+    }
+
+    private static com.finora.dto.ReviewAnswersDto.SectionAnswers answered(int... positions) {
+        return new com.finora.dto.ReviewAnswersDto.SectionAnswers(java.util.Arrays.stream(positions)
+                .mapToObj(i -> new com.finora.dto.ReviewAnswersDto.RowAnswer(i, null, "skip", null)).toList(),
+                "new", null, null, null, null, false);
+    }
+
+    private void save(User user, UUID sessionId, boolean latestMonthOnly,
+                      com.finora.dto.ReviewAnswersDto.SectionAnswers... sections) {
+        importAnswersService.save(user.getId(), sessionId, new com.finora.dto.ReviewAnswersDto.ReviewAnswers(
+                0, latestMonthOnly, false, List.of(sections)));
+    }
+
+    private JsonNode onlyListed(User user) throws Exception {
+        ResponseEntity<String> response = restTemplate.exchange("/api/v1/import/sessions?includeMultiAccount=true",
+                HttpMethod.GET, new HttpEntity<>(bearerFor(user)), String.class);
+        assertThat(response.getStatusCode()).as(response.getBody()).isEqualTo(HttpStatus.OK);
+        JsonNode sessions = mapper.readTree(response.getBody()).get("data");
+        assertThat(sessions).hasSize(1);
+        return sessions.get(0);
+    }
+
+    @Test
+    void theListNamesTheBankTheDatesAndTheQuestionsLeft() throws Exception {
+        User user = createUser();
+        LocalDate day = LocalDate.of(2026, 11, 14);
+        UUID id = importSessionService.createSession(user.getId(), "nov.pdf", "nov".getBytes(StandardCharsets.UTF_8),
+                List.of(possibleDuplicate(day, "A"), sampleRow(), possibleDuplicate(day, "B"), possibleDuplicate(day, "C")),
+                detectedAt("HDFC", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30))).getId();
+        assertThat(onlyListed(user).get("openQuestions").asInt()).isEqualTo(3);
+
+        save(user, id, false, answered(2));
+
+        JsonNode listed = onlyListed(user);
+        assertThat(listed.get("bankName").asText()).isEqualTo("HDFC Bank");
+        assertThat(listed.get("accountType").asText()).isEqualTo("SAVINGS");
+        assertThat(listed.get("periodStart").asText()).isEqualTo("2026-11-01");
+        assertThat(listed.get("periodEnd").asText()).isEqualTo("2026-11-30");
+        assertThat(listed.get("rowCount").asInt()).isEqualTo(4);
+        assertThat(listed.get("openQuestions").asInt()).isEqualTo(2);
+    }
+
+    @Test
+    void anUnknownBankIsNotNamed() throws Exception {
+        User user = createUser();
+        importSessionService.createSession(user.getId(), "x.csv", "x".getBytes(StandardCharsets.UTF_8),
+                List.of(sampleRow()), detectedAt("OTHER", null, null));
+
+        JsonNode listed = onlyListed(user);
+
+        assertThat(listed.get("bankName").isNull()).isTrue();
+        assertThat(listed.get("periodEnd").isNull()).isTrue();
+    }
+
+    /** An import can be stored with no detected account at all; the list must still open. */
+    @Test
+    void anImportWithNoDetectedAccountIsStillListed() throws Exception {
+        User user = createUser();
+        importSessionService.createSession(user.getId(), "x.csv", "x".getBytes(StandardCharsets.UTF_8),
+                List.of(sampleRow()), null);
+
+        assertThat(onlyListed(user).get("bankName").isNull()).isTrue();
+    }
+
+    @Test
+    void severalAccountsCountAllTheirQuestionsAndNameNoSingleBankWhenTheyDiffer() throws Exception {
+        User user = createUser();
+        LocalDate day = LocalDate.of(2026, 11, 14);
+        UUID id = importSessionService.createMultiSection(user.getId(), "two.pdf", "two".getBytes(StandardCharsets.UTF_8),
+                List.of(new StagedAccountSection(detectedAt("HDFC", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)),
+                                List.of(possibleDuplicate(day, "A"), possibleDuplicate(day, "B")), 2, 2, List.of()),
+                        new StagedAccountSection(detectedAt("ICICI", LocalDate.of(2026, 10, 20), LocalDate.of(2026, 11, 19)),
+                                List.of(possibleDuplicate(day, "C")), 1, 1, List.of()))).getId();
+        save(user, id, false, answered(1), answered());
+
+        JsonNode listed = onlyListed(user);
+
+        assertThat(listed.get("openQuestions").asInt()).isEqualTo(2);
+        assertThat(listed.get("bankName").isNull()).isTrue();
+        assertThat(listed.get("periodStart").asText()).isEqualTo("2026-10-20");
+        assertThat(listed.get("periodEnd").asText()).isEqualTo("2026-11-30");
+    }
+
+    @Test
+    void onlyTheLatestMonthCountsOnlyThatMonthsQuestions() throws Exception {
+        User user = createUser();
+        subscriptionService.provisionFreeSubscription(user.getId());
+        UUID id = importSessionService.createSession(user.getId(), "two-months.pdf", "2m".getBytes(StandardCharsets.UTF_8),
+                List.of(possibleDuplicate(LocalDate.of(2026, 10, 5), "A"), possibleDuplicate(LocalDate.of(2026, 11, 5), "B")),
+                detectedAt("HDFC", LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 30))).getId();
+        assertThat(onlyListed(user).get("openQuestions").asInt()).isEqualTo(2);
+
+        save(user, id, true, answered());
+
+        assertThat(onlyListed(user).get("openQuestions").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void theNumberOfUnreadLinesSurvivesReopening() throws Exception {
+        User user = createUser();
+        UUID id = stageSingleAccountSessionWithVerification(user, "x.csv");
+        assertThat(mapper.readTree(getSession(user, id).getBody()).get("data").get("unreadLines").isNull()).isTrue();
+        ImportSession session = importSessionRepository.findById(id).orElseThrow();
+        session.setUnparseableSummaryJson("{\"reasons\":{\"No date\":3},\"columnSignatures\":{},\"total\":3}");
+        importSessionRepository.save(session);
+
+        assertThat(mapper.readTree(getSession(user, id).getBody()).get("data").get("unreadLines").asInt()).isEqualTo(3);
+    }
 }

@@ -279,6 +279,9 @@ public enum ErrorCode {
     // this is reached only by guessing.
     IMPORT_HELD_PASSWORD_BLOCKED("IMPORT_027", HttpStatus.TOO_MANY_REQUESTS,
             "Too many passwords didn't open this statement. Try again in 15 minutes."),
+    // The import check screen's saved answers (V398): this save was made from an older copy of them.
+    // The page reads the current ones with GET /import/sessions/{id} and shows those.
+    IMPORT_ANSWERS_CHANGED("IMPORT_028", HttpStatus.CONFLICT, "You changed this in another tab."),
     // Deliberately separate from IMPORT_007 even though both are thrown from the exact same
     // zero-staged-rows call site (ExtractionCheck.rejectIfNothingWasExtracted) -- they are not the
     // same event. 007 means the table WAS found and every row inside it was rejected: a real

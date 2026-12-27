@@ -41,7 +41,6 @@ import com.finora.dto.DataExportDto.UserChecklistEventExportDto;
 import com.finora.dto.DataExportDto.UserFinancialFocusExportDto;
 import com.finora.dto.DataExportDto.UserMerchantCategoryResolutionExportDto;
 import com.finora.dto.ImportDto.ImportSessionSummaryDto;
-import com.finora.dto.ImportDto.StagedAccountSection;
 import com.finora.dto.RelationshipDto;
 import com.finora.dto.StatementImportDto.Summary;
 import com.finora.dto.UserSettingsDto;
@@ -239,6 +238,7 @@ public class DataExportService {
     private final ImportJobRepository importJobRepository;
     private final ImportSessionRepository importSessionRepository;
     private final ImportSessionService importSessionService;
+    private final com.finora.imports.ImportAnswersService importAnswersService;
     private final StatementImportRepository statementImportRepository;
     private final StatementImportService statementImportService;
     private final GmailConnectionRepository gmailConnectionRepository;
@@ -306,7 +306,9 @@ public class DataExportService {
                               CategoryRuleRepository categoryRuleRepository, RelationshipService relationshipService,
                               NetWorthSnapshotRepository netWorthSnapshotRepository, MerchantRepository merchantRepository,
                               ImportJobRepository importJobRepository, ImportSessionRepository importSessionRepository,
-                              ImportSessionService importSessionService, StatementImportRepository statementImportRepository,
+                              ImportSessionService importSessionService,
+                              com.finora.imports.ImportAnswersService importAnswersService,
+                              StatementImportRepository statementImportRepository,
                               StatementImportService statementImportService, GmailConnectionRepository gmailConnectionRepository,
                               UserSettingsService userSettingsService, WorkspaceSettingsService workspaceSettingsService,
                               BankManagementService bankManagementService, AuditService auditService,
@@ -395,6 +397,7 @@ public class DataExportService {
         this.importJobRepository = importJobRepository;
         this.importSessionRepository = importSessionRepository;
         this.importSessionService = importSessionService;
+        this.importAnswersService = importAnswersService;
         this.statementImportRepository = statementImportRepository;
         this.statementImportService = statementImportService;
         this.gmailConnectionRepository = gmailConnectionRepository;
@@ -663,10 +666,10 @@ public class DataExportService {
         // per-statement loop in writeZip already applies -- caught, logged, and that one session
         // dropped from the list rather than aborting everything else.
         List<ImportSession> importSessionEntities = importSessionRepository.findByUserIdOrderByCreatedAtDesc(userId);
-        List<ImportSessionSummaryDto> importSessions = importSessionEntities.stream()
+        List<ImportSessionExport> importSessions = importSessionEntities.stream()
                 .flatMap(session -> {
                     try {
-                        return java.util.stream.Stream.of(toSessionSummary(session));
+                        return java.util.stream.Stream.of(toSessionExport(session));
                     } catch (Exception e) {
                         log.warn("Data export: failed to summarize import session {} for user {}: {}",
                                 session.getId(), userId, e.getMessage(), e);
@@ -1145,19 +1148,13 @@ public class DataExportService {
         return new AccountExportEntry(dto, a.getDeletedAt() != null, a.getDeletedAt());
     }
 
-    /** Branches on session kind -- a MULTI_ACCOUNT session's row count has to come from {@code
-     *  readSections}, not {@code readStagedRows}, which throws for anything but a SINGLE_ACCOUNT
-     *  session (see this class's own scope doc and ImportSessionService.requireKind). */
-    private ImportSessionSummaryDto toSessionSummary(ImportSession session) {
-        int rowCount = switch (session.getSessionKind()) {
-            case ImportSession.KIND_SINGLE_ACCOUNT -> importSessionService.readStagedRows(session).size();
-            case ImportSession.KIND_MULTI_ACCOUNT -> importSessionService.readSections(session).stream()
-                    .mapToInt(section -> section.rows().size()).sum();
-            default -> 0;
-        };
-        return new ImportSessionSummaryDto(session.getId(), session.getFileName(), rowCount,
-                session.getCreatedAt(), session.getExpiresAt(),
-                ImportSession.KIND_MULTI_ACCOUNT.equals(session.getSessionKind()));
+    /** The summary the app lists, with the answers given so far. {@code @JsonUnwrapped} keeps the
+     *  entry's own keys where they were. */
+    record ImportSessionExport(@com.fasterxml.jackson.annotation.JsonUnwrapped ImportSessionSummaryDto session,
+                               com.finora.dto.ReviewAnswersDto.ReviewAnswers answers) {}
+
+    private ImportSessionExport toSessionExport(ImportSession session) {
+        return new ImportSessionExport(importAnswersService.summary(session), importAnswersService.read(session));
     }
 
     private Manifest buildManifest(ExportBundle bundle) {
@@ -1319,7 +1316,7 @@ public class DataExportService {
             List<CategoryDto> categories, List<RuleDto> categoryRules,
             List<RelationshipDto> relationships, List<NetWorthSnapshotExportDto> netWorthSnapshots,
             List<MerchantExportDto> merchants, List<ImportJobDto.Progress> importJobs,
-            List<ImportSessionSummaryDto> importSessions,
+            List<ImportSessionExport> importSessions,
             List<Summary> statementSummaries, List<UnimportedUpload> unimportedUploads,
             List<GmailConnectionExportDto> gmailConnections,
             UserSettingsDto userSettings, WorkspaceSettingsDto workspaceSettings,
