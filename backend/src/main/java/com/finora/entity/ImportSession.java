@@ -212,7 +212,7 @@ public class ImportSession implements com.finora.imports.storage.StoredStatement
     @Column(name = "parser_version", length = 40)
     private String parserVersion;
 
-    /** The person's unfinished answers (V397), read and written by {@code ImportAnswersService}.
+    /** The person's unfinished answers (V398), read and written by {@code ImportAnswersService}.
      *  Never written through this entity: other code saves the whole row, and a copy loaded before
      *  the last save would put older answers back. */
     @Column(name = "review_answers_enc", columnDefinition = "TEXT", insertable = false, updatable = false)

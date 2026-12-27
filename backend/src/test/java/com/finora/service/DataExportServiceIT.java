@@ -613,6 +613,27 @@ class DataExportServiceIT extends AbstractIntegrationTest {
                 .isEqualTo("Zorbic category");
     }
 
+    /** The export also lists imports already added; nothing is left to answer on those. */
+    @Test
+    void writeZip_showsNoOpenQuestionsOnAnImportAlreadyAdded() throws Exception {
+        java.time.LocalDate day = java.time.LocalDate.of(2026, 11, 14);
+        java.math.BigDecimal amount = new java.math.BigDecimal("100.00");
+        var duplicate = new com.finora.dto.ImportDto.StagedRow(day, "ZORBIC TEAHOUSE", amount, "EXPENSE", "Other",
+                "default", null, true, null, null, new com.finora.dto.ImportDto.DuplicateMatch(UUID.randomUUID(),
+                        UUID.randomUUID(), day, "ZORBIC TEAHOUSE", amount, "EXPENSE", null, 1, "EXACT", "Same"));
+        ImportSession session = importSessionService.createSession(userId, "nov.csv",
+                "nov".getBytes(StandardCharsets.UTF_8), List.of(duplicate), null);
+        assertThat(exportedImport().get("openQuestions").asInt()).isEqualTo(1);
+
+        importSessionService.claimForConfirmation(userId, session.getId());
+
+        assertThat(exportedImport().get("openQuestions").asInt()).isZero();
+    }
+
+    private JsonNode exportedImport() throws Exception {
+        return new ObjectMapper().readTree(export().get("import_sessions.json")).get(0);
+    }
+
     private ImportJob upload(String fileName, byte[] bytes, StatementUpload.Format format) throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", fileName, format.contentType(), bytes);
         return importJobRepository.findById(importJobService.accept(userId, file, format).getId()).orElseThrow();

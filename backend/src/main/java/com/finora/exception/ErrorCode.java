@@ -279,7 +279,7 @@ public enum ErrorCode {
     // this is reached only by guessing.
     IMPORT_HELD_PASSWORD_BLOCKED("IMPORT_027", HttpStatus.TOO_MANY_REQUESTS,
             "Too many passwords didn't open this statement. Try again in 15 minutes."),
-    // The import check screen's saved answers (V397): this save was made from an older copy of them.
+    // The import check screen's saved answers (V398): this save was made from an older copy of them.
     // The page reads the current ones with GET /import/sessions/{id} and shows those.
     IMPORT_ANSWERS_CHANGED("IMPORT_028", HttpStatus.CONFLICT, "You changed this in another tab."),
     // Deliberately separate from IMPORT_007 even though both are thrown from the exact same

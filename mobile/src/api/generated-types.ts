@@ -276,6 +276,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/import/sessions/{id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["saveAnswers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/budgets": {
         parameters: {
             query?: never;
@@ -8795,6 +8811,56 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        NewAccountAnswers: {
+            name?: string;
+            type?: string;
+            openingBalance?: string;
+            creditLimit?: string;
+            dueDate?: string;
+            bankId?: string;
+            nameEdited?: boolean;
+        };
+        ReviewAnswers: {
+            /** Format: int32 */
+            revision?: number;
+            latestMonthOnly?: boolean;
+            claimHolder?: boolean;
+            sections?: components["schemas"]["SectionAnswers"][];
+        };
+        RowAnswer: {
+            /** Format: int32 */
+            position?: number;
+            include?: boolean;
+            decision?: string;
+            category?: string;
+        };
+        SectionAnswers: {
+            rows?: components["schemas"]["RowAnswer"][];
+            accountChoice?: string;
+            /** Format: uuid */
+            selectedAccountId?: string;
+            /** Format: uuid */
+            differentAccountAccepted?: string;
+            newAccount?: components["schemas"]["NewAccountAnswers"];
+            amountOwed?: string;
+            amountOwedSkipped?: boolean;
+        };
+        ApiResponseSavedAnswers: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["SavedAnswers"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        SavedAnswers: {
+            /** Format: int32 */
+            revision?: number;
+        };
         UpsertRequest: {
             categoryName: string;
             monthlyLimit: number;
@@ -11088,6 +11154,8 @@ export interface components {
             /** @enum {string} */
             reviewState?: "OPEN" | "IMPORTED" | "EXPIRED";
             lockedHold?: components["schemas"]["LockedHold"];
+            /** Format: date-time */
+            holdDueAt?: string;
         };
         ApiResponseStagingSessionResponse: {
             success?: boolean;
@@ -11112,6 +11180,11 @@ export interface components {
             approvedAfterReview?: boolean;
             multiAccount?: boolean;
             sections?: components["schemas"]["StagedAccountSection"][];
+            answers?: components["schemas"]["ReviewAnswers"];
+            /** Format: int32 */
+            answersRevision?: number;
+            /** Format: int32 */
+            unreadLines?: number;
         };
         GoalCreateRequest: {
             name: string;
@@ -14956,6 +15029,14 @@ export interface components {
             /** Format: date-time */
             expiresAt?: string;
             multiAccount?: boolean;
+            bankName?: string;
+            accountType?: string;
+            /** Format: date */
+            periodStart?: string;
+            /** Format: date */
+            periodEnd?: string;
+            /** Format: int32 */
+            openQuestions?: number;
         };
         ApiResponseListProgress: {
             success?: boolean;
@@ -19992,6 +20073,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    saveAnswers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewAnswers"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSavedAnswers"];
                 };
             };
         };

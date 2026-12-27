@@ -94,6 +94,7 @@ for FYN-05** (listed as a follow-up in §10).
 | Column | Holds | SQL use |
 |---|---|---|
 | `import_sessions.staged_rows_json`, `.detected_account_json`, `.credit_card_summary_json`, `.sections_json`, `.verification_report_json`, `.unparseable_summary_json`, `.layout_metadata_json` | Jackson-serialised staged rows (`ImportSessionService` line 358) and account details. `file_content` next to it is already encrypted | None in SQL |
+| `import_sessions.review_answers_enc` (V398) | The person's unfinished answers on the import check screen: categories, new account name and amounts as typed | None. Encrypted from the start with `RowEncryptor`; there is no readable copy |
 | `statement_imports.unparseable_summary_json`, `.layout_metadata_json` | Same kind | None |
 | `statement_analysis_sessions.table_headers_json`, `.unanchored_reasons_json`, `.failure_detail` | Header text, reasons | None |
 | `import_verification_findings.details_json` | Per-rule detail | None |

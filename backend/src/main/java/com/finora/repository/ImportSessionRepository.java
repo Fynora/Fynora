@@ -196,7 +196,7 @@ public interface ImportSessionRepository extends JpaRepository<ImportSession, UU
     /** AccountPurgeSweepService -- hard delete, no soft-delete concern on this entity (no
      *  lifecycle state to preserve, unlike StatementImport). Also frees any object this session
      *  was the sole reference for, for StatementStorageSweepService to eventually reclaim. */
-    /** Saves a person's unfinished answers (V397) only if {@code revision} is still the current one
+    /** Saves a person's unfinished answers (V398) only if {@code revision} is still the current one
      *  and the import can still be added. 0 rows means one of those no longer holds. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """

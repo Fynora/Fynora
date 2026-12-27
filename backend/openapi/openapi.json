@@ -1033,6 +1033,47 @@
                 }
             }
         },
+        "/api/v1/import/sessions/{id}/answers": {
+            "put": {
+                "tags": [
+                    "import-controller"
+                ],
+                "operationId": "saveAnswers",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReviewAnswers"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseSavedAnswers"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/budgets": {
             "get": {
                 "tags": [
@@ -20633,6 +20674,139 @@
                     }
                 }
             },
+            "NewAccountAnswers": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "type": {
+                        "type": "string"
+                    },
+                    "openingBalance": {
+                        "type": "string"
+                    },
+                    "creditLimit": {
+                        "type": "string"
+                    },
+                    "dueDate": {
+                        "type": "string"
+                    },
+                    "bankId": {
+                        "type": "string"
+                    },
+                    "nameEdited": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "ReviewAnswers": {
+                "type": "object",
+                "properties": {
+                    "revision": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "latestMonthOnly": {
+                        "type": "boolean"
+                    },
+                    "claimHolder": {
+                        "type": "boolean"
+                    },
+                    "sections": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SectionAnswers"
+                        }
+                    }
+                }
+            },
+            "RowAnswer": {
+                "type": "object",
+                "properties": {
+                    "position": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "include": {
+                        "type": "boolean"
+                    },
+                    "decision": {
+                        "type": "string"
+                    },
+                    "category": {
+                        "type": "string"
+                    }
+                }
+            },
+            "SectionAnswers": {
+                "type": "object",
+                "properties": {
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RowAnswer"
+                        }
+                    },
+                    "accountChoice": {
+                        "type": "string"
+                    },
+                    "selectedAccountId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "differentAccountAccepted": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "newAccount": {
+                        "$ref": "#/components/schemas/NewAccountAnswers"
+                    },
+                    "amountOwed": {
+                        "type": "string"
+                    },
+                    "amountOwedSkipped": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "ApiResponseSavedAnswers": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/SavedAnswers"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "SavedAnswers": {
+                "type": "object",
+                "properties": {
+                    "revision": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
             "UpsertRequest": {
                 "type": "object",
                 "properties": {
@@ -27002,6 +27176,10 @@
                     },
                     "lockedHold": {
                         "$ref": "#/components/schemas/LockedHold"
+                    },
+                    "holdDueAt": {
+                        "type": "string",
+                        "format": "date-time"
                     }
                 }
             },
@@ -27064,6 +27242,17 @@
                         "items": {
                             "$ref": "#/components/schemas/StagedAccountSection"
                         }
+                    },
+                    "answers": {
+                        "$ref": "#/components/schemas/ReviewAnswers"
+                    },
+                    "answersRevision": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "unreadLines": {
+                        "type": "integer",
+                        "format": "int32"
                     }
                 }
             },
@@ -37381,6 +37570,24 @@
                     },
                     "multiAccount": {
                         "type": "boolean"
+                    },
+                    "bankName": {
+                        "type": "string"
+                    },
+                    "accountType": {
+                        "type": "string"
+                    },
+                    "periodStart": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "periodEnd": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "openQuestions": {
+                        "type": "integer",
+                        "format": "int32"
                     }
                 }
             },

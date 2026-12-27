@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Keeps a person's unfinished answers with the import they belong to (V397), so leaving the check
+ * Keeps a person's unfinished answers with the import they belong to (V398), so leaving the check
  * screen does not lose them.
  *
  * <p>Nothing here decides what is added: confirm reads its own request and never these.
@@ -138,6 +138,8 @@ public class ImportAnswersService {
     }
 
     private int openQuestions(ImportSession session, List<List<StagedRow>> rows, ReviewAnswers answers) {
+        // The data export also lists imports already added, where nothing is left to answer.
+        if (!ImportSession.STATUS_STAGED.equals(session.getStatus())) return 0;
         Predicate<StagedRow> asked = row -> row.duplicateMatch() != null;
         if (answers != null && answers.latestMonthOnly()) asked = asked.and(inTheOfferedMonth(session, rows));
         int open = 0;
