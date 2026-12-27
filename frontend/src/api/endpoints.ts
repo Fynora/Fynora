@@ -187,7 +187,32 @@ export const accountsApi = {
   create: (body: AccountRequest) => api.post<Account>('/accounts', body).then((r) => r.data),
   update: (id: string, body: AccountRequest) => api.put<Account>(`/accounts/${id}`, body).then((r) => r.data),
   remove: (id: string) => api.delete(`/accounts/${id}`),
+  /** Which dates this account's statements cover, and the gaps between them (backend CoverageDto). */
+  coverage: (id: string) => api.get<AccountCoverage>(`/accounts/${id}/coverage`).then((r) => r.data),
 };
+
+/** One account's statement coverage, field for field the backend's CoverageDto. Dates are YYYY-MM-DD. */
+export interface AccountCoverage {
+  accountId: string;
+  coverageStatus: string;
+  coveredDays: number;
+  missingDays: number;
+  coveragePercentage: number | null;
+  hasGaps: boolean;
+  hasOverlaps: boolean;
+  hasNonStandardPeriods: boolean;
+  hasDuplicatePeriods: boolean;
+  /** `approximate`: the statement printed no dates, so these are its first and last transaction. */
+  segments: {
+    statementImportId: string; periodStart: string; periodEnd: string; classification: string; approximate?: boolean;
+  }[];
+  /** The balances are those of the statements either side; an older server sends neither. */
+  gaps: {
+    gapStart: string; gapEnd: string; daysMissing: number; delta: number | null;
+    balanceBefore?: number | null; balanceAfter?: number | null;
+  }[];
+  overlaps: { segmentAId: string; segmentBId: string; overlapStart: string; overlapEnd: string; type: string }[];
+}
 
 export const banksApi = {
   // q is optional -- omitted returns every registered bank. Powers the "Search Bank" step of
