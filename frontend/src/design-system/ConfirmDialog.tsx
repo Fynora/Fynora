@@ -8,8 +8,8 @@ import { useDialogA11y } from './useDialogA11y';
  *
  * Not a global singleton or a hook-based imperative API: the caller owns the "what am I
  * confirming" state (typically `useState<T | null>`) and conditionally renders this component,
- * same convention every other modal on these pages already uses (see StatementHistory.tsx's own
- * ReimportPasswordModal/StatementDetailModal). Escape cancels, same as a native confirm()'s own
+ * same convention every other modal on these pages already uses (see pages/statementHistory/
+ * StatementDialogs.tsx). Escape cancels, same as a native confirm()'s own
  * Esc-dismisses-the-dialog behavior -- this replaces that dialog, so it should keep that much of it.
  */
 export function ConfirmDialog({
@@ -60,7 +60,7 @@ export function ConfirmDialog({
               type="button"
               onClick={onCancel}
               disabled={busy}
-              className="text-xs font-medium text-muted hover:text-ink px-3 py-2 rounded-lg disabled:opacity-40"
+              className="text-xs font-medium text-muted hover:text-ink px-3 py-2 rounded-lg disabled:opacity-40 max-md:min-h-[44px]"
             >
               {cancelLabel}
             </button>
@@ -69,7 +69,7 @@ export function ConfirmDialog({
                 type="button"
                 onClick={onSecondary}
                 disabled={busy}
-                className="text-xs font-medium text-ink border border-border rounded-lg px-3 py-2 disabled:opacity-40"
+                className="text-xs font-medium text-ink border border-border rounded-lg px-3 py-2 disabled:opacity-40 max-md:min-h-[44px]"
               >
                 {secondaryLabel}
               </button>
@@ -78,7 +78,7 @@ export function ConfirmDialog({
               type="button"
               onClick={onConfirm}
               disabled={busy}
-              className={`text-xs font-semibold rounded-lg px-3.5 py-2 disabled:opacity-40 ${danger ? 'bg-danger text-on-danger' : 'bg-primary text-on-primary'}`}
+              className={`text-xs font-semibold rounded-lg px-3.5 py-2 disabled:opacity-40 max-md:min-h-[44px] ${danger ? 'bg-danger text-on-danger' : 'bg-primary text-on-primary'}`}
             >
               {busy ? 'Working…' : confirmLabel}
             </button>

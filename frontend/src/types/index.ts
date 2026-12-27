@@ -854,6 +854,10 @@ export interface StatementSummary {
   displaySubtitle: string | null;
   downloadFileName: string | null;
   summaryFileName: string | null;
+  // The statement that replaced this one, and the first live statement read from the same file into
+  // the same account. Optional: an older server sends neither.
+  supersededBy?: string | null;
+  sameFileAs?: string | null;
 }
 
 export interface AccountStatementGroup {

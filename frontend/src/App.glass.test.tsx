@@ -10,7 +10,7 @@ vi.mock('./components/GiftLetter', () => ({ GiftLetter: () => null }));
 
 const open = (path: string) => render(<MemoryRouter initialEntries={[path]}><AppShell><p>page</p></AppShell></MemoryRouter>).container;
 
-it.each(['/app', '/app/', '/App', '/app/insights', '/app/insights/', '/App/Insights'])('has glass and the sticky bar at %s', (path) => {
+it.each(['/app', '/app/', '/App', '/app/insights', '/app/insights/', '/App/Insights', '/app/statements', '/app/statements/'])('has glass and the sticky bar at %s', (path) => {
   const shell = open(path).firstElementChild!;
   expect(shell).toHaveClass('glass-page');
   expect(shell.querySelector('.glass-backdrop')).toHaveAttribute('aria-hidden', 'true');

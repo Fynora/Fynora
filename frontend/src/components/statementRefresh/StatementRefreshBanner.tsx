@@ -42,6 +42,8 @@ export function StatementRefreshBanner({ plain = false }: {
   function afterChanges() {
     void queryClient.invalidateQueries({ queryKey: REFRESH_OVERVIEW_KEY });
     void queryClient.invalidateQueries({ queryKey: ['statement-imports'] });
+    void queryClient.invalidateQueries({ queryKey: ['account-coverage'] });
+    void queryClient.invalidateQueries({ queryKey: ['statement-import-transactions'] });
     void queryClient.invalidateQueries({ queryKey: ['accounts'] });
     invalidateMoney();
   }

@@ -111,3 +111,24 @@ describe('without glass', () => {
     expect(rule('.glass-bar')).not.toMatch(/backdrop-filter/);
   });
 });
+
+/** Statement History's timeline is on the dark hero in both themes. A bar is told from the hero by its words and edge too. */
+describe('the statement timeline', () => {
+  const grounds = ['.flow-hero', '.dark .flow-hero'].map((hero) => over(value(hero, 'background'), hex(value(hero === '.flow-hero' ? ':root' : '.dark', '--color-bg')).rgb));
+  const first = (selector: string, name: string) => hex(colours(value(selector, name))[0]).rgb;
+
+  it('reads inside its bars, plain, pointed at and open', () => {
+    const text = first('.cover-bar', 'color');
+    expect(contrast(text, first('.cover-bar', 'background'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(text, first('.cover-bar:hover', 'background-color'))).toBeGreaterThanOrEqual(4.5);
+    const open = ".cover-bar[aria-pressed='true']";
+    expect(contrast(hex(/[^-]color: (#\w+)/.exec(rule(open))![1]).rgb, first(open, 'background-color'))).toBeGreaterThanOrEqual(4.5);
+    const gap = ".cover-bar.is-gap[aria-pressed='true']";
+    expect(contrast(hex(/[^-]color: (#\w+)/.exec(rule(gap))![1]).rgb, first(gap, 'background'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([['the gap', '.cover-bar.is-gap', 'border'], ['the line under the heading', '.cover-line', 'color'], ['the months', '.cover-row.is-axis .cover-track', 'color']])(
+    '%s reads on the hero', (_name, selector, name) => {
+      for (const ground of grounds) expect(contrast(first(selector, name), ground)).toBeGreaterThanOrEqual(4.5);
+    });
+});
