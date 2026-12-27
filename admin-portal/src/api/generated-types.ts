@@ -1012,6 +1012,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/transactions/{id}/category/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["undoCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions/{id}/acknowledge-bank-correction": {
         parameters: {
             query?: never;
@@ -8351,6 +8367,8 @@ export interface components {
             tags?: string[];
             /** @enum {string} */
             applyTo?: "SIMILAR" | "ONLY_THIS";
+            /** Format: int64 */
+            version?: number;
         };
         ApiResponseTransactionDto: {
             success?: boolean;
@@ -8401,6 +8419,8 @@ export interface components {
             canChoosePerson?: boolean;
             /** @enum {string} */
             relationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
+            /** Format: int64 */
+            version?: number;
         };
         SetChoiceRequest: {
             /** Format: uuid */
@@ -21666,6 +21686,28 @@ export interface operations {
                 "application/json": components["schemas"]["LinkRefundRequest"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTransactionDto"];
+                };
+            };
+        };
+    };
+    undoCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

@@ -355,6 +355,24 @@ class PersonRelationshipFilingIT extends AbstractIntegrationTest {
         assertThat(categoryName(byHand)).isEqualTo("Personal Transfer");
     }
 
+    /** decision_rule_id references category_rules: putting a deleted rule's id back fails the save. */
+    @Test
+    void undoWorksWhenTheRuleThatFiledAPaymentWasDeletedSince() {
+        UUID ruleId = UUID.randomUUID();
+        jdbc.update("INSERT INTO category_rules (id, user_id, scope, field, operator, comparison_value, action_type, action_value) "
+                + "VALUES (?, ?, 'USER', 'DESCRIPTION', 'CONTAINS', 'SAMPLE', 'ASSIGN_CATEGORY', 'Groceries')", ruleId, userId);
+        Transaction t = txn(Transaction.Type.EXPENSE, COOK_KEY, groceries, false);
+        t.setDecisionSource(Transaction.DecisionSource.USER_RULE);
+        t.setDecisionRuleId(ruleId);
+        transactionRepository.save(t);
+        UUID undoId = tag(COOK_KEY, PersonRelationship.COOK).undoId();
+        jdbc.update("DELETE FROM category_rules WHERE id = ?", ruleId);
+
+        assertThat(undo(COOK_KEY, undoId, PersonRelationship.COOK, null).restored()).isEqualTo(1);
+        assertThat(categoryName(t)).isEqualTo("Groceries");
+        assertThat(reload(t).getDecisionRuleId()).isNull();
+    }
+
     // --- undo ------------------------------------------------------------------------------
 
     @Test

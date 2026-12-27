@@ -455,6 +455,20 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
         assertThat(userCounterpartyAnswerRepository.findByUserId(userId)).isEmpty();
     }
 
+    /** V399: what a payment's category was before the last "Only this one" change goes with the account. */
+    @Test
+    @Transactional
+    void purgeDeletesCategoryUndoRows() {
+        UUID txnId = saveTransaction(BigDecimal.TEN).getId();
+        entityManager.flush(); // plain SQL below, which does not flush the new rows by itself
+        jdbcTemplate.update("INSERT INTO transaction_category_undo (txn_id, user_id, manually_set, needs_review, "
+                + "decision_source, changed_to) VALUES (?, ?, false, true, 'MANUAL', ?)", txnId, userId, UUID.randomUUID());
+
+        sweepAndAssertOwnUserPurged();
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM transaction_category_undo WHERE user_id = ?",
+                Long.class, userId)).isZero();
+    }
+
     /** V375: the exit survey holds the customer's own words, so it goes with the account. */
     @Test
     @Transactional

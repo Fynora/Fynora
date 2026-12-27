@@ -121,9 +121,18 @@ public class TransactionService {
         return new RowNames(names, byPayment, chosenIds, tags, tagByPayment);
     }
 
-    /** {@code dto} with the user's name for {@code t}'s person, so a renamed person's row keeps its title. */
+    /**
+     * The answer to a change made to {@code t}: {@code dto} with the user's name for its person, so a
+     * renamed person's row keeps its title, and with the version as stored, or the client's next edit from
+     * this answer would be refused as out of date. Hibernate raises the version only when it writes, so the
+     * row is flushed first. It is then read back, because a reconciliation explanation set in this request
+     * never compares equal to its stored JSON: left as it was, the row was written, and its version raised,
+     * once more at commit, after the answer was made.
+     */
     private TransactionDto named(UUID userId, Transaction t, TransactionDto dto) {
-        return withName(dto, t, personNamesFor(userId));
+        transactionRepository.flush();
+        if (entityManager != null) entityManager.refresh(t);
+        return withName(dto.withVersion(t.getVersion()), t, personNamesFor(userId));
     }
 
     private static TransactionDto withName(TransactionDto dto, Transaction t, RowNames names) {
@@ -185,6 +194,8 @@ public class TransactionService {
     private final com.finora.observability.QuickSortMetrics quickSortMetrics;
     private final com.finora.service.GlobalRuleOverrides globalRuleOverrides;
     private final com.finora.repository.PersonRelationshipFilingRepository tagFilings;
+    private final CategoryUndoStore categoryUndo;
+    private final com.finora.repository.CategoryRuleRepository categoryRules;
 
     public TransactionService(TransactionRepository transactionRepository, CategoryRepository categoryRepository,
                                AccountRepository accountRepository,
@@ -204,7 +215,11 @@ public class TransactionService {
                                com.finora.service.UserMerchantCategoryResolutionService userMerchantCategoryResolutionService,
                                com.finora.observability.QuickSortMetrics quickSortMetrics,
                                com.finora.service.GlobalRuleOverrides globalRuleOverrides,
-                               com.finora.repository.PersonRelationshipFilingRepository tagFilings) {
+                               com.finora.repository.PersonRelationshipFilingRepository tagFilings,
+                               CategoryUndoStore categoryUndo,
+                               com.finora.repository.CategoryRuleRepository categoryRules) {
+        this.categoryUndo = categoryUndo;
+        this.categoryRules = categoryRules;
         this.tagFilings = tagFilings;
         this.transactionRepository = transactionRepository;
         this.categoryRepository = categoryRepository;
@@ -227,6 +242,14 @@ public class TransactionService {
         this.userMerchantCategoryResolutionService = userMerchantCategoryResolutionService;
         this.quickSortMetrics = quickSortMetrics;
         this.globalRuleOverrides = globalRuleOverrides;
+    }
+
+    /** Setter-injected like the others here: null in the unit tests that build this by hand. */
+    private jakarta.persistence.EntityManager entityManager;
+
+    @jakarta.persistence.PersistenceContext
+    void setEntityManager(jakarta.persistence.EntityManager entityManager) {
+        this.entityManager = entityManager;
     }
 
     /** What the user already said about a credit; setter-injected so the unit tests that build this by
@@ -528,7 +551,8 @@ public class TransactionService {
                 String categoryName = categoryRepository.findById(existing.getCategoryId())
                         .map(Category::getName).orElse("Uncategorized");
                 requireSameRequest(existing, req, categoryName);
-                return named(userId, existing, TransactionDto.from(existing, categoryName));
+                // Not named(): nothing was written, and that reads the row back, which fails for one deleted since.
+                return withName(TransactionDto.from(existing, categoryName), existing, personNamesFor(userId));
             }
         }
 
@@ -855,6 +879,11 @@ public class TransactionService {
     @Transactional
     public TransactionDto update(UUID userId, UUID txnId, TransactionDto.UpdateRequest req) {
         Transaction t = getOwned(userId, txnId);
+        // First of all, before anything is changed. Two edits sent at the same moment both pass here; the
+        // version Hibernate checks as it writes then refuses the second.
+        if (req.version() != null && !req.version().equals(t.getVersion())) {
+            throw new ApiException(ErrorCode.TXN_CHANGED_SINCE_OPENED);
+        }
         requireNotInTheFuture(userId, req.date());
         // Null leaves the description as it is; spaces would blank it -- the same rule as create.
         if (req.description() != null && req.description().isBlank()) {
@@ -1000,7 +1029,8 @@ public class TransactionService {
      * Puts back a category choice that a later automatic re-filing replaced -- the let-go's Gifts &
      * Donations, when the let-go is undone. Only while the row is still in {@code onlyIfStillIn}: a
      * category the user chose since is theirs and stays. A kept category deleted since is not
-     * restored either. Returns whether the row changed.
+     * restored either. A rule deleted since is left off, as Postgres leaves it off any row (ON DELETE SET
+     * NULL): putting its id back would fail the save. Returns whether the row changed.
      */
     @Transactional
     public boolean restoreCategoryChoice(UUID userId, UUID txnId, Transaction.CategoryChoice before, UUID onlyIfStillIn) {
@@ -1011,13 +1041,43 @@ public class TransactionService {
             category = categoryRepository.findById(before.categoryId()).filter(c -> userId.equals(c.getUserId())).orElse(null);
             if (category == null) return false;
         }
+        if (before.decisionRuleId() != null && !categoryRules.existsById(before.decisionRuleId())) {
+            before = before.withoutRule();
+        }
         String previousCategoryId = String.valueOf(t.getCategoryId());
         before.applyTo(t);
         Transaction saved = transactionRepository.save(t);
-        if (category != null) reconciliationService.reconcileIfInvestmentExclusionMayChange(userId, List.of(saved), category);
+        if (category != null) {
+            reconciliationService.reconcileIfInvestmentExclusionMayChange(userId, List.of(saved), category);
+        } else {
+            // With no category, the words decide whether it is an investment, so it can change either way.
+            reconciliationService.reconcileForUser(userId);
+        }
         auditService.record(userId, "TRANSACTION_CATEGORY_RESTORED", "Transaction", txnId,
                 Map.of("previousCategoryId", previousCategoryId, "restoredCategoryId", String.valueOf(before.categoryId())));
         return true;
+    }
+
+    /**
+     * Undo of the last "Only this one": the payment's category, review flag and decision go back to what
+     * they were. Refused, changing nothing, once that is ten minutes old, already undone, or no longer the
+     * payment's last category choice, and when the old category has been deleted.
+     */
+    @Transactional
+    public TransactionDto undoCategory(UUID userId, UUID txnId) {
+        Transaction t = getOwned(userId, txnId);
+        CategoryUndoStore.Kept kept = categoryUndo.find(userId, txnId)
+                .orElseThrow(() -> new ApiException(ErrorCode.TXN_UNDO_GONE));
+        if (!restoreCategoryChoice(userId, txnId, kept.before(), kept.changedTo())) {
+            throw new ApiException(ErrorCode.TXN_UNDO_GONE);
+        }
+        categoryUndo.forget(txnId);
+        return named(userId, t, TransactionDto.from(t, categoryNamesById(userId).getOrDefault(t.getCategoryId(), "Uncategorized")));
+    }
+
+    /** For a caller that files one payment as part of something else, undone there and not here. */
+    public void forgetCategoryUndo(UUID txnId) {
+        categoryUndo.forget(txnId);
     }
 
     /**
@@ -1073,16 +1133,24 @@ public class TransactionService {
      *
      * <p>Learning happens once, from {@code t}: the other rows share its payee, so learning each
      * would only repeat the same lesson. {@code ONLY_THIS} learns nothing and remembers nothing --
-     * a one-off must not become the payee's category for every future import.
+     * a one-off must not become the payee's category for every future import. It is the only choice that
+     * can be undone, for the same reason: there is nothing learned to take back.
      */
     private List<Transaction> applyChosenCategory(UUID userId, Transaction t, Category category,
                                                   TransactionDto.CategoryScope scope) {
         List<UUID> overridden = new ArrayList<>();
+        Transaction.CategoryChoice before = Transaction.CategoryChoice.of(t);
         overridden.add(markChosen(t, category));
         if (scope != TransactionDto.CategoryScope.ONLY_THIS) {
             List<Transaction> similar = learnAndMarkSimilar(userId, t, category, scope, overridden);
             globalRuleOverrides.record(overridden);
+            categoryUndo.forget(java.util.stream.Stream.concat(java.util.stream.Stream.of(t), similar.stream())
+                    .map(Transaction::getId).toList());
             return similar;
+        }
+        // The same request sent twice changes nothing the second time; what it had before stays kept.
+        if (!before.equals(Transaction.CategoryChoice.of(t))) {
+            categoryUndo.remember(userId, t.getId(), before, category.getId());
         }
         globalRuleOverrides.record(overridden);
         return List.of();
@@ -1125,6 +1193,7 @@ public class TransactionService {
         Category category = categorizationService.resolveOrCreateCategory(userId, categoryName);
         List<Transaction> owned = getOwnedAll(userId, ids);
         globalRuleOverrides.record(owned.stream().map(t -> markChosen(t, category)).toList());
+        categoryUndo.forget(owned.stream().map(Transaction::getId).toList());
         transactionRepository.saveAll(owned);
         reconciliationService.reconcileIfInvestmentExclusionMayChange(userId, owned, category);
         auditService.record(userId, "TRANSACTION_QUICK_SORT_FILED", "Transaction", null,
@@ -1215,6 +1284,7 @@ public class TransactionService {
     public void fileForPersonTag(UUID userId, List<Transaction> rows, Category category) {
         if (rows.isEmpty()) return;
         globalRuleOverrides.record(rows.stream().map(t -> markChosen(t, category)).toList());
+        categoryUndo.forget(rows.stream().map(Transaction::getId).toList());
         transactionRepository.saveAll(rows);
         reconciliationService.reconcileIfInvestmentExclusionMayChange(userId, rows, category);
     }
@@ -1623,6 +1693,7 @@ public class TransactionService {
         t.setDecisionSource(Transaction.DecisionSource.MANUAL);
         t.setDecisionRuleId(null);
         t.setDecisionConfidence(null);
+        categoryUndo.forget(txnId);
         categorizationService.learn(userId, t.getDescription(), category.getId());
         sharedCorpusService.recordObservation(userId, t.getCounterpartyKey(), t.getCounterpartyType(),
                 t.getTxnType(), category.getName());
@@ -2008,6 +2079,7 @@ public class TransactionService {
             }
             transactionRepository.save(t);
         }
+        categoryUndo.forget(owned.stream().map(Transaction::getId).toList());
         // Once for the whole batch, after every row has its new category.
         reconciliationService.reconcileIfInvestmentExclusionMayChange(userId, owned, category);
         auditService.record(userId, "TRANSACTION_BULK_RECATEGORIZED", "Transaction", null,

@@ -185,6 +185,8 @@ public class QuickSortService {
         }
         transactionService.updateCategory(userId, anchor.getId(), req.category(),
                 onePayee ? null : TransactionDto.CategoryScope.ONLY_THIS);
+        // Quick sort has no Undo of its own here: one would put the payment back and leave it marked answered.
+        transactionService.forgetCategoryUndo(anchor.getId());
         transactionService.fileWithChosenCategory(userId, otherWaiting, req.category());
         List<UUID> filed = new ArrayList<>(otherWaiting);
         filed.add(anchor.getId());

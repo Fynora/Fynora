@@ -157,6 +157,23 @@ class PeopleAndRecurringBreaksIT extends AbstractIntegrationTest {
         assertThat(categoryOf(lent)).isEqualTo("Shopping");
     }
 
+    /** Letting a loan go files the payment too, but it is undone from People: the payment page's Undo
+     *  would move it and leave the loan let go. */
+    @Test
+    void aLetGo_leavesNothingForThePaymentPagesUndo() throws Exception {
+        User user = createUser();
+        UUID acc = account(user);
+        UUID lent = lentTo(user, acc, "neha.r", "2026-08-03", "700");
+        ok(send(HttpMethod.PATCH, "/api/v1/transactions/" + lent + "/category",
+                "{\"category\":\"Travel\",\"applyTo\":\"ONLY_THIS\"}", user));
+        ok(send(HttpMethod.POST, "/api/v1/people/settle", "{\"personKey\":\"vpa:neha.r\",\"how\":\"LET_GO\"}", user));
+
+        ResponseEntity<String> undo = send(HttpMethod.POST, "/api/v1/transactions/" + lent + "/category/undo", null, user);
+
+        assertThat(undo.getStatusCode()).as(undo.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(categoryOf(lent)).isEqualTo("Gifts & Donations");
+    }
+
     @Test
     void aCorrectedLentAmount_isWhatIsOwed() throws Exception {
         User user = createUser();

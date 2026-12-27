@@ -164,6 +164,13 @@ public class TransactionController {
                 transactionService.updateCategory(currentUser.id(), id, body.get("category"), scope), "Category updated"));
     }
 
+    /** Undo of the last "Only this one" category change, for ten minutes. See CategoryUndoStore. */
+    @PostMapping("/{id}/category/undo")
+    public ResponseEntity<ApiResponse<TransactionDto>> undoCategory(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                transactionService.undoCategory(currentUser.id(), id), "Category change undone"));
+    }
+
     /** What "apply to all similar" would reach from this transaction, asked before the user chooses. */
     @GetMapping("/{id}/similar")
     public ApiResponse<TransactionDto.SimilarSummary> similar(@PathVariable UUID id) {
