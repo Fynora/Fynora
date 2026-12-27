@@ -1,0 +1,19 @@
+export function fmt(n: number | null) {
+  if (n === null || n === undefined) return '—';
+  // Negative amounts must render as "-₹500", not "₹-500".
+  return (n < 0 ? '-₹' : '₹') + Math.round(Math.abs(n)).toLocaleString('en-IN');
+}
+
+/** Human labels for FinancialProductType. Kept here rather than derived by replacing underscores
+ *  so "PPF" and "Fixed Deposit" both read correctly. */
+const PRODUCT_LABELS: Record<string, string> = {
+  SAVINGS: 'Savings Account', CURRENT: 'Current Account', OVERDRAFT: 'Overdraft',
+  WALLET: 'Wallet', CREDIT_CARD: 'Credit Card',
+  FIXED_DEPOSIT: 'Fixed Deposit', RECURRING_DEPOSIT: 'Recurring Deposit',
+  PPF: 'PPF', EPF: 'EPF', NPS: 'NPS', MUTUAL_FUND: 'Mutual Fund', DEMAT: 'Demat',
+  LOAN: 'Loan', INSURANCE: 'Insurance', FOREX_CARD: 'Forex Card', UNKNOWN: 'Unknown account type',
+};
+
+export function productLabel(product: string): string {
+  return PRODUCT_LABELS[product] ?? product.replace(/_/g, ' ');
+}

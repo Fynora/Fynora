@@ -1,28 +1,24 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
-  CheckCircle2, UploadCloud, AlertTriangle, Clock, FileText, FileSpreadsheet, Trash2, RefreshCw,
-  ChevronLeft, ChevronRight, Shield, Sparkles, Lock, X, ArrowRight,
+  CheckCircle2, UploadCloud, AlertTriangle, FileText, FileSpreadsheet, Trash2, RefreshCw, Shield,
+  Sparkles, Lock, X, ArrowRight,
 } from 'lucide-react';
-import { importApi, importJobsApi, statementImportsApi, categoriesApi, accountsApi, passApi, type StagingResult, type PreviousImport, type FreePlanLimitNotice } from '../api/endpoints';
+import {
+  importApi, importJobsApi, statementImportsApi, categoriesApi, accountsApi, passApi,
+  type StagingResult, type PreviousImport, type FreePlanLimitNotice, type ActivationMoment,
+} from '../api/endpoints';
 import { newIdempotencyKey } from '../lib/idempotencyKey';
 import {
   PDF_PASSWORD_REQUIRED, PDF_PASSWORD_INVALID, IMPORT_SESSION_ALREADY_CONFIRMED,
   ACCOUNT_LIMIT_REACHED, STATEMENT_PERIOD_TOO_LONG,
 } from '../api/errorCodes';
 import {
-  importFailureMessage,
-  isStatementRefusal,
-  isUnreadStatementLayout,
-  PDF_PASSWORD_HINT,
-  SERVER_FAILURE_MESSAGE,
-  UNSUPPORTED_FILE_MESSAGE,
-  UNREAD_LAYOUT_MESSAGE,
-  UNREAD_LAYOUT_REVIEW_CONSENT,
-  UNREAD_LAYOUT_REVIEW_MESSAGE,
-  UNREAD_LAYOUT_TITLE,
+  importFailureMessage, isStatementRefusal, isUnreadStatementLayout, PDF_PASSWORD_HINT,
+  SERVER_FAILURE_MESSAGE, UNSUPPORTED_FILE_MESSAGE, UNREAD_LAYOUT_MESSAGE,
+  UNREAD_LAYOUT_REVIEW_CONSENT, UNREAD_LAYOUT_REVIEW_MESSAGE, UNREAD_LAYOUT_TITLE,
 } from '../api/importFailureMessages';
 import importHero from '../assets/import/import-hero.png';
 import { BankLogo } from '../components/BankLogo';
@@ -31,50 +27,45 @@ import { PasswordInput } from '../components/PasswordInput';
 import { MaskedAccountNumber } from '../components/MaskedAccountNumber';
 import { VerificationPanel } from '../components/VerificationPanel';
 import StatementHandlingPanel from '../components/StatementHandlingPanel';
-import { flaggedRows, ROW_FLAG_LABEL, type FlaggedRows } from '../components/verificationFlags';
-import { matchExistingAccount, sameBankAccounts } from '../lib/accountMatch';
+import { flaggedRows } from '../components/verificationFlags';
+import { matchExistingAccount } from '../lib/accountMatch';
 import { isLikelyMatch } from '../lib/holderNameMatcher';
 import { DuplicateReview } from '../components/DuplicateReview';
 import { ImportProgress } from '../components/ImportProgress';
 import { ImportTimeline } from '../components/ImportTimeline';
 import { UploadProgressPanel, type UploadPanelState } from '../components/UploadProgressPanel';
 import {
-  EMPTY_REVIEW,
-  applyDecisionToSimilar,
-  beginReview,
-  decide,
-  decideAllUnresolved,
-  isUnconfirmedGuess,
-  nothingSelected,
-  setIncluded,
-  toConfirmedRows,
-  unresolvedCount,
-  type DuplicateDecision,
-  type RowReview,
+  EMPTY_REVIEW, applyDecisionToSimilar, beginReview, decide, decideAllUnresolved, nothingSelected,
+  setIncluded, unresolvedCount, type DuplicateDecision, type RowReview,
 } from '../lib/importReview';
-import { estimateOpeningBalanceFromTotalDue, toNewAccountPayload } from '../lib/newAccountPayload';
-import { accountNameForBank, bankHint, bankSourceOf, initialBankChoice } from '../lib/importBank';
-import { BankPicker } from '../components/BankPicker';
+import { estimateOpeningBalanceFromTotalDue } from '../lib/newAccountPayload';
+import { accountNameForBank, initialBankChoice } from '../lib/importBank';
 import { isHeld } from '../lib/importJob';
 import { AnswerFirst, PassForImport } from '../sealed-pass/PassImport';
 import { Button, ConfirmDialog, IconButton, FinoraCard, useDialogA11y } from '../design-system';
 import { DiscardReasonPicker } from '../components/DiscardReasonPicker';
 import type { DiscardReason } from '../lib/discardReasons';
-import { QuickSortCta } from '../components/QuickSortCta';
-import { ImportMoneyInCard } from '../components/inflow/ImportMoneyInCard';
-import { AiSortCard } from '../components/AiSortCard';
-import { InviteFriendCard } from '../components/InviteFriendCard';
 import type { ImportNavState } from '../lib/importNavState';
 import { useAuth } from '../context/AuthContext';
-import type { Account, AccountStatementGroup, BankInfo, DetectedAccountInfo, VerificationReport, ImportSummary, StagedAccountSection, StagedRow, SupersedeResult, UnparseableRow } from '../types';
-import { formatDate, formatDateDDMMMYYYY } from '../utils/date';
-import { formatForeignAmount } from '../lib/foreignAmount';
+import type {
+  Account, DetectedAccountInfo, VerificationReport, ImportSummary, StagedAccountSection, StagedRow,
+  UnparseableRow,
+} from '../types';
+import { formatDate } from '../utils/date';
 import { trackNavigation } from '../lib/trackNavigation';
 import { trackFunnel, type FunnelEvent } from '../lib/trackFunnel';
 import { WhatStoppedYou } from '../components/activation/WhatStoppedYou';
 import { AmountOwedQuestion } from '../components/AmountOwedQuestion';
-import { amountOwedToSend, readAmountOwed, shouldAskAmountOwed } from '../lib/amountOwed';
-import type { ActivationMoment } from '../api/endpoints';
+import { AccountChoiceFields } from './import/AccountPart';
+import { monthName, ReimportOnlyMonthNotice, FreePlanLimitBanner } from './import/FreePlanLimitBanner';
+import { ImportSummaryScreen, MultiImportSummaryScreen } from './import/ImportSummaryScreen';
+import { TransactionPreviewTable } from './import/TransactionPreviewTable';
+import { UnparseableRowsPanel } from './import/UnparseableRowsPanel';
+import {
+  initialSectionState, sectionAsksAmountOwed, amountOwedBlocks, updateSection, sectionLabel,
+  type AccountChoice, type SectionState,
+} from './import/importSection';
+import { buildConfirm, buildMultiConfirm, buildReimportConfirm, type SectionToAdd } from './import/confirmRequest';
 
 type Step = 'upload' | 'review' | 'summary';
 
@@ -85,7 +76,6 @@ function trackFunnelOnce(sent: Set<FunnelEvent>, event: FunnelEvent) {
   sent.add(event);
   trackFunnel(event);
 }
-type AccountChoice = 'existing' | 'new';
 
 // How long the "Completed" checkmark stays on screen before the step actually advances -- long
 // enough to register as a real confirmation, short enough not to feel like a delay. Exported so a
@@ -104,105 +94,6 @@ let uploadCompleteDwellMs = UPLOAD_COMPLETE_DWELL_MS;
 /** Test-only: how long the Completed checkmark dwells. Reset to UPLOAD_COMPLETE_DWELL_MS after use. */
 export function setUploadCompleteDwellForTests(ms: number) {
   uploadCompleteDwellMs = ms;
-}
-
-// Per-account review state for the multi-account case (a PDF whose upload detected more than one
-// account section, e.g. an HSBC-style composite statement) -- one of these per detected
-// StagedAccountSection, holding exactly the same fields the single-account path already tracks as
-// flat top-level state, just namespaced per section instead.
-//
-// `review` is the field this shape was missing, and the whole reason the multi-account path kept
-// WI5's pre-WI5 behaviour: with only a flat `included: boolean[]` here, a flagged row could be
-// unticked but the user's answer had nowhere to live, so there was no answer and the untick was
-// silent. It is now the same RowReview the single-account path holds, produced by the same
-// beginReview() -- one review per detected account, because a decision about a row in the savings
-// section says nothing about a row in the credit-card section.
-interface SectionState {
-  detectedAccount: DetectedAccountInfo;
-  rows: StagedRow[];
-  review: RowReview;
-  chosenCategory: string[];
-  accountChoice: AccountChoice;
-  selectedAccountId: string;
-  newName: string;
-  newType: Account['accountType'];
-  newOpeningBalance: string;
-  newCreditLimit: string;
-  newDueDate: string;
-  // The new account's bank, asked per section (lib/importBank.ts): '' until known or chosen.
-  newBankId: string;
-  // True once the user typed a name of their own, so choosing a bank stops renaming the account.
-  newNameEdited: boolean;
-  // "Never lose information" (see the engineering principles doc) -- rows the backend couldn't
-  // parse into a transaction, shown for transparency, never confirmable into the ledger.
-  unparseableRows: UnparseableRow[];
-  // Per section, never merged -- one section of a composite statement can verify while another
-  // does not, and a combined verdict would hide that.
-  verification: VerificationReport | null;
-  // "How much do you owe on this card today?", asked per card section (lib/amountOwed.ts).
-  amountOwed: string;
-  amountOwedSkipped: boolean;
-}
-
-function initialSectionState(section: StagedAccountSection, existingAccounts: Account[]): SectionState {
-  const detected = section.detectedAccount;
-  // Per section, not per file. This defaulted every section of a composite statement to
-  // existingAccounts[0] -- so an HSBC file bundling a savings section and a credit-card section
-  // proposed merging both into the same account, which is the one shape of this bug that is
-  // wrong even when the user has exactly one account. See matchExistingAccount.
-  const match = matchExistingAccount(detected, existingAccounts);
-  // A genuinely detected opening balance always wins; only estimated from the statement's own
-  // total amount due when nothing was detected at all -- see estimateOpeningBalanceFromTotalDue's
-  // own doc comment for why this is what actually closes the loop on a first credit-card import.
-  const openingBalance = detected.openingBalance
-    ?? estimateOpeningBalanceFromTotalDue(section.rows, detected.suggestedAccountType, detected.totalAmountDue);
-  return {
-    detectedAccount: detected,
-    rows: section.rows,
-    // Was `section.rows.map((r) => !r.likelyDuplicate)` -- the silent filter WI5 removed from the
-    // single-account path and left here. beginReview() produces the include flags and the
-    // decisions together, so a row can no longer be unticked without also being unanswered.
-    review: beginReview(section.rows),
-    chosenCategory: section.rows.map((r) => r.suggestedCategory),
-    accountChoice: match ? 'existing' : 'new',
-    selectedAccountId: match ? match.id : '',
-    newName: detected.suggestedName,
-    newType: detected.suggestedAccountType,
-    newOpeningBalance: openingBalance != null ? String(openingBalance) : '',
-    newCreditLimit: detected.creditLimit != null ? String(detected.creditLimit) : '',
-    newDueDate: detected.paymentDueDate ?? '',
-    newBankId: initialBankChoice(detected),
-    newNameEdited: false,
-    unparseableRows: section.unparseableRows,
-    verification: section.verification ?? null,
-    amountOwed: '',
-    amountOwedSkipped: false,
-  };
-}
-
-/** Whether a section is asked "How much do you owe on this card today?" -- the same rule as the
- *  single-account review (lib/amountOwed.ts), over this section's own account choice. */
-function sectionAsksAmountOwed(s: SectionState, existingAccounts: Account[]): boolean {
-  const existing = s.accountChoice === 'existing'
-    ? existingAccounts.find((a) => a.id === s.selectedAccountId) ?? null
-    : null;
-  return shouldAskAmountOwed({
-    closingBalance: s.detectedAccount.closingBalance,
-    existing,
-    newType: s.accountChoice === 'new' ? s.newType : null,
-    newOpeningBalance: s.accountChoice === 'new' ? s.newOpeningBalance : null,
-  });
-}
-
-/** An answer typed but not usable holds the import: it is never silently dropped. */
-function amountOwedBlocks(asked: boolean, raw: string, skipped: boolean): boolean {
-  return asked && !skipped && readAmountOwed(raw).state === 'invalid';
-}
-
-function fmt(n: number | null) {
-  if (n === null || n === undefined) return '—';
-  // Negative amounts must render as "-₹500", not "₹-500".
-  return (n < 0 ? '-₹' : '₹') + Math.round(Math.abs(n)).toLocaleString('en-IN');
 }
 
 // Shared between confirmImport() and confirmMultiImport() -- the Dashboard (and everywhere else
@@ -1046,14 +937,8 @@ export default function Import() {
   // overrides (and holderIsMineNow, for "This is my account") sidestep that; the state still exists
   // for the payload sent to the backend below.
   // Never on a re-import: that replaces a statement already on the card, it does not start one.
-  const askAmountOwed = !reimportState && shouldAskAmountOwed({
-    closingBalance: detectedAccount?.closingBalance,
-    existing: accountChoice === 'existing'
-      ? existingAccounts.find((a) => a.id === selectedAccountId) ?? null
-      : null,
-    newType: accountChoice === 'new' ? newType : null,
-    newOpeningBalance: accountChoice === 'new' ? newOpeningBalance : null,
-  });
+  const askAmountOwed = !reimportState && sectionAsksAmountOwed(
+    { detectedAccount, accountChoice, selectedAccountId, newType, newOpeningBalance }, existingAccounts);
 
   async function confirmImport(ownershipAcknowledgedNow = false, holderIsMineNow = false) {
     if (!reimportState && !sessionId) return;
@@ -1070,55 +955,16 @@ export default function Import() {
     setConfirming(true);
     clearError();
     try {
-      const rowPayload = toConfirmedRows(rows, review, chosenCategory);
-
-      const existingAccountId = accountChoice === 'existing' ? selectedAccountId : null;
-      // See lib/newAccountPayload.ts for why this is not an object literal here. The multi-account
-      // path below builds its payload with the same function, which is the only thing that stops
-      // the two drifting the way they already did once.
-      const newAccount =
-        accountChoice === 'new'
-          ? toNewAccountPayload(
-              { newName, newType, newOpeningBalance, newCreditLimit, newDueDate, newBankId },
-              detectedAccount,
-            )
-          : null;
-
+      const section: SectionToAdd = {
+        detectedAccount, rows, review, chosenCategory, accountChoice, selectedAccountId,
+        newName, newType, newOpeningBalance, newCreditLimit, newDueDate, newBankId, amountOwed, amountOwedSkipped,
+      };
+      const answers = { ownershipAcknowledged, holderIsMine: mine };
       const result = reimportState
-        ? await statementImportsApi.confirmReimport(reimportState.reimportId, {
-            rows: rowPayload,
-            existingAccountId,
-            statementOpeningBalance: detectedAccount?.openingBalance ?? null,
-            statementClosingBalance: detectedAccount?.closingBalance ?? null,
-            statementPeriodStart: detectedAccount?.statementPeriodStart ?? null,
-            statementPeriodEnd: detectedAccount?.statementPeriodEnd ?? null,
-            totalAmountDue: detectedAccount?.totalAmountDue ?? null,
-            paymentDueDate: detectedAccount?.paymentDueDate ?? null,
-            password: reimportState.password,
-            userConfirmedContinue: ownershipAcknowledged ? true : undefined,
-            holderIsMine: mine ? true : undefined,
-            // Re-import only. Minted once per confirm attempt and reused across retries of that
-            // attempt, so a retry whose predecessor already committed is refused by the server
-            // (V133) instead of posting the whole statement's transactions a second time. The
-            // first-time branch below deliberately sends none: its ImportSession is claimed
-            // atomically server-side, so it cannot be confirmed twice.
-            idempotencyKey: (confirmAttemptKey.current ??= newIdempotencyKey()),
-          })
-        : await confirmFirstImport({
-            sessionId: sessionId!,
-            rows: rowPayload,
-            existingAccountId,
-            newAccount,
-            statementOpeningBalance: detectedAccount?.openingBalance ?? null,
-            statementClosingBalance: detectedAccount?.closingBalance ?? null,
-            statementPeriodStart: detectedAccount?.statementPeriodStart ?? null,
-            statementPeriodEnd: detectedAccount?.statementPeriodEnd ?? null,
-            totalAmountDue: detectedAccount?.totalAmountDue ?? null,
-            paymentDueDate: detectedAccount?.paymentDueDate ?? null,
-            userConfirmedContinue: ownershipAcknowledged ? true : undefined,
-            holderIsMine: mine ? true : undefined,
-            amountOwedToday: amountOwedToSend(askAmountOwed, amountOwed, amountOwedSkipped),
-          });
+        // The key is minted once per attempt and reused when that attempt is retried.
+        ? await statementImportsApi.confirmReimport(reimportState.reimportId, buildReimportConfirm(
+            section, answers, reimportState.password, (confirmAttemptKey.current ??= newIdempotencyKey())))
+        : await confirmFirstImport(buildConfirm(sessionId!, section, { existingAccounts, ...answers }));
       // Only on success: a failed attempt keeps its key so a retry is recognised as the SAME
       // attempt rather than becoming a second one the server would happily import.
       confirmAttemptKey.current = null;
@@ -1135,8 +981,8 @@ export default function Import() {
   }
 
   // Confirms every section of a multi-account PDF staging session together -- the multi-account
-  // counterpart to confirmImport() above. Builds one SectionConfirmPayload per detected account
-  // (in the same order they were staged in) and posts them all in a single request; the backend
+  // counterpart to confirmImport() above. Posts every detected account
+  // (in the same order they were staged in) in a single request; the backend
   // loop-calls the same per-account confirm logic confirmImport()'s single request goes through.
   async function confirmMultiImport() {
     if (!sessionId || !multiSections) return;
@@ -1144,35 +990,7 @@ export default function Import() {
     setConfirming(true);
     clearError();
     try {
-      const sections = multiSections.map((s) => {
-        // The same builder the single-account confirm uses. This section used to hand-roll its own
-        // row payload and omit confirmedNotDuplicate, so even with a review screen in front of it
-        // the user's "import anyway" would have been honoured in the ledger and then reversed by
-        // reconciliation -- the exact defect 55f2db0 fixed for the single-account path.
-        const rowPayload = toConfirmedRows(s.rows, s.review, s.chosenCategory);
-        const existingAccountId = s.accountChoice === 'existing' ? s.selectedAccountId : null;
-        // The same builder the single-account confirm uses. This section used to hand-roll its own
-        // and stopped at ifscCode, dropping detectedProduct, productIdentityHash and all seven
-        // deposit attributes -- so a composite statement's fixed-deposit section was created as an
-        // empty savings account, losing the principal and maturity the review screen had just shown
-        // the user. SectionState satisfies NewAccountForm structurally, so it passes straight in.
-        const newAccount =
-          s.accountChoice === 'new' ? toNewAccountPayload(s, s.detectedAccount) : null;
-        return {
-          rows: rowPayload,
-          existingAccountId,
-          newAccount,
-          statementOpeningBalance: s.detectedAccount.openingBalance ?? null,
-          statementClosingBalance: s.detectedAccount.closingBalance ?? null,
-          statementPeriodStart: s.detectedAccount.statementPeriodStart ?? null,
-          statementPeriodEnd: s.detectedAccount.statementPeriodEnd ?? null,
-          totalAmountDue: s.detectedAccount.totalAmountDue ?? null,
-          paymentDueDate: s.detectedAccount.paymentDueDate ?? null,
-          amountOwedToday: amountOwedToSend(sectionAsksAmountOwed(s, existingAccounts), s.amountOwed, s.amountOwedSkipped),
-        };
-      });
-
-      const result = await importApi.confirmMulti({ sessionId, sections });
+      const result = await importApi.confirmMulti(buildMultiConfirm(sessionId, multiSections, { existingAccounts }));
       setMultiSummary(result.perAccount);
       setStep('summary');
       invalidateImportRelatedQueries(queryClient);
@@ -2327,7 +2145,6 @@ export default function Import() {
   );
 }
 
-
 /** The "How we protect your data" / "How to download your statement" info dialog. Its own component
  *  (rather than inline in Import) so it can own useDialogA11y's Escape/focus-trap hooks. */
 function ImportInfoModal({ kind, onClose }: { kind: 'security' | 'download'; onClose: () => void }) {
@@ -2369,1032 +2186,5 @@ function ImportInfoModal({ kind, onClose }: { kind: 'security' | 'download'; onC
         </div>
       </div>
     </>
-  );
-}
-
-// Small helper for updating one section's state within the multiSections array by index --
-// used throughout the multi-account review UI above instead of hand-rolling the same
-// map-and-replace pattern at every call site.
-//
-// The patch may be a function of the section's PREVIOUS state, which is what the review actions
-// use: a decision computed from the render closure's copy would be lost whenever two updates land
-// in the same React batch (clicking "Import anyway" and then immediately "Apply to N similar" is
-// exactly that), and losing a duplicate decision silently is the failure this whole item is about.
-/** The original-currency amount printed beside an international row's rupee amount, if any. */
-function ForeignAmountNote({ row }: { row: StagedRow }) {
-  const foreign = formatForeignAmount(row.foreignCurrency, row.foreignAmount);
-  return foreign ? <div className="text-2xs text-muted">{foreign}</div> : null;
-}
-
-function updateSection(
-  setMultiSections: Dispatch<SetStateAction<SectionState[] | null>>,
-  index: number,
-  patch: Partial<SectionState> | ((section: SectionState) => Partial<SectionState>),
-) {
-  setMultiSections((prev) =>
-    prev
-      ? prev.map((s, i) => (i === index ? { ...s, ...(typeof patch === 'function' ? patch(s) : patch) } : s))
-      : prev
-  );
-}
-
-/** How one detected account section is named, in its own heading and anywhere else that has to
- *  point at it (the multi-account duplicate gate below the confirm button). One function so the
- *  gate can never name a section differently from the card the user has to scroll to. */
-function sectionLabel(section: SectionState, index: number, total: number): string {
-  const bank = section.detectedAccount.bank;
-  const suffix = bank.id !== 'OTHER' && bank.officialName ? ` — ${bank.officialName}` : '';
-  return `Account ${index + 1} of ${total}${suffix}`;
-}
-
-// The existing-vs-new account picker + new-account detail fields -- shared between the
-// single-account review step and each account card in the multi-account review step, so the two
-// stay pixel-identical instead of drifting apart as separate copies.
-/**
- * "1 Savings Account, 1 Fixed Deposit" rather than a bare list of account names.
- *
- * A combined statement used to report "3 accounts created", which was both less informative and
- * wrong -- two of those three were deposits, which are not accounts. Falls back to the account
- * names when the server hasn't sent product counts (an older response), so the summary never goes
- * blank on a shape it doesn't recognise.
- */
-function formatProductsCreated(summary: { accountsCreated: string[]; productsCreated?: Record<string, number> }): string {
-  const counts = Object.entries(summary.productsCreated ?? {});
-  if (counts.length === 0) return summary.accountsCreated.join(', ');
-  return counts.map(([product, n]) => `${n} ${productLabel(product)}${n > 1 ? 's' : ''}`).join(', ');
-}
-
-/** Human labels for FinancialProductType. Kept here rather than derived by replacing underscores
- *  so "PPF" and "Fixed Deposit" both read correctly. */
-const PRODUCT_LABELS: Record<string, string> = {
-  SAVINGS: 'Savings Account', CURRENT: 'Current Account', OVERDRAFT: 'Overdraft',
-  WALLET: 'Wallet', CREDIT_CARD: 'Credit Card',
-  FIXED_DEPOSIT: 'Fixed Deposit', RECURRING_DEPOSIT: 'Recurring Deposit',
-  PPF: 'PPF', EPF: 'EPF', NPS: 'NPS', MUTUAL_FUND: 'Mutual Fund', DEMAT: 'Demat',
-  LOAN: 'Loan', INSURANCE: 'Insurance', FOREX_CARD: 'Forex Card', UNKNOWN: 'Unknown account type',
-};
-
-function productLabel(product: string): string {
-  return PRODUCT_LABELS[product] ?? product.replace(/_/g, ' ');
-}
-
-/**
- * What the engine thinks this section is, and how sure it is.
- *
- * Two deliberately different messages. A confident, validated product is a one-line confirmation.
- * Anything the engine could not identify or could not prove asks the user instead of quietly
- * prefilling a guess -- because a wrong product writes wrong data into their net worth silently,
- * while asking costs one dropdown. The evidence is shown on demand so the answer can be argued
- * with rather than taken on trust.
- */
-function ProductDetectionNotice({ detected }: { detected: DetectedAccountInfo }) {
-  const [showEvidence, setShowEvidence] = useState(false);
-
-  if (!detected.productNeedsReview && detected.detectedProduct !== 'UNKNOWN') {
-    return (
-      <div className="md:col-span-2 flex items-center gap-2 text-xs text-muted">
-        <span aria-hidden="true">✓</span>
-        <p>
-          This looks like a <span className="font-semibold text-ink">{productLabel(detected.detectedProduct)}</span>.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="md:col-span-2 bg-warning-bg border border-warning/60 rounded-lg px-3 py-2.5">
-      <p className="text-xs text-ink">
-        {detected.detectedProduct === 'UNKNOWN'
-          ? 'We couldn’t tell the account type from this statement.'
-          : `This looks like a ${productLabel(detected.detectedProduct)}, but we couldn’t confirm it from the statement.`}
-        {' '}Pick the right type below.
-      </p>
-      {detected.productEvidence?.length > 0 && (
-        <>
-          <button
-            type="button"
-            onClick={() => setShowEvidence((v) => !v)}
-            aria-expanded={showEvidence}
-            className="mt-1.5 text-xs text-primary underline underline-offset-2"
-          >
-            {showEvidence ? 'Hide' : 'Why?'}
-          </button>
-          {showEvidence && (
-            <ul className="mt-1.5 space-y-0.5 text-2xs text-muted list-disc list-inside">
-              {detected.productEvidence.map((line, i) => <li key={i}>{line}</li>)}
-            </ul>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-/** The month "Import only the latest month" imports, with its own figures (null when unknown). */
-interface LatestMonthFigures {
-  from: string;
-  to: string;
-  opening: number | null;
-  closing: number | null;
-}
-
-function AccountChoiceFields({
-  idPrefix,
-  existingAccounts,
-  detectedAccount,
-  accountChoice,
-  setAccountChoice,
-  selectedAccountId,
-  setSelectedAccountId,
-  newName,
-  setNewName,
-  newBankId,
-  chooseBank,
-  newType,
-  setNewType,
-  newOpeningBalance,
-  setNewOpeningBalance,
-  newCreditLimit,
-  setNewCreditLimit,
-  newDueDate,
-  setNewDueDate,
-  hideChoiceRadio,
-  holderClaim,
-  latestMonth = null,
-}: {
-  // This component renders once per account card on the multi-account path (one call site below,
-  // once per `multiSections` entry) -- a hardcoded id here duplicated across every card, and
-  // `htmlFor`/`getElementById` label association (what both a real label click and a screen
-  // reader use) always resolves to the FIRST id in the document, so every label past the first
-  // card silently pointed at the first card's own field. Callers pass a value unique to their
-  // instance; the single-account call site passes the literal ids this component always used, so
-  // that path's ids are unchanged.
-  idPrefix: string;
-  // "Import only the latest month" chosen: the month and its own figures, which the import records
-  // in place of the whole statement's (the server derives them; the form only shows them). Null
-  // otherwise.
-  latestMonth?: LatestMonthFigures | null;
-  existingAccounts: Account[];
-  detectedAccount: DetectedAccountInfo | null;
-  accountChoice: AccountChoice;
-  setAccountChoice: (v: AccountChoice) => void;
-  selectedAccountId: string;
-  setSelectedAccountId: (v: string) => void;
-  newName: string;
-  setNewName: (v: string) => void;
-  // The new account's bank ('' = not chosen yet) and the choice handler, which also renames the
-  // account after the bank unless the user typed a name of their own.
-  newBankId: string;
-  chooseBank: (bankId: string, bank: BankInfo | null) => void;
-  newType: Account['accountType'];
-  setNewType: (v: Account['accountType']) => void;
-  newOpeningBalance: string;
-  setNewOpeningBalance: (v: string) => void;
-  newCreditLimit: string;
-  setNewCreditLimit: (v: string) => void;
-  newDueDate: string;
-  setNewDueDate: (v: string) => void;
-  // The single-account review step renders its own choice-radio pair above this component (kept
-  // there rather than duplicated inside, since it sits alongside a heading this component doesn't
-  // own) -- the multi-account case renders it here instead, once per account card.
-  hideChoiceRadio?: boolean;
-  // Single-account review only: the statement's holder name was not read, and the user may say the
-  // account is theirs, which saves their profile name as its holder (ConfirmRequest.holderIsMine).
-  holderClaim?: { profileName: string; checked: boolean; onChange: (v: boolean) => void };
-}) {
-  const bankSource = detectedAccount ? bankSourceOf(detectedAccount) : 'NONE';
-  // The hint names where a pre-filled bank came from, so it goes once the user picks another one.
-  const hint = detectedAccount && newBankId === detectedAccount.bank.id ? bankHint(bankSource) : null;
-  const sameBank = accountChoice === 'new'
-    ? sameBankAccounts(newBankId, newType, existingAccounts, detectedAccount?.accountNumberMasked)
-    : [];
-  const bankNoteId = hint || newBankId === '' ? `${idPrefix}-bank-note` : undefined;
-  return (
-    <>
-      {!hideChoiceRadio && (
-        <div className="flex gap-4 mb-4">
-          <label className="flex items-center gap-2 text-sm text-ink">
-            <input
-              type="radio"
-              checked={accountChoice === 'existing'}
-              onChange={() => setAccountChoice('existing')}
-              disabled={existingAccounts.length === 0}
-            />
-            Use an existing account
-          </label>
-          <label className="flex items-center gap-2 text-sm text-ink">
-            <input type="radio" checked={accountChoice === 'new'} onChange={() => setAccountChoice('new')} />
-            Create a new account from this statement
-          </label>
-        </div>
-      )}
-
-      {accountChoice === 'existing' ? (
-        <select
-          aria-label="Select an existing account"
-          value={selectedAccountId}
-          onChange={(e) => setSelectedAccountId(e.target.value)}
-          className="bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full max-w-sm"
-        >
-          {existingAccounts.length === 0 && <option value="">No accounts yet</option>}
-          {/* Without this, an empty choice shows the first account as if it were selected, and
-              picking that same account fires no change -- so Confirm stays disabled for no reason
-              the user can see. */}
-          {existingAccounts.length > 0 && selectedAccountId === '' && (
-            <option value="" disabled>Choose an account</option>
-          )}
-          {existingAccounts.map((a) => (
-            <option
-              key={a.id}
-              value={a.id}
-              disabled={a.primarySource === 'ACCOUNT_AGGREGATOR' && !a.aaSyncStale}
-            >
-              {a.name} ({a.accountType.replace('_', ' ')})
-              {a.primarySource === 'ACCOUNT_AGGREGATOR'
-                ? a.aaSyncStale
-                  ? ' — Bank Sync delayed (manual import available)'
-                  : ' — Bank Sync active'
-                : ''}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <div className="grid md:grid-cols-2 gap-3">
-          {detectedAccount && <ProductDetectionNotice detected={detectedAccount} />}
-          <div className="md:col-span-2">
-            <label htmlFor={`${idPrefix}-bank`} className="block text-xs uppercase text-muted mb-1">Bank</label>
-            <BankPicker
-              id={`${idPrefix}-bank`}
-              value={newBankId}
-              onChange={chooseBank}
-              includeBanks={detectedAccount && bankSource !== 'NONE' ? [detectedAccount.bank] : []}
-              describedBy={bankNoteId}
-            />
-            {hint ? (
-              <p id={bankNoteId} className="text-xs text-primary mt-1 flex items-center gap-1.5">
-                {detectedAccount && <BankLogo bank={detectedAccount.bank} size={16} />}
-                {hint}
-              </p>
-            ) : newBankId === '' ? (
-              <p id={bankNoteId} className="text-xs text-muted mt-1">
-                We couldn&apos;t tell which bank this statement is from. Choose it, or Other bank, so the account isn&apos;t labelled wrongly.
-              </p>
-            ) : null}
-            {sameBank.length > 0 && (
-              <p className="text-xs text-ink mt-1" data-testid={`${idPrefix}-same-bank-offer`}>
-                {sameBank.length === 1
-                  ? <>You already have <span className="font-semibold">{sameBank[0].name}</span> at this bank. </>
-                  : <>You already have {sameBank.length} accounts of this type at this bank. </>}
-                <button
-                  type="button"
-                  className="text-primary font-medium hover:underline"
-                  onClick={() => {
-                    setAccountChoice('existing');
-                    setSelectedAccountId(sameBank.length === 1 ? sameBank[0].id : '');
-                  }}
-                >
-                  {sameBank.length === 1 ? 'Import into it instead' : 'Choose one instead'}
-                </button>
-              </p>
-            )}
-          </div>
-          <div>
-            <label htmlFor={`${idPrefix}-account-name`} className="block text-xs uppercase text-muted mb-1">Account name</label>
-            <input id={`${idPrefix}-account-name`} value={newName} onChange={(e) => setNewName(e.target.value)} className="bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full" />
-          </div>
-          <div>
-            <label htmlFor={`${idPrefix}-account-type`} className="block text-xs uppercase text-muted mb-1">Account type</label>
-            <select id={`${idPrefix}-account-type`} value={newType} onChange={(e) => setNewType(e.target.value as Account['accountType'])} className="bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full">
-              <option value="SAVINGS">Savings</option>
-              <option value="CREDIT_CARD">Credit card</option>
-              <option value="WALLET">Wallet</option>
-              <option value="INVESTMENT">Investment</option>
-            </select>
-          </div>
-          {latestMonth && latestMonth.opening != null ? (
-            // The month's own opening, read off the statement: the import records this whatever is
-            // typed, so it is shown, not asked for (break-test 2026-11-25).
-            <div>
-              <label htmlFor={`${idPrefix}-opening-balance`} className="block text-xs uppercase text-muted mb-1">
-                Opening balance on {formatDate(latestMonth.from)} <span className="normal-case text-primary">(from the statement)</span>
-              </label>
-              <input id={`${idPrefix}-opening-balance`} type="number" value={String(latestMonth.opening)} readOnly
-                className="bg-bg text-muted border border-border rounded-lg px-3 py-2 text-sm w-full" />
-            </div>
-          ) : (
-          <div>
-            <label htmlFor={`${idPrefix}-opening-balance`} className="block text-xs uppercase text-muted mb-1">
-              {latestMonth ? 'Opening balance at the start of the statement' : 'Opening balance'}{' '}
-              {detectedAccount?.openingBalance != null && <span className="normal-case text-primary">(from statement)</span>}
-              {detectedAccount?.openingBalance == null && newType === 'CREDIT_CARD' && detectedAccount?.totalAmountDue != null && (
-                <span className="normal-case text-primary">(estimated from total due)</span>
-              )}
-            </label>
-            <input id={`${idPrefix}-opening-balance`} type="number" value={newOpeningBalance} onChange={(e) => setNewOpeningBalance(e.target.value)} className="bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full" />
-            {latestMonth && (
-              <p className="text-xs text-muted mt-1" data-testid={`${idPrefix}-carried-opening-note`}>
-                Fynora carries it forward to {formatDate(latestMonth.from)} using the statement&apos;s earlier transactions.
-              </p>
-            )}
-            {detectedAccount?.openingBalance == null && newType === 'CREDIT_CARD' && detectedAccount?.totalAmountDue != null && (
-              <p className="text-xs text-muted mt-1">
-                We couldn&apos;t read or check the previous balance, so we worked it out from the total amount due
-                ({fmt(detectedAccount.totalAmountDue)}) minus these transactions. Check it against your statement before
-                you confirm.
-              </p>
-            )}
-          </div>
-          )}
-          {detectedAccount?.accountHolderName && (
-            <div>
-              <label htmlFor={`${idPrefix}-account-holder`} className="block text-xs uppercase text-muted mb-1">Account holder (from statement)</label>
-              <input id={`${idPrefix}-account-holder`} value={detectedAccount.accountHolderName} disabled className="border border-border rounded-lg px-3 py-2 text-sm w-full bg-bg text-muted" />
-            </div>
-          )}
-          {holderClaim && (
-            <label className="flex items-start gap-2 text-sm text-ink md:col-span-2">
-              <input
-                type="checkbox"
-                className="mt-0.5"
-                checked={holderClaim.checked}
-                onChange={(e) => holderClaim.onChange(e.target.checked)}
-              />
-              <span>
-                This is my account. Save my name ({holderClaim.profileName}) as the account holder.
-                <span className="block text-xs text-muted">We couldn&apos;t read the account holder&apos;s name from this statement.</span>
-              </span>
-            </label>
-          )}
-          {detectedAccount?.accountNumberMasked && (
-            <div>
-              <span className="block text-xs uppercase text-muted mb-1">Account number (from statement)</span>
-              {/* Hidden by default with an eye to reveal, matching how the Accounts page shows the
-                  same field. This used to render the number outright in a disabled input -- the one
-                  place in the app that did, and the one screen most likely to be shared while
-                  someone walks through an import. What "reveal" shows is the bank's own masked form
-                  (e.g. "XXXXXX4587"); a full number does not exist to show. */}
-              <div className="border border-border rounded-lg px-3 py-2 text-sm w-full bg-bg text-muted">
-                <MaskedAccountNumber value={detectedAccount.accountNumberMasked} />
-              </div>
-            </div>
-          )}
-          {detectedAccount?.branchName && (
-            <div>
-              <label htmlFor={`${idPrefix}-branch`} className="block text-xs uppercase text-muted mb-1">Branch (from statement)</label>
-              <input id={`${idPrefix}-branch`} value={detectedAccount.branchName} disabled className="border border-border rounded-lg px-3 py-2 text-sm w-full bg-bg text-muted" />
-            </div>
-          )}
-          {detectedAccount?.ifscCode && (
-            <div>
-              <label htmlFor={`${idPrefix}-ifsc`} className="block text-xs uppercase text-muted mb-1">IFSC code (from statement)</label>
-              <input id={`${idPrefix}-ifsc`} value={detectedAccount.ifscCode} disabled className="border border-border rounded-lg px-3 py-2 text-sm w-full bg-bg text-muted" />
-            </div>
-          )}
-          {newType === 'CREDIT_CARD' && (
-            <>
-              <div>
-                <label htmlFor={`${idPrefix}-credit-limit`} className="block text-xs uppercase text-muted mb-1">Credit limit</label>
-                <input id={`${idPrefix}-credit-limit`} type="number" value={newCreditLimit} onChange={(e) => setNewCreditLimit(e.target.value)} className="bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full" />
-              </div>
-              <div>
-                <label htmlFor={`${idPrefix}-due-date`} className="block text-xs uppercase text-muted mb-1">Payment due date</label>
-                <input id={`${idPrefix}-due-date`} type="date" value={newDueDate} onChange={(e) => setNewDueDate(e.target.value)} className="bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full" />
-              </div>
-              {detectedAccount?.totalAmountDue != null && (
-                <div>
-                  <span className="block text-xs uppercase text-muted mb-1">Total amount due (from statement)</span>
-                  <div className="border border-border rounded-lg px-3 py-2 text-sm w-full bg-bg text-muted">
-                    {fmt(detectedAccount.totalAmountDue)}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-          {latestMonth ? (
-            <div className="md:col-span-2 text-xs text-muted" data-testid={`${idPrefix}-latest-month-figures`}>
-              <span>Importing {formatDate(latestMonth.from)} to {formatDate(latestMonth.to)}. </span>
-              {latestMonth.closing != null && (
-                <span>Closing balance on {formatDate(latestMonth.to)}: {fmt(latestMonth.closing)}.</span>
-              )}
-            </div>
-          ) : (detectedAccount?.statementPeriodStart || detectedAccount?.closingBalance != null) && (
-            <div className="md:col-span-2 text-xs text-muted">
-              {detectedAccount?.statementPeriodStart && (
-                <span>Statement period: {detectedAccount.statementPeriodStart} to {detectedAccount.statementPeriodEnd}. </span>
-              )}
-              {detectedAccount?.closingBalance != null && <span>Closing balance on statement: {fmt(detectedAccount.closingBalance)}.</span>}
-            </div>
-          )}
-        </div>
-      )}
-    </>
-  );
-}
-
-// The staged-row table (include checkbox, date/description/amount, category picker) -- shared
-// between the single-account review step and each account card in the multi-account review step.
-function TransactionPreviewTable({
-  rows,
-  flagged,
-  review,
-  onToggleIncluded,
-  chosenCategory,
-  setChosenCategory,
-  categories,
-}: {
-  rows: StagedRow[];
-  // The rows the verification panel is talking about, marked here so nobody has to count to one --
-  // see components/verificationFlags.ts for when a report can and cannot say where they are.
-  flagged: FlaggedRows;
-  // The whole review rather than a bare boolean[]: the include flags and the decisions that gate
-  // them are one value by construction (see lib/importReview.ts), and taking them apart here is
-  // how the multi-account path ended up able to untick a row with no decision attached to it.
-  review: RowReview;
-  onToggleIncluded: (index: number, include: boolean) => void;
-  chosenCategory: string[];
-  setChosenCategory: (updater: (arr: string[]) => string[]) => void;
-  categories: string[];
-}) {
-  const PAGE_SIZE = 10;
-  const [page, setPage] = useState(0);
-
-  // A new file staged (or a re-upload replacing this one) always means page 0 is the right place
-  // to land, not whatever page the previous file happened to leave selected.
-  useEffect(() => {
-    setPage(0);
-  }, [rows]);
-
-  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages - 1);
-  const start = currentPage * PAGE_SIZE;
-  // Pair each row with its ORIGINAL index before slicing -- onToggleIncluded/setChosenCategory
-  // both index into the full rows/review/chosenCategory arrays, so a page-relative index would
-  // silently toggle or recategorize the wrong row the moment the user isn't on page 1.
-  const pageEntries = rows.map((r, i): [StagedRow, number] => [r, i]).slice(start, start + PAGE_SIZE);
-
-  return (
-    <>
-      <table className="w-full text-xs font-mono mb-4">
-        <thead>
-          <tr className="text-left text-2xs uppercase text-muted">
-            <th className="p-1"></th>
-            {/* The row's place in the whole list, not on this page: the verification panel names a
-                row by this number, and the list is paged. */}
-            <th className="p-1 text-right" aria-label="Row number">#</th>
-            <th className="p-1">Date</th><th className="p-1">Description</th>
-            <th className="p-1 text-right">DR</th><th className="p-1 text-right">CR</th><th className="p-1">Category</th>
-          </tr>
-        </thead>
-        <tbody>
-          {pageEntries.map(([r, i]) => (
-            <tr key={i} className="border-b border-dashed">
-              <td className="p-1">
-                <input
-                  type="checkbox"
-                  aria-label={`Include ${r.description}`}
-                  checked={review.included[i]}
-                  onChange={(e) => onToggleIncluded(i, e.target.checked)}
-                />
-              </td>
-              <td className="p-1 text-right text-muted">{i + 1}</td>
-              <td className="p-1">{formatDateDDMMMYYYY(r.date)}</td>
-              <td className="p-1">
-                {r.description}
-                {r.merchant && (
-                  <div className="text-2xs text-muted">Detected: {r.merchant}</div>
-                )}
-                {flagged.balance?.includes(i) && (
-                  <span className="text-2xs uppercase ml-1 text-warning">{ROW_FLAG_LABEL.balance}</span>
-                )}
-                {/* Same-day order (spec 2026-11-09): marked so the panel can point at it, but muted --
-                    the row's amount and balance are right. */}
-                {flagged.sameDayOrder?.includes(i) && (
-                  <span className="text-2xs uppercase ml-1 text-muted">{ROW_FLAG_LABEL.sameDayOrder}</span>
-                )}
-                {flagged.description?.includes(i) && (
-                  <span className="text-2xs uppercase ml-1 text-warning">{ROW_FLAG_LABEL.description}</span>
-                )}
-                {r.likelyDuplicate && <span className="text-danger text-2xs uppercase ml-1">duplicate</span>}
-                {isUnconfirmedGuess(r.categorySource) && (
-                  <span className="text-2xs uppercase ml-1 text-warning">Check category</span>
-                )}
-                {r.international && <span className="text-2xs uppercase ml-1 text-muted">international</span>}
-              </td>
-              {/* r.type is the backend's own authoritative direction signal (StagedRow.type,
-                  'INCOME' | 'EXPENSE') -- amount itself is always the absolute value, never signed,
-                  so direction must come from type, never inferred from the number's sign. The
-                  foreign amount, when printed, sits under the rupee amount it was billed as. */}
-              <td className="p-1 text-right">
-                {r.type === 'EXPENSE' ? `₹${r.amount}` : '—'}
-                {r.type === 'EXPENSE' && <ForeignAmountNote row={r} />}
-              </td>
-              <td className="p-1 text-right">
-                {r.type === 'INCOME' ? `₹${r.amount}` : '—'}
-                {r.type === 'INCOME' && <ForeignAmountNote row={r} />}
-              </td>
-              <td className="p-1">
-                <select
-                  value={chosenCategory[i]}
-                  onChange={(e) => setChosenCategory((arr) => arr.map((v, j) => (j === i ? e.target.value : v)))}
-                  className="bg-card text-ink border border-border rounded px-1 py-0.5 text-xs"
-                >
-                  {/* A staged category that is not one of the user's own (a CSV's Category column
-                      can name anything) is still what confirm will save -- as a new category. With
-                      no option for it the browser showed the list's FIRST category instead, so the
-                      screen and the saved result disagreed; a real statement showed "Salary" on
-                      every row that way. */}
-                  {chosenCategory[i] && categories.length > 0 && !categories.includes(chosenCategory[i]) && (
-                    <option value={chosenCategory[i]}>{chosenCategory[i]} (new category)</option>
-                  )}
-                  {categories.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {rows.length > PAGE_SIZE && (
-        <div className="flex items-center justify-between text-xs text-muted mb-4 font-sans">
-          <p>
-            Showing <span className="text-ink font-medium">{start + 1}</span>
-            {'–'}
-            <span className="text-ink font-medium">{Math.min(start + PAGE_SIZE, rows.length)}</span>
-            {' of '}
-            <span className="text-ink font-medium">{rows.length}</span>
-          </p>
-          <div className="flex items-center gap-2">
-            <IconButton
-              size="sm"
-              icon={<ChevronLeft size={14} />}
-              aria-label="Previous page"
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
-              disabled={currentPage === 0}
-            />
-            <span className="text-ink">Page {currentPage + 1} of {totalPages}</span>
-            <IconButton
-              size="sm"
-              icon={<ChevronRight size={14} />}
-              aria-label="Next page"
-              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-              disabled={currentPage + 1 >= totalPages}
-            />
-          </div>
-        </div>
-      )}
-    </>
-  );
-}
-
-/**
- * The Free one-month limit, told at the top of the review step as soon as a statement is staged
- * (FreePlanLimitNotice) instead of only when Import is pressed after a full review. The message is
- * the backend's own refusal text, dates included, so this and the refusal can never disagree.
- *
- * "I've upgraded" exists for someone who upgraded in another tab: the notice was judged on the plan
- * when this review opened, and reloading the page would lose their review. It only re-enables the
- * button -- the backend checks the plan again at Import and refuses if it still applies.
- */
-/** "October 2026" from a yyyy-mm-dd date. */
-function monthName(date: string): string {
-  return new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
-}
-
-/** Why a re-import offers one month of a longer file: it was imported as only its latest month, and
- *  the Free plan imports one month per statement. The server sends only that month's rows. */
-function ReimportOnlyMonthNotice({ month }: { month: string }) {
-  return (
-    <div data-testid="reimport-only-month" role="status" className="mt-3 pt-3 border-t border-border space-y-1.5">
-      <p className="text-sm text-ink">Only {month} can be re-imported.</p>
-      <p className="text-xs text-muted">
-        You imported only {month} from this statement. The Free plan imports one month per statement, so the other months
-        in this file are left out. With Plus, you can re-import the whole statement.
-      </p>
-      <Link
-        to="/app/billing"
-        onClick={() => trackNavigation('subscription', 'contextual')}
-        className="inline-block text-xs font-semibold underline text-ink"
-      >
-        See Plus
-      </Link>
-    </div>
-  );
-}
-
-function FreePlanLimitBanner({
-  notice,
-  overridden,
-  onOverride,
-  latestMonthOnly,
-  onLatestMonthOnly,
-  onUndoLatestMonthOnly,
-}: {
-  notice: FreePlanLimitNotice;
-  overridden: boolean;
-  onOverride: () => void;
-  latestMonthOnly: boolean;
-  onLatestMonthOnly: () => void;
-  onUndoLatestMonthOnly: () => void;
-}) {
-  const month = notice.latestMonthFrom ? monthName(notice.latestMonthFrom) : null;
-  const monthRows = notice.latestMonthRows ?? 0;
-  const transactions = `${monthRows} ${monthRows === 1 ? 'transaction' : 'transactions'}`;
-  const plans = (
-    <Link
-      to="/app/billing"
-      onClick={() => trackNavigation('subscription', 'contextual')}
-      className="font-semibold underline text-ink"
-    >
-      See Plus
-    </Link>
-  );
-
-  // Chosen: say what is being imported, why the rest is left out, and what Plus would do instead.
-  if (latestMonthOnly && month) {
-    return (
-      <div
-        data-testid="free-plan-limit-notice"
-        role="status"
-        className="bg-card border border-border rounded-xl2 px-5 py-3.5 flex items-start gap-2.5"
-      >
-        <CheckCircle2 size={16} className="text-success flex-shrink-0 mt-0.5" />
-        <div className="space-y-1.5">
-          <p className="text-sm text-ink">
-            Selected for import: {month} ({transactions}).
-          </p>
-          <p className="text-xs text-muted">
-            The Free plan imports one month per statement, so the other months in this file are left out. With Plus,
-            you can import the whole statement in one go.
-          </p>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-            {plans}
-            <button type="button" onClick={onUndoLatestMonthOnly} className="underline text-muted">
-              Undo
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      data-testid="free-plan-limit-notice"
-      role="alert"
-      className="bg-warning-bg border border-warning/30 rounded-xl2 px-5 py-3.5 flex items-start gap-2.5"
-    >
-      <AlertTriangle size={16} className="text-warning flex-shrink-0 mt-0.5" />
-      <div className="space-y-1.5">
-        <p className="text-sm text-ink">{notice.message}</p>
-        <p className="text-xs text-muted">
-          {month
-            ? `The Free plan imports one month per statement. Import just ${month} now, or upgrade to Plus to import the whole statement.`
-            : 'On the Free plan you can import a statement covering up to one month. Upload a shorter statement or upgrade to Plus.'}
-          {' '}Your upload stays under "Unfinished imports" for 48 hours.
-        </p>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-          {month && monthRows > 0 && (
-            <button
-              type="button"
-              onClick={onLatestMonthOnly}
-              data-testid="import-latest-month"
-              className="font-semibold rounded-lg px-3 py-1.5 bg-primary text-on-primary"
-            >
-              Import only {month} ({transactions})
-            </button>
-          )}
-          {plans}
-          {!overridden && (
-            <button type="button" onClick={onOverride} className="underline text-muted">
-              I've already upgraded
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// "Never lose information" (see the engineering principles doc): rows the backend saw but could
-// not parse into a transaction. Never confirmable -- purely so the user can see what was skipped
-// instead of a row silently vanishing from the count.
-//
-// Deliberately just a count, not the raw per-row reason/field dump this used to show (e.g. "Date
-// value 'DISCLAIMER' didn't match any known date format" plus the raw extracted cell text) --
-// that level of parser-internals detail is diagnostic information for support/engineering to
-// debug an extraction gap, not something a person importing their own bank statement needs to
-// see or can act on. The raw detail isn't persisted anywhere yet (see Sprint tracking for the
-// admin-portal viewer this could feed later); today it's simply not surfaced to the end user.
-function UnparseableRowsPanel({ rows }: { rows: UnparseableRow[] }) {
-  if (rows.length === 0) return null;
-
-  return (
-    <div className="bg-warning-bg border border-warning rounded-lg p-3 mb-4 text-xs font-semibold text-ink flex items-center gap-2">
-      <AlertTriangle size={13} className="text-warning flex-shrink-0" />
-      {rows.length} line{rows.length === 1 ? " wasn't" : "s weren't"} recognized as {rows.length === 1 ? 'a transaction' : 'transactions'} and won&apos;t be imported. They may be notes or balance summaries from the statement.
-    </div>
-  );
-}
-
-// A statement's warnings (Phase 2's gap/duplicate-period notices) plus, when this confirm's own
-// period exactly duplicated an existing statement (summary.duplicateOfStatementId), the Phase 4
-// (§0.3/§0.23) "Import this one as a replacement?" action that supersedes it. Shared between
-// ImportSummaryScreen and each per-account card in MultiImportSummaryScreen -- each `summary` is
-// its own independent ImportSummary (one per confirmed section), so one instance of this per
-// summary, with its own local state, is exactly right: nothing here needs to be shared or merged
-// across accounts.
-function StatementWarnings({ summary }: { summary: ImportSummary }) {
-  const [confirmingSupersede, setConfirmingSupersede] = useState(false);
-  const [supersedeStatus, setSupersedeStatus] = useState<'idle' | 'loading' | 'error'>('idle');
-  const [supersedeResult, setSupersedeResult] = useState<SupersedeResult | null>(null);
-  const [supersedeError, setSupersedeError] = useState<string | null>(null);
-
-  async function confirmSupersede() {
-    if (!summary.duplicateOfStatementId) return;
-    setConfirmingSupersede(false);
-    setSupersedeStatus('loading');
-    setSupersedeError(null);
-    try {
-      const result = await statementImportsApi.supersede(summary.duplicateOfStatementId, summary.statementImportId);
-      setSupersedeResult(result);
-      setSupersedeStatus('idle');
-    } catch (e: any) {
-      setSupersedeStatus('error');
-      setSupersedeError(e.response?.data?.message ?? "We couldn't replace the existing statement. Please try again.");
-    }
-  }
-
-  if (summary.warnings.length === 0) return null;
-
-  return (
-    <>
-      <div className="bg-warning-bg border border-warning rounded-lg p-3 mb-4">
-        {summary.warnings.map((w, i) => (
-          <p key={i} className="text-xs text-ink flex items-start gap-2">
-            <AlertTriangle size={13} className="text-warning flex-shrink-0 mt-0.5" /> {w}
-          </p>
-        ))}
-        {summary.duplicateOfStatementId && !supersedeResult && (
-          <button
-            onClick={() => setConfirmingSupersede(true)}
-            disabled={supersedeStatus === 'loading'}
-            className="mt-2 text-xs font-semibold text-warning underline disabled:opacity-50"
-          >
-            {supersedeStatus === 'loading' ? 'Replacing…' : 'Import this one as a replacement?'}
-          </button>
-        )}
-        {supersedeError && (
-          <p className="text-xs text-danger mt-2">{supersedeError}</p>
-        )}
-        {supersedeResult && (
-          <p className="text-xs text-ink mt-2 flex items-start gap-2">
-            <CheckCircle2 size={13} className="text-success flex-shrink-0 mt-0.5" />
-            <span>
-              The existing statement has been replaced.
-              {supersedeResult.warning && ` ${supersedeResult.warning}`}
-            </span>
-          </p>
-        )}
-      </div>
-
-      {confirmingSupersede && (
-        <ConfirmDialog
-          title="Import this one as a replacement?"
-          message="The existing statement for this period will stop counting toward your balance, coverage, and insights. It stays in your Statement History; nothing is deleted."
-          confirmLabel="Replace"
-          onConfirm={confirmSupersede}
-          onCancel={() => setConfirmingSupersede(false)}
-        />
-      )}
-    </>
-  );
-}
-
-function ImportSummaryScreen({
-  summary,
-  onDone,
-  onImportAnother,
-}: {
-  summary: ImportSummary;
-  onDone: () => void;
-  onImportAnother: () => void;
-}) {
-  const categoryEntries = Object.entries(summary.categoriesAssigned).sort((a, b) => b[1] - a[1]);
-  // The categories below are as the import filed them; AI sorting on this screen files some after.
-  const [aiSorted, setAiSorted] = useState(0);
-  const account = summary.account;
-  const periodStart = summary.statementPeriodStart ? formatDate(summary.statementPeriodStart) : null;
-  const periodEnd = summary.statementPeriodEnd ? formatDate(summary.statementPeriodEnd) : null;
-  const durationLabel = summary.importDurationMs < 1000 ? `${summary.importDurationMs} ms` : `${(summary.importDurationMs / 1000).toFixed(1)} s`;
-
-  return (
-    <div className="bg-card rounded-xl2 shadow-card border border-border p-6 max-w-xl">
-      <div className="flex items-center gap-3 mb-5">
-        <div className="w-10 h-10 rounded-full bg-success-bg flex items-center justify-center flex-shrink-0">
-          <CheckCircle2 size={20} className="text-success" />
-        </div>
-        <div>
-          <h2 className="font-semibold text-ink">Import complete</h2>
-          <p className="text-xs text-muted">Your imported transactions now show in Dashboard, Accounts and Transactions.</p>
-        </div>
-      </div>
-
-      {/* Professional import summary (PRD's "Import Experience") -- everything about which
-          account this went into, at a glance, without a second trip to the Accounts page. */}
-      {account && (
-        <div className="bg-bg border border-border rounded-xl p-4 mb-5">
-          <div className="flex items-center gap-3 mb-3">
-            <BankLogo bank={account.bank} size={36} />
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-ink truncate">{account.bank.officialName ?? account.name}</p>
-              <p className="text-xs text-muted truncate">
-                {account.name}
-                {account.accountHolderName ? ` • ${account.accountHolderName}` : ''}
-                {/* Was a hard-coded "•••• ••••" with no way to see the number at all -- the exact
-                    opposite failure to the detected-account field above, on the same page. */}
-                {account.accountNumberMasked && (
-                  <>
-                    {' • '}
-                    <MaskedAccountNumber value={account.accountNumberMasked} />
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            {(periodStart || periodEnd) && (
-              <p className="text-muted">Statement period: <span className="text-ink font-medium">{periodStart ?? '—'} – {periodEnd ?? '—'}</span></p>
-            )}
-            {summary.statementOpeningBalance !== null && (
-              <p className="text-muted">Opening balance: <span className="text-ink font-medium">{fmt(summary.statementOpeningBalance)}</span></p>
-            )}
-            {summary.statementClosingBalance !== null && (
-              <p className="text-muted">Closing balance: <span className="text-ink font-medium">{fmt(summary.statementClosingBalance)}</span></p>
-            )}
-            <p className="text-muted">Total credits: <span className="text-success font-medium">{fmt(summary.totalCredits)}</span></p>
-            <p className="text-muted">Total debits: <span className="text-danger font-medium">{fmt(summary.totalDebits)}</span></p>
-            <p className="text-muted flex items-center gap-1"><Clock size={11} /> {durationLabel} • {summary.source} import</p>
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-2 gap-3 mb-5">
-        <SummaryStat label="Transactions imported" value={summary.imported} />
-        <SummaryStat label="Skipped" value={summary.skipped} />
-        <SummaryStat label="Duplicates detected" value={summary.duplicatesDetected} />
-        <SummaryStat label="Transfers identified" value={summary.transfersIdentified} />
-        <SummaryStat label="New merchants learned" value={summary.newMerchantsLearned} />
-        <SummaryStat label="Accounts created" value={summary.accountsCreated.length} />
-      </div>
-
-      {summary.accountsCreated.length > 0 && (
-        <p className="text-xs text-muted mb-3">
-          Created: <span className="text-ink font-medium">{formatProductsCreated(summary)}</span>
-        </p>
-      )}
-
-      {categoryEntries.length > 0 && (
-        <div className="mb-4">
-          <p className="text-xs uppercase text-muted mb-2">Categories assigned</p>
-          <div className="space-y-1">
-            {categoryEntries.map(([name, count]) => (
-              <div key={name} className="flex justify-between text-sm">
-                <span className="text-ink">{name}</span>
-                <span className="text-muted">{count}</span>
-              </div>
-            ))}
-          </div>
-          {aiSorted > 0 && (
-            <p className="text-xs text-muted mt-2" data-testid="ai-sorted-since">
-              AI has since sorted {aiSorted} of these. Check them in Quick sort.
-            </p>
-          )}
-        </div>
-      )}
-
-      <StatementWarnings summary={summary} />
-
-      {/* Above Quick sort: these answers change the headline Income figure. */}
-      <ImportMoneyInCard statementImportIds={summary.statementImportId ? [summary.statementImportId] : []} />
-
-      {/* AI sorting for the shop payments this import left unsorted; the server decides who sees it. */}
-      <AiSortCard statementImportIds={summary.statementImportId ? [summary.statementImportId] : []}
-        onSorted={setAiSorted} />
-
-      {/* Shown once per person, on an import that saved rows; the server decides (InvitePromptService).
-          Not under warnings (rows left out, a missing period): "Fynora sorted your statement" would
-          clash with them, and the one showing waits for a clean import instead (Sid, 2026-11-13). */}
-      {summary.warnings.length === 0 && (
-        <InviteFriendCard statementImportIds={summary.statementImportId ? [summary.statementImportId] : []} />
-      )}
-
-      <div className="flex flex-wrap gap-3">
-        <QuickSortCta />
-        <Button variant="secondary" onClick={onDone}>Go to Dashboard</Button>
-        <Button variant="secondary" onClick={onImportAnother}>Import another statement</Button>
-      </div>
-    </div>
-  );
-}
-
-// Multi-account counterpart to ImportSummaryScreen -- one compact card per account confirmed
-// together from a single multi-section PDF upload (see confirmMultiImport), plus one shared
-// footer instead of duplicating the full single-account summary layout N times.
-function MultiImportSummaryScreen({
-  summaries,
-  onDone,
-  onImportAnother,
-}: {
-  summaries: ImportSummary[];
-  onDone: () => void;
-  onImportAnother: () => void;
-}) {
-  const totalImported = summaries.reduce((sum, s) => sum + s.imported, 0);
-  const totalSkipped = summaries.reduce((sum, s) => sum + s.skipped, 0);
-  const accountsCreated = summaries.flatMap((s) => s.accountsCreated);
-
-  return (
-    <div className="bg-card rounded-xl2 shadow-card border border-border p-6 max-w-xl">
-      <div className="flex items-center gap-3 mb-5">
-        <div className="w-10 h-10 rounded-full bg-success-bg flex items-center justify-center flex-shrink-0">
-          <CheckCircle2 size={20} className="text-success" />
-        </div>
-        <div>
-          <h2 className="font-semibold text-ink">Import complete — {summaries.length} accounts</h2>
-          <p className="text-xs text-muted">Your imported transactions now show in Dashboard, Accounts and Transactions.</p>
-        </div>
-      </div>
-
-      <div className="space-y-3 mb-5">
-        {summaries.map((summary, i) => {
-          const account = summary.account;
-          return (
-            <div key={i} data-testid={`summary-account-${i}`} className="bg-bg border border-border rounded-xl p-4">
-              {account && (
-                <div className="flex items-center gap-3 mb-3">
-                  <BankLogo bank={account.bank} size={32} />
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-ink truncate">{account.bank.officialName ?? account.name}</p>
-                    <p className="text-xs text-muted truncate">
-                      {account.name}
-                      {account.accountHolderName ? ` • ${account.accountHolderName}` : ''}
-                    </p>
-                  </div>
-                </div>
-              )}
-              <div className="grid grid-cols-2 gap-2 text-xs mb-3">
-                <p className="text-muted">Imported: <span className="text-ink font-medium">{summary.imported}</span></p>
-                <p className="text-muted">Skipped: <span className="text-ink font-medium">{summary.skipped}</span></p>
-                {summary.statementClosingBalance !== null && (
-                  <p className="text-muted">Closing balance: <span className="text-ink font-medium">{fmt(summary.statementClosingBalance)}</span></p>
-                )}
-                <p className="text-muted">Total credits: <span className="text-success font-medium">{fmt(summary.totalCredits)}</span></p>
-                <p className="text-muted">Total debits: <span className="text-danger font-medium">{fmt(summary.totalDebits)}</span></p>
-              </div>
-              {/* Each account's own ImportSummary carries its own warnings and, as of Phase 4, its
-                  own duplicateOfStatementId -- a composite statement's savings section can
-                  duplicate an existing period while its credit-card section does not, so this has
-                  to render (and offer to supersede) per account, not once for the whole file. */}
-              <StatementWarnings summary={summary} />
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 mb-5">
-        <SummaryStat label="Total transactions imported" value={totalImported} />
-        <SummaryStat label="Total skipped" value={totalSkipped} />
-      </div>
-
-      {accountsCreated.length > 0 && (
-        <p className="text-xs text-muted mb-5">
-          Created: <span className="text-ink font-medium">{accountsCreated.join(', ')}</span>
-        </p>
-      )}
-
-      <ImportMoneyInCard statementImportIds={summaries.map((s) => s.statementImportId).filter(Boolean)} />
-      <AiSortCard statementImportIds={summaries.map((s) => s.statementImportId).filter(Boolean)} />
-
-      {/* Not when any account's summary has warnings -- see ImportSummaryScreen. */}
-      {summaries.every((s) => s.warnings.length === 0) && (
-        <InviteFriendCard statementImportIds={summaries.map((s) => s.statementImportId).filter(Boolean)} />
-      )}
-
-      <div className="flex flex-wrap gap-3">
-        <QuickSortCta />
-        <Button variant="secondary" onClick={onDone}>Go to Dashboard</Button>
-        <Button variant="secondary" onClick={onImportAnother}>Import another statement</Button>
-      </div>
-    </div>
-  );
-}
-
-function SummaryStat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="bg-bg rounded-lg p-3">
-      <p className="text-lg font-bold text-ink">{value}</p>
-      <p className="text-2xs text-muted">{label}</p>
-    </div>
   );
 }
