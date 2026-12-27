@@ -94,9 +94,9 @@ public class ImportAnswersService {
     /** The saved answers, or null when there are none or they cannot be read. Opening an import must
      *  not fail over them: without them the page starts as it did before they existed. */
     public ReviewAnswers read(ImportSession session) {
-        if (session.getReviewAnswersEnc() == null) return null;
+        if (session.getEncryptedReviewAnswers() == null) return null;
         try {
-            String json = encryptor.decrypt(session.getUserId(), context(session.getId()), session.getReviewAnswersEnc());
+            String json = encryptor.decrypt(session.getUserId(), context(session.getId()), session.getEncryptedReviewAnswers());
             ReviewAnswers stored = objectMapper.readValue(json, ReviewAnswers.class);
             return new ReviewAnswers(session.getReviewAnswersRevision(), stored.latestMonthOnly(),
                     stored.claimHolder(), stored.sections());
@@ -215,6 +215,6 @@ public class ImportAnswersService {
     }
 
     private static String context(UUID sessionId) {
-        return "import_sessions.review_answers_enc:" + sessionId;
+        return "import_sessions.encrypted_review_answers:" + sessionId;
     }
 }

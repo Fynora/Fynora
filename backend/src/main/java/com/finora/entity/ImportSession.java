@@ -215,8 +215,8 @@ public class ImportSession implements com.finora.imports.storage.StoredStatement
     /** The person's unfinished answers (V398), read and written by {@code ImportAnswersService}.
      *  Never written through this entity: other code saves the whole row, and a copy loaded before
      *  the last save would put older answers back. */
-    @Column(name = "review_answers_enc", columnDefinition = "TEXT", insertable = false, updatable = false)
-    private String reviewAnswersEnc;
+    @Column(name = "encrypted_review_answers", columnDefinition = "TEXT", insertable = false, updatable = false)
+    private String encryptedReviewAnswers;
 
     @Column(name = "review_answers_revision", insertable = false, updatable = false)
     private int reviewAnswersRevision;
@@ -234,7 +234,7 @@ public class ImportSession implements com.finora.imports.storage.StoredStatement
     private Instant confirmedAt;
 
     public UUID getId() { return id; }
-    public String getReviewAnswersEnc() { return reviewAnswersEnc; }
+    public String getEncryptedReviewAnswers() { return encryptedReviewAnswers; }
     public int getReviewAnswersRevision() { return reviewAnswersRevision; }
     public UUID getUserId() { return userId; }
     public void setUserId(UUID userId) { this.userId = userId; }

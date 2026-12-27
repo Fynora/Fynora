@@ -144,7 +144,7 @@ class ImportAnswersIT extends AbstractIntegrationTest {
     }
 
     private String stored(UUID sessionId) {
-        return jdbc.queryForObject("SELECT review_answers_enc FROM import_sessions WHERE id = ?", String.class, sessionId);
+        return jdbc.queryForObject("SELECT encrypted_review_answers FROM import_sessions WHERE id = ?", String.class, sessionId);
     }
 
     @Test
@@ -334,7 +334,7 @@ class ImportAnswersIT extends AbstractIntegrationTest {
         User user = user();
         UUID id = single(user);
         data(save(user, id, answers(0, withCategory("Food"))));
-        jdbc.update("UPDATE import_sessions SET review_answers_enc = 'r1:1:AAAA' WHERE id = ?", id);
+        jdbc.update("UPDATE import_sessions SET encrypted_review_answers = 'r1:1:AAAA' WHERE id = ?", id);
 
         JsonNode opened = data(open(user, id));
 

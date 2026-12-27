@@ -119,7 +119,7 @@ ReviewAnswers read(ImportSession session);                      // null when non
 @Test void expiredAddedAndHeldImportsRefuse()          // 400; IMPORT_012; 409 IMPORT_016
 @Test void savingDoesNotMoveTheExpiry()                // expires_at unchanged
 @Test void theStoredTextIsNotReadable()                // JdbcTemplate: column starts "r1:", does not contain the category or account name
-@Test void addingClearsTheAnswers()                    // after confirm: review_answers_enc is null
+@Test void addingClearsTheAnswers()                    // after confirm: encrypted_review_answers is null
 @Test void anotherSaveOfTheSameRowDoesNotUndoAnswers() // load entity, save answers, then renewExpiry: answers still there
 @Test void answersDoNotChangeWhatIsAdded()             // saved answers skip row 0; confirm sends row 0 ticked: row 0 is added
 @Test void unreadableAnswersDoNotBlockOpening()        // column overwritten with "r1:1:AAAA": GET is 200 with answers null
@@ -135,14 +135,14 @@ Expected: does not compile, `ImportAnswersService` missing.
 - [ ] **Step 4: Migration**
 
 ```sql
-ALTER TABLE import_sessions ADD COLUMN review_answers_enc TEXT;
+ALTER TABLE import_sessions ADD COLUMN encrypted_review_answers TEXT;
 ALTER TABLE import_sessions ADD COLUMN review_answers_revision INTEGER NOT NULL DEFAULT 0;
-COMMENT ON COLUMN import_sessions.review_answers_enc IS
+COMMENT ON COLUMN import_sessions.encrypted_review_answers IS
     'The person''s unfinished answers, encrypted with their own key. No readable copy is kept. Cleared when the import is added.';
 ```
 
 - [ ] **Step 5: Implement.** Decisions that the tests do not make plain:
-  - Encrypt with `RowEncryptor` directly, context `"import_sessions.review_answers_enc:" + sessionId`. Do not use `@EncryptedCopyOf`: it always keeps a readable copy beside it.
+  - Encrypt with `RowEncryptor` directly, context `"import_sessions.encrypted_review_answers:" + sessionId`. Do not use `@EncryptedCopyOf`: it always keeps a readable copy beside it.
   - Map both columns `insertable = false, updatable = false`. `ImportSession` has no version field and other code saves the whole row, so a mapped, writable column could be overwritten with an old value.
   - Save with one guarded update, no row lock:
 
@@ -150,7 +150,7 @@ COMMENT ON COLUMN import_sessions.review_answers_enc IS
 @Modifying(clearAutomatically = true, flushAutomatically = true)
 @Query(value = """
        UPDATE import_sessions
-          SET review_answers_enc = :answers, review_answers_revision = review_answers_revision + 1
+          SET encrypted_review_answers = :answers, review_answers_revision = review_answers_revision + 1
         WHERE id = :id AND user_id = :userId AND status = 'STAGED' AND expires_at > now()
           AND review_answers_revision = :revision
        """, nativeQuery = true)
@@ -158,7 +158,7 @@ int saveAnswers(UUID id, UUID userId, String answers, int revision);
 ```
 
   - Before it: `getOwnedSession`, then `sessionsBlockedByTrustReview`. When it updates 0 rows, call `getOwnedSession` again (it names expired and already added) and otherwise throw `IMPORT_ANSWERS_CHANGED`.
-  - `claimForConfirmation` also sets `review_answers_enc = NULL`.
+  - `claimForConfirmation` also sets `encrypted_review_answers = NULL`.
   - `read` catches `EncryptionException` and a JSON error, logs the session id without any value, and returns null.
   - The stored JSON leaves `revision` out; `read` fills it from the column.
 

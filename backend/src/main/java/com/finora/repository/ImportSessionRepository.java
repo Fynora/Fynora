@@ -168,7 +168,7 @@ public interface ImportSessionRepository extends JpaRepository<ImportSession, UU
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
            UPDATE import_sessions s
-              SET status = 'CONFIRMED', confirmed_at = now(), review_answers_enc = NULL
+              SET status = 'CONFIRMED', confirmed_at = now(), encrypted_review_answers = NULL
             WHERE s.id = :id
               AND s.status = 'STAGED'
               AND NOT EXISTS (
@@ -201,7 +201,7 @@ public interface ImportSessionRepository extends JpaRepository<ImportSession, UU
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
            UPDATE import_sessions
-              SET review_answers_enc = :answers, review_answers_revision = review_answers_revision + 1
+              SET encrypted_review_answers = :answers, review_answers_revision = review_answers_revision + 1
             WHERE id = :id AND user_id = :userId AND status = 'STAGED' AND expires_at > now()
               AND review_answers_revision = :revision
            """, nativeQuery = true)
