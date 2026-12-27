@@ -8,6 +8,7 @@ import { AuthProvider } from '../context/AuthContext';
 import { authApi } from '../api/endpoints';
 import { SESSION_ENDED_REASON_KEY } from '../api/client';
 import { safeStorage } from '../lib/safeStorage';
+import { slowClock } from '../test/slowClock';
 
 // The consent step (V302) is ConsentGate.test.tsx's to cover; these tests are about where sign-in lands.
 vi.mock('../components/consent/ConsentGate', () => ({
@@ -55,7 +56,17 @@ function renderAt(initialState: unknown = undefined) {
   );
 }
 
+// The register step takes focus on its heading in an effect, and React may run that effect a moment
+// after it draws the form. A test that types before it has run loses the rest of its keystrokes to
+// the heading, so wait for the focus before typing, and before checking it.
+async function registerStepHasFocus() {
+  const heading = await screen.findByRole('heading', { name: 'Create your account' });
+  await waitFor(() => expect(heading).toHaveFocus());
+}
+
 describe('AuthEntry orchestrator', () => {
+  slowClock();
+
   it('starts on the identify step by default', () => {
     renderAt();
     expect(screen.getByLabelText('Email or mobile number')).toBeInTheDocument();
@@ -150,6 +161,7 @@ describe('AuthEntry orchestrator', () => {
     await userEvent.click(screen.getByRole('button', { name: /continue/i }));
 
     expect(await screen.findByLabelText('Email')).toHaveValue('new@example.com');
+    await registerStepHasFocus();
     await userEvent.type(screen.getByLabelText('Full name'), 'Jane Doe');
     await userEvent.type(screen.getByLabelText('Mobile number'), '9876500011'); // synthetic-ok: fake sequential example number
     await userEvent.type(screen.getByLabelText('Password (at least 8 characters)'), 'correct-password-1');
@@ -173,7 +185,8 @@ describe('AuthEntry orchestrator', () => {
 
     await userEvent.type(screen.getByLabelText('Email or mobile number'), 'taken@example.com');
     await userEvent.click(screen.getByRole('button', { name: /continue/i }));
-    await userEvent.type(await screen.findByLabelText('Full name'), 'Jane Doe');
+    await registerStepHasFocus();
+    await userEvent.type(screen.getByLabelText('Full name'), 'Jane Doe');
     await userEvent.type(screen.getByLabelText('Mobile number'), '9876500011'); // synthetic-ok: fake sequential example number
     await userEvent.type(screen.getByLabelText('Password (at least 8 characters)'), 'correct-password-1');
     await userEvent.type(screen.getByLabelText('Confirm password'), 'correct-password-1');
@@ -183,7 +196,7 @@ describe('AuthEntry orchestrator', () => {
     const passwordField = await screen.findByLabelText('Password');
     expect(screen.getByLabelText('Email or mobile number')).toHaveValue('taken@example.com');
     // The Create account button that had focus is gone. The field says why when it is read out.
-    expect(passwordField).toHaveFocus();
+    await waitFor(() => expect(passwordField).toHaveFocus());
     expect(passwordField).toHaveAccessibleDescription('This email or mobile number already has an account — sign in below.');
   });
 
@@ -297,14 +310,15 @@ describe('AuthEntry orchestrator', () => {
       vi.mocked(authApi.identify).mockResolvedValue({ nextAction: 'EXISTS' });
       renderAt();
       await continueWith('jane@example.com');
-      expect(await screen.findByLabelText('Password')).toHaveFocus();
+      const password = await screen.findByLabelText('Password');
+      await waitFor(() => expect(password).toHaveFocus());
     });
 
     it('moves to the heading of the register form for a new one', async () => {
       vi.mocked(authApi.identify).mockResolvedValue({ nextAction: 'CONTINUE' });
       renderAt();
       await continueWith('new@example.com');
-      expect(await screen.findByRole('heading', { name: 'Create your account' })).toHaveFocus();
+      await registerStepHasFocus();
     });
 
     it('moves to the email field after "Not you?"', async () => {
@@ -325,8 +339,8 @@ describe('AuthEntry orchestrator', () => {
       try {
         await userEvent.click(screen.getByRole('button', { name: /continue/i }));
         const heading = await screen.findByRole('heading', { name: 'Create your account' });
+        await waitFor(() => expect(focus.mock.contexts).toContain(heading));
         const call = focus.mock.contexts.indexOf(heading);
-        expect(call).toBeGreaterThanOrEqual(0);
         expect((focus.mock.calls[call][0] as FocusOptions | undefined)?.preventScroll ?? false).toBe(false);
       } finally {
         focus.mockRestore();

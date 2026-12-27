@@ -1,8 +1,9 @@
-import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RefundQuestion } from './RefundQuestion';
 import { inflowApi, transactionsApi, type UnresolvedSender } from '../../api/endpoints';
+import { slowClock } from '../../test/slowClock';
 
 vi.mock('../../api/endpoints', () => ({
   inflowApi: { setChoice: vi.fn(), clearChoice: vi.fn() },
@@ -23,7 +24,6 @@ const kinds = [
 ];
 const onChanged = vi.fn();
 const onMoreChoices = vi.fn();
-let slowClock: MockInstance<typeof performance.now>;
 
 function ask(over: Partial<typeof row> = {}) {
   return render(<RefundQuestion row={{ ...row, ...over }} sender={sender} kinds={kinds} onChanged={onChanged} onMoreChoices={onMoreChoices} />);
@@ -37,15 +37,9 @@ describe('RefundQuestion', () => {
     vi.mocked(transactionsApi.unlinkRefund).mockReset().mockResolvedValue({} as never);
     vi.mocked(inflowApi.setChoice).mockReset().mockResolvedValue({} as never);
     vi.mocked(inflowApi.clearChoice).mockReset().mockResolvedValue({} as never);
-    // After an answer is saved, React can pause between drawing the result and running the effect
-    // that moves focus to it. It pauses only when the draw took longer than its 5 ms time slice,
-    // so a fast machine never shows the gap and a slow one sometimes does. Making every look at
-    // the clock cost 10 ms forces that pause on every run, so a check that reads focus without
-    // waiting for it fails here every time instead of now and then on CI.
-    let now = performance.now();
-    slowClock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 10));
   });
-  afterEach(() => slowClock.mockRestore());
+  // The result line takes focus in an effect, a moment after it is drawn. See slowClock.
+  slowClock();
 
   it('asks one clear question', () => {
     ask();

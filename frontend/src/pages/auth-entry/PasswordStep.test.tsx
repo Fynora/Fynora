@@ -9,6 +9,7 @@ import { authApi, suspensionApi } from '../../api/endpoints';
 import { AUTH_ACCOUNT_DEACTIVATED, AUTH_ACCOUNT_SUSPENDED } from '../../api/errorCodes';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { sendPhoneVerificationCode, confirmPhoneVerificationCode } from '../../lib/phoneAuth';
+import { slowClock } from '../../test/slowClock';
 
 vi.mock('../../api/endpoints', () => ({
   authApi: {
@@ -62,6 +63,8 @@ function suspendedRefusal() {
 }
 
 describe('PasswordStep', () => {
+  slowClock();
+
   it('prefills the identifier field from props', () => {
     renderStep();
     expect(screen.getByLabelText('Email or mobile number')).toHaveValue('jane@example.com');
@@ -265,8 +268,10 @@ describe('PasswordStep', () => {
     await userEvent.type(await screen.findByLabelText(/code/i), '482913');
     await userEvent.click(screen.getByRole('button', { name: /verify/i }));
 
-    expect(await screen.findByText('Welcome back')).toBeInTheDocument();
-    expect(screen.getByText('Reactivate my account')).toBeInTheDocument();
+    // "Welcome back" is this step's own heading and is there from the start, so the wait has to be
+    // on the prompt itself.
+    expect(await screen.findByText('Reactivate my account')).toBeInTheDocument();
+    expect(screen.getByText('Welcome back')).toBeInTheDocument();
     expect(onSuccess).not.toHaveBeenCalled();
   });
 
@@ -337,7 +342,8 @@ describe('PasswordStep', () => {
     expect(screen.getByRole('button', { name: 'Send code' })).toHaveFocus();
 
     await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
-    expect(await screen.findByLabelText('Code')).toHaveFocus();
+    const code = await screen.findByLabelText('Code');
+    await waitFor(() => expect(code).toHaveFocus());
 
     await userEvent.click(screen.getByRole('button', { name: 'Back to password' }));
     expect(screen.getByLabelText('Password')).toHaveFocus();
