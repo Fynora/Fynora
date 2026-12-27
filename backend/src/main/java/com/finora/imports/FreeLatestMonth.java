@@ -43,7 +43,7 @@ public final class FreeLatestMonth {
 
     /** A whole calendar month, first to last day. */
     public record Month(LocalDate from, LocalDate to) {
-        boolean contains(LocalDate date) {
+        public boolean contains(LocalDate date) {
             return date != null && !date.isBefore(from) && !date.isAfter(to);
         }
     }

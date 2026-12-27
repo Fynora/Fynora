@@ -29,6 +29,7 @@ export interface ReimportNavState {
   staging: ReimportResult['staging'];
   accountId: string;
   accountName: string;
+  onlyMonth?: ReimportResult['onlyMonth'];
   // Present only when the statement needed one to stage. confirmReimport() re-parses the same
   // stored bytes server-side to check the reviewed rows against, and for a protected PDF that
   // re-parse needs the password again -- see StatementImportService.confirmReimport's doc comment

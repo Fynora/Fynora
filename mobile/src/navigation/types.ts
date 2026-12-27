@@ -181,6 +181,7 @@ interface ReimportParams {
   accountId: string;
   accountName: string;
   staging: ReimportResult['staging'];
+  onlyMonth?: ReimportResult['onlyMonth'];
   /** Present only when the statement needed one to stage. Re-sent verbatim at confirm time. */
   password?: string;
   /**

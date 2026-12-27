@@ -88,7 +88,9 @@ public class StatementImportController {
     // Deliberately NOT gated by ImportController's Free-tier statement-period cap: `id` names a
     // StatementImport that was already imported once (it always must be, to reimport it), so this
     // reprocesses existing data rather than admitting a new multi-month statement -- exactly the
-    // "grandfather existing data, only block new imports" policy that cap is meant to follow.
+    // "grandfather existing data, only block new imports" policy that cap is meant to follow. The one
+    // exception is a statement imported as only its latest month, which the service keeps to that month
+    // while the plan has the limit (StatementImportService.monthToKeepTo).
     @PostMapping("/{id}/reimport/confirm")
     public ApiResponse<ConfirmResponse> confirmReimport(@PathVariable UUID id, @Valid @RequestBody ConfirmRequest request) throws java.io.IOException {
         return ApiResponse.ok(statementImportService.confirmReimport(currentUser.id(), id, request), "Import complete");

@@ -4023,6 +4023,49 @@ describe('Import — arriving to retry a failed sync import', () => {
   });
 });
 
+describe('Import — re-importing a statement cut to its latest month', () => {
+  function renderReimport(onlyMonth: { from: string; to: string } | null) {
+    return render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={[{
+          pathname: '/app/import',
+          state: {
+            kind: 'reimport', reimportId: 'stmt-1', accountId: 'acct-1', accountName: 'HDFC Savings',
+            staging: stagingResultWith().staging, onlyMonth,
+          },
+        }]}>
+          <AuthProvider>
+            <Import />
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+  }
+
+  beforeEach(() => {
+    vi.mocked(importApi.listSessions).mockReset().mockResolvedValue([]);
+    vi.mocked(accountsApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
+  });
+
+  it('says why only that month is offered, and leaves the import open', async () => {
+    renderReimport({ from: '2026-06-01', to: '2026-06-30' });
+
+    const notice = await screen.findByTestId('reimport-only-month');
+    expect(notice).toHaveTextContent('Only June 2026 can be re-imported.');
+    expect(notice).toHaveTextContent('The Free plan imports one month per statement');
+    expect(within(notice).getByRole('link', { name: 'See Plus' })).toHaveAttribute('href', '/app/billing');
+    expect(screen.getByRole('button', { name: /confirm import/i })).toBeEnabled();
+  });
+
+  it('says nothing about it for any other re-import', async () => {
+    renderReimport(null);
+
+    await screen.findByText('Re-importing statement');
+    expect(screen.queryByTestId('reimport-only-month')).not.toBeInTheDocument();
+  });
+});
+
 /**
  * docs/proposals/account-ownership-intelligence-proposal.md §3.1: the client-side pre-check that
  * decides whether to show the account-holder name dialog before confirming. The backend's own

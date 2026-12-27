@@ -441,6 +441,17 @@ public class ImportDto {
                     principalAmount, interestRate, maturityDate, maturityAmount, installmentAmount,
                     installmentsPaid, installmentsTotal, BANK_SOURCE_PROFILE);
         }
+
+        /** A copy that describes one month of the statement: that month's period and balances, and no
+         *  amount due, which belongs to the whole statement (as {@code ConfirmRequest.withMonthFigures}). */
+        public DetectedAccountInfo withMonthFigures(BigDecimal opening, BigDecimal closing, LocalDate periodStart,
+                                                    LocalDate periodEnd) {
+            return new DetectedAccountInfo(suggestedName, suggestedAccountType, opening, closing, periodStart,
+                    periodEnd, accountNumberMasked, creditLimit, null, null, accountHolderName, branchName, ifscCode,
+                    bank, detectedProduct, productConfidence, productNeedsReview, productEvidence, productIdentityHash,
+                    principalAmount, interestRate, maturityDate, maturityAmount, installmentAmount,
+                    installmentsPaid, installmentsTotal, bankSource);
+        }
     }
 
     /**
