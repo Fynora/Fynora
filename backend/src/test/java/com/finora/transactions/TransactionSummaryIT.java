@@ -187,6 +187,51 @@ class TransactionSummaryIT extends AbstractIntegrationTest {
         assertThat(s.get("notCounted").get("waitingCount").asInt()).isEqualTo(1);
     }
 
+    /** Money in that counts nowhere and is not waiting either: the person said it was paid back, or the bank
+     *  line says it is a loan. Leaving it out of the count would show money in with nothing to explain it. */
+    @Test
+    void moneyInThatIsNotIncomeIsNotCounted() throws Exception {
+        debit("100", month.atDay(2), dining);
+        row("8000", Transaction.Type.INCOME, month.atDay(3), null, "LOAN DISBURSEMENT SAMPLE");
+        Transaction paidBack = row("600", Transaction.Type.INCOME, month.atDay(4), category(user, "Friend Repayment"), "UPI from a person");
+        paidBack.setCategoryManuallySet(true);
+        transactionRepository.save(paidBack);
+        waiting("4000", month.atDay(9));
+
+        JsonNode s = summary("");
+
+        assertMoney(s, "received", BigDecimal.ZERO);
+        assertMoney(s, "spending", new BigDecimal("100"));
+        assertThat(s.get("notCounted").get("waiting").decimalValue()).isEqualByComparingTo("4000");
+        // The two above, and not the waiting one, which has its own line.
+        assertThat(s.get("notCounted").get("count").asInt()).isEqualTo(2);
+        assertThat(summary("?type=EXPENSE").get("notCounted").get("count").asInt()).isZero();
+    }
+
+    @Test
+    void waitingMoneyIsNamedOnlyWhereItIsListed() throws Exception {
+        debit("100", month.atDay(2), dining);
+        waiting("4000", month.atDay(9));
+
+        for (String q : List.of("", "?type=INCOME")) {
+            assertThat(summary(q).get("notCounted").get("waiting").decimalValue()).as(q).isEqualByComparingTo("4000");
+            assertThat(summary(q).get("notCounted").get("waitingCount").asInt()).as(q).isEqualTo(1);
+        }
+        assertThat(summary("?type=EXPENSE").get("notCounted").get("waiting").decimalValue()).isZero();
+        assertThat(summary("?type=EXPENSE").get("notCounted").get("waitingCount").asInt()).isZero();
+    }
+
+    @Test
+    void aSearchOfOnlySpacesIsNoSearch() throws Exception {
+        debit("50", month.atDay(2), dining);
+        friendBill("300", month.atDay(6));
+
+        JsonNode s = summary("?keyword=   ");
+
+        assertThat(s.get("count").asInt()).isEqualTo(summary("").get("count").asInt());
+        assertMoney(s, "spending", new BigDecimal("350"));
+    }
+
     @Test
     void transfersInvestmentsDuplicatesAndFutureRowsAreListedNotCounted() throws Exception {
         Transaction kept = debit("100", month.atDay(2), dining);

@@ -243,7 +243,8 @@ Takes every filter the list takes, and `by=month` or `by=day`. Returns:
 - `categories`: id, amount and count for each category with payments. The Category menu's counts come from
   the same call without the category filter;
 - `buckets`: for each month or day with payments: spending, received, count, and spending by category;
-- `notCounted`: how many rows, and how much money in is waiting to be placed;
+- `notCounted`: how many listed rows are in no figure, and separately how much listed money in is waiting to
+  be placed;
 - `friendBills`: your part of bills friends paid, when it was added.
 
 Rows come from the same conditions as the list, written once and shared, so the two cannot drift. Refunds
@@ -261,7 +262,8 @@ that month on the Dashboard, and the total matches Reports for the same range.
 - `keyword` also matches `referenceNumber`, in the list and in totals.
 - A keyword that is a number, with or without ₹ and commas, also matches amounts. "450" matches ₹450.00 to
   ₹450.99. "450.50" matches exactly that.
-- A new `needsReview` filter on the list and totals.
+- A new `needsReview` filter on the list and totals. It leaves duplicates out, as the review list does.
+- Spaces around a search are ignored, and a search of only spaces is no search.
 
 ### 8.3 Two people, or two tabs, editing one payment
 

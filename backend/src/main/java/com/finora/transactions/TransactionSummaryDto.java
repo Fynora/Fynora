@@ -30,7 +30,8 @@ public record TransactionSummaryDto(int count, BigDecimal spending, BigDecimal r
     public record Bucket(String period, BigDecimal spending, BigDecimal received, int count,
                          List<CategoryTotal> categories) {}
 
-    /** {@code count}: listed payments that are in no figure (transfers, duplicates, linked refunds, dates
-     *  in the future). {@code waiting}: money in that nobody has said is income yet. */
+    /** {@code count}: listed payments that are in no figure (transfers, duplicates, linked refunds, loans,
+     *  money paid back, dates in the future), without the waiting ones. {@code waiting} and
+     *  {@code waitingCount}: listed money in that nobody has said is income yet. */
     public record NotCounted(int count, BigDecimal waiting, int waitingCount) {}
 }

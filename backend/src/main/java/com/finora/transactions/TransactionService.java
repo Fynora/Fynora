@@ -307,6 +307,8 @@ public class TransactionService {
      */
     @Transactional(readOnly = true)
     public Page<Transaction> matching(UUID userId, TransactionDto.FilterRequest f, Pageable pageable) {
+        // A phone keyboard adds a space after a suggested word, and only spaces is no search at all.
+        String typed = f.keyword() == null || f.keyword().isBlank() ? null : f.keyword().trim();
         // The Postgres driver (42.7.11, measured) sends a BigDecimal of 1E+131072 or more as 0, so
         // amountMin=1e999999999 came back as an unfiltered list, and throws on 1E-999999999 (a 500).
         // Checked here because a query parameter cannot be refused by a Converter -- see
@@ -318,8 +320,8 @@ public class TransactionService {
         // text. bankManagementService.search() covers both the built-in registry and admin-added
         // custom banks (V26__custom_banks.sql) -- resolved here, one layer above the repository,
         // since neither is a database table the query could join against directly.
-        List<String> matchingBankIds = f.keyword() != null && !f.keyword().isBlank()
-                ? bankManagementService.search(f.keyword()).stream().map(com.finora.accounts.AccountDto.BankDto::id).toList()
+        List<String> matchingBankIds = typed != null
+                ? bankManagementService.search(typed).stream().map(com.finora.accounts.AccountDto.BankDto::id).toList()
                 : List.of();
         List<String> bankIdsParam = matchingBankIds.isEmpty() ? List.of(NO_BANK_MATCH_SENTINEL) : matchingBankIds;
         // Same "Improve Search" gap, the category half: a keyword like "Groceries" is how someone
@@ -330,11 +332,11 @@ public class TransactionService {
         // resolve-ids-first treatment. categoryRepository.findByUserId is already an in-memory
         // list this small (a user's own category set, not the whole table) -- same cost class as
         // BankRegistry's own linear scan above.
-        List<UUID> matchingCategoryIds = f.keyword() != null && !f.keyword().isBlank()
+        List<UUID> matchingCategoryIds = typed != null
                 ? categoryRepository.findByUserId(userId).stream()
                         .filter(c -> c.getName() != null
                                 && c.getName().toLowerCase(java.util.Locale.ROOT)
-                                        .contains(f.keyword().trim().toLowerCase(java.util.Locale.ROOT)))
+                                        .contains(typed.toLowerCase(java.util.Locale.ROOT)))
                         .map(Category::getId)
                         .toList()
                 : List.of();
@@ -354,7 +356,7 @@ public class TransactionService {
         // percent signs ("2.5% CASHBACK"), and an unescaped one turned an exact search into a
         // prefix search silently. Only the repository term is escaped:
         // bankManagementService.search() above matches in memory with contains().
-        String keyword = com.finora.util.LikePatterns.escape(f.keyword());
+        String keyword = com.finora.util.LikePatterns.escape(typed);
         // A scrolling client names the last row it holds (f.after()) so the list continues from
         // that row, not from a page number: a row added or deleted above the reader between two
         // requests then shifts nothing. Looked up among deleted rows too, because the named row may
@@ -382,7 +384,7 @@ public class TransactionService {
         TransactionRepository.PersonRows person = f.payeeOf() == null && f.personOf() != null
                 ? personRows(userId, f.personOf()) : null;
         TransactionRepository.PersonRows personFilter = TransactionRepository.PersonRows.orNone(person);
-        TransactionRepository.Extra extra = KeywordAmount.of(f.keyword())
+        TransactionRepository.Extra extra = KeywordAmount.of(typed)
                 .map(a -> new TransactionRepository.Extra(Boolean.TRUE.equals(f.needsReview()), a.from(), a.to()))
                 .orElseGet(() -> new TransactionRepository.Extra(Boolean.TRUE.equals(f.needsReview()), null, null));
         if (lastRowHeld.isPresent()) {

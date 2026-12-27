@@ -675,7 +675,8 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                         com.finora.entity.Transaction.ReconciliationStatus.REFUND,
                         com.finora.entity.Transaction.ReconciliationStatus.REVERSAL))))))
           AND (:personFilter = 0 OR t.counterpartyKey IN :personKeys OR t.id IN :personTxnIds)
-          AND (:needsReview = false OR t.needsCategoryReview = true)
+          AND (:needsReview = false OR (t.needsCategoryReview = true
+               AND t.reconciliationStatus <> com.finora.entity.Transaction.ReconciliationStatus.DUPLICATE))
           AND (:keyword IS NULL
                OR LOWER(t.description) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
                OR LOWER(t.merchant) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
@@ -826,7 +827,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
     }
 
     /** Two more conditions for the search. {@code needsReview}: only rows whose category is still to be
-     *  checked. {@code amountFrom} to {@code amountTo}: the amounts the keyword stands for, matched beside
+     *  checked, without the duplicates, as the review list has it. {@code amountFrom} to {@code amountTo}: the amounts the keyword stands for, matched beside
      *  its text; null when it is not an amount. Never bound null: PostgreSQL cannot type a bare null. */
     record Extra(boolean needsReview, BigDecimal amountFrom, BigDecimal amountTo) {
         public static final Extra NONE = new Extra(false, null, null);

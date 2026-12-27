@@ -520,8 +520,8 @@ public class ReportService {
      * refund and its purchase can be on different sides of a filter.
      *
      * @param rows             the payments, whichever way the money went
-     * @param listed           only payments of this type are in the counts; null for both. Never narrows
-     *                         the money, see {@code TransactionSummaryService}
+     * @param listed           only payments of this type are in the counts and in what is not counted; null
+     *                         for both. Never narrows spending or received, see {@code TransactionSummaryService}
      * @param window           whether the spending the People ledger makes is added, and for which dates
      * @param ledgerCategoryId only ledger spending in this category is added; null for all
      */
@@ -534,8 +534,15 @@ public class ReportService {
                 .filter(t -> !t.isMadeByLedger() || ledgerCategoryId == null || ledgerCategoryId.equals(t.getCategoryId()))
                 .toList();
         List<Transaction> listedRows = rows.stream().filter(t -> listed == null || t.getTxnType() == listed).toList();
-        java.util.Set<UUID> counted = RefundNetting.excludingInvestmentTransfers(reportable).stream()
+        // Being reportable is not being counted: a loan paid out, a card bill received or money the user said
+        // was paid back is in the rows and in no figure.
+        FlowTotals.Context flow = reader.flow();
+        RefundNetting spend = reader.refunds().withUnlinkedOffsets(reportable, flow);
+        java.util.Set<UUID> countedOrWaiting = RefundNetting.excludingInvestmentTransfers(reportable).stream()
+                .filter(t -> spend.countsAsSpend(t) || FlowTotals.countsAsIncome(t, flow) || FlowTotals.isUnresolvedInflow(t, flow))
                 .map(Transaction::getId).collect(Collectors.toSet());
+        List<Transaction> listedReportable = RefundNetting.excludingInvestmentTransfers(reportable).stream()
+                .filter(t -> listed == null || t.getTxnType() == listed).toList();
         BigDecimal friendBills = reportable.stream().filter(Transaction::isMadeByLedger)
                 .map(Transaction::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
 
@@ -559,8 +566,9 @@ public class ReportService {
         return new TransactionSummaryDto(listedRows.size(), totals.expense(), totals.income(),
                 categoryTotals(reportable, listedRows, reader), buckets,
                 new TransactionSummaryDto.NotCounted(
-                        (int) listedRows.stream().filter(t -> !counted.contains(t.getId())).count(),
-                        totals.unresolvedInflow(), totals.unresolvedInflowCount()),
+                        (int) listedRows.stream().filter(t -> !countedOrWaiting.contains(t.getId())).count(),
+                        FlowTotals.unresolvedInflow(listedReportable, flow),
+                        FlowTotals.unresolvedInflowCount(listedReportable, flow)),
                 friendBills);
     }
 

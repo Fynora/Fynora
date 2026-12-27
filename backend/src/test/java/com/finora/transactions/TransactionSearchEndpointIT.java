@@ -206,6 +206,30 @@ class TransactionSearchEndpointIT extends AbstractIntegrationTest {
         assertThat(count(s.user(), "")).isEqualTo(3);
     }
 
+    /** The review list leaves a duplicate out (TransactionService.needsReview), so this filter does too. */
+    @Test
+    void aDuplicateIsNotAPaymentToCheck() throws Exception {
+        Seeded s = seed();
+        java.util.List<Transaction> rows = transactionRepository.findAll().stream()
+                .filter(r -> s.user().getId().equals(r.getUserId())).toList();
+        rows.forEach(r -> r.setNeedsCategoryReview(true));
+        rows.get(0).setReconciliationStatus(Transaction.ReconciliationStatus.DUPLICATE);
+        rows.get(0).setIsDuplicateOf(rows.get(1).getId());
+        transactionRepository.saveAll(rows);
+
+        assertThat(count(s.user(), "?needsReview=true")).isEqualTo(2);
+        assertThat(count(s.user(), "")).isEqualTo(3);
+    }
+
+    /** A phone keyboard adds a space after a suggested word. */
+    @Test
+    void spacesAroundASearchChangeNothing() throws Exception {
+        User user = seed().user();
+        assertThat(count(user, "?keyword= SWIGGY ORDER ")).isEqualTo(3);
+        assertThat(count(user, "?keyword=2026-06-15 ")).isEqualTo(1);
+        assertThat(count(user, "?keyword=    ")).isEqualTo(3);
+    }
+
     /** The new conditions apply when a list continues from a row, not only to its first page. */
     @Test
     void theSameFiltersHoldWhenTheListContinuesFromARow() throws Exception {
