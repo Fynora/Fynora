@@ -759,7 +759,7 @@ public class AuthService {
         User user = step1.user();
         CountedAttempt counted = step1.counted();
 
-        if (counted != null && counted.refused()) {
+        if (user != null && counted != null && counted.refused()) {
             // BH-014. This used to answer 423 LOCKED with a message naming the reason, and that
             // turned the endpoint into an account-existence oracle: five wrong passwords, and a
             // registered address starts answering 423 while an unregistered one answers 401

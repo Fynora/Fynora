@@ -231,6 +231,18 @@ class ReaderServerTest {
     }
 
     @Test
+    void aSettingThatIsNotANumberIsNamed() {
+        for (String name : new String[] {"READER_MAX_CONCURRENT", "READER_DEADLINE_SECONDS"}) {
+            Map<String, String> env = new HashMap<>();
+            env.put("READER_TOKEN", "x".repeat(ReaderServer.MIN_TOKEN_LENGTH));
+            env.put(name, "five");
+            assertThatThrownBy(() -> ReaderServer.Settings.fromEnvironment(env))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(name + " must be a whole number");
+        }
+    }
+
+    @Test
     void readCappedStopsOneBytePastTheCap() throws Exception {
         assertThat(ReaderServer.readCapped(new ByteArrayInputStream(new byte[10]), 10)).hasSize(10);
         assertThat(ReaderServer.readCapped(new ByteArrayInputStream(new byte[11]), 10)).isNull();

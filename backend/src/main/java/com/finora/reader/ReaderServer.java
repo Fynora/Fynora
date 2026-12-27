@@ -144,12 +144,29 @@ public final class ReaderServer {
 
         private static int intOr(Map<String, String> env, String name, int fallback) {
             String value = env.get(name);
-            return value == null || value.isBlank() ? fallback : Integer.parseInt(value.trim());
+            return value == null || value.isBlank() ? fallback : intSetting(name, value);
         }
 
         private static long longOr(Map<String, String> env, String name, long fallback) {
             String value = env.get(name);
-            return value == null || value.isBlank() ? fallback : Long.parseLong(value.trim());
+            return value == null || value.isBlank() ? fallback : longSetting(name, value);
+        }
+    }
+
+    /** A setting that must be a whole number. The failure names the setting. */
+    private static int intSetting(String name, String value) {
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(name + " must be a whole number", e);
+        }
+    }
+
+    private static long longSetting(String name, String value) {
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(name + " must be a whole number", e);
         }
     }
 
@@ -166,7 +183,8 @@ public final class ReaderServer {
     /** The same page cap the API applies (app.import.pdf.max-pages, IMPORT_PDF_MAX_PAGES). */
     private static PdfTextExtractor extractorFromEnvironment() {
         String value = System.getenv("IMPORT_PDF_MAX_PAGES");
-        return value == null || value.isBlank() ? new PdfTextExtractor() : new PdfTextExtractor(Integer.parseInt(value.trim()));
+        return value == null || value.isBlank() ? new PdfTextExtractor()
+                : new PdfTextExtractor(intSetting("IMPORT_PDF_MAX_PAGES", value));
     }
 
     private final Settings settings;

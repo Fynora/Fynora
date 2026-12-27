@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -39,7 +40,7 @@ class FynQuestions {
             case BALANCE -> "What is my balance?";
             case SPENDING -> (categories.isEmpty() ? "How much did I spend"
                     : "How much went to " + FynSpendingLookup.joined(categories))
-                    + (from.equals(to) ? " in " : " from ") + FynDates.months(from, to) + "?";
+                    + (Objects.requireNonNull(from, "a spending question names its months").equals(to) ? " in " : " from ") + FynDates.months(from, to) + "?";
         };
         return new FynQuestion(text, lookup, categories, from == null ? null : from.toString(),
                 to == null ? null : to.toString());

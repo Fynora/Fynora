@@ -74,7 +74,7 @@ public class EventSummary {
     }
 
     /** One event's payments read the way Reports read them. */
-    private final class Reading {
+    private static final class Reading {
         final Map<UUID, Transaction> rows = new LinkedHashMap<>();
         final Set<UUID> counted = new HashSet<>();
         final Set<UUID> reportable = new HashSet<>();
@@ -84,23 +84,23 @@ public class EventSummary {
         final RefundNetting netting;
         final PeopleLedger ledger;
 
-        Reading(UUID userId, Collection<UUID> billIds) {
+        Reading(EventSummary from, UUID userId, Collection<UUID> billIds) {
             Map<UUID, Transaction> found = new HashMap<>();
             if (!billIds.isEmpty()) {
-                transactions.findByUserIdAndIdInIncludingDeleted(userId, billIds).forEach(t -> found.put(t.getId(), t));
+                from.transactions.findByUserIdAndIdInIncludingDeleted(userId, billIds).forEach(t -> found.put(t.getId(), t));
             }
             // A deleted payment has left the event (spec §8); its tag stays, so undoing the delete brings it back.
             for (UUID id : billIds) {
                 Transaction t = found.get(id);
                 if (t != null && t.getDeletedAt() == null) rows.put(id, t);
             }
-            Set<UUID> live = people.liveAccounts(userId);
-            LocalDate latest = reportRows.latestDate(userId);
+            Set<UUID> live = from.people.liveAccounts(userId);
+            LocalDate latest = from.reportRows.latestDate(userId);
             List<Transaction> refunds = live.isEmpty() || rows.isEmpty() ? List.of()
-                    : transactions.findByUserIdAndReconciliationStatusInAndAccountIdIn(userId,
+                    : from.transactions.findByUserIdAndReconciliationStatusInAndAccountIdIn(userId,
                             List.of(Transaction.ReconciliationStatus.REFUND, Transaction.ReconciliationStatus.REVERSAL),
                             live);
-            ReportRows.ForUser forUser = reportRows.forUser(userId);
+            ReportRows.ForUser forUser = from.reportRows.forUser(userId);
             ledger = forUser.ledger();
             plain = forUser.refundsOnly(refunds);
             netting = forUser.netting(refunds);
@@ -111,7 +111,7 @@ public class EventSummary {
             Set<UUID> dropped = ledger.droppedIds();
             // R2: paying a person back is not trip money; the bill it repays (a friend's, say) is already counted.
             if (!candidates.isEmpty()) {
-                for (LoanEntry le : loanEntries.findByUserIdAndTxnIdIn(userId, candidates.stream().map(Transaction::getId).toList())) {
+                for (LoanEntry le : from.loanEntries.findByUserIdAndTxnIdIn(userId, candidates.stream().map(Transaction::getId).toList())) {
                     if (le.getDirection() == LoanEntry.Direction.REPAID) repaid.add(le.getTxnId());
                 }
             }
@@ -139,7 +139,7 @@ public class EventSummary {
         Map<UUID, ListFigures> out = new HashMap<>();
         if (!billsByEvent.isEmpty()) {
             List<UUID> all = billsByEvent.values().stream().flatMap(List::stream).toList();
-            Reading r = new Reading(userId, all);
+            Reading r = new Reading(this, userId, all);
             billsByEvent.forEach((eventId, ids) -> out.put(eventId, new ListFigures(
                     (int) ids.stream().filter(r.rows::containsKey).count(),
                     ids.stream().map(r::amount).reduce(BigDecimal.ZERO, BigDecimal::add))));
@@ -162,7 +162,7 @@ public class EventSummary {
             return new PeopleDtos.EventDto(e.getId(), e.getName(), e.getStartDate(), e.getEndDate(), e.getStatus(),
                     new PeopleDtos.EventFigures(zero, zero, zero, zero, zero, zero, null), List.of(), List.of(), List.of());
         }
-        Reading r = new Reading(userId, billIds);
+        Reading r = new Reading(this, userId, billIds);
         PeopleLedger ledger = r.ledger;
 
         Map<String, BigDecimal[]> byPerson = new LinkedHashMap<>(); // theirPart, paid, letGo, owedToYou, youOwe

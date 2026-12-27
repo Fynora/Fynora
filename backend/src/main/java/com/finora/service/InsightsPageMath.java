@@ -214,9 +214,6 @@ final class InsightsPageMath {
 
     // ---- the comparison
 
-    /** One category in the month and in each comparison month. */
-    private record Side(BigDecimal amount, List<Transaction> purchases) {}
-
     private InsightsComparison comparison(List<YearMonth> earlier) {
         List<Transaction> now = withoutCardBills(rows);
         List<List<Transaction>> before = earlier.stream().map(m -> withoutCardBills(spendByMonth.get(m))).toList();
@@ -285,7 +282,8 @@ final class InsightsPageMath {
                 payees(change, now, before), payments.size(), shown);
     }
 
-    /** @param usualPayments, usualEach the earlier months' averages
+    /** @param usualPayments the earlier months' average number of payments
+     *  @param usualEach the earlier months' average size of one payment
      *  @param largest the month's largest payment, only when it is the reason for a rise */
     private record Why(String reason, String figures, int payments, double usualPayments, double each, double usualEach,
                        BigDecimal largest) {}

@@ -125,7 +125,8 @@ public class PersonRelationshipFilingService {
      *  that names no category. Runs inside the caller's transaction. */
     @Transactional
     public Filed file(UUID userId, String personKey, PersonRelationship tag) {
-        Optional<String> name = tag == null ? Optional.empty() : tag.categoryName();
+        if (tag == null) return new Filed(0, null);
+        Optional<String> name = tag.categoryName();
         if (name.isEmpty()) return new Filed(0, null);
         List<Transaction> rows = reach(userId, personKey, existingCategoryId(userId, name.get())).toFile();
         if (rows.isEmpty()) return new Filed(0, null);

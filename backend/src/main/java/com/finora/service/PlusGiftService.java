@@ -283,7 +283,7 @@ public class PlusGiftService {
                         Subscription.STATUS_PAST_DUE))
                 .orElse(null);
         String realPlan = sub == null ? null : planRepository.findById(sub.getPlanId()).map(Plan::getCode).orElse(null);
-        if (ReferralGrant.tierRank(realPlan) >= ReferralGrant.tierRank(ReferralGrant.TIER_PLUS)) {
+        if (sub != null && ReferralGrant.tierRank(realPlan) >= ReferralGrant.tierRank(ReferralGrant.TIER_PLUS)) {
             String planName = "PREMIUM".equals(realPlan) ? "Premium" : "Plus";
             return Subscription.STATUS_PAUSED.equals(sub.getStatus())
                     ? "This customer's " + planName + " subscription is paused."
