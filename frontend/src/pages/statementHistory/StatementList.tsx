@@ -99,6 +99,7 @@ export function StatementList({ groups, dates, chosenId, onChoose, onDownload, d
                 {list.slice(0, upTo).map((s) => {
                   const own = dates.get(s.id);
                   const label = rowLabel(s);
+                  const isWarning = label !== null && !s.supersededBy && !s.sameFileAs;
                   const end = result(s);
                   const open = s.id === chosenId;
                   return (
@@ -110,7 +111,7 @@ export function StatementList({ groups, dates, chosenId, onChoose, onDownload, d
                         </span>
                         <span className="min-w-0 text-[13px] text-ink">
                           {transactionCount(s.transactionsImported)}
-                          {label && <span className={`block ${label.includes('duplicate') ? 'font-medium text-warning' : 'text-muted'}`}>{label}</span>}
+                          {label && <span className={`block ${isWarning ? 'font-medium text-warning' : 'text-muted'}`}>{label}</span>}
                         </span>
                         <span className="text-right">
                           {end && (
