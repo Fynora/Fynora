@@ -1,6 +1,6 @@
 # Statement History page redesign, web
 
-Date: 2026-12-27. Status: look approved, this design waiting for approval. Nothing here is built.
+Date: 2026-12-27. Status: approved. Nothing here is built.
 
 Mock-up (version 2, light and dark, desktop and phone width, made-up data):
 https://claude.ai/artifact/QuFjcCoYd2zCGTqkxiR6mb
