@@ -219,6 +219,7 @@ function invalidateImportRelatedQueries(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: ['ai-insights'] });
   void queryClient.invalidateQueries({ queryKey: ['recurring'] });
   void queryClient.invalidateQueries({ queryKey: ['statement-imports'] });
+  void queryClient.invalidateQueries({ queryKey: ['account-coverage'] });
   void queryClient.invalidateQueries({ queryKey: ['budgets'] });
   void queryClient.invalidateQueries({ queryKey: ['report-months'] });
   void queryClient.invalidateQueries({ queryKey: ['report'] });

@@ -1,899 +1,367 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import StatementHistory from './StatementHistory';
-import { statementImportsApi, importJobsApi, entitlementsApi } from '../api/endpoints';
-import type { ImportJobProgress } from '../api/endpoints';
+import { accountsApi, entitlementsApi, importJobsApi, statementImportsApi, statementRefreshApi } from '../api/endpoints';
 import {
   ENTITLEMENT_REQUIRED, PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED, RATE_LIMITED, STATEMENT_SUMMARY_TOO_LARGE,
 } from '../api/errorCodes';
+import { ThemeProvider } from '../context/ThemeContext';
+import { axeViolations } from '../test/a11y.measure';
+import { mockMatchMedia } from '../test/mockMatchMedia';
+import { aCoverage, aGroup, aStatement, aTransaction } from '../test/statementData';
 import type { AccountStatementGroup } from '../types';
+import StatementHistory from './StatementHistory';
 
-// Scoped to re-importing a password-protected statement -- the one flow on this page where the
-// server's answer changes what the page DOES rather than only what it says. Everything else here
-// (grouping, delete, download, the detail modals) is untouched by that change.
 vi.mock('../api/endpoints', () => ({
   statementImportsApi: {
-    listGroupedByAccount: vi.fn(),
-    reimport: vi.fn(),
-    remove: vi.fn(),
-    downloadFile: vi.fn(),
-    downloadSummary: vi.fn(),
-    transactions: vi.fn(),
+    listGroupedByAccount: vi.fn(), transactions: vi.fn(), reimport: vi.fn(), remove: vi.fn(), downloadFile: vi.fn(), downloadSummary: vi.fn(),
   },
-  // Free unless a test says otherwise: the summary PDF is a Plus and Premium feature.
-  entitlementsApi: {
-    mine: vi.fn().mockResolvedValue({ planCode: 'FREE', planName: 'Free', features: {} }),
-  },
-  importJobsApi: {
-    recent: vi.fn(),
-    dismiss: vi.fn(),
-  },
-  // The refresh banner on this page (statement refresh, step 5): switched off, so it renders nothing.
-  statementRefreshApi: {
-    overview: vi.fn().mockResolvedValue({ enabled: false, savePasswordAvailable: false, updatable: [], needsPassword: [] }),
-  },
+  accountsApi: { coverage: vi.fn() },
+  categoriesApi: { list: vi.fn().mockResolvedValue([]) },
+  entitlementsApi: { mine: vi.fn() },
+  importJobsApi: { recent: vi.fn(), dismiss: vi.fn() },
+  statementRefreshApi: { overview: vi.fn() },
 }));
 
-const navigate = vi.fn();
-vi.mock('react-router-dom', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('react-router-dom')>()),
-  useNavigate: () => navigate,
-}));
-
-const bank = {
-  id: 'OTHER', officialName: null, shortName: 'Other', colorHex: '#000000', initials: 'OT',
-  logoPath: '', category: null, websiteUrl: null, ifscPrefix: null, supportedAccountTypes: [],
+const WIDE = '(min-width: 1240px)';
+const LOCKED = 'AAAA1234';
+const nov = aStatement('nov', '2026-11-01', '2026-11-30', {
+  fileName: 'Card%20Statement.pdf', displayTitle: 'Axis Savings \u2022\u20221234', displaySubtitle: 'Nov 2026 statement',
+  downloadFileName: 'Fynora_Axis_S_1234_Nov2026.pdf', summaryFileName: 'Fynora_Axis_S_1234_Nov2026_Summary.pdf',
+});
+const oct = aStatement('oct', '2026-10-01', '2026-10-31');
+const axis = aGroup('axis', 'Axis Savings', [nov, oct]);
+const free = { planCode: 'FREE', planName: 'Free', features: {} };
+const plus = { planCode: 'PLUS', planName: 'Plus', features: { STATEMENT_SUMMARY_PDF: true } };
+const staged = { staging: { rows: [], totalParsed: 0 }, accountId: 'axis', accountName: 'Axis Savings' } as never;
+const refuse = (errorCode: string, status = 400) => ({ response: { status, data: { errorCode, message: 'server copy' } } });
+const serve = (...groups: AccountStatementGroup[]) => {
+  vi.mocked(statementImportsApi.listGroupedByAccount).mockResolvedValue(groups);
+  vi.mocked(accountsApi.coverage).mockImplementation((id) => Promise.resolve(aCoverage(groups.find((g) => g.accountId === id)!)));
 };
 
-// One group only. The account accordion (like Recent Imports) starts collapsed and stays that
-// way until clicked -- there is no auto-expand, even for a sole account -- so every test that
-// needs the statement row on screen drives the disclosure open itself via openAccount() below.
-const groups: AccountStatementGroup[] = [{
-  accountId: 'acct-1',
-  accountName: 'HDFC Savings',
-  accountType: 'SAVINGS',
-  bank,
-  deleted: false,
-  deletedAt: null,
-  primarySource: 'MANUAL',
-  statements: [{
-    id: 'stmt-1',
-    fileName: 'protected-statement.pdf',
-    statementPeriodStart: null,
-    statementPeriodEnd: null,
-    openingBalance: null,
-    closingBalance: null,
-    totalAmountDue: null,
-    paymentDueDate: null,
-    transactionsImported: 12,
-    transactionsSkipped: 0,
-    importedAt: '2026-08-01T10:00:00Z',
-    duplicateCount: 0,
-    storedSize: null,
-    displayTitle: null,
-    displaySubtitle: null,
-    downloadFileName: null,
-    summaryFileName: null,
-  }],
-}];
+let restore = () => {};
+let at: ReturnType<typeof useLocation>;
+const Where = () => { at = useLocation(); return null; };
 
-function reimportResult() {
-  return {
-    staging: {
-      rows: [], totalParsed: 0, flaggedDuplicates: 0, unparseableRows: [],
-      detectedAccount: {} as never,
-    },
-    accountId: 'acct-1',
-    accountName: 'HDFC Savings',
-  };
-}
-
-function rejectWith(errorCode: string) {
-  return { response: { data: { errorCode, message: 'server copy' } } };
-}
-
-function renderPage(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+function draw(path = '/app/statements', client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <StatementHistory />
-      </MemoryRouter>
-    </QueryClientProvider>
+    <ThemeProvider><QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[path]}><StatementHistory /><Where /></MemoryRouter>
+    </QueryClientProvider></ThemeProvider>,
   );
 }
+const details = () => screen.findByRole('dialog', { name: 'Statement details' });
 
-// The row's action button and the modal's submit share an accessible name ("Re-import
-// Statement"), so the submit has to be looked up inside the modal rather than page-wide.
-function submitButton() {
-  return within(screen.getByTestId('reimport-password-modal')).getByRole('button', {
-    name: /re-import statement/i,
-  });
+/** Opens November's details, then presses one of its buttons. */
+async function inDetails(user: ReturnType<typeof userEvent.setup>, button: RegExp | string) {
+  draw('/app/statements?statement=nov');
+  await user.click(within(await details()).getByRole('button', { name: button }));
 }
 
-// Opens the (collapsed-by-default) account accordion so its statement row is on screen. The
-// account header's own accessible name repeats "HDFC Savings" (once in the group label, once in
-// the account-type badge), so the toggle is found by role rather than by text.
-async function openAccount(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('button', { name: /HDFC Savings/i }));
-}
-
-async function clickReimport(user: ReturnType<typeof userEvent.setup>) {
-  await openAccount(user);
-  const button = await screen.findByTitle('Re-import Statement');
-  await user.click(button);
-}
-
-describe('StatementHistory — re-importing a password-protected statement', () => {
-  beforeEach(() => {
-    navigate.mockReset();
-    vi.mocked(statementImportsApi.listGroupedByAccount).mockReset().mockResolvedValue(groups);
-    vi.mocked(statementImportsApi.reimport).mockReset().mockResolvedValue(reimportResult());
-    // No in-progress jobs by default, so Recent Imports stays out of the way of the re-import
-    // tests -- it has its own describe block below.
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([]);
-  });
-
-  it('re-imports in one click when no password is needed', async () => {
-    const user = userEvent.setup();
-    renderPage();
-
-    await clickReimport(user);
-
-    // The majority case. Trying first is what keeps it a single click -- offering a password field
-    // up front, as the upload flow does, would tax every unprotected statement to help a few.
-    await waitFor(() => expect(statementImportsApi.reimport).toHaveBeenCalledWith('stmt-1', undefined));
-    expect(screen.queryByTestId('reimport-password-modal')).not.toBeInTheDocument();
-    expect(navigate).toHaveBeenCalledTimes(1);
-  });
-
-  /** Mirrors the exact-shape assertions the resume and retry nav-state call sites already have --
-   *  this route now has three tagged arrival shapes, and this is the one whose own bug (a blind
-   *  truthiness cast, fixed in Premium Import Reliability v1 §3.2) motivated tagging all of them
-   *  with `kind` in the first place, so it should not be the one shape left unverified. */
-  it('passes on the one month a statement cut to its latest month may re-import', async () => {
-    const onlyMonth = { from: '2026-06-01', to: '2026-06-30' };
-    vi.mocked(statementImportsApi.reimport).mockResolvedValue({ ...reimportResult(), onlyMonth });
-    const user = userEvent.setup();
-    renderPage();
-
-    await clickReimport(user);
-
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/app/import', {
-      state: expect.objectContaining({ kind: 'reimport', onlyMonth }),
-    }));
-  });
-
-  it('navigates with the exact reimport-tagged state shape', async () => {
-    const user = userEvent.setup();
-    renderPage();
-
-    await clickReimport(user);
-
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/app/import', {
-      state: {
-        kind: 'reimport',
-        reimportId: 'stmt-1',
-        staging: reimportResult().staging,
-        accountId: 'acct-1',
-        accountName: 'HDFC Savings',
-        password: undefined,
-      },
-    }));
-  });
-
-  it('prompts for the password when the stored file turns out to be protected', async () => {
-    vi.mocked(statementImportsApi.reimport).mockReset().mockRejectedValue(rejectWith(PDF_PASSWORD_REQUIRED));
-    const user = userEvent.setup();
-    renderPage();
-
-    await clickReimport(user);
-
-    expect(await screen.findByTestId('reimport-password-modal')).toBeInTheDocument();
-    // A locked statement is not a failed re-import, and saying so would send someone looking for a
-    // problem with the statement instead of for the password.
-    expect(screen.queryByText(/could not re-import this statement/i)).not.toBeInTheDocument();
-    expect(navigate).not.toHaveBeenCalled();
-  });
-
-  it('retries with the password and continues to the review step', async () => {
-    vi.mocked(statementImportsApi.reimport).mockReset()
-      .mockRejectedValueOnce(rejectWith(PDF_PASSWORD_REQUIRED))
-      .mockResolvedValueOnce(reimportResult());
-    const user = userEvent.setup();
-    renderPage();
-
-    await clickReimport(user);
-    await screen.findByTestId('reimport-password-modal');
-
-    await user.type(screen.getByLabelText(/statement password/i), 'AAAA1234');
-    await user.click(submitButton());
-
-    await waitFor(() => expect(statementImportsApi.reimport).toHaveBeenCalledTimes(2));
-    expect(statementImportsApi.reimport).toHaveBeenLastCalledWith('stmt-1', 'AAAA1234');
-    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
-    // The modal must close on success, or the review screen opens underneath it.
-    await waitFor(() => expect(screen.queryByTestId('reimport-password-modal')).not.toBeInTheDocument());
-
-    // The regression this guards: the password unlocked staging, but confirmReimport() re-parses
-    // the same stored bytes server-side and needs it again -- ConfirmRequest had nowhere to carry
-    // it, so every reimport-confirm of a protected statement failed unconditionally regardless of
-    // whether the password above was ever correct. Dropping it here, before Import ever sees it, is
-    // exactly how that happened. See StatementImportService.confirmReimport's doc comment for the
-    // incident this is named after.
-    expect(navigate.mock.calls[0][1].state.password).toBe('AAAA1234');
-  });
-
-  it('does not invent a password for a statement that never needed one', async () => {
-    const user = userEvent.setup();
-    renderPage();
-
-    await clickReimport(user);
-
-    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
-    expect(navigate.mock.calls[0][1].state.password).toBeUndefined();
-  });
-
-  it('keeps the prompt open with an inline error when the password is rejected', async () => {
-    vi.mocked(statementImportsApi.reimport).mockReset().mockRejectedValue(rejectWith(PDF_PASSWORD_REQUIRED));
-    const user = userEvent.setup();
-    renderPage();
-
-    await clickReimport(user);
-    await screen.findByTestId('reimport-password-modal');
-
-    vi.mocked(statementImportsApi.reimport).mockRejectedValue(rejectWith(PDF_PASSWORD_INVALID));
-    await user.type(screen.getByLabelText(/statement password/i), 'WRONG999');
-    await user.click(submitButton());
-
-    expect(await screen.findByText(/didn't open this statement/i)).toBeInTheDocument();
-    expect(screen.getByTestId('reimport-password-modal')).toBeInTheDocument();
-  });
-
-  it('still reports a genuine re-import failure as an error, not as a password problem', async () => {
-    vi.mocked(statementImportsApi.reimport).mockReset()
-      .mockRejectedValue({ response: { data: { errorCode: 'GEN_002', message: 'Unexpected error' } } });
-    const user = userEvent.setup();
-    renderPage();
-
-    await clickReimport(user);
-
-    expect(await screen.findByText('Unexpected error')).toBeInTheDocument();
-    expect(screen.queryByTestId('reimport-password-modal')).not.toBeInTheDocument();
-  });
-
-  it('does not offer the password to a browser password manager', async () => {
-    vi.mocked(statementImportsApi.reimport).mockReset().mockRejectedValue(rejectWith(PDF_PASSWORD_REQUIRED));
-    const user = userEvent.setup();
-    renderPage();
-
-    await clickReimport(user);
-
-    expect(await screen.findByLabelText(/statement password/i)).toHaveAttribute('autocomplete', 'off');
-  });
+beforeEach(() => {
+  for (const f of [...Object.values(statementImportsApi), accountsApi.coverage]) vi.mocked(f as () => unknown).mockReset();
+  serve(axis);
+  vi.mocked(statementImportsApi.transactions).mockResolvedValue([aTransaction('1', '2026-11-02', 10), aTransaction('2', '2026-11-03', 20)]);
+  vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([]);
+  vi.mocked(entitlementsApi.mine).mockReset().mockResolvedValue(plus as never);
+  vi.mocked(statementRefreshApi.overview).mockReset().mockResolvedValue({ enabled: false, savePasswordAvailable: false, updatable: [], needsPassword: [] } as never);
 });
+afterEach(() => { restore(); restore = () => {}; });
 
-/**
- * The entry point to the self-service import detail page (Premium Import Reliability v1, §3.2) --
- * without this section, `/app/imports/:jobId` is reachable only by typing a UUID into the address
- * bar. `importJobsApi.recent()` is used for the first time here.
- */
-describe('StatementHistory — recent imports', () => {
-  beforeEach(() => {
-    navigate.mockReset();
-    vi.mocked(statementImportsApi.listGroupedByAccount).mockReset().mockResolvedValue(groups);
+describe('the page', () => {
+  it('shows its shape while loading', () => {
+    vi.mocked(statementImportsApi.listGroupedByAccount).mockReturnValue(new Promise(() => {}));
+    draw();
+    expect(screen.getByText('Loading statement history')).toBeInTheDocument();
+    expect(screen.queryByText(/No statements|kept here/)).not.toBeInTheDocument();
   });
 
-  // Recent Imports is collapsed by default, same as the account accordion -- see the section's
-  // own doc comment. Only the tests that need a job row on screen have to open it first.
-  async function openRecentImports(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(await screen.findByRole('button', { name: /recent imports/i }));
-  }
-
-  function aJob(overrides: Partial<ImportJobProgress> = {}): ImportJobProgress {
-    return {
-      jobId: 'job-1',
-      fileName: 'still-going.csv',
-      status: 'PARSING',
-      userStatus: 'PROCESSING',
-      rowsTotal: null,
-      rowsProcessed: 0,
-      createdAt: '2026-08-13T09:00:00Z',
-      startedAt: '2026-08-13T09:00:01Z',
-      finishedAt: null,
-      importSessionId: null,
-      error: null,
-      correlationId: null,
-      ...overrides,
-    };
-  }
-
-  it('lists a job the worker is still holding, once opened', async () => {
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([aJob()]);
+  it('says the list could not be loaded, never that there are none, and loads on a retry', async () => {
     const user = userEvent.setup();
-    renderPage();
-
-    expect(await screen.findByText('Recent Imports')).toBeInTheDocument();
-    expect(screen.queryByText('still-going.csv')).not.toBeInTheDocument();
-
-    await openRecentImports(user);
-    expect(await screen.findByText('still-going.csv')).toBeInTheDocument();
+    vi.mocked(statementImportsApi.listGroupedByAccount).mockRejectedValueOnce(new Error('offline'));
+    draw();
+    expect(await screen.findByRole('heading', { name: "We couldn't load your statements." })).toBeInTheDocument();
+    expect(screen.queryByText(/No statements|kept here/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Axis Savings' })).toBeInTheDocument();
   });
 
-  it('says why a failed job failed, on the row itself', async () => {
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([aJob({
-      fileName: 'rejected.pdf',
-      status: 'FAILED',
-      userStatus: 'ACTION_REQUIRED',
-      error: 'We checked this statement and could not read it accurately enough to import it. Nothing was added to your accounts.',
-    })]);
+  it('invites a first import when there is nothing yet', async () => {
     const user = userEvent.setup();
-    renderPage();
-
-    await openRecentImports(user);
-    expect(await screen.findByText('rejected.pdf')).toBeInTheDocument();
-    expect(screen.getByText("Couldn't finish")).toBeInTheDocument();
-    expect(screen.getByTestId('recent-import-failure-reason').textContent)
-      .toContain('could not read it accurately enough to import it');
+    serve();
+    draw();
+    expect(await screen.findByRole('heading', { name: 'Every statement you import is kept here' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Timeline' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Import your first statement' }));
+    expect(at.pathname).toBe('/app/import');
   });
 
-  it('never leaves a failed row without a reason, even when the server sends none', async () => {
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([aJob({ status: 'FAILED', userStatus: 'FAILED', error: null })]);
-    const user = userEvent.setup();
-    renderPage();
-
-    await openRecentImports(user);
-    expect((await screen.findByTestId('recent-import-failure-reason')).textContent)
-      .toBe("Fynora couldn't complete this import. Please try again.");
+  it('keeps "can read better now" above the timeline', async () => {
+    vi.mocked(statementRefreshApi.overview).mockResolvedValue({ enabled: true, savePasswordAvailable: false, updatable: [{ statementImportId: 'nov', fileName: 'x.pdf', differences: 1 }], needsPassword: [] } as never);
+    draw();
+    const timeline = await screen.findByRole('region', { name: 'Timeline' });
+    const update = await screen.findByRole('button', { name: /update/i });
+    expect(update.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  /** Gate 1: a completed import whose review expired unconfirmed used to vanish from every list. */
-  it('lists an expired review with its reason and lets it be dismissed, but not an open or imported one', async () => {
-    const completed = { status: 'COMPLETED' as const, userStatus: 'COMPLETED' as const, importSessionId: 'session-1', rowsTotal: 3 };
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([
-      aJob({ jobId: 'job-expired', fileName: 'expired.csv', ...completed, reviewState: 'EXPIRED' }),
-      aJob({ jobId: 'job-open', fileName: 'open.csv', ...completed, reviewState: 'OPEN' }),
-      aJob({ jobId: 'job-imported', fileName: 'imported.csv', ...completed, reviewState: 'IMPORTED' }),
-    ]);
-    const user = userEvent.setup();
-    renderPage();
-
-    await openRecentImports(user);
-    expect(await screen.findByText('expired.csv')).toBeInTheDocument();
-    expect(screen.getByText('Not imported')).toBeInTheDocument();
-    expect(screen.getByTestId('recent-import-failure-reason').textContent).toContain('nothing was imported');
-    expect(screen.getByRole('button', { name: 'Dismiss expired.csv' })).toBeInTheDocument();
-    expect(screen.queryByText('open.csv')).not.toBeInTheDocument();
-    expect(screen.queryByText('imported.csv')).not.toBeInTheDocument();
+  it('works with a server that sends none of the new facts', async () => {
+    const { supersededBy: _a, sameFileAs: _b, ...plain } = { ...nov, supersededBy: null, sameFileAs: null };
+    vi.mocked(statementImportsApi.listGroupedByAccount).mockResolvedValue([{ ...axis, statements: [plain, oct] }]);
+    const cover = aCoverage(axis, [['2026-09-01', '2026-09-30']]);
+    vi.mocked(accountsApi.coverage).mockResolvedValue({ ...cover, gaps: cover.gaps.map(({ gapStart, gapEnd, daysMissing, delta }) => ({ gapStart, gapEnd, daysMissing, delta })) });
+    draw('/app/statements?statement=nov');
+    expect(within(await details()).getByRole('heading', { name: 'Nov 2026 statement' })).toBeInTheDocument();
   });
 
-  it('adds no reason line to a job that has not failed', async () => {
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([aJob()]);
-    const user = userEvent.setup();
-    renderPage();
-
-    await openRecentImports(user);
-    await screen.findByText('still-going.csv');
-    expect(screen.queryByTestId('recent-import-failure-reason')).not.toBeInTheDocument();
-  });
-
-  // A failure stays listed until newer uploads push it out -- including after the statement was
-  // uploaded again and imported -- so once read, the user can clear it.
-  it('dismisses a failed import from the list', async () => {
-    const failed = aJob({ jobId: 'job-failed', fileName: 'rejected.pdf', status: 'FAILED', userStatus: 'ACTION_REQUIRED' });
-    const running = aJob({ jobId: 'job-running', fileName: 'still-going.csv' });
-    vi.mocked(importJobsApi.recent).mockReset()
-      .mockResolvedValueOnce([failed, running])
-      .mockResolvedValue([running]);
-    vi.mocked(importJobsApi.dismiss).mockReset().mockResolvedValue(undefined);
-    const user = userEvent.setup();
-    renderPage();
-
-    await openRecentImports(user);
-    await user.click(await screen.findByRole('button', { name: 'Dismiss rejected.pdf' }));
-
-    expect(importJobsApi.dismiss).toHaveBeenCalledWith('job-failed');
-    await waitFor(() => expect(screen.queryByText('rejected.pdf')).not.toBeInTheDocument());
-    expect(screen.getByText('still-going.csv')).toBeInTheDocument();
-    expect(navigate).not.toHaveBeenCalled();
-  });
-
-  it('offers no dismiss on an import that is not over', async () => {
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([
-      aJob({ jobId: 'job-running', fileName: 'still-going.csv' }),
-      aJob({ jobId: 'job-held', fileName: 'held.pdf', status: 'HELD_FOR_TRUST_REVIEW', userStatus: 'HELD_FOR_REVIEW' }),
-    ]);
-    const user = userEvent.setup();
-    renderPage();
-
-    await openRecentImports(user);
-    await screen.findByText('held.pdf');
-    expect(screen.queryByRole('button', { name: /^Dismiss/ })).not.toBeInTheDocument();
-  });
-
-  it('offers dismiss on a cancelled import', async () => {
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([
-      aJob({ jobId: 'job-cancelled', fileName: 'cancelled.csv', status: 'CANCELLED', userStatus: 'CANCELLED' }),
-    ]);
-    const user = userEvent.setup();
-    renderPage();
-
-    await openRecentImports(user);
-    expect(await screen.findByRole('button', { name: 'Dismiss cancelled.csv' })).toBeInTheDocument();
-  });
-
-  it('keeps the row and says so when dismissing fails', async () => {
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([
-      aJob({ jobId: 'job-failed', fileName: 'rejected.pdf', status: 'FAILED', userStatus: 'FAILED' }),
-    ]);
-    vi.mocked(importJobsApi.dismiss).mockReset().mockRejectedValue(new Error('network error'));
-    const user = userEvent.setup();
-    renderPage();
-
-    await openRecentImports(user);
-    await user.click(await screen.findByRole('button', { name: 'Dismiss rejected.pdf' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't dismiss rejected.pdf");
-    expect(screen.getByText('rejected.pdf')).toBeInTheDocument();
-  });
-
-  it('excludes a completed job -- it is already surfaced by "Continue previous import" instead', async () => {
-    // A COMPLETED async job already has a real staged ImportSession, created through the same code
-    // path the synchronous upload endpoints use, and Import.tsx's own unfinished-sessions list
-    // already shows it. Listing it here too would show the same staged review twice, in two
-    // different shapes.
-    vi.mocked(importJobsApi.recent).mockReset()
-      .mockResolvedValue([aJob({ jobId: 'job-done', fileName: 'done.csv', status: 'COMPLETED', importSessionId: 'session-1' })]);
-    renderPage();
-
-    await screen.findByText('HDFC Savings');
-    expect(screen.queryByText('Recent Imports')).not.toBeInTheDocument();
-    expect(screen.queryByText('done.csv')).not.toBeInTheDocument();
-  });
-
-  it('renders no section at all when there is nothing in progress', async () => {
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([]);
-    renderPage();
-
-    await screen.findByText('HDFC Savings');
-    expect(screen.queryByText('Recent Imports')).not.toBeInTheDocument();
-  });
-
-  it('navigates to the detail page for the job that was clicked', async () => {
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([
-      aJob({ jobId: 'job-abc', fileName: 'still-going.csv' }),
-    ]);
-    const user = userEvent.setup();
-    renderPage();
-
-    await openRecentImports(user);
-    await user.click(await screen.findByText('still-going.csv'));
-
-    expect(navigate).toHaveBeenCalledWith('/app/imports/job-abc');
-  });
-
-  it('fails closed: a broken recent-jobs query never blanks or blocks the rest of the page', async () => {
-    vi.mocked(importJobsApi.recent).mockReset().mockRejectedValue(new Error('network error'));
-    const user = userEvent.setup();
-    renderPage();
-
-    await openAccount(user);
-    expect(screen.getByTitle('Re-import Statement')).toBeInTheDocument();
-    expect(screen.queryByText('Recent Imports')).not.toBeInTheDocument();
-  });
-
-  it('starts collapsed, then expands and re-collapses the in-progress list on click', async () => {
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([aJob()]);
-    const user = userEvent.setup();
-    renderPage();
-
-    const toggle = await screen.findByRole('button', { name: /recent imports/i });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('still-going.csv')).not.toBeInTheDocument();
-
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('still-going.csv')).toBeInTheDocument();
-
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('still-going.csv')).not.toBeInTheDocument();
-  });
-
-  /**
-   * Bug fix, caught by review: this query has no staleTime override of its own before this fix,
-   * so it inherits the app's real global default (App.tsx: 30s, refetchOnWindowFocus off) -- a
-   * job that finished or failed while the user was on a different page kept showing its
-   * last-fetched in-flight status even after navigating back, for up to 30 seconds. Uses a
-   * QueryClient configured with that SAME 30s default (renderPage()'s own test client doesn't set
-   * one, so it's already effectively zero and wouldn't catch this) to prove the override on this
-   * specific query actually beats it, not just that a from-scratch fetch happens to look fresh.
-   */
-  it('shows a job that just changed status even when revisited well inside the app-wide 30s staleTime', async () => {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false, staleTime: 30_000, refetchOnWindowFocus: false } },
-    });
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValueOnce([aJob({ status: 'PARSING' })]);
-
-    const { unmount } = render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter><StatementHistory /></MemoryRouter>
-      </QueryClientProvider>
-    );
-    // Confirms the first render actually mounted (and its query resolved) before unmounting --
-    // doesn't need the (collapsed-by-default) panel opened, since the header renders regardless.
-    await screen.findByText('Recent Imports');
+  it('opens the newest beside the list on a wide screen, and nothing on a small one', async () => {
+    const { unmount } = draw();
+    await screen.findByRole('heading', { name: 'Axis Savings' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     unmount();
+    restore = mockMatchMedia({ [WIDE]: true });
+    draw();
+    const beside = await screen.findByRole('region', { name: 'Statement details' });
+    expect(within(beside).getByRole('heading', { name: 'Nov 2026 statement' })).toBeInTheDocument();
+    expect(within(beside).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+  });
 
-    // The job settled while the user was away; the SAME client (same 30s-stale cache) is reused
-    // for the revisit, exactly like navigating back within the app rather than a fresh page load.
-    vi.mocked(importJobsApi.recent).mockResolvedValueOnce([aJob({ status: 'FAILED' })]);
-    render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter><StatementHistory /></MemoryRouter>
-      </QueryClientProvider>
-    );
+  it('opens a row, and gives focus back to it', async () => {
+    const user = userEvent.setup();
+    draw();
+    await user.click(await screen.findByRole('button', { name: /^oct\.pdf/ }));
+    expect(at.search).toBe('?statement=oct');
+    await user.click(within(await details()).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: /^oct\.pdf/ })).toHaveFocus();
+  });
 
-    await waitFor(() => expect(importJobsApi.recent).toHaveBeenCalledTimes(2));
+  it.each([true, false])('has nothing axe can fault (wide: %s)', async (wide) => {
+    restore = mockMatchMedia({ [WIDE]: wide });
+    const { container } = draw('/app/statements?statement=nov');
+    await screen.findByText('2 transactions from this statement');
+    expect((await axeViolations(container)).map((v) => v.id)).toEqual([]);
   });
 });
 
-// Custom in-app confirmation (ConfirmDialog) rather than the browser's own confirm(), which
-// rendered as unstyled OS/browser chrome instead of looking like part of the product.
-describe('StatementHistory — delete confirmation', () => {
-  beforeEach(() => {
-    vi.mocked(statementImportsApi.listGroupedByAccount).mockReset().mockResolvedValue(groups);
-    vi.mocked(statementImportsApi.remove).mockReset().mockResolvedValue(undefined as never);
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([]);
-  });
+describe('import again', () => {
+  const open = async (user: ReturnType<typeof userEvent.setup>) => {
+    await inDetails(user, 'Import this file again');
+    return screen.findByRole('alertdialog', { name: 'Import Axis Savings, Nov 2026 statement again?' });
+  };
 
-  it('shows a confirmation naming the file before deleting it', async () => {
+  it('says what will happen, then tries without a password and hands over to Import', async () => {
     const user = userEvent.setup();
-    renderPage();
-
-    await openAccount(user);
-    await user.click(await screen.findByTitle('Delete statement'));
-
-    expect(await screen.findByText('Delete "protected-statement.pdf"?')).toBeInTheDocument();
-    expect(statementImportsApi.remove).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
-
-    await waitFor(() => expect(statementImportsApi.remove).toHaveBeenCalledWith('stmt-1'));
+    vi.mocked(statementImportsApi.reimport).mockResolvedValue(staged);
+    const box = await open(user);
+    expect(box).toHaveTextContent('Fynora reads the stored file again and shows you what it found. Nothing changes until you confirm.');
+    expect(box).toHaveTextContent('The statement you have stays, and the new one is added beside it.');
+    expect(within(box).queryByLabelText('Statement password')).not.toBeInTheDocument();
+    expect(statementImportsApi.reimport).not.toHaveBeenCalled();
+    await user.click(within(box).getByRole('button', { name: 'Read it again' }));
+    await waitFor(() => expect(at.pathname).toBe('/app/import'));
+    expect(statementImportsApi.reimport).toHaveBeenCalledExactlyOnceWith('nov', undefined);
+    expect(at.state).toEqual({ kind: 'reimport', reimportId: 'nov', staging: { rows: [], totalParsed: 0 }, accountId: 'axis', accountName: 'Axis Savings', password: undefined });
   });
 
-  it('reads money with people again after a delete, so the after-upload card follows (People Part 15)', async () => {
+  it('asks for a password when the file needs one, lets a wrong one be corrected, and passes the right one on', async () => {
     const user = userEvent.setup();
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
-    renderPage(queryClient);
+    vi.mocked(statementImportsApi.reimport)
+      .mockRejectedValueOnce(refuse(PDF_PASSWORD_REQUIRED)).mockRejectedValueOnce(refuse(PDF_PASSWORD_INVALID)).mockResolvedValueOnce(staged);
+    const box = await open(user);
+    await user.click(within(box).getByRole('button', { name: 'Read it again' }));
+    const field = await within(box).findByLabelText('Statement password');
+    // The bank's password for one document must not be offered to a password manager.
+    expect(field).toHaveAttribute('autocomplete', 'off');
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(within(box).queryByRole('alert')).not.toBeInTheDocument();
 
-    await openAccount(user);
-    await user.click(await screen.findByTitle('Delete statement'));
-    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await user.click(within(box).getByRole('button', { name: 'Read it again' }));
+    expect(statementImportsApi.reimport).toHaveBeenCalledTimes(1);
 
-    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['people'] }));
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['ai-insights'] });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['recurring'] });
+    await user.type(field, 'AAAA123{Enter}');
+    expect(await within(box).findByRole('alert')).toHaveTextContent("That password didn't open this statement. Check it and try again.");
+    expect(field).toHaveValue('AAAA123');
+    await waitFor(() => expect(field).toHaveFocus());
+    await user.type(field, '4{Enter}');
+    await waitFor(() => expect(at.pathname).toBe('/app/import'));
+    expect(statementImportsApi.reimport).toHaveBeenLastCalledWith('nov', LOCKED);
+    // Import confirms by reading the same locked file again, so it needs the password too.
+    expect(at.state.password).toBe(LOCKED);
+    expect(at.search).toBe('');
   });
 
-  it('does not delete when the confirmation is cancelled', async () => {
+  it('keeps any other refusal inside the window', async () => {
     const user = userEvent.setup();
-    renderPage();
-
-    await openAccount(user);
-    await user.click(await screen.findByTitle('Delete statement'));
-    await screen.findByText('Delete "protected-statement.pdf"?');
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-
-    expect(statementImportsApi.remove).not.toHaveBeenCalled();
-    expect(screen.queryByText('Delete "protected-statement.pdf"?')).not.toBeInTheDocument();
-  });
-});
-
-// Credit-card statement entity, roadmap item 6 -- totalAmountDue/paymentDueDate are null for
-// every existing fixture above (a savings statement); this covers the one line that only appears
-// for a credit-card statement whose payment-summary panel was found.
-describe('StatementHistory — credit-card statement total due', () => {
-  const ccGroups: AccountStatementGroup[] = [{
-    ...groups[0],
-    accountType: 'CREDIT_CARD',
-    statements: [{
-      ...groups[0].statements[0],
-      totalAmountDue: 12450.75,
-      paymentDueDate: '2026-08-05',
-    }],
-  }];
-
-  beforeEach(() => {
-    vi.mocked(statementImportsApi.listGroupedByAccount).mockReset().mockResolvedValue(ccGroups);
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([]);
+    vi.mocked(statementImportsApi.reimport).mockRejectedValue(refuse('GEN_002'));
+    const box = await open(user);
+    await user.click(within(box).getByRole('button', { name: 'Read it again' }));
+    expect(await within(box).findByRole('alert')).toHaveTextContent('server copy');
+    expect(within(box).queryByLabelText('Statement password')).not.toBeInTheDocument();
+    expect(at.pathname).toBe('/app/statements');
   });
 
-  it('shows the total due and payment due date for a credit-card statement', async () => {
-    const user = userEvent.setup();
-    renderPage();
-
-    await openAccount(user);
-    expect((await screen.findAllByText(/Total due/)).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/₹12,451/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/5 Aug 2026/).length).toBeGreaterThan(0);
-  });
-
-  it('shows nothing extra for a statement with no total due (the default fixture)', async () => {
-    vi.mocked(statementImportsApi.listGroupedByAccount).mockReset().mockResolvedValue(groups);
-    const user = userEvent.setup();
-    renderPage();
-
-    await openAccount(user);
-    await screen.findByText('protected-statement.pdf');
-    expect(screen.queryByText(/Total due/)).not.toBeInTheDocument();
-  });
-});
-
-// Parallel gap to Import.tsx's account picker (see accountMatch.ts / Import.test.tsx): "Reimport"
-// used to have no primarySource check at all, so an AA-linked account's statement history still
-// offered it unconditionally -- routing straight into Import.tsx with the account pre-selected,
-// bypassing the picker's disabled-option signal entirely and only surfacing
-// AccountAggregatorGuard's 409 after "Confirm Import" was clicked.
-describe('StatementHistory — AA-linked account', () => {
-  const aaGroups: AccountStatementGroup[] = [{
-    ...groups[0],
-    primarySource: 'ACCOUNT_AGGREGATOR',
-  }];
-
-  beforeEach(() => {
-    vi.mocked(statementImportsApi.listGroupedByAccount).mockReset().mockResolvedValue(aaGroups);
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([]);
-  });
-
-  it('shows the Bank Sync badge and disables Reimport', async () => {
-    const user = userEvent.setup();
-    renderPage();
-
-    await openAccount(user);
-    expect(await screen.findByText('Bank Sync active')).toBeInTheDocument();
-
-    const button = screen.getByTitle("You can't re-import into an account that uses Bank Sync.");
+  it.each([
+    [{ primarySource: 'ACCOUNT_AGGREGATOR' }, "You can't import into an account that uses Bank Sync."],
+    [{ deleted: true, deletedAt: new Date().toISOString() }, "You can't import this again because its account was deleted."],
+  ])('is off with its reason: %o', async (over, why) => {
+    serve({ ...axis, ...over } as AccountStatementGroup);
+    draw('/app/statements?statement=nov');
+    const button = within(await details()).getByRole('button', { name: 'Import this file again' });
     expect(button).toBeDisabled();
-  });
-
-  it('does not disable Reimport for a manually-imported account (the default fixture)', async () => {
-    vi.mocked(statementImportsApi.listGroupedByAccount).mockReset().mockResolvedValue(groups);
-    const user = userEvent.setup();
-    renderPage();
-
-    await openAccount(user);
-    expect(screen.queryByText('Bank Sync active')).not.toBeInTheDocument();
-    expect(screen.getByTitle('Re-import Statement')).not.toBeDisabled();
+    expect(button).toHaveAccessibleDescription(why);
   });
 });
 
-// Regression coverage for a real, reported bug: `isOpen` used to be computed as
-// `openAccounts.has(id) || accountGroups.length === 1`, which forced the panel open
-// unconditionally whenever there was exactly one account -- the auto-expand-a-lone-account
-// convenience this page used to have ended up permanently defeating its own toggle button,
-// since clicking it flipped `openAccounts` but the `|| length === 1` half of the OR kept
-// `isOpen` true regardless. Per direct follow-up feedback, the auto-expand convenience itself
-// was then removed too: every account, sole or not, now starts collapsed like Recent Imports.
-describe('StatementHistory — account accordion toggle', () => {
-  beforeEach(() => {
-    vi.mocked(statementImportsApi.listGroupedByAccount).mockReset().mockResolvedValue(groups);
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([]);
+describe('delete', () => {
+  const open = async (user: ReturnType<typeof userEvent.setup>) => {
+    await inDetails(user, 'Delete statement');
+    return screen.findByRole('alertdialog', { name: 'Delete Axis Savings, Nov 2026 statement?' });
+  };
+
+  it('says what goes, starts on "Keep it", and keeps it', async () => {
+    const user = userEvent.setup();
+    const box = await open(user);
+    await waitFor(() => expect(box).toHaveTextContent('This deletes the statement and the 2 transactions it added. Your account balance may change. Your other transactions stay.'));
+    expect(within(box).getByRole('button', { name: 'Keep it' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(statementImportsApi.remove).not.toHaveBeenCalled();
   });
 
-  it('starts collapsed even for a sole account, then actually expands and re-collapses on click', async () => {
+  it('says the earlier copy comes back with its own count', async () => {
     const user = userEvent.setup();
-    renderPage();
+    serve({ ...axis, statements: [nov, aStatement('old', '2026-11-01', '2026-11-30', { supersededBy: 'nov' })] });
+    vi.mocked(statementImportsApi.transactions).mockImplementation((id) => Promise.resolve(id === 'old' ? [aTransaction('o', '2026-11-01', 5)] : []));
+    const box = await open(user);
+    await waitFor(() => expect(box).toHaveTextContent('The earlier copy comes back. Its 1 transaction will count again.'));
+    expect(box).toHaveTextContent('This deletes the statement. It has no transactions now. Your account balance may change.');
+  });
 
-    const toggle = await screen.findByRole('button', { name: /HDFC Savings/i });
-    expect(screen.queryByText('protected-statement.pdf')).not.toBeInTheDocument();
+  it('deletes once however often it is pressed, opens the next one, and refreshes everything it fed', async () => {
+    const user = userEvent.setup();
+    let done = () => {};
+    vi.mocked(statementImportsApi.remove).mockReturnValue(new Promise((r) => { done = () => r(undefined as never); }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const refreshed = vi.spyOn(client, 'invalidateQueries');
+    draw('/app/statements?statement=nov', client);
+    await user.click(within(await details()).getByRole('button', { name: 'Delete statement' }));
+    await user.dblClick(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete statement' }));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    serve({ ...axis, statements: [oct] });
+    done();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(statementImportsApi.remove).toHaveBeenCalledExactlyOnceWith('nov');
+    expect(within(await details()).getByRole('heading', { name: 'oct.pdf' })).toBeInTheDocument();
+    const keys = refreshed.mock.calls.map(([q]) => q?.queryKey?.[0]);
+    expect(keys).toEqual(expect.arrayContaining(['statement-imports', 'account-coverage', 'dashboard-summary', 'accounts', 'transactions', 'recent-transactions',
+      'goals', 'insights', 'ai-insights', 'recurring', 'budgets', 'report-months', 'report', 'people']));
+  });
 
-    await user.click(toggle);
-    expect(await screen.findByText('protected-statement.pdf')).toBeInTheDocument();
+  it('sends one request for two presses in the same instant', async () => {
+    const user = userEvent.setup();
+    vi.mocked(statementImportsApi.remove).mockReturnValue(new Promise(() => {}));
+    const button = within(await open(user)).getByRole('button', { name: 'Delete statement' });
+    act(() => { button.click(); button.click(); });
+    expect(statementImportsApi.remove).toHaveBeenCalledTimes(1);
+  });
 
-    await user.click(toggle);
-    expect(screen.queryByText('protected-statement.pdf')).not.toBeInTheDocument();
+  it('keeps a failure inside the window', async () => {
+    const user = userEvent.setup();
+    vi.mocked(statementImportsApi.remove).mockRejectedValue(new Error('offline'));
+    const box = await open(user);
+    await user.click(within(box).getByRole('button', { name: 'Delete statement' }));
+    expect(await within(box).findByRole('alert')).toHaveTextContent("We couldn't delete this statement. Please try again.");
+  });
+
+  it('says it is gone when another tab deleted it, and reads the list again', async () => {
+    const user = userEvent.setup();
+    vi.mocked(statementImportsApi.remove).mockRejectedValue(refuse('GEN_404', 404));
+    const box = await open(user);
+    serve({ ...axis, statements: [oct] });
+    await user.click(within(box).getByRole('button', { name: 'Delete statement' }));
+    expect(await screen.findByText('This statement is no longer here. It may have been deleted in another tab.')).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(statementImportsApi.listGroupedByAccount).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('button', { name: /^Nov 2026 statement/ })).not.toBeInTheDocument();
   });
 });
 
-describe('StatementHistory — Fynora names and the summary PDF', () => {
-  // Synthetic: the names the server sends for a statement it can name (StatementName).
-  const named: AccountStatementGroup[] = [{
-    ...groups[0],
-    statements: [{
-      ...groups[0].statements[0],
-      fileName: 'Credit%20Card%20Statement.pdf',
-      statementPeriodStart: '2026-11-01',
-      statementPeriodEnd: '2026-11-30',
-      displayTitle: 'Axis Savings \u2022\u20221234',
-      displaySubtitle: 'Nov 2026 statement',
-      downloadFileName: 'Fynora_Axis_S_1234_Nov2026.pdf',
-      summaryFileName: 'Fynora_Axis_S_1234_Nov2026_Summary.pdf',
-    }],
-  }];
-  const plus = { planCode: 'PLUS', planName: 'Plus', features: { STATEMENT_SUMMARY_PDF: true } };
-  const free = { planCode: 'FREE', planName: 'Free', features: {} };
-
-  beforeEach(() => {
-    navigate.mockReset();
-    vi.mocked(statementImportsApi.listGroupedByAccount).mockReset().mockResolvedValue(named);
-    vi.mocked(statementImportsApi.downloadFile).mockReset().mockResolvedValue(undefined);
-    vi.mocked(statementImportsApi.downloadSummary).mockReset().mockResolvedValue(undefined);
-    vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([]);
-    vi.mocked(entitlementsApi.mine).mockReset().mockResolvedValue(free);
+describe('downloads', () => {
+  it('saves the original under its Fynora name, also on Free', async () => {
+    const user = userEvent.setup();
+    vi.mocked(entitlementsApi.mine).mockResolvedValue(free as never);
+    await inDetails(user, /Download original/);
+    expect(statementImportsApi.downloadFile).toHaveBeenCalledWith('nov', 'Fynora_Axis_S_1234_Nov2026.pdf');
   });
 
-  it('shows Fynora\'s name, not the uploaded file name, and speaks the last four as "ending"', async () => {
+  it('saves the summary under its name, or a safe one', async () => {
     const user = userEvent.setup();
-    renderPage();
-    await openAccount(user);
-
-    expect(await screen.findByText('Axis Savings \u2022\u20221234')).toBeInTheDocument();
-    expect(screen.getByText('Axis Savings ending 1234')).toHaveClass('sr-only');
-    expect(screen.getByText('Nov 2026 statement')).toBeInTheDocument();
-    expect(screen.queryByText('Credit%20Card%20Statement.pdf')).not.toBeInTheDocument();
+    await inDetails(user, /Fynora summary/);
+    await waitFor(() => expect(statementImportsApi.downloadSummary).toHaveBeenCalledWith('nov', 'Fynora_Axis_S_1234_Nov2026_Summary.pdf'));
+    await user.click(screen.getByRole('button', { name: 'Statement before' }));
+    await user.click(within(await details()).getByRole('button', { name: /Fynora summary/ }));
+    await waitFor(() => expect(statementImportsApi.downloadSummary).toHaveBeenLastCalledWith('oct', 'Fynora_Summary.pdf'));
   });
 
-  it('saves the original under its Fynora file name', async () => {
+  it('explains Plus on Free, and only then goes to the plans', async () => {
     const user = userEvent.setup();
-    renderPage();
-    await openAccount(user);
-    await user.click(await screen.findByTitle('Download original file'));
-
-    expect(statementImportsApi.downloadFile).toHaveBeenCalledWith('stmt-1', 'Fynora_Axis_S_1234_Nov2026.pdf');
-  });
-
-  it('downloads the summary for a plan that includes it', async () => {
-    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
-    const user = userEvent.setup();
-    renderPage();
-    await openAccount(user);
-    await user.click(await screen.findByTitle('Download Fynora summary PDF'));
-
-    await waitFor(() => expect(statementImportsApi.downloadSummary)
-      .toHaveBeenCalledWith('stmt-1', 'Fynora_Axis_S_1234_Nov2026_Summary.pdf'));
-    expect(navigate).not.toHaveBeenCalled();
-  });
-
-  it('marks the summary as Plus on Free and opens the plans instead of downloading', async () => {
-    const user = userEvent.setup();
-    renderPage();
-    await openAccount(user);
-    await user.click(await screen.findByTitle('Fynora summary PDF: Plus and Premium. See plans'));
-
-    expect(navigate).toHaveBeenCalledWith('/app/billing');
+    vi.mocked(entitlementsApi.mine).mockResolvedValue(free as never);
+    draw('/app/statements?statement=nov');
+    const button = within(await details()).getByRole('button', { name: /Fynora summary/ });
+    await waitFor(() => expect(button).toHaveTextContent('Plus'));
+    await user.click(button);
+    const box = screen.getByRole('alertdialog', { name: 'Fynora summary is part of Plus' });
+    expect(box).toHaveTextContent('Your original file is always free to download.');
+    await user.click(within(box).getByRole('button', { name: 'Not now' }));
+    expect(at.pathname).toBe('/app/statements');
+    await user.click(button);
+    await user.click(screen.getByRole('button', { name: 'See Plus' }));
+    expect(at.pathname).toBe('/app/billing');
     expect(statementImportsApi.downloadSummary).not.toHaveBeenCalled();
   });
 
-  it('opens the plans when the server says the plan does not include it', async () => {
-    // The plan check failed to load, so the page asks the server, which refuses.
+  it('asks the server while the plan is unknown, and explains Plus when it refuses', async () => {
+    const user = userEvent.setup();
     vi.mocked(entitlementsApi.mine).mockRejectedValue(new Error('offline'));
-    vi.mocked(statementImportsApi.downloadSummary).mockRejectedValue(rejectWith(ENTITLEMENT_REQUIRED));
-    const user = userEvent.setup();
-    renderPage();
-    await openAccount(user);
-    await user.click(await screen.findByTitle('Download Fynora summary PDF'));
-
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/app/billing'));
+    vi.mocked(statementImportsApi.downloadSummary).mockRejectedValue(refuse(ENTITLEMENT_REQUIRED, 403));
+    await inDetails(user, /Fynora summary/);
+    expect(await screen.findByRole('alertdialog', { name: 'Fynora summary is part of Plus' })).toBeInTheDocument();
   });
 
-  it('says why when a statement is too large for a summary', async () => {
-    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
-    vi.mocked(statementImportsApi.downloadSummary).mockRejectedValue(rejectWith(STATEMENT_SUMMARY_TOO_LARGE));
+  it.each([STATEMENT_SUMMARY_TOO_LARGE, RATE_LIMITED])('says why for %s', async (code) => {
     const user = userEvent.setup();
-    renderPage();
-    await openAccount(user);
-    await user.click(await screen.findByTitle('Download Fynora summary PDF'));
-
-    expect(await screen.findByText('server copy')).toBeInTheDocument();
-    expect(navigate).not.toHaveBeenCalled();
+    vi.mocked(statementImportsApi.downloadSummary).mockRejectedValue(refuse(code));
+    await inDetails(user, /Fynora summary/);
+    expect(await within(await details()).findByRole('alert')).toHaveTextContent('server copy');
   });
 
-  it('says to wait when too many summaries were asked for', async () => {
-    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
-    vi.mocked(statementImportsApi.downloadSummary).mockRejectedValue(rejectWith(RATE_LIMITED));
+  it('has a general message for anything else, cleared by the next try', async () => {
     const user = userEvent.setup();
-    renderPage();
-    await openAccount(user);
-    await user.click(await screen.findByTitle('Download Fynora summary PDF'));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('server copy');
+    vi.mocked(statementImportsApi.downloadSummary).mockRejectedValueOnce(new Error('network')).mockResolvedValue(undefined);
+    await inDetails(user, /Fynora summary/);
+    expect(await within(await details()).findByRole('alert')).toHaveTextContent("We couldn't make the summary PDF. Please try again.");
+    await user.click(screen.getByRole('button', { name: /Fynora summary/ }));
+    await waitFor(() => expect(within(screen.getByRole('dialog')).queryByRole('alert')).not.toBeInTheDocument());
   });
 
-  it('gives a general message for any other failure, and clears it on the next try', async () => {
-    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
-    vi.mocked(statementImportsApi.downloadSummary).mockRejectedValueOnce(new Error('network'));
+  it('makes one summary at a time', async () => {
     const user = userEvent.setup();
-    renderPage();
-    await openAccount(user);
-    await user.click(await screen.findByTitle('Download Fynora summary PDF'));
-    expect(await screen.findByText("We couldn't make the summary PDF. Please try again.")).toBeInTheDocument();
-
-    await user.click(screen.getByTitle('Download Fynora summary PDF'));
-    await waitFor(() => expect(statementImportsApi.downloadSummary).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.queryByText("We couldn't make the summary PDF. Please try again."))
-      .not.toBeInTheDocument());
-  });
-
-  it('saves a statement it cannot name under a safe summary file name', async () => {
-    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
-    vi.mocked(statementImportsApi.listGroupedByAccount).mockResolvedValue([{
-      ...named[0],
-      statements: [{ ...named[0].statements[0], displayTitle: null, displaySubtitle: null,
-        downloadFileName: null, summaryFileName: null }],
-    }]);
-    const user = userEvent.setup();
-    renderPage();
-    await openAccount(user);
-    await user.click(await screen.findByTitle('Download Fynora summary PDF'));
-
-    await waitFor(() => expect(statementImportsApi.downloadSummary)
-      .toHaveBeenCalledWith('stmt-1', 'Fynora_Summary.pdf'));
-  });
-
-  it('asks for one summary at a time per statement while it is being made', async () => {
-    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
-    let finish: () => void = () => {};
-    vi.mocked(statementImportsApi.downloadSummary).mockReturnValue(new Promise<void>((r) => { finish = r; }));
-    const user = userEvent.setup();
-    renderPage();
-    await openAccount(user);
-    const button = await screen.findByTitle('Download Fynora summary PDF');
-    await user.click(button);
-    await user.click(button);
-
+    vi.mocked(statementImportsApi.downloadSummary).mockReturnValue(new Promise(() => {}));
+    await inDetails(user, /Fynora summary/);
+    const busy = await screen.findByRole('button', { name: /Making the summary…/ });
+    expect(busy).toBeDisabled();
+    await user.click(busy);
     expect(statementImportsApi.downloadSummary).toHaveBeenCalledTimes(1);
-    finish();
   });
 
-  it('shows a download failure inside the statement\'s window, where the user is looking', async () => {
-    vi.mocked(entitlementsApi.mine).mockResolvedValue(plus);
-    vi.mocked(statementImportsApi.downloadSummary).mockRejectedValue(rejectWith(STATEMENT_SUMMARY_TOO_LARGE));
+  it('says the original could not be downloaded', async () => {
+    const user = userEvent.setup();
     vi.mocked(statementImportsApi.downloadFile).mockRejectedValue(new Error('network'));
-    const user = userEvent.setup();
-    renderPage();
-    await openAccount(user);
-    await user.click(await screen.findByTitle('View import summary'));
-    const dialog = await screen.findByRole('dialog');
-
-    await user.click(within(dialog).getByRole('button', { name: /download summary/i }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('server copy');
-
-    await user.click(within(dialog).getByRole('button', { name: /download original/i }));
-    expect(await within(dialog).findByText("We couldn't download the original file. Please try again."))
-      .toBeInTheDocument();
-    expect(within(dialog).queryByText('server copy')).not.toBeInTheDocument();
-  });
-
-  it('shows the uploaded name and both downloads in the statement\'s summary', async () => {
-    const user = userEvent.setup();
-    renderPage();
-    await openAccount(user);
-    await user.click(await screen.findByTitle('View import summary'));
-
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Credit%20Card%20Statement.pdf')).toBeInTheDocument();
-    expect(within(dialog).getByText('The exact file you uploaded, unchanged.')).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: /download summary/i })).toHaveTextContent('Plus');
-
-    await user.click(within(dialog).getByRole('button', { name: /download original/i }));
-    expect(statementImportsApi.downloadFile).toHaveBeenCalledWith('stmt-1', 'Fynora_Axis_S_1234_Nov2026.pdf');
-  });
-
-  it('finds a statement by its Fynora name and month', async () => {
-    const user = userEvent.setup();
-    renderPage();
-    await openAccount(user);
-    const search = await screen.findByPlaceholderText(/search by bank/i);
-
-    await user.type(search, 'nov 2026');
-    expect(screen.getByText('Nov 2026 statement')).toBeInTheDocument();
-
-    await user.clear(search);
-    await user.type(search, 'dec 2026');
-    expect(screen.queryByText('Nov 2026 statement')).not.toBeInTheDocument();
+    await inDetails(user, /Download original/);
+    expect(await within(await details()).findByRole('alert')).toHaveTextContent("We couldn't download the original file. Please try again.");
   });
 });
