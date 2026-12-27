@@ -261,11 +261,24 @@ public record TransactionDto(
      * row's person, sent and received, as the plain list shows them (people spec Part 9). An id for the
      * same reason. Not one of the caller's, or a row whose key does not name one person: an empty list.
      * Ignored beside {@code payeeOf}.
+     *
+     * <p>{@code needsReview}: true for only the payments whose category is still to be checked; null or
+     * false for no filter.
      */
     public record FilterRequest(UUID accountId, UUID categoryId, String type, String status, LocalDate dateFrom,
                                  LocalDate dateTo, BigDecimal amountMin, BigDecimal amountMax,
                                  String keyword, int page, int size, String sortField, String sortDir,
-                                 Boolean international, UUID after, UUID payeeOf, UUID personOf) {
+                                 Boolean international, UUID after, UUID payeeOf, UUID personOf,
+                                 Boolean needsReview) {
+        /** The arity before a list could be narrowed to the payments to check. */
+        public FilterRequest(UUID accountId, UUID categoryId, String type, String status, LocalDate dateFrom,
+                             LocalDate dateTo, BigDecimal amountMin, BigDecimal amountMax,
+                             String keyword, int page, int size, String sortField, String sortDir,
+                             Boolean international, UUID after, UUID payeeOf, UUID personOf) {
+            this(accountId, categoryId, type, status, dateFrom, dateTo, amountMin, amountMax, keyword,
+                    page, size, sortField, sortDir, international, after, payeeOf, personOf, null);
+        }
+
         /** The arity before a list could be narrowed to one person. */
         public FilterRequest(UUID accountId, UUID categoryId, String type, String status, LocalDate dateFrom,
                              LocalDate dateTo, BigDecimal amountMin, BigDecimal amountMax,

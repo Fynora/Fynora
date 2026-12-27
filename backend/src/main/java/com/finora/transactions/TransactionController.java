@@ -79,10 +79,12 @@ public class TransactionController {
             // See TransactionDto.FilterRequest.
             @RequestParam(required = false) UUID payeeOf,
             // Every payment with this transaction's person, both ways. See TransactionDto.FilterRequest.
-            @RequestParam(required = false) UUID personOf
+            @RequestParam(required = false) UUID personOf,
+            // Only the payments whose category is still to be checked.
+            @RequestParam(required = false) Boolean needsReview
     ) {
         var filter = new TransactionDto.FilterRequest(accountId, categoryId, type, status, dateFrom, dateTo,
-                amountMin, amountMax, keyword, page, size, sortField, sortDir, international, after, payeeOf, personOf);
+                amountMin, amountMax, keyword, page, size, sortField, sortDir, international, after, payeeOf, personOf, needsReview);
         return ApiResponse.ok(transactionService.search(currentUser.id(), filter));
     }
 

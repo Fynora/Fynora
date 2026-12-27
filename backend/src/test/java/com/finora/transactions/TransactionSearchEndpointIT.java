@@ -166,6 +166,56 @@ class TransactionSearchEndpointIT extends AbstractIntegrationTest {
         assertThat(data.get("totalPages").asInt()).isEqualTo(1);
     }
 
+    /** Made-up values: a payment found by its bank reference, its amount, or needing a category check. */
+    @Test
+    void aPaymentIsFoundByItsBankReferenceAndByItsAmount() throws Exception {
+        Seeded s = seed();
+        Transaction t = new Transaction();
+        t.setUserId(s.user().getId());
+        t.setAccountId(s.accountId());
+        t.setAmount(new BigDecimal("450.50"));
+        t.setTxnType(Transaction.Type.EXPENSE);
+        t.setTxnDate(LocalDate.of(2026, 8, 9));
+        t.setDescription("SAMPLE SHOP");
+        t.setReferenceNumber("SAMPLE00042");
+        t.setNeedsCategoryReview(true);
+        transactionRepository.save(t);
+        Seeded other = seed();
+
+        assertThat(count(s.user(), "")).isEqualTo(4);
+        assertThat(count(s.user(), "?keyword=sample00042")).isEqualTo(1);
+        assertThat(count(s.user(), "?keyword=450")).isEqualTo(1);
+        assertThat(count(s.user(), "?keyword=450.50")).isEqualTo(1);
+        assertThat(count(s.user(), "?keyword=450.51")).isZero();
+        // The seeded rows are 250 each.
+        assertThat(count(s.user(), "?keyword=250")).isEqualTo(3);
+        assertThat(count(other.user(), "?keyword=sample00042")).isZero();
+    }
+
+    @Test
+    void onlyPaymentsToCheck_andTheFilterOffChangesNothing() throws Exception {
+        Seeded s = seed();
+        Transaction t = transactionRepository.findAll().stream()
+                .filter(r -> s.user().getId().equals(r.getUserId())).findFirst().orElseThrow();
+        t.setNeedsCategoryReview(true);
+        transactionRepository.save(t);
+
+        assertThat(count(s.user(), "?needsReview=true")).isEqualTo(1);
+        assertThat(get(s.user(), "?needsReview=true").get("content").get(0).get("id").asText()).isEqualTo(t.getId().toString());
+        assertThat(count(s.user(), "?needsReview=false")).isEqualTo(3);
+        assertThat(count(s.user(), "")).isEqualTo(3);
+    }
+
+    /** The new conditions apply when a list continues from a row, not only to its first page. */
+    @Test
+    void theSameFiltersHoldWhenTheListContinuesFromARow() throws Exception {
+        Seeded s = seed();
+        String newest = get(s.user(), "?size=1").get("content").get(0).get("id").asText();
+        assertThat(count(s.user(), "?keyword=250&after=" + newest)).isEqualTo(2);
+        assertThat(count(s.user(), "?keyword=251&after=" + newest)).isZero();
+        assertThat(count(s.user(), "?needsReview=true&after=" + newest)).isZero();
+    }
+
     private void addRow(Seeded s, UUID categoryId, Transaction.Type type, LocalDate date, String description, String amount) {
         Transaction t = new Transaction();
         t.setUserId(s.user().getId());

@@ -28,6 +28,7 @@ import com.finora.util.CategoryRules;
 import com.finora.util.CounterpartyType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -260,12 +261,6 @@ public class TransactionService {
     // next page existed (see PagedResponse's own doc comment; the admin Users directory hit this
     // exact gap first and got a real fix, this endpoint didn't). Now returns the same envelope.
     public PagedResponse<TransactionDto> search(UUID userId, TransactionDto.FilterRequest f) {
-        // The Postgres driver (42.7.11, measured) sends a BigDecimal of 1E+131072 or more as 0, so
-        // amountMin=1e999999999 came back as an unfiltered list, and throws on 1E-999999999 (a 500).
-        // Checked here because a query parameter cannot be refused by a Converter -- see
-        // RequestInputBoundsConfig.
-        requireFilterAmountWithinBounds("amountMin", f.amountMin());
-        requireFilterAmountWithinBounds("amountMax", f.amountMax());
         // BH-009: sortDir went into Sort.Direction.fromString unvalidated, so ?sortDir=bogus threw
         // IllegalArgumentException and 500'd -- in the same method whose own comment two blocks
         // down explains that page and size are clamped precisely so a malformed param stops doing
@@ -291,6 +286,32 @@ public class TransactionService {
                 .orElse(Sort.Direction.DESC);
         String sortProperty = f.sortField() == null ? "txnDate" : mapSortField(f.sortField());
         Sort sort = Sort.by(direction, sortProperty, "createdAt", "id");
+        // Bug fix: an unclamped negative page or oversized size reached PageRequest.of directly,
+        // which throws IllegalArgumentException -- unhandled in GlobalExceptionHandler, so the
+        // Ledger's own search endpoint 500'd on a malformed page param instead of just clamping it
+        // the way every other paginated endpoint in this codebase does (see PageBounds).
+        int safeSize = com.finora.util.PageBounds.safeSize(f.size() > 0 ? f.size() : 20);
+        int safePage = com.finora.util.PageBounds.safePage(f.page());
+        Page<Transaction> page = matching(userId, f, PageRequest.of(safePage, safeSize, sort));
+        Map<UUID, String> namesById = categoryNamesById(userId);
+        RowNames people = personNamesFor(userId);
+        return PagedResponse.of(page.map(t -> withName(
+                TransactionDto.from(t, namesById.getOrDefault(t.getCategoryId(), "Uncategorized")), t, people)));
+    }
+
+    /**
+     * The rows these filters keep: the one place a {@link TransactionDto.FilterRequest} becomes a query,
+     * so the list and the totals over it can never read different rows. The filter's own page, size and
+     * sort are not read here; {@code pageable} says them, and may be unpaged when there is no
+     * {@code after}.
+     */
+    Page<Transaction> matching(UUID userId, TransactionDto.FilterRequest f, Pageable pageable) {
+        // The Postgres driver (42.7.11, measured) sends a BigDecimal of 1E+131072 or more as 0, so
+        // amountMin=1e999999999 came back as an unfiltered list, and throws on 1E-999999999 (a 500).
+        // Checked here because a query parameter cannot be refused by a Converter -- see
+        // RequestInputBoundsConfig.
+        requireFilterAmountWithinBounds("amountMin", f.amountMin());
+        requireFilterAmountWithinBounds("amountMax", f.amountMax());
         // Bank-aware search (PRD's "Improve Search"): a keyword like "Punjab National" should
         // also match transactions on accounts held with that bank, not just description/merchant
         // text. bankManagementService.search() covers both the built-in registry and admin-added
@@ -318,12 +339,6 @@ public class TransactionService {
                 : List.of();
         List<UUID> categoryIdsParam = matchingCategoryIds.isEmpty()
                 ? List.of(NO_CATEGORY_MATCH_SENTINEL) : matchingCategoryIds;
-        // Bug fix: an unclamped negative page or oversized size reached PageRequest.of directly,
-        // which throws IllegalArgumentException -- unhandled in GlobalExceptionHandler, so the
-        // Ledger's own search endpoint 500'd on a malformed page param instead of just clamping it
-        // the way every other paginated endpoint in this codebase does (see PageBounds).
-        int safeSize = com.finora.util.PageBounds.safeSize(f.size() > 0 ? f.size() : 20);
-        int safePage = com.finora.util.PageBounds.safePage(f.page());
         // Deleted-account leak (see DashboardService.summarize for the original fix): when the
         // caller didn't ask for one specific account, the "all accounts" search must still exclude
         // a deleted account's transactions, which deliberately keep deleted_at unset -- see the
@@ -366,33 +381,32 @@ public class TransactionService {
         TransactionRepository.PersonRows person = f.payeeOf() == null && f.personOf() != null
                 ? personRows(userId, f.personOf()) : null;
         TransactionRepository.PersonRows personFilter = TransactionRepository.PersonRows.orNone(person);
-        Page<Transaction> page;
+        TransactionRepository.Extra extra = KeywordAmount.of(f.keyword())
+                .map(a -> new TransactionRepository.Extra(Boolean.TRUE.equals(f.needsReview()), a.from(), a.to()))
+                .orElseGet(() -> new TransactionRepository.Extra(Boolean.TRUE.equals(f.needsReview()), null, null));
         if (lastRowHeld.isPresent()) {
             Transaction last = lastRowHeld.get();
-            boolean descending = direction == Sort.Direction.DESC;
-            int place = "amount".equals(sortProperty)
+            Sort.Order order = pageable.getSort().iterator().next();
+            boolean descending = order.isDescending();
+            int place = "amount".equals(order.getProperty())
                     ? (descending ? TransactionRepository.AFTER_IN_AMOUNT_DESC : TransactionRepository.AFTER_IN_AMOUNT_ASC)
                     : (descending ? TransactionRepository.AFTER_IN_DATE_DESC : TransactionRepository.AFTER_IN_DATE_ASC);
-            page = transactionRepository.searchFromPlace(
+            return transactionRepository.searchFromPlace(
                     userId, f.accountId(), f.categoryId(), type, status,
                     f.dateFrom(), f.dateTo(), f.amountMin(), f.amountMax(),
                     keyword, bankIdsParam, categoryIdsParam, liveAccountIds, f.international(),
                     payeeKey, payeeType, payeeKeys,
                     personFilter.filter(), personFilter.keysOrSentinel(), personFilter.idsOrSentinel(),
+                    extra.needsReview(), extra.amountFlag(), extra.amountFromOrZero(), extra.amountToOrZero(),
                     place, last.getTxnDate(), last.getAmount(), last.getCreatedAt(), last.getId(),
                     // Always the first page of what is left: the place does the skipping.
-                    PageRequest.of(0, safeSize, sort));
-        } else {
-            page = transactionRepository.search(
-                    userId, f.accountId(), f.categoryId(), type, status,
-                    f.dateFrom(), f.dateTo(), f.amountMin(), f.amountMax(),
-                    keyword, bankIdsParam, categoryIdsParam, liveAccountIds, f.international(),
-                    payeeKey, payeeType, payeeKeys, person, PageRequest.of(safePage, safeSize, sort));
+                    PageRequest.of(0, pageable.getPageSize(), pageable.getSort()));
         }
-        Map<UUID, String> namesById = categoryNamesById(userId);
-        RowNames people = personNamesFor(userId);
-        return PagedResponse.of(page.map(t -> withName(
-                TransactionDto.from(t, namesById.getOrDefault(t.getCategoryId(), "Uncategorized")), t, people)));
+        return transactionRepository.search(
+                userId, f.accountId(), f.categoryId(), type, status,
+                f.dateFrom(), f.dateTo(), f.amountMin(), f.amountMax(),
+                keyword, bankIdsParam, categoryIdsParam, liveAccountIds, f.international(),
+                payeeKey, payeeType, payeeKeys, person, extra, pageable);
     }
 
     private Map<UUID, String> categoryNamesById(UUID userId) {
