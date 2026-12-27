@@ -1,11 +1,11 @@
 import { readdirSync, readFileSync } from 'fs';
 import { join, relative } from 'path';
 import { renderHook } from '@testing-library/react-native';
-import { usePreventScreenCapture as expoUsePreventScreenCapture } from 'expo-screen-capture';
+import { preventScreenCaptureAsync } from 'expo-screen-capture';
 
 // setup.ts replaces this module with a jest.fn() for the screen tests; these tests need the real one.
 const real = jest.requireActual<typeof import('./screenCapture')>('./screenCapture');
-const expoHook = expoUsePreventScreenCapture as jest.MockedFunction<typeof expoUsePreventScreenCapture>;
+const block = preventScreenCaptureAsync as jest.MockedFunction<typeof preventScreenCaptureAsync>;
 
 describe('chooseScreenCaptureGuard', () => {
   it('runs the real protection when capture is not allowed', () => {
@@ -22,11 +22,11 @@ describe('chooseScreenCaptureGuard', () => {
 });
 
 describe('usePreventScreenCapture', () => {
-  beforeEach(() => expoHook.mockClear());
+  beforeEach(() => block.mockClear());
 
   it('follows ALLOW_SCREEN_CAPTURE: the expo protection runs exactly when capture is not allowed', () => {
     renderHook(() => real.usePreventScreenCapture());
-    expect(expoHook).toHaveBeenCalledTimes(real.ALLOW_SCREEN_CAPTURE ? 0 : 1);
+    expect(block).toHaveBeenCalledTimes(real.ALLOW_SCREEN_CAPTURE ? 0 : 1);
   });
 });
 
