@@ -723,15 +723,19 @@ public class ImportDto {
     public record StagingSessionResponse(UUID sessionId, StagingResponse staging, PreviousImport previousImport,
                                          UUID heldForReviewJobId, FreePlanLimitNotice freePlanLimit,
                                          boolean approvedAfterReview, boolean multiAccount,
-                                         List<StagedAccountSection> sections) {
+                                         List<StagedAccountSection> sections,
+                                         // The person's unfinished answers, or null: none, or not readable.
+                                         ReviewAnswersDto.ReviewAnswers answers,
+                                         // The revision to send with the next save, also when answers is null.
+                                         int answersRevision) {
         /** See {@link PdfStagingSessionResponse}'s matching constructor. */
         public StagingSessionResponse(UUID sessionId, StagingResponse staging) {
-            this(sessionId, staging, null, null, null, false, false, null);
+            this(sessionId, staging, null, null, null, false, false, null, null, 0);
         }
 
         /** Every construction site that predates the trust check on this endpoint: not held. */
         public StagingSessionResponse(UUID sessionId, StagingResponse staging, PreviousImport previousImport) {
-            this(sessionId, staging, previousImport, null, null, false, false, null);
+            this(sessionId, staging, previousImport, null, null, false, false, null, null, 0);
         }
 
         /** A statement covering more than one account, reopened from GET /import/sessions/{id}:
@@ -739,12 +743,12 @@ public class ImportDto {
          *  them when the statement is first staged. */
         public static StagingSessionResponse ofSections(UUID sessionId, List<StagedAccountSection> sections,
                                                         PreviousImport previousImport) {
-            return new StagingSessionResponse(sessionId, null, previousImport, null, null, false, true, sections);
+            return new StagingSessionResponse(sessionId, null, previousImport, null, null, false, true, sections, null, 0);
         }
 
         public StagingSessionResponse heldForReview(UUID jobId) {
             return new StagingSessionResponse(sessionId, staging, previousImport, jobId, freePlanLimit, approvedAfterReview,
-                    multiAccount, sections);
+                    multiAccount, sections, answers, answersRevision);
         }
 
         /** The Free one-month limit this statement will be refused under at confirm, or null when it
@@ -752,7 +756,7 @@ public class ImportDto {
          *  controller on every response the review screen opens from. */
         public StagingSessionResponse withFreePlanLimit(FreePlanLimitNotice notice) {
             return new StagingSessionResponse(sessionId, staging, previousImport, heldForReviewJobId, notice,
-                    approvedAfterReview, multiAccount, sections);
+                    approvedAfterReview, multiAccount, sections, answers, answersRevision);
         }
 
         /** Gate 2b (spec §5.3): a reviewer released this session after an accuracy hold, so the
@@ -760,7 +764,13 @@ public class ImportDto {
          *  GET /import/sessions/{id}, the one door an approved hold's review opens from. */
         public StagingSessionResponse withApprovedAfterReview(boolean approved) {
             return new StagingSessionResponse(sessionId, staging, previousImport, heldForReviewJobId, freePlanLimit,
-                    approved, multiAccount, sections);
+                    approved, multiAccount, sections, answers, answersRevision);
+        }
+
+        /** Set by GET /import/sessions/{id} only: an import just staged has none. */
+        public StagingSessionResponse withAnswers(ReviewAnswersDto.ReviewAnswers saved, int revision) {
+            return new StagingSessionResponse(sessionId, staging, previousImport, heldForReviewJobId, freePlanLimit,
+                    approvedAfterReview, multiAccount, sections, saved, revision);
         }
     }
 

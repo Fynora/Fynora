@@ -2,7 +2,10 @@ package com.finora.controller;
 
 import com.finora.dto.ApiResponse;
 import com.finora.dto.ImportDto.*;
+import com.finora.dto.ReviewAnswersDto.ReviewAnswers;
+import com.finora.dto.ReviewAnswersDto.SavedAnswers;
 import com.finora.entity.ImportSession;
+import com.finora.imports.ImportAnswersService;
 import com.finora.imports.ImportConcurrencyLimiter;
 import com.finora.imports.ImportSessionService;
 import com.finora.imports.analysis.StatementAnalysisRecorder;
@@ -39,6 +42,7 @@ public class ImportController {
     private final com.finora.imports.analysis.UploadRefusalLog uploadRefusalLog;
     private final com.finora.support.ClientIdentity clientIdentity;
     private final com.finora.imports.jobs.ImportJobService importJobService;
+    private final ImportAnswersService importAnswersService;
 
     public ImportController(ImportService importService, ImportSessionService importSessionService,
                              ImportConcurrencyLimiter concurrencyLimiter, CurrentUser currentUser,
@@ -46,7 +50,9 @@ public class ImportController {
                              StagingTrustGate stagingTrustGate,
                              com.finora.imports.analysis.UploadRefusalLog uploadRefusalLog,
                              com.finora.support.ClientIdentity clientIdentity,
-                             com.finora.imports.jobs.ImportJobService importJobService) {
+                             com.finora.imports.jobs.ImportJobService importJobService,
+                             ImportAnswersService importAnswersService) {
+        this.importAnswersService = importAnswersService;
         this.importJobService = importJobService;
         this.clientIdentity = clientIdentity;
         this.uploadRefusalLog = uploadRefusalLog;
@@ -227,7 +233,7 @@ public class ImportController {
     public ApiResponse<StagingSessionResponse> getSession(@PathVariable UUID id) {
         ImportSession session = importSessionService.getOwnedSession(currentUser.id(), id);
         if (ImportSession.KIND_MULTI_ACCOUNT.equals(session.getSessionKind())) {
-            return ApiResponse.ok(multiAccountSession(session));
+            return ApiResponse.ok(withAnswers(multiAccountSession(session), session));
         }
         List<StagedRow> rows = importSessionService.readStagedRows(session);
         int dupCount = (int) rows.stream().filter(StagedRow::likelyDuplicate).count();
@@ -248,10 +254,23 @@ public class ImportController {
         // to be here as well as on the synchronous staging responses.
         // Same early warning as the staging responses: a queued upload and "Continue Import" both
         // open the review from here. Judged on the plan as it is now, so an upgrade clears it.
-        return ApiResponse.ok(new StagingSessionResponse(session.getId(), staging,
+        return ApiResponse.ok(withAnswers(new StagingSessionResponse(session.getId(), staging,
                 importService.previousImportOf(currentUser.id(), session.getContentHash()))
                 .withFreePlanLimit(importService.freePlanLimitNotice(currentUser.id(), session.getId(), staging, null))
-                .withApprovedAfterReview(importSessionService.wasApprovedAfterReview(session.getId())));
+                .withApprovedAfterReview(importSessionService.wasApprovedAfterReview(session.getId())), session));
+    }
+
+    private StagingSessionResponse withAnswers(StagingSessionResponse response, ImportSession session) {
+        return response.withAnswers(importAnswersService.read(session), session.getReviewAnswersRevision());
+    }
+
+    /**
+     * Keeps the person's unfinished answers, so leaving the check screen does not lose them. They are
+     * shown back by GET /sessions/{id} and decide nothing: confirm reads its own request only.
+     */
+    @PutMapping("/sessions/{id}/answers")
+    public ApiResponse<SavedAnswers> saveAnswers(@PathVariable UUID id, @RequestBody ReviewAnswers answers) {
+        return ApiResponse.ok(new SavedAnswers(importAnswersService.save(currentUser.id(), id, answers)));
     }
 
     /**

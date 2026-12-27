@@ -212,6 +212,15 @@ public class ImportSession implements com.finora.imports.storage.StoredStatement
     @Column(name = "parser_version", length = 40)
     private String parserVersion;
 
+    /** The person's unfinished answers (V397), read and written by {@code ImportAnswersService}.
+     *  Never written through this entity: other code saves the whole row, and a copy loaded before
+     *  the last save would put older answers back. */
+    @Column(name = "review_answers_enc", columnDefinition = "TEXT", insertable = false, updatable = false)
+    private String reviewAnswersEnc;
+
+    @Column(name = "review_answers_revision", insertable = false, updatable = false)
+    private int reviewAnswersRevision;
+
     @Column(nullable = false)
     private String status = STATUS_STAGED;
 
@@ -225,6 +234,8 @@ public class ImportSession implements com.finora.imports.storage.StoredStatement
     private Instant confirmedAt;
 
     public UUID getId() { return id; }
+    public String getReviewAnswersEnc() { return reviewAnswersEnc; }
+    public int getReviewAnswersRevision() { return reviewAnswersRevision; }
     public UUID getUserId() { return userId; }
     public void setUserId(UUID userId) { this.userId = userId; }
     public String getFileName() { return fileName; }
