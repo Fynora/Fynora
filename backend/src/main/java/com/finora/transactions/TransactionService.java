@@ -19,6 +19,7 @@ import com.finora.service.AuditService;
 import com.finora.service.BankManagementService;
 import com.finora.service.CategorizationService;
 import com.finora.service.ReconciliationService;
+import com.finora.service.RefundLinks;
 import com.finora.service.RecurringService;
 import com.finora.service.SmsProvider;
 import com.finora.service.SmsResult;
@@ -1382,6 +1383,8 @@ public class TransactionService {
         if (txnId.equals(pairedTxnId)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "A transaction cannot be its own transfer pair.");
         }
+        // As in linkRefund: a refund linked to one of these at the same moment waits, and is then refused.
+        userRepository.lockAgainstReconciliation(userId);
         Transaction a = getOwned(userId, txnId);
         Transaction b = getOwned(userId, pairedTxnId);
         if (a.getAccountId().equals(b.getAccountId())) {
@@ -1398,6 +1401,14 @@ public class TransactionService {
             throw new ApiException(HttpStatus.BAD_REQUEST,
                     "One of these transactions is already marked as a transfer -- unmark it first.");
         }
+
+        // The latest word from the user wins: a transfer is neither a refund nor a purchase, so a refund
+        // link on either side goes. Kept, it left the money in no total and the row could not be linked again.
+        List<Transaction> refunds = new ArrayList<>(transactionRepository.findByRefundOfTransactionIdIn(List.of(a.getId(), b.getId())));
+        refunds.addAll(List.of(a, b));
+        refunds.removeIf(t -> !RefundLinks.isLinked(t));
+        refunds.forEach(credit -> reconciliationService.releaseRefundLink(userId, credit));
+        transactionRepository.saveAll(refunds);
 
         a.setTransfer(true); b.setTransfer(true);
         a.setTransferPairId(b.getId()); b.setTransferPairId(a.getId());
@@ -1540,15 +1551,7 @@ public class TransactionService {
         boolean marked = credit.getRefundRejectedAt() != null;
         if (linked || marked == askAgain) {
             if (linked) {
-                credit.setRefundOfTransactionId(null);
-                if (isRefundLeg(credit)) credit.setReconciliationStatus(Transaction.ReconciliationStatus.OK);
-                credit.setReconciliationExplanation(null);
-                // Nothing says what this payment was any more, unless the user answered for its sender.
-                if (credit.isReviewClearedByInflowAnswer() && !credit.isCategoryManuallySet()
-                        && (inflowChoices == null || !inflowChoices.explainedByUser(userId).test(credit))) {
-                    credit.setNeedsCategoryReview(true);
-                    credit.setReviewClearedByInflowAnswer(false);
-                }
+                RefundLinks.clear(credit, () -> inflowChoices != null && inflowChoices.explainedByUser(userId).test(credit));
             }
             if (askAgain) transactionGraphService.forgetRefundEdges(creditId);
             else if (linked) transactionGraphService.rejectRefundEdges(creditId);

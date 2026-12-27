@@ -309,7 +309,7 @@ public class ReconciliationService {
                 return "One of these payments is from a statement you replaced.";
             }
         }
-        if (credit.getRefundOfTransactionId() != null && !credit.getRefundOfTransactionId().equals(purchase.getId())) {
+        if (RefundLinks.isLinked(credit) && !credit.getRefundOfTransactionId().equals(purchase.getId())) {
             return "This payment is already matched to another purchase. Choose \"Not this purchase\" first.";
         }
         if (FlowClassifier.looksLikeTaxRefund(credit)) {
@@ -340,6 +340,27 @@ public class ReconciliationService {
                 purchase.getAmount(), 100, SourceTrust.of(credit.getSource()),
                 TransactionRelationship.Status.USER_CONFIRMED, TransactionRelationship.DetectionMethod.MANUAL,
                 credit.getReconciliationExplanation()));
+    }
+
+    /** Takes a refund link off its credit because it can no longer be true, or because one of its payments
+     *  is a transfer. Unlike "Not this purchase" it leaves no mark: another purchase may still be matched.
+     *  The caller saves the credit. */
+    public void releaseRefundLink(UUID userId, Transaction credit) {
+        UUID purchaseId = credit.getRefundOfTransactionId();
+        RefundLinks.clear(credit, () -> inflowChoices != null && inflowChoices.explainedByUser(userId).test(credit));
+        if (purchaseId != null) transactionGraphService.forgetRefundEdge(credit.getId(), purchaseId);
+    }
+
+    /** A payment becoming a transfer is neither a refund nor a purchase any more: lets go of its own link and
+     *  of every refund linked to it. */
+    private void releaseRefundLinksOf(UUID userId, Transaction t, RefundLinks refundLinks, Set<Transaction> dirty) {
+        List<Transaction> credits = new java.util.ArrayList<>(refundLinks.creditsOf(t));
+        if (RefundLinks.isLinked(t)) credits.add(t);
+        for (Transaction credit : credits) {
+            releaseRefundLink(userId, credit);
+            refundLinks.forget(credit);
+            dirty.add(credit);
+        }
     }
 
     /**
@@ -674,6 +695,23 @@ public class ReconciliationService {
             if (isCardPaymentReceived(t, accountTypes)) cardPaymentsReceived.add(t.getId());
         }
 
+        // 1c) Refund links an edit (or a delete at the same moment) made impossible are let go before anything
+        // is matched, so the refund counts again and may be matched to another purchase below. A run that
+        // read only some dates also reads the later credits: they use up the same purchases.
+        List<Transaction> laterRefunds = loadedUpTo == null ? List.of() : transactionRepository
+                .findByUserIdAndRefundOfTransactionIdIsNotNullAndTxnDateAfter(userId, loadedUpTo).stream()
+                .filter(RefundLinks::isLinked).toList();
+        RefundLinks refundLinks = new RefundLinks(java.util.stream.Stream.concat(all.stream(), laterRefunds.stream()).toList());
+        Map<UUID, Transaction> rowsById = all.stream()
+                .collect(java.util.stream.Collectors.toMap(Transaction::getId, t -> t, (x, y) -> x));
+        int releasedRefundLinks = 0;
+        for (Transaction credit : refundLinks.impossible(rowsById, loadedUpTo == null)) {
+            releaseRefundLink(userId, credit);
+            refundLinks.forget(credit);
+            dirty.add(credit);
+            releasedRefundLinks++;
+        }
+
         for (Transaction a : candidates) {
             if (a.isTransfer() && !isOneSidedOwnAccountTransfer(a)) continue;
             // A human already ruled this row out as a transfer. Placement mirrors
@@ -775,6 +813,9 @@ public class ReconciliationService {
                 if (daysApart > dayWindow) continue;
                 String sharedReference = firstShared(references.get(a.getId()), references.get(b.getId()));
                 if (referenceOnly && sharedReference == null) continue;
+                boolean proven = relationshipMatch || sharedReference != null;
+                if (!refundLinks.mayBecomeTransfer(a, proven || aCardPaymentReceived)
+                        || !refundLinks.mayBecomeTransfer(b, proven || cardPaymentsReceived.contains(b.getId()))) continue;
 
                 // A shared reference outranks every other signal: it names the very payment.
                 int score = transferCandidateScore(relationshipMatch, daysApart, dayWindow) + (sharedReference != null ? 100 : 0);
@@ -796,6 +837,8 @@ public class ReconciliationService {
                 long dayWindow = bestMatchDayWindow;
                 boolean relationshipMatch = bestMatchRelationshipMatch;
 
+                releaseRefundLinksOf(userId, a, refundLinks, dirty);
+                releaseRefundLinksOf(userId, b, refundLinks, dirty);
                 a.setTransfer(true); b.setTransfer(true);
                 a.setTransferPairId(b.getId()); b.setTransferPairId(a.getId());
                 a.setReconciliationStatus(Transaction.ReconciliationStatus.TRANSFER);
@@ -851,7 +894,8 @@ public class ReconciliationService {
                 for (Map.Entry<List<String>, String> owner : ownerDisplay.entrySet()) {
                     if (OwnAccountEvidence.namesOwner(slot.get(), List.of(owner.getKey()))) { holder = owner.getValue(); break; }
                 }
-                if (holder == null) continue;
+                if (holder == null || !refundLinks.mayBecomeTransfer(t, true)) continue;
+                releaseRefundLinksOf(userId, t, refundLinks, dirty);
                 t.setTransfer(true);
                 t.setTransferPairId(null);
                 t.setReconciliationStatus(Transaction.ReconciliationStatus.TRANSFER);
@@ -877,6 +921,8 @@ public class ReconciliationService {
                 if (OwnAccountEvidence.looksLikeCardBill(t.getDescription())) continue;
                 String key = com.finora.util.CounterpartyIdentity.keyOf(t.getDescription());
                 if (!ownIdKey.equals(key) && !("vpa:91" + ownPhoneDigits).equals(key)) continue;
+                if (!refundLinks.mayBecomeTransfer(t, true)) continue;
+                releaseRefundLinksOf(userId, t, refundLinks, dirty);
                 t.setTransfer(true);
                 t.setTransferPairId(null);
                 t.setReconciliationStatus(Transaction.ReconciliationStatus.TRANSFER);
@@ -955,11 +1001,8 @@ public class ReconciliationService {
                 refundedSoFarByExpenseId.merge(t.getRefundOfTransactionId(), t.getAmount(), BigDecimal::add);
             }
         }
-        if (loadedUpTo != null) {
-            for (Transaction t : transactionRepository
-                    .findByUserIdAndRefundOfTransactionIdIsNotNullAndTxnDateAfter(userId, loadedUpTo)) {
-                refundedSoFarByExpenseId.merge(t.getRefundOfTransactionId(), t.getAmount(), BigDecimal::add);
-            }
+        for (Transaction t : laterRefunds) {
+            if (RefundLinks.isLinked(t)) refundedSoFarByExpenseId.merge(t.getRefundOfTransactionId(), t.getAmount(), BigDecimal::add);
         }
 
         // Read once per run, and only when some refund could be linked: most runs link none.
@@ -1674,6 +1717,7 @@ public class ReconciliationService {
             details.put("ownAccountTransfersFound", newOwnAccountTransfers);
             details.put("refundsMatched", newRefunds);
             details.put("reversalsMatched", newReversals);
+            details.put("refundLinksReleased", releasedRefundLinks);
             details.put("investmentTransfersFound", newInvestmentTransfers);
             details.put("investmentTransfersReleased", releasedInvestmentTransfers);
             details.put("gmailMatchesFound", newGmailMatches);

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * What proves that a credit gives money back for one particular purchase
@@ -121,20 +122,35 @@ public final class RefundEvidence {
 
     private static boolean isNamedInText(List<String> runs, Transaction purchase, boolean needsMoneyBackWord) {
         if (runs.isEmpty() || purchase.getCounterpartyType() != CounterpartyType.BUSINESS) return false;
-        String shop = firstWord(purchase.getMerchant());
-        if (shop.length() < ReconciliationPolicy.MIN_SHOP_WORD_LETTERS || isGatewayName(purchase.getMerchant())) return false;
+        List<String> shop = Arrays.stream(letterRuns(purchase.getMerchant())).filter(w -> !w.isEmpty()).toList();
+        if (shop.isEmpty() || shop.getFirst().length() < ReconciliationPolicy.MIN_SHOP_WORD_LETTERS
+                || isGatewayName(purchase.getMerchant())) return false;
         for (String run : runs) {
-            if (!run.startsWith(shop)) continue;
+            if (!run.startsWith(shop.getFirst())) continue;
             // After the shop's name, so a shop whose own name holds the word is not read as refunding.
-            if (!needsMoneyBackWord || holdsMoneyBackWord(run.substring(shop.length()))) return true;
+            if (!needsMoneyBackWord || namesOnlyThisShop(run.substring(shop.getFirst().length()), shop)) return true;
         }
         return false;
     }
 
-    private static String firstWord(String merchant) {
-        if (merchant == null) return "";
-        for (String run : letterRuns(merchant)) if (!run.isEmpty()) return run;
-        return "";
+    /** What may stand between a shop's name and the refund word without naming someone else. */
+    private static final Pattern COMMON_WORDS = Pattern.compile(
+            "(?:india|online|pvt|private|ltd|limited|com|app|orders?|payments?|upi|pay|store|shop)*");
+
+    /**
+     * Whether what follows the shop's first word, up to the refund word, still names this shop: nothing,
+     * the rest of its name (whole, or cut short), or common words. One shared first word is not a shop:
+     * "SMARTCITYREFUND" is not Smart Bazaar's.
+     */
+    private static boolean namesOnlyThisShop(String afterFirstWord, List<String> shop) {
+        int refund = afterFirstWord.indexOf("refund");
+        int revers = afterFirstWord.indexOf("revers");
+        int word = refund < 0 ? revers : revers < 0 ? refund : Math.min(refund, revers);
+        if (word < 0) return false;
+        String between = afterFirstWord.substring(0, word);
+        if (String.join("", shop.subList(1, shop.size())).startsWith(between)) return true;
+        for (int i = 1; i < shop.size() && between.startsWith(shop.get(i)); i++) between = between.substring(shop.get(i).length());
+        return COMMON_WORDS.matcher(between).matches();
     }
 
     private static String[] letterRuns(String text) {

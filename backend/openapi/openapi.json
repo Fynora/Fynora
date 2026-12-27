@@ -35308,6 +35308,20 @@
                         "additionalProperties": {
                             "type": "number"
                         }
+                    },
+                    "refundedByPurchase": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "number"
+                        }
+                    },
+                    "moneyBack": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "uniqueItems": true
                     }
                 }
             },

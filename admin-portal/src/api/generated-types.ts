@@ -14170,6 +14170,10 @@ export interface components {
             sharedByBill?: {
                 [key: string]: number;
             };
+            refundedByPurchase?: {
+                [key: string]: number;
+            };
+            moneyBack?: string[];
         };
         ApiResponsePushTargetDto: {
             success?: boolean;

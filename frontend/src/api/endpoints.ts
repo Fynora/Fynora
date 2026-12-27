@@ -1611,11 +1611,15 @@ export interface BillShare {
   fromRule: boolean;
 }
 /** What a sum of raw rows takes out to count spending as Reports do: a payment in `notSpending` counts
- *  nothing (lent, or paid back to someone, and not let go); a bill in `sharedByBill` counts its amount
- *  less that much (others' shares). Keyed by transaction id. */
+ *  nothing (lent, or paid back to someone, and not let go; or a card bill linked to its statement); a
+ *  bill in `sharedByBill` counts its amount less that much (others' shares), and so does a purchase in
+ *  `refundedByPurchase`; a credit in `moneyBack` takes its amount off its own category (a refund no
+ *  purchase was found for). Keyed by transaction id. An older server sends only the first two. */
 export interface SpendingAdjustments {
   notSpending: string[];
   sharedByBill: Record<string, number>;
+  refundedByPurchase?: Record<string, number>;
+  moneyBack?: string[];
 }
 /** The person on the other side of one transaction. */
 export interface PersonRef {

@@ -266,6 +266,14 @@ public class TransactionGraphService {
         if (!refunds.isEmpty()) repository.deleteAll(refunds);
     }
 
+    /** {@link #forgetRefundEdges} for one purchase only: a link let go because its two payments can no longer
+     *  be a refund. What the user said about other purchases stays. */
+    public void forgetRefundEdge(UUID creditId, UUID purchaseId) {
+        List<TransactionRelationship> refunds = refundEdgesOf(creditId).stream()
+                .filter(e -> purchaseId.equals(e.getToTransactionId())).toList();
+        if (!refunds.isEmpty()) repository.deleteAll(refunds);
+    }
+
     private List<TransactionRelationship> refundEdgesOf(UUID creditId) {
         return edgesTouching(List.of(creditId)).stream()
                 .filter(e -> creditId.equals(e.getFromTransactionId()) && e.getSupersededBy() == null)

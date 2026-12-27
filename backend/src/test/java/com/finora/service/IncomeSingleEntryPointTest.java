@@ -23,6 +23,8 @@ class IncomeSingleEntryPointTest {
             "FlowClassifier.java",                         // the classifier itself
             "FlowTotals.java",                             // the choke point
             "ReconciliationService.java",                  // pairing refund/transfer legs by direction, not totals
+            "RefundLinks.java",                            // the same pairing: which side of a link a row is, never a total
+            "PeopleService.java",                          // fetching the credits FlowTotals.offsetsSpend then decides on
             "AccountBalanceConvention.java",               // the sign of a balance change
             "AccountAggregatorTransactionDiffService.java", // mapping an AA credit/debit onto direction
             "BankActivityCategory.java",                   // a category LABEL from words + direction, never a total
