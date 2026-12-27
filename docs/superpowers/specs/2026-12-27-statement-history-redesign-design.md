@@ -173,17 +173,20 @@ As today, with the same file names and errors. An error shows beside the button 
 
 ## 8. Latest month only
 
-A separate piece of work (started 2026-12-27) closes a gap where "Import again" and "Update statements" can
-bring in the other months on Free. Its rule is waiting for the owner. It plans a mark on each statement saying
-only its latest month was imported. This page needs that mark, and cannot work it out from dates.
+The Free limit work (#3030) records on a statement that only its latest month was imported. The statement list
+sends that as `latestMonthOnly`; the page cannot work it out from dates.
 
 | Plan | Text |
 |---|---|
 | Free | "Only November was added from this file. Plus can add the rest." and "See Plus" |
 | Plus, Premium, or a sealed pass | "Only November was added from this file. Import it again to add the rest." |
 
-The second line is true only if the rule is approved as proposed. If it changes, the text changes with it. Until
-the mark exists the note and label are not shown, and the rest of the page does not wait for it.
+Only the first sentence is shown while the plan is not known, and where "Import again" is off (a deleted or Bank
+Sync account, or a replaced statement). The note goes once the whole file has been imported beside it. The row
+keeps its label, because that statement still holds one month.
+
+A sealed pass needs nothing extra: it lifts the limit only before the first saved statement, and once used it
+gives Plus, which the plan answer already includes.
 
 The mock-up also gives the file's full dates. They are not stored on the statement, so the text leaves them out.
 

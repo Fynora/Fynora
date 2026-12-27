@@ -27,7 +27,9 @@ describe('the one label', () => {
     expect(rowLabel(named)).toBeNull();
     expect(rowLabel({ ...named, duplicateCount: 1 })).toBe('1 possible duplicate');
     expect(rowLabel({ ...named, duplicateCount: 2 })).toBe('2 possible duplicates');
-    expect(rowLabel({ ...named, duplicateCount: 2, sameFileAs: 'x' })).toBe('Imported again');
+    expect(rowLabel({ ...named, duplicateCount: 2, latestMonthOnly: true })).toBe('Latest month only');
+    expect(rowLabel({ ...named, latestMonthOnly: false })).toBeNull();
+    expect(rowLabel({ ...named, duplicateCount: 2, latestMonthOnly: true, sameFileAs: 'x' })).toBe('Imported again');
     expect(rowLabel({ ...named, duplicateCount: 2, sameFileAs: 'x', supersededBy: 'y' })).toBe('Replaced, not counted');
   });
 });

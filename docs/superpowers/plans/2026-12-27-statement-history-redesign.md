@@ -337,10 +337,10 @@ Texts:
 
 Start only when the Free limit work is merged and its rule is known. Read what it added to `Summary` first. If the approved rule differs from section 8, stop and ask the owner for the new text.
 
-**Files:** `types/index.ts`, `lib/statementRows.ts`, `pages/statements/StatementDetails.tsx`, their tests
+**Files:** `types/index.ts`, `lib/statementRows.ts`, `pages/statementHistory/StatementDetails.tsx`, their tests. Also `StatementImportDto.Summary`: #3030 records the mark but does not send it.
 
-- [ ] **Step 1: Failing tests.** `rowLabel` gives "Latest month only" after "Imported again" and before duplicates. On Free: "Only November was added from this file. Plus can add the rest." and "See Plus". With `EXTENDED_HISTORY`: "Only November was added from this file. Import it again to add the rest." and no "See Plus". Plan unknown: only the first sentence. No mark: nothing.
-- [ ] **Step 2: Implement, pass, full web suite, commit** `feat(frontend): say when only the latest month was added`, open PR 3.
+- [x] **Step 1: Failing tests.** `rowLabel` gives "Latest month only" after "Imported again" and before duplicates. On Free: "Only November was added from this file. Plus can add the rest." and "See Plus". With `EXTENDED_HISTORY`: "Only November was added from this file. Import it again to add the rest." and no "See Plus". Plan unknown: only the first sentence. No mark: nothing.
+- [x] **Step 2: Implement, pass, full web suite, commit** `feat(frontend): say when only the latest month was added`, open PR 3.
 
 ## Going back
 

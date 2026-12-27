@@ -41,6 +41,7 @@ export function useStatementActions(onRemoved: (id: string, openNext: boolean) =
   const { data: plan } = useQuery({ queryKey: ['entitlements'], queryFn: () => entitlementsApi.mine() });
   /** Null while loading and when it could not be loaded: then the server is asked, and decides. */
   const summaryIncluded: boolean | null = plan ? plan.features.STATEMENT_SUMMARY_PDF === true : null;
+  const wholeFileAllowed: boolean | null = plan ? plan.features.EXTENDED_HISTORY === true : null;
 
   function refresh() {
     CHANGED_BY_A_DELETE.forEach((key) => { void queryClient.invalidateQueries({ queryKey: [key] }); });
@@ -140,7 +141,7 @@ export function useStatementActions(onRemoved: (id: string, openNext: boolean) =
   }
 
   return {
-    open, show, busy, error, notice, summaryIncluded, summaryBusy, downloadError,
+    open, show, busy, error, notice, summaryIncluded, summaryBusy, wholeFileAllowed, downloadError,
     importAgain, remove, downloadOriginal, downloadSummary, showPlans,
   };
 }

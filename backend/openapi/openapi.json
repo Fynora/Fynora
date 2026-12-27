@@ -34185,6 +34185,9 @@
                     "sameFileAs": {
                         "type": "string",
                         "format": "uuid"
+                    },
+                    "latestMonthOnly": {
+                        "type": "boolean"
                     }
                 }
             },
