@@ -89,4 +89,58 @@ class ImportJobDtoProgressTest {
 
         assertThat(ImportJobDto.Progress.of(job).holdOverdue()).isFalse();
     }
+
+    // --- when a held statement will be done (design 2026-12-27, section 8.3) ---
+
+    private static final Instant HELD_AT = Instant.parse("2026-12-20T10:00:00Z");
+    private static final Instant DUE = HELD_AT.plus(java.time.Duration.ofHours(48));
+
+    private static ImportJob heldForTrust() {
+        ImportJob job = new ImportJob(UUID.randomUUID(), "statement.pdf", "hash", "objects/key", "PDF");
+        job.markClaimed("worker", HELD_AT.minusSeconds(5));
+        job.holdForTrustReview(UUID.randomUUID(), null, HELD_AT);
+        return job;
+    }
+
+    private static ImportJobDto.LockedHold locked(Instant reviewDueAt) {
+        return new ImportJobDto.LockedHold(reviewDueAt == null, true, null, reviewDueAt);
+    }
+
+    @Test
+    void aHeldStatementIsDueFortyEightHoursAfterTheHoldBegan() {
+        assertThat(ImportJobDto.Progress.of(heldForTrust()).holdDueAt()).isEqualTo(DUE);
+    }
+
+    @Test
+    void aLockedHoldIsDueWhenItsReviewIs() {
+        Instant later = DUE.plusSeconds(3600);
+
+        assertThat(ImportJobDto.Progress.of(heldForTrust(), null, locked(later)).holdDueAt()).isEqualTo(later);
+    }
+
+    @Test
+    void aLockedHoldStillWaitingForItsPasswordHasNoTimeAndIsNotOverdue() {
+        ImportJobDto.Progress progress = ImportJobDto.Progress.of(heldForTrust(), null, locked(null));
+
+        assertThat(progress.holdDueAt()).isNull();
+        assertThat(progress.holdOverdue()).isFalse();
+    }
+
+    @Test
+    void aStatementNotHeldHasNoTime() {
+        ImportJob job = new ImportJob(UUID.randomUUID(), "statement.pdf", "hash", "objects/key", "PDF");
+
+        assertThat(ImportJobDto.Progress.of(job).holdDueAt()).isNull();
+        // A review that was rejected can still carry the locked hold; nothing is due any more.
+        assertThat(ImportJobDto.Progress.of(failedJob("x", "IMPORT_TRUST_REVIEW_REJECTED"), null, locked(DUE)).holdDueAt())
+                .isNull();
+    }
+
+    @Test
+    void overdueStartsJustAfterTheDueTimeForBothKindsOfHold() {
+        for (ImportJobDto.LockedHold hold : new ImportJobDto.LockedHold[] {null, locked(DUE)}) {
+            assertThat(ImportJobDto.Progress.of(heldForTrust(), null, hold, DUE).holdOverdue()).isFalse();
+            assertThat(ImportJobDto.Progress.of(heldForTrust(), null, hold, DUE.plusMillis(1)).holdOverdue()).isTrue();
+        }
+    }
 }

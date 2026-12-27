@@ -168,6 +168,7 @@ class DataExportServiceTest {
     private StatementContentService statementContentService;
     private ImportSessionRepository importSessionRepository;
     private ImportSessionService importSessionService;
+    private com.finora.imports.ImportAnswersService importAnswersService;
     private StatementImportRepository statementImportRepository;
     private StatementImportService statementImportService;
     private GmailConnectionRepository gmailConnectionRepository;
@@ -226,6 +227,9 @@ class DataExportServiceTest {
         statementContentService = mock(StatementContentService.class);
         importSessionRepository = mock(ImportSessionRepository.class);
         importSessionService = mock(ImportSessionService.class);
+        importAnswersService = new com.finora.imports.ImportAnswersService(importSessionService, importSessionRepository,
+                mock(com.finora.security.crypto.RowEncryptor.class), mock(com.finora.imports.ImportService.class),
+                new ObjectMapper());
         statementImportRepository = mock(StatementImportRepository.class);
         statementImportService = mock(StatementImportService.class);
         gmailConnectionRepository = mock(GmailConnectionRepository.class);
@@ -327,7 +331,7 @@ class DataExportServiceTest {
                 new GoogleReauthVerifier(passwordEncoder, googleIdTokenVerifierService, appleIdTokenVerifierService), accountRepository, transactionRepository,
                 budgetService, goalRepository, goalContributionRepository, categoryRepository, categoryRuleRepository, relationshipService,
                 netWorthSnapshotRepository, merchantRepository, importJobRepository, importSessionRepository,
-                importSessionService, statementImportRepository, statementImportService, gmailConnectionRepository,
+                importSessionService, importAnswersService, statementImportRepository, statementImportService, gmailConnectionRepository,
                 userSettingsService, workspaceSettingsService, bankManagementService, auditService,
                 subscriptionRepository, planRepository, planChangeRepository,
                 supportTicketRepository, supportTicketAttachmentRepository, feedbackEntryRepository,
@@ -961,7 +965,7 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
 
         DataExportService.ExportBundle bundle = service.buildBundle(userId, "correct-password", null, null);
 
-        Map<UUID, ImportSessionSummaryDto> byId = bundle.importSessions().stream()
+        Map<UUID, ImportSessionSummaryDto> byId = bundle.importSessions().stream().map(DataExportService.ImportSessionExport::session)
                 .collect(java.util.stream.Collectors.toMap(ImportSessionSummaryDto::id, s -> s));
         assertThat(byId.get(single.getId()).rowCount()).isEqualTo(3);
         assertThat(byId.get(multi.getId()).rowCount()).isEqualTo(5);
@@ -992,13 +996,16 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
         DataExportService.ExportBundle bundle = service.buildBundle(userId, "correct-password", null, null);
 
         assertThat(bundle.importSessions()).hasSize(1);
-        assertThat(bundle.importSessions().get(0).id()).isEqualTo(healthy.getId());
-        assertThat(bundle.importSessions().get(0).rowCount()).isEqualTo(4);
+        assertThat(bundle.importSessions().get(0).session().id()).isEqualTo(healthy.getId());
+        assertThat(bundle.importSessions().get(0).session().rowCount()).isEqualTo(4);
     }
 
     private static List<StagedRow> nRows(int n) {
         List<StagedRow> rows = new ArrayList<>();
-        for (int i = 0; i < n; i++) rows.add(null);
+        for (int i = 0; i < n; i++) {
+            rows.add(new StagedRow(java.time.LocalDate.of(2026, 11, 14), "ZORBIC TEAHOUSE", new java.math.BigDecimal("100.00"),
+                    "EXPENSE", "Other", "default", null, false, null, null));
+        }
         return rows;
     }
 

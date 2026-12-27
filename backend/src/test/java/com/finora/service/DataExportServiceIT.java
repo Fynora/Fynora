@@ -77,6 +77,7 @@ class DataExportServiceIT extends AbstractIntegrationTest {
     @Autowired private ImportJobRepository importJobRepository;
     @Autowired private ImportJobService importJobService;
     @Autowired private ImportSessionService importSessionService;
+    @Autowired private com.finora.imports.ImportAnswersService importAnswersService;
     @Autowired private ImportSessionRepository importSessionRepository;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private FeatureUsageService featureUsageService;
@@ -590,6 +591,47 @@ class DataExportServiceIT extends AbstractIntegrationTest {
         Map<String, byte[]> entries = export();
 
         assertThat(entries.keySet()).noneMatch(name -> name.startsWith("imports/"));
+    }
+
+    /** The answers given so far are the person's own data; the entry's other keys keep their names. */
+    @Test
+    void writeZip_includesTheUnfinishedAnswersOfAnImport() throws Exception {
+        var row = new com.finora.dto.ImportDto.StagedRow(java.time.LocalDate.of(2026, 11, 14), "ZORBIC TEAHOUSE",
+                new java.math.BigDecimal("100.00"), "EXPENSE", "Other", "default", null, false, null, null);
+        ImportSession session = importSessionService.createSession(userId, "nov.csv",
+                "nov".getBytes(StandardCharsets.UTF_8), List.of(row), null);
+        importAnswersService.save(userId, session.getId(), new com.finora.dto.ReviewAnswersDto.ReviewAnswers(0, false, false,
+                List.of(new com.finora.dto.ReviewAnswersDto.SectionAnswers(List.of(
+                        new com.finora.dto.ReviewAnswersDto.RowAnswer(0, null, null, "Zorbic category")),
+                        "new", null, null, null, null, false))));
+
+        JsonNode exported = new ObjectMapper().readTree(export().get("import_sessions.json")).get(0);
+
+        assertThat(exported.get("fileName").asText()).isEqualTo("nov.csv");
+        assertThat(exported.get("rowCount").asInt()).isEqualTo(1);
+        assertThat(exported.get("answers").get("sections").get(0).get("rows").get(0).get("category").asText())
+                .isEqualTo("Zorbic category");
+    }
+
+    /** The export also lists imports already added; nothing is left to answer on those. */
+    @Test
+    void writeZip_showsNoOpenQuestionsOnAnImportAlreadyAdded() throws Exception {
+        java.time.LocalDate day = java.time.LocalDate.of(2026, 11, 14);
+        java.math.BigDecimal amount = new java.math.BigDecimal("100.00");
+        var duplicate = new com.finora.dto.ImportDto.StagedRow(day, "ZORBIC TEAHOUSE", amount, "EXPENSE", "Other",
+                "default", null, true, null, null, new com.finora.dto.ImportDto.DuplicateMatch(UUID.randomUUID(),
+                        UUID.randomUUID(), day, "ZORBIC TEAHOUSE", amount, "EXPENSE", null, 1, "EXACT", "Same"));
+        ImportSession session = importSessionService.createSession(userId, "nov.csv",
+                "nov".getBytes(StandardCharsets.UTF_8), List.of(duplicate), null);
+        assertThat(exportedImport().get("openQuestions").asInt()).isEqualTo(1);
+
+        importSessionService.claimForConfirmation(userId, session.getId());
+
+        assertThat(exportedImport().get("openQuestions").asInt()).isZero();
+    }
+
+    private JsonNode exportedImport() throws Exception {
+        return new ObjectMapper().readTree(export().get("import_sessions.json")).get(0);
     }
 
     private ImportJob upload(String fileName, byte[] bytes, StatementUpload.Format format) throws Exception {

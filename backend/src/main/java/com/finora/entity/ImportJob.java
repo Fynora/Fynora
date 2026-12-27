@@ -1021,14 +1021,20 @@ public class ImportJob implements com.finora.imports.storage.StoredStatement {
     /** The promise the held-import copy makes to the user (#2052, Gate 1 spec §4). */
     public static final java.time.Duration HOLD_PROMISE = java.time.Duration.ofHours(48);
 
+    /** When {@link #HOLD_PROMISE} ends for the current hold, or null when not held. */
+    public Instant holdDueAt() {
+        boolean held = status == Status.HELD_FOR_REVIEW || status == Status.HELD_FOR_TRUST_REVIEW;
+        return held && finishedAt != null ? finishedAt.plus(HOLD_PROMISE) : null;
+    }
+
     /**
      * True while held for longer than {@link #HOLD_PROMISE} since this hold began. Exactly at the
      * promise is not yet overdue. {@code finishedAt} is set on every entry into a hold, so a
      * re-held or reopened job starts a fresh clock.
      */
     public boolean isHoldOverdue(Instant now) {
-        boolean held = status == Status.HELD_FOR_REVIEW || status == Status.HELD_FOR_TRUST_REVIEW;
-        return held && finishedAt != null && now.isAfter(finishedAt.plus(HOLD_PROMISE));
+        Instant dueAt = holdDueAt();
+        return dueAt != null && now.isAfter(dueAt);
     }
 
     /**
