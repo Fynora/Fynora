@@ -75,7 +75,8 @@ export function useStatementActions(onRemoved: (id: string, openNext: boolean) =
     const result = await statementImportsApi.reimport(statement.id, password);
     setOpen(null);
     navigateToReimport(navigate, {
-      reimportId: statement.id, staging: result.staging, accountId: result.accountId, accountName: result.accountName, password,
+      reimportId: statement.id, staging: result.staging, accountId: result.accountId, accountName: result.accountName,
+      onlyMonth: result.onlyMonth, password,
     });
   }, (code, message) => {
     if (code === PDF_PASSWORD_REQUIRED || code === PDF_PASSWORD_INVALID) {

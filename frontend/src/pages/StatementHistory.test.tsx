@@ -166,6 +166,15 @@ describe('import again', () => {
     expect(at.state).toEqual({ kind: 'reimport', reimportId: 'nov', staging: { rows: [], totalParsed: 0 }, accountId: 'axis', accountName: 'Axis Savings', password: undefined });
   });
 
+  it('passes on the one month a statement cut to its latest month may import again', async () => {
+    const user = userEvent.setup();
+    const onlyMonth = { from: '2026-11-01', to: '2026-11-30' };
+    vi.mocked(statementImportsApi.reimport).mockResolvedValue({ ...(staged as object), onlyMonth } as never);
+    await user.click(within(await open(user)).getByRole('button', { name: 'Read it again' }));
+    await waitFor(() => expect(at.pathname).toBe('/app/import'));
+    expect(at.state).toMatchObject({ kind: 'reimport', onlyMonth });
+  });
+
   it('asks for a password when the file needs one, lets a wrong one be corrected, and passes the right one on', async () => {
     const user = userEvent.setup();
     vi.mocked(statementImportsApi.reimport)
