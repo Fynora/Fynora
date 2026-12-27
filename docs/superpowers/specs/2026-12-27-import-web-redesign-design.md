@@ -198,6 +198,7 @@ The rules stay in `importReview.ts`. No answer is ever set by the page.
 - Filters: All, Guesses, Left out. When the balance check points at rows, a fourth, "To look at", shows them
   with their row numbers, since the check's details name rows by number.
 - Ten rows, then forty more at a time.
+- Ticking a possible duplicate changes its answer, so the tick and the answer always say the same thing.
 - A guess never blocks the import.
 - A category the file named that the person does not have is still shown as "(new category)".
 - "3 lines weren't read as payments" stays. Today it is lost for every queued upload, because the reopened
@@ -227,7 +228,7 @@ is unticked. A separate line says what is being added: "You're adding 40 of 42: 
 | The server's checks | What it says |
 |---|---|
 | The statement's totals or balances were checked and agree | A green line saying which was checked |
-| Agree, with notes | "Amounts add up, 1 note", and the note |
+| Agree, with a note that is not about the amounts | "Amounts add up, 1 note", and the note |
 | Something needs a look | Amber, "Look at this first", with what was expected and what is printed. The details are open |
 | Could not be checked | "This statement doesn't print enough to check the amounts." Grey, never green |
 | Same-day order only | A quiet note. Amounts are right |
