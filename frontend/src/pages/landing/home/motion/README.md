@@ -266,6 +266,7 @@ goes plain. An error in them ends the film the same way an error in the film doe
 | The five "never" lines | Each slides in from the left and is struck through as it climbs the screen (`neverReveal`). | In place and struck. |
 | The reason under the "never" lines | Faint, and still readable, until it is on the screen; then lit word by word in reading order as it climbs (`reasonReveal`, `--hf-said`). | Simply there. |
 | The plan cards | Come up into place as they reach the screen, one after the other (`planEnter`, `--hf-in`), and lean a little towards a mouse where they stand side by side. | In place. |
+| The tiles of the features block | A tile that is below the screen when the film starts waits out of sight, 48px low (`data-in="wait"`). It comes up once, in under a second, when its own top is 8% up the screen (`tileSeen`, `data-in="go"`); the tiles of one row follow each other 110ms apart, none later than the third (`--hf-turn`). The bars under Budgets wait empty and fill once, when they are 12% up the screen (`data-fill`). A tile that is on the screen or above it when the film starts is never touched, so nothing a visitor is looking at is taken away, and a link that jumps to the block shows its tiles coming up. | In place, bars full. |
 | The price | Counts from one cycle's figure to the other's over 700ms (`countTo`). | Changes at once. |
 
 How each is done, where that is not obvious:
@@ -319,7 +320,7 @@ because the stylesheet lays the part out for the pin and the sizes are read from
 
 | What | Pinned | Not pinned |
 | --- | --- | --- |
-| The months | Three screens tall. The heading and the six cards stay on the screen for two of them, the cards in one row that slides sideways (`monthsPose`, `--hf-months-x`). Each card's category is an empty dashed box until its month comes, then turns over into the category (`--hf-flip`, `data-off`). Skip stands at the foot and goes to Ask Fyn. | The plain page's grid, every category filled in, no Skip. |
+| The months | Three screens tall. The heading and the six cards stay on the screen for two of them, the cards in one row that slides sideways (`monthsPose`, `--hf-months-x`). Each card's category is an empty dashed box until its month comes, then turns over into the category (`--hf-flip`, `data-off`). Skip stands at the foot and goes to the block of features, the section after the months. Once the pin has let go Skip is hidden outright (`data-away`), because a link to the next section stops with the pin's last 90px under the header. | The plain page's grid, every category filled in, no Skip. |
 | The ending | 2.3 screens tall and dark. Its words are pinned for 1.3 of them on paper that opens from a circle (`endingPose`, `--hf-flood-clip`), and they come up from 0.7 of their size with it (`--hf-end-k`). | The plain page's paper-coloured section. |
 
 - **The months fit, or lie flat.** Where the heading and the cards are too tall for the screen,
@@ -621,6 +622,7 @@ browser no layout. These cost more, and each is kept on purpose:
 | The text of five counters | 5 elements | while each counts | The number shown is the film's. |
 | The text of a plan's price | 1 element | for 700ms after the billing cycle is changed | The price counts to its new figure. |
 | `--hf-in`, `--hf-rx`, `--hf-ry` of a plan card, `--hf-struck` of a "never" line, `--hf-said` of a word of the reason | 2 cards, 5 lines, 35 words | while they cross the screen, or the mouse is over a card | The stylesheet turns each into a transform, an opacity or the width of the strike. A value that has not changed is not written again. |
+| `data-in`, `--hf-turn` of a tile of the features block, `data-fill` of its bars | 7 tiles, 1 list | once each: when the film starts, and when the tile or the bars are first seen | The stylesheet turns each into a transition of opacity and transform. Once every tile is up the block is not read again. |
 | `--hf-months-x`, `--hf-months-in` of the row of months, `--hf-flip` of a card | 1 row, 6 cards | while the months are pinned | The stylesheet turns each into a transform or an opacity. `data-off` on a card changes its category's paint twice in the whole pin. |
 | `--hf-flood-clip` of the ending's paper, `--hf-end-k` of its words | 2 elements | while the ending is pinned | The paper opens from a circle: a `clip-path`, which costs a repaint of the paper and no layout. Once whole it is `none`. |
 

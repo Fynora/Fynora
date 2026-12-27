@@ -1,12 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CategoriesSection } from './CategoriesSection';
 import { RemembersSection } from './RemembersSection';
 import { AskFynSection } from './AskFynSection';
 import { NeverSection } from './NeverSection';
-import { askFyn, learning, trust } from '../landing-config';
-import { CATEGORY_ROWS, MONTH_CARDS, RECURRING_CATEGORY } from './sampleMonth';
+import { MemoryRouter } from 'react-router-dom';
+import { MoreSection } from './MoreSection';
+import { askFyn, home, learning, trust } from '../landing-config';
+import { CATEGORY_ROWS, MONTH_CARDS, MORE_BUDGETS, MORE_PEOPLE, RECURRING_CATEGORY } from './sampleMonth';
 
 const all = (root: ParentNode, selector: string) => [...root.querySelectorAll<HTMLElement>(selector)];
 const section = (container: HTMLElement) => container.querySelector('section') as HTMLElement;
@@ -91,6 +93,19 @@ describe('RemembersSection', () => {
     expect(pin.lastElementChild).toBe(skip);
     expect(pin.querySelector('[data-months]')).not.toBeNull();
     expect(pin.querySelector('h2')).not.toBeNull();
+  });
+
+  // The block of other features comes straight after the months. Skip goes to it, not past it.
+  it('sends Skip to the features block, the section after the months', async () => {
+    const next = document.createElement('section');
+    next.id = 'more-features';
+    document.body.append(next);
+    const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    render(<RemembersSection film />);
+    await userEvent.click(screen.getByRole('button', { name: 'Skip this part' }));
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    scrolled.mockRestore();
+    next.remove();
   });
 });
 
@@ -218,5 +233,72 @@ describe('NeverSection', () => {
       'Export your data or delete your account from Settings, any time',
     ]);
     for (const line of kept) expect(trust.always).toContain(line);
+  });
+});
+
+describe('MoreSection', () => {
+  const show = () =>
+    render(
+      <MemoryRouter>
+        <MoreSection />
+      </MemoryRouter>,
+    );
+
+  it('is the part the Features link opens, with one heading and one sentence under it', () => {
+    const { container } = show();
+    expect(section(container)).toHaveAttribute('id', 'more-features');
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('More than a sorted statement.');
+    expect(screen.getByText(home.more.lead)).toBeInTheDocument();
+  });
+
+  it('lists seven things the product does, each with its name and one sentence', () => {
+    const { container } = show();
+    const tiles = all(container, '[data-tile]');
+    expect(tiles.map((tile) => tile.getAttribute('data-tile'))).toEqual(['people', 'budgets', 'goals', 'reports', 'insights', 'events', 'converter']);
+    expect(tiles.map((tile) => tile.tagName)).toEqual(Array(7).fill('LI'));
+    expect(tiles.map((tile) => within(tile).getByRole('heading', { level: 3 }).textContent)).toEqual([
+      'People', 'Budgets', 'Goals', 'Reports', 'Insights', 'Trips and events', 'Statement to Excel',
+    ]);
+    tiles.forEach((tile, i) => expect(within(tile).getByText(home.more.tiles[i].line)).toBeInTheDocument());
+  });
+
+  // Owner decision, 2026-09-21: investments are a small side feature and are not marketed on the
+  // public page. And the year in review has no way in from the web app's menu, so it is not offered.
+  it('names neither investments nor a year in review', () => {
+    const { container } = show();
+    expect(container.textContent).not.toMatch(/invest/i);
+    expect(container.textContent).not.toMatch(/year in review|wrapped/i);
+  });
+
+  // The rows under People and the bars under Budgets are a drawing of the idea, not anyone's money.
+  it('draws its sample rows for the eye only, and says they are a sample', () => {
+    const { container } = show();
+    const drawn = all(container, '[data-sample]');
+    expect(drawn.map((d) => d.closest('[data-tile]')?.getAttribute('data-tile'))).toEqual(['people', 'budgets']);
+    drawn.forEach((d) => expect(d).toHaveAttribute('aria-hidden', 'true'));
+    expect(all(drawn[0], 'li').map((li) => li.textContent)).toEqual(MORE_PEOPLE.map(([name, state]) => `${name}${state}`));
+    expect(all(drawn[1], 'li').map((li) => li.textContent)).toEqual(MORE_BUDGETS.map(([category, , , said]) => `${category}${said}`));
+    // The note is about rows a screen reader does not hear, so it is for the eye too.
+    expect(screen.getByText('Sample figures.')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('uses built-in category names in the budget sample, and never spends more than the limit', () => {
+    const builtIn = CATEGORY_ROWS.flat();
+    for (const [category, spent, limit] of MORE_BUDGETS) {
+      expect(builtIn).toContain(category);
+      expect(spent).toBeGreaterThan(0);
+      expect(spent).toBeLessThan(limit);
+    }
+  });
+
+  it('links the converter tile to the free converter page, and nothing else', () => {
+    const { container } = show();
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', '/bank-statement-to-excel');
+    expect(links[0]).toHaveAccessibleName('Open the statement converter');
+    expect(links[0].closest('[data-tile]')).toHaveAttribute('data-tile', 'converter');
+    expect(container.querySelectorAll('button')).toHaveLength(0);
   });
 });

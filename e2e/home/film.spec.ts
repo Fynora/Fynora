@@ -206,6 +206,7 @@ test.describe('at every size', () => {
         // a link or a search of the page brings it, and must be there to be read.
         for (const [id, part] of [
           ['categories', '#categories'],
+          ['more-features', '#more-features .hf-more-grid'],
           ['trust', '#trust [data-never="4"]'],
           ['pricing', '#pricing .hf-plans'],
         ] as const) {
@@ -216,6 +217,21 @@ test.describe('at every size', () => {
           // A few frames: the movement reads the page once a frame, and is told of a heading
           // coming onto the screen a frame or two after it has.
           await page.waitForTimeout(250);
+          if (id === 'more-features') {
+            // The first time a tile is seen it takes up to a second to come up. If one never
+            // does, the check below says which.
+            await page
+              .waitForFunction(
+                () =>
+                  [...document.querySelectorAll('#more-features [data-tile]')].every((tile) => {
+                    const css = getComputedStyle(tile);
+                    return tile.getAttribute('data-in') === 'wait' || (css.opacity === '1' && css.transform === 'none');
+                  }),
+                undefined,
+                { timeout: 3000 },
+              )
+              .catch(() => undefined);
+          }
           expect.soft(await inPage(page, sectionFaults, id), `${size}, at ${id}`).toEqual([]);
           expect.soft(await inPage(page, scrollsSideways), `${size}, at ${id}: the page scrolls sideways`).toBe(false);
         }
@@ -477,7 +493,7 @@ for (const [width, height] of [
                 faces.set(face, (faces.get(face) ?? 0) + 1);
               }
               sections =
-                ` [${['film', 'how', 'categories', 'features', 'ask-fyn', 'trust', 'security', 'pricing', 'faq', 'final']
+                ` [${['film', 'how', 'categories', 'features', 'more-features', 'ask-fyn', 'trust', 'security', 'pricing', 'faq', 'final']
                   .map((id) => `${id} ${Math.round(document.getElementById(id)?.getBoundingClientRect().height ?? 0)}`)
                   .join(', ')}]` + ` {${[...faces].map(([face, count]) => (count > 1 ? `${face} x${count}` : face)).join(', ')}}`;
             }
@@ -657,7 +673,7 @@ for (const [width, height] of [
     // time it was tried: the visitor stood at the questions, and as the film measured, the browser
     // (which holds on to what is on the screen while a page changes) left them 1734px above, in
     // the section before. So each link is looked at after the film has measured, not after a wait.
-    for (const id of ['how', 'categories', 'features', 'ask-fyn', 'trust', 'security', 'pricing', 'faq', 'final']) {
+    for (const id of ['how', 'categories', 'features', 'more-features', 'ask-fyn', 'trust', 'security', 'pricing', 'faq', 'final']) {
       test(`/#${id} lands on its section and is still there, on the plain page, once the film has measured`, async ({ page }) => {
         await page.addInitScript(() => {
           const counted = window as unknown as { filmMarks: number };

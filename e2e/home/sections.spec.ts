@@ -156,8 +156,8 @@ for (const [width, height] of [
       await open(page);
       await expect(page.locator(FILM_ON)).toHaveCount(1);
       const headings = page.locator(`${ROOT} h2[data-split]`);
-      // Five that rise when they are seen, and the ending's, which is let go by its paper opening.
-      await expect(headings).toHaveCount(6);
+      // Six that rise when they are seen, and the ending's, which is let go by its paper opening.
+      await expect(headings).toHaveCount(7);
       await expect(page.locator(`${ROOT} #final h2[data-split="late"]`)).toHaveCount(1);
       // None is on the first screen, and each is held down.
       for (const state of await headings.evaluateAll((all) => all.map((h) => h.getAttribute('data-rise')))) expect(state).toBe('wait');
@@ -290,12 +290,97 @@ for (const [width, height] of [
       expect(problems).toEqual([]);
     });
 
-    test('Skip in the months lands on Ask Fyn', async ({ page }) => {
+    // The block of other features is the section after the months: Skip goes to it, not past it.
+    test('Skip in the months lands on the block of features', async ({ page }) => {
       await open(page);
       await expect(page.locator(FILM_ON)).toHaveCount(1);
       await through(page, 'features', 0.3);
       await page.locator('#features').getByRole('button', { name: 'Skip this part' }).click();
-      await expect.poll(() => page.evaluate(() => Math.abs(document.getElementById('ask-fyn')!.getBoundingClientRect().top)), { timeout: 5000 }).toBeLessThanOrEqual(1);
+      await expect.poll(() => page.evaluate(() => Math.abs(document.getElementById('more-features')!.getBoundingClientRect().top)), { timeout: 5000 }).toBeLessThanOrEqual(1);
+    });
+
+    // "Features" used to open "Correct it once", which is one feature. It opens the list of them.
+    test('Features in the top bar opens the block of features, clear of the header', async ({ page }) => {
+      const { problems } = await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      // Below 1000px the links are in the menu, which is a `details`.
+      const menu = page.locator(`${ROOT} header .hf-menu > summary`);
+      if (await menu.isVisible()) await menu.click();
+      await page.locator(`${ROOT} header a[href="#more-features"]:visible`).first().click();
+      const place = () =>
+        page.evaluate(() => ({
+          top: Math.round(document.getElementById('more-features')!.getBoundingClientRect().top),
+          header: Math.round(document.querySelector('[data-home-film] header')!.getBoundingClientRect().bottom),
+        }));
+      // Where the browser stops a link to a section: 90px down (home.css), under the header.
+      await expect.poll(async () => (await place()).top, { timeout: 8000 }).toBe(90);
+      await page.waitForTimeout(400);
+      const stood = await place();
+      expect(stood.top).toBe(90);
+      expect(stood.header).toBeLessThanOrEqual(stood.top);
+      await expect(page.getByRole('heading', { level: 2, name: 'More than a sorted statement.' })).toBeInViewport();
+      await expect(page.locator('#more-features [data-tile="people"]')).toBeInViewport();
+      // The last strip of the months' pin is under the header here, and Skip stands in it.
+      await expect(page.locator(`${ROOT} #features[data-pinned]`)).toHaveCount(1);
+      await expect(page.locator('#features .hf-skip-part')).toBeHidden();
+      // The tiles the link brought onto the screen come up, and are whole within a second or so.
+      await expect(page.locator('#more-features [data-tile="people"]')).toHaveAttribute('data-in', 'go');
+      await expect.poll(() => inPage(page, sectionFaults, 'more-features'), { timeout: 4000 }).toEqual([]);
+      expect(await inPage(page, scrollsSideways)).toBe(false);
+      expect(problems).toEqual([]);
+    });
+
+    test('the tiles of the features block wait below the screen, come up once as they reach it, and the budget bars fill once', async ({ page }) => {
+      const { problems } = await open(page);
+      await expect(page.locator(FILM_ON)).toHaveCount(1);
+      const grid = '#more-features .hf-more-grid';
+      const tiles = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>('#more-features [data-tile]')].map((tile) => {
+            const css = getComputedStyle(tile);
+            return { mark: tile.getAttribute('data-in'), opacity: Number(css.opacity), low: new DOMMatrixReadOnly(css.transform).m42 };
+          }),
+        );
+      const bars = () =>
+        page.evaluate(() => ({
+          mark: document.querySelector('#more-features .hf-more-bars')!.getAttribute('data-fill'),
+          drawn: [...document.querySelectorAll<HTMLElement>('#more-features .hf-more-bars i')].map((bar) => new DOMMatrixReadOnly(getComputedStyle(bar).transform).a),
+        }));
+      const WAITS = { mark: 'wait', opacity: 0, low: 48 };
+      const UP = { mark: 'go', opacity: 1, low: 0 };
+
+      // From the top of the page the block is far below the screen: every tile waits, unseen.
+      expect(await tiles()).toEqual(Array.from({ length: 7 }, () => WAITS));
+      expect(await bars()).toEqual({ mark: 'wait', drawn: [0, 0, 0] });
+
+      // The grid's top just under the foot of the screen: still waiting.
+      await bring(page, grid, 1.02);
+      await page.waitForTimeout(300);
+      expect(await tiles()).toEqual(Array.from({ length: 7 }, () => WAITS));
+
+      // Its top a fifth of the way up: the first tile comes up, and is whole within a second or
+      // so. The last tile, further down the page at every size, still waits.
+      await bring(page, grid, 0.8);
+      await expect.poll(async () => (await tiles())[0], { timeout: 4000 }).toEqual(UP);
+      expect((await tiles())[6]).toEqual(WAITS);
+      await expect.poll(() => inPage(page, sectionFaults, 'more-features'), { timeout: 4000 }).toEqual([]);
+
+      // The bars half-way up the screen: they fill.
+      await bring(page, '#more-features .hf-more-bars', 0.5);
+      await expect.poll(bars, { timeout: 4000 }).toEqual({ mark: 'go', drawn: [1, 1, 1] });
+
+      // Back under the foot of the screen: once is once. No tile is hidden again, no bar emptied.
+      await bring(page, grid, 1.02);
+      await page.waitForTimeout(300);
+      expect((await tiles())[0]).toEqual(UP);
+      expect(await bars()).toEqual({ mark: 'go', drawn: [1, 1, 1] });
+
+      // With the last tile high on the screen, all seven are up.
+      await bring(page, '#more-features [data-tile="converter"]', 0.3);
+      await expect.poll(tiles, { timeout: 4000 }).toEqual(Array.from({ length: 7 }, () => UP));
+      await expect.poll(() => inPage(page, sectionFaults, 'more-features'), { timeout: 4000 }).toEqual([]);
+      expect(await inPage(page, scrollsSideways)).toBe(false);
+      expect(problems).toEqual([]);
     });
 
     test('the ending is dark until its paper opens from a circle, and ends whole with its heading and button', async ({ page }) => {
@@ -584,6 +669,13 @@ test.describe('on the plain page, at 1440x860', () => {
     });
     expect(months).toEqual({ tall: true, rows: 2, filled: true, inside: true });
     expect(await inPage(page, sectionFaults, 'features', 0)).toEqual([]);
+
+    // The block of features stands still: seven tiles, nothing in it moved or faded.
+    await bring(page, '#more-features .hf-more-grid', 0.2);
+    await expect(page.locator('#more-features [data-tile]')).toHaveCount(7);
+    expect((await drawn(page, '#more-features [data-tile]')).every((tile) => tile.opacity === 1 && tile.flat && tile.x === 0 && tile.y === 0)).toBe(true);
+    expect(await inPage(page, sectionFaults, 'more-features')).toEqual([]);
+    await expect(page.locator('#more-features a')).toHaveAttribute('href', '/bank-statement-to-excel');
 
     await bring(page, '#final a', 0.5);
     const ending = await page.evaluate(() => {

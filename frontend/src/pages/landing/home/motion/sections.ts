@@ -92,6 +92,23 @@ export function planEnter(top: number, screenH: number, index: number): number {
   return easeOut(part(up, tidy(0.04 + later), tidy(0.5 + later)));
 }
 
+/** A tile of the features block is seen once its top is this far up from the foot of the screen. */
+const TILE_SEEN = 0.08;
+/** The budget bars fill once their own top is this far up from the foot of the screen. */
+const BARS_SEEN = 0.12;
+/** No tile waits for more than this many of its row before it comes up. */
+const TILE_TURNS = 2;
+
+/**
+ * Whether a tile of the features block whose top is `top` px down the screen has been seen: it is
+ * on the screen by more than a sliver, or has gone by above it. A tile is held out of sight only
+ * on a "no" from here, so a place that cannot be told is a "yes".
+ */
+export function tileSeen(top: number, screenH: number): boolean {
+  if (!(screenH > 0) || !Number.isFinite(screenH) || !Number.isFinite(top)) return true;
+  return top < screenH * (1 - TILE_SEEN);
+}
+
 /** The months lie flat as a grid rather than be drawn smaller than this share of full size. */
 const MONTHS_SMALLEST = 0.84;
 /** The ending stays a plain section rather than have its words drawn smaller than this. */
@@ -250,6 +267,69 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
   /** In one column, how far below the first card each card starts, in px. */
   let drops: number[] = [];
 
+  // ---- The block of features. A tile that is below the screen when the film starts is held out
+  // of sight (data-in="wait") and comes up once (data-in="go"), when it reaches the screen itself:
+  // the tiles of one row one after another (--hf-turn). The bars under Budgets are held empty the
+  // same way and fill once. A tile already on the screen, or above it, is never touched, so
+  // nothing a visitor is looking at is taken away.
+  const moreGrid = root.querySelector<HTMLElement>('.hf-more-grid');
+  const tiles = moreGrid ? [...moreGrid.querySelectorAll<HTMLElement>('.hf-more-tile')] : [];
+  const bars = moreGrid?.querySelector<HTMLElement>('.hf-more-bars') ?? null;
+  /** For each tile, how far below the grid's top it stands, in px. */
+  let downs: number[] = [];
+  /** The tiles still held out of sight. */
+  const tilesHeld = new Set<HTMLElement>();
+  let barsHeld = false;
+  let tilesSet = false;
+
+  const measureTiles = (): void => {
+    if (!moreGrid || tiles.length === 0) return;
+    const tall = view.innerHeight;
+    const inRow = new Map<number, number>();
+    // Where a tile stands in the layout, which the way it is drawn while it waits leaves alone.
+    downs = tiles.map((tile) => (tile.offsetParent === moreGrid ? tile.offsetTop : tile.offsetTop - moreGrid.offsetTop));
+    const turns = downs.map((down) => {
+      const turn = inRow.get(down) ?? 0;
+      inRow.set(down, turn + 1);
+      return Math.min(TILE_TURNS, turn);
+    });
+    if (!tilesSet) {
+      tilesSet = true;
+      // Held only if no part of it is on the screen: its top is at the foot of the screen or lower.
+      const under = (at: number): boolean => tall > 0 && Number.isFinite(at) && at >= tall;
+      const top = moreGrid.getBoundingClientRect().top;
+      tiles.forEach((tile, i) => {
+        if (!under(top + downs[i])) return;
+        tilesHeld.add(tile);
+        marks.attr(tile, 'data-in', 'wait');
+      });
+      if (bars && under(bars.getBoundingClientRect().top)) {
+        barsHeld = true;
+        marks.attr(bars, 'data-fill', 'wait');
+      }
+    }
+    // A tile's turn in its row changes with the number of columns, until it has come up.
+    tiles.forEach((tile, i) => {
+      if (tilesHeld.has(tile)) marks.style(tile, '--hf-turn', String(turns[i]));
+    });
+  };
+
+  const moveTiles = (tall: number): void => {
+    if (!moreGrid || (tilesHeld.size === 0 && !barsHeld)) return;
+    const top = moreGrid.getBoundingClientRect().top;
+    if (!(top < tall * 1.1)) return;
+    const barsTop = barsHeld && bars ? bars.getBoundingClientRect().top : Number.NaN;
+    tiles.forEach((tile, i) => {
+      if (!tilesHeld.has(tile) || !tileSeen(top + downs[i], tall)) return;
+      tilesHeld.delete(tile);
+      marks.attr(tile, 'data-in', 'go');
+    });
+    if (barsHeld && bars && barsTop < tall * (1 - BARS_SEEN)) {
+      barsHeld = false;
+      marks.attr(bars, 'data-fill', 'go');
+    }
+  };
+
   // ---- The months. Pinned where the heading and the cards fit on one screen, the cards in a row
   // that slides as the pin goes by. Where they do not fit, the part is left as the plain page has
   // it: a grid, every category filled in.
@@ -258,6 +338,13 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
   const monthsHead = pin?.querySelector<HTMLElement>(':scope > .hf-wrap') ?? null;
   const track = pin?.querySelector<HTMLElement>('[data-months]') ?? null;
   const months = track ? [...track.querySelectorAll<HTMLElement>('[data-month]')] : [];
+  // The page draws Skip only once it has been told the film is on, which is after this starts:
+  // the button is looked for when it is wanted, and again if React has drawn another.
+  let monthsSkip: HTMLElement | null = null;
+  const skipOfMonths = (): HTMLElement | null => {
+    if (!monthsSkip?.isConnected) monthsSkip = pin?.querySelector<HTMLElement>('.hf-skip-part') ?? null;
+    return monthsSkip;
+  };
   /** How far the row of cards slides, in px. Null while the months lie flat. */
   let pan: number | null = null;
 
@@ -283,6 +370,7 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
       marks.forget(remembers);
       marks.forget(track);
       for (const card of months) marks.forget(card);
+      if (monthsSkip) marks.forget(monthsSkip);
       return;
     }
     k = Math.min(1, k);
@@ -294,6 +382,11 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
   const moveMonths = (tall: number): void => {
     if (pan === null || !remembers || !track) return;
     const box = remembers.getBoundingClientRect();
+    // Skip is for the pin. Once the pin has let go there is nothing left to skip, and a link to
+    // the next section stops with the pin's last strip, where Skip stands, under the header.
+    // Marked above the screen as well, so that the keyboard does not find it there.
+    const skip = skipOfMonths();
+    if (skip) marks.attr(skip, 'data-away', box.bottom < tall - 1 ? '' : null);
     if (!(box.top < tall && box.bottom > 0)) return;
     const travel = box.height - tall;
     const pose = monthsPose(travel > 0 ? -box.top / travel : 1, pan, months.length);
@@ -678,6 +771,7 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
       down += card.offsetHeight + gap;
       return oneColumn ? at : 0;
     });
+    measureTiles();
   };
 
   // ---- The plan cards lean towards a mouse (never a finger), where they stand side by side.
@@ -844,6 +938,7 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
       const tall = view.innerHeight;
 
       moveMonths(tall);
+      moveTiles(tall);
       moveEnding(tall);
       askInTurn(tall);
       askOnTrack(tall);
@@ -927,6 +1022,8 @@ export function createSections(root: HTMLElement, mode: LayoutMode, env: { leans
         plans.removeEventListener('pointerleave', left, true);
       }
       leaning.clear();
+      tilesHeld.clear();
+      barsHeld = false;
       pan = null;
       reach = null;
       lastHeld = false;

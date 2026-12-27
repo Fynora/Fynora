@@ -29,11 +29,11 @@ afterEach(() => {
 });
 
 describe('Landing', () => {
-  it('has one h1, eight sections in order, and every in-page link resolves', () => {
+  it('has one h1, nine sections in order, and every in-page link resolves', () => {
     show();
     const ids = [...document.querySelectorAll('main > section')].map((s) => s.id);
     // `categories` is no link's target: it is where the film's Skip goes.
-    expect(ids).toEqual(['film', 'categories', 'features', 'ask-fyn', 'trust', 'pricing', 'faq', 'final']);
+    expect(ids).toEqual(['film', 'categories', 'features', 'more-features', 'ask-fyn', 'trust', 'pricing', 'faq', 'final']);
     expect(document.querySelectorAll('h1')).toHaveLength(1);
     for (const s of document.querySelectorAll('main > section')) expect(s.querySelectorAll('h2').length).toBeGreaterThan(0);
     const links = [...document.querySelectorAll('a[href^="#"]')];
@@ -585,7 +585,7 @@ describe('Landing', () => {
       const root = document.querySelector('[data-home-film]')!;
       expect(root.hasAttribute('data-film')).toBe(false);
       expect(document.querySelectorAll('h1')).toHaveLength(1);
-      expect(document.querySelectorAll('main > section')).toHaveLength(8);
+      expect(document.querySelectorAll('main > section')).toHaveLength(9);
     });
   });
 

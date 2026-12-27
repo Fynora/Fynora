@@ -97,20 +97,24 @@ describe('createSections: the pinned months and the ending', () => {
   const fit = () => one('#features').getAttribute('data-fit');
   let watched: Set<Element>;
 
-  function show({ pin = H, head = 200, track = 400, long = 3000, words = 400 }: { pin?: Size; head?: Size; track?: Size; long?: Size; words?: Size } = {}) {
-    render(
-      <MemoryRouter>
-        <div data-home-film="" className="home-film" data-film="on">
-          <RemembersSection film />
-          <EndingSection />
-        </div>
-      </MemoryRouter>,
-    );
+  const drawn = (film: boolean) => (
+    <MemoryRouter>
+      <div data-home-film="" className="home-film" data-film="on">
+        <RemembersSection film={film} />
+        <EndingSection />
+      </div>
+    </MemoryRouter>
+  );
+
+  /** Gives back a way to draw the page again, with or without what only the film has (Skip). */
+  function show({ pin = H, head = 200, track = 400, long = 3000, words = 400, film = true }: { pin?: Size; head?: Size; track?: Size; long?: Size; words?: Size; film?: boolean } = {}) {
+    const { rerender } = render(drawn(film));
     sized(one('#features .hf-pin'), { clientHeight: pin, clientWidth: W });
     sized(one('#features .hf-pin > .hf-wrap'), { offsetHeight: head });
     sized(one('[data-months]'), { offsetHeight: track, scrollWidth: long });
     sized(one('[data-flood]'), { clientHeight: H, clientWidth: W });
     sized(one('[data-flood] > .hf-wrap'), { offsetHeight: words });
+    return (again: boolean) => rerender(drawn(again));
   }
 
   beforeEach(() => {
@@ -187,6 +191,55 @@ describe('createSections: the pinned months and the ending', () => {
     sections.stop();
   });
 
+  // A link to the section after the months stops with the last 90px of the pin still on the
+  // screen, under the header, and Skip stands in that strip.
+  it('takes Skip away once the pin has let go of the months, and brings it back inside the pin', () => {
+    show();
+    const sections = createSections(root(), WIDE);
+    const skip = one('#features .hf-skip-part');
+    const part = place(one('#features'), H, H * 3);
+    sections.frame(frame(16));
+    expect(skip, 'below the screen').not.toHaveAttribute('data-away');
+    for (const top of [0, -H, -2 * H]) {
+      part.mockReturnValue(box(top, H * 3));
+      sections.frame(frame(32));
+      expect(skip, `pinned, ${-top}px in`).not.toHaveAttribute('data-away');
+    }
+    // Where a link to the next section stops, then all the way off the top of the screen.
+    for (const bottom of [H - 2, 90, 0, -400]) {
+      part.mockReturnValue(box(bottom - H * 3, H * 3));
+      sections.frame(frame(48));
+      expect(skip, `the months end ${bottom}px down the screen`).toHaveAttribute('data-away', '');
+    }
+    part.mockReturnValue(box(-H, H * 3));
+    sections.frame(frame(64));
+    expect(skip, 'back inside the pin').not.toHaveAttribute('data-away');
+
+    part.mockReturnValue(box(90 - H * 3, H * 3));
+    sections.frame(frame(80));
+    sections.stop();
+    expect(skip, 'stopped').not.toHaveAttribute('data-away');
+  });
+
+  // The page draws Skip only once the movement code has said the film is on, which is after it
+  // has started: the button is not there to be found at the start.
+  it('takes away a Skip that was drawn after it started', () => {
+    const draw = show({ film: false });
+    const sections = createSections(root(), WIDE);
+    expect(document.querySelector('#features .hf-skip-part')).toBeNull();
+    const part = place(one('#features'), -H, H * 3);
+    sections.frame(frame(16));
+    draw(true);
+    const skip = one('#features .hf-skip-part');
+    sections.frame(frame(32));
+    expect(skip).not.toHaveAttribute('data-away');
+    part.mockReturnValue(box(90 - H * 3, H * 3));
+    sections.frame(frame(48));
+    expect(skip).toHaveAttribute('data-away', '');
+    sections.stop();
+    expect(skip).not.toHaveAttribute('data-away');
+  });
+
   it('lays the months flat where they would have to shrink below 84 hundredths', () => {
     show({ track: 800 });
     const sections = createSections(root(), WIDE);
@@ -232,13 +285,17 @@ describe('createSections: the pinned months and the ending', () => {
     let track = 400;
     show({ track: () => track });
     const sections = createSections(root(), WIDE);
-    place(one('#features'), -H, H * 3);
+    const part = place(one('#features'), -H, H * 3);
     sections.frame(frame(16));
     expect(all('[data-month][data-off]')).toHaveLength(3);
+    part.mockReturnValue(box(90 - H * 3, H * 3));
+    sections.frame(frame(24));
+    expect(one('#features .hf-skip-part')).toHaveAttribute('data-away', '');
 
     track = 900;
     sections.resize();
     expect(one('#features')).not.toHaveAttribute('data-pinned');
+    expect(one('#features .hf-skip-part')).not.toHaveAttribute('data-away');
     expect(one('[data-months]')).not.toHaveAttribute('style');
     expect(all('[data-month]').some((card) => card.hasAttribute('data-off') || card.hasAttribute('style'))).toBe(false);
     sections.frame(frame(32));
