@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RefundQuestion } from './RefundQuestion';
@@ -23,6 +23,7 @@ const kinds = [
 ];
 const onChanged = vi.fn();
 const onMoreChoices = vi.fn();
+let slowClock: MockInstance<typeof performance.now>;
 
 function ask(over: Partial<typeof row> = {}) {
   return render(<RefundQuestion row={{ ...row, ...over }} sender={sender} kinds={kinds} onChanged={onChanged} onMoreChoices={onMoreChoices} />);
@@ -36,7 +37,15 @@ describe('RefundQuestion', () => {
     vi.mocked(transactionsApi.unlinkRefund).mockReset().mockResolvedValue({} as never);
     vi.mocked(inflowApi.setChoice).mockReset().mockResolvedValue({} as never);
     vi.mocked(inflowApi.clearChoice).mockReset().mockResolvedValue({} as never);
+    // After an answer is saved, React can pause between drawing the result and running the effect
+    // that moves focus to it. It pauses only when the draw took longer than its 5 ms time slice,
+    // so a fast machine never shows the gap and a slow one sometimes does. Making every look at
+    // the clock cost 10 ms forces that pause on every run, so a check that reads focus without
+    // waiting for it fails here every time instead of now and then on CI.
+    let now = performance.now();
+    slowClock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 10));
   });
+  afterEach(() => slowClock.mockRestore());
 
   it('asks one clear question', () => {
     ask();
@@ -59,7 +68,7 @@ describe('RefundQuestion', () => {
     expect(transactionsApi.linkRefund).toHaveBeenCalledWith('c1', 'p1');
     expect(onChanged).toHaveBeenLastCalledWith(true);
     expect(result).toHaveAttribute('role', 'status');
-    expect(result).toHaveFocus();
+    await waitFor(() => expect(result).toHaveFocus());
 
     await userEvent.click(button('Undo'));
     expect(await screen.findByText('Is this a refund for your ₹421 payment on 27 Oct?')).toBeInTheDocument();
@@ -76,7 +85,8 @@ describe('RefundQuestion', () => {
     expect(screen.getByText('What was it?')).toHaveFocus();
     expect(onChanged).not.toHaveBeenCalled();
     await userEvent.click(button(choice));
-    expect(await screen.findByText(saved)).toHaveFocus();
+    const result = await screen.findByText(saved);
+    await waitFor(() => expect(result).toHaveFocus());
     expect(inflowApi.setChoice).toHaveBeenCalledWith('c1', kindId, 'ROW');
     await userEvent.click(button('Undo'));
     await waitFor(() => expect(inflowApi.clearChoice).toHaveBeenCalledWith('c1', 'ROW'));
