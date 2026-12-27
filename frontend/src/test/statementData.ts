@@ -31,7 +31,7 @@ export function aCoverage(group: AccountStatementGroup, gaps: [string, string, (
   return {
     accountId: group.accountId, coverageStatus: gaps.length ? 'HAS_GAPS' : 'COMPLETE', coveredDays: 0, missingDays: 0,
     coveragePercentage: null, hasGaps: gaps.length > 0, hasOverlaps: false, hasNonStandardPeriods: false, hasDuplicatePeriods: false,
-    segments: live.flatMap((s) => {
+    segments: live.flatMap((s): AccountCoverage['segments'] => {
       const own = approximate[s.id];
       if (own) return [{ statementImportId: s.id, periodStart: own[0], periodEnd: own[1], classification: 'STANDARD', approximate: true }];
       if (!s.statementPeriodStart || !s.statementPeriodEnd) return [];

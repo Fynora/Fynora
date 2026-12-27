@@ -131,7 +131,7 @@ export function countInYear(groups: AccountStatementGroup[], rows: Row[], year: 
   }).length;
 }
 
-const inWords = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+const inWords = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 const NAMED_GAPS = 3;
 
 /** What the year's gaps are, and which accounts could not be checked. Empty when no account is ever checked. */
