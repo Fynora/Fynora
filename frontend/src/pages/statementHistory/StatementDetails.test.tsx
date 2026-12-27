@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { statementImportsApi } from '../../api/endpoints';
@@ -18,7 +18,7 @@ const base = aStatement('s', '2026-11-01', '2026-11-30', {
   displayTitle: 'SBI Savings ••1234', displaySubtitle: 'Nov 2026 statement', fileName: 'nov.pdf', openingBalance: 1000, closingBalance: 750.25,
 });
 const many = (n: number) => Array.from({ length: n }, (_, i) => aTransaction(`t${i + 1}`, `2026-11-${String(i + 1).padStart(2, '0')}`, 10));
-const spies = { onOriginal: vi.fn(), onSummary: vi.fn(), onImportAgain: vi.fn(), onDelete: vi.fn(), onChoose: vi.fn() };
+const spies = { onOriginal: vi.fn(), onSummary: vi.fn(), onImportAgain: vi.fn(), onDelete: vi.fn(), onChoose: vi.fn(), onPlans: vi.fn() };
 type Over = Partial<Parameters<typeof StatementDetails>[0]>;
 
 function open(s: StatementSummary, others: StatementSummary[] = [], group: Partial<AccountStatementGroup> = {}, over: Over = {}) {
@@ -29,7 +29,7 @@ function open(s: StatementSummary, others: StatementSummary[] = [], group: Parti
     const dates = new Map(all.filter((d) => d.statementPeriodStart).map((d) => [d.id, { start: d.statementPeriodStart!, end: d.statementPeriodEnd!, approximate: false }]));
     return (
       <QueryClientProvider client={client}>
-        <ThemeProvider><StatementDetails chosen={{ kind: 'statement', statement: x, group: g }} all={all} dates={dates} summaryIncluded summaryBusy={false} error={null} previous={null} next={null} {...spies} {...over} /></ThemeProvider>
+        <ThemeProvider><StatementDetails chosen={{ kind: 'statement', statement: x, group: g }} all={all} dates={dates} summaryIncluded wholeFileAllowed={null} summaryBusy={false} error={null} previous={null} next={null} {...spies} {...over} /></ThemeProvider>
       </QueryClientProvider>
     );
   };
@@ -159,6 +159,58 @@ describe('notes', () => {
     expect(screen.getByText('SBI Savings, about 2 to 27 November 2026')).toBeInTheDocument();
     expect(screen.getByText('This file prints no dates. They come from its first and last transaction.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Download original/ })).toHaveTextContent('CSV');
+  });
+});
+
+describe('only the latest month', () => {
+  const cut: StatementSummary = { ...base, latestMonthOnly: true };
+  const FIRST = 'Only November was added from this file.';
+  const note = () => screen.queryByText(/was added from this file/);
+
+  it('says Plus can add the rest, and leads to the plans, when the plan has the limit', async () => {
+    open(cut, [], {}, { wholeFileAllowed: false });
+    expect(note()).toHaveTextContent(`${FIRST} Plus can add the rest.`);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'See Plus' }));
+    expect(spies.onPlans).toHaveBeenCalledOnce();
+  });
+
+  it('says to import it again when the plan has no limit', () => {
+    open(cut, [], {}, { wholeFileAllowed: true });
+    expect(note()).toHaveTextContent(`${FIRST} Import it again to add the rest.`);
+    expect(screen.queryByRole('button', { name: 'See Plus' })).not.toBeInTheDocument();
+  });
+
+  it('only says what was added while the plan is not known', () => {
+    open(cut);
+    expect(note()?.textContent).toBe(FIRST);
+    expect(screen.queryByRole('button', { name: 'See Plus' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['its account was deleted', { deleted: true }, {}],
+    ['its account uses Bank Sync', { primarySource: 'ACCOUNT_AGGREGATOR' as const }, {}],
+    ['it was replaced', {}, { supersededBy: 'x' }],
+  ])('offers nothing when it cannot be imported again: %s', (_why, group, over) => {
+    open({ ...cut, ...over }, [], group, { wholeFileAllowed: false });
+    expect(note()?.textContent).toBe(FIRST);
+    expect(screen.queryByRole('button', { name: 'See Plus' })).not.toBeInTheDocument();
+  });
+
+  it('is gone once the whole file is here, and stays when the second copy was cut too', () => {
+    const again = { sameFileAs: 's', importedAt: '2026-12-02T10:00:00Z' };
+    open(cut, [aStatement('two', '2026-09-01', '2026-11-30', again)], {}, { wholeFileAllowed: true });
+    expect(note()).not.toBeInTheDocument();
+    cleanup();
+    open(cut, [aStatement('two', '2026-11-01', '2026-11-30', { ...again, latestMonthOnly: true })], {}, { wholeFileAllowed: true });
+    expect(note()).toBeInTheDocument();
+  });
+
+  it('is not shown without the mark, or when the month is not known', () => {
+    open(base, [], {}, { wholeFileAllowed: false });
+    expect(note()).not.toBeInTheDocument();
+    cleanup();
+    open({ ...cut, statementPeriodStart: null }, [], {}, { wholeFileAllowed: false });
+    expect(note()).not.toBeInTheDocument();
   });
 });
 

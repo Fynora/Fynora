@@ -112,12 +112,12 @@ export default function StatementHistory() {
             <DetailsFrame wide={page.wide} open={chosen !== null} shownId={chosen?.kind === 'statement' ? chosen.statement.id : chosen?.gap.start ?? null} onClose={page.close}>
               {chosen?.kind === 'statement' && (
                 <StatementDetails
-                  chosen={chosen} all={all} dates={page.dates} summaryIncluded={actions.summaryIncluded} summaryBusy={actions.summaryBusy.has(chosen.statement.id)}
+                  chosen={chosen} all={all} dates={page.dates} summaryIncluded={actions.summaryIncluded} summaryBusy={actions.summaryBusy.has(chosen.statement.id)} wholeFileAllowed={actions.wholeFileAllowed}
                   error={actions.downloadError?.statementId === chosen.statement.id ? actions.downloadError.message : null}
                   onOriginal={() => { void actions.downloadOriginal(chosen.statement); }} onSummary={() => { void actions.downloadSummary(chosen.statement); }}
                   onImportAgain={() => actions.show({ kind: 'again', statement: chosen.statement, needsPassword: false, wrong: false })}
                   onDelete={() => actions.show({ kind: 'delete', statement: chosen.statement })}
-                  onChoose={page.choose} previous={page.previous} next={page.next} onClose={onClose}
+                  onChoose={page.choose} onPlans={actions.showPlans} previous={page.previous} next={page.next} onClose={onClose}
                 />
               )}
               {chosen?.kind === 'gap' && <GapDetails chosen={chosen} previous={page.previous} next={page.next} onImport={toImport} onClose={onClose} />}

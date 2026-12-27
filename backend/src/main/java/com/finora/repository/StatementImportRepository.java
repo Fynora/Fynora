@@ -89,6 +89,8 @@ public interface StatementImportRepository extends JpaRepository<StatementImport
         String getSourceFormat();
         // Set when a later upload of the same period replaced this statement; the name says so.
         UUID getSupersededBy();
+        // Only the latest month of a longer file was added; see the entity's own doc comment.
+        boolean isLatestMonthOnly();
     }
 
     @Query("""
@@ -97,7 +99,8 @@ public interface StatementImportRepository extends JpaRepository<StatementImport
                   s.openingBalance AS openingBalance, s.closingBalance AS closingBalance,
                   s.totalAmountDue AS totalAmountDue, s.paymentDueDate AS paymentDueDate,
                   s.transactionsImported AS transactionsImported, s.transactionsSkipped AS transactionsSkipped,
-                  s.importedAt AS importedAt, s.storedSize AS storedSize, s.sourceFormat AS sourceFormat, s.supersededBy AS supersededBy
+                  s.importedAt AS importedAt, s.storedSize AS storedSize, s.sourceFormat AS sourceFormat, s.supersededBy AS supersededBy,
+                  s.latestMonthOnly AS latestMonthOnly
              FROM StatementImport s
             WHERE s.userId = :userId
             ORDER BY s.importedAt DESC
@@ -164,7 +167,8 @@ public interface StatementImportRepository extends JpaRepository<StatementImport
                   s.openingBalance AS openingBalance, s.closingBalance AS closingBalance,
                   s.totalAmountDue AS totalAmountDue, s.paymentDueDate AS paymentDueDate,
                   s.transactionsImported AS transactionsImported, s.transactionsSkipped AS transactionsSkipped,
-                  s.importedAt AS importedAt, s.storedSize AS storedSize, s.sourceFormat AS sourceFormat, s.supersededBy AS supersededBy
+                  s.importedAt AS importedAt, s.storedSize AS storedSize, s.sourceFormat AS sourceFormat, s.supersededBy AS supersededBy,
+                  s.latestMonthOnly AS latestMonthOnly
              FROM StatementImport s
             WHERE s.userId = :userId AND s.accountId IN :accountIds
             ORDER BY s.importedAt DESC
@@ -197,7 +201,8 @@ public interface StatementImportRepository extends JpaRepository<StatementImport
                   s.openingBalance AS openingBalance, s.closingBalance AS closingBalance,
                   s.totalAmountDue AS totalAmountDue, s.paymentDueDate AS paymentDueDate,
                   s.transactionsImported AS transactionsImported, s.transactionsSkipped AS transactionsSkipped,
-                  s.importedAt AS importedAt, s.storedSize AS storedSize, s.sourceFormat AS sourceFormat, s.supersededBy AS supersededBy
+                  s.importedAt AS importedAt, s.storedSize AS storedSize, s.sourceFormat AS sourceFormat, s.supersededBy AS supersededBy,
+                  s.latestMonthOnly AS latestMonthOnly
              FROM StatementImport s
             WHERE s.userId = :userId AND s.accountId = :accountId
               AND s.statementPeriodStart IS NOT NULL AND s.statementPeriodEnd IS NOT NULL

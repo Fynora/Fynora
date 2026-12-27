@@ -70,6 +70,14 @@ it('gives a row one label', () => {
   expect(rowsIn('Bank')[1]).not.toHaveTextContent('duplicates');
 });
 
+it('says a statement holds only its latest month, without the colour of a warning', () => {
+  render(ui([aGroup('b', 'Bank', [
+    aStatement('cut', '2026-02-01', '2026-02-28', { latestMonthOnly: true, duplicateCount: 2 }), aStatement('two', '2026-01-01', '2026-01-31', { duplicateCount: 1 }),
+  ])]));
+  expect(within(rowsIn('Bank')[0]).getByText('Latest month only')).not.toHaveClass('text-warning');
+  expect(within(rowsIn('Bank')[1]).getByText('1 possible duplicate')).toHaveClass('text-warning');
+});
+
 describe('accounts', () => {
   it('says how long a deleted one stays, and which use Bank Sync', () => {
     vi.useFakeTimers({ now: new Date('2026-12-10T10:00:00Z') });

@@ -98,6 +98,21 @@ class StatementHistoryFactsIT extends AbstractIntegrationTest {
         return (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "");
     }
 
+    /** The list reads a projection and one statement reads the entity, so both are asked. */
+    @Test
+    void aStatementCutToItsLatestMonthSaysSo() {
+        UUID cut = statement(hash());
+        UUID whole = statement(hash());
+        StatementImport s = statementImportRepository.findById(cut).orElseThrow();
+        s.setLatestMonthOnly(true);
+        statementImportRepository.save(s);
+
+        assertThat(listed().get(cut).latestMonthOnly()).isTrue();
+        assertThat(listed().get(whole).latestMonthOnly()).isFalse();
+        assertThat(statementImportService.getDetail(userId, cut).latestMonthOnly()).isTrue();
+        assertThat(statementImportService.getDetail(userId, whole).latestMonthOnly()).isFalse();
+    }
+
     @Test
     void aReplacedStatementNamesItsReplacement() {
         UUID old = statement(hash());

@@ -34,7 +34,7 @@ const nov = aStatement('nov', '2026-11-01', '2026-11-30', {
 const oct = aStatement('oct', '2026-10-01', '2026-10-31');
 const axis = aGroup('axis', 'Axis Savings', [nov, oct]);
 const free = { planCode: 'FREE', planName: 'Free', features: {} };
-const plus = { planCode: 'PLUS', planName: 'Plus', features: { STATEMENT_SUMMARY_PDF: true } };
+const plus = { planCode: 'PLUS', planName: 'Plus', features: { STATEMENT_SUMMARY_PDF: true, EXTENDED_HISTORY: true } };
 const staged = { staging: { rows: [], totalParsed: 0 }, accountId: 'axis', accountName: 'Axis Savings' } as never;
 const refuse = (errorCode: string, status = 400) => ({ response: { status, data: { errorCode, message: 'server copy' } } });
 const serve = (...groups: AccountStatementGroup[]) => {
@@ -317,6 +317,19 @@ describe('downloads', () => {
     await user.click(screen.getByRole('button', { name: 'Statement before' }));
     await user.click(within(await details()).getByRole('button', { name: /Fynora summary/ }));
     await waitFor(() => expect(statementImportsApi.downloadSummary).toHaveBeenLastCalledWith('oct', 'Fynora_Summary.pdf'));
+  });
+
+  it('says only the latest month was added, with what this plan can do about it', async () => {
+    const user = userEvent.setup();
+    serve({ ...axis, statements: [{ ...nov, latestMonthOnly: true }, oct] });
+    const { unmount } = draw('/app/statements?statement=nov');
+    expect(await within(await details()).findByText(/Import it again to add the rest/)).toBeInTheDocument();
+    unmount();
+    vi.mocked(entitlementsApi.mine).mockResolvedValue(free as never);
+    draw('/app/statements?statement=nov');
+    expect(await within(await details()).findByText(/Plus can add the rest/)).toBeInTheDocument();
+    await user.click(within(await details()).getByRole('button', { name: 'See Plus' }));
+    expect(at.pathname).toBe('/app/billing');
   });
 
   it('explains Plus on Free, and only then goes to the plans', async () => {

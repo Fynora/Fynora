@@ -99,7 +99,7 @@ export function StatementList({ groups, dates, chosenId, onChoose, onDownload, d
                 {list.slice(0, upTo).map((s) => {
                   const own = dates.get(s.id);
                   const label = rowLabel(s);
-                  const isWarning = label !== null && !s.supersededBy && !s.sameFileAs;
+                  const isWarning = label?.includes('duplicate');
                   const end = result(s);
                   const open = s.id === chosenId;
                   return (

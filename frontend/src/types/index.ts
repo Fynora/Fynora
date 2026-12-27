@@ -858,6 +858,9 @@ export interface StatementSummary {
   // the same account. Optional: an older server sends neither.
   supersededBy?: string | null;
   sameFileAs?: string | null;
+  // True when only the latest month of a longer file was added (the Free plan's one-month limit).
+  // The period above is then that month. Optional for the same reason.
+  latestMonthOnly?: boolean;
 }
 
 export interface AccountStatementGroup {

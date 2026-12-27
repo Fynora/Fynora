@@ -13645,6 +13645,7 @@ export interface components {
             supersededBy?: string;
             /** Format: uuid */
             sameFileAs?: string;
+            latestMonthOnly?: boolean;
         };
         ApiResponseStatementImportSummary: {
             success?: boolean;

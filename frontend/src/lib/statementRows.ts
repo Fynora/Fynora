@@ -2,7 +2,7 @@ import type { AccountStatementGroup, StatementSummary, Transaction } from '../ty
 import { statementSubtitle, statementTitle } from './statementName';
 
 /** What the Statement History page calls a statement, how it finds and orders them, and what it says a delete will do. */
-export type RowLabel = 'Replaced, not counted' | 'Imported again' | `${number} possible duplicate${'' | 's'}`;
+export type RowLabel = 'Replaced, not counted' | 'Imported again' | 'Latest month only' | `${number} possible duplicate${'' | 's'}`;
 type Dates = { start: string; end: string };
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -22,6 +22,7 @@ export const fullName = (s: StatementSummary, g: AccountStatementGroup) => `${g.
 export function rowLabel(s: StatementSummary): RowLabel | null {
   if (s.supersededBy) return 'Replaced, not counted';
   if (s.sameFileAs) return 'Imported again';
+  if (s.latestMonthOnly) return 'Latest month only';
   if (s.duplicateCount > 0) return `${s.duplicateCount} possible duplicate${s.duplicateCount === 1 ? '' : 's'}`;
   return null;
 }
@@ -89,6 +90,16 @@ export function importAgainBlocked(s: StatementSummary, g: AccountStatementGroup
   if (g.primarySource === 'ACCOUNT_AGGREGATOR') return "You can't import into an account that uses Bank Sync.";
   if (s.supersededBy) return 'A newer statement replaced this one. Import that one again instead.';
   return null;
+}
+
+/**
+ * The month a statement was cut to, as "November". Null when it was not cut, or when the whole file
+ * was imported later, so there is nothing left to add. `copies` is every live import of the same file.
+ */
+export function onlyMonthAdded(s: StatementSummary, copies: StatementSummary[]): string | null {
+  if (!s.latestMonthOnly || !s.statementPeriodStart || copies.some((x) => !x.latestMonthOnly)) return null;
+  const month = MONTHS[Number(s.statementPeriodStart.slice(5, 7)) - 1];
+  return month ? month[0].toUpperCase() + month.slice(1) : null;
 }
 
 /** The earlier copies that count again once `s` is deleted. None when `s` was itself replaced: they stay out. */

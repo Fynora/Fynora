@@ -59,7 +59,10 @@ public class StatementImportDto {
             // The first import of this same file into this same account, when this is a later one.
             // Only the statement list works it out (StatementImportService.sameFileAs): null
             // elsewhere, for a replaced statement, and for an old row with no file hash.
-            UUID sameFileAs
+            UUID sameFileAs,
+            // Only the latest month of a longer file was added (StatementImport.latestMonthOnly). The
+            // period above is then that month.
+            boolean latestMonthOnly
     ) {
         public static Summary from(StatementImport s, int duplicateCount) {
             return from(s, duplicateCount, null);
@@ -72,7 +75,7 @@ public class StatementImportDto {
                     s.getStoredSize(),
                     name == null ? null : name.title(), name == null ? null : name.subtitle(),
                     name == null ? null : name.originalFileName(), name == null ? null : name.summaryFileName(),
-                    s.getSupersededBy(), null);
+                    s.getSupersededBy(), null, s.isLatestMonthOnly());
         }
 
         /** Same mapping as {@link #from(StatementImport, int)}, from the {@code fileContent}-free
@@ -91,7 +94,7 @@ public class StatementImportDto {
                     s.getStoredSize(),
                     name == null ? null : name.title(), name == null ? null : name.subtitle(),
                     name == null ? null : name.originalFileName(), name == null ? null : name.summaryFileName(),
-                    s.getSupersededBy(), sameFileAs);
+                    s.getSupersededBy(), sameFileAs, s.isLatestMonthOnly());
         }
     }
 

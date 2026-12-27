@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Crown, Download, FileText, RefreshCw, Trash2 } from 'lucide-react';
 import { statementImportsApi } from '../../api/endpoints';
-import { importAgainBlocked, money, rowName, transactionCount } from '../../lib/statementRows';
+import { importAgainBlocked, money, onlyMonthAdded, rowName, transactionCount } from '../../lib/statementRows';
 import { spanText } from '../../lib/statementTimeline';
 import type { StatementSummary } from '../../types';
 import { formatDate } from '../../utils/date';
@@ -40,12 +40,14 @@ function sameFile(s: StatementSummary, all: StatementSummary[]): StatementSummar
 const inWords = (list: string[]) => `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
 
 export function StatementDetails({
-  chosen: { statement: s, group }, all, dates, summaryIncluded, summaryBusy, error, onOriginal, onSummary, onImportAgain, onDelete, onChoose, previous, next, onClose,
+  chosen: { statement: s, group }, all, dates, summaryIncluded, summaryBusy, wholeFileAllowed, error, onOriginal, onSummary, onImportAgain, onDelete, onChoose, onPlans, previous, next, onClose,
 }: {
   chosen: ChosenStatement; all: StatementSummary[]; dates: StatementDates;
   /** Null while the plan is not known. Only a known "no" shows the crown. */
-  summaryIncluded: boolean | null; summaryBusy: boolean; error: string | null;
-  onOriginal: () => void; onSummary: () => void; onImportAgain: () => void; onDelete: () => void; onChoose: (id: string) => void;
+  summaryIncluded: boolean | null; summaryBusy: boolean;
+  /** Whether this plan can add more than one month of a file. Null while the plan is not known. */
+  wholeFileAllowed: boolean | null; error: string | null;
+  onOriginal: () => void; onSummary: () => void; onImportAgain: () => void; onDelete: () => void; onChoose: (id: string) => void; onPlans: () => void;
   previous: (() => void) | null; next: (() => void) | null; onClose?: () => void;
 }) {
   const [allShownFor, setAllShownFor] = useState<string | null>(null);
@@ -56,6 +58,9 @@ export function StatementDetails({
   const newer = all.find((x) => x.id === s.supersededBy);
   const earlier = all.filter((x) => x.supersededBy === s.id);
   const blocked = importAgainBlocked(s, group);
+  const onlyMonth = onlyMonthAdded(s, copies);
+  // The rest comes in by importing the file again, so nothing is offered where that is off.
+  const addRest = blocked === null ? wholeFileAllowed : null;
   const type = /\.(pdf|csv|xlsx?)$/i.exec(s.fileName)?.[1].toUpperCase();
   const isDue = s.totalAmountDue !== null || s.paymentDueDate !== null;
 
@@ -86,6 +91,12 @@ export function StatementDetails({
               : `They hold ${inWords(held.map(String))} transactions now.`} Deleting one removes only its own.
           </p>
           {copies.map((x, i) => x.id !== s.id && <NoteLink key={x.id} onClick={() => onChoose(x.id)}>Open the {ORDER[i] ?? `one from ${formatDate(x.importedAt)}`}</NoteLink>)}
+        </Note>
+      )}
+      {onlyMonth && (
+        <Note>
+          <p>Only {onlyMonth} was added from this file.{addRest === true && ' Import it again to add the rest.'}{addRest === false && ' Plus can add the rest.'}</p>
+          {addRest === false && <NoteLink onClick={onPlans}>See Plus</NoteLink>}
         </Note>
       )}
       {when?.approximate && <Note>This file prints no dates. They come from its first and last transaction.</Note>}
