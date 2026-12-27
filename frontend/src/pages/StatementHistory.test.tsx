@@ -287,6 +287,9 @@ describe('delete', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     await waitFor(() => expect(statementImportsApi.listGroupedByAccount).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole('button', { name: /^Nov 2026 statement/ })).not.toBeInTheDocument();
+    // The next statement would open over the message on a small screen, and hide it.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText(/no longer here/)).toHaveFocus();
   });
 });
 

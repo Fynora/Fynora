@@ -1014,7 +1014,7 @@ button.pass { cursor: pointer; border-radius: 1.375rem; }
 /*  glass ones; the bars use the hero's own colours, held by           */
 /*  lib/glassContrast.test.ts.                                         */
 /* ------------------------------------------------------------------ */
-.cover { padding: 24px 28px 20px; }
+.cover { --bar: 32px; --bar-step: 38px; padding: 24px 28px 20px; }
 .cover-title { font: 600 1.5rem/1.2 Manrope, Inter, sans-serif; letter-spacing: -0.025em; overflow-wrap: anywhere; }
 .cover-line { margin-top: 5px; font-size: 0.875rem; color: #B5B2A9; }
 .cover-year { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; }
@@ -1031,7 +1031,7 @@ button.pass { cursor: pointer; border-radius: 1.375rem; }
 .cover-row.is-axis .cover-track > span { position: absolute; padding-left: 7px; }
 /* A bar of one or two days is still wide enough to press. The border is the space between two bars. */
 .cover-bar {
-  position: absolute; height: 32px; min-width: 12px; overflow: hidden; white-space: nowrap; text-align: center; font-size: 13px; font-weight: 500;
+  position: absolute; height: var(--bar); min-width: 12px; overflow: hidden; white-space: nowrap; text-align: center; font-size: 13px; font-weight: 500;
   border: 1px solid transparent; border-radius: 9px; background: #4b4945 padding-box; color: #F4F1EC; transition: background-color 0.15s;
 }
 .cover-bar:hover { background-color: #66635d; }
@@ -1060,7 +1060,7 @@ button.pass { cursor: pointer; border-radius: 1.375rem; }
 .cover-icon:disabled { opacity: 0.3; }
 
 @media (max-width: 767.98px) {
-  .cover { padding: 20px 0 14px 18px; }
+  .cover { --bar: 44px; --bar-step: 50px; padding: 20px 0 14px 18px; }
   .cover > *:not(.cover-scroll) { margin-right: 18px; }
   .cover-title { font-size: 1.3rem; }
   /* The account's name stays in view above its own row while the months scroll. */

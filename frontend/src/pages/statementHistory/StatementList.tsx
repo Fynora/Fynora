@@ -86,7 +86,7 @@ export function StatementList({ groups, dates, chosenId, onChoose, onDownload, d
             <GlassPanel key={group.accountId} aria-label={group.accountName} className="!px-3 !pb-2.5 !pt-[18px] max-sm:!px-1.5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 pb-3">
                 <BankLogo bank={group.bank} size={34} />
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-40">
                   <h2 className="truncate text-sm font-semibold text-ink" title={group.accountName}>{group.accountName}</h2>
                   {title && title !== group.accountName && (
                     <p className="truncate text-[13px] text-muted"><span aria-hidden="true">{title}</span><span className="sr-only">{spokenStatementTitle(title)}</span></p>
@@ -131,7 +131,7 @@ export function StatementList({ groups, dates, chosenId, onChoose, onDownload, d
                 })}
               </ul>
               {upTo < list.length && (
-                <button type="button" onClick={() => setExpanded((now) => new Set(now).add(group.accountId))} className="dash-link mx-3 my-1.5 min-h-[44px]">
+                <button type="button" onClick={() => setExpanded((now) => new Set(now).add(group.accountId))} className="dash-link mx-3 my-1.5 !min-h-[44px] min-h-[44px]">
                   Show {list.length - upTo} more <span className="sr-only">from {group.accountName}</span>
                 </button>
               )}

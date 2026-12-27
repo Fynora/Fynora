@@ -22,8 +22,10 @@ export type OpenWindow =
   | { kind: 'delete'; statement: StatementSummary }
   | { kind: 'plus' };
 
-/** Downloads, importing again and deleting. `onRemoved` is told about a statement that is no longer there. */
-export function useStatementActions(onRemoved: (id: string) => void) {
+/**
+ * Downloads, importing again and deleting. `onRemoved` is told about a statement that is no
+ * longer there, and whether the next one may open in its place. */
+export function useStatementActions(onRemoved: (id: string, openNext: boolean) => void) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [open, setOpen] = useState<OpenWindow | null>(null);
@@ -47,7 +49,8 @@ export function useStatementActions(onRemoved: (id: string) => void) {
   function gone(id: string) {
     show(null);
     setNotice(GONE);
-    onRemoved(id);
+    // The next statement would open over the message on a small screen, and hide it.
+    onRemoved(id, false);
     refresh();
   }
 
@@ -83,7 +86,7 @@ export function useStatementActions(onRemoved: (id: string) => void) {
   const remove = (statement: StatementSummary) => run(statement, async () => {
     await statementImportsApi.remove(statement.id);
     setOpen(null);
-    onRemoved(statement.id);
+    onRemoved(statement.id, true);
     refresh();
   }, (_code, message) => setError(message ?? "We couldn't delete this statement. Please try again."));
 

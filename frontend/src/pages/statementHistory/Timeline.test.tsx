@@ -35,9 +35,9 @@ describe('bars and gaps', () => {
   it('are buttons named with account, dates and state', async () => {
     const user = userEvent.setup();
     draw([[sbi, withGap]]);
-    await user.click(screen.getByRole('button', { name: 'SBI Savings, 1 to 31 October 2026' }));
+    await user.click(screen.getByRole('button', { name: 'SBI Savings, Oct, 1 to 31 October 2026' }));
     expect(onChoose).toHaveBeenCalledWith('oct');
-    await user.click(screen.getByRole('button', { name: 'SBI Savings, 1 to 30 September 2026, no statement' }));
+    await user.click(screen.getByRole('button', { name: 'SBI Savings, Gap, 1 to 30 September 2026, no statement' }));
     expect(onChooseGap).toHaveBeenCalledWith(expect.objectContaining({ start: '2026-09-01', accountId: 'sbi' }));
     expect(screen.getByRole('heading', { name: '3 statements in 2026' })).toBeInTheDocument();
     expect(screen.getByText(/One stretch isn't covered: SBI Savings, 1 to 30 September\./)).toBeInTheDocument();
@@ -47,7 +47,7 @@ describe('bars and gaps', () => {
     const user = userEvent.setup();
     const twice = aGroup('a', 'Twice', [month('one', 2026, 1), month('two', 2026, 1, { importedAt: '2026-12-09T00:00:00Z' }), month('x', 2026, 2), month('y', 2026, 3)]);
     const { again } = draw([[twice, aCoverage(twice)]]);
-    const bar = () => screen.getByRole('button', { name: 'Twice, 1 to 31 January 2026, 2 statements' });
+    const bar = () => screen.getByRole('button', { name: 'Twice, Jan ×2, 1 to 31 January 2026, 2 statements' });
     expect(bar()).toHaveTextContent('Jan');
     await user.click(bar());
     expect(onChoose).toHaveBeenLastCalledWith('two');
@@ -67,7 +67,7 @@ describe('bars and gaps', () => {
   it('says dates worked out from transactions are about right', () => {
     const csv = aGroup('c', 'Csv', [aStatement('f', null, null), month('b', 2026, 4), month('c', 2026, 5), month('d', 2026, 6)]);
     draw([[csv, aCoverage(csv, [], { f: ['2026-03-04', '2026-03-28'] })]]);
-    expect(screen.getByRole('button', { name: 'Csv, about 4 to 28 March 2026' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Csv, Mar, about 4 to 28 March 2026' })).toBeInTheDocument();
   });
 });
 
@@ -86,7 +86,7 @@ describe('years', () => {
   it('follows a statement opened from another year', () => {
     const { again } = draw([[sbi, withGap]]);
     again({ kind: 'statement', statement: sbi.statements[3], group: sbi });
-    expect(screen.getByRole('button', { name: 'SBI Savings, 1 to 31 March 2024' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'SBI Savings, Mar, 1 to 31 March 2024' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('can be changed while a statement is open', async () => {
@@ -130,5 +130,5 @@ it('is closed on a phone until it is asked for', async () => {
   expect(within(region).getAllByRole('button')).toHaveLength(1);
   await user.click(screen.getByRole('button', { name: 'Show timeline', expanded: false }));
   expect(screen.getByRole('button', { name: 'Hide timeline', expanded: true })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'SBI Savings, 1 to 30 November 2026' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'SBI Savings, Nov, 1 to 30 November 2026' })).toBeInTheDocument();
 });

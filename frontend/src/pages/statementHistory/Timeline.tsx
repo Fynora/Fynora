@@ -116,38 +116,41 @@ export function Timeline({ rows, groups, chosen, checking, onChoose, onChooseGap
             {drawn.map((row) => (
               <div key={row.group.accountId} className="cover-row" role="group" aria-label={row.group.accountName}>
                 <span className="cover-name"><BankLogo bank={row.group.bank} size={26} /><span className="truncate" title={row.group.accountName}>{row.group.accountName}</span></span>
-                <div className="cover-track" style={{ height: row.levels * 38 + 8 }}>
+                <div className="cover-track" style={{ height: `calc(var(--bar-step) * ${row.levels} + 8px)` }}>
                   {monthLines.map((m) => <u key={m.name} style={{ left: m.left }} />)}
                   {now && <i title="Today" style={{ left: now }} />}
                   {row.bars.map((bar) => {
                     const at = place(bar.start, bar.end, year);
                     if (!at) return null;
                     const dates = `${bar.approximate ? 'about ' : ''}${spanText(bar.start, bar.end)}`;
+                    const text = barText(bar, at.width);
                     const more = bar.ids.length > 1 ? `, ${bar.ids.length} statements` : '';
                     return (
+                      // The words in the bar are in its name too, so saying them presses it.
                       <button
                         key={bar.ids[0]} type="button" onClick={() => pressBar(bar)}
                         aria-pressed={chosen?.kind === 'statement' && bar.ids.includes(chosen.statement.id)}
-                        aria-label={`${row.group.accountName}, ${dates}${more}`}
+                        aria-label={`${row.group.accountName}, ${text && `${text}, `}${dates}${more}`}
                         title={more ? `${dates}${more}. Press again for the next one.` : dates}
                         className={`cover-bar${yearOf(bar.start) < year ? ' from-before' : ''}${yearOf(bar.end) > year ? ' goes-on' : ''}`}
-                        style={{ left: percent(at.left), width: percent(at.width), top: bar.level * 38 + 7 }}
+                        style={{ left: percent(at.left), width: percent(at.width), top: `calc(var(--bar-step) * ${bar.level} + 7px)` }}
                       >
-                        {barText(bar, at.width)}
+                        {text}
                       </button>
                     );
                   })}
                   {row.gaps.map((gap) => {
                     const at = place(gap.start, gap.end, year);
+                    const text = at && at.width * TRACK > 32 ? 'Gap' : '';
                     return at && (
                       <button
                         key={gap.start} type="button" onClick={() => onChooseGap(gap)}
                         aria-pressed={chosen?.kind === 'gap' && chosen.gap.accountId === gap.accountId && chosen.gap.start === gap.start}
-                        aria-label={`${row.group.accountName}, ${spanText(gap.start, gap.end)}, no statement`}
+                        aria-label={`${row.group.accountName}, ${text && `${text}, `}${spanText(gap.start, gap.end)}, no statement`}
                         title={`${spanText(gap.start, gap.end)}, no statement`}
                         className="cover-bar is-gap" style={{ left: percent(at.left), width: percent(at.width), top: 7 }}
                       >
-                        {at.width * TRACK > 32 ? 'Gap' : ''}
+                        {text}
                       </button>
                     );
                   })}

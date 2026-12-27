@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { UploadCloud } from 'lucide-react';
@@ -27,6 +28,13 @@ function DeleteWindow({ statement, name, all, ...rest }: {
   const known = earlier.every((n) => n !== null);
   const returning = known ? earlier.reduce<number>((sum, n) => sum + (n ?? 0), 0) : null;
   return <DeleteStatementDialog name={name} lines={deleteLines(statement, all, held, returning)} {...rest} />;
+}
+
+/** Why something the person pressed could not be done. Moves to it once nothing covers it. */
+function Notice({ text, covered }: { text: string; covered: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!covered) box.current?.focus(); }, [text, covered]);
+  return <GlassPanel ref={box} role="alert" tabIndex={-1} className="scroll-mt-28 text-sm text-ink">{text}</GlassPanel>;
 }
 
 /** Every statement the person imported: what each account covers, and one statement at a time in full. */
@@ -60,9 +68,10 @@ export default function StatementHistory() {
         )}
       </div>
 
-      <div className="grid gap-[18px]">
+      {/* minmax(0, …): the timeline is wider than a small screen and scrolls inside itself, never the page. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-[18px]">
         <StatementRefreshBanner />
-        {actions.notice && <GlassPanel role="alert" className="text-sm text-ink">{actions.notice}</GlassPanel>}
+        {actions.notice && <Notice text={actions.notice} covered={!page.wide && chosen !== null} />}
 
         {page.status === 'loading' && (
           <Skeleton.Region label="Loading statement history">

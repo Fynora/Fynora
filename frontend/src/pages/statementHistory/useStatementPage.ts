@@ -114,7 +114,7 @@ export function useStatementPage() {
   };
 
   /** A statement that is no longer there. Its row goes at once; the lists are read again by the caller. */
-  function removed(id: string) {
+  function removed(id: string, openNext = true) {
     const open = chosen?.kind === 'statement' && chosen.statement.id === id;
     const below = newestFirst(find(id)?.group.statements ?? [], (s) => dates.get(s.id) ?? null);
     const place = below.findIndex((s) => s.id === id);
@@ -122,7 +122,7 @@ export function useStatementPage() {
       ?.map((g) => ({ ...g, statements: g.statements.filter((s) => s.id !== id) })));
     if (!open) return;
     const instead = below[place + 1] ?? below[place - 1];
-    if (instead) choose(instead.id); else close();
+    if (instead && openNext) choose(instead.id); else close();
   }
 
   return {
