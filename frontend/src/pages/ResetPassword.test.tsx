@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import ResetPassword from './ResetPassword';
 import { authApi } from '../api/endpoints';
 import { sendPhoneVerificationCode, confirmPhoneVerificationCode } from '../lib/phoneAuth';
+import { slowClock } from '../test/slowClock';
 
 vi.mock('../api/endpoints', () => ({
   authApi: { verifyResetPasswordPhone: vi.fn(), resetPassword: vi.fn() },
@@ -58,6 +59,8 @@ async function confirmPhoneStep(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('ResetPassword', () => {
+  slowClock();
+
   beforeEach(() => {
     vi.mocked(authApi.verifyResetPasswordPhone).mockReset().mockResolvedValue({ message: 'Phone number confirmed.' });
     vi.mocked(authApi.resetPassword).mockReset().mockResolvedValue({ message: 'Password updated.' });
@@ -257,6 +260,9 @@ describe('ResetPassword', () => {
 
     await user.click(screen.getByRole('button', { name: /resend code/i }));
     await waitFor(() => expect(sendPhoneVerificationCode).toHaveBeenCalledTimes(2));
+    // The code field is switched off until the page has drawn the result of the resend, which is
+    // later than the moment the mock records the call. Typing before then is dropped.
+    await waitFor(() => expect(screen.getByLabelText(/verification code/i)).toBeEnabled());
     await user.type(screen.getByLabelText(/verification code/i), '112233');
     await user.click(screen.getByRole('button', { name: /update password/i }));
 
