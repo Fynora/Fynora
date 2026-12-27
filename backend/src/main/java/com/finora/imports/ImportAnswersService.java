@@ -85,10 +85,19 @@ public class ImportAnswersService {
                 encryptor.encrypt(userId, context(sessionId), json), answers.revision());
         if (updated == 0) {
             // Added or expired since the read above says so itself; otherwise the revision was old.
-            sessions.getOwnedSession(userId, sessionId);
+            ImportSession current = sessions.getOwnedSession(userId, sessionId);
+            if (alreadySaved(current, answers)) return current.getReviewAnswersRevision();
             throw new ApiException(ErrorCode.IMPORT_ANSWERS_CHANGED);
         }
         return answers.revision() + 1;
+    }
+
+    /** Whether this very save is the last one stored: its reply was lost and the page sent it again.
+     *  Nobody else changed anything, so it is not a clash. */
+    private boolean alreadySaved(ImportSession current, ReviewAnswers sent) {
+        int next = sent.revision() + 1;
+        return current.getReviewAnswersRevision() == next
+                && new ReviewAnswers(next, sent.latestMonthOnly(), sent.claimHolder(), sent.sections()).equals(read(current));
     }
 
     /** The saved answers, or null when there are none or they cannot be read. Opening an import must

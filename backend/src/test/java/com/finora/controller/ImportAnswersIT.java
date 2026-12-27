@@ -191,6 +191,25 @@ class ImportAnswersIT extends AbstractIntegrationTest {
         assertThat(savedAnswers(user, id)).isEqualTo(answers(1, withCategory("Food")));
     }
 
+    /** A save whose reply was lost on a weak connection. Refusing the second try would tell the person
+     *  another tab changed their answers, and the page would drop what they did since. */
+    @Test
+    void sendingTheSameSaveAgainIsNotAClash() throws Exception {
+        User user = user();
+        UUID id = single(user);
+        data(save(user, id, answers(0, withCategory("Food"))));
+
+        JsonNode again = data(save(user, id, answers(0, withCategory("Food"))));
+
+        assertThat(again.get("revision").asInt()).isEqualTo(1);
+        assertThat(savedAnswers(user, id)).isEqualTo(answers(1, withCategory("Food")));
+
+        // Only straight after: once another save has landed, the same old one is a clash.
+        data(save(user, id, answers(1, withCategory("Travel"))));
+        data(save(user, id, answers(2, withCategory("Food"))));
+        assertThat(errorCode(save(user, id, answers(0, withCategory("Food"))))).isEqualTo("IMPORT_028");
+    }
+
     @Test
     void ofTwoSavesAtOnceExactlyOneIsKept() throws Exception {
         User user = user();
