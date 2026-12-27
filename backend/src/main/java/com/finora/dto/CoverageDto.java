@@ -30,6 +30,15 @@ public record CoverageDto(UUID accountId, String coverageStatus, long coveredDay
     public record Gap(LocalDate gapStart, LocalDate gapEnd, long daysMissing, BigDecimal delta,
                       BigDecimal balanceBefore, BigDecimal balanceAfter) {}
 
+    /** For staff: where statements are missing, without the customer's balances around each gap. */
+    public CoverageDto withoutGapBalances() {
+        List<Gap> withoutBalances = gaps.stream()
+                .map(g -> new Gap(g.gapStart(), g.gapEnd(), g.daysMissing(), g.delta(), null, null))
+                .toList();
+        return new CoverageDto(accountId, coverageStatus, coveredDays, missingDays, coveragePercentage,
+                hasGaps, hasOverlaps, hasNonStandardPeriods, hasDuplicatePeriods, segments, withoutBalances, overlaps);
+    }
+
     public record Overlap(UUID segmentAId, UUID segmentBId, LocalDate overlapStart, LocalDate overlapEnd, String type) {}
 
     public static CoverageDto from(UUID accountId, CoverageReport report) {
