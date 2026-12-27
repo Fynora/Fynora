@@ -142,6 +142,7 @@ public class StatementImportService {
 
         Instant cutoff = Instant.now().minus(DELETED_ACCOUNT_RETENTION);
         Map<UUID, Integer> duplicateCounts = duplicateCountsByStatementImport(userId);
+        Map<UUID, UUID> sameFileAs = sameFileAs(userId);
 
         List<AccountGroup> groups = new ArrayList<>();
         for (var entry : byAccount.entrySet()) {
@@ -162,7 +163,8 @@ public class StatementImportService {
             List<Summary> statements = entry.getValue().stream()
                     .map(s -> Summary.from(s, duplicateCounts.getOrDefault(s.getId(), 0),
                             StatementNames.of(account, bank, s.getStatementPeriodStart(), s.getStatementPeriodEnd(),
-                                    s.getImportedAt(), s.getSourceFormat(), s.getSupersededBy() != null)))
+                                    s.getImportedAt(), s.getSourceFormat(), s.getSupersededBy() != null),
+                            sameFileAs.get(s.getId())))
                     .toList();
             groups.add(new AccountGroup(
                     entry.getKey(), account.getName(), account.getAccountType().name(), bank,
@@ -170,6 +172,19 @@ public class StatementImportService {
                     account.getPrimarySource().name()));
         }
         return groups;
+    }
+
+    /** Each later import of a file into the same account, with the first import of it. */
+    private Map<UUID, UUID> sameFileAs(UUID userId) {
+        record SameFile(UUID accountId, String contentHash, Integer section) {}
+        Map<SameFile, UUID> firstByFile = new HashMap<>();
+        Map<UUID, UUID> result = new HashMap<>();
+        for (StatementImportRepository.FileKey key : statementImportRepository.findFileKeys(userId)) {
+            UUID first = firstByFile.putIfAbsent(
+                    new SameFile(key.getAccountId(), key.getContentHash(), key.getSourceSectionIndex()), key.getId());
+            if (first != null) result.put(key.getId(), first);
+        }
+        return result;
     }
 
     /** One grouped COUNT query for every statement import this user has, rather than one query
