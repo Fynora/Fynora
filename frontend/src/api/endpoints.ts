@@ -616,6 +616,54 @@ export interface ImportSessionSummary {
   expiresAt: string;
   /** A statement covering more than one account, reopened into the section review. */
   multiAccount?: boolean;
+  // What the statement says about itself. Null when not known, or when its accounts differ. All optional:
+  // a server deployed before them omits the fields.
+  bankName?: string | null;
+  accountType?: string | null;
+  periodStart?: string | null;
+  periodEnd?: string | null;
+  /** Possible duplicates still without an answer, counting the answers saved so far. */
+  openQuestions?: number;
+}
+
+/**
+ * A person's unfinished answers on the import page (backend ReviewAnswersDto). They are only shown back:
+ * what is added comes from the confirm request alone.
+ */
+export interface ReviewAnswers {
+  /** The last revision this page saw, 0 when none: a save from an older tab is refused. */
+  revision: number;
+  latestMonthOnly: boolean;
+  claimHolder: boolean;
+  /** One for each account in the statement, in the statement's order. */
+  sections: SectionAnswers[];
+}
+export interface SectionAnswers {
+  /** Only the rows that differ from how the page starts. */
+  rows: RowAnswer[];
+  accountChoice: 'existing' | 'new';
+  selectedAccountId: string | null;
+  differentAccountAccepted: string | null;
+  /** Null with `accountChoice: 'new'` means nobody chose: the page works the account out again. */
+  newAccount: NewAccountAnswers | null;
+  amountOwed: string | null;
+  amountOwedSkipped: boolean;
+}
+export interface RowAnswer {
+  /** The payment's place in its section, from 0. */
+  position: number;
+  include: boolean | null;
+  decision: 'import' | 'skip' | null;
+  category: string | null;
+}
+export interface NewAccountAnswers {
+  name: string;
+  type: string;
+  openingBalance: string;
+  creditLimit: string;
+  dueDate: string;
+  bankId: string;
+  nameEdited: boolean;
 }
 
 // Premium Import Reliability v1, §2.1 -- mirrors backend ImportDto.ImportFailureSummaryDto
@@ -787,8 +835,16 @@ export const importApi = {
         freePlanLimit?: FreePlanLimitNotice | null;
         // Gate 2b: true when a reviewer released this session after an accuracy hold.
         approvedAfterReview?: boolean;
+        answers?: ReviewAnswers | null;
+        // Save with this one even when `answers` is null: stored answers that cannot be read still count.
+        answersRevision?: number;
+        /** How many lines of the statement could not be read as a payment. Null when not known. */
+        unreadLines?: number | null;
       }>(`/import/sessions/${id}`)
       .then((r) => r.data),
+  /** 409 IMPORT_028 when another tab saved since. A repeat of the last save is accepted. */
+  saveAnswers: (id: string, answers: ReviewAnswers) =>
+    api.put<{ revision: number }>(`/import/sessions/${id}/answers`, answers).then((r) => r.data),
   // `reason`: the customer's optional one-tap reason from the discard dialog; omitted when skipped.
   // confirmedByCustomer: true only from a discard dialog the customer answered -- never from the
   // app deleting a statement by itself.
@@ -853,6 +909,8 @@ export interface ImportJobProgress {
   // the server's clock. Optional because a server deployed before it omits the field -- which
   // must read as "within the promise", never as overdue.
   holdOverdue?: boolean;
+  /** When the promised 48 hours of a team check end. Null for any other job, and for a locked one still waiting for its password. */
+  holdDueAt?: string | null;
   // Where a COMPLETED job's review stands (ImportJobReviewStates on the server): OPEN, IMPORTED,
   // or EXPIRED -- read, never confirmed, and past its expiry, so nothing was imported. Null for
   // any other status. Optional because a server deployed before it omits the field, which reads

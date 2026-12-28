@@ -31,6 +31,9 @@ export interface SectionState {
   // The account the person said yes to although the statement differs from it (accountConflict).
   // Choosing another account asks again.
   differentAccountAccepted: string | null;
+  // The person chose the account or filled in the new one. Until then it is only this page's first guess,
+  // which may be made again when the accounts change.
+  accountChosen: boolean;
   newName: string;
   newType: Account['accountType'];
   newOpeningBalance: string;
@@ -74,6 +77,7 @@ export function initialSectionState(section: StagedAccountSection, existingAccou
     accountChoice: match ? 'existing' : 'new',
     selectedAccountId: match ? match.id : '',
     differentAccountAccepted: null,
+    accountChosen: false,
     newName: detected.suggestedName,
     newType: detected.suggestedAccountType,
     newOpeningBalance: openingBalance != null ? String(openingBalance) : '',

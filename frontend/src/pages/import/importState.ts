@@ -104,16 +104,21 @@ function changeSection(state: CheckState, s: SectionState, action: Extract<Check
     case 'category':
       return { ...s, chosenCategory: s.chosenCategory.map((c, i) => (i === action.index ? action.category : c)) };
     case 'choose-account':
-      if (s.accountChoice === 'existing' && s.selectedAccountId === action.accountId) return s;
-      return { ...s, accountChoice: 'existing', selectedAccountId: action.accountId, differentAccountAccepted: null };
+      if (s.accountChoice === 'existing' && s.selectedAccountId === action.accountId) return { ...s, accountChosen: true };
+      return { ...s, accountChoice: 'existing', selectedAccountId: action.accountId, differentAccountAccepted: null, accountChosen: true };
     case 'new-account':
-      return { ...s, accountChoice: 'new', differentAccountAccepted: null };
+      return { ...s, accountChoice: 'new', differentAccountAccepted: null, accountChosen: true };
     case 'accept-different':
       return { ...s, differentAccountAccepted: action.accepted ? s.selectedAccountId : null };
     case 'bank':
-      return { ...s, newBankId: action.bankId, newName: s.newNameEdited ? s.newName : accountNameForBank(action.bankId, action.bank) };
-    case 'edit':
-      return { ...s, ...action.patch, newNameEdited: s.newNameEdited || action.patch.newName !== undefined };
+      return { ...s, accountChosen: true, newBankId: action.bankId, newName: s.newNameEdited ? s.newName : accountNameForBank(action.bankId, action.bank) };
+    case 'edit': {
+      const { amountOwed, amountOwedSkipped, ...form } = action.patch;
+      return {
+        ...s, ...action.patch, newNameEdited: s.newNameEdited || form.newName !== undefined,
+        accountChosen: s.accountChosen || Object.keys(form).length > 0,
+      };
+    }
   }
 }
 
@@ -122,7 +127,7 @@ export function checkReducer(state: CheckState, action: CheckAction): CheckState
     case 'accounts-from':
       return { ...state, sections: state.sections.map((s, i) => {
         const from = action.sections[i];
-        return from ? { ...s, accountChoice: from.accountChoice, selectedAccountId: from.selectedAccountId, differentAccountAccepted: null } : s;
+        return from && !s.accountChosen ? { ...s, accountChoice: from.accountChoice, selectedAccountId: from.selectedAccountId, differentAccountAccepted: null } : s;
       }) };
     case 'latest-month':
       return { ...state, month: action.on ? monthOnOffer(state) : null };

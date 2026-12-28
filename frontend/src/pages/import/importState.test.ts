@@ -139,6 +139,13 @@ describe('the account', () => {
     expect(state.sections[0].review.decisions).toEqual(['skip', 'import']);
   });
 
+  it('is not taken back by accounts that load late once the person has chosen', () => {
+    const early = after(start([aRow('A')], { accounts: [] }), { type: 'new-account', section: 0 });
+    expect(after(early, { type: 'accounts-from', sections: start([aRow('A')]).sections }).sections[0].accountChoice).toBe('new');
+    const owed = after(start([aRow('A')], { accounts: [] }), { type: 'edit', section: 0, patch: { amountOwed: '10' } });
+    expect(after(owed, { type: 'accounts-from', sections: start([aRow('A')]).sections }).sections[0].accountChoice).toBe('existing');
+  });
+
   it('"This is my account" is offered only when no name was read and none is saved', () => {
     const state = start([aRow('A')]);
     expect(holderClaimAvailable(state, [mine], 'Test Person')).toBe(true);
