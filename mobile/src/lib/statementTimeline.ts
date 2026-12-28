@@ -17,7 +17,15 @@ export interface Bar {
   level: number;
 }
 export interface GapBar { accountId: string; start: string; end: string; before: number | null; after: number | null }
-export interface Row { group: AccountStatementGroup; bars: Bar[]; gaps: GapBar[]; levels: number; gapsKnown: boolean }
+export interface Row {
+  group: AccountStatementGroup;
+  bars: Bar[];
+  gaps: GapBar[];
+  /** Uncovered days beside a file with no printed dates, too few to call a gap. The words must not call them covered. */
+  unsure: { start: string; end: string }[];
+  levels: number;
+  gapsKnown: boolean;
+}
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAY_MS = 86_400_000;
@@ -97,12 +105,16 @@ function isRealGap(gap: { gapStart: string; gapEnd: string }, coverage: AccountC
 /** `coverage` is undefined while it loads and when it could not be loaded. */
 export function timelineRow(group: AccountStatementGroup, coverage: AccountCoverage | undefined): Row {
   const checked = checksGaps(group);
-  const gaps = checked && coverage
-    ? coverage.gaps.filter((g) => isRealGap(g, coverage)).map((g) => ({
-      accountId: group.accountId, start: g.gapStart, end: g.gapEnd, before: g.balanceBefore ?? null, after: g.balanceAfter ?? null,
-    }))
-    : [];
-  return { group, ...barsOf(group, coverage), gaps, gapsKnown: !checked || coverage !== undefined };
+  const gaps: GapBar[] = [];
+  const unsure: Row['unsure'] = [];
+  if (checked && coverage) {
+    for (const g of coverage.gaps) {
+      const days = { start: g.gapStart, end: g.gapEnd };
+      if (isRealGap(g, coverage)) gaps.push({ accountId: group.accountId, ...days, before: g.balanceBefore ?? null, after: g.balanceAfter ?? null });
+      else unsure.push(days);
+    }
+  }
+  return { group, ...barsOf(group, coverage), gaps, unsure, gapsKnown: !checked || coverage !== undefined };
 }
 
 /** Oldest first. A year only a gap touches is not one. */
@@ -148,26 +160,34 @@ export function gapLine(rows: Row[], year: number): string {
   if (couldNot) return couldNot;
   const checked = rows.filter((r) => checksGaps(r.group)).length;
   if (checked === 0) return '';
-  return checked === rows.length ? 'No gaps between them.' : 'No gaps, leaving out deleted and Bank Sync accounts.';
+  const none = rows.some((r) => r.unsure.some((days) => touches(days, year))) ? 'No clear gaps' : 'No gaps';
+  return checked === rows.length ? `${none} between them.` : `${none}, leaving out deleted and Bank Sync accounts.`;
 }
 
 /** One account with fewer than four statements gets a sentence instead of a chart. */
 export function shortHistory(rows: Row[]): { title: string; line: string } | null {
   if (rows.length !== 1) return null;
-  const [{ group, bars, gaps, gapsKnown }] = rows;
+  const [{ group, bars, gaps, unsure, gapsKnown }] = rows;
   const count = group.statements.filter(isLive).length;
   if (count === 0 || count >= 4) return null;
   const has = `${group.accountName} has ${plural(count, 'statement')}`;
   if (bars.length === 0) return { title: has, line: count === 1 ? 'It has no dates to show.' : 'They have no dates to show.' };
   if (!gapsKnown) return { title: has, line: "We couldn't check for gaps." };
-  if (gaps.length) return { title: has, line: `Nothing covers ${inWords(gaps.map((g) => spanText(g.start, g.end)))}.` };
+  const dated = bars.reduce((sum, b) => sum + b.ids.length, 0);
+  const undated = count - dated;
+  const more = undated === 0 ? '' : ` ${undated === 1 ? 'One more has' : `${undated} more have`} no dates to show.`;
+  if (gaps.length) return { title: has, line: `Nothing covers ${inWords(gaps.map((g) => spanText(g.start, g.end)))}.${more}` };
 
   const last = bars.reduce((a, b) => (b.end > a.end ? b : a));
-  const about = bars[0].approximate || last.approximate ? 'about ' : '';
+  const about = bars[0].approximate || last.approximate || unsure.length > 0 ? 'about ' : '';
   const dates = `${about}${spanText(bars[0].start, last.end)}`;
-  if (!checksGaps(group)) return { title: has, line: `${count === 1 ? 'It runs' : 'They run'} from ${dates}.` };
+  if (!checksGaps(group)) {
+    const who = count === 1 ? 'It runs' : dated === 1 ? 'One runs' : 'They run';
+    return { title: has, line: `${who} from ${dates}.${more}` };
+  }
+  const between = unsure.length > 0 ? 'no clear gap' : 'no gap';
   return {
     title: `${group.accountName} is covered from ${dates}`,
-    line: count === 1 ? '1 statement.' : `${count} statements, with no gap between them.`,
+    line: (dated === 1 ? '1 statement.' : `${dated} statements, with ${between} between them.`) + more,
   };
 }

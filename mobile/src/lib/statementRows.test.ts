@@ -166,3 +166,13 @@ describe('what a delete does', () => {
     expect(returningWith(replacement, [replaced, replacement])).toEqual([replaced]);
   });
 });
+
+it('works with a server that does not send the newer fields', () => {
+  const { supersededBy: _r, sameFileAs: _f, latestMonthOnly: _m, totalAmountDue: _t, paymentDueDate: _d, ...old } = aStatement('s1', '2026-08-01', '2026-08-31');
+  const g = aGroup('a', 'HDFC Savings', [old]);
+  expect(rowLabel(old)).toBeNull();
+  expect(importAgainBlocked(old, g)).toBeNull();
+  expect(newestFirst([old])).toEqual([old]);
+  expect(returningWith(old, [old])).toEqual([]);
+  expect(deleteLines(old, [old], 12).main).toContain('12 transactions it added');
+});

@@ -14,7 +14,7 @@
 
 - The phone never says a statement is missing, only that none covers those days.
 - Every new field in the phone's types is optional. The screen works when an older server leaves them out.
-- `mobile/src/lib/statementRows.ts` and `statementTimeline.ts` are identical to the files of the same name in `frontend/src/lib`.
+- `mobile/src/lib/statementRows.ts` and `statementTimeline.ts` and `statementName.ts` are identical to the files of the same name in `frontend/src/lib`.
 - No modal opens from inside the sheet. Only `AppAlert` may show above it.
 - Money out red, money in green, amounts to the paisa. The original is free on every plan.
 - Buttons are at least 44 pt, by size or `hitSlop`. No fixed text heights. The bottom bar does not change.
@@ -77,7 +77,7 @@ This plan and the design go in PR 1. Before each push, check the repository's vi
 
 The design calls this a test. It has to be a repository check instead: a change to the web copy alone does not run the phone's tests.
 
-- [ ] **Step 1: Write the script** in the form of `check-nav-taxonomy-drift.py`: a list of file names that must be identical in `frontend/src/lib` and `mobile/src/lib` (`statementRows.ts`, `statementTimeline.ts`), a `--self-test`, exit 1 with the file name and the first different line. A missing file is a failure.
+- [ ] **Step 1: Write the script** in the form of `check-nav-taxonomy-drift.py`: a list of file names that must be identical in `frontend/src/lib` and `mobile/src/lib` (`statementName.ts`, `statementRows.ts`, `statementTimeline.ts`), a `--self-test`, exit 1 with the file name and the first different line. A missing file is a failure.
 - [ ] **Step 2: Prove it fails.** Change one word in the phone copy and run it. Expected: exit 1 naming `statementRows.ts`. Undo; expected: exit 0.
 - [ ] **Step 3: Add the CI step** `python3 scripts/check-shared-client-files.py`. Mark the script executable if the others are.
 - [ ] **Step 4: Commit** `ci: fail when the phone's and web's statement rules differ`, then run the full phone suite, lint and typecheck, and open PR 1.
@@ -110,7 +110,7 @@ sameFile(s, all): StatementSummary[]                    // as in the web's State
   - `entriesInYear`: 16 Dec 2025 to 15 Jan 2026 is in both years; an undated one is in its import year.
   - `firstEntries`: 11 statements and a gap in ninth place gives four statements and the gap, `hidden: 7`; four statements give `hidden: 0`; `all: true` hides none.
   - `datesLine`: null for 1 to 30 Nov and 1 Jan to 31 Mar; `16 Mar to 15 Apr` for a card cycle; null when the name already starts with a day ("1–15 Nov 2026"); `About 3 to 28 August` style with "About" when approximate; `No dates printed` when there are none.
-  - `bandLine`: one gap `SBI Savings has no statement for 1 to 30 September.`; two `2 stretches have no statement.`; none `No days missed between your statements.`; none with a deleted account `No days missed, leaving out deleted and Bank Sync accounts.`; one unchecked `We couldn't check SBI Savings for gaps.` and never "No days missed"; both a gap and an unchecked account give both sentences; `checking: true` gives null; only deleted accounts gives null.
+  - `bandLine`: one gap `SBI Savings has no statement for 1 to 30 September.`; two `2 stretches have no statement.`; none `No days missed between your statements.`; none but `row.unsure` touches the year `No clear gaps between your statements.`, since those days are not known to be covered; none with a deleted account `No days missed, leaving out deleted and Bank Sync accounts.`; one unchecked `We couldn't check SBI Savings for gaps.` and never "No days missed"; both a gap and an unchecked account give both sentences; `checking: true` gives null; only deleted accounts gives null.
   - `stripSpoken`: `2026: 5 statements, none for 1 to 30 September`; `2026: 5 statements` with no gap; `1 statement`.
   - `rowSpoken`: `Aug 2026 statement, 21 transactions, 2 possible duplicates, closing balance ₹1,70,719.24`; no `••` ever.
 - [ ] **Step 2: Run.** Expected: FAIL, module not found.

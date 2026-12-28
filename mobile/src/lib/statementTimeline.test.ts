@@ -200,6 +200,20 @@ describe('one account with little history', () => {
       .toBe('HDFC Savings is covered from about 3 Oct to 28 Nov 2026');
   });
 
+  it('leaves a statement with no dates out of what it says is covered', () => {
+    const undated = aStatement('u', null, null);
+    const three = aGroup('hdfc', 'HDFC Savings', [...two.statements, undated]);
+    expect(shortHistory([timelineRow(three, aCoverage(three))]))
+      .toEqual({ title: 'HDFC Savings is covered from 1 Oct to 30 Nov 2026', line: '2 statements, with no gap between them. One more has no dates to show.' });
+    const mostly = aGroup('hdfc', 'HDFC Savings', [two.statements[1], undated, aStatement('v', null, null)]);
+    expect(shortHistory([timelineRow(mostly, aCoverage(mostly))])!.line).toBe('1 statement. 2 more have no dates to show.');
+    const between = aGroup('hdfc', 'HDFC Savings', [...apart.statements, undated]);
+    expect(shortHistory([timelineRow(between, aCoverage(between, [['2026-10-01', '2026-10-31']]))])!.line)
+      .toBe('Nothing covers 1 to 31 October 2026. One more has no dates to show.');
+    const gone = { ...mostly, deleted: true };
+    expect(shortHistory([timelineRow(gone, undefined)])!.line).toBe('One runs from 1 to 30 November 2026. 2 more have no dates to show.');
+  });
+
   it('is not used for two accounts, or for four statements that are not replaced', () => {
     expect(shortHistory([timelineRow(two, aCoverage(two)), timelineRow(sbi, aCoverage(sbi))])).toBeNull();
     const four = aGroup('a', 'A', months(2026, [1, 2, 3, 4]));
@@ -215,4 +229,27 @@ it('writes dates without repeating what both ends share', () => {
   expect(spanText('2026-09-01', '2026-09-30')).toBe('1 to 30 September 2026');
   expect(spanText('2026-07-16', '2026-08-15')).toBe('16 Jul to 15 Aug 2026');
   expect(spanText('2025-12-16', '2026-01-15', false)).toBe('16 Dec 2025 to 15 Jan 2026');
+});
+
+describe('days beside a file with no printed dates', () => {
+  // A CSV whose first payment is on the 3rd: 1 and 2 September are not called a gap, nor called covered.
+  const g = aGroup('a', 'HDFC Savings', [aStatement('aug', '2026-08-01', '2026-08-31'), aStatement('csv', null, null), aStatement('oct', '2026-10-01', '2026-10-31')]);
+  const row = timelineRow(g, aCoverage(g, [['2026-09-01', '2026-09-02'], ['2026-09-27', '2026-09-30']], { csv: ['2026-09-03', '2026-09-26'] }));
+
+  it('are kept apart from the gaps', () => {
+    expect(row.gaps).toEqual([]);
+    expect(row.unsure).toEqual([{ start: '2026-09-01', end: '2026-09-02' }, { start: '2026-09-27', end: '2026-09-30' }]);
+  });
+
+  it('make the summary say no clear gap', () => {
+    expect(shortHistory([row])).toEqual({ title: 'HDFC Savings is covered from about 1 Aug to 31 Oct 2026', line: '3 statements, with no clear gap between them.' });
+    expect(gapLine([row], 2026)).toBe('No clear gaps between them.');
+    expect(gapLine([row, timelineRow({ ...hdfc, deleted: true }, undefined)], 2026)).toBe('No clear gaps, leaving out deleted and Bank Sync accounts.');
+  });
+
+  it('change nothing in another year', () => {
+    const later = aGroup('a', 'HDFC Savings', [...g.statements, ...months(2027, [1, 2])]);
+    const both = timelineRow(later, aCoverage(later, [['2026-09-01', '2026-09-02']], { csv: ['2026-09-03', '2026-09-30'] }));
+    expect(gapLine([both], 2027)).toBe('No gaps between them.');
+  });
 });

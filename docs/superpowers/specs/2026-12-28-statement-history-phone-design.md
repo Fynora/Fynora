@@ -58,7 +58,8 @@ card per account.
   at the first and last. Replaced statements are not counted.
 - One gap that year: "SBI Savings has no statement for 1 to 30 September." and "See what's not covered", which opens
   it. More than one: "3 stretches have no statement." The rows in the cards open each one.
-- No gap: "No days missed between your statements." With deleted or Bank Sync accounts: "No days missed, leaving out
+- No gap: "No days missed between your statements.", or "No clear gaps between your statements." when a file with no
+  printed dates leaves a few days beside it unknown. With deleted or Bank Sync accounts: "No days missed, leaving out
   deleted and Bank Sync accounts." When no account is checked at all, no line.
 - An account whose dates could not be checked is named: "We couldn't check SBI Savings for gaps." It never counts as
   "no days missed". While the answer is on its way, there is no line.
