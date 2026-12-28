@@ -17,3 +17,8 @@ const PRODUCT_LABELS: Record<string, string> = {
 export function productLabel(product: string): string {
   return PRODUCT_LABELS[product] ?? product.replace(/_/g, ' ');
 }
+
+/** The last four digits of a masked account or card number, or null when it does not end in four. */
+export function lastFour(masked: string | null | undefined): string | null {
+  return /(\d{4})\s*$/.exec(masked ?? '')?.[1] ?? null;
+}
