@@ -220,12 +220,8 @@ export async function uploadStatement(
   mimeType: string,
   buffer: Buffer
 ) {
-  await page.getByTestId('statement-file-input').setInputFiles({ name, mimeType, buffer });
-  // A PDF opens the password panel first and waits for an explicit Upload; a CSV goes straight up.
-  const uploadButton = page.getByRole('button', { name: /upload statement/i });
-  if (await uploadButton.isVisible().catch(() => false)) {
-    await uploadButton.click();
-  }
+  // The upload starts at once. A locked PDF asks for its password afterwards.
+  await page.getByTestId('statement-file').setInputFiles({ name, mimeType, buffer });
 }
 
 /**
@@ -247,10 +243,24 @@ export async function chooseOtherBank(page: Page) {
  * matches "Other bank" (frontend/src/lib/accountMatch.ts).
  */
 export async function importIntoExisting(page: Page, accountName: string) {
-  await page.getByRole('radio', { name: /use an existing account/i }).check({ timeout: 30_000 });
-  const select = page.getByLabel('Select an existing account');
+  await page.getByRole('button', { name: 'One I have' }).click({ timeout: 30_000 });
+  const select = page.getByLabel('Account', { exact: true });
   const value = await select.locator('option', { hasText: accountName }).first().getAttribute('value');
   await select.selectOption(value!);
 }
+
+/** What the import page calls the payments it read. */
+export const paymentsRead = (page: Page, count: number) =>
+  page.getByRole('heading', { name: `${count} payment${count === 1 ? '' : 's'} read`, exact: true });
+
+/** The one button that adds them: "Add 5 payments", or "Add payments" while there are none to add. */
+export const addButton = (page: Page) => page.getByRole('button', { name: /^add (\d[\d,]* )?payments?$/i });
+
+/** The questions about payments that may already be in Fynora. */
+export const duplicateQuestions = (page: Page) =>
+  page.getByRole('region', { name: /^(already added\?|all answered)/i });
+
+/** The screen after a finished import. */
+export const importFinished = (page: Page) => page.getByRole('region', { name: 'Import finished' });
 
 export { expect };

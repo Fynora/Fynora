@@ -58,7 +58,7 @@ export function BankPicker({
         onChange={(e) => setSearch(e.target.value)}
         placeholder="Search banks"
         disabled={disabled}
-        className="bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full mb-1 disabled:bg-bg disabled:text-muted"
+        className="bg-card text-ink border border-border rounded-lg min-h-[44px] px-3 py-2 text-sm w-full mb-1 disabled:bg-bg disabled:text-muted"
       />
       <select
         id={id}
@@ -69,7 +69,7 @@ export function BankPicker({
           const next = e.target.value;
           onChange(next, banks.find((b) => b.id === next) ?? null);
         }}
-        className="bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full disabled:bg-bg disabled:text-muted"
+        className="bg-card text-ink border border-border rounded-lg min-h-[44px] px-3 py-2 text-sm w-full disabled:bg-bg disabled:text-muted"
       >
         {value === '' && <option value="" disabled>Choose a bank</option>}
         {shown.map((b) => <option key={b.id} value={b.id}>{bankDisplayName(b)}</option>)}

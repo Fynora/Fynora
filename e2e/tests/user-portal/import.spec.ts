@@ -1,4 +1,4 @@
-import { test, expect, uploadStatement, chooseOtherBank } from '../../fixtures/test';
+import { test, expect, uploadStatement, chooseOtherBank, paymentsRead, addButton, importFinished, duplicateQuestions } from '../../fixtures/test';
 import {
   csv, emptyStatement, corruptedPdf, notAPdf, unsupportedFile, manyMerchants, wrappedHeaderPdf,
   FIVE_ROW_STATEMENT, CONSISTENT_BALANCE_STATEMENT, BROKEN_BALANCE_STATEMENT,
@@ -20,37 +20,27 @@ test.describe('Phase 1 — statement upload', () => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
 
-    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
-    await expect(userPage.getByRole('button', { name: /confirm import/i })).toBeVisible();
+    await expect(paymentsRead(userPage, 5)).toBeVisible({ timeout: 20_000 });
+    await expect(addButton(userPage)).toBeVisible();
   });
 
-  /**
-   * A PDF opens a password panel BEFORE anything is sent. Most Indian bank e-statements arrive
-   * protected, so asking first is cheaper than a guaranteed wasted upload of the whole file.
-   */
-  test('a PDF asks about a password before spending the upload', async ({ userPage }) => {
+  /** Only a locked PDF needs a password, and nobody can tell before it is opened. So the file goes
+   *  up at once, and the password is asked for afterwards, only when the server says it is locked. */
+  test('neither a PDF nor a CSV is asked for a password before it is known to be locked', async ({ userPage }) => {
     await userPage.goto('/app/import');
-    await userPage.getByTestId('statement-file-input').setInputFiles({
-      name: 'statement.pdf', mimeType: 'application/pdf', buffer: corruptedPdf(),
-    });
+    await uploadStatement(userPage, 'statement.pdf', 'application/pdf', wrappedHeaderPdf());
+    await expect(paymentsRead(userPage, 4)).toBeVisible({ timeout: 30_000 });
+    await expect(userPage.getByLabel(/statement password/i)).toHaveCount(0);
 
-    await expect(userPage.getByLabel(/statement password/i)).toBeVisible();
-    await expect(userPage.getByRole('button', { name: /upload statement/i })).toBeVisible();
-  });
-
-  /** A CSV has nothing to unlock, so adding the step there would be pure cost. */
-  test('a CSV is not asked for a password', async ({ userPage }) => {
     await userPage.goto('/app/import');
-    await userPage.getByTestId('statement-file-input').setInputFiles({
-      name: 'statement.csv', mimeType: 'text/csv', buffer: csv(FIVE_ROW_STATEMENT),
-    });
-
-    await expect(userPage.getByLabel(/statement password/i)).toBeHidden();
+    await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
+    await expect(paymentsRead(userPage, 5)).toBeVisible({ timeout: 30_000 });
+    await expect(userPage.getByLabel(/statement password/i)).toHaveCount(0);
   });
 
   test('an unsupported file is refused without being uploaded', async ({ userPage, user }) => {
     await userPage.goto('/app/import');
-    await userPage.getByTestId('statement-file-input').setInputFiles({
+    await userPage.getByTestId('statement-file').setInputFiles({
       name: 'holiday-photos.zip', mimeType: 'application/zip', buffer: unsupportedFile(),
     });
 
@@ -136,8 +126,8 @@ test.describe('Phase 1 — statement upload', () => {
       await userPage.goto('/app/import');
       await uploadStatement(userPage, 'wrapped-header.pdf', 'application/pdf', wrappedHeaderPdf());
 
-      await expect(userPage.getByText(/4 transaction\(s\) read/i)).toBeVisible({ timeout: 30_000 });
-      await expect(userPage.getByRole('button', { name: /confirm import/i })).toBeVisible();
+      await expect(paymentsRead(userPage, 4)).toBeVisible({ timeout: 30_000 });
+      await expect(addButton(userPage)).toBeVisible();
 
       // The silent-success shape this capability exists to prevent.
       await expect(userPage.getByText(/no transaction table|no transaction list|nothing to import|\b0 transaction/i)).toHaveCount(0);
@@ -145,19 +135,12 @@ test.describe('Phase 1 — statement upload', () => {
       // Anchored on the merged heading: the dates and amounts land in the right columns, which
       // they only can if the columns came from both lines. Read one line at a time, this table is
       // not found at all and none of these rows exist.
-      // Review table renders dates as DD-MMM-YYYY (formatDateDDMMMYYYY), not the raw ISO value.
-      const review = userPage.getByRole('table');
-      await expect(review.getByText('12-Jan-2026')).toBeVisible();
-      await expect(review.getByText('16-Jan-2026')).toBeVisible();
-      await expect(review.getByText('₹45000')).toBeVisible();
-
-      // The merged heading names this column "Transaction Remarks". `fce9f159` added that exact
-      // compound name to TransactionNormalizer's DESCRIPTION_HINTS (verified against a real ICICI
-      // savings e-statement), so `CsvParser.firstNonBlank`'s whole-cell match now hits it directly
-      // and the description resolves instead of silently going blank.
-      // Cells: include checkbox, row number, date, description.
-      const firstDescription = review.getByRole('row').nth(1).getByRole('cell').nth(3);
-      await expect(firstDescription).toHaveText(/^UPI PAYMENT GROCER\s*(check category)?\s*$/i);
+      const row = (i: number) => userPage.getByTestId(`payment-${i}`);
+      await expect(row(0)).toContainText('UPI PAYMENT GROCER');
+      await expect(row(0)).toContainText('12 Jan');
+      await expect(row(0)).toContainText('Money out ₹1,250.00');
+      await expect(row(2)).toContainText('16 Jan');
+      await expect(row(2)).toContainText('Money in ₹45,000.00');
     });
 });
 
@@ -211,10 +194,10 @@ test.describe('Phase 2 — verification engine', () => {
       await userPage.goto('/app/import');
       await uploadStatement(userPage, 'broken.csv', 'text/csv', csv(CHAIN_BREAK_STATEMENT));
 
-      await expect(userPage.getByText(/12 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
+      await expect(paymentsRead(userPage, 12)).toBeVisible({ timeout: 20_000 });
       // The panel is present and the page still works -- the Phase 17 console guard on this fixture
       // is what catches a rule the UI has no renderer for.
-      await expect(userPage.getByRole('button', { name: /confirm import/i })).toBeVisible();
+      await expect(addButton(userPage)).toBeVisible();
     });
 
   /**
@@ -261,10 +244,11 @@ test.describe('Phase 2 — verification engine', () => {
       await userPage.goto('/app/import');
       await uploadStatement(userPage, 'held.csv', 'text/csv', csv(BROKEN_BALANCE_STATEMENT));
 
-      await expect(userPage.getByText("We're double-checking this statement")).toBeVisible({ timeout: 20_000 });
-      await expect(userPage.getByText(/up to 48 hours/i)).toBeVisible();
+      await expect(userPage.getByText(/checking this statement/i).first()).toBeVisible({ timeout: 20_000 });
+      await expect(userPage.getByText(/we'll finish by \d+ \w+, \d+:\d+ [ap]m/i)).toBeVisible();
+      await expect(userPage.getByText('Nothing has been added yet.')).toBeVisible();
       // Nothing to review or confirm while a person checks it, and no raw server wording.
-      await expect(userPage.getByRole('button', { name: /confirm import/i })).toHaveCount(0);
+      await expect(addButton(userPage)).toHaveCount(0);
       await expect(userPage.getByText(/app\.statement-storage|object storage/i)).toHaveCount(0);
     });
 });
@@ -273,13 +257,13 @@ test.describe('Phase 4 — import completion', () => {
   test('the summary reports what actually happened, row by row', async ({ userPage, user }) => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
-    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
+    await expect(paymentsRead(userPage, 5)).toBeVisible({ timeout: 20_000 });
 
     await chooseOtherBank(userPage);
-    await userPage.getByRole('button', { name: /confirm import/i }).click();
-    await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 30_000 });
+    await addButton(userPage).click();
+    await expect(importFinished(userPage)).toBeVisible({ timeout: 30_000 });
 
-    await expect(userPage.getByText('Transactions imported')).toBeVisible();
+    await expect(importFinished(userPage)).toContainText('5 payments added');
     // No "Statement period" assertion here: since #388, that line only renders a bank's own
     // printed period, never one guessed from transaction dates -- a plain CSV like this fixture
     // (no such header) genuinely has none to show, on either format's path.
@@ -291,27 +275,28 @@ test.describe('Phase 4 — import completion', () => {
   test('rows the user excluded are reported as excluded', async ({ userPage, user }) => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
-    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
+    await expect(paymentsRead(userPage, 5)).toBeVisible({ timeout: 20_000 });
 
-    await userPage.locator('table input[type=checkbox]').first().uncheck();
+    await userPage.getByTestId('payment-0').getByRole('checkbox').uncheck();
     await chooseOtherBank(userPage);
-    await userPage.getByRole('button', { name: /confirm import/i }).click();
+    await addButton(userPage).click();
 
-    await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 30_000 });
-    await expect(userPage.getByText(/left unchecked during review/i)).toBeVisible();
+    await expect(importFinished(userPage)).toBeVisible({ timeout: 30_000 });
+    await expect(importFinished(userPage)).toContainText('4 payments added');
+    await expect(importFinished(userPage)).toContainText(/1 (was )?left out/i);
     expect(await transactionsFor(user.id)).toHaveLength(4);
   });
 
   test('offers a way onward rather than leaving the user on a terminal screen', async ({ userPage }) => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
-    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
+    await expect(paymentsRead(userPage, 5)).toBeVisible({ timeout: 20_000 });
     await chooseOtherBank(userPage);
-    await userPage.getByRole('button', { name: /confirm import/i }).click();
-    await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 30_000 });
+    await addButton(userPage).click();
+    await expect(importFinished(userPage)).toBeVisible({ timeout: 30_000 });
 
-    await expect(userPage.getByRole('button', { name: /import another/i })).toBeVisible();
-    await expect(userPage.getByRole('button', { name: /dashboard/i })).toBeVisible();
+    await expect(userPage.getByRole('button', { name: /add another statement/i })).toBeVisible();
+    await expect(userPage.getByRole('link', { name: /go to dashboard/i })).toBeVisible();
   });
 });
 
@@ -328,16 +313,16 @@ test.describe('Phase 13 — behaviour at size', () => {
     await userPage.goto('/app/import');
     const startedAt = Date.now();
     await uploadStatement(userPage, 'large.csv', 'text/csv', csv(rows));
-    await expect(userPage.getByText(/300 transaction\(s\) read/i)).toBeVisible({ timeout: 60_000 });
+    await expect(paymentsRead(userPage, 300)).toBeVisible({ timeout: 60_000 });
     const stagedIn = Date.now() - startedAt;
 
     // The page is still interactive, which is the thing a user actually notices.
     await chooseOtherBank(userPage);
-    await expect(userPage.getByRole('button', { name: /confirm import/i })).toBeEnabled();
+    await expect(addButton(userPage)).toBeEnabled();
 
     const confirmStartedAt = Date.now();
-    await userPage.getByRole('button', { name: /confirm import/i }).click();
-    await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 90_000 });
+    await addButton(userPage).click();
+    await expect(importFinished(userPage)).toBeVisible({ timeout: 90_000 });
     const confirmedIn = Date.now() - confirmStartedAt;
 
     expect(await transactionsFor(user.id)).toHaveLength(300);
@@ -356,14 +341,14 @@ test.describe('Phase 13 — behaviour at size', () => {
     const startedAt = Date.now();
     await uploadStatement(userPage, 'again.csv', 'text/csv', csv(rows));
 
-    const panel = userPage.getByTestId('duplicate-review');
+    const panel = duplicateQuestions(userPage);
     await expect(panel).toBeVisible({ timeout: 60_000 });
-    await expect(panel).toContainText('60 possible duplicates');
+    await expect(panel).toContainText('60 payments need your answer');
     const renderedIn = Date.now() - startedAt;
 
     // Still responsive: a decision registers immediately rather than after a layout thrash.
-    await userPage.getByTestId('duplicate-0').getByRole('button', { name: 'Import anyway' }).click();
-    await expect(panel).toContainText(/59 still need a decision/);
+    await userPage.getByTestId('duplicate-0').getByRole('button', { name: 'Different payment, add it' }).click();
+    await expect(panel).toContainText('59 payments need your answer');
 
     console.log(`[phase 13] 60 duplicates rendered in ${renderedIn}ms`);
     expect(renderedIn).toBeLessThan(60_000);

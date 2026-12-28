@@ -7,7 +7,7 @@ import {
   type DuplicateDecision, type RowReview,
 } from '../../lib/importReview';
 import type { Account, BankInfo, StagedAccountSection } from '../../types';
-import { amountOwedBlocks, initialSectionState, sectionAsksAmountOwed, type SectionState } from './importSection';
+import { amountOwedBlocks, initialSectionState, openingFor, sectionAsksAmountOwed, type SectionState } from './importSection';
 
 /**
  * Everything the person has answered about a statement that has been read, for one account or several.
@@ -114,8 +114,12 @@ function changeSection(state: CheckState, s: SectionState, action: Extract<Check
       return { ...s, accountChosen: true, newBankId: action.bankId, newName: s.newNameEdited ? s.newName : accountNameForBank(action.bankId, action.bank) };
     case 'edit': {
       const { amountOwed, amountOwedSkipped, ...form } = action.patch;
+      const type = form.newType ?? s.newType;
+      // A figure Fynora put there follows the type; one the person typed stays.
+      const untouched = s.newOpeningBalance === openingFor(s.rows, s.detectedAccount, s.newType);
+      const newOpeningBalance = untouched ? openingFor(s.rows, s.detectedAccount, type) : s.newOpeningBalance;
       return {
-        ...s, ...action.patch, newNameEdited: s.newNameEdited || form.newName !== undefined,
+        ...s, newOpeningBalance, ...action.patch, newNameEdited: s.newNameEdited || form.newName !== undefined,
         accountChosen: s.accountChosen || Object.keys(form).length > 0,
       };
     }

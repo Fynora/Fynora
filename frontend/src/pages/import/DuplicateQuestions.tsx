@@ -1,4 +1,4 @@
-import { useEffect, useRef, type Dispatch } from 'react';
+import { useEffect, useRef, useState, type Dispatch } from 'react';
 import { Check, Minus } from 'lucide-react';
 import { GlassPanel } from '../../components/GlassPanel';
 import type { DuplicateDecision } from '../../lib/importReview';
@@ -8,6 +8,11 @@ import { day, exact, payments } from './importText';
 import { PAYMENTS_TITLE_ID } from './PaymentList';
 
 export const QUESTIONS_TITLE_ID = 'questions-title';
+
+/** Questions on screen at once. The next ones come up as these are answered. */
+const OPEN_SHOWN = 10;
+/** More answered ones than this are folded away, so the payments below stay in reach. */
+const ANSWERED_SHOWN = 10;
 
 function Side({ label, name, amount, income, when }: { label: string; name: string; amount: number; income: boolean; when: string }) {
   return (
@@ -58,6 +63,10 @@ export function DuplicateQuestions({ state, section, accounts, dispatch }: {
   const isOpen = (i: number) => review.decisions[i] === 'unresolved';
   const left = openQuestions(state, section);
 
+  // The one just pressed is always on screen, for its Undo and its focus.
+  const [last, setLast] = useState<number | null>(null);
+  const [unfolded, setUnfolded] = useState(false);
+
   const items = useRef(new Map<number, HTMLLIElement>());
   // The buttons that were pressed are gone after an answer, so the focus is put where the work goes on.
   const focusFrom = useRef<number | null>(null);
@@ -69,9 +78,14 @@ export function DuplicateQuestions({ state, section, accounts, dispatch }: {
     const next = open.find((i) => i >= from) ?? open[0];
     (next === undefined ? document.getElementById(PAYMENTS_TITLE_ID) : items.current.get(next))?.focus();
   });
-  const act = (from: number, action: CheckAction) => { focusFrom.current = from; dispatch(action); };
+  const act = (from: number, action: CheckAction) => { focusFrom.current = from; setLast(from); dispatch(action); };
 
   if (asked.length === 0) return null;
+  const answered = asked.length - left;
+  const folds = answered > ANSWERED_SHOWN;
+  const upNow = new Set(asked.filter(isOpen).slice(0, OPEN_SHOWN));
+  const onScreen = asked.filter((i) => i === last || (isOpen(i) ? upNow.has(i) : !folds || unfolded));
+  const waiting = left - onScreen.filter(isOpen).length;
   const others = shown.length - asked.length;
   const similar = (index: number) => asked.filter((i) => i !== index && isOpen(i) && rows[i].description === rows[index].description).length;
 
@@ -95,12 +109,17 @@ export function DuplicateQuestions({ state, section, accounts, dispatch }: {
           {others > 0 && ` The other ${others.toLocaleString('en-IN')} ${others === 1 ? 'is' : 'are'} read and ready.`}
         </p>
       )}
+      {folds && (
+        <button type="button" className="dash-link tap" aria-expanded={unfolded} onClick={() => setUnfolded((v) => !v)}>
+          {unfolded ? 'Hide' : 'Show'} {answered.toLocaleString('en-IN')} answered
+        </button>
+      )}
       <ul className="mt-3">
-        {asked.map((i) => (
+        {onScreen.map((i) => (
           <li
             key={i} ref={(el) => { if (el) items.current.set(i, el); else items.current.delete(i); }} tabIndex={-1} data-testid={`duplicate-${i}`} data-open-question={isOpen(i) || undefined}
             aria-label={isOpen(i) ? `${rows[i].description}, ${exact(rows[i].amount)}, needs your answer` : undefined}
-            className="look-row"
+            className={`look-row${isOpen(i) ? '' : ' is-answered'}`}
           >
             {isOpen(i) ? (
               <Pair row={rows[i]} accounts={accounts} onDecide={(decision) => act(i, { type: 'decide', section, index: i, decision })} />
@@ -133,6 +152,9 @@ export function DuplicateQuestions({ state, section, accounts, dispatch }: {
           </li>
         ))}
       </ul>
+      {waiting > 0 && (
+        <p className="mt-1 text-[13px] text-muted">{waiting.toLocaleString('en-IN')} more {waiting === 1 ? 'comes' : 'come'} up as you answer these.</p>
+      )}
     </GlassPanel>
   );
 }

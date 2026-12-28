@@ -16,6 +16,28 @@ const TWO_MONTHS = [
   aRow('NOV SHOP', { date: '2026-11-01', amount: 30 }), aDuplicate('NOV TWICE', { date: '2026-11-30', amount: 40 }),
 ];
 
+describe('the opening balance of a card whose type could not be read', () => {
+  const CARD = [aRow('Shop', { amount: 6240.5 }), aRow('Bill paid', { amount: 4000, type: 'INCOME' })];
+  const unknown = () => startCheck({
+    sections: [aSection(CARD, { openingBalance: null, totalAmountDue: 6240.5, suggestedAccountType: 'SAVINGS' })], accounts: [],
+  });
+  const pick = (newType: 'CREDIT_CARD' | 'SAVINGS'): CheckAction => ({ type: 'edit', section: 0, patch: { newType } });
+  const opening = (s: CheckState) => s.sections[0].newOpeningBalance;
+
+  it('is worked out from the total due once the person says it is a card, and goes when it is not', () => {
+    expect(opening(unknown())).toBe('');
+    const card = after(unknown(), pick('CREDIT_CARD'));
+    expect(opening(card)).toBe('4000');
+    expect(opening(after(card, pick('SAVINGS')))).toBe('');
+  });
+
+  it('never replaces what the person typed', () => {
+    const typed: CheckAction = { type: 'edit', section: 0, patch: { newOpeningBalance: '50' } };
+    expect(opening(after(unknown(), typed, pick('CREDIT_CARD')))).toBe('50');
+    expect(opening(after(unknown(), pick('CREDIT_CARD'), typed, pick('SAVINGS')))).toBe('50');
+  });
+});
+
 describe('answers and ticks', () => {
   it('an unanswered duplicate is not counted in toAdd', () => {
     const state = start([aRow('A'), aDuplicate('B')]);

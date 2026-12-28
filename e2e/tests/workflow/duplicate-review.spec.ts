@@ -1,4 +1,4 @@
-import { test, expect, uploadStatement, importIntoExisting } from '../../fixtures/test';
+import { test, expect, uploadStatement, importIntoExisting, addButton, importFinished, duplicateQuestions } from '../../fixtures/test';
 import { csv, type Row } from '../../fixtures/statements';
 import { transactionsFor } from '../../fixtures/db';
 import type { Page } from '@playwright/test';
@@ -29,8 +29,6 @@ async function stageInBrowser(page: Page, rows: Row[], fileName = 'statement.csv
   await importIntoExisting(page, 'Primary');
 }
 
-const review = (page: Page) => page.getByTestId('duplicate-review');
-const confirmButton = (page: Page) => page.getByRole('button', { name: /confirm import/i });
 const pair = (page: Page, index: number) => page.getByTestId(`duplicate-${index}`);
 
 test.describe('Phase 3 — duplicate review', () => {
@@ -40,8 +38,8 @@ test.describe('Phase 3 — duplicate review', () => {
 
     await stageInBrowser(userPage, [COFFEE, GROCERIES]);
 
-    await expect(confirmButton(userPage)).toBeEnabled({ timeout: 20_000 });
-    await expect(review(userPage)).toBeHidden();
+    await expect(addButton(userPage)).toBeEnabled({ timeout: 20_000 });
+    await expect(duplicateQuestions(userPage)).toBeHidden();
   });
 
   test('a flagged row shows what it appears to repeat, and blocks the import until answered',
@@ -51,45 +49,42 @@ test.describe('Phase 3 — duplicate review', () => {
 
       await stageInBrowser(userPage, [FARE]);
 
-      const panel = review(userPage);
+      const panel = duplicateQuestions(userPage);
       await expect(panel).toBeVisible({ timeout: 20_000 });
 
       // Both sides, or the user is being asked to trust a flag rather than make a decision.
       // exact: true -- Playwright's text matching is case-insensitive substring by default, and
       // the panel's own explanatory copy says "you already have" again in its heading text.
       await expect(panel.getByText('In this statement', { exact: true })).toBeVisible();
-      await expect(panel.getByText('Matches a transaction you already have', { exact: true })).toBeVisible();
+      await expect(panel.getByText('Already in Fynora', { exact: true })).toBeVisible();
       await expect(panel).toContainText('METRO FARE');
-      // Rendered as DD-MMM-YYYY (formatDateDDMMMYYYY), not the raw ISO value -- see DuplicateReview.tsx.
-      await expect(panel).toContainText('07-Jun-2026');
+      await expect(panel).toContainText('7 Jun 2026');
       await expect(panel).toContainText('45');
       // Reworded by #736 (DuplicateDetector): matching went case-insensitive on description, so
       // "exact description match" stopped being true and the copy says so -- date+amount together,
       // description called out separately as "matching" rather than folded into one "exact" claim.
       await expect(panel).toContainText(/Same date and amount, and a matching description/);
-      // When the existing one was imported -- the strongest signal for "did I already load this?"
-      await expect(panel).toContainText(/· imported/);
 
-      await expect(confirmButton(userPage)).toBeDisabled();
-      await expect(panel).toContainText(/1 still needs a decision/);
+      await expect(addButton(userPage)).toBeDisabled();
+      await expect(panel).toContainText('1 payment needs your answer');
 
       // Nothing has been written by looking at the screen.
       expect(await transactionsFor(user.id, 'METRO FARE')).toHaveLength(1);
     });
 
-  test('"Import anyway" releases the gate and the row lands on the ledger',
+  test('"Different payment, add it" releases the gate and the row lands on the ledger',
     async ({ userPage, api, user }) => {
       await api.importStatement([FARE], { accountName: 'Primary' });
       await stageInBrowser(userPage, [FARE]);
-      await expect(review(userPage)).toBeVisible({ timeout: 20_000 });
+      await expect(duplicateQuestions(userPage)).toBeVisible({ timeout: 20_000 });
 
-      await pair(userPage, 0).getByRole('button', { name: 'Import anyway' }).click();
+      await pair(userPage, 0).getByRole('button', { name: 'Different payment, add it' }).click();
 
-      await expect(review(userPage)).toContainText("You've reviewed every possible duplicate.");
-      await expect(confirmButton(userPage)).toBeEnabled();
-      await confirmButton(userPage).click();
+      await expect(duplicateQuestions(userPage)).toContainText('All answered');
+      await expect(addButton(userPage)).toBeEnabled();
+      await addButton(userPage).click();
 
-      await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 30_000 });
+      await expect(importFinished(userPage)).toBeVisible({ timeout: 30_000 });
       expect(await transactionsFor(user.id, 'METRO FARE')).toHaveLength(2);
     });
 
@@ -97,17 +92,17 @@ test.describe('Phase 3 — duplicate review', () => {
   // cannot be confirmed, so a statement whose only row is the skipped duplicate has nothing left to
   // confirm -- that case is the next test. Here the question is the one this test was written for:
   // skipping the duplicate releases the gate, and the rest of the statement still imports.
-  test('"Skip this transaction" releases the gate and the row does not land',
+  test('"Same payment, leave it out" releases the gate and the row does not land',
     async ({ userPage, api, user }) => {
       await api.importStatement([FARE], { accountName: 'Primary' });
       await stageInBrowser(userPage, [FARE, COFFEE]);
-      await expect(review(userPage)).toBeVisible({ timeout: 20_000 });
+      await expect(duplicateQuestions(userPage)).toBeVisible({ timeout: 20_000 });
 
-      await pair(userPage, 0).getByRole('button', { name: 'Skip this transaction' }).click();
-      await expect(confirmButton(userPage)).toBeEnabled();
-      await confirmButton(userPage).click();
+      await pair(userPage, 0).getByRole('button', { name: 'Same payment, leave it out' }).click();
+      await expect(addButton(userPage)).toBeEnabled();
+      await addButton(userPage).click();
 
-      await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 30_000 });
+      await expect(importFinished(userPage)).toBeVisible({ timeout: 30_000 });
       expect(await transactionsFor(user.id, 'METRO FARE'), 'the skipped duplicate did not land')
         .toHaveLength(1);
       expect(await transactionsFor(user.id, 'BLUE TOKAI COFFEE'), 'the clean row did').toHaveLength(1);
@@ -122,12 +117,12 @@ test.describe('Phase 3 — duplicate review', () => {
     async ({ userPage, api, user }) => {
       await api.importStatement([FARE], { accountName: 'Primary' });
       await stageInBrowser(userPage, [FARE]);
-      await expect(review(userPage)).toBeVisible({ timeout: 20_000 });
+      await expect(duplicateQuestions(userPage)).toBeVisible({ timeout: 20_000 });
 
-      await pair(userPage, 0).getByRole('button', { name: 'Skip this transaction' }).click();
+      await pair(userPage, 0).getByRole('button', { name: 'Same payment, leave it out' }).click();
 
-      await expect(userPage.getByTestId('nothing-selected-gate')).toContainText(/nothing to import/i);
-      await expect(confirmButton(userPage)).toBeDisabled();
+      await expect(userPage.getByRole('button', { name: 'Tick at least one payment to add' })).toBeVisible();
+      await expect(addButton(userPage)).toBeDisabled();
       expect(await transactionsFor(user.id, 'METRO FARE')).toHaveLength(1);
     });
 
@@ -136,22 +131,22 @@ test.describe('Phase 3 — duplicate review', () => {
       await api.importStatement([FARE, LUNCH, COFFEE], { accountName: 'Primary' });
       await stageInBrowser(userPage, [FARE, LUNCH, COFFEE]);
 
-      const panel = review(userPage);
+      const panel = duplicateQuestions(userPage);
       await expect(panel).toBeVisible({ timeout: 20_000 });
-      await expect(panel).toContainText('3 possible duplicates');
-      await expect(panel).toContainText(/3 still need a decision/);
+      await expect(panel).toContainText('3 payments need your answer');
+      await expect(panel).toContainText(/look like payments you already have/);
 
-      await pair(userPage, 0).getByRole('button', { name: 'Import anyway' }).click();
-      await expect(panel).toContainText(/2 still need a decision/);
-      await expect(confirmButton(userPage)).toBeDisabled();
+      await pair(userPage, 0).getByRole('button', { name: 'Different payment, add it' }).click();
+      await expect(panel).toContainText('2 payments need your answer');
+      await expect(addButton(userPage)).toBeDisabled();
 
-      await pair(userPage, 1).getByRole('button', { name: 'Skip this transaction' }).click();
-      await expect(panel).toContainText(/1 still needs a decision/);
-      await expect(confirmButton(userPage)).toBeDisabled();
+      await pair(userPage, 1).getByRole('button', { name: 'Same payment, leave it out' }).click();
+      await expect(panel).toContainText('1 payment needs your answer');
+      await expect(addButton(userPage)).toBeDisabled();
 
-      await pair(userPage, 2).getByRole('button', { name: 'Import anyway' }).click();
-      await expect(panel).toContainText("You've reviewed every possible duplicate.");
-      await expect(confirmButton(userPage)).toBeEnabled();
+      await pair(userPage, 2).getByRole('button', { name: 'Different payment, add it' }).click();
+      await expect(panel).toContainText('All answered');
+      await expect(addButton(userPage)).toBeEnabled();
     });
 
   /**
@@ -162,14 +157,14 @@ test.describe('Phase 3 — duplicate review', () => {
   test('mixed decisions each produce their own outcome', async ({ userPage, api, user }) => {
     await api.importStatement([FARE, LUNCH, COFFEE], { accountName: 'Primary' });
     await stageInBrowser(userPage, [FARE, LUNCH, COFFEE]);
-    await expect(review(userPage)).toBeVisible({ timeout: 20_000 });
+    await expect(duplicateQuestions(userPage)).toBeVisible({ timeout: 20_000 });
 
-    await pair(userPage, 0).getByRole('button', { name: 'Import anyway' }).click();  // FARE
-    await pair(userPage, 1).getByRole('button', { name: 'Skip this transaction' }).click();  // LUNCH
-    await pair(userPage, 2).getByRole('button', { name: 'Import anyway' }).click();  // COFFEE
-    await confirmButton(userPage).click();
+    await pair(userPage, 0).getByRole('button', { name: 'Different payment, add it' }).click();  // FARE
+    await pair(userPage, 1).getByRole('button', { name: 'Same payment, leave it out' }).click();  // LUNCH
+    await pair(userPage, 2).getByRole('button', { name: 'Different payment, add it' }).click();  // COFFEE
+    await addButton(userPage).click();
 
-    await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 30_000 });
+    await expect(importFinished(userPage)).toBeVisible({ timeout: 30_000 });
 
     expect(await transactionsFor(user.id, 'METRO FARE')).toHaveLength(2);
     expect(await transactionsFor(user.id, 'SWIGGY ORDER 4471')).toHaveLength(1);
@@ -189,11 +184,11 @@ test.describe('Phase 3 — duplicate review', () => {
       await api.importStatement([FARE], { accountId, confirmedNotDuplicate: true });
 
       await stageInBrowser(userPage, [FARE]);
-      const panel = review(userPage);
+      const panel = duplicateQuestions(userPage);
       await expect(panel).toBeVisible({ timeout: 20_000 });
 
-      await expect(panel).toContainText(/already have 2 transactions matching this/);
-      await expect(panel).toContainText(/this may be a separate payment/);
+      await expect(panel).toContainText(/already have 2 payments that match this one/);
+      await expect(panel).toContainText(/it may be a new payment/);
     });
 
   test.describe('apply to similar', () => {
@@ -201,7 +196,7 @@ test.describe('Phase 3 — duplicate review', () => {
     test('is not offered before a decision exists', async ({ userPage, api }) => {
       await api.importStatement([FARE, FARE], { accountName: 'Primary' });
       await stageInBrowser(userPage, [FARE, FARE]);
-      await expect(review(userPage)).toBeVisible({ timeout: 20_000 });
+      await expect(duplicateQuestions(userPage)).toBeVisible({ timeout: 20_000 });
 
       await expect(userPage.getByRole('button', { name: /Apply to \d+ similar/ })).toHaveCount(0);
     });
@@ -217,24 +212,24 @@ test.describe('Phase 3 — duplicate review', () => {
 
       // Three identical fares plus one unrelated duplicate, all flagged.
       await stageInBrowser(userPage, [repeated, repeated, repeated, LUNCH]);
-      const panel = review(userPage);
+      const panel = duplicateQuestions(userPage);
       await expect(panel).toBeVisible({ timeout: 20_000 });
-      await expect(panel).toContainText('4 possible duplicates');
+      await expect(panel).toContainText('4 payments need your answer');
 
       // Answer the third fare by hand FIRST, so the bulk action has something it must not touch.
-      await pair(userPage, 2).getByRole('button', { name: 'Skip this transaction' }).click();
+      await pair(userPage, 2).getByRole('button', { name: 'Same payment, leave it out' }).click();
 
-      await pair(userPage, 0).getByRole('button', { name: 'Import anyway' }).click();
+      await pair(userPage, 0).getByRole('button', { name: 'Different payment, add it' }).click();
       await pair(userPage, 0).getByRole('button', { name: /Apply to 1 similar/ }).click();
 
       // The unrelated duplicate is untouched and still blocking.
-      await expect(panel).toContainText(/1 still needs a decision/);
-      await expect(confirmButton(userPage)).toBeDisabled();
-      await expect(pair(userPage, 3)).toContainText('Needs review');
+      await expect(panel).toContainText('1 payment needs your answer');
+      await expect(addButton(userPage)).toBeDisabled();
+      await expect(pair(userPage, 3)).toHaveAccessibleName(/needs your answer/);
 
-      await pair(userPage, 3).getByRole('button', { name: 'Skip this transaction' }).click();
-      await confirmButton(userPage).click();
-      await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 30_000 });
+      await pair(userPage, 3).getByRole('button', { name: 'Same payment, leave it out' }).click();
+      await addButton(userPage).click();
+      await expect(importFinished(userPage)).toBeVisible({ timeout: 30_000 });
 
       // 1 original + 2 imported (one by hand, one in bulk). The hand-made Skip survived.
       expect(await transactionsFor(user.id, 'METRO FARE')).toHaveLength(3);
@@ -251,7 +246,7 @@ test.describe('Phase 3 — duplicate review', () => {
     await api.importStatement([FARE], { accountName: 'Primary' });
     await stageInBrowser(userPage, [FARE]);
 
-    const panel = review(userPage);
+    const panel = duplicateQuestions(userPage);
     await expect(panel).toBeVisible({ timeout: 20_000 });
     await expect(panel).not.toContainText(/\d+\s*%/);
     await expect(panel).not.toContainText(/confidence/i);
@@ -262,8 +257,7 @@ test.describe('Phase 3 — duplicate review', () => {
     await api.importStatement([FARE], { accountName: 'Primary' });
     await stageInBrowser(userPage, [FARE]);
 
-    await expect(review(userPage)).toContainText(
-      /nothing changes in your transactions until you confirm/, { timeout: 20_000 }
-    );
+    await userPage.getByRole('button', { name: 'Different payment, add it' }).click({ timeout: 20_000 });
+    await expect(userPage.getByText('Nothing is added until you press this.')).toBeVisible();
   });
 });

@@ -238,6 +238,12 @@ describe('the Add button', () => {
     expect(button('HDFC Bank (2), 2')).toBeInTheDocument();
   });
 
+  it('tells them apart by their last digits when both print one', () => {
+    draw({ accounts: [], sections: [aSection(two), aSection(two, { accountNumberMasked: 'XX9034' })] });
+    expect(button('HDFC Bank ending 4821, 2')).toBeInTheDocument();
+    expect(button('HDFC Bank ending 9034, 2')).toBeInTheDocument();
+  });
+
   it('does nothing twice while adding', async () => {
     draw({ sections: [aSection(two)], adding: true });
     await userEvent.click(button('Adding…'));

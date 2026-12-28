@@ -659,6 +659,7 @@ input, textarea, select {
 /* A whole fingertip, over the smaller heights of the links and buttons this page shares. */
 .dash-page .tap { min-height: 44px; }
 .look-row { scroll-margin-top: 110px; padding: 14px 0; border-top: 1px solid rgb(var(--color-ink) / 0.09); }
+.look-row.is-answered { padding: 0; }
 .look-row:focus { outline: 0; }
 .look-row button, .look-row a { min-height: 44px; }
 .look-row > .border-b { border: 0; padding-block: 0; }

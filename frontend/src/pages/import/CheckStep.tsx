@@ -17,7 +17,7 @@ import { DuplicateQuestions, QUESTIONS_TITLE_ID } from './DuplicateQuestions';
 import {
   firstBlocker, holderClaimAvailable, monthOnOffer, openQuestions, shownRows, toAdd, type Blocker, type CheckAction, type CheckState,
 } from './importState';
-import { dayAndTime, payments } from './importText';
+import { dayAndTime, lastFour, payments } from './importText';
 import { PaymentList, PAYMENTS_TITLE_ID } from './PaymentList';
 import type { SaveStatus } from './useSavedAnswers';
 
@@ -91,7 +91,13 @@ function FreePlanNotice({ state, dispatch }: { state: CheckState; dispatch: Disp
 function accountNames(state: CheckState, accounts: Account[] | null): string[] {
   const names = state.sections.map((s, i) => (s.accountChoice === 'existing'
     ? accounts?.find((a) => a.id === s.selectedAccountId)?.name : s.newName.trim()) || `Account ${i + 1}`);
-  return names.map((n, i) => (names.filter((other) => other === n).length > 1 ? `${n} (${i + 1})` : n));
+  const ends = state.sections.map((s) => lastFour(s.detectedAccount.accountNumberMasked));
+  return names.map((n, i) => {
+    const same = names.flatMap((other, at) => (other === n ? [at] : []));
+    if (same.length === 1) return n;
+    const told = same.every((at) => ends[at] && same.filter((other) => ends[other] === ends[at]).length === 1);
+    return told ? `${n} ending ${ends[i]}` : `${n} (${i + 1})`;
+  });
 }
 
 /** The element that answers what is stopping Add. */

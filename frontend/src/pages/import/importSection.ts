@@ -54,6 +54,17 @@ export interface SectionState {
   amountOwedSkipped: boolean;
 }
 
+/**
+ * What the opening balance box starts with for an account of this type. A genuinely detected opening
+ * balance always wins; only estimated from the statement's own total amount due when nothing was
+ * detected at all -- see estimateOpeningBalanceFromTotalDue's own doc comment for why this is what
+ * actually closes the loop on a first credit-card import.
+ */
+export function openingFor(rows: StagedRow[], detected: DetectedAccountInfo, type: Account['accountType']): string {
+  const opening = detected.openingBalance ?? estimateOpeningBalanceFromTotalDue(rows, type, detected.totalAmountDue);
+  return opening != null ? String(opening) : '';
+}
+
 export function initialSectionState(section: StagedAccountSection, existingAccounts: Account[]): SectionState {
   const detected = section.detectedAccount;
   // Per section, not per file. This defaulted every section of a composite statement to
@@ -61,11 +72,6 @@ export function initialSectionState(section: StagedAccountSection, existingAccou
   // proposed merging both into the same account, which is the one shape of this bug that is
   // wrong even when the user has exactly one account. See matchExistingAccount.
   const match = matchExistingAccount(detected, existingAccounts);
-  // A genuinely detected opening balance always wins; only estimated from the statement's own
-  // total amount due when nothing was detected at all -- see estimateOpeningBalanceFromTotalDue's
-  // own doc comment for why this is what actually closes the loop on a first credit-card import.
-  const openingBalance = detected.openingBalance
-    ?? estimateOpeningBalanceFromTotalDue(section.rows, detected.suggestedAccountType, detected.totalAmountDue);
   return {
     detectedAccount: detected,
     rows: section.rows,
@@ -80,7 +86,7 @@ export function initialSectionState(section: StagedAccountSection, existingAccou
     accountChosen: false,
     newName: detected.suggestedName,
     newType: detected.suggestedAccountType,
-    newOpeningBalance: openingBalance != null ? String(openingBalance) : '',
+    newOpeningBalance: openingFor(section.rows, detected, detected.suggestedAccountType),
     newCreditLimit: detected.creditLimit != null ? String(detected.creditLimit) : '',
     newDueDate: detected.paymentDueDate ?? '',
     newBankId: initialBankChoice(detected),

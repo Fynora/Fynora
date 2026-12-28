@@ -50,6 +50,28 @@ describe('DuplicateQuestions', () => {
     expect(state.sections[0].review).toEqual({ included: [false], decisions: ['unresolved'] });
   });
 
+  it('asks ten at a time, brings up the next, and folds the answered ones away', async () => {
+    render(<Harness rows={Array.from({ length: 25 }, (_, i) => aDuplicate(`Payment ${i}`))} />);
+    expect(screen.getAllByRole('button', { name: 'Same payment, leave it out' })).toHaveLength(10);
+    expect(screen.getByText('15 more come up as you answer these.')).toBeInTheDocument();
+    await userEvent.click(pair(0).getByRole('button', { name: 'Different payment, add it' }));
+    expect(screen.getByTestId('duplicate-10')).toBeInTheDocument();
+    expect(screen.getByTestId('duplicate-1')).toHaveFocus();
+
+    await userEvent.click(button('Leave out all'));
+    expect(screen.getByRole('heading', { name: 'All answered' })).toBeInTheDocument();
+    expect(state.sections[0].review.decisions).toEqual(['import', ...Array(24).fill('skip')]);
+    expect(screen.queryByTestId('duplicate-12')).not.toBeInTheDocument();
+
+    await userEvent.click(button('Show 25 answered'));
+    await userEvent.click(pair(20).getByRole('button', { name: /^Undo/ }));
+    expect(screen.getByRole('heading', { name: 'Already added? 1 payment needs your answer' })).toBeInTheDocument();
+    expect(screen.getByTestId('duplicate-20')).toHaveFocus();
+    await userEvent.click(button('Hide 24 answered'));
+    expect(screen.getByTestId('duplicate-20')).toBeInTheDocument();
+    expect(screen.queryByTestId('duplicate-12')).not.toBeInTheDocument();
+  });
+
   it('says how many payments match when there are several', () => {
     render(<Harness rows={[aDuplicate('Coffee', {}, { matchCount: 3 })]} />);
     expect(screen.getByText(/You already have 3 payments that match this one/)).toBeInTheDocument();

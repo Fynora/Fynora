@@ -1,4 +1,4 @@
-import { test, expect, uploadStatement } from '../../fixtures/test';
+import { test, expect, uploadStatement, duplicateQuestions } from '../../fixtures/test';
 import { csv, FIVE_ROW_STATEMENT } from '../../fixtures/statements';
 import { contrastFailures, useTheme, type Theme } from '../../fixtures/contrast';
 
@@ -28,7 +28,7 @@ test('every signed-in screen meets WCAG AA text contrast in both themes', async 
 
   await userPage.goto('/app/import');
   await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
-  await expect(userPage.getByTestId('duplicate-review')).toBeVisible({ timeout: 20_000 });
+  await expect(duplicateQuestions(userPage)).toBeVisible({ timeout: 20_000 });
   for (const theme of THEMES) {
     await useTheme(userPage, theme);
     failures.push(...await contrastFailures(userPage, '/app/import (duplicate review)', theme));
