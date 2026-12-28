@@ -1,7 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Ban, Clock, Loader2 } from 'lucide-react';
-import { importJobsApi, type ImportJobProgress } from '../api/endpoints';
-import { canAddHeldPassword, detail, isCancellable, isHeld, isSettled, label, percent } from '../lib/importJob';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Circle, CircleCheck } from 'lucide-react';
+import { importJobsApi, type ImportJobProgress, type ImportJobTimeline } from '../api/endpoints';
+import { importFailureMessage, importFailureTitle } from '../api/importFailureMessages';
+import {
+  HELD_OVERDUE_DETAIL, canAddHeldPassword, failureReason, heldDetail, isCancellable, isHeld, isSettled,
+  isWaitingForPassword, label, percent, stageLabel,
+} from '../lib/importJob';
+import { dayAndTime } from '../pages/import/importText';
 import { HeldPasswordPanel } from './HeldPasswordPanel';
 
 /**
@@ -47,14 +52,61 @@ import { HeldPasswordPanel } from './HeldPasswordPanel';
  * first 3 seconds, and identical behaviour thereafter.
  */
 export const POLL_SCHEDULE_MS = [100, 200, 400, 800, 1500] as const;
+
+/** The stages the reader really goes through (ImportJobWorker stops at ANALYZING), after the upload. */
+const STAGES = ['PARSING', 'ANALYZING'] as const;
+
+/** What a held statement is waiting for, and until when. A time only when the server gives one. */
+function HeldText({ job }: { job: ImportJobProgress }) {
+  if (isWaitingForPassword(job)) return <p className="import-line">{heldDetail(job)}</p>;
+  if (job.holdOverdue) return <p className="import-line">{HELD_OVERDUE_DETAIL}</p>;
+  return (
+    <>
+      <p className="import-line">Our team is checking by hand that every payment was read correctly.</p>
+      <p className="import-line">
+        {job.holdDueAt ? `We'll finish by ${dayAndTime(job.holdDueAt)}, and notify you.` : "We'll notify you as soon as it's done."}
+        {' '}Then you check it and add it. Until then it stays in Statement History.
+      </p>
+    </>
+  );
+}
+
+/** Why the reading failed. The reason code is only on the timeline; without it, the server's own sentence. */
+function FailedText({ job, titleRef }: { job: ImportJobProgress; titleRef?: Ref<HTMLHeadingElement> }) {
+  const [timeline, setTimeline] = useState<ImportJobTimeline | null>(null);
+  useEffect(() => {
+    let live = true;
+    importJobsApi.timeline(job.jobId).then((t) => { if (live) setTimeline(t); }).catch(() => {});
+    return () => { live = false; };
+  }, [job.jobId]);
+  const written = timeline?.resolutionMessage?.trim();
+  return (
+    <>
+      <h2 ref={titleRef} tabIndex={-1} className="import-title" data-testid="import-failure-title">
+        {written ? 'An update on your statement' : importFailureTitle(timeline?.failureCode) ?? "We couldn't read this statement"}
+      </h2>
+      <p className="import-line">{job.fileName}</p>
+      <p className={`import-line ${job.userStatus === 'ACTION_REQUIRED' ? 'is-amber' : 'is-red'}`} data-testid="import-failure-reason">
+        {written ?? importFailureMessage(timeline?.failureCode) ?? failureReason(job)}
+      </p>
+    </>
+  );
+}
+
+/** The content of the import page's dark card while a statement is read, held or failed. */
 export function ImportProgress({
   jobId,
+  titleRef,
+  actions,
   onReady,
   onGaveUp,
   rememberedPassword,
   onForgetPassword,
 }: {
   jobId: string;
+  titleRef?: Ref<HTMLHeadingElement>;
+  /** What to do next, once the job is over. */
+  actions?: ReactNode;
   /** The password typed for this upload, while the page still has it: offered to a locked hold
    *  with one tap (HeldPasswordPanel). */
   rememberedPassword?: string | null;
@@ -157,82 +209,56 @@ export function ImportProgress({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job, rememberedPassword]);
 
+  const over = job !== null && isSettled(job);
   const pct = job ? percent(job) : null;
-  const failed = job?.status === 'FAILED';
-  // Settled, so the spinner stops and the progress bar and Cancel disappear -- but not a
-  // failure and not a cancellation, so neither of those icons is honest. Waiting on us.
-  //
-  // Both holds, because the fallback below is the cancelled icon: a settled job that is not FAILED
-  // and not recognised here renders a Ban glyph next to the held label, which tells
-  // the user their import was cancelled and that it is still being worked on, at the same time.
-  const held = job ? isHeld(job) : false;
+  const at = job ? (STAGES as readonly string[]).indexOf(job.status) : -1;
 
   return (
-    <div className="bg-card rounded-xl2 shadow-card border border-border p-6" data-testid="import-progress">
-      <div className="flex items-center gap-3">
-        {failed ? (
-          <AlertTriangle size={18} className="text-warning flex-shrink-0" />
-        ) : held ? (
-          <Clock size={18} className="text-primary flex-shrink-0" />
-        ) : job && isSettled(job) ? (
-          <Ban size={18} className="text-muted flex-shrink-0" />
-        ) : (
-          <Loader2 size={18} className="text-primary flex-shrink-0 animate-spin" />
-        )}
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-ink">{job ? label(job) : 'Uploading'}</p>
-          {job && detail(job) && <p className="text-xs text-muted mt-0.5">{detail(job)}</p>}
-        </div>
-
-        {job && isCancellable(job) && (
-          <button
-            type="button"
-            onClick={() => void cancel()}
-            disabled={cancelling}
-            className="ml-auto text-xs font-medium text-muted hover:text-ink underline disabled:opacity-50"
+    <div data-testid="import-progress">
+      {job?.status === 'FAILED' && <FailedText job={job} titleRef={titleRef} />}
+      {job && isHeld(job) && (
+        <>
+          <h2 ref={titleRef} tabIndex={-1} className="import-title">{label(job)}</h2>
+          <p className="import-line">{job.fileName}, uploaded {dayAndTime(job.createdAt)}</p>
+          <p className="import-line is-strong">Nothing has been added yet.</p>
+          <HeldText job={job} />
+        </>
+      )}
+      {!over && (
+        <>
+          <h2 ref={titleRef} tabIndex={-1} className="import-title">Reading your statement</h2>
+          {job && <p className="import-line">{job.fileName}</p>}
+          {/* No length until the payments have been counted: a bar at 0% reads as "nothing is happening". */}
+          <div
+            className={`import-bar${pct === null ? ' is-waiting' : ''}`} role="progressbar" aria-label="Reading your statement"
+            aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined}
           >
-            {cancelling ? 'Cancelling…' : 'Cancel'}
-          </button>
-        )}
-      </div>
-
-      {/* Indeterminate until the statement has been counted. A bar pinned at 0% reads as "nothing is
-          happening", when the truth is that the total is not known yet. */}
-      {!failed && job && !isSettled(job) && (
-        <div className="mt-4 h-1.5 w-full rounded-full bg-border overflow-hidden">
-          {pct === null ? (
-            <div className="h-full w-1/3 rounded-full bg-primary animate-pulse" />
-          ) : (
-            <div
-              className="h-full rounded-full bg-primary transition-all duration-500"
-              style={{ width: `${pct}%` }}
-              role="progressbar"
-              aria-valuenow={pct}
-              aria-valuemin={0}
-              aria-valuemax={100}
-            />
+            <i style={pct === null ? undefined : { width: `${pct}%` }} />
+          </div>
+          <ul className="import-stages">
+            <li className="is-done"><CircleCheck size={16} aria-hidden="true" />Uploaded</li>
+            {STAGES.map((stage, i) => (
+              <li key={stage} className={i < at ? 'is-done' : i === at ? 'is-now' : ''} aria-current={i === at ? 'step' : undefined}>
+                {i < at ? <CircleCheck size={16} aria-hidden="true" /> : <Circle size={16} aria-hidden="true" />}
+                {stageLabel(stage)}{i === at && pct !== null ? `, ${job!.rowsProcessed} of ${job!.rowsTotal}` : ''}
+              </li>
+            ))}
+          </ul>
+          <p className="import-line text-[13px]">You can close this page. It will be waiting for you here.</p>
+          {job && isCancellable(job) && (
+            <button type="button" onClick={() => void cancel()} disabled={cancelling} className="flow-link min-h-[44px] disabled:opacity-60">
+              {cancelling ? 'Cancelling…' : 'Cancel'}
+            </button>
           )}
+        </>
+      )}
+      {job && (
+        <div className="import-inset">
+          <HeldPasswordPanel job={job} rememberedPassword={rememberedPassword} onForget={onForgetPassword} onJob={setJob} />
         </div>
       )}
-
-      {/* The promise the durable queue actually makes, stated where it is useful rather than in a
-          release note: this is why the queue was worth building. */}
-      {job && !isSettled(job) && (
-        <p className="text-xs text-muted mt-3">
-          You can close this page — the import keeps going, and it'll be waiting for you.
-        </p>
-      )}
-
-      {job && (
-        <HeldPasswordPanel
-          job={job}
-          rememberedPassword={rememberedPassword}
-          onForget={onForgetPassword}
-          onJob={setJob}
-        />
-      )}
-
-      {pollError && <p className="text-xs text-warning mt-3">{pollError}</p>}
+      {pollError && <p className="import-line is-amber" role="status">{pollError}</p>}
+      {over && actions}
     </div>
   );
 }

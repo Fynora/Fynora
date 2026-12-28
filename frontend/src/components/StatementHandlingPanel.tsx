@@ -35,6 +35,24 @@ const LINES: { lead: string; rest: string }[] = [
   { lead: 'A PDF password is saved only if you choose,', rest: 'and is stored encrypted.' },
 ];
 
+/** The lines alone, for where the question is asked by something else. */
+export function StatementHandlingLines({ id }: { id?: string }) {
+  return (
+    <ul id={id} data-testid="statement-handling-list" className="space-y-2 text-sm text-muted list-disc pl-5">
+      {LINES.map((line) => (
+        <li key={line.lead}>
+          <strong className="text-ink">{line.lead}</strong> {line.rest}
+        </li>
+      ))}
+      <li className="list-none -ml-5">
+        <Link to="/privacy#uploaded-statements" className="text-primary hover:underline">
+          Read the full privacy policy
+        </Link>
+      </li>
+    </ul>
+  );
+}
+
 export default function StatementHandlingPanel() {
   const [open, setOpen] = useState(false);
   const listId = useId();
@@ -52,18 +70,7 @@ export default function StatementHandlingPanel() {
         <ChevronDown size={16} aria-hidden="true" className={`text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <ul id={listId} data-testid="statement-handling-list" className="mt-3 space-y-2 text-sm text-muted list-disc pl-5">
-          {LINES.map((line) => (
-            <li key={line.lead}>
-              <strong className="text-ink">{line.lead}</strong> {line.rest}
-            </li>
-          ))}
-          <li className="list-none -ml-5">
-            <Link to="/privacy#uploaded-statements" className="text-primary hover:underline">
-              Read the full privacy policy
-            </Link>
-          </li>
-        </ul>
+        <div className="mt-3"><StatementHandlingLines id={listId} /></div>
       )}
     </div>
   );

@@ -1,3 +1,5 @@
+import { formatDate } from '../../utils/date';
+
 export function fmt(n: number | null) {
   if (n === null || n === undefined) return '—';
   // Negative amounts must render as "-₹500", not "₹-500".
@@ -22,3 +24,11 @@ export function productLabel(product: string): string {
 export function lastFour(masked: string | null | undefined): string | null {
   return /(\d{4})\s*$/.exec(masked ?? '')?.[1] ?? null;
 }
+
+/** A moment in the person's own time: "29 Dec, 11:30 am". */
+export function dayAndTime(at: string): string {
+  const time = new Date(at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  return `${formatDate(at, { day: 'numeric', month: 'short' })}, ${time}`;
+}
+
+export const payments = (n: number) => `${n.toLocaleString('en-IN')} payment${n === 1 ? '' : 's'}`;

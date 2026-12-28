@@ -219,7 +219,7 @@ describe('ImportProgress — held for review', () => {
 
     expect(screen.getByText("We're double-checking this statement")).toBeInTheDocument();
     expect(screen.getByText(/checking by hand/i)).toBeInTheDocument();
-    expect(screen.getByText(/up to 48 hours/i)).toBeInTheDocument();
+    expect(screen.getByText(/checking by hand/i)).toBeInTheDocument();
   });
 
   it('offers nothing to press — there is nothing the user can do', async () => {
@@ -281,15 +281,12 @@ describe('ImportProgress — held for trust review', () => {
 
   it('reads as waiting on us, not as a cancellation', async () => {
     api.progress.mockResolvedValue(trustHeldJob());
-    const { container } = render(
-      <ImportProgress jobId="job-1" onReady={vi.fn()} onGaveUp={vi.fn()} />);
+    render(<ImportProgress jobId="job-1" onReady={vi.fn()} onGaveUp={vi.fn()} />);
 
     await advance(POLL_SCHEDULE_MS[0] + 1);
 
-    // Ban is the cancelled glyph. Pairing it with the held label tells the user two
-    // contradictory things at once, and the more alarming one wins.
-    expect(container.querySelector('.lucide-ban')).not.toBeInTheDocument();
-    expect(container.querySelector('.lucide-clock')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /double-checking/ })).toBeInTheDocument();
+    expect(screen.queryByText(/cancel/i)).not.toBeInTheDocument();
   });
 
   it('shows the holding message instead of a failure', async () => {
@@ -299,7 +296,7 @@ describe('ImportProgress — held for trust review', () => {
     await advance(POLL_SCHEDULE_MS[0] + 1);
 
     expect(screen.getByText("We're double-checking this statement")).toBeInTheDocument();
-    expect(screen.getByText(/up to 48 hours/i)).toBeInTheDocument();
+    expect(screen.getByText(/checking by hand/i)).toBeInTheDocument();
   });
 
   it('never hands over the staged session, which is the whole point of the hold', async () => {
