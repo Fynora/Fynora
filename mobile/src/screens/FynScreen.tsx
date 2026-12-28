@@ -2,9 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import type { MoreStackParamList } from '../navigation/types';
+import { useNavigation, type NavigationProp, type ParamListBase } from '@react-navigation/native';
 import { FYN_AI_CONSENT_OFF } from '../api/errorCodes';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePreventScreenCapture } from '../lib/screenCapture';
@@ -66,8 +64,7 @@ export function FynScreen() {
 /**
  * Mobile counterpart to frontend/src/components/FynWidget.tsx -- same FYN_CHAT gate, same
  * resume-on-mount conversation continuity (GET /fyn/chat/history), same screenshot attach and
- * thumbs-up/down feedback. Reached from the More menu like every other FYN_CHAT-adjacent screen
- * (AdvancedReports), since mobile has no free top-level tab slot for it.
+ * thumbs-up/down feedback.
  *
  * usePreventScreenCapture, like InsightsScreen/AdvancedReportsScreen: Fyn narrates real balance,
  * spend, and budget figures, the same screenshot/recording exposure those screens already guard.
@@ -116,8 +113,7 @@ function UpgradePrompt() {
 
 function FynChat() {
   const c = useTheme();
-  // Fyn lives in the More stack, beside Settings -> Data (where the AI features switch is).
-  const moreNavigation = useNavigation<NativeStackNavigationProp<MoreStackParamList>>();
+  const navigation = useNavigation<NavigationProp<ParamListBase>>();
   // V302: the last error was "AI features are off" -- shown with the way to turn them on.
   const [aiOff, setAiOff] = useState(false);
   const tabBar = useTabBarSpace();
@@ -342,7 +338,7 @@ function FynChat() {
       {error ? <Text style={[styles.error, { color: c.dangerInk }]}>{error}</Text> : null}
       {error && aiOff ? (
         <Pressable
-          onPress={() => moreNavigation.navigate('SettingsData')}
+          onPress={() => navigation.navigate('More', { screen: 'SettingsData', initial: false })}
           accessibilityRole="link"
           hitSlop={8}
           style={styles.aiOffLink}

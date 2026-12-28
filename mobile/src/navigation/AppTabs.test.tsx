@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
-import { AppTabs, MoreNavigator } from './AppTabs';
+import { AppTabs, MoreNavigator, Tabs } from './AppTabs';
 import { TourTargetProvider, useTourTarget } from '../onboarding/TourTargetRegistry';
 import { expectHaptics } from '../test/haptics';
 
@@ -138,7 +138,7 @@ describe('AppTabs tour target registration', () => {
     const keys = ['home', 'transactions', 'import', 'insights', 'more'];
     render(
       <TourTargetProvider>
-        <AppTabs />
+        <Tabs />
         {keys.map((key) => <TargetProbe key={key} tourKey={key} />)}
       </TourTargetProvider>
     );
@@ -149,7 +149,7 @@ describe('AppTabs tour target registration', () => {
   it('throws a clear error if rendered without a TourTargetProvider (this is why RootNavigator always wraps one)', () => {
     // console.error is expected here -- React logs the thrown error before this assertion sees it.
     const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    expect(() => render(<AppTabs />)).toThrow('useRegisterTourTarget must be used within TourTargetProvider');
+    expect(() => render(<Tabs />)).toThrow('useRegisterTourTarget must be used within TourTargetProvider');
     consoleErrorSpy.mockRestore();
   });
 });
@@ -167,11 +167,20 @@ describe('More stack titles', () => {
   });
 });
 
+it('puts Ask Fyn over the tabs, not in More', () => {
+  mockStackTitles.clear();
+  render(<MoreNavigator />);
+  expect(mockStackTitles.has('Fyn')).toBe(false);
+  mockStackTitles.clear();
+  render(<AppTabs />);
+  expect([...mockStackTitles.keys()]).toEqual(['Tabs', 'Fyn']);
+});
+
 describe('AppTabs floating tab pill', () => {
   it('draws the tabs in the floating glass pill, "+" in the middle', () => {
     render(
       <TourTargetProvider>
-        <AppTabs />
+        <Tabs />
       </TourTargetProvider>
     );
     expect(screen.getByTestId('tab-pill-glass')).toBeTruthy();
@@ -186,7 +195,7 @@ describe('AppTabs floating + button', () => {
   it('opens the quick-action sheet and navigates on each row, closing after', () => {
     render(
       <TourTargetProvider>
-        <AppTabs />
+        <Tabs />
       </TourTargetProvider>
     );
 
@@ -209,17 +218,17 @@ describe('AppTabs floating + button', () => {
 
   it('offers Ask Fyn while that is on', () => {
     mockFyn.on = true;
-    render(<TourTargetProvider><AppTabs /></TourTargetProvider>);
+    render(<TourTargetProvider><Tabs /></TourTargetProvider>);
     fireEvent.press(screen.getByLabelText('Quick actions'));
     fireEvent.press(screen.getByText('Ask Fyn'));
-    expect(mockOpenFyn).toHaveBeenCalledWith(undefined, 'fab');
+    expect(mockOpenFyn).toHaveBeenCalledWith({ place: { screen: 'home' }, entry: 'fab' });
     mockFyn.on = false;
   });
 
   it('ticks once on "+", and not again for the row that opens a screen', () => {
     render(
       <TourTargetProvider>
-        <AppTabs />
+        <Tabs />
       </TourTargetProvider>
     );
     fireEvent.press(screen.getByLabelText('Quick actions'));
@@ -235,7 +244,7 @@ describe('AppTabs Insights dot', () => {
   function showTabs() {
     render(
       <TourTargetProvider>
-        <AppTabs />
+        <Tabs />
       </TourTargetProvider>
     );
   }

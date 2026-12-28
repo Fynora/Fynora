@@ -1,6 +1,31 @@
 import type { FynTyped } from '../api/endpoints';
-import { card, cardRow } from '../test/fynData';
-import { asOfLine, BUDGETS_QUESTION, columnsOf, groupChats, isKnownShape, linesOf, spendingIn, typedLine } from './fyn';
+import { BUDGETS, card, cardRow, NOVEMBER, RENT } from '../test/fynData';
+import { asOfLine, BUDGETS_QUESTION, columnsOf, groupChats, isKnownShape, linesOf, questionsAt, spendingIn, typedLine } from './fyn';
+
+describe('the first question fits the page Fyn was opened from', () => {
+  const ready = [NOVEMBER, RENT, BUDGETS];
+  const texts = (...a: Parameters<typeof questionsAt>) => questionsAt(...a).map((q) => q.text);
+  it('Home: its month, once', () => {
+    expect(questionsAt({ screen: 'home', month: '2026-11' }, ready)).toEqual(ready);
+    expect(texts({ screen: 'home', month: '2026-10' }, ready)).toEqual(['How much did I spend in October 2026?', ...ready.map((q) => q.text)]);
+  });
+  it('Transactions: the largest category', () => {
+    expect(questionsAt({ screen: 'transactions' }, ready)).toEqual([RENT, NOVEMBER, BUDGETS]);
+    expect(questionsAt({ screen: 'transactions' }, [NOVEMBER, BUDGETS])).toEqual([NOVEMBER, BUDGETS]);
+  });
+  it("Insights: its month beside the one before, in the server's words", () => {
+    expect(questionsAt({ screen: 'insights', month: '2026-11' }, ready)).toEqual([
+      { text: 'How much did I spend from October to November 2026?', lookup: 'SPENDING', categories: [], from: '2026-10', to: '2026-11' }, ...ready]);
+    expect(questionsAt({ screen: 'insights', month: '2026-01' }, [])[0]).toMatchObject(
+      { text: 'How much did I spend from December 2025 to January 2026?', from: '2025-12', to: '2026-01' });
+  });
+  it('from the + menu, the month the server reports on; with nothing spent, no question of its own', () => {
+    expect(texts({ screen: 'insights' }, ready)[0]).toBe('How much did I spend from October to November 2026?');
+    expect(questionsAt({ screen: 'insights' }, [BUDGETS])).toEqual([BUDGETS]);
+    expect(questionsAt({ screen: 'home' }, [BUDGETS])).toEqual([BUDGETS]);
+  });
+  it('is the usual order from anywhere else', () => { expect(questionsAt(undefined, ready)).toBe(ready); });
+});
 
 describe('questions the app asks about what is on screen', () => {
   it("uses the server's own words", () => {

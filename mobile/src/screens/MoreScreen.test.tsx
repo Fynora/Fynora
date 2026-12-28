@@ -34,7 +34,7 @@ beforeEach(() => {
 // The approved grouping (docs/superpowers/specs/2026-09-23-shared-nav-taxonomy-design.md), written
 // out in full rather than read from the screen or the taxonomy: a test that imports the data it
 // checks can only fail on a typo in the test. Each row is [label, taxonomy id, where it goes].
-type Row = [label: string, id: string, target: { screen: string } | { tab: string }];
+type Row = [label: string, id: string, target: { screen: string } | { tab: string } | { over: string }];
 const GROUPS: [string, Row[]][] = [
   ['Money', [
     ['Accounts', 'accounts', { screen: 'Accounts' }],
@@ -56,7 +56,7 @@ const GROUPS: [string, Row[]][] = [
     ['Insights', 'insights', { tab: 'Insights' }],
     ['Reports', 'reports', { screen: 'Reports' }],
     ['Advanced Reports', 'advanced-reports', { screen: 'AdvancedReports' }],
-    ['Ask Fyn', 'ask-fyn', { screen: 'Fyn' }],
+    ['Ask Fyn', 'ask-fyn', { over: 'Fyn' }],
   ]],
   ['Your Account', [
     ['Profile', 'profile', { screen: 'Profile' }],
@@ -126,7 +126,7 @@ describe('where each row goes', () => {
       expect(navigation.navigate).not.toHaveBeenCalled();
     } else {
       expect(navigation.navigate).toHaveBeenCalledTimes(1);
-      expect(navigation.navigate).toHaveBeenCalledWith(target.screen);
+      expect(navigation.navigate).toHaveBeenCalledWith('over' in target ? target.over : target.screen);
       expect(tabNavigate).not.toHaveBeenCalled();
     }
   });
@@ -151,6 +151,7 @@ describe('every row leads somewhere the real navigator knows', () => {
 
   test.each(ROWS)('%s (%s) opens a screen or tab that is registered', (_label, _id, target) => {
     if ('tab' in target) expect(tabs).toContain(target.tab);
+    else if ('over' in target) expect(registered('OverTabs\\.Screen')).toContain(target.over);
     else expect(stackScreens).toContain(target.screen);
   });
 });

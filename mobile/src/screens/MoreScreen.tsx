@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, type ScrollViewInstance } from 'react-native';
-import { useScrollToTop } from '@react-navigation/native';
+import { useScrollToTop, type NavigationProp, type ParamListBase } from '@react-navigation/native';
 import { AppAlert } from '../lib/appAlert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -42,7 +42,7 @@ const GROUP_LABEL: Record<Exclude<NavGroupId, 'root'>, string> = {
 // a logic error). Every member takes no params, which is what lets one zero-argument navigate()
 // call serve them all; 'SupportTicketDetail' and 'MoreHome' are not reachable that way.
 type MenuRoute =
-  | 'Accounts' | 'Investments' | 'Budgets' | 'Goals' | 'Reports' | 'AdvancedReports' | 'Fyn'
+  | 'Accounts' | 'Investments' | 'Budgets' | 'Goals' | 'Reports' | 'AdvancedReports'
   | 'CategoryReview' | 'Statements' | 'FinancialMemory' | 'Subscription' | 'Referrals' | 'Settings'
   | 'Profile' | 'SupportTickets' | 'People';
 
@@ -51,7 +51,8 @@ type MenuRoute =
 // drift apart again -- which is the failure the taxonomy exists to prevent.
 type PromotedTab = 'Transactions' | 'Import' | 'Insights';
 
-type Destination = { icon: MenuIcon } & ({ screen: MenuRoute } | { tab: PromotedTab });
+/** Ask Fyn opens over the tabs, not in this stack. */
+type Destination = { icon: MenuIcon } & ({ screen: MenuRoute } | { tab: PromotedTab } | { over: 'Fyn' });
 
 // Keyed by taxonomy id. Home is absent on purpose: it is the taxonomy's ungrouped root, not a
 // member of any group. MoreScreen.test.tsx fails if any other taxonomy destination has no entry
@@ -73,7 +74,7 @@ const DESTINATIONS: Record<string, Destination> = {
   insights: { tab: 'Insights', icon: 'stats-chart-outline' },
   reports: { screen: 'Reports', icon: 'bar-chart-outline' },
   'advanced-reports': { screen: 'AdvancedReports', icon: 'analytics-outline' },
-  'ask-fyn': { screen: 'Fyn', icon: 'chatbubbles-outline' },
+  'ask-fyn': { over: 'Fyn', icon: 'chatbubbles-outline' },
 
   profile: { screen: 'Profile', icon: 'person-circle-outline' },
   subscription: { screen: 'Subscription', icon: 'card-outline' },
@@ -104,6 +105,8 @@ export function MoreScreen({ navigation }: Props) {
       // getParent() reaches the tab navigator this stack sits inside, the same way BudgetsScreen
       // and StatementHistoryScreen jump to a tab.
       navigation.getParent<BottomTabNavigationProp<AppTabParamList>>()?.navigate(destination.tab);
+    } else if ('over' in destination) {
+      (navigation as unknown as NavigationProp<ParamListBase>).navigate(destination.over);
     } else {
       navigation.navigate(destination.screen);
     }

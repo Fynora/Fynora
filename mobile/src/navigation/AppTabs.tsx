@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -55,13 +55,20 @@ import { useTheme } from '../theme';
 import { hapticSelection } from '../lib/haptics';
 import { trackNavigation } from '../lib/trackNavigation';
 import { useInsightsLookAtCount } from '../lib/useInsightsLookAtCount';
-import type { AppTabParamList, MoreStackParamList } from './types';
+import type { AppTabParamList, FynPlace, MoreStackParamList, OverTabsParamList } from './types';
 import { FloatingTabBar } from './FloatingTabBar';
 import { TabBarSpaceContext } from './useTabBarSpace';
+import { tabIn } from './useOnTabLeft';
 import { PLUS_SIZE, pillCoverHeight } from './tabBarLayout';
 
 const Tab = createBottomTabNavigator<AppTabParamList>();
 const MoreStack = createNativeStackNavigator<MoreStackParamList>();
+const OverTabs = createNativeStackNavigator<OverTabsParamList>();
+
+/** The tabs whose + menu gives Ask Fyn a first question that fits. */
+const FYN_PLACE: Partial<Record<string, FynPlace>> = {
+  Home: { screen: 'home' }, Transactions: { screen: 'transactions' }, Insights: { screen: 'insights' },
+};
 
 /** Exported for its test: the tab navigator mounts it as More. */
 export function MoreNavigator() {
@@ -100,9 +107,6 @@ export function MoreNavigator() {
       <MoreStack.Screen name="Subscription" component={SubscriptionScreen} />
       <MoreStack.Screen name="Reports" component={ReportsScreen} />
       <MoreStack.Screen name="AdvancedReports" component={AdvancedReportsScreen} options={{ headerShown: false, title: 'Advanced Reports' }} />
-      {/* Fyn Phase 5. Header hidden, same reasoning as AdvancedReports directly above: the screen
-          renders its own title and back affordance. */}
-      <MoreStack.Screen name="Fyn" component={FynScreen} options={{ headerShown: false, title: 'Ask Fyn' }} />
       {/* Header hidden: GoalsScreen already renders its own title/top-inset (from its own prior
           promotion to a top-level tab, #1306) -- same self-contained pattern as
           Accounts/CategoryReview/GmailReview/Statements above, now that it has moved back here. */}
@@ -176,14 +180,25 @@ function ImportFabButton({ onPress, register }: { onPress: () => void; register:
   );
 }
 
+/** The tabs, with Ask Fyn over them. */
 export function AppTabs() {
+  return (
+    <OverTabs.Navigator screenOptions={{ headerShown: false }}>
+      <OverTabs.Screen name="Tabs" component={Tabs} />
+      <OverTabs.Screen name="Fyn" component={FynScreen} options={{ title: 'Ask Fyn' }} />
+    </OverTabs.Navigator>
+  );
+}
+
+/** Exported for its test. */
+export function Tabs() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
-  // Real NavigationContainer sits once, above every tree, in RootNavigator.tsx -- useNavigation()
-  // called here (rather than deferred into an onPress handler, which hooks can't be) resolves
-  // against the Tab.Navigator this same render is about to produce.
+  // This is the navigation of the stack above the tabs. Naming a tab with it works because RootNavigator lets a
+  // navigation reach the navigators inside (navigationInChildEnabled).
   const navigation = useNavigation<BottomTabNavigationProp<AppTabParamList>>();
   const [sheetVisible, setSheetVisible] = useState(false);
+  const openTab = useRef<string>('Home');
   // A dot on Insights while its "To look at" list has anything in it.
   const insightsToLookAt = useInsightsLookAtCount();
   const fyn = useFynOn();
@@ -204,6 +219,7 @@ export function AppTabs() {
       <TabBarSpaceContext.Provider value={pillCoverHeight(insets.bottom)}>
       <Tab.Navigator
         tabBar={(props) => <FloatingTabBar {...props} />}
+        screenListeners={{ state: (e) => { openTab.current = tabIn(e.data.state); } }}
         screenOptions={({ route }) => ({
           headerShown: false,
           tabBarActiveTintColor: c.primary,
@@ -263,7 +279,7 @@ export function AppTabs() {
         // with events that are not navigation at all.
         onAddTransaction={() => navigation.navigate('Home', { openAddTransaction: true, nonce: Date.now() })}
         onAddGoal={() => { trackNavigation('goals', 'fab'); navigation.navigate('More', { screen: 'Goals', initial: false }); }}
-        onAskFyn={fyn.on ? () => openFyn(undefined, 'fab') : undefined}
+        onAskFyn={fyn.on ? () => openFyn({ place: FYN_PLACE[openTab.current], entry: 'fab' }) : undefined}
       />
     </GlassScreen>
   );

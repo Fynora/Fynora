@@ -8,8 +8,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fynApi, type FynFeedback, type FynHome, type FynQuestion } from '../../api/endpoints';
 import { toLocalDateString } from '../../lib/format';
+import { questionsAt } from '../../lib/fyn';
 import { trackNavigation } from '../../lib/trackNavigation';
 import { useKeyboardVisible } from '../../lib/useKeyboardVisible';
+import type { FynPlace } from '../../navigation/types';
 import { useTabBarSpace } from '../../navigation/useTabBarSpace';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import { GlassSurface } from '../GlassSurface';
@@ -27,8 +29,10 @@ import { FYN_HOME, type FynChat, type FynTurn } from './useFynChat';
 /** Where Fyn's own buttons lead. */
 function useWaysOut() {
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
-  const to = (screen: string, destination: string) => () => { trackNavigation(destination, 'contextual'); navigation.navigate(screen); };
-  return { onImport: to('Import', 'import-statement'), onSettings: to('SettingsData', 'settings'), onPlans: to('Subscription', 'subscription') };
+  const to = (destination: string, ...where: [string, object?]) => () => { trackNavigation(destination, 'contextual'); navigation.navigate(...where); };
+  // initial: false keeps the More menu under the page, or there would be no way back when that tab was never opened.
+  const more = (screen: string): [string, object] => ['More', { screen, initial: false }];
+  return { onImport: to('import-statement', 'Import'), onSettings: to('settings', ...more('SettingsData')), onPlans: to('subscription', ...more('Subscription')) };
 }
 
 function Questions({ questions, busy, onAsk }: { questions: FynQuestion[]; busy: boolean; onAsk: (q: FynQuestion) => void }) {
@@ -46,10 +50,11 @@ function Questions({ questions, busy, onAsk }: { questions: FynQuestion[]; busy:
 }
 
 /** What is worth checking, how far the statements reach, and questions that have an answer. */
-function Start({ home, chat, onImport }: { home: FynHome; chat: FynChat; onImport: () => void }) {
+function Start({ home, chat, place, onImport }: { home: FynHome; chat: FynChat; place?: FynPlace; onImport: () => void }) {
   const c = useTheme();
   const [visit] = useState<VisitMemory>(() => new Map());
   const track = useInsightsEvents(visit);
+  const questions = questionsAt(place, home.questions);
   if (!home.hasRecords) {
     return (
       <DashboardCard>
@@ -61,10 +66,10 @@ function Start({ home, chat, onImport }: { home: FynHome; chat: FynChat; onImpor
   return (
     <View>
       <WorthALook month={null} track={track} visit={visit} onImport={onImport} brief={{ covered: home.covered }} />
-      {home.questions.length > 0 ? (
+      {questions.length > 0 ? (
         <View style={styles.or}>
           <Text accessibilityRole="header" style={[typography.labelM, styles.orTitle, { color: c.ink }]}>Or ask</Text>
-          <Questions questions={home.questions} busy={chat.waiting} onAsk={chat.ask} />
+          <Questions questions={questions} busy={chat.waiting} onAsk={chat.ask} />
         </View>
       ) : null}
     </View>
@@ -127,7 +132,7 @@ function spokenNow(turn: FynTurn | undefined): string {
 }
 
 /** Fyn's opening screen or a chat, with the question box under it. */
-export function FynView({ chat }: { chat: FynChat }) {
+export function FynView({ chat, openedFrom }: { chat: FynChat; openedFrom?: FynPlace }) {
   const c = useTheme();
   const homeQ = useQuery({ queryKey: FYN_HOME, queryFn: () => fynApi.home(), refetchOnMount: 'always' });
   const { onImport, onSettings, onPlans } = useWaysOut();
@@ -169,7 +174,7 @@ export function FynView({ chat }: { chat: FynChat }) {
           <View key={turn.key} style={i > 0 && styles.turn} onLayout={(e) => place(turn, e.nativeEvent.layout.y)}>
             <Turn turn={turn} chat={chat} last={i === turns.length - 1} today={today} onImport={onImport} onSettings={onSettings} />
           </View>
-        )) : home ? <Start home={home} chat={chat} onImport={onImport} />
+        )) : home ? <Start home={home} chat={chat} place={openedFrom} onImport={onImport} />
           : homeQ.isError ? <SectionFailed text="We couldn't load Fyn." onRetry={() => void homeQ.refetch()} /> : loading}
       </ScrollView>
       {/* With the keyboard down the floating tab bar covers the bottom, so the box sits above it; with the

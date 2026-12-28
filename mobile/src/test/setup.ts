@@ -260,6 +260,9 @@ jest.mock('@react-navigation/native', () => {
     navigate: jest.fn(),
     goBack: jest.fn(),
     setOptions: jest.fn(),
+    // The tab navigator's own state and events, for a tab that needs to know when it is left (useOnTabLeft).
+    getState: () => ({ index: 0, routes: [{ name: 'Home' }] }),
+    addListener: () => () => {},
   };
   navigationStub.getParent = jest.fn(() => navigationStub);
   return {

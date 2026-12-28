@@ -2,6 +2,7 @@ import { useNavigation, type NavigationProp, type ParamListBase } from '@react-n
 import { useQuery } from '@tanstack/react-query';
 import { entitlementsApi, type FynQuestion } from '../../api/endpoints';
 import { trackNavigation, type NavEntryPointId } from '../../lib/trackNavigation';
+import type { FynPlace } from '../../navigation/types';
 
 /** Whether tapped answers are switched on and in this person's plan. While they are not, everything stays as it was. */
 export function useFynOn(): { on: boolean; known: boolean } {
@@ -10,13 +11,13 @@ export function useFynOn(): { on: boolean; known: boolean } {
   return { on: data?.features?.FYN_CHAT === true && data.features.FYN_ANSWERS === true, known: !isLoading };
 }
 
-/** Opens Ask Fyn from anywhere in the tabs, on a new chat, with a question that has a ready answer or without one. */
+/** Opens Ask Fyn over whatever is on screen, on a new chat: with a question that has a ready answer, or from a place
+ *  its first question should fit. */
 export function useOpenFyn() {
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
-  return (ask?: FynQuestion, entry: NavEntryPointId = 'contextual') => {
+  return ({ ask, place, entry = 'contextual' }: { ask?: FynQuestion; place?: FynPlace; entry?: NavEntryPointId } = {}) => {
     trackNavigation('ask-fyn', entry);
-    // The screen may be open already, so each opening carries a number. initial: false keeps the More menu
-    // underneath when that tab was never opened, or there would be no way back.
-    navigation.navigate('More', { screen: 'Fyn', params: { ask, nonce: Date.now() }, initial: false });
+    // The screen may be open already, so each opening carries a number.
+    navigation.navigate('Fyn', { ask, place, nonce: Date.now() });
   };
 }

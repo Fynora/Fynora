@@ -826,8 +826,8 @@ describe('BudgetsScreen: Ask Fyn', () => {
     jest.mocked(entitlementsApi.mine).mockResolvedValue({ planCode: 'FREE', planName: 'Free', features: { FYN_CHAT: true, FYN_ANSWERS: true } });
     renderScreen();
     fireEvent.press(await screen.findByRole('button', { name: 'Ask Fyn about my budgets' }));
-    expect(useNavigation().navigate).toHaveBeenLastCalledWith('More',
-      { screen: 'Fyn', params: { ask: expect.objectContaining({ lookup: 'BUDGETS' }), nonce: expect.any(Number) }, initial: false });
+    expect(useNavigation().navigate).toHaveBeenLastCalledWith('Fyn',
+      { ask: expect.objectContaining({ lookup: 'BUDGETS' }), nonce: expect.any(Number) });
     screen.unmount();
 
     api.list.mockResolvedValue([]);
