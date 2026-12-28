@@ -1,5 +1,8 @@
 import { PLANS } from './landing/plans';
 import { faq as landingFaq } from './landing/landing-config';
+import { downloadSteps, type BankProduct, type DownloadSteps, type StepSource } from '../lib/statementSteps';
+
+export type { BankProduct, DownloadSteps, StepSource };
 
 /**
  * One public page per bank statement Fynora has been measured on, at /banks/<slug>, plus the /banks
@@ -27,23 +30,6 @@ import { faq as landingFaq } from './landing/landing-config';
  *
  * Once published, NEVER change a slug: search results and AI answers link to it.
  */
-
-export type BankProduct = 'savings' | 'credit-card';
-
-export interface DownloadSteps {
-  /** Where the steps happen, e.g. "In the HDFC Bank app". */
-  heading: string;
-  steps: string[];
-}
-
-export interface StepSource {
-  /** The bank page the steps are paraphrased from. */
-  url: string;
-  /** How the page is named in the link, e.g. "HDFC Bank: download your statement on the app". */
-  label: string;
-  /** The day the page was read, ISO yyyy-mm-dd. */
-  checked: string;
-}
 
 export interface BankPage {
   /** /banks/<slug>. Mirrors what people search for ("hdfc bank statement"). */
@@ -89,7 +75,6 @@ const READ_CARD = [
 ];
 
 const MEASURED = '2026-10-31';
-const READ_ON = '2026-10-31';
 
 export const BANK_PAGES: BankPage[] = [
   {
@@ -101,29 +86,7 @@ export const BANK_PAGES: BankPage[] = [
       'Download your HDFC Bank statement as a PDF from NetBanking or the HDFC Bank app, then upload it to Fynora to sort your transactions.',
     answer:
       'Fynora reads HDFC Bank savings account statements in PDF, including password-protected ones. Download the statement from NetBanking or the HDFC Bank app and upload it: Fynora lists every transaction, compares its reading with the running balance and totals the statement prints, and sorts each transaction into a category. You see every row, and no transaction is added until you confirm.',
-    steps: [
-      {
-        heading: 'In the HDFC Bank app',
-        steps: [
-          'Log in and tap Statement on the home screen.',
-          'Tap Get Statement.',
-          'Choose a preset period or set a custom date range, then tap Download.',
-          'The statement downloads as a password-protected PDF.',
-        ],
-      },
-      {
-        heading: 'In NetBanking',
-        steps: [
-          'Log in to NetBanking and go to Account Statements.',
-          'Click Get Statement and select the account.',
-          'Choose a preset period or a custom date range, then click Download.',
-        ],
-      },
-    ],
-    sources: [
-      { url: 'https://www.hdfc.bank.in/blogs/digital-banking/view-download-account-statement-hdfc-bank-app', label: 'HDFC Bank: download your account statement on the HDFC Bank app', checked: READ_ON },
-      { url: 'https://www.hdfc.bank.in/blogs/digital-banking-1/download-account-statement-via-netbanking', label: 'HDFC Bank: download your account statement via NetBanking', checked: READ_ON },
-    ],
+    ...downloadSteps('hdfc-bank-statement'),
     reads: [...READ_SAVINGS_CORE, 'The branch and IFSC'],
     notes: [
       'A combined HDFC Bank statement that also lists fixed or recurring deposit schedules isn\'t imported straight away. We double-check these by hand, which can take up to 48 hours, and we\'ll notify you. Its savings transactions are read the same way as any other HDFC Bank statement.',
@@ -139,19 +102,7 @@ export const BANK_PAGES: BankPage[] = [
       'Download your State Bank of India account statement from SBI internet banking, then upload the PDF to Fynora to sort your transactions.',
     answer:
       'Fynora reads State Bank of India savings account statements in PDF. Download the statement from SBI internet banking and upload it: Fynora lists every transaction, compares its reading with the running balance and totals the statement prints, and sorts each transaction into a category. You see every row, and no transaction is added until you confirm.',
-    steps: [
-      {
-        heading: 'In SBI internet banking',
-        steps: [
-          'Log in to SBI internet banking.',
-          'Go to My Accounts & Profile, then Account Statement.',
-          'Select the account, enter the period you need and submit.',
-        ],
-      },
-    ],
-    sources: [
-      { url: 'https://sbi.bank.in/web/faq-s/retail-internet-banking', label: 'SBI: retail internet banking FAQ', checked: READ_ON },
-    ],
+    ...downloadSteps('sbi-bank-statement'),
     reads: [...READ_SAVINGS_CORE, 'The branch and IFSC'],
     notes: ["These steps are for SBI internet banking. SBI's website doesn't give steps for the YONO app."],
     measuredOn: MEASURED,
@@ -165,29 +116,7 @@ export const BANK_PAGES: BankPage[] = [
       'Download your Bank of Baroda statement as a PDF from bob World internet banking or the bob World app, then upload it to Fynora.',
     answer:
       'Fynora reads Bank of Baroda savings account statements in PDF. Download a PDF statement from bob World internet banking, or request one in the bob World app, and upload it: Fynora lists every transaction, compares its reading with the running balance and totals the statement prints, and sorts each transaction into a category.',
-    steps: [
-      {
-        heading: 'In bob World internet banking',
-        steps: [
-          'Log in and open Operative Accounts under the Accounts tab.',
-          'Click the three dots next to the account and choose Generate Account Statement.',
-          'Click Search Transactions, enter the date range and click Search.',
-          'Download the statement as a PDF. Excel and TXT are offered too, but Fynora reads PDF and CSV files.',
-        ],
-      },
-      {
-        heading: 'In the bob World app',
-        steps: [
-          'Log in and open Request Services from the More tab or the My bob tab.',
-          'Choose Certificate & Statement, then Account Statement.',
-          'Select the account and the From and To dates, then tap Submit.',
-          'Bank of Baroda emails you the statement as a password-protected PDF.',
-        ],
-      },
-    ],
-    sources: [
-      { url: 'https://bankofbaroda.bank.in/banking-mantra/digital/articles/how-to-get-a-bank-statement-online', label: 'Bank of Baroda: how to get a bank statement online', checked: READ_ON },
-    ],
+    ...downloadSteps('bank-of-baroda-statement'),
     reads: READ_SAVINGS_CORE,
     measuredOn: MEASURED,
   },
@@ -200,11 +129,7 @@ export const BANK_PAGES: BankPage[] = [
       'Upload your Canara Bank savings account statement as a PDF. Fynora sorts your transactions and checks them against the balances on the statement.',
     answer:
       'Fynora reads Canara Bank savings account statements in PDF. Download the PDF statement from Canara Bank net banking or the Canara ai1 app and upload it: Fynora lists every transaction, compares its reading with the running balance and totals the statement prints, and sorts each transaction into a category.',
-    steps: [],
-    sources: [
-      { url: 'https://www.canarabank.bank.in/pages/net-banking', label: 'Canara Bank: net banking', checked: READ_ON },
-      { url: 'https://www.canarabank.bank.in/pages/mobile-banking', label: 'Canara Bank: mobile banking (Canara ai1)', checked: READ_ON },
-    ],
+    ...downloadSteps('canara-bank-statement'),
     noStepsNote:
       "Canara Bank's net banking and mobile banking pages don't give step-by-step instructions for downloading a full account statement. Log in to Canara Bank net banking or the Canara ai1 app to download it.",
     reads: [...READ_SAVINGS_CORE, 'The branch and IFSC'],
@@ -219,19 +144,7 @@ export const BANK_PAGES: BankPage[] = [
       'Upload the PDF credit card statement HDFC Bank sends you. Fynora sorts your transactions and checks its reading against the statement\'s totals.',
     answer:
       "Fynora reads HDFC Bank credit card statements in PDF, including co-branded cards. Upload the statement HDFC Bank emails you, or one from NetBanking: Fynora lists every transaction, checks its reading against the statement's totals, and sorts each transaction into a category before you confirm.",
-    steps: [
-      {
-        heading: 'Where to find it',
-        steps: [
-          'HDFC Bank sends your credit card statement by email or courier each month.',
-          'You can also view it online through HDFC Bank NetBanking, or sign in to HDFC Bank MyCards.',
-        ],
-      },
-    ],
-    sources: [
-      { url: 'https://www.hdfc.bank.in/blogs/credit-cards/how-to-understand-credit-card-statement', label: 'HDFC Bank: how to check your credit card bill', checked: READ_ON },
-      { url: 'https://mycards.hdfc.bank.in/', label: 'HDFC Bank MyCards', checked: READ_ON },
-    ],
+    ...downloadSteps('hdfc-credit-card-statement'),
     reads: READ_CARD,
     notes: ["HDFC Bank's pages don't give exact steps for downloading a card statement."],
     measuredOn: MEASURED,
@@ -245,19 +158,7 @@ export const BANK_PAGES: BankPage[] = [
       'Download your ICICI Bank savings account statement from Net Banking, then upload the PDF to Fynora to sort and check your transactions.',
     answer:
       'Fynora reads ICICI Bank savings account statements in PDF. Download the statement from ICICI Bank Net Banking and upload it: Fynora lists every transaction, compares its reading with the running balance and totals the statement prints, and sorts each transaction into a category.',
-    steps: [
-      {
-        heading: 'In ICICI Bank Net Banking',
-        steps: [
-          'Log in to Net Banking.',
-          'Go to Bank Accounts, then e-Statements, then View Detailed Statement.',
-          'Select the date range and download. ICICI Bank shows statements for up to the last 4 years.',
-        ],
-      },
-    ],
-    sources: [
-      { url: 'https://www.icici.bank.in/personal-banking/accounts/savings-account/statements', label: 'ICICI Bank: download your savings account statement online', checked: READ_ON },
-    ],
+    ...downloadSteps('icici-bank-statement'),
     reads: [...READ_SAVINGS_CORE, 'The branch'],
     measuredOn: MEASURED,
   },
@@ -270,23 +171,7 @@ export const BANK_PAGES: BankPage[] = [
       'Download your ICICI Bank credit card statement from Net Banking or iMobile, then upload the PDF to Fynora to check it against its totals.',
     answer:
       "Fynora reads ICICI Bank credit card statements in PDF. Download the statement from Net Banking or the iMobile app and upload it: Fynora lists every transaction, checks its reading against the statement's totals, and sorts each transaction into a category.",
-    steps: [
-      {
-        heading: 'In ICICI Bank Net Banking',
-        steps: [
-          'Log in to Net Banking.',
-          'Go to Credit Cards, then View Statement.',
-          'Select the billing period and click Download PDF.',
-        ],
-      },
-      {
-        heading: 'In the iMobile app',
-        steps: ['Log in, go to Credit Cards and select Statements to view or download them.'],
-      },
-    ],
-    sources: [
-      { url: 'https://www.icici.bank.in/personal-banking/blogs/card/credit-card/credit-card-statement-online', label: 'ICICI Bank: how to check and get your credit card statement', checked: READ_ON },
-    ],
+    ...downloadSteps('icici-credit-card-statement'),
     reads: READ_CARD,
     measuredOn: MEASURED,
   },
@@ -299,15 +184,7 @@ export const BANK_PAGES: BankPage[] = [
       'Download your Kotak Mahindra Bank statement from the Kotak app, then upload the PDF to Fynora to sort your transactions and check them against the statement.',
     answer:
       'Fynora reads Kotak Mahindra Bank savings account statements in PDF. Download the statement from the Kotak app and upload it: Fynora lists every transaction, compares its reading with the running balance and totals the statement prints, and sorts each transaction into a category.',
-    steps: [
-      {
-        heading: 'In the Kotak app',
-        steps: ['Log in to the Kotak app.', 'Go to the Statement section.', 'Tap Consolidated Statement.'],
-      },
-    ],
-    sources: [
-      { url: 'https://www.kotak.bank.in/en/stories-in-focus/accounts-deposits/savings-account/how-to-get-a-bank-statement-online.html', label: 'Kotak Mahindra Bank: how to get a bank statement online', checked: READ_ON },
-    ],
+    ...downloadSteps('kotak-bank-statement'),
     reads: [...READ_SAVINGS_CORE, 'The branch and IFSC'],
     measuredOn: MEASURED,
   },
@@ -320,23 +197,7 @@ export const BANK_PAGES: BankPage[] = [
       'Download your Punjab National Bank statement from the PNB ONE app, then upload the PDF to Fynora to sort your transactions and check them against the statement.',
     answer:
       'Fynora reads Punjab National Bank savings account statements in PDF. Download the statement from the PNB ONE app and upload it: Fynora lists every transaction, compares its reading with the running balance and totals the statement prints, and sorts each transaction into a category.',
-    steps: [
-      {
-        heading: 'In the PNB ONE app',
-        steps: ['Open mPassbook, which shows a detailed view of your account and lets you download the account statement.'],
-      },
-      {
-        heading: 'By email every month',
-        steps: [
-          'In PNB internet banking, go to Other Services, then Service Requests, then New Requests.',
-          'Choose Email Statement Registration.',
-        ],
-      },
-    ],
-    sources: [
-      { url: 'https://pnb.bank.in/mobile-banking.html', label: 'Punjab National Bank: PNB ONE', checked: READ_ON },
-      { url: 'https://pnb.bank.in/PNB-E-Statement.html', label: 'Punjab National Bank: e-statement', checked: READ_ON },
-    ],
+    ...downloadSteps('pnb-bank-statement'),
     reads: [...READ_SAVINGS_CORE, 'The branch and IFSC'],
     measuredOn: MEASURED,
   },
@@ -349,23 +210,7 @@ export const BANK_PAGES: BankPage[] = [
       'Download your Axis Bank credit card statement from Axis Mobile or the Axis support site, then upload the PDF to Fynora to check it.',
     answer:
       "Fynora reads Axis Bank credit card statements in PDF. Download the statement from Axis Mobile or the Axis Bank support site and upload it: Fynora lists every transaction, checks its reading against the statement's totals, and sorts each transaction into a category.",
-    steps: [
-      {
-        heading: 'In Axis Mobile',
-        steps: ['From the home page, go to Credit Cards, then Get Statement.'],
-      },
-      {
-        heading: 'On the Axis Bank support site',
-        steps: [
-          'Open Insta Services and choose Download Using Registered Mobile Number.',
-          'Enter your registered mobile number and the OTP.',
-          'Select your card. The latest statement downloads to your device.',
-        ],
-      },
-    ],
-    sources: [
-      { url: 'https://application.axis.bank.in/webforms/axis-support/sub-issues/Cards-Credit-statement-2.aspx', label: 'Axis Bank: how do I view or download my credit card statement', checked: READ_ON },
-    ],
+    ...downloadSteps('axis-credit-card-statement'),
     reads: READ_CARD,
     measuredOn: MEASURED,
   },
@@ -378,19 +223,7 @@ export const BANK_PAGES: BankPage[] = [
       'Download your Kotak Mahindra Bank credit card statement from Net Banking, then upload the PDF to Fynora to check it against its totals.',
     answer:
       "Fynora reads Kotak Mahindra Bank credit card statements in PDF. Download the statement from Kotak Net Banking and upload it: Fynora lists every transaction, checks its reading against the statement's totals, and sorts each transaction into a category.",
-    steps: [
-      {
-        heading: 'In Kotak Net Banking',
-        steps: ['Log in, then go to Credit Card, then Statement.'],
-      },
-      {
-        heading: 'In Kotak Mobile Banking',
-        steps: ['Statements can be viewed under Credit Card, then CC Statements (view only).'],
-      },
-    ],
-    sources: [
-      { url: 'https://www.kotak.bank.in/en/help-center/credit-card/statement-related/how-can-i-download-my-credit-card-statement-.html', label: 'Kotak Mahindra Bank: view or download your credit card statement', checked: READ_ON },
-    ],
+    ...downloadSteps('kotak-credit-card-statement'),
     reads: READ_CARD,
     measuredOn: MEASURED,
   },
@@ -403,18 +236,7 @@ export const BANK_PAGES: BankPage[] = [
       'Upload your IndusInd Bank credit card statement as a PDF. Fynora sorts your transactions and checks its reading against the statement\'s totals.',
     answer:
       "Fynora reads IndusInd Bank credit card statements in PDF. Upload the statement and Fynora lists every transaction, checks its reading against the statement's totals, and sorts each transaction into a category before you confirm.",
-    steps: [
-      {
-        heading: 'On IndusInd Bank WhatsApp Banking',
-        steps: [
-          "Register for WhatsApp Banking from your registered mobile number. IndusInd Bank's page gives the number to message.",
-          'Download credit card statement is one of the services it lists.',
-        ],
-      },
-    ],
-    sources: [
-      { url: 'https://www.indusind.bank.in/iblogs/credit-card/enjoy-credit-card-services-on-the-go-with-whatsapp-banking/', label: 'IndusInd Bank: credit card services on WhatsApp Banking', checked: READ_ON },
-    ],
+    ...downloadSteps('indusind-credit-card-statement'),
     reads: READ_CARD,
     measuredOn: MEASURED,
   },
