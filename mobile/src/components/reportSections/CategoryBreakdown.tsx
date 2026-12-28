@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { CategoryOption, InsightsData, ReportData } from '../../api/endpoints';
-import { colorHexFor, iconNameFor } from '../../lib/categoryIcons';
+import { categoryInk, iconNameFor } from '../../lib/categoryIcons';
 import { fmtCurrency, monthLabelLong } from '../../lib/format';
 import { categoryRows, changeVsAverage, donutSlices, withShownRupees, type CategoryRow } from '../../lib/reportSections/categoryShare';
 import { radius, spacing, typography, useTheme } from '../../theme';
@@ -25,7 +25,7 @@ function Donut({ rows, total, byName }: { rows: CategoryRow[]; total: number; by
   const slices = donutSlices(rows);
   const colorOf = (name: string | null) => {
     const token = name ? byName.get(name.trim().toLowerCase())?.color : undefined;
-    return token ? colorHexFor(token) : c.muted;
+    return token ? categoryInk(token, c) : c.muted;
   };
   // Each slice starts where the ones before it end, in ring length.
   const lengths = slices.map((s) => (s.share / 100) * CIRCUMFERENCE);
@@ -63,7 +63,7 @@ function Row({ row, largest, category, mover, monthName, onPress }: {
   onPress: (() => void) | null;
 }) {
   const c = useTheme();
-  const color = category ? colorHexFor(category.color) : c.muted;
+  const color = category ? categoryInk(category.color, c) : c.muted;
   const change = changeVsAverage(mover?.pctChange);
   const changeColors = change?.tone === 'up'
     ? { bg: c.dangerBg, fg: c.dangerInk } : change?.tone === 'down'

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { COLOR_HEX } from './categoryIcons';
 
 /**
  * Text on the dashboard's glass, measured from the colours in index.css themselves. Glass lets some of what is
@@ -131,4 +132,62 @@ describe('the statement timeline', () => {
     '%s reads on the hero', (_name, selector, name) => {
       for (const ground of grounds) expect(contrast(first(selector, name), ground)).toBeGreaterThanOrEqual(4.5);
     });
+});
+
+/** A category's own colour, mixed as the browser mixes it (`color-mix(in oklab, ...)`), read from the rules themselves. */
+describe('category colours', () => {
+  const linear = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
+  const gamma = (c: number) => 255 * Math.min(1, Math.max(0, c <= 0.00313 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055));
+  const toLab = (rgb: Rgb) => {
+    const [r, g, b] = rgb.map(linear);
+    const l = Math.cbrt(0.41222 * r + 0.53633 * g + 0.05145 * b);
+    const m = Math.cbrt(0.21190 * r + 0.68070 * g + 0.10740 * b);
+    const s = Math.cbrt(0.08830 * r + 0.28172 * g + 0.62998 * b);
+    return [
+      0.21045 * l + 0.79362 * m - 0.00407 * s,
+      1.97800 * l - 2.42859 * m + 0.45059 * s,
+      0.02590 * l + 0.78277 * m - 0.80868 * s,
+    ];
+  };
+  const fromLab = ([L, a, b]: number[]): Rgb => {
+    const l = (L + 0.39634 * a + 0.21580 * b) ** 3;
+    const m = (L - 0.10556 * a - 0.06385 * b) ** 3;
+    const s = (L - 0.08948 * a - 1.29149 * b) ** 3;
+    return [
+      4.07674 * l - 3.30771 * m + 0.23097 * s,
+      -1.26844 * l + 2.60976 * m - 0.34132 * s,
+      -0.00420 * l - 0.70342 * m + 1.70761 * s,
+    ].map(gamma) as Rgb;
+  };
+  const mix = (one: Rgb, share: number, other: Rgb) => {
+    const [x, y] = [toLab(one), toLab(other)];
+    return fromLab(x.map((c, i) => c * share + y[i] * (1 - share)));
+  };
+  const mixes = css.slice(css.indexOf('@supports (color: color-mix(in oklab, red, blue))'));
+  /** The mix a rule gives a property, laid out for one category colour. */
+  const drawn = (selector: string, property: string, category: Rgb, card: Rgb) => {
+    const line = mixes.split('\n').find((l) => l.includes(`${selector} {`) || l.includes(`${selector}, `) && l.includes(`{ ${property}`))!;
+    const [, share, other] = new RegExp(`[{ ]${property}: color-mix\\(in oklab, var\\(--category\\) (\\d+)%, ([^)]+\\)?)\\);`).exec(line)!;
+    return mix(category, Number(share) / 100, other.startsWith('#') ? hex(other).rgb : card);
+  };
+
+  it('mixes as a browser does', () => {
+    // Half red, half blue in oklab, as Chrome draws it.
+    expect(mix([255, 0, 0], 0.5, [0, 0, 255]).map(Math.round)).toEqual([140, 83, 162]);
+  });
+
+  it.each(Object.entries(COLOR_HEX))('%s can be told from what it is drawn on', (_token, value_) => {
+    const colour = hex(value_).rgb;
+    for (const [dark, root] of [['', ':root'], ['.dark ', '.dark']]) {
+      const card = hex(value(root, '--color-card')).rgb;
+      const tile = drawn(`${dark}.category-tile`, 'background', colour, card);
+      const icon = mixes.split('\n').find((l) => l.includes(`${dark}.category-ink { color`))!;
+      const [, share, other] = /var\(--category\) (\d+)%, (#\w+)/.exec(icon)!;
+      const ink = mix(colour, Number(share) / 100, hex(other).rgb);
+      expect(contrast(ink, tile), `${root} icon on its tile`).toBeGreaterThanOrEqual(3);
+      expect(contrast(ink, card), `${root} icon on the card`).toBeGreaterThanOrEqual(3);
+      const bar = dark ? drawn('.dark .category-fill', 'background', colour, card) : colour;
+      expect(contrast(bar, card), `${root} bar`).toBeGreaterThanOrEqual(3);
+    }
+  });
 });

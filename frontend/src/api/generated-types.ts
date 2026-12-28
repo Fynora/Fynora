@@ -29920,7 +29920,9 @@ export interface operations {
     };
     options: {
         parameters: {
-            query?: never;
+            query?: {
+                all?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;

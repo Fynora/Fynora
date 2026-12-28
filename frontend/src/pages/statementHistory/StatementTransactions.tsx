@@ -1,9 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { ShoppingBag } from 'lucide-react';
 import { categoriesApi } from '../../api/endpoints';
 import { MerchantLogo } from '../../components/MerchantLogo';
 import { Skeleton, useChartColors } from '../../design-system';
-import { COLOR_HEX, ICON_COMPONENTS } from '../../lib/categoryIcons';
+import { categoryColor, iconFor } from '../../lib/categoryIcons';
 import { rowTitle } from '../../lib/rowTitle';
 import { money, moneyInOut, transactionCount } from '../../lib/statementRows';
 import type { StatementSummary, Transaction } from '../../types';
@@ -46,14 +45,14 @@ export function StatementTransactions({ statement, transactions, failed, onRetry
       <ul className="mt-1">
         {(showAll ? newest : newest.slice(0, FIRST)).map((t) => {
           const category = byId.get(t.categoryId);
-          const Icon = ICON_COMPONENTS[category?.icon ?? 'tag'] ?? ShoppingBag;
+          const Icon = iconFor(category?.icon);
           const income = t.type === 'INCOME';
-          const color = income ? colors.success : (COLOR_HEX[category?.color ?? 'gray'] ?? COLOR_HEX.gray);
           const about = [formatDate(t.date), category?.name ?? t.categoryName, t.reconciliationStatus === 'DUPLICATE' && 'Duplicate, not counted'];
           return (
             <li key={t.id} className="flex items-center gap-3 border-t border-ink/[0.07] py-2 first:border-t-0">
-              <span className="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full" style={{ background: `${color}20` }}>
-                <MerchantLogo merchant={t.merchant} domain={t.logoDomain} size={32} className="rounded-full" fallback={<Icon size={15} style={{ color }} />} />
+              <span className={`grid h-8 w-8 flex-shrink-0 place-items-center rounded-full ${income ? '' : 'category-tile'}`}
+                style={income ? { background: `${colors.success}20`, color: colors.success } : categoryColor(category?.color)}>
+                <MerchantLogo merchant={t.merchant} domain={t.logoDomain} size={32} className="rounded-full" fallback={<Icon size={15} />} />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-ink" title={rowTitle(t)}>{rowTitle(t)}</span>

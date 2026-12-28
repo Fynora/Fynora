@@ -185,6 +185,7 @@ export function CategoryCombobox({
         initialIcon={isEdit ? panel.category.icon : undefined}
         initialColor={isEdit ? panel.category.color : undefined}
         initialAiCreationReason={isEdit ? panel.category.aiCreationReason : undefined}
+        excludeCategoryId={excludeCategoryId}
         onSaved={(saved) => {
           // A rename has to follow through to the field's own value, or the parent keeps holding
           // a category name that no longer exists. Either branch must still dismiss the panel --

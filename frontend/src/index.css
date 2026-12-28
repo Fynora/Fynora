@@ -13,6 +13,8 @@
  * hex value consumed directly, since nothing in the app applies an opacity modifier to them.
  */
 :root {
+  /* A category's own colour, set on the element that shows it (lib/categoryIcons.ts). Gray until then. */
+  --category: #6b7280;
   /* Warm-neutral foundation (design-track Phase 4) -- was a cool slate/navy palette (bg #F8FAFC,
      sidebar #0B1220) that the theme-direction review flagged as the "generic SaaS" complaint's
      real source. `primary`/`primary-light`/`primary-dark` below were already warm and are
@@ -564,6 +566,20 @@ input, textarea, select {
     radial-gradient(40vw 50vh at 46% 96%, #233A5C, #233A5C00);
 }
 .glass-backdrop { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0.6; background: var(--glass-backdrop); }
+/* A category's own colour, given as --category. In dark it is lightened: navy, forest, brown and slate would
+   otherwise sink into the card. glassContrast.test.ts measures these mixes. */
+.category-tile { background: rgb(var(--color-ink) / 0.08); color: var(--category); }
+.category-ink { color: var(--category); }
+.category-fill { background: var(--category); }
+.category-stroke { stroke: var(--category); }
+@supports (color: color-mix(in oklab, red, blue)) {
+  .category-tile { background: color-mix(in oklab, var(--category) 13%, var(--color-card)); }
+  .category-tile, .category-ink { color: color-mix(in oklab, var(--category) 90%, #000); }
+  .dark .category-tile { background: color-mix(in oklab, var(--category) 32%, #1e1d1b); }
+  .dark .category-tile, .dark .category-ink { color: color-mix(in oklab, var(--category) 52%, #fff); }
+  .dark .category-fill { background: color-mix(in oklab, var(--category) 65%, #fff); }
+  .dark .category-stroke { stroke: color-mix(in oklab, var(--category) 65%, #fff); }
+}
 .glass-menu {
   background: var(--glass-bar); border: 1px solid rgb(var(--color-ink) / 0.14); box-shadow: 0 18px 40px -12px #0f172940;
   -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);

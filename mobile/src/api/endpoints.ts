@@ -1082,7 +1082,8 @@ export interface CategoryUsage {
 }
 export const categoriesApi = {
   list: () => api.get<CategoryOption[]>('/categories').then((r) => r.data),
-  options: () => api.get<CategoryOptions>('/categories/options').then((r) => r.data),
+  // `all`: phone builds from before the larger set do not send it, and are offered only the icons they can draw.
+  options: () => api.get<CategoryOptions>('/categories/options', { params: { all: true } }).then((r) => r.data),
   create: (name: string, icon: string, color: string) =>
     api.post<CategoryOption>('/categories', { name, icon, color }).then((r) => r.data),
   update: (id: string, changes: { name?: string; icon?: string; color?: string }) =>

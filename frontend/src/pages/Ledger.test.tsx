@@ -797,7 +797,7 @@ describe('Ledger — edit transaction category picker', () => {
       const restoredCombobox = screen.getAllByRole('combobox').find((el) => el.tagName === 'BUTTON')!;
       expect(restoredCombobox).toHaveTextContent('Travel');
     });
-    expect(categoriesApi.create).toHaveBeenCalledWith('Travel', 'tag', 'gray');
+    expect(categoriesApi.create).toHaveBeenCalledWith('Travel', 'plane', 'blue');
   });
 });
 

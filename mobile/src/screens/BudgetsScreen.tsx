@@ -23,7 +23,7 @@ import { toUserMessage } from '../lib/apiError';
 import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
 import { currentYearMonth, fmtCurrency, monthDateRange, monthLabel } from '../lib/format';
 import { hapticError, hapticSuccess } from '../lib/haptics';
-import { colorHexFor, iconNameFor } from '../lib/categoryIcons';
+import { categoryInk, iconNameFor } from '../lib/categoryIcons';
 import { GROUP_LABEL, groupBudgets, monthClock, overallPace, recordedNote, withSavedBudget } from '../lib/budgetPace';
 import { budgetsQueryKey } from '../lib/budgetsQueryKey';
 import { useSingleFlight } from '../lib/useSingleFlight';
@@ -222,7 +222,7 @@ export function BudgetsScreen() {
                       pace={pace}
                       clock={clock}
                       iconName={iconNameFor(cat?.icon ?? 'tag')}
-                      color={colorHexFor(cat?.color ?? 'gray')}
+                      color={categoryInk(cat?.color ?? 'gray', c)}
                       money={fmtCurrency}
                       onOpen={() => openTransactions(navigation, b)}
                       onMore={() => { setMenuFor(b); setMenuOpen(true); }}
