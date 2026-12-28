@@ -204,9 +204,16 @@ export interface AccountCoverage {
   hasOverlaps: boolean;
   hasNonStandardPeriods: boolean;
   hasDuplicatePeriods: boolean;
-  segments: { statementImportId: string; periodStart: string; periodEnd: string; classification: string }[];
-  /** `delta` is null when either bounding statement's balance is unknown. */
-  gaps: { gapStart: string; gapEnd: string; daysMissing: number; delta: number | null }[];
+  /** `approximate`: the statement printed no dates, so these are its first and last transaction. */
+  segments: {
+    statementImportId: string; periodStart: string; periodEnd: string; classification: string; approximate?: boolean;
+  }[];
+  /** `delta` is null when either bounding statement's balance is unknown. The balances are those of
+   *  the statements either side; an older server sends neither. */
+  gaps: {
+    gapStart: string; gapEnd: string; daysMissing: number; delta: number | null;
+    balanceBefore?: number | null; balanceAfter?: number | null;
+  }[];
   overlaps: { segmentAId: string; segmentBId: string; overlapStart: string; overlapEnd: string; type: string }[];
 }
 
