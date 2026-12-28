@@ -55,8 +55,30 @@ class CategoryControllerIT extends AbstractIntegrationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode data = objectMapper.readTree(response.getBody()).get("data");
         assertThat(data.get("icons").isArray()).isTrue();
-        assertThat(data.get("icons").size()).isGreaterThan(0);
-        assertThat(data.get("colors").size()).isGreaterThan(0);
+        // Not asked for all: a phone build that would draw the newer icons as grey tags.
+        assertThat(data.get("icons").size()).isEqualTo(26);
+        assertThat(data.get("colors").size()).isEqualTo(9);
+
+        var all = restTemplate.exchange("/api/v1/categories/options?all=true", HttpMethod.GET,
+                new HttpEntity<>(authHeaders(user)), String.class);
+        JsonNode everything = objectMapper.readTree(all.getBody()).get("data");
+        assertThat(everything.get("icons").size()).isEqualTo(93);
+        assertThat(everything.get("icons").get(0).get("token").asText()).isEqualTo("tag");
+        assertThat(everything.get("colors").size()).isEqualTo(18);
+    }
+
+    @Test
+    void aCategoryCanUseANewerIconAndColour() throws Exception {
+        User user = createUser();
+        HttpHeaders headers = authHeaders(user);
+        headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        var response = restTemplate.exchange("/api/v1/categories", HttpMethod.POST,
+                new HttpEntity<>("{\"name\":\"Tea stall\",\"icon\":\"coffee\",\"color\":\"olive\"}", headers), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode saved = objectMapper.readTree(response.getBody()).get("data");
+        assertThat(saved.get("icon").asText()).isEqualTo("coffee");
+        assertThat(saved.get("color").asText()).isEqualTo("olive");
     }
 
     @Test

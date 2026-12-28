@@ -28,6 +28,17 @@ interface Props {
   onSaved: (category: CategoryOption) => void;
 }
 
+function onePerDrawing(icons: { token: string; label: string }[], current: string | undefined) {
+  const taken = new Set(current ? [iconNameFor(current)] : []);
+  return icons.filter(({ token }) => {
+    if (token === current) return true;
+    const drawing = iconNameFor(token);
+    if (taken.has(drawing)) return false;
+    taken.add(drawing);
+    return true;
+  });
+}
+
 /**
  * Mobile counterpart to frontend/src/components/CategoryCreateEditPanel.tsx -- name, an icon
  * grid, and a color row, drawn from the same curated CategoryPalette vocabulary
@@ -44,6 +55,9 @@ export function CategoryEditSheet({ mode, initialName, category, onClose, onSave
     staleTime: Infinity,
   });
   const options = optionsQ.data ?? { icons: [], colors: [] };
+  // Several icons share the phone's nearest drawing (cat, dog and pets are one paw). Each drawing is offered
+  // once; the one this category already has is the one kept.
+  const icons = onePerDrawing(options.icons, category?.icon);
 
   const [name, setName] = useState(initialName);
   const [icon, setIcon] = useState(category?.icon ?? 'tag');
@@ -115,31 +129,6 @@ export function CategoryEditSheet({ mode, initialName, category, onClose, onSave
               </View>
             ) : null}
 
-            <Text style={[styles.sectionLabel, { color: c.muted }]}>Icon</Text>
-            <View style={styles.iconGrid}>
-              {options.icons.map((i) => {
-                const isSelected = icon === i.token;
-                return (
-                  <Pressable
-                    key={i.token}
-                    onPress={() => { hapticSelectionIfChanged(icon, i.token); setIcon(i.token); }}
-                    accessibilityRole="button"
-                    accessibilityLabel={i.label}
-                    accessibilityState={{ selected: isSelected }}
-                    style={[
-                      styles.iconCell,
-                      {
-                        borderColor: isSelected ? c.primary : c.border,
-                        backgroundColor: isSelected ? c.primaryLight : 'transparent',
-                      },
-                    ]}
-                  >
-                    <Ionicons name={iconNameFor(i.token)} size={18} color={isSelected ? c.primary : c.muted} />
-                  </Pressable>
-                );
-              })}
-            </View>
-
             <Text style={[styles.sectionLabel, { color: c.muted }]}>Color</Text>
             <View style={styles.colorRow}>
               {options.colors.map((col) => {
@@ -163,17 +152,41 @@ export function CategoryEditSheet({ mode, initialName, category, onClose, onSave
               })}
             </View>
 
-            {error ? <Text style={[styles.error, { color: c.dangerInk }]}>{error}</Text> : null}
-            <View style={styles.action}>
-              <Button
-                label={saving ? 'Saving…' : 'Save'}
-                onPress={() => void save()}
-                loading={saving}
-                disabled={name.trim().length === 0}
-              />
-              <Button label="Cancel" variant="link" onPress={onClose} disabled={saving} />
+            <Text style={[styles.sectionLabel, { color: c.muted }]}>Icon</Text>
+            <View style={styles.iconGrid}>
+              {icons.map((i) => {
+                const isSelected = icon === i.token;
+                return (
+                  <Pressable
+                    key={i.token}
+                    onPress={() => { hapticSelectionIfChanged(icon, i.token); setIcon(i.token); }}
+                    accessibilityRole="button"
+                    accessibilityLabel={i.label}
+                    accessibilityState={{ selected: isSelected }}
+                    style={[
+                      styles.iconCell,
+                      {
+                        borderColor: isSelected ? c.primary : c.border,
+                        backgroundColor: isSelected ? c.primaryLight : 'transparent',
+                      },
+                    ]}
+                  >
+                    <Ionicons name={iconNameFor(i.token)} size={18} color={isSelected ? c.primary : c.muted} />
+                  </Pressable>
+                );
+              })}
             </View>
           </ScrollView>
+          {error ? <Text style={[styles.error, { color: c.dangerInk }]}>{error}</Text> : null}
+          <View style={styles.action}>
+            <Button
+              label={saving ? 'Saving…' : 'Save'}
+              onPress={() => void save()}
+              loading={saving}
+              disabled={name.trim().length === 0}
+            />
+            <Button label="Cancel" variant="link" onPress={onClose} disabled={saving} />
+          </View>
         </GlassSurface>
       </KeyboardAvoidingView>
     </AppModal>
@@ -190,7 +203,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingTop: spacing.md,
   },
-  scroll: { flexGrow: 0 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
   title: { fontSize: 17, fontWeight: '700', marginBottom: spacing.sm },
   sectionLabel: { fontSize: 11, textTransform: 'uppercase', marginTop: spacing.md, marginBottom: spacing.xs },
   iconGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },

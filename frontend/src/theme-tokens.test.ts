@@ -32,9 +32,9 @@ const ALLOWED = [
   'pages/landing/',   // marketing scope + the dashboard illustration's chart colours
   'theme-tokens.test.ts',
   // Dashboard's Recent Transactions row, and every category picker's colour swatch, renders from
-  // CategoryPalette.COLORS -- the backend's own fixed, closed set of 9 categorical hex values (see
+  // CategoryPalette.COLORS -- the backend's own fixed, closed set of categorical hex values (see
   // CategoryPalette.java), shared here via lib/categoryIcons.ts so it's declared once, not per
-  // consumer. One of those 9 (blue, #2563eb) happens to collide with this file's banned literal
+  // consumer. One of them (blue, #2563eb) happens to collide with this file's banned literal
   // list because it was ALSO the old brand primary before the graphite/paper rebrand -- coincidence
   // of value, not a brand-token bypass. Same reasoning as the chart-series exemption above: a
   // categorical swatch set needs literal colours by nature, and this one in particular must

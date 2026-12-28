@@ -49,14 +49,15 @@ export function NewBudgetDialog({ budgets, money, onClose, onSave }: {
   return (
     <>
       <div className="fixed inset-0 z-30 bg-black/40" onClick={saving ? undefined : onClose} />
-      <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center p-4">
+      {/* Scrolls as a whole: the box for a new category can make the window taller than a phone. */}
+      <div className="pointer-events-none fixed inset-0 z-40 flex overflow-y-auto p-4">
         <div
           ref={panelRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="new-budget-title"
           tabIndex={-1}
-          className="pointer-events-auto w-full max-w-md space-y-4 rounded-xl2 border border-border bg-card p-6 shadow-soft focus:outline-none"
+          className="pointer-events-auto m-auto w-full max-w-md space-y-4 rounded-xl2 border border-border bg-card p-6 shadow-soft focus:outline-none"
         >
           <h2 id="new-budget-title" className="font-display text-lg font-bold text-ink">New budget</h2>
           <div className="space-y-1.5">

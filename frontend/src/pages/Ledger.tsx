@@ -38,7 +38,7 @@ import { ConfirmDialog, Button, IconButton, Skeleton, FinoraCard, Badge, useDial
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
 import { useMemoryReinforcement } from '../hooks/useMemoryReinforcement';
 import { MemoryReinforcementToast } from '../components/MemoryReinforcementToast';
-import { ICON_COMPONENTS, COLOR_HEX } from '../lib/categoryIcons';
+import { categoryColor, iconFor } from '../lib/categoryIcons';
 import { formatForeignAmount } from '../lib/foreignAmount';
 import { CARD_INSTALMENT_LABEL, CARD_INSTALMENT_NOTE } from '../lib/cardInstalment';
 import { CountsAsSection } from '../components/inflow/CountsAsSection';
@@ -929,7 +929,7 @@ export default function Ledger() {
         )}
 
         {/* Category chips -- built from the user's own real categories (icon/color already wired
-            into ICON_COMPONENTS/COLOR_HEX below), each count from `categoryChips` above. Only
+            into categoryIcons.ts below), each count from `categoryChips` above. Only
             rendered once there's something to show; an all-empty ledger has nothing to chip. */}
         {categoryChips.length > 0 && (
           <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
@@ -945,7 +945,7 @@ export default function Ledger() {
             </motion.button>
             {categoryChips.map((c) => {
               const cat = categoriesById.get(c.id);
-              const Icon = ICON_COMPONENTS[cat?.icon ?? 'tag'] ?? Tag;
+              const Icon = iconFor(cat?.icon);
               const active = filters.categoryId === c.id;
               return (
                 <motion.button
@@ -957,7 +957,7 @@ export default function Ledger() {
                     active ? 'bg-primary text-on-primary border-primary' : 'bg-card text-ink border-border hover:bg-bg'
                   }`}
                 >
-                  <Icon size={13} style={!active ? { color: COLOR_HEX[cat?.color ?? 'gray'] } : undefined} />
+                  <Icon size={13} className={active ? undefined : 'category-ink'} style={categoryColor(cat?.color)} />
                   {c.name} <span className="opacity-70">{c.count}</span>
                 </motion.button>
               );
@@ -1841,7 +1841,8 @@ function EditTransactionModal({
               <label htmlFor="edit-txn-amount" className="block text-2xs uppercase text-muted mb-1">Amount</label>
               <input id="edit-txn-amount" type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className="bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full" />
             </div>
-            <div>
+            {/* The box for a new category needs the full width; half of this window cuts its icons to three a row. */}
+            <div className={creatingCategory !== null ? 'col-span-2' : undefined}>
               <label htmlFor="edit-txn-category" className="block text-2xs uppercase text-muted mb-1">Category</label>
               {creatingCategory !== null ? (
                 <CategoryCreateEditPanel

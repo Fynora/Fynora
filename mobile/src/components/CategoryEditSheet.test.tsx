@@ -108,6 +108,31 @@ describe('CategoryEditSheet — create mode', () => {
   });
 });
 
+describe('CategoryEditSheet — icons that share a drawing', () => {
+  const PETS = {
+    ...OPTIONS,
+    icons: [{ token: 'tag', label: 'Tag' }, { token: 'paw-print', label: 'Pets' }, { token: 'dog', label: 'Dog' }, { token: 'cat', label: 'Cat' }],
+  };
+
+  it('offers one of them', async () => {
+    api.options.mockResolvedValue(PETS);
+    renderSheet({ mode: 'create', initialName: 'Vet', onClose, onSaved });
+    await settle();
+    expect(await screen.findByLabelText('Pets')).toBeTruthy();
+    expect(screen.queryByLabelText('Dog')).toBeNull();
+    expect(screen.queryByLabelText('Cat')).toBeNull();
+  });
+
+  it('keeps the one the category has', async () => {
+    api.options.mockResolvedValue(PETS);
+    const cat: CategoryOption = { id: 'c-3', name: 'Cat food', isSystem: false, icon: 'cat', color: 'gray' };
+    renderSheet({ mode: 'edit', initialName: cat.name, category: cat, onClose, onSaved });
+    await settle();
+    expect((await screen.findByLabelText('Cat')).props.accessibilityState.selected).toBe(true);
+    expect(screen.queryByLabelText('Pets')).toBeNull();
+  });
+});
+
 describe('CategoryEditSheet — edit mode', () => {
   const existing: CategoryOption = { id: 'c-1', name: 'Groceries', isSystem: false, icon: 'home', color: 'blue' };
 
