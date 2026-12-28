@@ -32,3 +32,12 @@ export function dayAndTime(at: string): string {
 }
 
 export const payments = (n: number) => `${n.toLocaleString('en-IN')} payment${n === 1 ? '' : 's'}`;
+
+/** An amount as the statement prints it, paise included: "₹53,083.05". */
+export function exact(n: number): string {
+  return `${n < 0 ? '-' : ''}₹${Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** "10 Nov 2026", or "10 Nov" without the year. */
+export const day = (date: string, withYear = true) =>
+  formatDate(date, { day: 'numeric', month: 'short', ...(withYear && { year: 'numeric' }) });
