@@ -1,4 +1,5 @@
 import type { Account, DetectedAccountInfo } from '../types';
+import { bankSourceOf } from './importBank';
 
 /**
  * Which existing account, if any, a freshly-staged statement belongs to.
@@ -107,6 +108,21 @@ export function sameBankAccounts(
     const accountDigits = trailingDigits(a.accountNumberMasked);
     return !statementDigits || !accountDigits || digitsMatch(statementDigits, accountDigits);
   });
+}
+
+export type AccountConflict = { on: 'bank' | 'number' };
+
+/**
+ * What the statement says that the chosen account contradicts, or null. Only what is known on both
+ * sides counts: an unknown bank, a bank taken from the layout and not from the file, or fewer than
+ * four digits is not a difference.
+ */
+export function accountConflict(detected: DetectedAccountInfo, chosen: Account): AccountConflict | null {
+  if (bankSourceOf(detected) === 'FILE' && isRealBank(chosen.bank?.id) && detected.bank.id !== chosen.bank.id) return { on: 'bank' };
+  const onStatement = trailingDigits(detected.accountNumberMasked);
+  const onAccount = trailingDigits(chosen.accountNumberMasked);
+  if (onStatement && onAccount && !digitsMatch(onStatement, onAccount)) return { on: 'number' };
+  return null;
 }
 
 /** A bank id that names a bank: not empty and not OTHER. */

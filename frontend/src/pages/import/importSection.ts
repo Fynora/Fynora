@@ -28,6 +28,9 @@ export interface SectionState {
   chosenCategory: string[];
   accountChoice: AccountChoice;
   selectedAccountId: string;
+  // The account the person said yes to although the statement differs from it (accountConflict).
+  // Choosing another account asks again.
+  differentAccountAccepted: string | null;
   newName: string;
   newType: Account['accountType'];
   newOpeningBalance: string;
@@ -70,6 +73,7 @@ export function initialSectionState(section: StagedAccountSection, existingAccou
     chosenCategory: section.rows.map((r) => r.suggestedCategory),
     accountChoice: match ? 'existing' : 'new',
     selectedAccountId: match ? match.id : '',
+    differentAccountAccepted: null,
     newName: detected.suggestedName,
     newType: detected.suggestedAccountType,
     newOpeningBalance: openingBalance != null ? String(openingBalance) : '',
