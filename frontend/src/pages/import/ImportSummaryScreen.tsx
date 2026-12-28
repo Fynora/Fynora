@@ -1,255 +1,74 @@
-import { useState } from 'react';
-import { CheckCircle2, Clock } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { BankLogo } from '../../components/BankLogo';
 import { MaskedAccountNumber } from '../../components/MaskedAccountNumber';
-import { Button } from '../../design-system';
-import { QuickSortCta } from '../../components/QuickSortCta';
-import { ImportMoneyInCard } from '../../components/inflow/ImportMoneyInCard';
-import { AiSortCard } from '../../components/AiSortCard';
-import { InviteFriendCard } from '../../components/InviteFriendCard';
+import { spanText } from '../../lib/statementTimeline';
 import type { ImportSummary } from '../../types';
-import { formatDate } from '../../utils/date';
-import { StatementWarnings } from './StatementWarnings';
-import { fmt, productLabel } from './importText';
+import { exact, productLabel } from './importText';
 
-/**
- * "1 Savings Account, 1 Fixed Deposit" rather than a bare list of account names.
- *
- * A combined statement used to report "3 accounts created", which was both less informative and
- * wrong -- two of those three were deposits, which are not accounts. Falls back to the account
- * names when the server hasn't sent product counts (an older response), so the summary never goes
- * blank on a shape it doesn't recognise.
- */
-function formatProductsCreated(summary: { accountsCreated: string[]; productsCreated?: Record<string, number> }): string {
-  const counts = Object.entries(summary.productsCreated ?? {});
-  if (counts.length === 0) return summary.accountsCreated.join(', ');
+/** "1 Savings Account, 1 Fixed Deposit": a deposit is not an account. Names alone when the server sent no counts. */
+function created({ accountsCreated, productsCreated }: ImportSummary): string {
+  const counts = Object.entries(productsCreated ?? {});
+  if (counts.length === 0) return accountsCreated.join(', ');
   return counts.map(([product, n]) => `${n} ${productLabel(product)}${n > 1 ? 's' : ''}`).join(', ');
 }
 
-export function ImportSummaryScreen({
-  summary,
-  onDone,
-  onImportAnother,
-}: {
-  summary: ImportSummary;
-  onDone: () => void;
-  onImportAnother: () => void;
-}) {
-  const categoryEntries = Object.entries(summary.categoriesAssigned).sort((a, b) => b[1] - a[1]);
-  // The categories below are as the import filed them; AI sorting on this screen files some after.
-  const [aiSorted, setAiSorted] = useState(0);
-  const account = summary.account;
-  const periodStart = summary.statementPeriodStart ? formatDate(summary.statementPeriodStart) : null;
-  const periodEnd = summary.statementPeriodEnd ? formatDate(summary.statementPeriodEnd) : null;
-  const durationLabel = summary.importDurationMs < 1000 ? `${summary.importDurationMs} ms` : `${(summary.importDurationMs / 1000).toFixed(1)} s`;
-
+function Fact({ label, value, className = 'text-ink' }: { label: string; value: string | number; className?: string }) {
   return (
-    <div className="bg-card rounded-xl2 shadow-card border border-border p-6 max-w-xl">
-      <div className="flex items-center gap-3 mb-5">
-        <div className="w-10 h-10 rounded-full bg-success-bg flex items-center justify-center flex-shrink-0">
-          <CheckCircle2 size={20} className="text-success" />
-        </div>
-        <div>
-          <h2 className="font-semibold text-ink">Import complete</h2>
-          <p className="text-xs text-muted">Your imported transactions now show in Dashboard, Accounts and Transactions.</p>
-        </div>
-      </div>
+    <div className="flex justify-between gap-3 border-t border-ink/10 py-2">
+      <dt className="text-muted">{label}</dt><dd className={`font-medium tabular-nums ${className}`}>{value}</dd>
+    </div>
+  );
+}
 
-      {/* Professional import summary (PRD's "Import Experience") -- everything about which
-          account this went into, at a glance, without a second trip to the Accounts page. */}
+function OneAccount({ summary: s, several }: { summary: ImportSummary; several: boolean }) {
+  const { account } = s;
+  const categories = Object.entries(s.categoriesAssigned).sort((a, b) => b[1] - a[1]);
+  return (
+    <div data-testid="added-account" className="mt-4">
       {account && (
-        <div className="bg-bg border border-border rounded-xl p-4 mb-5">
-          <div className="flex items-center gap-3 mb-3">
-            <BankLogo bank={account.bank} size={36} />
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-ink truncate">{account.bank.officialName ?? account.name}</p>
-              <p className="text-xs text-muted truncate">
-                {account.name}
-                {account.accountHolderName ? ` • ${account.accountHolderName}` : ''}
-                {/* Was a hard-coded "•••• ••••" with no way to see the number at all -- the exact
-                    opposite failure to the detected-account field above, on the same page. */}
-                {account.accountNumberMasked && (
-                  <>
-                    {' • '}
-                    <MaskedAccountNumber value={account.accountNumberMasked} />
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            {(periodStart || periodEnd) && (
-              <p className="text-muted">Statement period: <span className="text-ink font-medium">{periodStart ?? '—'} – {periodEnd ?? '—'}</span></p>
-            )}
-            {summary.statementOpeningBalance !== null && (
-              <p className="text-muted">Opening balance: <span className="text-ink font-medium">{fmt(summary.statementOpeningBalance)}</span></p>
-            )}
-            {summary.statementClosingBalance !== null && (
-              <p className="text-muted">Closing balance: <span className="text-ink font-medium">{fmt(summary.statementClosingBalance)}</span></p>
-            )}
-            <p className="text-muted">Total credits: <span className="text-success font-medium">{fmt(summary.totalCredits)}</span></p>
-            <p className="text-muted">Total debits: <span className="text-danger font-medium">{fmt(summary.totalDebits)}</span></p>
-            <p className="text-muted flex items-center gap-1"><Clock size={11} /> {durationLabel} • {summary.source} import</p>
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-2 gap-3 mb-5">
-        <SummaryStat label="Transactions imported" value={summary.imported} />
-        <SummaryStat label="Skipped" value={summary.skipped} />
-        <SummaryStat label="Duplicates detected" value={summary.duplicatesDetected} />
-        <SummaryStat label="Transfers identified" value={summary.transfersIdentified} />
-        <SummaryStat label="New merchants learned" value={summary.newMerchantsLearned} />
-        <SummaryStat label="Accounts created" value={summary.accountsCreated.length} />
-      </div>
-
-      {summary.accountsCreated.length > 0 && (
-        <p className="text-xs text-muted mb-3">
-          Created: <span className="text-ink font-medium">{formatProductsCreated(summary)}</span>
-        </p>
-      )}
-
-      {categoryEntries.length > 0 && (
-        <div className="mb-4">
-          <p className="text-xs uppercase text-muted mb-2">Categories assigned</p>
-          <div className="space-y-1">
-            {categoryEntries.map(([name, count]) => (
-              <div key={name} className="flex justify-between text-sm">
-                <span className="text-ink">{name}</span>
-                <span className="text-muted">{count}</span>
-              </div>
-            ))}
-          </div>
-          {aiSorted > 0 && (
-            <p className="text-xs text-muted mt-2" data-testid="ai-sorted-since">
-              AI has since sorted {aiSorted} of these. Check them in Quick sort.
+        <div className="flex items-center gap-3 pb-3">
+          <BankLogo bank={account.bank} size={34} />
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-ink [overflow-wrap:anywhere]">{account.name}</h3>
+            <p className="text-[13px] text-muted">
+              {[account.bank.officialName, account.accountHolderName].filter(Boolean).join(', ')}{' '}
+              {account.accountNumberMasked && <MaskedAccountNumber value={account.accountNumberMasked} />}
             </p>
-          )}
+          </div>
         </div>
       )}
-
-      <StatementWarnings summary={summary} />
-
-      {/* Above Quick sort: these answers change the headline Income figure. */}
-      <ImportMoneyInCard statementImportIds={summary.statementImportId ? [summary.statementImportId] : []} />
-
-      {/* AI sorting for the shop payments this import left unsorted; the server decides who sees it. */}
-      <AiSortCard statementImportIds={summary.statementImportId ? [summary.statementImportId] : []}
-        onSorted={setAiSorted} />
-
-      {/* Shown once per person, on an import that saved rows; the server decides (InvitePromptService).
-          Not under warnings (rows left out, a missing period): "Fynora sorted your statement" would
-          clash with them, and the one showing waits for a clean import instead (Sid, 2026-11-13). */}
-      {summary.warnings.length === 0 && (
-        <InviteFriendCard statementImportIds={summary.statementImportId ? [summary.statementImportId] : []} />
+      <dl className="grid gap-x-8 text-sm sm:grid-cols-2">
+        {several && <Fact label="Payments added" value={s.imported} />}
+        {several && <Fact label="Left out" value={s.skipped} />}
+        {s.statementPeriodStart && s.statementPeriodEnd && <Fact label="Dates" value={spanText(s.statementPeriodStart, s.statementPeriodEnd)} />}
+        {s.statementOpeningBalance !== null && <Fact label="Opening balance" value={exact(s.statementOpeningBalance)} />}
+        {s.statementClosingBalance !== null && <Fact label="Closing balance" value={exact(s.statementClosingBalance)} />}
+        <Fact label="Money in" value={exact(s.totalCredits)} className="text-success" />
+        <Fact label="Money out" value={exact(s.totalDebits)} className="text-danger" />
+        <Fact label="Possible duplicates found" value={s.duplicatesDetected} />
+        <Fact label="Transfers found" value={s.transfersIdentified} />
+        <Fact label="New shops" value={s.newMerchantsLearned} />
+        {s.accountsCreated.length > 0 && <Fact label="Created" value={created(s)} />}
+      </dl>
+      {categories.length > 0 && (
+        <>
+          <h4 className="mt-4 text-sm font-semibold text-ink">Categories</h4>
+          <dl className="mt-1 grid gap-x-8 text-sm sm:grid-cols-2">{categories.map(([name, n]) => <Fact key={name} label={name} value={n} />)}</dl>
+        </>
       )}
-
-      <div className="flex flex-wrap gap-3">
-        <QuickSortCta />
-        <Button variant="secondary" onClick={onDone}>Go to Dashboard</Button>
-        <Button variant="secondary" onClick={onImportAnother}>Import another statement</Button>
-      </div>
     </div>
   );
 }
 
-// Multi-account counterpart to ImportSummaryScreen -- one compact card per account confirmed
-// together from a single multi-section PDF upload (see confirmMultiImport), plus one shared
-// footer instead of duplicating the full single-account summary layout N times.
-export function MultiImportSummaryScreen({
-  summaries,
-  onDone,
-  onImportAnother,
-}: {
-  summaries: ImportSummary[];
-  onDone: () => void;
-  onImportAnother: () => void;
-}) {
-  const totalImported = summaries.reduce((sum, s) => sum + s.imported, 0);
-  const totalSkipped = summaries.reduce((sum, s) => sum + s.skipped, 0);
-  const accountsCreated = summaries.flatMap((s) => s.accountsCreated);
-
+/** "What was added": the details of a finished import, closed until asked for. One part for each account. */
+export function WhatWasAdded({ summaries, aiSorted }: { summaries: ImportSummary[]; aiSorted: number }) {
   return (
-    <div className="bg-card rounded-xl2 shadow-card border border-border p-6 max-w-xl">
-      <div className="flex items-center gap-3 mb-5">
-        <div className="w-10 h-10 rounded-full bg-success-bg flex items-center justify-center flex-shrink-0">
-          <CheckCircle2 size={20} className="text-success" />
-        </div>
-        <div>
-          <h2 className="font-semibold text-ink">Import complete — {summaries.length} accounts</h2>
-          <p className="text-xs text-muted">Your imported transactions now show in Dashboard, Accounts and Transactions.</p>
-        </div>
-      </div>
-
-      <div className="space-y-3 mb-5">
-        {summaries.map((summary, i) => {
-          const account = summary.account;
-          return (
-            <div key={i} data-testid={`summary-account-${i}`} className="bg-bg border border-border rounded-xl p-4">
-              {account && (
-                <div className="flex items-center gap-3 mb-3">
-                  <BankLogo bank={account.bank} size={32} />
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-ink truncate">{account.bank.officialName ?? account.name}</p>
-                    <p className="text-xs text-muted truncate">
-                      {account.name}
-                      {account.accountHolderName ? ` • ${account.accountHolderName}` : ''}
-                    </p>
-                  </div>
-                </div>
-              )}
-              <div className="grid grid-cols-2 gap-2 text-xs mb-3">
-                <p className="text-muted">Imported: <span className="text-ink font-medium">{summary.imported}</span></p>
-                <p className="text-muted">Skipped: <span className="text-ink font-medium">{summary.skipped}</span></p>
-                {summary.statementClosingBalance !== null && (
-                  <p className="text-muted">Closing balance: <span className="text-ink font-medium">{fmt(summary.statementClosingBalance)}</span></p>
-                )}
-                <p className="text-muted">Total credits: <span className="text-success font-medium">{fmt(summary.totalCredits)}</span></p>
-                <p className="text-muted">Total debits: <span className="text-danger font-medium">{fmt(summary.totalDebits)}</span></p>
-              </div>
-              {/* Each account's own ImportSummary carries its own warnings and, as of Phase 4, its
-                  own duplicateOfStatementId -- a composite statement's savings section can
-                  duplicate an existing period while its credit-card section does not, so this has
-                  to render (and offer to supersede) per account, not once for the whole file. */}
-              <StatementWarnings summary={summary} />
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 mb-5">
-        <SummaryStat label="Total transactions imported" value={totalImported} />
-        <SummaryStat label="Total skipped" value={totalSkipped} />
-      </div>
-
-      {accountsCreated.length > 0 && (
-        <p className="text-xs text-muted mb-5">
-          Created: <span className="text-ink font-medium">{accountsCreated.join(', ')}</span>
-        </p>
+    <details className="glass-panel import-added">
+      <summary>What was added<ChevronDown size={18} aria-hidden="true" className="flex-shrink-0 text-muted" /></summary>
+      {summaries.map((s, i) => <OneAccount key={s.statementImportId || i} summary={s} several={summaries.length > 1} />)}
+      {aiSorted > 0 && (
+        <p className="mt-3 text-[13px] text-muted" data-testid="ai-sorted-since">AI has since sorted {aiSorted} of these. Check them in Quick sort.</p>
       )}
-
-      <ImportMoneyInCard statementImportIds={summaries.map((s) => s.statementImportId).filter(Boolean)} />
-      <AiSortCard statementImportIds={summaries.map((s) => s.statementImportId).filter(Boolean)} />
-
-      {/* Not when any account's summary has warnings -- see ImportSummaryScreen. */}
-      {summaries.every((s) => s.warnings.length === 0) && (
-        <InviteFriendCard statementImportIds={summaries.map((s) => s.statementImportId).filter(Boolean)} />
-      )}
-
-      <div className="flex flex-wrap gap-3">
-        <QuickSortCta />
-        <Button variant="secondary" onClick={onDone}>Go to Dashboard</Button>
-        <Button variant="secondary" onClick={onImportAnother}>Import another statement</Button>
-      </div>
-    </div>
-  );
-}
-
-function SummaryStat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="bg-bg rounded-lg p-3">
-      <p className="text-lg font-bold text-ink">{value}</p>
-      <p className="text-2xs text-muted">{label}</p>
-    </div>
+    </details>
   );
 }

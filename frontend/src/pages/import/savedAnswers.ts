@@ -52,8 +52,9 @@ function withRows(s: SectionState, answers: RowAnswer[], categories: string[]): 
   return { ...s, review, chosenCategory };
 }
 
-/** `fresh` with the saved answers on it. `lostAccount`: a chosen account is gone, so the page made its own match again. */
-export function withSavedAnswers(fresh: CheckState, saved: ReviewAnswers, accounts: Account[], categories: string[]):
+/** `fresh` with the saved answers on it. `lostAccount`: a chosen account is gone, so the page made its own match again.
+ *  `accounts` is null when they are not known, which is no reason to undo a choice. */
+export function withSavedAnswers(fresh: CheckState, saved: ReviewAnswers, accounts: Account[] | null, categories: string[]):
   { state: CheckState; lostAccount: boolean } {
   let lostAccount = false;
   const sections = fresh.sections.map((start, i) => {
@@ -69,7 +70,7 @@ export function withSavedAnswers(fresh: CheckState, saved: ReviewAnswers, accoun
       };
     }
     if (from.accountChoice === 'existing') {
-      if (from.selectedAccountId && !accounts.some((a) => a.id === from.selectedAccountId)) {
+      if (from.selectedAccountId && accounts && !accounts.some((a) => a.id === from.selectedAccountId)) {
         lostAccount = true;
         return { ...s, accountChosen: false };
       }

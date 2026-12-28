@@ -141,6 +141,51 @@ describe('the summary', () => {
     expect(owed).toHaveFocus();
   });
 
+  it.each([
+    ['once an opening balance is entered', { suggestedAccountType: 'CREDIT_CARD', closingBalance: null, openingBalance: 4000 }],
+    ['when the statement prints what is owed', { suggestedAccountType: 'CREDIT_CARD', closingBalance: 900, openingBalance: null }],
+    ['for a savings account', { closingBalance: null, openingBalance: null }],
+  ] as const)('does not ask what is owed %s', (_, detected) => {
+    draw({ accounts: [], sections: [aSection(two, detected)] });
+    expect(screen.queryByLabelText(/Amount owed today/)).toBeNull();
+  });
+
+  it('asks what is owed for a new card, and lets it be skipped', async () => {
+    draw({ accounts: [], sections: [aSection(two, { suggestedAccountType: 'CREDIT_CARD', closingBalance: null, openingBalance: null })] });
+    expect(screen.getByLabelText(/Amount owed today/)).toBeInTheDocument();
+    expect(state.sections[0].amountOwedSkipped).toBe(false);
+    await userEvent.click(button(/skip|not now|don't know/i));
+    expect(state.sections[0].amountOwedSkipped).toBe(true);
+    expect(button('Add 2 payments')).toHaveAttribute('aria-disabled', 'false');
+  });
+
+  it('an account kept up to date by its bank can be chosen only while that is delayed', async () => {
+    const synced = { primarySource: 'ACCOUNT_AGGREGATOR' } as const;
+    draw({ accounts: [mine, anAccount('a', { name: 'Fresh', ...synced }), anAccount('b', { name: 'Late', ...synced, aaSyncStale: true })], sections: [aSection(two)] });
+    await userEvent.click(button('Change the account'));
+    expect(screen.getByRole('option', { name: /Fresh.*Bank Sync active/ })).toBeDisabled();
+    expect(screen.getByRole('option', { name: /Late.*Bank Sync delayed/ })).toBeEnabled();
+    expect(screen.getByRole('option', { name: /HDFC Savings/ })).toBeEnabled();
+  });
+
+  it('says where a filled-in bank came from, until another is picked', async () => {
+    draw({ accounts: [], sections: [aSection(two)] });
+    await userEvent.click(button('Change the account'));
+    const bank = screen.getByLabelText('Bank');
+    const note = () => bank.getAttribute('aria-describedby');
+    expect(document.getElementById(note()!)).not.toBeEmptyDOMElement();
+    await userEvent.selectOptions(bank, 'OTHER');
+    expect(note()).toBeNull();
+    expect(state.sections[0].newBankId).toBe('OTHER');
+    expect(button('Add 2 payments')).toHaveAttribute('aria-disabled', 'false');
+  });
+
+  it('offers no account for "Other bank"', async () => {
+    draw({ accounts: [anAccount('x', { name: 'Some other', bank: OTHER })], sections: [aSection(two, { bank: OTHER, bankSource: 'NONE', accountNumberMasked: null })] });
+    await userEvent.selectOptions(screen.getByLabelText('Bank'), 'OTHER');
+    expect(screen.queryByText(/You already have/)).toBeNull();
+  });
+
   it('cannot place a statement while the accounts are not known', async () => {
     draw({ accounts: null, sections: [aSection(two)] });
     expect(screen.getByRole('alert')).toHaveTextContent("We couldn't load your accounts");
@@ -223,6 +268,17 @@ describe('a name that is not the person’s', () => {
     await userEvent.click(button('Add 2 payments'));
     expect(actions.onAdd).toHaveBeenCalledTimes(2);
     expect(actions.onAdd).toHaveBeenLastCalledWith(sent);
+  });
+
+  it.each([
+    ['the names match', 'ASHA RAO', 'Asha Rao'],
+    ['the statement prints none', null, 'Asha Rao'],
+    ['the profile has none', 'Vikram Shah', null],
+  ])('is not asked about when %s', async (_, accountHolderName, fullName) => {
+    draw({ sections: [aSection(two, { accountHolderName })], fullName });
+    await userEvent.click(button('Add 2 payments'));
+    expect(actions.onAdd).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('leaves without adding when another statement is wanted', async () => {
@@ -314,3 +370,8 @@ describe('the notices', () => {
   });
 });
 
+
+it('starts at the first open question when opened with answers given before, in whichever account it is', () => {
+  draw({ resumed: true, sections: [aSection(two), aSection([aRow('Bus'), aDuplicate('Rent')], { bank: ICICI, accountNumberMasked: 'XX9034' })] });
+  expect(document.activeElement).toHaveAccessibleName(/^Rent, .*needs your answer/);
+});

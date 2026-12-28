@@ -92,7 +92,7 @@ describe('Help article content', () => {
       expect(text).toContain('Excel files (.xls or .xlsx) are not accepted');
     }
     const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, rel), 'utf-8');
-    expect(read('Import.tsx')).toContain('accept=".csv,.pdf"');
+    expect(read('import/UploadHero.tsx')).toContain('accept=".csv,.pdf"');
     expect(read('SendStatement.tsx')).toContain('accept=".pdf,.csv,application/pdf,text/csv"');
   });
 

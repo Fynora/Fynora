@@ -3,7 +3,6 @@ import { CheckCircle2, AlertTriangle, Loader2, MinusCircle } from 'lucide-react'
 import { importJobsApi, type ImportJobTimeline as Timeline, type ImportTimelineStage } from '../api/endpoints';
 import { isHeld, isSettled, stageLabel } from '../lib/importJob';
 import { importFailureMessage, importFailureTitle } from '../api/importFailureMessages';
-import { WhatStoppedYou } from './activation/WhatStoppedYou';
 import { formatTime } from '../utils/date';
 import { POLL_SCHEDULE_MS } from './ImportProgress';
 
@@ -23,19 +22,10 @@ import { POLL_SCHEDULE_MS } from './ImportProgress';
  */
 export function ImportTimeline({
   jobId,
-  onDismiss,
   autoRefresh = true,
   refreshToken = 0,
-  askWhatNext = false,
 }: {
   jobId: string;
-  /** Gate 2a spec §4.1: ask "What will you do now?" below a failed job's reason. Only the import
-   *  screen sets it; the import detail page, opened later from history, does not ask. */
-  askWhatNext?: boolean;
-  /** Offered once the job has FAILED, so reading the curated reason doesn't strand the user --
-   *  the dropzone this replaced is only reachable again through this, not through polling settling
-   *  on its own the way a completed/cancelled job's screen already resets automatically. */
-  onDismiss?: () => void;
   /** Default true, matching every existing caller (a live upload in progress). The import detail
    *  page (Premium Import Reliability v1, §3.2) passes false: that page's own design is a single
    *  fetch on load plus a manual Refresh button, not a background poll -- most visits land on an
@@ -144,9 +134,9 @@ export function ImportTimeline({
     }
     return null;
   }
-  const dismissible = timeline.status === 'FAILED' || isHeld(timeline);
+  const failed = timeline.status === 'FAILED';
   const openedForFixOn = timeline.openedForFixOn ?? [];
-  if (timeline.stages.length === 0 && !dismissible && !(!autoRefresh && pollError)
+  if (timeline.stages.length === 0 && !failed && !(!autoRefresh && pollError)
       && openedForFixOn.length === 0) return null;
 
   // An admin's message, when someone resolved this import, or the reason a locked statement's review
@@ -187,47 +177,24 @@ export function ImportTimeline({
         </ul>
       )}
 
-      {dismissible && (
+      {failed && (
         <div className="mt-4">
-          {timeline.status === 'FAILED' && (
-            /* warning (amber) for ACTION_REQUIRED, matching the password panel's existing color a
-               few steps earlier in this same flow -- "you can fix this"; danger (red) for a plain
-               FAILED the user cannot fix themselves, matching Import.tsx's own live sync-error
-               banner. Sprint 4 item 22: `userStatus` (Sprint 4 item 20a) is the wire's own answer to
-               which one this is -- no re-deriving it from `failureCode` here. */
-            <>
-              {failureTitle && (
-                <p className={`text-sm font-medium ${failureTone}`} data-testid="import-timeline-failure-title">
-                  {failureTitle}
-                </p>
-              )}
-              <p
-                className={`${failureTitle ? 'text-sm mt-1' : 'text-xs'} ${failureTone}`}
-                data-testid="import-timeline-failure-reason"
-              >
-                {failureMessage ?? "Fynora couldn't complete this import. Please try again."}
-              </p>
-              {askWhatNext && (
-                <div className="mt-3">
-                  {/* Keyed by job: the panel is reused when another upload fails. */}
-                  <WhatStoppedYou key={jobId} moment="REFUSED" />
-                </div>
-              )}
-            </>
+          {/* warning (amber) for ACTION_REQUIRED, matching the password panel's existing color a
+             few steps earlier in this same flow -- "you can fix this"; danger (red) for a plain
+             FAILED the user cannot fix themselves, matching Import.tsx's own live sync-error
+             banner. Sprint 4 item 22: `userStatus` (Sprint 4 item 20a) is the wire's own answer to
+             which one this is -- no re-deriving it from `failureCode` here. */}
+          {failureTitle && (
+            <p className={`text-sm font-medium ${failureTone}`} data-testid="import-timeline-failure-title">
+              {failureTitle}
+            </p>
           )}
-          {onDismiss && (
-            <button
-              type="button"
-              onClick={onDismiss}
-              className="mt-2 text-xs font-medium text-primary hover:underline"
-            >
-              {/* Found live in testing: a held job had no way back to the dropzone at all -- the
-                  user was stuck watching the held message with nothing else to do.
-                  Unlike a failure, nothing here needs retrying, so the label says what it actually
-                  does instead of implying a retry. */}
-              {timeline.status === 'FAILED' ? 'Try a different file' : 'Import another statement'}
-            </button>
-          )}
+          <p
+            className={`${failureTitle ? 'text-sm mt-1' : 'text-xs'} ${failureTone}`}
+            data-testid="import-timeline-failure-reason"
+          >
+            {failureMessage ?? "Fynora couldn't complete this import. Please try again."}
+          </p>
         </div>
       )}
 

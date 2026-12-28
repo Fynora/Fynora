@@ -98,7 +98,7 @@ export function DuplicateQuestions({ state, section, accounts, dispatch }: {
       <ul className="mt-3">
         {asked.map((i) => (
           <li
-            key={i} ref={(el) => { if (el) items.current.set(i, el); else items.current.delete(i); }} tabIndex={-1} data-testid={`duplicate-${i}`}
+            key={i} ref={(el) => { if (el) items.current.set(i, el); else items.current.delete(i); }} tabIndex={-1} data-testid={`duplicate-${i}`} data-open-question={isOpen(i) || undefined}
             aria-label={isOpen(i) ? `${rows[i].description}, ${exact(rows[i].amount)}, needs your answer` : undefined}
             className="look-row"
           >

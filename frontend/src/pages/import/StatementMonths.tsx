@@ -12,10 +12,11 @@ import { lastFour } from './importText';
 
 const FIRST = 4;
 const IN_WORDS: Record<MonthState, string> = { added: 'added', partly: 'partly added', missing: 'not added', next: 'next to add' };
+const LOOK: Record<MonthState, string> = { added: '', partly: 'is-partly', missing: 'is-missing', next: 'is-next' };
 
 function Chip({ chip, year }: { chip: MonthChip; year: boolean }) {
   return (
-    <li className={`month-chip is-${chip.state}`}>
+    <li className={`month-chip ${LOOK[chip.state]}`}>
       <span aria-hidden="true" className="inline-flex items-center gap-1">
         {chip.state === 'added' && <Check size={12} strokeWidth={3} className="text-success" />}
         {shortMonth(chip.month)}{year ? ` '${chip.month.slice(2, 4)}` : ''}

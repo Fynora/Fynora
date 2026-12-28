@@ -41,11 +41,11 @@ function describe(s: ImportSessionSummary, today = toLocalDateString(new Date())
 
 const PAPER = [
   [Briefcase, '#4d7c0f', 72, 34], [Home, '#7c3aed', 50, 30], [ShoppingBasket, '#16a34a', 64, 20], [Utensils, '#ea580c', 44, 18],
-  [Bus, '#2563eb', 58, 16], [HeartPulse, '#dc2626', 40, 24], [ShoppingBag, '#db2777', 66, 28],
+  [Bus, '#0369a1', 58, 16], [HeartPulse, '#dc2626', 40, 24], [ShoppingBag, '#db2777', 66, 28],
 ] as const;
 
 /** A drawing of a statement. It says nothing about the person's own. */
-function Paper({ kind = '' }: { kind?: '' | 'is-reading' | 'is-locked' | 'is-blank' }) {
+export function Paper({ kind = '' }: { kind?: '' | 'is-reading' | 'is-locked' | 'is-blank' }) {
   return (
     <div className={`import-paper ${kind}`} aria-hidden="true">
       <div><b /><i /></div>

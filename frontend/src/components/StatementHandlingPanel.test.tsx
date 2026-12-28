@@ -1,15 +1,15 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import StatementHandlingPanel from './StatementHandlingPanel';
+import { StatementHandlingLines } from './StatementHandlingPanel';
 
 function renderPanel() {
   return render(
     <MemoryRouter>
-      <StatementHandlingPanel />
+      <StatementHandlingLines />
     </MemoryRouter>,
   );
 }
@@ -24,50 +24,20 @@ const LINES = [
   'A PDF password is saved only if you choose, and is stored encrypted.',
 ];
 
-describe('StatementHandlingPanel', () => {
-  it('closedByDefault', () => {
+describe('what happens to my statement', () => {
+  it('says seven things, in order, with the lead of each in bold', () => {
     renderPanel();
-
-    const toggle = screen.getByRole('button', { name: 'What happens to my statement?' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText(/its own rules/)).not.toBeInTheDocument();
-  });
-
-  it('opensAndShowsSevenItems', () => {
-    renderPanel();
-
-    fireEvent.click(screen.getByRole('button', { name: 'What happens to my statement?' }));
-
-    expect(screen.getByRole('button', { name: 'What happens to my statement?' })).toHaveAttribute('aria-expanded', 'true');
     const items = within(screen.getByTestId('statement-handling-list')).getAllByRole('listitem');
     expect(items).toHaveLength(7);
     LINES.forEach((line, i) => expect(items[i]).toHaveTextContent(line));
-  });
-
-  it('puts the lead of each line in bold', () => {
-    renderPanel();
-    fireEvent.click(screen.getByRole('button', { name: 'What happens to my statement?' }));
-
     expect(screen.getByText('Fynora reads it with its own rules.').tagName).toBe('STRONG');
     expect(screen.getByText('A PDF password is saved only if you choose,').tagName).toBe('STRONG');
   });
 
   it('linksToPrivacy', () => {
     renderPanel();
-    fireEvent.click(screen.getByRole('button', { name: 'What happens to my statement?' }));
-
     expect(screen.getByRole('link', { name: 'Read the full privacy policy' }))
       .toHaveAttribute('href', '/privacy#uploaded-statements');
-  });
-
-  it('closes again', () => {
-    renderPanel();
-    const toggle = screen.getByRole('button', { name: 'What happens to my statement?' });
-    fireEvent.click(toggle);
-    fireEvent.click(toggle);
-
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByTestId('statement-handling-list')).not.toBeInTheDocument();
   });
 
   // Read as text, not imported: the web CI job installs no mobile dependencies.

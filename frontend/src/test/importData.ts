@@ -1,5 +1,5 @@
 import type { FreePlanLimitNotice } from '../api/endpoints';
-import type { Account, BankInfo, DetectedAccountInfo, DuplicateMatch, StagedAccountSection, StagedRow } from '../types';
+import type { Account, BankInfo, DetectedAccountInfo, DuplicateMatch, ImportSummary, StagedAccountSection, StagedRow } from '../types';
 
 /** Made-up statements for the Import page's tests. */
 export function aBank(id: string, officialName: string | null = id): BankInfo {
@@ -63,3 +63,12 @@ export const A_LIMIT: FreePlanLimitNotice = {
   coveredTo: '2026-11-30', basis: 'PRINTED_PERIOD', latestMonthFrom: '2026-11-01', latestMonthTo: '2026-11-30', latestMonthRows: 2,
   latestMonthOpeningBalance: 950, latestMonthClosingBalance: 900,
 };
+
+export function aSummary(over: Partial<ImportSummary> = {}): ImportSummary {
+  return {
+    imported: 40, skipped: 0, duplicatesDetected: 0, transfersIdentified: 0, newMerchantsLearned: 0, accountsCreated: [], productsCreated: {},
+    categoriesAssigned: {}, warnings: [], account: anAccount('mine', { name: 'HDFC Savings', accountNumberMasked: 'XX4821' }), totalCredits: 93500,
+    totalDebits: 53083.05, statementOpeningBalance: 1000, statementClosingBalance: 900, statementPeriodStart: '2026-11-01',
+    statementPeriodEnd: '2026-11-30', importDurationMs: 1234, source: 'PDF', statementImportId: 'st-1', duplicateOfStatementId: null, ...over,
+  };
+}

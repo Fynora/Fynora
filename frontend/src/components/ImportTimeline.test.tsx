@@ -65,115 +65,13 @@ describe('ImportTimeline', () => {
     expect(screen.queryByTestId('import-timeline')).not.toBeInTheDocument();
   });
 
-  /**
-   * The stranding bug a code review caught: ImportStageRecorder deliberately tolerates its own
-   * write failing without breaking the import ("a measurement gap, not an outage"), so a FAILED
-   * job can genuinely reach the client with an empty stage list. ImportProgress no longer offers
-   * its own way back to the dropzone for FAILED (Import.tsx delegates that to this component's
-   * onDismiss) -- so before this test's fix, "no stages" and "no way back" were the same branch,
-   * and a customer with a stage-recording gap would be stranded on the failed screen.
-   */
-  it('failedTimelineAsksWhatNow on the import screen, below the reason', async () => {
-    api.timeline.mockResolvedValue(timeline({ status: 'FAILED', userStatus: 'FAILED', failureCode: null }));
-    render(<ImportTimeline jobId="job-1" askWhatNext />);
-
-    await advance(100);
-
-    const reason = screen.getByTestId('import-timeline-failure-reason');
-    const question = screen.getByText('What will you do now?');
-    expect(reason.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  // The panel is reused when a second upload fails: the question must not carry the first one's
-  // "Thanks." (or its hidden state) over to a different job.
-  it('asks afresh for a different failed job', async () => {
-    api.timeline.mockResolvedValue(timeline({ status: 'FAILED', userStatus: 'FAILED', failureCode: null }));
-    const { rerender } = render(<ImportTimeline jobId="job-1" askWhatNext />);
-    await advance(100);
-    activation.answer.mockRejectedValueOnce(new Error('Network Error'));
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try another file' })); });
-    expect(screen.queryByText('What will you do now?')).toBeNull();
-
-    api.timeline.mockResolvedValue(timeline({ jobId: 'job-2', status: 'FAILED', userStatus: 'FAILED', failureCode: null }));
-    rerender(<ImportTimeline jobId="job-2" askWhatNext />);
-    await advance(100);
-
-    expect(screen.getByText('What will you do now?')).toBeInTheDocument();
-  });
-
-  it('does not ask on a page that did not opt in (the import detail page)', async () => {
-    api.timeline.mockResolvedValue(timeline({ status: 'FAILED', userStatus: 'FAILED', failureCode: null }));
+  it('gives the reason for a failed job with no recorded stages', async () => {
+    api.timeline.mockResolvedValue(timeline({ status: 'FAILED', userStatus: 'FAILED', failureCode: null, stages: [] }));
     render(<ImportTimeline jobId="job-1" />);
 
     await advance(100);
 
     expect(screen.getByTestId('import-timeline-failure-reason')).toBeInTheDocument();
-    expect(screen.queryByText('What will you do now?')).toBeNull();
-  });
-
-  it('does not ask about a held job', async () => {
-    api.timeline.mockResolvedValue(timeline({ status: 'HELD_FOR_REVIEW', userStatus: 'ACTION_REQUIRED' } as never));
-    render(<ImportTimeline jobId="job-1" askWhatNext />);
-
-    await advance(100);
-
-    expect(screen.queryByText('What will you do now?')).toBeNull();
-  });
-
-  it('still offers the curated reason and a way back for a failed job with no recorded stages', async () => {
-    api.timeline.mockResolvedValue(
-      timeline({ status: 'FAILED', userStatus: 'FAILED', failureCode: null, stages: [] })
-    );
-    const onDismiss = vi.fn();
-    render(<ImportTimeline jobId="job-1" onDismiss={onDismiss} />);
-
-    await advance(100);
-
-    expect(screen.getByTestId('import-timeline')).toBeInTheDocument();
-    expect(screen.getByTestId('import-timeline-failure-reason')).toBeInTheDocument();
-    act(() => {
-      fireEvent.click(screen.getByRole('button', { name: 'Try a different file' }));
-    });
-    expect(onDismiss).toHaveBeenCalledTimes(1);
-  });
-
-  /**
-   * Found live in testing (2026-09-06): a held job had no way back to the dropzone at all --
-   * ImportProgress shows "Running additional checks" with nothing clickable, and this component
-   * (the only other thing on screen for a queued import) only ever offered that for FAILED. The
-   * label is deliberately different from the failed case's "Try a different file": nothing here
-   * needs retrying, the person just wants to start a second, unrelated upload.
-   */
-  it('offers a way to import another statement for a held job', async () => {
-    api.timeline.mockResolvedValue(timeline({ status: 'HELD_FOR_REVIEW', userStatus: 'PROCESSING' }));
-    const onDismiss = vi.fn();
-    render(<ImportTimeline jobId="job-1" onDismiss={onDismiss} />);
-
-    await advance(100);
-
-    expect(screen.getByTestId('import-timeline')).toBeInTheDocument();
-    // Not a failure -- no curated reason banner, and not the FAILED-flavored button label either.
-    expect(screen.queryByTestId('import-timeline-failure-reason')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Try a different file' })).not.toBeInTheDocument();
-    const button = screen.getByRole('button', { name: 'Import another statement' });
-    act(() => {
-      fireEvent.click(button);
-    });
-    expect(onDismiss).toHaveBeenCalledTimes(1);
-  });
-
-  /** Same stranding class of bug the FAILED case above is already guarded against, for the other
-   *  hold reason and for the empty-stages edge case together. */
-  it('still offers a way back for a held job with no recorded stages, either hold reason', async () => {
-    api.timeline.mockResolvedValue(
-      timeline({ status: 'HELD_FOR_TRUST_REVIEW', userStatus: 'PROCESSING', stages: [] })
-    );
-    render(<ImportTimeline jobId="job-1" onDismiss={vi.fn()} />);
-
-    await advance(100);
-
-    expect(screen.getByTestId('import-timeline')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Import another statement' })).toBeInTheDocument();
   });
 
   it('says on which day our team opened the statement to fix a reading problem', async () => {
@@ -424,7 +322,7 @@ describe('ImportTimeline', () => {
     expect(reason.className).not.toContain(otherClass);
   });
 
-  it('does not show a failure reason or dismiss action for a completed import', async () => {
+  it('does not show a failure reason for a completed import', async () => {
     api.timeline.mockResolvedValue(timeline({ status: 'COMPLETED' }));
     render(<ImportTimeline jobId="job-1" />);
 
@@ -432,29 +330,6 @@ describe('ImportTimeline', () => {
 
     expect(screen.getByTestId('import-timeline')).toBeInTheDocument();
     expect(screen.queryByTestId('import-timeline-failure-reason')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Try a different file' })).not.toBeInTheDocument();
-  });
-
-  it('calls onDismiss when the user asks to try a different file', async () => {
-    api.timeline.mockResolvedValue(timeline({
-      status: 'FAILED',
-      userStatus: 'FAILED', // CORRUPT_PDF is not one of the five ACTION_REQUIRED codes
-      failureCode: 'IMPORT_011', // CORRUPT_PDF
-      stages: [
-        { stage: 'PARSING', attempt: 1, outcome: 'FAILED', startedAt: '2026-08-12T10:00:00Z', endedAt: '2026-08-12T10:00:01Z', durationMs: 1000 },
-      ],
-    }));
-    const onDismiss = vi.fn();
-    render(<ImportTimeline jobId="job-1" onDismiss={onDismiss} />);
-
-    await advance(100);
-    // fireEvent rather than userEvent: userEvent's own internal delay-between-events machinery
-    // fights the fake timers already installed for the polling loop above.
-    act(() => {
-      fireEvent.click(screen.getByRole('button', { name: 'Try a different file' }));
-    });
-
-    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
   it('stops polling once the job settles', async () => {

@@ -116,7 +116,7 @@ function blockedBy(blocker: Blocker, state: CheckState, names: string[]): string
 }
 
 /** Everything read from a statement, to be checked by the person before any of it is added. */
-export function CheckStep({ state, accounts, categories, checked, fullName, saveStatus, adding, error, dispatch, onAdd, onLeave, onDiscard, onRetryAccounts }: {
+export function CheckStep({ state, accounts, categories, checked, fullName, saveStatus, adding, error, dispatch, onAdd, onLeave, onDiscard, onRetryAccounts, resumed = false }: {
   state: CheckState;
   accounts: Account[] | null;
   categories: CategoryOption[];
@@ -131,8 +131,10 @@ export function CheckStep({ state, accounts, categories, checked, fullName, save
   onLeave: () => void;
   onDiscard: (reason: DiscardReason | null) => void;
   onRetryAccounts: () => void;
+  /** Opened with answers given before: it starts at the first question still open. */
+  resumed?: boolean;
 }) {
-  const [section, setSection] = useState(0);
+  const [section, setSection] = useState(() => (resumed ? Math.max(0, state.sections.findIndex((_, i) => openQuestions(state, i) > 0)) : 0));
   const [asking, setAsking] = useState(false);
   // Kept, so that pressing Add again after a failure does not ask a second time.
   const [holder, setHolder] = useState<'mine' | 'theirs' | null>(null);
@@ -140,6 +142,9 @@ export function CheckStep({ state, accounts, categories, checked, fullName, save
   const [reason, setReason] = useState<DiscardReason | null>(null);
   const [everSaved, setEverSaved] = useState(false);
   useEffect(() => { if (saveStatus === 'saved') setEverSaved(true); }, [saveStatus]);
+
+  const [goToQuestion] = useState(resumed);
+  useEffect(() => { if (goToQuestion) document.querySelector<HTMLElement>('[data-open-question]')?.focus(); }, [goToQuestion]);
 
   const goTo = useRef<Blocker | null>(null);
   const [, redraw] = useState(0);
