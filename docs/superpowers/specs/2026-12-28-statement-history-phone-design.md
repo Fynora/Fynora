@@ -1,6 +1,6 @@
 # Statement History redesign, phone app
 
-Date: 2026-12-28. Status: look approved, this design waiting for approval. Nothing here is built.
+Date: 2026-12-28. Status: look and design approved 2026-12-28. Nothing here is built.
 
 Mock-up (version 1, light and dark, large text, made-up data): https://claude.ai/artifact/Gtq8FySfozsF2ChgSUtova
 
@@ -168,7 +168,7 @@ box, which is made to sit on top.
 Two pull requests, each leaving the app working.
 
 1. **Rules and types, nothing visible.** `statementRows.ts` and `statementTimeline.ts` come over from the web with
-   their tests, as `statementName.ts` did. The two copies stay word for word the same, and a new test fails when they
+   their tests, as `statementName.ts` did. The two copies stay word for word the same, and a new repository check fails when they
    differ, so the phone and the web cannot drift apart unnoticed. Sentences only the phone uses go in a file of their
    own. The phone's `StatementSummary` gains `totalAmountDue`, `paymentDueDate`, `supersededBy`, `sameFileAs` and
    `latestMonthOnly`; `AccountCoverage` gains `approximate`, `balanceBefore` and `balanceAfter`. All are optional, so
