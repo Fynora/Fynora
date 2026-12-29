@@ -159,4 +159,62 @@ class StatementTotalsValidatorTest {
 
         assertThat(finding.outcome()).isEqualTo("NOT_APPLICABLE");
     }
+
+    @Test
+    void aPrintedOpeningBalanceTheFirstRowDoesNotStartFrom_fails_thoughTheRowsAddUp() {
+        // The first payment (500.00) was never read, so the rows start from 9,500.
+        var finding = validator.check(List.of(printedRow("INCOME", "20000.00", "29500.00")),
+                new BigDecimal("9500.00"), new BigDecimal("29500.00"), new BigDecimal("10000.00"), null);
+
+        assertThat(finding.outcome()).isEqualTo("FAILED");
+        assertThat(finding.details()).containsEntry("suspectedCause", "TRANSACTIONS")
+                .containsEntry("openingBalance", new BigDecimal("10000.00"))
+                .containsEntry("difference", new BigDecimal("-500.00"));
+        assertThat((String) finding.details().get("explanation")).contains("earlier transaction may be missing");
+    }
+
+    @Test
+    void aPrintedClosingBalanceTheLastRowDoesNotReach_fails() {
+        var finding = validator.check(List.of(printedRow("INCOME", "20000.00", "29500.00")),
+                new BigDecimal("9500.00"), new BigDecimal("29500.00"), new BigDecimal("9500.00"), new BigDecimal("29000.00"));
+
+        assertThat(finding.outcome()).isEqualTo("FAILED");
+        assertThat((String) finding.details().get("explanation")).contains("later transaction may be missing");
+    }
+
+    @Test
+    void bothPrintedBalancesOff_fails_evenWhenTheyAreOffByTheSameAmount() {
+        var finding = validator.check(List.of(printedRow("INCOME", "20000.00", "29500.00")),
+                new BigDecimal("9500.00"), new BigDecimal("29500.00"), new BigDecimal("10000.00"), new BigDecimal("30000.00"));
+
+        assertThat(finding.outcome()).isEqualTo("FAILED");
+        assertThat((String) finding.details().get("explanation")).contains("some transactions may be missing");
+    }
+
+    @Test
+    void onlyOneEndKnown_andItDisagrees_failsWithAReasonAndNoSum() {
+        var finding = validator.check(List.of(printedRow("INCOME", "20000.00", "29500.00")),
+                null, new BigDecimal("29500.00"), null, new BigDecimal("29000.00"));
+
+        assertThat(finding.outcome()).isEqualTo("FAILED");
+        assertThat(finding.details()).containsKey("reason").doesNotContainKey("expectedClosingBalance");
+    }
+
+    @Test
+    void printedBalancesThatAgree_orAreNotPrinted_orDifferOnlyInSign_changeNothing() {
+        var rows = List.of(printedRow("INCOME", "200.00", "-300.00"));
+        BigDecimal opening = new BigDecimal("-500.00"), closing = new BigDecimal("-300.00");
+
+        assertThat(validator.check(rows, opening, closing, null, null).outcome()).isEqualTo("VERIFIED");
+        assertThat(validator.check(rows, opening, closing, new BigDecimal("-500.0"), closing).outcome()).isEqualTo("VERIFIED");
+        assertThat(validator.check(rows, opening, closing, new BigDecimal("500.00"), new BigDecimal("300.00")).outcome())
+                .as("an overdrawn summary printed without its Dr").isEqualTo("VERIFIED");
+        assertThat(validator.check(List.of(), opening, closing, new BigDecimal("1.00"), null).outcome())
+                .isEqualTo("NOT_APPLICABLE");
+    }
+
+    private static StagedRow printedRow(String type, String amount, String balance) {
+        return new StagedRow(LocalDate.of(2026, 7, 10), "SAMPLE", new BigDecimal(amount), type,
+                "Other", "default", null, false, null, new BigDecimal(balance));
+    }
 }
