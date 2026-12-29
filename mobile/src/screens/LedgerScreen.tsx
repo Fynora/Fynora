@@ -52,6 +52,7 @@ import { radius, spacing, useTheme } from '../theme';
 import type { AppTabParamList, LedgerDrillThroughFilters } from '../navigation/types';
 import type { RefundPurchase, Transaction } from '../types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabFlatList } from '../navigation/TabScroll';
 
 // Defined in lib/ledgerDefaults.ts (see its doc comment); re-exported so existing imports from
 // this screen keep working.
@@ -651,7 +652,7 @@ export function LedgerScreen() {
         it could not be seen (iPhone 17 Pro simulator, 2026-10-12). The pinned bar after it is what
         covers the status bar area.
       */}
-      <FlatList
+      <TabFlatList
         ref={listRef}
         testID="ledger-list"
         style={{ marginTop: insets.top }}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  Pressable, ScrollView, StyleSheet, Text, View
+  Pressable, StyleSheet, Text, View
 } from 'react-native';
 import { AppRefreshControl } from '../components/AppRefreshControl';
 import { AppAlert } from '../lib/appAlert';
@@ -26,6 +26,7 @@ import type { Goal } from '../types';
 import { GlassScreen } from '../components/GlassScreen';
 import { GoalsSkeleton } from '../components/skeletons/ScreenSkeletons';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 /** Port of frontend/src/pages/Goals.tsx. */
 export function GoalsScreen() {
@@ -172,19 +173,19 @@ export function GoalsScreen() {
   if (isLoading) {
     return (
       <GlassScreen style={styles.glassRoot}>
-        <ScrollView
+        <TabScrollView
           contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md }], tabBar)}
           scrollIndicatorInsets={{ bottom: tabBar }}
         >
           <GoalsSkeleton />
-        </ScrollView>
+        </TabScrollView>
       </GlassScreen>
     );
   }
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView
+    <TabScrollView
       contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md }], tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}
       keyboardShouldPersistTaps="handled"
       refreshControl={
@@ -322,7 +323,7 @@ export function GoalsScreen() {
           onClose={() => setContributingTo(null)}
         />
       ) : null}
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }

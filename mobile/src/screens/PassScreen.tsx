@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, ScrollView, StyleSheet, Text, View, type ScrollViewInstance, type TextInstance } from 'react-native';
+import { AccessibilityInfo, StyleSheet, Text, View, type ScrollViewInstance, type TextInstance } from 'react-native';
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import { trackNavigation } from '../lib/trackNavigation';
 import { openWebUrl } from '../lib/webUrl';
 import type { RootParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 import { useOnboardingStep } from '../onboarding/OnboardingStepContext';
 import { OPENING_MS, PassCard } from '../sealed-pass/PassCard';
 import { usePass } from '../sealed-pass/PassProvider';
@@ -205,11 +206,11 @@ function Page({ children, scrollRef }: { children: ReactNode; scrollRef?: React.
   const insets = useSafeAreaInsets();
   return (
     <GlassScreen style={styles.flex}>
-      <ScrollView ref={scrollRef} scrollIndicatorInsets={{ bottom: tabBar }}
+      <TabScrollView ref={scrollRef} scrollIndicatorInsets={{ bottom: tabBar }}
         // Before signing in there is no tab bar, only the phone's own bottom edge.
         contentContainerStyle={padForTabBar([styles.content, { paddingBottom: spacing.xl + (tabBar > 0 ? 0 : insets.bottom) }], tabBar)}>
         {children}
-      </ScrollView>
+      </TabScrollView>
     </GlassScreen>
   );
 }

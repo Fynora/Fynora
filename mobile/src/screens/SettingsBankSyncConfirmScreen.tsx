@@ -13,7 +13,8 @@ import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { spacing, useTheme } from '../theme';
 import type { MoreStackParamList } from '../navigation/types';
 import { GlassScreen } from '../components/GlassScreen';
-import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { padForTabBar } from '../navigation/useTabBarSpace';
 
 type Props = NativeStackScreenProps<MoreStackParamList, 'SettingsBankSyncConfirm'>;
 
@@ -26,7 +27,8 @@ type Props = NativeStackScreenProps<MoreStackParamList, 'SettingsBankSyncConfirm
  */
 export function SettingsBankSyncConfirmScreen({ route, navigation }: Props) {
   const c = useTheme();
-  const tabBar = useTabBarSpace();
+  // No bottom bar here (openPage.ts), so only the phone's own edge needs room.
+  const { bottom } = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const linkId = route.params?.linkId;
 
@@ -52,7 +54,7 @@ export function SettingsBankSyncConfirmScreen({ route, navigation }: Props) {
   if (!linkId) {
     return (
       <GlassScreen style={styles.glassRoot}>
-      <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+      <ScrollView contentContainerStyle={padForTabBar(styles.content, bottom)} scrollIndicatorInsets={{ bottom }}>
         <Text style={[styles.title, { color: c.ink }]}>Link no longer available</Text>
         <Text style={[styles.hint, { color: c.mutedInk }]}>
           This account link couldn't be found. Go back and try again from Bank Sync.
@@ -114,7 +116,7 @@ export function SettingsBankSyncConfirmScreen({ route, navigation }: Props) {
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+    <ScrollView contentContainerStyle={padForTabBar(styles.content, bottom)} scrollIndicatorInsets={{ bottom }}>
       <Text style={[styles.title, { color: c.ink }]}>Confirm your bank account</Text>
       <Text style={[styles.hint, { color: c.mutedInk }]}>
         We connected a bank account through Account Aggregator, but couldn't automatically match it

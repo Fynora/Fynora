@@ -3,7 +3,7 @@ import { BackHandler, StyleSheet, View, useWindowDimensions, type ViewInstance }
 import Animated, { useReducedMotion, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hapticSelection, hapticSuccess } from '../lib/haptics';
-import { pillCoverHeight } from '../navigation/tabBarLayout';
+import { pillCoverHeight, TAB_OPEN_MS } from '../navigation/tabBarLayout';
 import { spacing } from '../theme';
 import { TourCard } from './TourCard';
 import { TourSpotlight } from './TourSpotlight';
@@ -130,10 +130,17 @@ export function TourOverlay({ steps, navigateToTab, onFinish, onSkip, onAddState
   const [layoutTick, setLayoutTick] = useState(0);
   const latest = useRef(0);
   useLayoutEffect(() => {
-    const ask = ++latest.current;
-    void Promise.all([measureRect(target), measureRect(rootRef.current)]).then(([t, o]) => {
-      if (ask === latest.current) setRing(ringRect(t, o));
-    });
+    const measure = () => {
+      const ask = ++latest.current;
+      void Promise.all([measureRect(target), measureRect(rootRef.current)]).then(([t, o]) => {
+        if (ask === latest.current) setRing(ringRect(t, o));
+      });
+    };
+    measure();
+    // The step opens its tab, which then grows to fit its name and moves the others: once more when
+    // the bar has settled.
+    const settled = setTimeout(measure, TAB_OPEN_MS + 60);
+    return () => clearTimeout(settled);
   }, [target, layoutTick, window.width, window.height]);
 
   const bottom = pillCoverHeight(insets.bottom) + CARD_GAP;

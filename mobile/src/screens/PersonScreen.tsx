@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useNavigation, type RouteProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -35,6 +35,7 @@ import { allPaymentsFilters } from '../lib/payeePattern';
 import { trackNavigation } from '../lib/trackNavigation';
 import type { AppTabParamList, MoreStackParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 import { radius, spacing, typography, useTheme } from '../theme';
 
 const NONE = 'None';
@@ -272,7 +273,7 @@ function PersonPage({ personKey }: { personKey: string }) {
           onClose={() => setPreview(null)}
         />
       ) : null}
-      <ScrollView
+      <TabScrollView
         contentContainerStyle={padForTabBar(styles.content, tabBar)}
         // One tap reaches Save name and Cancel with the keyboard open, instead of only closing it.
         keyboardShouldPersistTaps="handled"
@@ -571,7 +572,7 @@ function PersonPage({ personKey }: { personKey: string }) {
             ) : null}
           </>
         )}
-      </ScrollView>
+      </TabScrollView>
     </GlassScreen>
   );
 }

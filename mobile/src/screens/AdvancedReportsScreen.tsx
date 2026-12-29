@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -41,6 +41,7 @@ import { usePreventScreenCapture } from '../lib/screenCapture';
 import { trackNavigation } from '../lib/trackNavigation';
 import type { AppTabParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 import { spacing, typography, useTheme } from '../theme';
 
 const DEFAULT_RANGE: AdvancedRange = 'LAST_12_MONTHS';
@@ -202,7 +203,7 @@ function AdvancedReportsContent() {
   const copy = period && !period.hasData ? noDataCopy(period) : null;
 
   return (
-    <ScrollView
+    <TabScrollView
       style={styles.flex} contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}
       refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c.primary} />}
     >
@@ -304,7 +305,7 @@ function AdvancedReportsContent() {
         }}
         onClose={() => setPicker(null)}
       />
-    </ScrollView>
+    </TabScrollView>
   );
 }
 

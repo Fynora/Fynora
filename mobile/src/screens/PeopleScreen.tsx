@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, SectionList, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -22,6 +22,7 @@ import { relationshipLabel, shownRelationship } from '../lib/relationships';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import type { MoreStackParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabSectionList } from '../navigation/TabScroll';
 import { radius, spacing, typography, useTheme } from '../theme';
 import { dark } from '../theme/palette';
 
@@ -204,7 +205,7 @@ export function PeopleScreen() {
   const listed = everyone.length > 0;
   return (
     <GlassScreen style={styles.screen}>
-      <SectionList
+      <TabSectionList
         sections={listed ? sections : []}
         keyExtractor={(p) => p.personKey}
         renderItem={row}

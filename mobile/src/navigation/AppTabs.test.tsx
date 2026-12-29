@@ -11,6 +11,8 @@ import { expectHaptics } from '../test/haptics';
 // mocked below), so useNavigation() would otherwise throw. mockNavigate is asserted against by
 // the new "floating + button" test further down.
 const mockNavigate = jest.fn();
+// Tabs brings the bar back when it is returned to from Ask Fyn.
+const mockAddListener = jest.fn((_event: string, _run: () => void) => () => undefined);
 // The Insights tab's dot reads this count (lib/useInsightsLookAtCount has its own tests); a fixed
 // value here keeps the tab bar free of a query client.
 let mockLookAtCount = 0;
@@ -18,8 +20,10 @@ jest.mock('../lib/useInsightsLookAtCount', () => ({ useInsightsLookAtCount: () =
 const mockFyn = { on: false };
 const mockOpenFyn = jest.fn();
 jest.mock('../components/fyn/useFyn', () => ({ useFynOn: () => ({ on: mockFyn.on, known: true }), useOpenFyn: () => mockOpenFyn }));
+// One object, as the real hook gives: a new one each render would subscribe again each time.
+const mockNavigation = { navigate: (...a: unknown[]) => mockNavigate(...a), addListener: (e: string, run: () => void) => mockAddListener(e, run) };
 jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: mockNavigate }),
+  useNavigation: () => mockNavigation,
   // The floating pill builds its navigate action with this, same as the library's own bar.
   CommonActions: { navigate: (name: string, params?: object) => ({ type: 'NAVIGATE', payload: { name, params } }) },
 }));
@@ -73,7 +77,7 @@ jest.mock('../theme', () => ({
   radius: { md: 8, lg: 12, xl: 16 },
   spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
   // The floating pill reads these.
-  typography: { caption: {}, labelS: {} },
+  typography: { caption: {}, labelS: {}, labelM: {}, cardTitle: {}, bodyS: {} },
   shadows: { card: [] },
 }));
 
@@ -177,7 +181,7 @@ it('puts Ask Fyn over the tabs, not in More', () => {
 });
 
 describe('AppTabs floating tab pill', () => {
-  it('draws the tabs in the floating glass pill, "+" in the middle', () => {
+  it('draws the tabs in the floating glass pill, "+" beside it', () => {
     render(
       <TourTargetProvider>
         <Tabs />
@@ -185,8 +189,15 @@ describe('AppTabs floating tab pill', () => {
     );
     expect(screen.getByTestId('tab-pill-glass')).toBeTruthy();
     const order = screen.getAllByRole('button').map((b) => b.props.accessibilityLabel);
-    expect(order).toEqual(['Home', 'Transactions', 'Quick actions', 'Insights', 'More']);
+    expect(order).toEqual(['Home', 'Transactions', 'Insights', 'More', 'Quick actions']);
   });
+});
+
+it('listens for the tabs coming back to the front, once, so a bar sent away before Ask Fyn opened is there again', () => {
+  mockAddListener.mockClear();
+  const { rerender } = render(<TourTargetProvider><Tabs /></TourTargetProvider>);
+  rerender(<TourTargetProvider><Tabs /></TourTargetProvider>);
+  expect(mockAddListener.mock.calls.map(([event]) => event)).toEqual(['focus']);
 });
 
 describe('AppTabs floating + button', () => {
@@ -212,7 +223,7 @@ describe('AppTabs floating + button', () => {
     expect(mockNavigate).toHaveBeenCalledWith('Home', { openAddTransaction: true, nonce: expect.any(Number) });
 
     fireEvent.press(screen.getByLabelText('Quick actions'));
-    fireEvent.press(screen.getByText('Add Goal'));
+    fireEvent.press(screen.getByText('Add goal'));
     expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Goals', initial: false });
   });
 

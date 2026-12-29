@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  AccessibilityInfo, Animated, Image, Linking, Platform, Pressable, ScrollView,
+  AccessibilityInfo, Animated, Image, Linking, Platform, Pressable, 
   Share, StyleSheet, Text, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,6 +27,7 @@ import { LoadFailed } from '../components/LoadFailed';
 import { SealedPassScreen } from '../sealed-pass/SealedPassScreen';
 import { ReferralsSkeleton } from '../components/skeletons/ScreenSkeletons';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 const STEPS: { icon: keyof typeof Ionicons.glyphMap; label: string; caption: string }[] = [
   { icon: 'share-social-outline', label: 'Share your code', caption: 'Send it to a friend' },
@@ -298,7 +299,7 @@ function ReferralCodeScreen() {
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md }], tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+    <TabScrollView contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md }], tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
       {/* Header hidden (AppTabs.tsx) -- this large title is the screen's own, matching the
           design reference's hero weight rather than the small native-header title used
           elsewhere. */}
@@ -436,7 +437,7 @@ function ReferralCodeScreen() {
       ) : (
         <ReferralList referrals={data.referrals} />
       )}
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }
@@ -446,12 +447,12 @@ function Loading() {
   const insets = useSafeAreaInsets();
   return (
     <GlassScreen style={styles.glassRoot}>
-      <ScrollView
+      <TabScrollView
         contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md }], tabBar)}
         scrollIndicatorInsets={{ bottom: tabBar }}
       >
         <ReferralsSkeleton heroAspectRatio={HERO_ASPECT_RATIO} />
-      </ScrollView>
+      </TabScrollView>
     </GlassScreen>
   );
 }

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import {
-  FlatList, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet,
+  FlatList, KeyboardAvoidingView, Pressable, StyleSheet,
   Text, TextInput, View
 } from 'react-native';
 import { AppAlert } from '../lib/appAlert';
@@ -40,6 +40,7 @@ import { trackNavigation } from '../lib/trackNavigation';
 import { StatementRefreshBanner } from '../components/StatementRefreshBanner';
 import { GlassScreen } from '../components/GlassScreen';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 /** Mirrors the backend's 7-day retention window for a deleted account's history. */
 function daysUntilRemoved(deletedAt: string): string {
@@ -279,7 +280,7 @@ export function StatementHistoryScreen() {
 
   return (
     <GlassScreen style={[styles.flex, {paddingTop: insets.top + spacing.md }]}>
-      <ScrollView
+      <TabScrollView
         testID="statement-history-scroll"
         contentContainerStyle={padForTabBar(styles.padded, tabBar)}
         scrollIndicatorInsets={{ bottom: tabBar }}
@@ -347,7 +348,7 @@ export function StatementHistoryScreen() {
             />
           ))
         )}
-      </ScrollView>
+      </TabScrollView>
 
       {detail ? (
         <StatementDetailModal

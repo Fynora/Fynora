@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { MetricTile } from '../components/AccountUI';
 import { Button } from '../components/Button';
@@ -11,6 +11,7 @@ import { fmtDate } from '../lib/format';
 import { spacing, useTheme } from '../theme';
 import { GlassScreen } from '../components/GlassScreen';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 export function SettingsDataScreen() {
   const c = useTheme();
@@ -29,7 +30,7 @@ export function SettingsDataScreen() {
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+    <TabScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
       <View style={styles.tiles}>
         <MetricTile label="Statements" value={stats ? stats.totalStatements.toLocaleString('en-IN') : '—'} />
         <MetricTile label="Transactions" value={stats ? stats.totalTransactionsImported.toLocaleString('en-IN') : '—'} />
@@ -57,7 +58,7 @@ export function SettingsDataScreen() {
           signInMethod={signInMethod}
         />
       ) : null}
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }

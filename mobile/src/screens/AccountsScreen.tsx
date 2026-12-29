@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppAlert } from '../lib/appAlert';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,6 +23,7 @@ import { radius, spacing, useTheme } from '../theme';
 import type { Account } from '../types';
 import { GlassScreen } from '../components/GlassScreen';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 /**
  * How long a revealed account number stays visible before hiding again -- a common banking UX
@@ -160,19 +161,19 @@ export function AccountsScreen() {
   if (isLoading) {
     return (
       <GlassScreen style={styles.glassRoot}>
-        <ScrollView
+        <TabScrollView
           contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md }], tabBar)}
           scrollIndicatorInsets={{ bottom: tabBar }}
         >
           <AccountsSkeleton />
-        </ScrollView>
+        </TabScrollView>
       </GlassScreen>
     );
   }
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView
+    <TabScrollView
       contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md }], tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}
     >
       <View style={styles.headerRow}>
@@ -345,7 +346,7 @@ export function AccountsScreen() {
           onSaved={onAmountOwedSaved}
         />
       ) : null}
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }

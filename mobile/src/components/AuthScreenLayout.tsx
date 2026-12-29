@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -13,6 +12,7 @@ import { GlassScreen } from './GlassScreen';
 import { fonts, radius, spacing, useTheme } from '../theme';
 import { GlassSurface } from '../components/GlassSurface';
 import { useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 /**
  * Shared chrome for the four auth screens: brand mark, title/subtitle, an inline error banner,
@@ -47,7 +47,7 @@ export function AuthScreenLayout({ title, subtitle, error, banner, children, foo
       behavior="padding"
     >
       <AuthAmbientBackground />
-      <ScrollView
+      <TabScrollView
         contentContainerStyle={[
           styles.scroll,
           // Inside the tabs (Verify Email Change) the pill covers the home indicator, so its room
@@ -85,7 +85,7 @@ export function AuthScreenLayout({ title, subtitle, error, banner, children, foo
         </GlassSurface>
 
         {footer ? <View style={styles.footer}>{footer}</View> : null}
-      </ScrollView>
+      </TabScrollView>
     </KeyboardAvoidingView>
     </GlassScreen>
   );

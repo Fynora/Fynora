@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppRefreshControl } from '../components/AppRefreshControl';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useQuery } from '@tanstack/react-query';
@@ -12,6 +12,7 @@ import type { MoreStackParamList } from '../navigation/types';
 import { GlassScreen } from '../components/GlassScreen';
 import { JourneySkeleton } from '../components/skeletons/ScreenSkeletons';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 type Props = NativeStackScreenProps<MoreStackParamList, 'Journey'>;
 
@@ -39,9 +40,9 @@ export function JourneyScreen({ navigation }: Props) {
   if (isLoading) {
     return (
       <GlassScreen style={styles.glassRoot}>
-        <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+        <TabScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
           <JourneySkeleton />
-        </ScrollView>
+        </TabScrollView>
       </GlassScreen>
     );
   }
@@ -50,7 +51,7 @@ export function JourneyScreen({ navigation }: Props) {
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView
+    <TabScrollView
       contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}
       refreshControl={
         <AppRefreshControl refreshing={isFetching && !isLoading} onRefresh={() => void refetch()} tintColor={c.primary} />
@@ -99,7 +100,7 @@ export function JourneyScreen({ navigation }: Props) {
       >
         <Text style={[styles.wrappedLinkText, { color: c.primary }]}>See your year in review</Text>
       </Pressable>
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }

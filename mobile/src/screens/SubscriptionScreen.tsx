@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,6 +27,7 @@ import { useSingleFlight } from '../lib/useSingleFlight';
 import { openWebUrl, webUrl } from '../lib/webUrl';
 import type { MoreStackParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 import { spacing, typography, useTheme } from '../theme';
 
 const IOS_MANAGE_SUBSCRIPTIONS_URL = 'itms-apps://apps.apple.com/account/subscriptions';
@@ -93,12 +94,12 @@ export function SubscriptionScreen() {
 
   const page = (children: ReactNode) => (
     <GlassScreen style={styles.fill}>
-      <ScrollView
+      <TabScrollView
         contentContainerStyle={padForTabBar(styles.page, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}
         refreshControl={<AppRefreshControl refreshing={planQ.isRefetching || historyQ.isRefetching} onRefresh={refresh} tintColor={c.primary} />}
       >
         {children}
-      </ScrollView>
+      </TabScrollView>
     </GlassScreen>
   );
   const alert = (at: 'band' | 'manage' | 'restore') => (failure?.at === at

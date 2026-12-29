@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,6 +24,7 @@ import { useSingleFlight } from '../lib/useSingleFlight';
 import { useTransientFlag } from '../lib/useTransientFlag';
 import type { AppTabParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 import { radius, spacing, typography, useTheme } from '../theme';
 import { PassCard } from './PassCard';
 import { PASS_QUESTIONS, dayAndMonth, passLink, passMessage, questionText, whatsAppUrl } from './passCopy';
@@ -55,7 +56,7 @@ export function SealedPassScreen({ passes }: { passes: MyPasses }) {
   return (
     <GlassScreen style={styles.flex}>
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
-        <ScrollView
+        <TabScrollView
           contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md }], tabBar)}
           scrollIndicatorInsets={{ bottom: tabBar }}
           keyboardShouldPersistTaps="handled"
@@ -80,7 +81,7 @@ export function SealedPassScreen({ passes }: { passes: MyPasses }) {
           <Received passes={passes} />
           <Links passes={passes} current={made?.code} />
           <EarlierReferrals passes={passes} />
-        </ScrollView>
+        </TabScrollView>
       </KeyboardAvoidingView>
     </GlassScreen>
   );

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -18,6 +18,7 @@ import { fmtCurrency } from '../lib/format';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import type { MoreStackParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabFlatList } from '../navigation/TabScroll';
 import { radius, spacing, typography, useTheme } from '../theme';
 
 const STATUS_WORD = { ACTIVE: null, FINISHED: 'Finished', ARCHIVED: 'Archived' } as const;
@@ -104,7 +105,7 @@ export function EventsScreen() {
   const listed = !!eventsQ.data && eventsQ.data.length > 0;
   return (
     <GlassScreen style={styles.screen}>
-      <FlatList
+      <TabFlatList
         data={listed ? shown : []}
         keyExtractor={(e) => e.id}
         renderItem={row}

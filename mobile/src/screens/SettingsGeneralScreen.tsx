@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SaveStatus } from '../components/AccountUI';
 import { AppSwitch } from '../components/AppSwitch';
@@ -22,6 +22,7 @@ import { parsePositiveAmount } from '../lib/validation';
 import { radius, spacing, THEME_LABEL, THEME_SETTINGS, useTheme, useThemeSetting } from '../theme';
 import { NotificationPreferencesSection } from './settings/NotificationPreferencesSection';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 /**
  * Falls back to a curated list where Intl.supportedValuesOf is unavailable, rather than leaving
@@ -123,9 +124,9 @@ export function SettingsGeneralScreen() {
   if (userQ.isLoading) {
     return (
       <GlassScreen style={styles.flex}>
-        <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+        <TabScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
           <SettingsGeneralSkeleton />
-        </ScrollView>
+        </TabScrollView>
       </GlassScreen>
     );
   }
@@ -148,7 +149,7 @@ export function SettingsGeneralScreen() {
     // GlassScreen wraps the ScrollView rather than living inside it: the mesh backdrop must stay
     // put while the content scrolls over it.
     <GlassScreen style={styles.flex}>
-    <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }} keyboardShouldPersistTaps="handled">
+    <TabScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }} keyboardShouldPersistTaps="handled">
       <TextField
         label="Low balance alert"
         value={lowBalance}
@@ -244,7 +245,7 @@ export function SettingsGeneralScreen() {
         }}
         onClose={() => setTimezonePickerOpen(false)}
       />
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }

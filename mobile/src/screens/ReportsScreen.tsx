@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  Pressable, ScrollView, StyleSheet, Text, View,
+  Pressable, StyleSheet, Text, View,
 } from 'react-native';
 import { AppRefreshControl } from '../components/AppRefreshControl';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -43,6 +43,7 @@ import { withBypass } from '../lib/changeSync';
 import { trackNavigation } from '../lib/trackNavigation';
 import { GlassScreen } from '../components/GlassScreen';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 type Exporting = 'csv' | 'pdf' | null;
 
@@ -209,10 +210,10 @@ export function ReportsScreen() {
   if (monthsLoading) {
     return (
       <GlassScreen style={styles.glassRoot}>
-      <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+      <TabScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
         <SkeletonGroup><SkeletonCard lines={2} /></SkeletonGroup>
         <ReportBodySkeleton />
-      </ScrollView>
+      </TabScrollView>
       </GlassScreen>
     );
   }
@@ -241,7 +242,7 @@ export function ReportsScreen() {
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView
+    <TabScrollView
       contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}
       refreshControl={
         <AppRefreshControl
@@ -427,7 +428,7 @@ export function ReportsScreen() {
         }}
         onClose={() => setPickerOpen(false)}
       />
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }

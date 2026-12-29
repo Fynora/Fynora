@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { MenuGroup, MenuRow, type MenuIcon } from '../components/MenuGroup';
@@ -11,6 +11,7 @@ import { GMAIL_SYNC_UI_ENABLED } from '../lib/features';
 import type { MoreStackParamList } from '../navigation/types';
 import { GlassScreen } from '../components/GlassScreen';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 const CATEGORIES: { route: keyof MoreStackParamList; label: string; description: string; icon: MenuIcon }[] = [
   { route: 'SettingsGeneral', label: 'General', description: 'Preferences, timezone, theme', icon: 'options-outline' },
@@ -52,7 +53,7 @@ export function SettingsScreen() {
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+    <TabScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
       <MenuGroup>
         {categories.map((cat) => (
           <MenuRow
@@ -93,7 +94,7 @@ export function SettingsScreen() {
       </MenuGroup>
 
       {feedbackOpen ? <FeedbackSheet onClose={() => setFeedbackOpen(false)} /> : null}
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }
