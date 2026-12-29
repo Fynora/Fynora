@@ -17,6 +17,7 @@ import { exactPaise } from '../../pages/dashboard/rupees';
 import { DetailsFrame } from '../../pages/statementHistory/DetailsFrame';
 import type { Account, Transaction } from '../../types';
 import { formatDate } from '../../utils/date';
+import { CopyButton } from '../CopyButton';
 import { useFyn } from '../fyn/useFyn';
 import { CountsAsSection } from '../inflow/CountsAsSection';
 import { BillPickerModal } from '../people/BillPickerModal';
@@ -185,7 +186,7 @@ function Details({ transaction: t, wide, accounts, categories, share, onClose, o
               {accountName && <Fact name="Account">{accountName}{account.accountNumberMasked && ` (${account.accountNumberMasked})`}</Fact>}
               {share !== undefined && <Fact name="Your share">{exactPaise(share)}</Fact>}
               {t.balanceAfter != null && <Fact name="Balance after">{exactPaise(t.balanceAfter)}</Fact>}
-              {t.referenceNumber && <Fact name="Bank reference"><span className="break-all">{t.referenceNumber}</span><Copy key={t.id} text={t.referenceNumber} /></Fact>}
+              {t.referenceNumber && <Fact name="Bank reference"><span className="break-all">{t.referenceNumber}</span><CopyButton key={t.id} text={t.referenceNumber} what="bank reference" /></Fact>}
               {t.recurring && <Fact name="Repeats">Every month</Fact>}
               {t.cardInstalment && <Fact name="Card"><span className="block">{CARD_INSTALMENT_LABEL}</span><small className="block text-xs text-muted">{CARD_INSTALMENT_NOTE}</small></Fact>}
               {t.tags?.length > 0 && <Fact name="Tags">{t.tags.join(', ')}</Fact>}
@@ -269,24 +270,6 @@ function Action({ icon: Icon, danger, disabled, onClick, children }: { icon: typ
     <button type="button" disabled={disabled} onClick={onClick} className={`cover-action ${danger ? '!text-danger' : ''}`}>
       <Icon size={16} aria-hidden="true" />{children}
     </button>
-  );
-}
-
-function Copy({ text }: { text: string }) {
-  const [said, setSaid] = useState('');
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setSaid('Copied');
-    } catch {
-      setSaid("Couldn't copy");
-    }
-  }
-  return (
-    <span className="ml-2 inline-flex items-center gap-2">
-      <button type="button" aria-label="Copy bank reference" onClick={() => void copy()} className="dash-link">Copy</button>
-      <span role="status" className="text-[13px] text-muted">{said}</span>
-    </span>
   );
 }
 

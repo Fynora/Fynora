@@ -1,35 +1,38 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AddAmountOwedDialog } from '../components/AddAmountOwedDialog';
 import { EditAccountDialog } from '../components/EditAccountDialog';
 import { GlassPanel } from '../components/GlassPanel';
 import { Skeleton } from '../design-system';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
 import { localDateKey } from '../lib/dashboardQuickSort';
 import { trackNavigation } from '../lib/trackNavigation';
-import { rememberWhichBankAnswered } from '../lib/whichBankPrompt';
+import { rememberWhichBankAnswered, shouldAskWhichBank } from '../lib/whichBankPrompt';
 import type { Account } from '../types';
+import { AccountDetails } from './accounts/AccountDetails';
 import { AccountList } from './accounts/AccountList';
 import { FirstAccount } from './accounts/FirstAccount';
 import { NetWorthPanel } from './accounts/NetWorthPanel';
 import { useAccountsPage } from './accounts/useAccountsPage';
+import { DetailsFrame } from './statementHistory/DetailsFrame';
 
 /** Every account with its balance and the date that balance is from, and the net worth they make. */
 export default function Accounts() {
   const navigate = useNavigate();
   const page = useAccountsPage();
   const showSkeleton = useDelayedLoading(page.status === 'loading');
-  /** The account whose "Which bank is this?" window is open. */
-  const [choosingBank, setChoosingBank] = useState<Account | null>(null);
+  /** The window that is open over the page, and for which account. */
+  const [open, setOpen] = useState<{ kind: 'bank' | 'edit' | 'balance'; account: Account } | null>(null);
 
   const today = localDateKey(new Date());
-  const { accounts } = page;
-  const shownId = page.wide ? page.chosen?.id ?? null : null;
+  const { accounts, chosen } = page;
+  const shownId = page.wide ? chosen?.id ?? null : null;
   const toImport = () => { trackNavigation('import-statement', 'contextual'); void navigate('/app/import'); };
 
-  function bankChosen(account: Account) {
+  function saved() {
     // Saving "Other bank" again is an answer too, so it is not asked a second time.
-    rememberWhichBankAnswered(account.id);
-    setChoosingBank(null);
+    if (open?.kind === 'bank') rememberWhichBankAnswered(open.account.id);
+    setOpen(null);
     page.refreshAll();
   }
 
@@ -68,12 +71,30 @@ export default function Accounts() {
               accounts={accounts} summary={page.summary} holdings={page.holdings} failed={page.summaryFailed} today={today}
               chosenId={shownId} onChoose={page.choose} onRetry={page.retrySummary}
             />
-            <AccountList accounts={accounts} statementsFor={page.statementsFor} today={today} chosenId={shownId} onChoose={page.choose} onChooseBank={setChoosingBank} />
+            <div className={`cover-two${page.wide ? ' has-details' : ''}`}>
+              <AccountList
+                accounts={accounts} statementsFor={page.statementsFor} today={today} chosenId={shownId}
+                onChoose={page.choose} onChooseBank={(account) => setOpen({ kind: 'bank', account })}
+              />
+              <DetailsFrame name="Account details" wide={page.wide} open={chosen !== null} shownId={chosen?.id ?? null} onClose={page.close}>
+                {chosen && (
+                  <AccountDetails
+                    account={chosen} asked={shouldAskWhichBank(chosen)} today={today}
+                    statements={page.statementsFor(chosen.id)} statementsFailed={page.statementsFailed} onRetryStatements={page.retryStatements}
+                    onEnterBalance={() => setOpen({ kind: 'balance', account: chosen })} onEdit={() => setOpen({ kind: 'edit', account: chosen })}
+                    onClose={page.wide ? undefined : page.close}
+                  />
+                )}
+              </DetailsFrame>
+            </div>
           </>
         )}
       </div>
 
-      {choosingBank && <EditAccountDialog account={choosingBank} answeringWhichBank onClose={() => setChoosingBank(null)} onSaved={bankChosen} />}
+      {open?.kind === 'balance' && <AddAmountOwedDialog account={open.account} onClose={() => setOpen(null)} onSaved={saved} />}
+      {open && open.kind !== 'balance' && (
+        <EditAccountDialog account={open.account} answeringWhichBank={open.kind === 'bank'} onClose={() => setOpen(null)} onSaved={saved} />
+      )}
     </div>
   );
 }

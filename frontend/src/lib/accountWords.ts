@@ -38,9 +38,28 @@ function recordedText(a: Account, today: string): string {
   return '';
 }
 
+/** The digits an account number is shown by, or nothing when it is not known. */
+export const lastFour = (a: Account) => (a.accountNumberMasked ?? '').replace(/\D/g, '').slice(-4);
+
+/** The figure itself. A card that was overpaid is in credit: a minus there would read as money owed. */
+export const amountText = (a: Account) => (isCard(a) && a.balance < 0 ? `${money(-a.balance)} in credit` : money(a.balance));
+
+/** How much of a card's limit is used, in percent. Null when there is nothing to compare. */
+export function limitUsed(a: Account): number | null {
+  if (!isCard(a) || isBalanceUnknown(a) || !a.creditLimit || a.creditLimit <= 0 || a.balance < 0) return null;
+  return (a.balance / a.creditLimit) * 100;
+}
+
+/** What to do about a balance that is not known. Another statement is no help when the ones here don't show it. */
+export function unknownHelp(a: Account): string {
+  if (a.statementsCount === 0) return "Import a statement, or enter it yourself. Until then it's left out of your net worth.";
+  const statements = a.statementsCount === 1 ? "Your statement doesn't" : "Your statements don't";
+  return `${statements} show ${isCard(a) ? 'what you owe' : 'the balance'}. Until you enter it, it's left out of your net worth.`;
+}
+
 /** Under the account's name. `asked`: the page is asking which bank it is from. */
 export function bankLine(a: Account, asked: boolean): string {
-  const last4 = (a.accountNumberMasked ?? '').replace(/\D/g, '').slice(-4);
+  const last4 = lastFour(a);
   const unnamed = a.accountType === 'WALLET' ? 'Wallet' : asked ? 'Bank not known' : 'Other bank';
   return `${a.bank?.officialName || unnamed}${last4 && ` ••${last4}`}`;
 }

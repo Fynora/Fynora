@@ -238,8 +238,20 @@ Decided while building:
 
 **Files:** `AccountDetails.tsx`, `BalanceChart.tsx`, with tests; `pages/statementHistory/DetailsFrame.tsx` (takes its label as a prop, default unchanged).
 
-- [ ] **Step 1: Write failing tests.** The five source sentences of 4.3. No chart under three known months. Each bar's month and amount can be read by a screen reader. Statements failing to load removes the chart and says so. "Statements" links to `/app/statements?account=<id>`; "Import a statement" links to `/app/import`. Focus returns to the row on close.
-- [ ] **Step 2: Implement.** "Transactions" links to `/app/transactions?account=<id>` only if `lib/ledgerAddress.ts` is on `main` by then; otherwise the button is left out and added by a small PR after that work merges. Commit: `feat(frontend): account details`.
+- [x] **Step 1: Write failing tests.** The five source sentences of 4.3. No chart under three known months. Each bar's month and amount can be read by a screen reader. Statements failing to load removes the chart and says so. "Statements" links to `/app/statements?account=<id>`; "Import a statement" links to `/app/import`. Focus returns to the row on close.
+- [x] **Step 2: Implement.** "Transactions" links to `/app/transactions?account=<id>` only if `lib/ledgerAddress.ts` is on `main` by then; otherwise the button is left out and added by a small PR after that work merges. Commit: `feat(frontend): account details`.
+
+Decided while building:
+
+- `lib/ledgerAddress.ts` is on `main`, so "Transactions" opens that account's payments. A link with nothing behind it is left out: no "Transactions" at 0 and no "Statements" at 0.
+- "Edit details" opens today's window (name and bank) and "Enter the balance" today's window for a balance that is not known. Task 9 replaces both, adds "Correct the balance" and makes the credit limit editable. "Delete account" comes in Task 10.
+- The mock-up says "the limit you entered". An import can also read the limit from the statement, so the page says only "10% of the ₹1,50,000 limit".
+- The note on an old balance gives the balance's own date. The mock-up says "Your newest statement here ends on", which is wrong when a later statement printed no balance or the balance was typed.
+- An account whose statements don't show its balance is told so, and is not asked for another statement.
+- A month covered whole by a longer statement says that, and does not offer the import (`MonthBar.inside`).
+- When a statement printed no dates, the chart waits for the coverage report. If that fails, the chart gives way to the "couldn't load" line, so no month is wrongly called missing.
+- Bank Sync accounts are not offered the import, which refuses them, unless their sync has stopped working.
+- The two windows moved up a layer (`z-40`): they opened behind the drawer.
 
 ### Task 9: Add, edit, correct
 

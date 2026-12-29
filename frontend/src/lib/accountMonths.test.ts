@@ -59,5 +59,12 @@ describe('monthBars', () => {
     expect(monthBars([aStatement('s', '2026-12-01', '2026-12-31', { closingBalance: 1 })], 'SAVINGS', TODAY)).toHaveLength(1);
   });
 
+  it('knows a month that a longer statement covers whole', () => {
+    const quarter = aStatement('q', '2026-04-10', '2026-07-05', { closingBalance: 2 });
+    expect(monthBars([month('2026-03', 1), quarter], 'SAVINGS', TODAY).map((b) => [b.month, b.inside ?? false])).toEqual([
+      ['2026-03', false], ['2026-04', false], ['2026-05', true], ['2026-06', true], ['2026-07', false],
+    ]);
+  });
+
   it('no statements, no bars', () => expect(monthBars([], 'SAVINGS', TODAY)).toEqual([]));
 });

@@ -11,7 +11,7 @@ import { ROOM_FOR_BARS } from './accounts/NetWorthPanel';
 import { WIDE } from './statementHistory/useStatementPage';
 
 vi.mock('../api/endpoints', () => ({
-  accountsApi: { list: vi.fn(), update: vi.fn() }, banksApi: { list: vi.fn() }, dashboardApi: { summary: vi.fn() },
+  accountsApi: { list: vi.fn(), update: vi.fn(), coverage: vi.fn() }, banksApi: { list: vi.fn() }, dashboardApi: { summary: vi.fn() },
   entitlementsApi: { mine: vi.fn() }, statementImportsApi: { listGroupedByAccount: vi.fn() },
 }));
 
@@ -72,6 +72,55 @@ describe('Accounts', () => {
     vi.mocked(accountsApi.list).mockResolvedValue([salary]);
     void client.invalidateQueries({ queryKey: ['accounts'] });
     expect(await screen.findByText('This account is no longer here.')).toBeInTheDocument();
+  });
+});
+
+describe('the details of an account', () => {
+  it('are beside the list on a wide screen, and follow the account chosen', async () => {
+    open();
+    const beside = await screen.findByRole('region', { name: 'Account details' });
+    expect(within(beside).getByRole('heading', { level: 2, name: 'Salary' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sample card, ₹1,000' }));
+    expect(within(beside).getByRole('heading', { level: 2, name: 'Sample card' })).toBeInTheDocument();
+    expect(within(beside).getByText('₹1,000.00')).toHaveTextContent('₹1,000.00 owed');
+  });
+
+  it('open over a small screen, close with Escape and give focus back to the row', async () => {
+    open('/app/accounts', false);
+    const row = within(await screen.findByRole('region', { name: 'Credit cards' })).getByRole('button');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    row.focus();
+    fireEvent.click(row);
+    expect(within(screen.getByRole('dialog', { name: 'Account details' })).getByRole('button', { name: 'Close' })).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(row).toHaveFocus();
+  });
+
+  it('enter a balance that is not known, and read everything again', async () => {
+    const unknown = anAccount('a1', 'Old', notKnown);
+    vi.mocked(accountsApi.list).mockResolvedValue([unknown]);
+    vi.mocked(accountsApi.update).mockResolvedValue(unknown);
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Enter the balance' }));
+    fireEvent.change(screen.getByLabelText('Balance today (₹)'), { target: { value: '750' } });
+    const before = vi.mocked(dashboardApi.summary).mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(accountsApi.update).toHaveBeenCalledExactlyOnceWith('a1', expect.objectContaining({ balance: 750 }));
+    await waitFor(() => expect(vi.mocked(dashboardApi.summary).mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it('edit the name without answering "Which bank is this?"', async () => {
+    const travel = anAccount('a1', 'Travel', { bank: aBank('OTHER', null), statementsCount: 1 });
+    vi.mocked(accountsApi.list).mockResolvedValue([travel]);
+    vi.mocked(accountsApi.update).mockResolvedValue(travel);
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit details' }));
+    fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox', { name: /name/i }), { target: { value: 'Trips' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('note', { name: 'Which bank is Travel from?' })).toBeInTheDocument();
   });
 });
 

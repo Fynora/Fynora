@@ -1,16 +1,13 @@
 import { useState } from 'react';
 import { BankLogo } from '../../components/BankLogo';
 import { GlassPanel } from '../../components/GlassPanel';
-import { monthBars } from '../../lib/accountMonths';
-import { bankLine, rowLine } from '../../lib/accountWords';
+import { LEAST_MONTHS, monthBars } from '../../lib/accountMonths';
+import { amountText, bankLine, limitUsed, rowLine } from '../../lib/accountWords';
 import { isBalanceUnknown } from '../../lib/amountOwed';
-import { money } from '../../lib/statementRows';
 import { rememberWhichBankAnswered, shouldAskWhichBank } from '../../lib/whichBankPrompt';
 import type { Account, StatementSummary } from '../../types';
 
 const isCard = (a: Account) => a.accountType === 'CREDIT_CARD';
-/** Fewer known months than this say nothing about how a balance moves. */
-const LEAST_MONTHS = 3;
 
 /** Closing balances, drawn small. The details have the figures, so a screen reader is not told about these. */
 function MonthBars({ account, statements, today }: { account: Account; statements: StatementSummary[]; today: string }) {
@@ -29,9 +26,8 @@ function MonthBars({ account, statements, today }: { account: Account; statement
 }
 
 function LimitUsed({ account }: { account: Account }) {
-  const { balance, creditLimit } = account;
-  if (isBalanceUnknown(account) || !creditLimit || creditLimit <= 0 || balance < 0) return null;
-  const used = (balance / creditLimit) * 100;
+  const used = limitUsed(account);
+  if (used === null) return null;
   return (
     <span className="block">
       <span className="block text-[13px] text-muted">{Math.round(used)}% of limit</span>
@@ -43,10 +39,9 @@ function LimitUsed({ account }: { account: Account }) {
 function Figure({ account, today }: { account: Account; today: string }) {
   const { text, old } = rowLine(account, today);
   if (isBalanceUnknown(account)) return <span className="acct-figure max-w-[7.5rem] text-balance text-sm text-muted">{text}</span>;
-  const inCredit = isCard(account) && account.balance < 0;
   return (
     <span className="acct-figure">
-      <b>{inCredit ? `${money(-account.balance)} in credit` : money(account.balance)}</b>
+      <b>{amountText(account)}</b>
       {text && <span className={`block text-[13px] ${old ? 'font-medium text-warning' : 'text-muted'}`}>{text}</span>}
     </span>
   );

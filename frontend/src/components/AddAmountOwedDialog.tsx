@@ -85,7 +85,7 @@ export function AddAmountOwedDialog({
   }
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-30" onClick={saving ? undefined : onClose}>
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-40" onClick={saving ? undefined : onClose}>
       <div
         ref={panelRef}
         role="dialog"
