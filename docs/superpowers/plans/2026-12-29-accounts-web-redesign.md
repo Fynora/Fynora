@@ -199,14 +199,23 @@ Decided while building:
 
 ### Task 6: Data and the chosen account
 
-**Files:** `pages/accounts/useAccountsPage.ts` (new) with test; `pages/statementHistory/StatementList.tsx` and its test.
+**Files:** `pages/accounts/useAccountsPage.ts` (new) with test; `hooks/useChosenInAddress.ts` (new); `pages/statementHistory/StatementList.tsx` and its test.
 
 **Interfaces:**
 - Produces: `useAccountsPage()` returning `{ accounts, summary, statementsFor(id), chosen, choose(id), close(), openedByPerson, refreshAll(), plan }`, where `plan` is `'loading' | 'free' | 'plus'`. Address: `?account=<id>`.
 
-- [ ] **Step 1: Write failing tests.** Refresh keeps the account; Back closes a drawer; an unknown id is ignored; a wide screen opens the first account and a narrow one opens none; an account that disappears closes with the message in Review Focus 3; `refreshAll` refreshes accounts, statements and every money figure. Investments are not in `accounts`. A failed plan check counts as `loading`, so no offer is shown.
-- [ ] **Step 2: Implement**, following `useStatementPage.ts` for the address. Use the query keys `['accounts']`, `['statement-imports']`, `['entitlements']` and the Dashboard's own summary key.
-- [ ] **Step 3:** Statement History starts its account filter from `?account=<id>`, ignoring an id it does not have. Commit: `feat(frontend): accounts page data`.
+- [x] **Step 1: Write failing tests.** Refresh keeps the account; Back closes a drawer; an unknown id is ignored; a wide screen opens the first account and a narrow one opens none; an account that disappears closes with the message in Review Focus 3; `refreshAll` refreshes accounts, statements and every money figure. Investments are not in `accounts`. A failed plan check counts as `loading`, so no offer is shown.
+- [x] **Step 2: Implement**, following `useStatementPage.ts` for the address. Use the query keys `['accounts']`, `['statement-imports']`, `['entitlements']` and the Dashboard's own summary key.
+- [x] **Step 3:** Statement History starts its account filter from `?account=<id>`, ignoring an id it does not have. Commit: `feat(frontend): accounts page data`.
+
+Decided while building:
+
+- The address handling is one hook, `useChosenInAddress`, used by Statement History and this page, instead of a second copy.
+- `useAccountsPage` also returns what the later tasks need: `status`, `stale`, `retry`, `summaryFailed`, `retrySummary`, `statementsFailed`, `retryStatements`, `wide`, `gone` (Review Focus 3; the page shows the message) and `removed(id)` (Task 10 calls it, then `refreshAll`).
+- `statementsFor` answers null until the statements have loaded, and when they could not be.
+- On a wide screen, when the open account is gone the first account takes its place and the message stays until another is chosen.
+- An account deleted in another tab is noticed on the next refresh: the app does not read lists again when a tab is returned to. So a save or delete that is answered "not found" must call `refreshAll` (Tasks 9 and 10).
+- On a wide screen Statement History opens a statement by itself. With `?account=<id>` it now opens that account's newest, or the filter would be cleared at once.
 
 ### Task 7: Net worth and the list
 

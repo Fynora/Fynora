@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { accountsApi, statementImportsApi } from '../../api/endpoints';
+import { useChosenInAddress } from '../../hooks/useChosenInAddress';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { newestFirst, orderedGroups } from '../../lib/statementRows';
 import { checksGaps, datesOf, timelineRow, type GapBar, type Row } from '../../lib/statementTimeline';
@@ -9,7 +10,6 @@ import type { AccountStatementGroup, StatementSummary } from '../../types';
 
 /** From here up the details sit beside the list; below, they open over it. */
 export const WIDE = '(min-width: 1240px)';
-const PARAM = 'statement';
 
 export type StatementDates = ReadonlyMap<string, { start: string; end: string; approximate: boolean }>;
 export type ChosenStatement = { kind: 'statement'; statement: StatementSummary; group: AccountStatementGroup };
@@ -33,10 +33,10 @@ function inOrder(row: Row, dates: StatementDates): NonNullable<Chosen>[] {
 /** The statements, what they cover, and which one is open. The open one is kept in the address, so refresh and Back work. */
 export function useStatementPage() {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const location = useLocation();
   const [params] = useSearchParams();
   const wide = useMediaQuery(WIDE);
+  const address = useChosenInAddress('statement', wide);
+  const { inAddress } = address;
 
   const list = useQuery({ queryKey: ['statement-imports'], queryFn: () => statementImportsApi.listGroupedByAccount() });
   const groups = useMemo(() => orderedGroups(list.data ?? []).filter((g) => g.statements.length > 0), [list.data]);
@@ -58,7 +58,8 @@ export function useStatementPage() {
     };
   }, [groups, coverage.data]);
 
-  const inAddress = params.get(PARAM);
+  /** The account the Accounts page sent the person here for, when it has statements. */
+  const ofAccount = groups.find((g) => g.accountId === params.get('account'));
   // A gap has no address of its own. It is dropped as soon as the address changes under it (Back).
   const [openGap, setOpenGap] = useState<{ gap: GapBar; over: string | null } | null>(null);
 
@@ -77,30 +78,19 @@ export function useStatementPage() {
     }
     const named = find(inAddress);
     if (named || !wide || groups.length === 0) return named;
-    return { kind: 'statement', statement: newestFirst(groups[0].statements, (s) => dates.get(s.id) ?? null)[0], group: groups[0] };
+    const group = ofAccount ?? groups[0];
+    return { kind: 'statement', statement: newestFirst(group.statements, (s) => dates.get(s.id) ?? null)[0], group };
   }
   const chosen = current();
 
-  /** `openedHere` marks a history entry this page added, so closing can step back over it. */
-  const openedHere = (location.state as { openedHere?: boolean } | null)?.openedHere === true;
-  function setAddress(id: string | null, how: { replace: boolean; openedHere: boolean }) {
-    const next = new URLSearchParams(params);
-    if (id) next.set(PARAM, id); else next.delete(PARAM);
-    void navigate({ search: next.toString() }, { replace: how.replace, state: how.openedHere ? { openedHere: true } : null });
-  }
-
   function choose(id: string) {
     setOpenGap(null);
-    if (id === inAddress) return;
-    const isOpen = inAddress !== null || wide;
-    setAddress(id, { replace: isOpen, openedHere: isOpen ? openedHere : true });
+    address.choose(id);
   }
   const chooseGap = (gap: GapBar) => setOpenGap({ gap, over: inAddress });
   function close() {
     setOpenGap(null);
-    if (inAddress === null) return;
-    if (openedHere) void navigate(-1);
-    else setAddress(null, { replace: true, openedHere: false });
+    address.close();
   }
 
   const row = chosen && rows.find((r) => r.group.accountId === chosen.group.accountId);
@@ -133,6 +123,7 @@ export function useStatementPage() {
     groups, rows, dates, wide,
     /** Coverage is still on its way, so "couldn't check" would be wrong. */
     checkingGaps: coverage.checking,
+    startAccount: ofAccount?.accountId ?? '',
     chosen, choose, chooseGap, close, removed,
     previous: at === -1 ? null : step(order[at - 1]),
     next: at === -1 ? null : step(order[at + 1]),

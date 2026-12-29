@@ -113,7 +113,7 @@ export default function StatementHistory() {
         {groups.length > 0 && (
           <div className={`cover-two${page.wide && chosen ? ' has-details' : ''}`}>
             <StatementList
-              groups={groups} dates={page.dates} chosenId={chosen?.kind === 'statement' ? chosen.statement.id : null}
+              startAccount={page.startAccount} groups={groups} dates={page.dates} chosenId={chosen?.kind === 'statement' ? chosen.statement.id : null}
               onChoose={page.choose} onDownload={(s) => { void actions.downloadOriginal(s); }} downloadError={actions.downloadError}
             />
             <DetailsFrame wide={page.wide} open={chosen !== null} shownId={chosen?.kind === 'statement' ? chosen.statement.id : chosen?.gap.start ?? null} onClose={page.close}>

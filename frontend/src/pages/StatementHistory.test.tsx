@@ -439,3 +439,23 @@ describe('a 404', () => {
     expect(await screen.findByText(GONE)).toBeInTheDocument();
   });
 });
+
+describe('opened for one account', () => {
+  const sbi = aGroup('sbi', 'SBI Savings', [aStatement('s-nov', '2026-11-01', '2026-11-30')]);
+
+  it.each([[false], [true]])('shows that account only (wide: %s)', async (wide) => {
+    restore = mockMatchMedia({ [WIDE]: wide });
+    serve(axis, sbi);
+    draw('/app/statements?account=sbi');
+    expect(await screen.findByRole('combobox', { name: 'Account' })).toHaveValue('sbi');
+    expect(screen.getByRole('button', { name: /^s-nov\.pdf/ })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Axis Savings' })).not.toBeInTheDocument();
+  });
+
+  it('shows every account when it has no statements of that one', async () => {
+    serve(axis, sbi);
+    draw('/app/statements?account=nope');
+    expect(await screen.findByRole('combobox', { name: 'Account' })).toHaveValue('');
+    expect(screen.getByRole('region', { name: 'Axis Savings' })).toBeInTheDocument();
+  });
+});

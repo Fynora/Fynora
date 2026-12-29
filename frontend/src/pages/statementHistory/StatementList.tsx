@@ -26,13 +26,15 @@ function result(s: StatementSummary): { label: string; amount: number } | null {
 }
 
 /** Every account with its statements, a search over all of them, and each original one press away. */
-export function StatementList({ groups, dates, chosenId, onChoose, onDownload, downloadError }: {
+export function StatementList({ groups, dates, chosenId, startAccount = '', onChoose, onDownload, downloadError }: {
   groups: AccountStatementGroup[]; dates: StatementDates; chosenId: string | null;
+  /** The account to show first; the person can change it. */
+  startAccount?: string;
   onChoose: (id: string) => void; onDownload: (s: StatementSummary) => void;
   downloadError: { statementId: string; message: string } | null;
 }) {
   const [search, setSearch] = useState('');
-  const [account, setAccount] = useState('');
+  const [account, setAccount] = useState(startAccount);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const clear = () => { setSearch(''); setAccount(''); };
 
