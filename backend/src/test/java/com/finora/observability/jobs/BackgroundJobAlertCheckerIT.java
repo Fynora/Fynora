@@ -164,7 +164,7 @@ class BackgroundJobAlertCheckerIT extends AbstractIntegrationTest {
         String e2e = "github:Fynora/finora/e2e-nightly.yml";
         jdbc.update("DELETE FROM background_job_failures WHERE job_key = ?", e2e);
         jdbc.update("DELETE FROM background_job_status WHERE job_key = ?", e2e);
-        store.recordExternalRun(e2e, 8001L, "https://github.com/Fynora/finora/actions/runs/8001",
+        store.recordExternalRun(e2e, 8001L, "https://github.com/Fynora/Fynora/actions/runs/8001",
                 Instant.now().minusSeconds(1800), Instant.now().minusSeconds(600), JobOutcome.CRASHED, "Failed: Run Playwright");
 
         checker.check();

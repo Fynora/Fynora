@@ -244,7 +244,7 @@ public class HeldItemAdminAlertService {
         if (status == null) return "";
         Integer pr = status.linkedPublicPr();
         String link = pr == null ? ""
-                : " (<a href=\"https://github.com/Fynora/finora/pull/" + pr + "\">Fynora PR #" + pr + "</a>)";
+                : " (<a href=\"https://github.com/Fynora/Fynora/pull/" + pr + "\">Fynora PR #" + pr + "</a>)";
         return "<li><strong>Claude:</strong> " + escape(status.emailLine()) + link + "</li>";
     }
 

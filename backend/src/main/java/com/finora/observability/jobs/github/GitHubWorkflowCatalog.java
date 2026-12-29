@@ -13,12 +13,20 @@ import java.util.Set;
  *
  * <p>Crons are copied from each workflow file, in UTC. The public files are checked to exist by
  * GitHubWorkflowCatalogTest; the private repository's (traces.yml, retention.yml, privacy-scan.yml,
- * fix.yml) were confirmed in Fynora/finora-statement-traces on 2026-11-14.
+ * fix.yml) were confirmed in the private repository on 2026-11-14.
  */
 public final class GitHubWorkflowCatalog {
 
-    static final String PRIVATE = "Fynora/finora-statement-traces";
-    static final String PUBLIC = "Fynora/finora";
+    /** The repositories' names on GitHub, for reading them. Keep equal to ClaudeFixProperties' two. */
+    static final String PRIVATE = "Fynora/Fynora-statement-traces";
+    static final String PUBLIC = "Fynora/Fynora";
+
+    /**
+     * The same two in job keys: the names they had until 2026-12-24. Every stored run, failure and
+     * sent email is filed under these, so they stay as they are whatever the repositories are called.
+     */
+    private static final String PRIVATE_IN_KEYS = "Fynora/finora-statement-traces";
+    private static final String PUBLIC_IN_KEYS = "Fynora/finora";
 
     private static final List<GitHubWorkflow> ALL = List.of(
             entry(PRIVATE, "traces.yml", "30 4 * * *", "Statement trace tests",
@@ -27,7 +35,7 @@ public final class GitHubWorkflowCatalog {
                     "Deletes traces of statements whose customers deleted them."),
             entry(PRIVATE, "privacy-scan.yml", null, "Trace privacy scan",
                     "Checks every saved trace holds no customer details, on each push to main."),
-            new GitHubWorkflow(GitHubWorkflow.keyFor(PRIVATE, "fix.yml"), "Claude fix runs",
+            new GitHubWorkflow(keyFor(PRIVATE, "fix.yml"), "Claude fix runs",
                     "Claude proposes a reader fix for a held statement.", PRIVATE, "fix.yml", "incoming", null, null,
                     Set.of("Read the copy again, and run every test", "The guard refused the public PR")),
             entry(PUBLIC, "e2e-nightly.yml", "0 3 * * *", "Web app tests (nightly)",
@@ -40,7 +48,7 @@ public final class GitHubWorkflowCatalog {
                     "Scans the backend's container image for known vulnerabilities every night."),
             entry(PUBLIC, "codeql.yml", "0 4 * * 1", "CodeQL code scan (weekly)",
                     "GitHub's security scan of the code, every Monday."),
-            new GitHubWorkflow(GitHubWorkflow.keyFor(PUBLIC, "github-traffic-metrics.yml"), "GitHub traffic metrics",
+            new GitHubWorkflow(keyFor(PUBLIC, "github-traffic-metrics.yml"), "GitHub traffic metrics",
                     "Saves GitHub's visitor numbers every 6 hours.", PUBLIC, "github-traffic-metrics.yml", "main",
                     "0 */6 * * *", "Needs a GitHub token from Sid", Set.of())
     );
@@ -48,7 +56,11 @@ public final class GitHubWorkflowCatalog {
     private GitHubWorkflowCatalog() {}
 
     private static GitHubWorkflow entry(String repo, String file, String cron, String name, String purpose) {
-        return new GitHubWorkflow(GitHubWorkflow.keyFor(repo, file), name, purpose, repo, file, "main", cron, null, Set.of());
+        return new GitHubWorkflow(keyFor(repo, file), name, purpose, repo, file, "main", cron, null, Set.of());
+    }
+
+    private static String keyFor(String repo, String file) {
+        return "github:" + (repo.equals(PRIVATE) ? PRIVATE_IN_KEYS : PUBLIC_IN_KEYS) + "/" + file;
     }
 
     public static List<GitHubWorkflow> all() {
