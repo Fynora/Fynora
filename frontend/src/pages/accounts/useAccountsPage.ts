@@ -29,16 +29,19 @@ export function useAccountsPage() {
   }, [list.data]);
 
   const named = accounts.find((a) => a.id === address.inAddress) ?? null;
-  const chosen = named ?? (wide ? accounts[0] ?? null : null);
+  /** The last one deleted here, and the one that opened in its place. */
+  const [removedHere, setRemovedHere] = useState<{ id: string; instead: string | null } | null>(null);
+  // The address names the next one a moment after the list loses this one. Without this the drawer would close and open again.
+  const next = removedHere !== null && removedHere.id === address.inAddress ? accounts.find((a) => a.id === removedHere.instead) ?? null : null;
+  const chosen = named ?? next ?? (wide ? accounts[0] ?? null : null);
 
   // The open account can go while the page is open: deleted in another tab, and seen on the next refresh.
   const [last, setLast] = useState<string | null>(null);
   const [gone, setGone] = useState<string | null>(null);
-  const [removedHere, setRemovedHere] = useState<string | null>(null);
   const chosenId = chosen?.id ?? null;
   if (chosenId !== last) {
     setLast(chosenId);
-    setGone(last !== null && last !== removedHere && !accounts.some((a) => a.id === last) ? last : null);
+    setGone(last !== null && last !== removedHere?.id && !accounts.some((a) => a.id === last) ? last : null);
   }
   const { inAddress, close: closeAddress } = address;
   useEffect(() => { if (gone !== null && gone === inAddress) closeAddress(); }, [gone, inAddress, closeAddress]);
@@ -47,7 +50,7 @@ export function useAccountsPage() {
   function removed(id: string) {
     const place = accounts.findIndex((a) => a.id === id);
     const instead = accounts[place + 1] ?? accounts[place - 1];
-    setRemovedHere(id);
+    setRemovedHere({ id, instead: instead?.id ?? null });
     queryClient.setQueryData<Account[]>(['accounts'], (now) => now?.filter((a) => a.id !== id));
     if (id !== chosenId) return;
     if (instead) address.choose(instead.id); else address.close();

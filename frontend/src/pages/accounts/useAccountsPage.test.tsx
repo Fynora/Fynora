@@ -28,7 +28,8 @@ function open(path = '/app/accounts') {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}><MemoryRouter initialEntries={['/app', path]} initialIndex={1}>{children}</MemoryRouter></QueryClientProvider>
   );
-  return { client, ...renderHook(() => ({ page: useAccountsPage(), at: useLocation(), go: useNavigate() }), { wrapper }) };
+  const seen: (string | null)[] = [];
+  return { client, seen, ...renderHook(() => { const page = useAccountsPage(); seen.push(page.chosen?.id ?? null); return { page, at: useLocation(), go: useNavigate() }; }, { wrapper }) };
 }
 type Hook = ReturnType<typeof open>['result'];
 const chosen = (r: Hook) => r.current.page.chosen?.id ?? null;
@@ -235,5 +236,21 @@ describe('an account that is no longer there', () => {
       expect(result.current.page.gone).toBe(false);
     }
     expect(result.current.page.accounts).toEqual([]);
+  });
+
+  it('goes straight to the next one after a delete, or the drawer would close and open again', async () => {
+    const { result, seen } = open('/app/accounts?account=sbi');
+    await ready(result);
+    seen.length = 0;
+    // Outside act, as when the server's answer arrives: React then draws each change on its own.
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      result.current.page.removed('sbi');
+      await new Promise((done) => { setTimeout(done, 100); });
+    } finally { env.IS_REACT_ACT_ENVIRONMENT = true; }
+    expect(chosen(result)).toBe('wallet');
+    expect(result.current.at.search).toBe('?account=wallet');
+    expect(seen).not.toContain(null);
   });
 });

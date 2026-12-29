@@ -2,8 +2,12 @@ import { useEffect, useRef, type InputHTMLAttributes, type ReactNode, type Ref }
 import { useDialogA11y } from '../design-system';
 
 /** The window the account forms open in. It comes after the details drawer on the page, and above it. */
-export function AccountWindow({ title, busy = false, onClose, children }: {
-  title: string; busy?: boolean; onClose: () => void; children: ReactNode;
+export function AccountWindow({ title, busy = false, alert = false, describedBy, onClose, children }: {
+  title: string; busy?: boolean;
+  /** Asks before something that can't be undone. */
+  alert?: boolean;
+  /** The id of what it says, read out with the title. */
+  describedBy?: string; onClose: () => void; children: ReactNode;
 }) {
   const panelRef = useDialogA11y({ onClose, closeDisabled: busy });
   // The button that was pressed is off while saving, which drops the focus.
@@ -15,7 +19,7 @@ export function AccountWindow({ title, busy = false, onClose, children }: {
       onMouseDown={(e) => { if (e.target !== e.currentTarget || busy) return; e.preventDefault(); onClose(); }}
     >
       <div
-        ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="account-window-title" tabIndex={-1}
+        ref={panelRef} role={alert ? 'alertdialog' : 'dialog'} aria-modal="true" aria-labelledby="account-window-title" aria-describedby={describedBy} tabIndex={-1}
         className="glass-menu max-h-[88dvh] w-full max-w-[460px] overflow-y-auto rounded-[20px] p-5 focus:outline-none sm:p-6"
       >
         <h2 id="account-window-title" className="font-display text-lg font-semibold leading-snug text-ink [overflow-wrap:anywhere]">{title}</h2>

@@ -279,11 +279,22 @@ Decided while building:
 
 **Files:** `DeleteAccountDialog.tsx`, `PlusOffer.tsx`, with tests; `pages/dashboard/NeedsYou.tsx`.
 
-- [ ] **Step 1: Write failing tests.**
+- [x] **Step 1: Write failing tests.**
   - Delete shows only true lines, plus the transfer line if Task 4 found it is needed. After deleting, the next account opens and every figure refreshes. Two quick presses send one request.
   - Plus: hidden for `plus` and `loading`, on the first-time screen, and for Free with one account. Shown at 2 of 2 below the list and in "Add account". Five accounts on Free say "5 accounts. Free adds up to 2." The server's `ENTITLEMENT_002` opens the same window. The price is read from `plans.ts`, and a running offer replaces it.
   - "Open card" and "Open account" on the Dashboard open that account when there is one.
-- [ ] **Step 2: Implement.** The Dashboard row already carries the id (`NeedsYouAction.targetId`); link to `/app/accounts?account=<targetId>` when `count` is 1 and it is set. Commit: `feat(frontend): delete an account and the Plus offer`.
+- [x] **Step 2: Implement.** The Dashboard row already carries the id (`NeedsYouAction.targetId`); link to `/app/accounts?account=<targetId>` when `count` is 1 and it is set. Commit: `feat(frontend): delete an account and the Plus offer`.
+
+Decided while building:
+
+- The server does not say whether anything in an account is matched with another one. The line reads "Any refunds or card payments matched with your other accounts lose that match.", which is true either way. It shows when the account has transactions and there is another account.
+- A delete answered "not found" counts as done: another tab did it, or a first try whose reply was lost.
+- After a delete the page says "<name> was deleted from Fynora." until something else is opened. It takes the focus on a wide screen; on a narrow one the drawer of the next account keeps it.
+- "2 of 2 accounts on the Free plan" is left out for someone with more than two. Their window is titled "Add another account with Plus", since theirs is not a third.
+- An offer is shown with `offerHeadline`, the public site's own words for it, so its terms read the same everywhere.
+- While the plan is not known "Add account" opens as usual, and the server's refusal opens the Plus window.
+- The number of places on Free is Billing's `FREE_ACCOUNT_LIMIT` in `billingStatus.ts`, so the web has it once.
+- `useAccountsPage` opens the next account at once after a delete. The list loses the deleted one a moment before the address names the next, and the drawer closed and opened again in between.
 
 ### Task 11: Remove the old page and check it for real
 

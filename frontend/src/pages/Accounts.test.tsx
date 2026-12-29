@@ -11,7 +11,7 @@ import { ROOM_FOR_BARS } from './accounts/NetWorthPanel';
 import { WIDE } from './statementHistory/useStatementPage';
 
 vi.mock('../api/endpoints', () => ({
-  accountsApi: { list: vi.fn(), update: vi.fn(), create: vi.fn(), coverage: vi.fn() }, banksApi: { list: vi.fn() }, dashboardApi: { summary: vi.fn() },
+  accountsApi: { list: vi.fn(), update: vi.fn(), create: vi.fn(), remove: vi.fn(), coverage: vi.fn() }, billingApi: { offers: vi.fn(() => Promise.resolve([])) }, banksApi: { list: vi.fn() }, dashboardApi: { summary: vi.fn() },
   entitlementsApi: { mine: vi.fn() }, statementImportsApi: { listGroupedByAccount: vi.fn() },
 }));
 
@@ -150,6 +150,104 @@ describe('adding an account', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add account' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Import a statement/ }));
     expect(screen.getByText('/app/import')).toBeInTheDocument();
+  });
+});
+
+describe('deleting an account', () => {
+  it.each([true, false])('opens the next one, says so, and reads everything again (wide: %s)', async (wide) => {
+    vi.mocked(accountsApi.remove).mockResolvedValue({} as never);
+    open('/app/accounts?account=a1', wide);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete account' }));
+    const ask = screen.getByRole('alertdialog', { name: 'Delete Salary from Fynora?' });
+    expect(ask).toHaveTextContent('no longer counted in your net worth here');
+    vi.mocked(accountsApi.list).mockResolvedValue([card]);
+    vi.mocked(dashboardApi.summary).mockResolvedValue(aSummary({ netWorth: -1000 }) as never);
+    fireEvent.click(within(ask).getByRole('button', { name: 'Delete account' }));
+    expect(await screen.findByText('Salary was deleted from Fynora.')).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    const details = screen.getByRole(wide ? 'region' : 'dialog', { name: 'Account details' });
+    expect(within(details).getByRole('heading', { level: 2, name: 'Sample card' })).toBeInTheDocument();
+    expect(await screen.findByText('-₹1,000')).toBeInTheDocument();
+    expect(screen.queryByText('This account is no longer here.')).toBeNull();
+    if (wide) expect(screen.getByText('Salary was deleted from Fynora.')).toHaveFocus();
+    else expect(details).toContainElement(document.activeElement as HTMLElement);
+  });
+  it('keeps the account when it could not be deleted', async () => {
+    vi.mocked(accountsApi.remove).mockRejectedValue(new Error('offline'));
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete account' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete account' }));
+    await screen.findByText("We couldn't delete this account. Please try again.");
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+    expect(screen.getByRole('button', { name: 'Salary, ₹6,000' })).toBeInTheDocument();
+  });
+  it('shows the first-time screen after the last one', async () => {
+    vi.mocked(accountsApi.remove).mockResolvedValue({} as never);
+    vi.mocked(accountsApi.list).mockResolvedValue([salary]);
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete account' }));
+    vi.mocked(accountsApi.list).mockResolvedValue([]);
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete account' }));
+    expect(await screen.findByRole('heading', { name: 'Add your first account from a statement' })).toBeInTheDocument();
+  });
+});
+
+describe('Plus', () => {
+  const plan = (planCode: string | null) => vi.mocked(entitlementsApi.mine).mockResolvedValue({ planCode, planName: null, features: {} });
+  const offered = () => screen.queryByRole('region', { name: 'Bring in the rest of your accounts' });
+  const settle = async () => { await screen.findByText('₹4,321'); await waitFor(() => expect(entitlementsApi.mine).toHaveBeenCalled()); await new Promise((done) => { setTimeout(done, 30); }); };
+
+  it('is offered on Free with both places used, under the accounts and in place of adding', async () => {
+    plan('FREE');
+    open();
+    await waitFor(() => expect(offered()).toBeInTheDocument());
+    expect(screen.getByText('2 of 2 accounts on the Free plan')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add account' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add a third account with Plus' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'See Plus' }));
+    expect(screen.getByText('/app/billing')).toBeInTheDocument();
+  });
+  it.each([['PLUS'], [null]])('is not offered when the plan is %s', async (code) => {
+    plan(code);
+    open();
+    await settle();
+    expect(offered()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add account' }));
+    expect(screen.getByRole('dialog', { name: 'Add an account' })).toBeInTheDocument();
+  });
+  it('is not offered on Free with one account, investments aside', async () => {
+    plan('FREE');
+    vi.mocked(accountsApi.list).mockResolvedValue([salary, anAccount('i1', 'Fund', { accountType: 'INVESTMENT' }), anAccount('i2', 'Fund 2', { accountType: 'INVESTMENT' })]);
+    open();
+    await settle();
+    expect(offered()).toBeNull();
+  });
+  it('is not offered on the first-time screen', async () => {
+    plan('FREE');
+    vi.mocked(accountsApi.list).mockResolvedValue([]);
+    open();
+    await screen.findByRole('heading', { name: 'Add your first account from a statement' });
+    expect(offered()).toBeNull();
+  });
+  it('says how many there are to someone who has more', async () => {
+    plan('FREE');
+    vi.mocked(accountsApi.list).mockResolvedValue([salary, card, anAccount('a3', 'Third')]);
+    open();
+    await waitFor(() => expect(offered()).toHaveTextContent('3 accounts. Free adds up to 2.'));
+    expect(screen.queryByText(/of 2 accounts on the Free plan/)).toBeNull();
+  });
+  it("opens the same window when the server's own limit refuses", async () => {
+    plan(null);
+    vi.mocked(accountsApi.create).mockRejectedValue({ response: { status: 403, data: { errorCode: 'ENTITLEMENT_002', message: 'x' } } });
+    open();
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Add account' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add it by hand/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Wallet' }));
+    fireEvent.change(screen.getByLabelText('Account name'), { target: { value: 'Purse' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add account' }));
+    expect(await screen.findByRole('dialog', { name: 'Add a third account with Plus' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Add an account by hand' })).toBeNull();
   });
 });
 

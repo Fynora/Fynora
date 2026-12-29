@@ -66,6 +66,18 @@ describe('NeedsYou', () => {
     expect(screen.getByTestId('count')).toHaveTextContent('6');
   });
 
+  it('opens the one account or card a row is about, and the list for several', () => {
+    show([action('CARD_BILL', { name: 'Sample card', date: '2026-12-18', targetId: 'c1' }), action('LOW_BALANCE', { name: 'Salary', targetId: 'a1' })]);
+    expect(screen.getByRole('link', { name: 'Open card' })).toHaveAttribute('href', '/app/accounts?account=c1');
+    expect(screen.getByRole('link', { name: 'Open account' })).toHaveAttribute('href', '/app/accounts?account=a1');
+  });
+
+  it('opens the list when it is about several, or the server did not say which', () => {
+    show([action('CARD_BILL', { count: 2, name: 'Sample card', date: '2026-12-18', targetId: 'c1' }), action('LOW_BALANCE', { name: 'Salary' })]);
+    expect(screen.getByRole('link', { name: 'Open cards' })).toHaveAttribute('href', '/app/accounts');
+    expect(screen.getByRole('link', { name: 'Open account' })).toHaveAttribute('href', '/app/accounts');
+  });
+
   it('closes a settled row over a moment, out of reach while it goes', async () => {
     show(SIX);
     await userEvent.click(screen.getByRole('button', { name: 'settle the first' }));

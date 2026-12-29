@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeftRight, FileText, Pencil, RefreshCw, UploadCloud, X } from 'lucide-react';
+import { ArrowLeftRight, FileText, Pencil, RefreshCw, Trash2, UploadCloud, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { accountsApi } from '../../api/endpoints';
 import { BankLogo } from '../../components/BankLogo';
@@ -50,13 +50,13 @@ function Go({ to, destination, icon, main = false, count, children }: {
 }
 
 /** One account in full: its balance and where that comes from, its months, and what it leads to. */
-export function AccountDetails({ account, asked, today, statements, statementsFailed, onRetryStatements, onEnterBalance, onEdit, onClose }: {
+export function AccountDetails({ account, asked, today, statements, statementsFailed, onRetryStatements, onEnterBalance, onEdit, onDelete, onClose }: {
   account: Account;
   /** The page is asking which bank it is from. */
   asked: boolean; today: string;
   /** Null until they have loaded, and when they could not be. */
   statements: StatementSummary[] | null; statementsFailed: boolean; onRetryStatements: () => void;
-  onEnterBalance: () => void; onEdit: () => void;
+  onEnterBalance: () => void; onEdit: () => void; onDelete: () => void;
   /** Left out beside the list, where there is nothing to close. */
   onClose?: () => void;
 }) {
@@ -131,6 +131,7 @@ export function AccountDetails({ account, asked, today, statements, statementsFa
       <div className="mt-3 border-t border-ink/10 pt-2">
         <button type="button" onClick={onEdit} className="cover-quiet"><Pencil size={17} aria-hidden="true" />Edit details</button>
         {!unknown && <button type="button" onClick={onEnterBalance} className="cover-quiet"><RefreshCw size={17} aria-hidden="true" />{card ? 'Correct the amount owed' : 'Correct the balance'}</button>}
+        <button type="button" onClick={onDelete} className="cover-quiet text-danger"><Trash2 size={17} aria-hidden="true" />Delete account</button>
       </div>
     </>
   );

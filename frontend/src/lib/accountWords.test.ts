@@ -120,13 +120,16 @@ describe('datesLine', () => {
 });
 
 describe('deleteLines', () => {
+  it('writes a large count as the rest of the page does', () => {
+    expect(deleteLines(account({ transactionsCount: 1204 }), false)[0]).toContain('1,204 transactions');
+  });
   it('says every line that is true', () => {
     expect(deleteLines(account({ balance: 45210.5, transactionsCount: 120, statementsCount: 3, handTypedPayments: 4 }), true)).toEqual([
       'Its 120 transactions leave your totals, budgets and reports, for past months too.',
       'Its ₹45,210.50 is no longer counted in your net worth here.',
       'Its 3 statements stay in Statement History for 7 days, to download.',
       "The 4 transactions you typed in are in no statement, so they can't be brought back.",
-      'Refunds and card payments matched with your other accounts lose that match.',
+      'Any refunds or card payments matched with your other accounts lose that match.',
     ]);
   });
 
@@ -139,7 +142,7 @@ describe('deleteLines', () => {
   });
 
   it('leaves out every line that is not true', () => {
-    expect(deleteLines(account({ balance: 0, handTypedPayments: null }), false)).toEqual([]);
+    expect(deleteLines(account({ balance: 0, handTypedPayments: null }), true)).toEqual([]);
     expect(deleteLines(account({ ...notKnown, balance: 7000 }), false)).toEqual([]);
   });
 

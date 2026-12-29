@@ -8,10 +8,10 @@ import type { Account } from '../../types';
 import { AddAccountDialog } from './AddAccountDialog';
 
 vi.mock('../../api/endpoints', () => ({ accountsApi: { list: vi.fn(), create: vi.fn() }, banksApi: { list: vi.fn() } }));
-const onAdded = vi.fn(), onImport = vi.fn();
+const onAdded = vi.fn(), onImport = vi.fn(), onLimit = vi.fn();
 function show(accounts: Account[] = [], byHand = true) {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <AddAccountDialog accounts={accounts} byHand={byHand} onImport={onImport} onAdded={onAdded} onClose={() => {}} />
+    <AddAccountDialog accounts={accounts} byHand={byHand} onImport={onImport} onAdded={onAdded} onLimit={onLimit} onClose={() => {}} />
   </QueryClientProvider>);
 }
 const set = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -170,11 +170,20 @@ it('says so when an earlier try had gone through, and reads the accounts again',
 });
 
 it('says what the server said', async () => {
-  vi.mocked(accountsApi.create).mockRejectedValue({ response: { data: { errorCode: 'ENTITLEMENT_002', message: 'Free holds two accounts.' } } });
+  vi.mocked(accountsApi.create).mockRejectedValue({ response: { data: { errorCode: 'VAL_001', message: 'The name is too long.' } } });
   show();
   await fill();
   add();
-  expect(await within(screen.getByRole('dialog')).findByText('Free holds two accounts.')).toBeInTheDocument();
+  expect(await within(screen.getByRole('dialog')).findByText('The name is too long.')).toBeInTheDocument();
+  expect(onLimit).not.toHaveBeenCalled();
+});
+
+it("hands over when the plan's limit is why", async () => {
+  vi.mocked(accountsApi.create).mockRejectedValue({ response: { data: { errorCode: 'ENTITLEMENT_002', message: 'x' } } });
+  show();
+  await fill();
+  add();
+  await waitFor(() => expect(onLimit).toHaveBeenCalledOnce());
 });
 
 it('reads the accounts again when it is closed after a try that got no answer, and not otherwise', async () => {

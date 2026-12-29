@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Pencil, UploadCloud } from 'lucide-react';
 import { accountsApi, type AccountRequest } from '../../api/endpoints';
-import { ACCOUNT_KEY_REUSED } from '../../api/errorCodes';
+import { ACCOUNT_KEY_REUSED, ACCOUNT_LIMIT_REACHED } from '../../api/errorCodes';
 import { AccountWindow, Labelled, Problem, TextField, WindowButtons } from '../../components/AccountWindow';
 import { BankPicker } from '../../components/BankPicker';
 import {
@@ -63,12 +63,14 @@ function requestFor(kind: Kind, f: Fields, idempotencyKey: string): AccountReque
 }
 
 /** Adds an account: from a statement, which fills everything in, or by hand. */
-export function AddAccountDialog({ accounts, byHand = false, onImport, onAdded, onClose }: {
+export function AddAccountDialog({ accounts, byHand = false, onImport, onAdded, onLimit, onClose }: {
   /** The accounts there are, to ask before adding one that looks the same. */
   accounts: Account[];
   /** Opens on the form, without the choice before it. */
   byHand?: boolean;
-  onImport: () => void; onAdded: (account: Account) => void; onClose: () => void;
+  onImport: () => void; onAdded: (account: Account) => void;
+  /** The server refused it because the plan's places are used. */
+  onLimit: () => void; onClose: () => void;
 }) {
   const queryClient = useQueryClient();
   const invalidateMoneyFigures = useInvalidateMoneyFigures();
@@ -125,6 +127,9 @@ export function AddAccountDialog({ accounts, byHand = false, onImport, onAdded, 
       if (refusalCode(e) === ACCOUNT_KEY_REUSED) {
         setProblem('Your first try did add this account, with the details you had then. Close this window to see it. You can edit it there.');
         readAccountsAgain();
+      } else if (refusalCode(e) === ACCOUNT_LIMIT_REACHED) {
+        readAccountsAgain();
+        onLimit();
       } else {
         if (!wasAnswered(e)) unsure.current = true;
         setProblem(refusalText(e, "We couldn't add this account. Please try again."));

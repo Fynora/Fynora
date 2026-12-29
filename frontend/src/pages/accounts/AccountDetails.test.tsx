@@ -11,12 +11,12 @@ import { AccountDetails } from './AccountDetails';
 
 vi.mock('../../api/endpoints', () => ({ accountsApi: { coverage: vi.fn() } }));
 
-const onEnterBalance = vi.fn(), onEdit = vi.fn(), onRetryStatements = vi.fn(), onClose = vi.fn();
+const onEnterBalance = vi.fn(), onEdit = vi.fn(), onRetryStatements = vi.fn(), onDelete = vi.fn(), onClose = vi.fn();
 function show(account: Account, over: { statements?: StatementSummary[] | null; statementsFailed?: boolean; onClose?: () => void } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}><MemoryRouter>
-      <AccountDetails account={account} asked={false} today={TODAY} statements={[]} statementsFailed={false} onRetryStatements={onRetryStatements} onEnterBalance={onEnterBalance} onEdit={onEdit} {...over} />
+      <AccountDetails account={account} asked={false} today={TODAY} statements={[]} statementsFailed={false} onRetryStatements={onRetryStatements} onEnterBalance={onEnterBalance} onEdit={onEdit} onDelete={onDelete} {...over} />
     </MemoryRouter></QueryClientProvider>,
   );
 }
@@ -128,6 +128,12 @@ describe('where it leads', () => {
     show(anAccount('a1', 'Synced', { primarySource: 'ACCOUNT_AGGREGATOR', aaSyncStale: true }));
     expect(screen.getByRole('link', { name: 'Import a statement' })).toBeInTheDocument();
   });
+});
+
+it('can be deleted', () => {
+  show(anAccount('a1', 'Old', notKnown));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+  expect(onDelete).toHaveBeenCalledOnce();
 });
 
 describe('correcting the balance', () => {

@@ -117,25 +117,26 @@ export function datesLine(accounts: Account[], today: string): DatesLine | null 
 
 /**
  * What deleting the account does, only the lines that are true for it. The window itself says "Nothing
- * changes at your bank." above them and "This can't be undone." below. `matchedElsewhere`: a refund or
- * card payment in it is matched with another account.
+ * changes at your bank." above them and "This can't be undone." below. `hasOthers`: there are
+ * other accounts. Whether anything here is matched with them is not sent, so that line says "any".
  */
-export function deleteLines(a: Account, matchedElsewhere: boolean): string[] {
+export function deleteLines(a: Account, hasOthers: boolean): string[] {
   const { transactionsCount: rows, statementsCount: statements } = a;
   const typed = a.handTypedPayments ?? 0;
+  const count = (n: number) => n.toLocaleString('en-IN');
   const lines: string[] = [];
-  if (rows > 0) lines.push(`Its ${rows === 1 ? 'transaction leaves' : `${rows} transactions leave`} your totals, budgets and reports, for past months too.`);
+  if (rows > 0) lines.push(`Its ${rows === 1 ? 'transaction leaves' : `${count(rows)} transactions leave`} your totals, budgets and reports, for past months too.`);
   if (a.balance !== 0 && !isBalanceUnknown(a)) {
     // What is owed on a card, and an overdrawn account, were lowering net worth.
     const lowered = isCard(a) === a.balance > 0;
     lines.push(`Its ${money(Math.abs(a.balance))} is no longer ${lowered ? 'taken off' : 'counted in'} your net worth here.`);
   }
-  if (statements > 0) lines.push(`Its ${statements === 1 ? 'statement stays' : `${statements} statements stay`} in Statement History for 7 days, to download.`);
+  if (statements > 0) lines.push(`Its ${statements === 1 ? 'statement stays' : `${count(statements)} statements stay`} in Statement History for 7 days, to download.`);
   if (typed > 0) {
     lines.push(typed === 1
       ? "The transaction you typed in is in no statement, so it can't be brought back."
-      : `The ${typed} transactions you typed in are in no statement, so they can't be brought back.`);
+      : `The ${count(typed)} transactions you typed in are in no statement, so they can't be brought back.`);
   }
-  if (matchedElsewhere) lines.push('Refunds and card payments matched with your other accounts lose that match.');
+  if (hasOthers && rows > 0) lines.push('Any refunds or card payments matched with your other accounts lose that match.');
   return lines;
 }
