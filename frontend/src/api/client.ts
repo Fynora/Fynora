@@ -393,7 +393,8 @@ api.interceptors.response.use(
           if (fromEarlierSession()) return Promise.reject(error);
           // Cut off by a reload or by going elsewhere: nobody said the session is over, and going to
           // /auth here would replace the page being opened. If the page stays after all, the next
-          // request refreshes again.
+          // request refreshes again. On an iPhone or iPad this is any refresh with no answer, unless
+          // the device is offline (lib/pageLeaving.ts).
           if (leaving.cutOff(refreshError)) return Promise.reject(error);
           // The REFRESH call's own failure is what explains the sign-out, not the original 401 --
           // that one just says "your access token is stale", which is routine and expected here.

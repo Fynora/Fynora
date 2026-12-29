@@ -3,6 +3,7 @@ import { authApi, meApi } from '../api/endpoints';
 import {
   clearAdminSession, getAdminToken, getSessionNumber, persistAdminSession, refreshAccessToken, setAdminToken,
 } from '../api/client';
+import { ASK_AGAIN_AFTER_MS, watchForLeaving } from '../lib/pageLeaving';
 import { safeStorage } from '../lib/safeStorage';
 import { PasskeyCancelled, signInWithPasskey } from '../lib/passkeys';
 import { MFA_ENROLLMENT_REQUIRED } from '../api/errorCodes';
@@ -172,7 +173,9 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     setPhoneVerifiedState(verified);
   }
 
-  async function loadAccess() {
+  // `keepSessionOn`: failures that say nothing about the session, passed on as they are. Only the
+  // startup below uses it.
+  async function loadAccess(keepSessionOn?: (err: unknown) => boolean) {
     // Signed out, or another admin signed in, while this was out: the answer is about a session this
     // tab has left, so neither the permissions nor a failure may reach the current one.
     const startedIn = getSessionNumber();
@@ -182,6 +185,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       if (getSessionNumber() !== startedIn) return;
     } catch (err: any) {
       if (getSessionNumber() !== startedIn) return;
+      if (keepSessionOn?.(err)) throw err;
       if (err?.response?.data?.errorCode === 'PHONE_VERIFICATION_REQUIRED') {
         // NOT a session failure -- the token is still perfectly valid, the account just hasn't
         // completed the one remaining step. Clearing the session here (as this used to) meant
@@ -228,16 +232,34 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   // double-invokes this effect on every real mount, and the cleanup below only gates the state
   // updates that follow, not the network request the first invocation already sent -- so a raw
   // authApi.refresh() call here sent two real requests racing to rotate the same refresh token.
+  //
+  // A request cut off because this page is being left (lib/pageLeaving.ts) is no answer at all, so
+  // `loading` stays true and the session is asked for again if the page is still here.
   useEffect(() => {
     let cancelled = false;
-    void (async () => {
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const leaving = watchForLeaving();
+    const askAgain = () => {
+      if (!cancelled) again = setTimeout(() => void restore(), ASK_AGAIN_AFTER_MS);
+    };
+    const restore = async () => {
       let refreshedToken: string;
+      const startedIn = getSessionNumber();
       try {
         const refreshed = await refreshAccessToken();
         if (cancelled) return;
         refreshedToken = refreshed.token;
         setToken(refreshedToken);
-      } catch {
+      } catch (err) {
+        // Not if someone signed in on this tab meanwhile: there is nothing left to restore.
+        if (getSessionNumber() === startedIn) {
+          if (leaving.cutOff(err)) return askAgain();
+          // Given up after an earlier try got a token but no permissions: signed out, not half in.
+          if (!cancelled && getAdminToken()) {
+            clearAdminSession();
+            setToken(null);
+          }
+        }
         if (!cancelled) setLoading(false);
         return; // no valid session to recover
       }
@@ -251,9 +273,11 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      let cutOff = false;
       try {
-        await loadAccess();
+        await loadAccess((err) => (cutOff = leaving.cutOff(err)));
       } catch (err) {
+        if (cutOff) return askAgain();
         // Two-factor enrolment still pending: the session is valid and mfaEnrollmentRequired is
         // already set by loadAccess(), so keep it -- ProtectedRoute routes to /setup-mfa.
         if (isMfaEnrollmentRequired(err)) return;
@@ -263,11 +287,14 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
         clearAdminSession();
         if (!cancelled) setToken(null);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && !cutOff) setLoading(false);
       }
-    })();
+    };
+    void restore();
     return () => {
       cancelled = true;
+      leaving.stop();
+      clearTimeout(again);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs exactly once, on mount, by design.
   }, []);

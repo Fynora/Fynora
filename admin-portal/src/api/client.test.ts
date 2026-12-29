@@ -195,6 +195,27 @@ describe('api response interceptor', () => {
     expect(getAdminToken()).toBeNull();
   });
 
+  it.each([
+    ['cut off by the page being left', true, new Error('Network Error'), true],
+    ['refused while the page is being left', true, { response: { status: 401, data: {} } }, false],
+    ['lost with nobody leaving', false, new Error('Network Error'), false],
+  ])('a refresh %s', async (_what, leaving, reason, kept) => {
+    setAdminToken('an-expired-access-token');
+    refreshMock.mockReset();
+    refreshMock.mockImplementation(() => {
+      if (leaving) window.dispatchEvent(new Event('beforeunload'));
+      return Promise.reject(reason);
+    });
+
+    await expect(rejectedHandler()({
+      response: { status: 401, data: { message: 'Unauthorized', errorCode: null } },
+      config: { url: '/users', _retried: false, headers: {} },
+    })).rejects.toMatchObject({ response: { status: 401 } });
+
+    expect(getAdminToken() !== null).toBe(kept);
+    expect(localStorage.getItem('finora_admin_session_ended_reason') === null).toBe(kept);
+  });
+
   it('sends the admin to sign in with the page they were on, so they come back to it', async () => {
     refreshMock.mockReset();
     const realLocation = window.location;

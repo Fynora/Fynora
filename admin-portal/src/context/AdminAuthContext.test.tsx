@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { AdminAuthProvider, useAdminAuth, AdminAccessError } from './AdminAuthContext';
@@ -361,5 +361,73 @@ describe('AdminAuthContext.loginWithPasskey', () => {
     const { result } = renderHook(() => useAdminAuth(), { wrapper });
 
     await expect(act(() => result.current.loginWithPasskey())).rejects.toThrow('Something went wrong on our side');
+  });
+});
+
+// WebKit cancels a page's requests as soon as a reload is asked for, while the old page still runs.
+describe('AdminAuthContext when the page is left while the session is being restored', () => {
+  const NO_ANSWER = new Error('Network Error');
+  const REFRESHED = { token: 'recovered-tok', refreshToken: 'refresh' };
+  const settle = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  beforeEach(() => {
+    localStorage.clear();
+    setAdminToken(null);
+    vi.mocked(authApi.refresh).mockReset();
+    vi.mocked(meApi.access).mockReset();
+    vi.useFakeTimers();
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** Mounts, and fails one startup call with `reason`, the page being left meanwhile unless told not. */
+  async function startupFails(call: 'refresh' | 'access', reason: unknown, leaving = true) {
+    const fail = async () => {
+      if (leaving) window.dispatchEvent(new Event('beforeunload'));
+      throw reason;
+    };
+    if (call === 'refresh') vi.mocked(authApi.refresh).mockImplementationOnce(fail);
+    else {
+      vi.mocked(authApi.refresh).mockResolvedValueOnce(REFRESHED);
+      vi.mocked(meApi.access).mockImplementationOnce(fail);
+    }
+    localStorage.setItem('finora_admin_email', 'amy@example.com');
+    const view = renderHook(() => useAdminAuth(), { wrapper });
+    await settle();
+    return view;
+  }
+
+  it.each(['refresh', 'access'] as const)('a cut-off %s request does not sign out, and is asked again', async (call) => {
+    const { result } = await startupFails(call, NO_ANSWER);
+    expect(result.current.loading).toBe(true);
+    expect(localStorage.getItem('finora_admin_email')).toBe('amy@example.com');
+
+    vi.mocked(authApi.refresh).mockResolvedValue(REFRESHED);
+    vi.mocked(meApi.access).mockResolvedValue({ roles: ['SUPER_ADMIN'], permissions: ['USER_VIEW'] });
+    await settle(3000);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.token).toBe('recovered-tok');
+    expect(result.current.permissions).toEqual(['USER_VIEW']);
+  });
+
+  it.each(['refresh', 'access'] as const)('is fully signed out when it gives up after a cut-off %s request', async (call) => {
+    const { result } = await startupFails(call, NO_ANSWER);
+    vi.mocked(authApi.refresh).mockRejectedValue(NO_ANSWER);
+    await settle(60_000);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.token).toBeNull();
+    expect(getAdminToken()).toBeNull();
+  });
+
+  it.each([
+    ['a 401 while leaving', { response: { status: 401, data: {} } }, true],
+    ['a server fault while leaving', { response: { status: 500, data: {} } }, true],
+    ['no answer with nobody leaving', NO_ANSWER, false],
+  ])('%s counts at once, as before', async (_what, reason, leaving) => {
+    for (const call of ['refresh', 'access'] as const) {
+      const { result, unmount } = await startupFails(call, reason, leaving);
+      expect(result.current.loading).toBe(false);
+      expect(result.current.token).toBeNull();
+      unmount();
+    }
   });
 });
