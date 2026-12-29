@@ -149,12 +149,19 @@ Decided while building:
 **Interfaces:**
 - Produces: `isBalanceUnknown(account: { balanceSource?: string | null; accountType: string; amountOwedKnown?: boolean }): boolean`; `leftOutNote(accounts?: number | null, cards?: number | null): string | null`; `readBalance(raw: string): AmountOwedAnswer`, like `readAmountOwed` but accepting a leading minus.
 
-- [ ] **Step 1: Write failing tests.** `leftOutNote(1, 1)` is "Leaves out 1 account and 1 card whose balance isn't known."; `leftOutNote(0, 2)` keeps today's card sentence; `leftOutNote(0, 0)` is null. The Dashboard and today's Accounts page show "Balance not known" with a button for an unstated bank account and no amount.
-- [ ] **Step 2: Implement.** For a bank account or wallet the same dialog asks "What is the balance today?" and takes a negative. This button matters: today's web page has no other way to enter a balance.
-- [ ] **Step 3:** Run the web tests, type check and lint. Commit: `feat(frontend): say when a balance is not known`.
-- [ ] **Step 4: Trace deleting an account that had a transfer** (section 6.5). Add `deletingOneSideOfATransfer` to `AccountsAndDashboardBreaksIT`: two accounts with a matched transfer, one deleted, and the month's income and spending read before and after. Record in the design what it showed. If the totals change, Task 10 adds the line "Transfers to it may start counting as spending", or "as income", as the test shows.
-- [ ] **Step 5: Production count.** Read only, counts only, no names or amounts. Report to Sid how many accounts and people change from a shown figure to "not known", split by type and by whether the account has any payment. **Do not merge PR 1 before Sid has seen it.**
-- [ ] **Step 6:** Run the full backend suite and the web suite. Open PR 1.
+- [x] **Step 1: Write failing tests.** `leftOutNote(1, 1)` is "Leaves out 1 account and 1 card whose balance isn't known."; `leftOutNote(0, 2)` keeps today's card sentence; `leftOutNote(0, 0)` is null. The Dashboard and today's Accounts page show "Balance not known" with a button for an unstated bank account and no amount.
+- [x] **Step 2: Implement.** For a bank account or wallet the same dialog asks "What is the balance today?" and takes a negative. This button matters: today's web page has no other way to enter a balance.
+- [x] **Step 3:** Run the web tests, type check and lint. Commit: `feat(frontend): say when a balance is not known`.
+- [x] **Step 4: Trace deleting an account that had a transfer** (section 6.5). Add `deletingOneSideOfATransfer` to `AccountsAndDashboardBreaksIT`: two accounts with a matched transfer, one deleted, and the month's income and spending read before and after. Record in the design what it showed. If the totals change, Task 10 adds the line "Transfers to it may start counting as spending", or "as income", as the test shows.
+- [x] **Step 5: Production count.** Read only, counts only, no names or amounts. Report to Sid how many accounts and people change from a shown figure to "not known", split by type and by whether the account has any payment. **Do not merge PR 1 before Sid has seen it.**
+- [x] **Step 6:** Run the full backend suite and the web suite. Open PR 1.
+
+Decided while building:
+
+- `isAmountOwedUnknown` and `unknownCardsNote` are replaced, not kept beside the new functions.
+- The balance box opens the full keyboard on a phone: the number pad has no minus key.
+- Today's "Add an account manually" sends `balanceTyped`, or a typed 0 would come back as "not known".
+- Step 4 found no change in the totals in either direction, so Task 10 adds no line about transfers.
 
 ---
 

@@ -190,6 +190,10 @@ Transfers are not mentioned. Deleting removes the link but does not itself clear
 account's row. Whether every total then still treats that row as a transfer was not traced. The build traces it
 with a test and adds a line if the totals change.
 
+Traced on 2026-12-29 (`AccountsAndDashboardBreaksIT`, the two `deletingOneSideOfATransfer` cases): whichever side's
+account is deleted, the month's income and spending stay the same, also after the next payment runs the matching
+again. No line is needed.
+
 After adding, editing, correcting or deleting, the page refreshes accounts, statements and every money figure
 (`invalidateMoneyFigures`), so the Dashboard is right at once.
 

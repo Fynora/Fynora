@@ -10,6 +10,8 @@ import com.finora.repository.UserRepository;
 import com.finora.security.JwtService;
 import com.finora.testsupport.TestSessions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.*;
@@ -181,17 +183,18 @@ class AccountsAndDashboardBreaksIT extends AbstractIntegrationTest {
     }
 
     /** Section 6.5 of the 2026-12-29 Accounts design: what deleting one side of a transfer does to the
-     *  other side's row. The savings account is deleted; the main account keeps the money it sent. */
-    @Test
-    void deletingOneSideOfATransfer_doesNotTurnTheOtherSideIntoSpending() throws Exception {
+     *  other side's row, whichever side is deleted. */
+    @ParameterizedTest
+    @ValueSource(strings = {"EXPENSE", "INCOME"})
+    void deletingOneSideOfATransfer_doesNotTurnTheOtherSideIntoSpendingOrIncome(String kept) throws Exception {
         User user = createUser();
         UUID main = account(user, "{\"name\":\"Main\",\"accountType\":\"SAVINGS\",\"balance\":200000}");
         UUID savings = account(user, "{\"name\":\"Savings\",\"accountType\":\"SAVINGS\",\"balance\":50000}");
         txn(user, main, "2026-09-01", "50000", "INCOME", "SALARY ACME", "Salary");
         txn(user, main, "2026-09-10", "3000", "EXPENSE", "grocer", "Groceries");
         // Fynora pairs these two on its own as the second is added.
-        payment(user, main, "EXPENSE");
-        payment(user, savings, "INCOME");
+        payment(user, main, kept);
+        payment(user, savings, kept.equals("EXPENSE") ? "INCOME" : "EXPENSE");
         assertMonth(user, "matched", "50000", "3000");
 
         ok(send(HttpMethod.DELETE, "/api/v1/accounts/" + savings, null, user));
