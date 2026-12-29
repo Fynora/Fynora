@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   MessageCircle, Search, Bell, HelpCircle, Sun, Moon, Monitor, Check,
@@ -14,6 +14,7 @@ import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
 import { FeedbackModal } from './FeedbackModal';
 import { FynWidget } from './FynWidget';
 import { useFyn } from './fyn/useFyn';
+import { useLedgerNavigation } from './transactions/useLedgerAddress';
 import { trackNavSearch, trackNavigation } from '../lib/trackNavigation';
 import { useDialogA11y } from '../design-system';
 
@@ -29,6 +30,10 @@ const THEME_OPTIONS: { value: ThemeSetting; label: string; icon: typeof Sun }[] 
   { value: 'dark', label: 'Dark', icon: Moon },
   { value: 'system', label: 'System', icon: Monitor },
 ];
+
+const TRANSACTIONS = /^\/app\/transactions\/?$/i;
+/** How long after the last key the Transactions page is searched. */
+const SEARCH_PAUSE_MS = 300;
 
 type OpenMenu = 'theme' | 'notifications' | 'help' | null;
 
@@ -50,6 +55,30 @@ export function TopBar({ onOpenMenu, glass = false }: { onOpenMenu?: () => void;
   const fyn = useFyn();
   const [searching, setSearching] = useState(false);
   const words = searchValue.trim();
+
+  // On the Transactions page this box is the page's own search: it shows the search in the address and
+  // changes it as the person types. Everywhere else it only opens that page, on Enter.
+  const onTransactions = TRANSACTIONS.test(useLocation().pathname);
+  const { view, setSearch } = useLedgerNavigation();
+  const inAddress = onTransactions ? view.q ?? '' : null;
+  const [copied, setCopied] = useState<string | null>(null);
+  if (copied !== inAddress) {
+    setCopied(inAddress);
+    if (words !== (inAddress ?? '')) setSearchValue(inAddress ?? '');
+  }
+
+  function filterBy(text: string) {
+    // Only that a search began, never its words, as in runSearch.
+    if (text.trim() && !inAddress) trackNavSearch();
+    setSearch(text);
+  }
+  const latestFilterBy = useRef(filterBy);
+  useEffect(() => { latestFilterBy.current = filterBy; });
+  useEffect(() => {
+    if (inAddress === null || !words || words === inAddress) return;
+    const timer = setTimeout(() => latestFilterBy.current(words), SEARCH_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [words, inAddress]);
 
   // Re-load the read-set whenever the signed-in account changes (e.g. one user logs out and a
   // different user logs into the same browser) so stale read-state from a prior account never
@@ -82,6 +111,11 @@ export function TopBar({ onOpenMenu, glass = false }: { onOpenMenu?: () => void;
     const q = searchValue.trim();
     if (!q) return;
     setOpenMenu(null);
+    if (onTransactions) {
+      setSearching(false);
+      filterBy(q);
+      return;
+    }
     // Records only THAT a search happened. `q` is deliberately never passed: the ledger search
     // term is named in docs/engineering/observability.md §3 as the sharpest case of free text that
     // must never leave the platform.
@@ -134,9 +168,15 @@ export function TopBar({ onOpenMenu, glass = false }: { onOpenMenu?: () => void;
         <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
         <input
           ref={searchRef}
-          placeholder="Search transactions…"
+          role="searchbox"
+          aria-label="Search transactions"
+          placeholder={onTransactions ? 'Name, amount or bank reference' : 'Search transactions…'}
           value={searchValue}
-          onChange={(e) => { setSearchValue(e.target.value); setSearching(true); }}
+          onChange={(e) => {
+            setSearchValue(e.target.value);
+            setSearching(true);
+            if (onTransactions && !e.target.value.trim()) setSearch('');
+          }}
           onKeyDown={(e) => e.key === 'Enter' && runSearch()}
           // 16px below `lg`: iOS Safari zooms the whole page when a smaller input takes focus.
           className="bg-card text-ink w-full border border-border rounded-lg pl-10 pr-16 py-2.5 text-sm shadow-card focus:outline-none focus:ring-2 focus:ring-primary/30 max-lg:pr-4 max-lg:text-base"
@@ -148,7 +188,7 @@ export function TopBar({ onOpenMenu, glass = false }: { onOpenMenu?: () => void;
           // The words themselves are never recorded, as with a search.
           <button
             type="button" onMouseDown={(e) => e.preventDefault()}
-            onClick={() => { trackNavigation('ask-fyn', 'search'); setSearching(false); setSearchValue(''); fyn.askInWords(words); }}
+            onClick={() => { trackNavigation('ask-fyn', 'search'); setSearching(false); setSearchValue(''); if (onTransactions) setSearch(''); fyn.askInWords(words); }}
             className="absolute inset-x-0 top-full z-20 mt-1.5 flex min-h-[44px] items-center gap-2.5 rounded-lg border border-border bg-card px-3.5 text-left text-sm text-ink shadow-soft hover:border-ink/40"
           >
             <MessageCircle size={16} aria-hidden="true" className="flex-none text-muted" />
