@@ -915,6 +915,16 @@ input, textarea, select {
   background: var(--color-card); color: rgb(var(--color-ink)); font-size: 14px;
 }
 
+/* A category's menu, placed beside its button (placeBox). The boxes it can hold bring a frame of their own. */
+.tx-menu { position: fixed; z-index: 45; overflow-y: auto; overscroll-behavior: contain; border-radius: 14px; outline: 0; }
+.tx-menu > .border { border: 0; background: none; box-shadow: none; }
+.tx-note {
+  display: flex; align-items: center; gap: 14px; max-width: 100%; min-height: 44px; padding: 4px 16px; border-radius: 12px;
+  background: rgb(var(--color-ink)); color: var(--color-card); font-size: 0.875rem; box-shadow: 0 18px 40px -12px #0f172940;
+}
+.tx-note button { min-height: 36px; border-radius: 6px; }
+.tx-note :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
 .sum {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 48px; align-items: end; padding: 18px 26px 14px;
   grid-template-areas: 'scope bars bars' 'figures bars bars' 'where where help' 'note note note' 'counted counted counted';
