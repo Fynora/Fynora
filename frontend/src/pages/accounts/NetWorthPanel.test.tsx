@@ -4,7 +4,10 @@ import { MemoryRouter } from 'react-router-dom';
 import { aCard, anAccount, aSummary, notKnown, TODAY } from '../../test/accountData';
 import { mockMatchMedia } from '../../test/mockMatchMedia';
 import type { Account, DashboardSummary } from '../../types';
+import { trackNavigation } from '../../lib/trackNavigation';
 import { NetWorthPanel, ROOM_FOR_BARS } from './NetWorthPanel';
+
+vi.mock('../../lib/trackNavigation', () => ({ trackNavigation: vi.fn() }));
 
 let restore = () => {};
 beforeEach(() => { restore = mockMatchMedia({ [ROOM_FOR_BARS]: true }); });
@@ -13,7 +16,7 @@ afterEach(() => restore());
 const onChoose = vi.fn();
 const onRetry = vi.fn();
 function show(accounts: Account[], summary: DashboardSummary | undefined, over: Partial<Parameters<typeof NetWorthPanel>[0]> = {}) {
-  onChoose.mockReset(); onRetry.mockReset();
+  onChoose.mockReset(); onRetry.mockReset(); vi.mocked(trackNavigation).mockReset();
   render(<MemoryRouter><NetWorthPanel accounts={accounts} summary={summary} holdings={0} failed={false} today={TODAY} chosenId={null} onChoose={onChoose} onRetry={onRetry} {...over} /></MemoryRouter>);
   return screen.getByRole('region', { name: 'Net worth' });
 }
@@ -79,6 +82,8 @@ describe('the bars', () => {
   it('link to Investments', () => {
     show([salary], aSummary({ currentBalance: 6000, totalAssets: 8000 }), { holdings: 1 });
     expect(screen.getByRole('link', { name: 'Open Investments, 1 holding' })).toHaveAttribute('href', '/app/investments');
+    fireEvent.click(screen.getByRole('link', { name: 'Open Investments, 1 holding' }));
+    expect(trackNavigation).toHaveBeenCalledExactlyOnceWith('investments', 'contextual');
   });
 
   it('are only a picture on a small screen', () => {

@@ -39,11 +39,11 @@ function Months({ account, statements, failed, onRetry, today, canImport }: {
   return <BalanceChart bars={monthBars(statements, account.accountType, today, coverage.data)} card={account.accountType === 'CREDIT_CARD'} canImport={canImport} />;
 }
 
-function Go({ to, destination, icon, main = false, count, children }: {
-  to: string; destination: string; icon: ReactNode; main?: boolean; count?: number; children: ReactNode;
+function Go({ to, onOpen, icon, main = false, count, children }: {
+  to: string; onOpen: () => void; icon: ReactNode; main?: boolean; count?: number; children: ReactNode;
 }) {
   return (
-    <Link to={to} onClick={() => trackNavigation(destination, 'contextual')} className={`cover-action${main ? ' is-main' : ''}`}>
+    <Link to={to} onClick={onOpen} className={`cover-action${main ? ' is-main' : ''}`}>
       {icon}{children}{count !== undefined && <> <small className="tabular-nums">{count.toLocaleString('en-IN')}</small></>}
     </Link>
   );
@@ -119,9 +119,9 @@ export function AccountDetails({ account, asked, today, statements, statementsFa
       <Months key={account.id} account={account} statements={statements} failed={statementsFailed} onRetry={onRetryStatements} today={today} canImport={canImport} />
 
       <div className="mt-5 grid gap-2">
-        {canImport && <Go to="/app/import" destination="import-statement" icon={<UploadCloud size={18} aria-hidden="true" />} main={old}>Import a statement</Go>}
-        {account.transactionsCount > 0 && <Go to={`/app/transactions?account=${account.id}`} destination="transactions" icon={<ArrowLeftRight size={18} aria-hidden="true" />} count={account.transactionsCount}>Transactions</Go>}
-        {account.statementsCount > 0 && <Go to={`/app/statements?account=${account.id}`} destination="statement-history" icon={<FileText size={18} aria-hidden="true" />} count={account.statementsCount}>Statements</Go>}
+        {canImport && <Go to="/app/import" onOpen={() => trackNavigation('import-statement', 'contextual')} icon={<UploadCloud size={18} aria-hidden="true" />} main={old}>Import a statement</Go>}
+        {account.transactionsCount > 0 && <Go to={`/app/transactions?account=${account.id}`} onOpen={() => trackNavigation('transactions', 'contextual')} icon={<ArrowLeftRight size={18} aria-hidden="true" />} count={account.transactionsCount}>Transactions</Go>}
+        {account.statementsCount > 0 && <Go to={`/app/statements?account=${account.id}`} onOpen={() => trackNavigation('statement-history', 'contextual')} icon={<FileText size={18} aria-hidden="true" />} count={account.statementsCount}>Statements</Go>}
       </div>
 
       <dl className="acct-facts">

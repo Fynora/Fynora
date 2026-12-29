@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { datesLine, incompleteLabel } from '../../lib/accountWords';
 import { isBalanceUnknown } from '../../lib/amountOwed';
+import { trackNavigation } from '../../lib/trackNavigation';
 import type { Account, DashboardSummary } from '../../types';
 import { rupees, signedRupees } from '../dashboard/rupees';
 
@@ -105,7 +106,7 @@ export function NetWorthPanel({ accounts, summary, holdings, failed, today, chos
       )}
       {holdings > 0 && (
         <Lane name="Investments" left={0} bars={investments > 0 && (pressable
-          ? <Link to="/app/investments" className="worth-bar is-invested" style={width(investments)} aria-label={`Open Investments, ${holdingsText}`}>{(investments / scale) * 100 >= ROOM_FOR_NAME && holdingsText}</Link>
+          ? <Link to="/app/investments" onClick={() => trackNavigation('investments', 'contextual')} className="worth-bar is-invested" style={width(investments)} aria-label={`Open Investments, ${holdingsText}`}>{(investments / scale) * 100 >= ROOM_FOR_NAME && holdingsText}</Link>
           : <span aria-hidden="true" className="worth-bar is-invested" style={width(investments)} />)}
         >
           {signedRupees(investments)}
