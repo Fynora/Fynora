@@ -176,6 +176,8 @@ export function useStatementActions({ openId, onClose, onGone }: {
         "We couldn't make the summary PDF. Please try again.");
     },
     downloading,
+    /** The last failure, for the page to say when its statement is not open any more. */
+    failure,
     errorFor: (id: string) => (failure?.statementId === id ? failure.message : null),
     summaryIncluded,
     wholeFileAllowed,
