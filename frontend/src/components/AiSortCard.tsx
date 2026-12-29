@@ -5,6 +5,7 @@ import { aiSortApi, type AiSortChoice, type AiSortOffer, type AiSortRun } from '
 import { Button } from '../design-system';
 import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
 import { trackNavigation } from '../lib/trackNavigation';
+import { GlassPanel } from './GlassPanel';
 
 /** Draft wording for counsel (spec docs/superpowers/specs/2026-11-14-ai-sort-after-import-design.md). */
 export const AI_QUESTION = 'Let AI sort these for you? Fynora sends the payment text from your statement to Anthropic\'s AI. '
@@ -89,7 +90,7 @@ export function AiSortCard({ statementImportIds, onSorted }: {
     : `AI can help sort ${offer.payments} shop payments (${rupees(offer.amount)})`;
 
   return (
-    <div className="mb-5 rounded-xl2 border border-border bg-bg p-4 space-y-3" data-testid="ai-sort-card">
+    <GlassPanel className="mb-5 space-y-3" data-testid="ai-sort-card">
       <p className="text-sm font-semibold text-ink">{line}</p>
       {run ? (
         <div role="status" aria-live="polite" className="text-sm text-ink space-y-1">
@@ -117,7 +118,7 @@ export function AiSortCard({ statementImportIds, onSorted }: {
           </div>
         </>
       )}
-    </div>
+    </GlassPanel>
   );
 }
 

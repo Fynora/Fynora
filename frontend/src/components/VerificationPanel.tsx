@@ -32,9 +32,12 @@ import { isSameDayOrderOnly, NO_FLAGGED_ROWS, ROW_FLAG_LABEL, type FlaggedRows }
 export function VerificationPanel({
   verification,
   flagged = NO_FLAGGED_ROWS,
+  bare = false,
 }: {
   verification: VerificationReport | null | undefined;
   flagged?: FlaggedRows;
+  /** Only the details, for a place that has a heading of its own and opens them itself. */
+  bare?: boolean;
 }) {
   // Open from the start for a damaged file, and only then. Rows may be missing from what the user is about
   // to confirm, so the warning must not wait behind a click; every other report stays collapsed.
@@ -54,6 +57,24 @@ export function VerificationPanel({
   // before this field existed). Left as ephemeral client logic on purpose: it must not be
   // strengthened into a permanent second implementation of the same derivation.
   const allClear = notable.length === 0 && findings.some((f) => f.outcome === 'VERIFIED');
+
+  const details = (
+    <div className="mt-3 pt-3 border-t border-border space-y-4">
+      {/* The one fact that explains a REVIEW_RECOMMENDED status when every finding below is
+          otherwise clean -- OCR provenance lives on the report itself, not as a finding, so
+          without this line an OCR-only "review recommended" verdict has nothing visible to
+          point at. */}
+      {(verification.textSource === 'OCR' || verification.textSource === 'NATIVE_PLUS_OCR') && (
+        <p className="text-xs text-muted">
+          {verification.textSource === 'OCR'
+            ? 'We read this statement from images of its pages, not from its text, so some letters or numbers may be wrong.'
+            : 'We read part of this statement from images of its pages, not from its text, so some letters or numbers may be wrong.'}
+        </p>
+      )}
+      {findings.map((finding, i) => <Finding key={`${finding.rule}-${i}`} finding={finding} flagged={flagged} />)}
+    </div>
+  );
+  if (bare) return details;
 
   return (
     <div className="bg-card rounded-xl2 shadow-card border border-border p-4 mb-4">
@@ -99,22 +120,7 @@ export function VerificationPanel({
         </span>
       </button>
 
-      {expanded && (
-        <div className="mt-3 pt-3 border-t border-border space-y-4">
-          {/* The one fact that explains a REVIEW_RECOMMENDED status when every finding below is
-              otherwise clean -- OCR provenance lives on the report itself, not as a finding, so
-              without this line an OCR-only "review recommended" verdict has nothing visible to
-              point at. */}
-          {(verification.textSource === 'OCR' || verification.textSource === 'NATIVE_PLUS_OCR') && (
-            <p className="text-xs text-muted">
-              {verification.textSource === 'OCR'
-                ? 'We read this statement from images of its pages, not from its text, so some letters or numbers may be wrong.'
-                : 'We read part of this statement from images of its pages, not from its text, so some letters or numbers may be wrong.'}
-            </p>
-          )}
-          {findings.map((finding, i) => <Finding key={`${finding.rule}-${i}`} finding={finding} flagged={flagged} />)}
-        </div>
-      )}
+      {expanded && details}
     </div>
   );
 }

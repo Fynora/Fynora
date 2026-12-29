@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { transactionsApi } from '../api/endpoints';
 import { trackNavigation } from '../lib/trackNavigation';
 import { Button } from '../design-system';
+import { GlassPanel } from './GlassPanel';
 
 /**
  * After an import: "Sort N questions", opening the Ledger where Quick sort asks them. Counts the
@@ -21,8 +22,14 @@ export function QuickSortCta() {
 
   if (count === 0) return null;
   return (
-    <Button onClick={() => { trackNavigation('transactions', 'contextual'); void navigate('/app/transactions'); }}>
-      Sort {count} {count === 1 ? 'question' : 'questions'}
-    </Button>
+    <GlassPanel aria-label="Quick sort" className="import-notice">
+      <div>
+        <p className="text-sm font-semibold text-ink">Some payments need a category</p>
+        <p className="text-[13px] text-muted">Fynora wasn't sure what these were for.</p>
+      </div>
+      <Button className="min-h-[44px]" onClick={() => { trackNavigation('transactions', 'contextual'); void navigate('/app/transactions'); }}>
+        Sort {count} {count === 1 ? 'question' : 'questions'}
+      </Button>
+    </GlassPanel>
   );
 }

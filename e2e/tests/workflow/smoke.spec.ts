@@ -1,4 +1,4 @@
-import { test, expect, uploadStatement, chooseOtherBank, importIntoExisting } from '../../fixtures/test';
+import { test, expect, uploadStatement, chooseOtherBank, importIntoExisting, paymentsRead, addButton, importFinished, duplicateQuestions } from '../../fixtures/test';
 import { csv, corruptedPdf, type Row } from '../../fixtures/statements';
 import { waitForLearningToSettle } from '../../fixtures/api';
 import {
@@ -47,14 +47,14 @@ test.describe('@smoke — the product works end to end', () => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(STATEMENT));
 
-    await expect(userPage.getByText(/3 transaction\(s\) read/i)).toBeVisible({ timeout: 30_000 });
+    await expect(paymentsRead(userPage, 3)).toBeVisible({ timeout: 30_000 });
     // A first upload of these bytes has nothing earlier to name (F-33 notice).
-    await expect(userPage.getByTestId('previous-import-notice')).toHaveCount(0);
+    await expect(userPage.getByTestId('previous-import')).toHaveCount(0);
     // The statement names no bank: Import waits for one, or "Other bank".
-    await expect(userPage.getByRole('button', { name: /confirm import/i })).toBeDisabled();
+    await expect(addButton(userPage)).toBeDisabled();
     await chooseOtherBank(userPage);
-    await userPage.getByRole('button', { name: /confirm import/i }).click();
-    await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 30_000 });
+    await addButton(userPage).click();
+    await expect(importFinished(userPage)).toBeVisible({ timeout: 30_000 });
 
     expect(await transactionsFor(user.id)).toHaveLength(3);
   });
@@ -77,18 +77,18 @@ test.describe('@smoke — the product works end to end', () => {
 
       await userPage.goto('/app/import');
       await uploadStatement(userPage, 'again.csv', 'text/csv', csv(STATEMENT));
-      await expect(userPage.getByTestId('duplicate-review')).toBeVisible({ timeout: 30_000 });
+      await expect(duplicateQuestions(userPage)).toBeVisible({ timeout: 30_000 });
       // The same bytes were imported a moment ago: the review says so (F-33), as a notice only --
       // what blocks confirm below is the unanswered duplicate rows, never the notice.
-      await expect(userPage.getByTestId('previous-import-notice')).toBeVisible();
+      await expect(userPage.getByTestId('previous-import')).toBeVisible();
       await importIntoExisting(userPage, 'Smoke');
-      await expect(userPage.getByRole('button', { name: /confirm import/i })).toBeDisabled();
+      await expect(addButton(userPage)).toBeDisabled();
 
       for (let i = 0; i < STATEMENT.length; i++) {
-        await userPage.getByTestId(`duplicate-${i}`).getByRole('button', { name: 'Import anyway' }).click();
+        await userPage.getByTestId(`duplicate-${i}`).getByRole('button', { name: 'Different payment, add it' }).click();
       }
-      await userPage.getByRole('button', { name: /confirm import/i }).click();
-      await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 30_000 });
+      await addButton(userPage).click();
+      await expect(importFinished(userPage)).toBeVisible({ timeout: 30_000 });
 
       expect(summary.imported).toBe(3);
       expect(await transactionsFor(user.id)).toHaveLength(6);

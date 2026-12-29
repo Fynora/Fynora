@@ -5,6 +5,7 @@ import { Button } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { reviewItems, shownItems, type RefundItem } from '../../lib/refundQuestions';
 import { ReviewItems } from './ReviewItems';
+import { GlassPanel } from '../GlassPanel';
 
 const SHOWN = 3;
 
@@ -89,7 +90,7 @@ export function ImportMoneyInCard({ statementImportIds }: { statementImportIds: 
   const dates = senders.flatMap((s) => s.rows.map((r) => r.date)).sort();
 
   return (
-    <div className="mb-5 rounded-xl2 border border-border bg-bg p-4 space-y-3" data-testid="import-money-in-card">
+    <GlassPanel className="mb-5 space-y-3" data-testid="import-money-in-card">
       {payments > 0 && (
         <div>
           <p className="text-sm font-semibold text-ink">
@@ -137,6 +138,6 @@ export function ImportMoneyInCard({ statementImportIds }: { statementImportIds: 
           </button>
         </div>
       )}
-    </div>
+    </GlassPanel>
   );
 }

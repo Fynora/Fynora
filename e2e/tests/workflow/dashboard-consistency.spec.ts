@@ -1,4 +1,4 @@
-import { test, expect, uploadStatement, importIntoExisting } from '../../fixtures/test';
+import { test, expect, uploadStatement, importIntoExisting, addButton, importFinished, duplicateQuestions } from '../../fixtures/test';
 import { csv, type Row } from '../../fixtures/statements';
 import { countedExpense, ledgerExpense, transactionsFor } from '../../fixtures/db';
 
@@ -38,12 +38,12 @@ test.describe('Phase 7 — what the ledger holds and what the product counts', (
 
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'fares.csv', 'text/csv', csv([FARE]));
-    await expect(userPage.getByTestId('duplicate-review')).toBeVisible({ timeout: 20_000 });
+    await expect(duplicateQuestions(userPage)).toBeVisible({ timeout: 20_000 });
 
     await importIntoExisting(userPage, 'Primary');
-    await userPage.getByTestId('duplicate-0').getByRole('button', { name: 'Import anyway' }).click();
-    await userPage.getByRole('button', { name: /confirm import/i }).click();
-    await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 30_000 });
+    await userPage.getByTestId('duplicate-0').getByRole('button', { name: 'Different payment, add it' }).click();
+    await addButton(userPage).click();
+    await expect(importFinished(userPage)).toBeVisible({ timeout: 30_000 });
 
     const ledger = await ledgerExpense(user.id);
     const counted = await countedExpense(user.id);
@@ -71,12 +71,12 @@ test.describe('Phase 7 — what the ledger holds and what the product counts', (
 
       await userPage.goto('/app/import');
       await uploadStatement(userPage, 'fares.csv', 'text/csv', csv([FARE, COFFEE]));
-      await expect(userPage.getByTestId('duplicate-review')).toBeVisible({ timeout: 20_000 });
+      await expect(duplicateQuestions(userPage)).toBeVisible({ timeout: 20_000 });
 
       await importIntoExisting(userPage, 'Primary');
-      await userPage.getByTestId('duplicate-0').getByRole('button', { name: 'Skip this transaction' }).click();
-      await userPage.getByRole('button', { name: /confirm import/i }).click();
-      await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 30_000 });
+      await userPage.getByTestId('duplicate-0').getByRole('button', { name: 'Same payment, leave it out' }).click();
+      await addButton(userPage).click();
+      await expect(importFinished(userPage)).toBeVisible({ timeout: 30_000 });
 
       expect(await transactionsFor(user.id, 'METRO FARE')).toHaveLength(1);
       expect(await ledgerExpense(user.id)).toBe(365);

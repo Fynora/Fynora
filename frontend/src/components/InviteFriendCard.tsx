@@ -4,6 +4,7 @@ import { invitePromptApi, passApi, referralsApi, type InvitePromptEvent } from '
 import { Button } from '../design-system';
 import { inviteMessage, inviteSignupLink } from '../lib/inviteLink';
 import { trackNavigation } from '../lib/trackNavigation';
+import { GlassPanel } from './GlassPanel';
 
 /** Mirrors ReferralService.MILESTONE_REFERRALS on the backend (the Refer & Earn page's own copy). */
 const REFERRAL_MILESTONE = 7;
@@ -96,15 +97,15 @@ export function InviteFriendCard({ statementImportIds }: { statementImportIds: s
 
   if (state.kind === 'shared') {
     return (
-      <div className="mb-5 rounded-xl2 border border-border bg-bg p-4" data-testid="invite-friend-card" role="status">
+      <GlassPanel className="mb-5" data-testid="invite-friend-card" role="status">
         <p className="text-sm font-semibold text-ink">Thanks for sharing Fynora.</p>
-      </div>
+      </GlassPanel>
     );
   }
 
   if (state.kind === 'pass') {
     return (
-      <section className="mb-5 rounded-xl2 border border-border bg-bg p-4 space-y-3" data-testid="invite-friend-card"
+      <GlassPanel className="mb-5 space-y-3" data-testid="invite-friend-card"
         aria-labelledby="invite-friend-title">
         <div>
           <p id="invite-friend-title" className="text-sm font-semibold text-ink">Send a friend a question about their money</p>
@@ -120,7 +121,7 @@ export function InviteFriendCard({ statementImportIds }: { statementImportIds: s
             Not now
           </button>
         </div>
-      </section>
+      </GlassPanel>
     );
   }
 
@@ -155,7 +156,7 @@ export function InviteFriendCard({ statementImportIds }: { statementImportIds: s
   }
 
   return (
-    <section className="mb-5 rounded-xl2 border border-border bg-bg p-4 space-y-3" data-testid="invite-friend-card"
+    <GlassPanel className="mb-5 space-y-3" data-testid="invite-friend-card"
       aria-labelledby="invite-friend-title">
       <div>
         <p id="invite-friend-title" className="text-sm font-semibold text-ink">Fynora sorted your statement.</p>
@@ -185,6 +186,6 @@ export function InviteFriendCard({ statementImportIds }: { statementImportIds: s
           Not now
         </button>
       </div>
-    </section>
+    </GlassPanel>
   );
 }

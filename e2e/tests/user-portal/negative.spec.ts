@@ -1,4 +1,4 @@
-import { test, expect, uploadStatement, chooseOtherBank } from '../../fixtures/test';
+import { test, expect, uploadStatement, chooseOtherBank, paymentsRead, addButton, importFinished } from '../../fixtures/test';
 import { csv, FIVE_ROW_STATEMENT } from '../../fixtures/statements';
 import { transactionsFor, count, query } from '../../fixtures/db';
 import { API_BASE } from '../../fixtures/config';
@@ -20,13 +20,13 @@ test.describe('Phase 12 — negative and interruption cases', () => {
   test('double-clicking Confirm imports once, not twice', async ({ userPage, user }) => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
-    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
+    await expect(paymentsRead(userPage, 5)).toBeVisible({ timeout: 20_000 });
 
     await chooseOtherBank(userPage);
-    const confirm = userPage.getByRole('button', { name: /confirm import/i });
+    const confirm = addButton(userPage);
     await confirm.dblclick();
 
-    await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 30_000 });
+    await expect(importFinished(userPage)).toBeVisible({ timeout: 30_000 });
     expect(await transactionsFor(user.id), 'one click, two imports').toHaveLength(5);
     expect(
       await count('select count(*) from statement_imports where user_id = $1', [user.id]),
@@ -62,17 +62,21 @@ test.describe('Phase 12 — negative and interruption cases', () => {
     expect(await transactionsFor(user.id)).toHaveLength(5);
   });
 
-  /** A staged-but-unconfirmed session has written nothing, so a refresh loses the review and
-   *  nothing else. What must NOT happen is a half-import. */
-  test('refreshing mid-review loses the review and nothing else', async ({ userPage, user }) => {
+  /** Nothing is added by leaving, and nothing that was answered is lost: after a reload the
+   *  import is offered again, and opens with the box still unticked. */
+  test('refreshing mid-review adds nothing and loses nothing', async ({ userPage, user }) => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
-    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
+    await expect(paymentsRead(userPage, 5)).toBeVisible({ timeout: 20_000 });
+    await userPage.getByTestId('payment-1').getByRole('checkbox').uncheck();
+    await expect(userPage.getByText('Your answers are saved as you go.')).toBeVisible({ timeout: 10_000 });
 
     await userPage.reload();
+    await userPage.getByRole('button', { name: 'Finish checking' }).click({ timeout: 20_000 });
 
+    await expect(paymentsRead(userPage, 5)).toBeVisible({ timeout: 20_000 });
+    await expect(userPage.getByTestId('payment-1').getByRole('checkbox')).not.toBeChecked();
     expect(await transactionsFor(user.id), 'a reload wrote something').toHaveLength(0);
-    await expect(userPage.locator('body')).not.toBeEmpty();
   });
 
   /** The session survives server-side, so the work of uploading is not thrown away — that is what
@@ -80,7 +84,7 @@ test.describe('Phase 12 — negative and interruption cases', () => {
   test('an abandoned review can still be found afterwards', async ({ userPage, api }) => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
-    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
+    await expect(paymentsRead(userPage, 5)).toBeVisible({ timeout: 20_000 });
 
     await userPage.goto('/app');
 
@@ -93,10 +97,10 @@ test.describe('Phase 12 — negative and interruption cases', () => {
   test('the back button after a completed import does not re-run it', async ({ userPage, user }) => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
-    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
+    await expect(paymentsRead(userPage, 5)).toBeVisible({ timeout: 20_000 });
     await chooseOtherBank(userPage);
-    await userPage.getByRole('button', { name: /confirm import/i }).click();
-    await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 30_000 });
+    await addButton(userPage).click();
+    await expect(importFinished(userPage)).toBeVisible({ timeout: 30_000 });
 
     await userPage.goBack();
     await userPage.goForward();
@@ -134,9 +138,9 @@ test.describe('Phase 12 — negative and interruption cases', () => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
 
-    await expect(userPage.getByText(/uploading|processing|%|please wait/i).first())
+    await expect(userPage.getByText(/uploading|reading|%/i).first())
       .toBeVisible({ timeout: 10_000 });
-    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 30_000 });
+    await expect(paymentsRead(userPage, 5)).toBeVisible({ timeout: 30_000 });
   });
 
   /** A failed upload must be retryable without re-picking the file — otherwise a transient blip
@@ -157,7 +161,7 @@ test.describe('Phase 12 — negative and interruption cases', () => {
     });
 
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
-    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 30_000 });
+    await expect(paymentsRead(userPage, 5)).toBeVisible({ timeout: 30_000 });
   });
 
   test('an expired or unknown session is refused with an explanation, not a stack trace',
@@ -176,7 +180,7 @@ test.describe('Phase 12 — negative and interruption cases', () => {
 
   test('an expired session logs the user out rather than half-working', async ({ userPage, user }) => {
     await userPage.goto('/app/import');
-    await expect(userPage.getByTestId('statement-file-input')).toBeAttached({ timeout: 20_000 });
+    await expect(userPage.getByTestId('statement-file')).toBeAttached({ timeout: 20_000 });
 
     // Since SEC-01 (#187) the access token is in-memory only and the real session is an HttpOnly
     // refresh cookie -- clearing storage doesn't touch it, so this used to pass by accident (the

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchExistingAccount, sameBankAccounts } from './accountMatch';
+import { accountConflict, matchExistingAccount, sameBankAccounts } from './accountMatch';
 import type { Account, BankInfo, DetectedAccountInfo } from '../types';
 
 const KOTAK: BankInfo = {
@@ -215,5 +215,32 @@ describe('sameBankAccounts', () => {
     const linked = account({ id: 'acc-aa', primarySource: 'ACCOUNT_AGGREGATOR', aaSyncStale: false });
     const stale = account({ id: 'acc-aa-stale', primarySource: 'ACCOUNT_AGGREGATOR', aaSyncStale: true });
     expect(sameBankAccounts(KOTAK.id, 'SAVINGS', [linked, stale]).map((a) => a.id)).toEqual(['acc-aa-stale']);
+  });
+});
+
+describe('accountConflict', () => {
+  const OTHER: BankInfo = { ...KOTAK, id: 'OTHER' };
+  const chosen = account({ bank: KOTAK, accountNumberMasked: 'XX4587' });
+
+  it('none when the bank and the last digits agree, however each is masked', () => {
+    expect(accountConflict(detected({ accountNumberMasked: 'XXXXXX4587' }), chosen)).toBeNull();
+    expect(accountConflict(detected({ accountNumberMasked: 'XXXX994587' }), chosen)).toBeNull();
+  });
+  it('on the bank, when both are known and differ', () => {
+    expect(accountConflict(detected({ bank: HDFC, bankSource: 'FILE' }), chosen)).toEqual({ on: 'bank' });
+    expect(accountConflict(detected({ bank: HDFC, bankSource: 'FILE', accountNumberMasked: 'XX4587' }), chosen)).toEqual({ on: 'bank' });
+  });
+  it('on the number, at the same bank', () => {
+    expect(accountConflict(detected({ accountNumberMasked: 'XX1111' }), chosen)).toEqual({ on: 'number' });
+  });
+  it('unknown is not different', () => {
+    expect(accountConflict(detected({ bank: OTHER, bankSource: 'NONE' }), chosen)).toBeNull();
+    expect(accountConflict(detected({ bank: HDFC, bankSource: 'FILE' }), account({ bank: OTHER }))).toBeNull();
+    expect(accountConflict(detected({}), chosen)).toBeNull();
+    expect(accountConflict(detected({ accountNumberMasked: 'XX1111' }), account({ accountNumberMasked: null }))).toBeNull();
+    expect(accountConflict(detected({ accountNumberMasked: 'XX111' }), chosen)).toBeNull();
+  });
+  it('a bank taken from the layout and not from the file is not enough', () => {
+    expect(accountConflict(detected({ bank: HDFC, bankSource: 'PROFILE' }), chosen)).toBeNull();
   });
 });

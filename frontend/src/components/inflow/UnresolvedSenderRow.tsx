@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ChoiceScope, InflowKind, UnresolvedSender } from '../../api/endpoints';
 import { Button, FinoraCard } from '../../design-system';
+import { formatDate } from '../../utils/date';
 import { InflowKindPicker } from './InflowKindPicker';
 
 function fmt(n: number) {
@@ -40,7 +41,7 @@ export function UnresolvedSenderRow({ sender: s, kinds, open, onToggle, busy, on
           <span className="text-ink text-sm">{fmt(s.total)}</span>
         </div>
         <p className="text-xs text-muted">
-          {s.count} {s.count === 1 ? 'payment' : 'payments'} · latest {s.latestDate}{s.accountName ? ` · ${s.accountName}` : ''}
+          {s.count} {s.count === 1 ? 'payment' : 'payments'} · latest {formatDate(s.latestDate)}{s.accountName ? ` · ${s.accountName}` : ''}
         </p>
       </button>
       {open && (
