@@ -121,6 +121,10 @@ export const AUTH_REAUTH_REQUIRED = 'AUTH_019';
 // number is what to sign in with.
 export const AUTH_PHONE_ALREADY_REGISTERED = 'AUTH_011';
 
+// Fynora's own "there is no such record" (a 404 from OwnershipGuard). A 404 WITHOUT it may come from
+// the hosting service, which can answer 404 for every address while the server restarts, so a page
+// must check for this code before it tells anyone their record is gone.
+export const NOT_FOUND = 'NOT_FOUND';
 // An edit sent with the version that was open, after the payment changed: read it again and keep what was typed.
 export const TXN_CHANGED_SINCE = 'TXN_037';
 // Two changes to one record at the same moment: the later one is refused. Not only payments answer with it.

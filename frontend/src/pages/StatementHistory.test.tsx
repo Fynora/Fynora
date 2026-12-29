@@ -5,7 +5,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { accountsApi, entitlementsApi, importJobsApi, statementImportsApi, statementRefreshApi } from '../api/endpoints';
 import {
-  ENTITLEMENT_REQUIRED, PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED, RATE_LIMITED, STATEMENT_SUMMARY_TOO_LARGE,
+  ENTITLEMENT_REQUIRED, NOT_FOUND, PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED, RATE_LIMITED, STATEMENT_SUMMARY_TOO_LARGE,
 } from '../api/errorCodes';
 import { ThemeProvider } from '../context/ThemeContext';
 import { axeViolations } from '../test/a11y.measure';
@@ -87,6 +87,22 @@ describe('the page', () => {
     expect(screen.queryByText(/No statements|kept here/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('heading', { name: 'Axis Savings' })).toBeInTheDocument();
+  });
+
+  it('says a refresh failed, keeps what it had, and drops the message once a retry works', async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    draw('/app/statements', client);
+    await screen.findByRole('heading', { name: 'Axis Savings' });
+    const note = "We couldn't refresh. Showing what was last loaded.";
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+    vi.mocked(statementImportsApi.listGroupedByAccount).mockRejectedValueOnce(new Error('offline'));
+    await act(() => client.invalidateQueries({ queryKey: ['statement-imports'] }));
+    expect(await screen.findByText(note)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Axis Savings' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByText(note)).not.toBeInTheDocument());
+    expect(screen.getByRole('heading', { name: 'Axis Savings' })).toBeInTheDocument();
   });
 
   it('invites a first import when there is nothing yet', async () => {
@@ -288,7 +304,7 @@ describe('delete', () => {
 
   it('says it is gone when another tab deleted it, and reads the list again', async () => {
     const user = userEvent.setup();
-    vi.mocked(statementImportsApi.remove).mockRejectedValue(refuse('GEN_404', 404));
+    vi.mocked(statementImportsApi.remove).mockRejectedValue(refuse(NOT_FOUND, 404));
     const box = await open(user);
     serve({ ...axis, statements: [oct] });
     await user.click(within(box).getByRole('button', { name: 'Delete statement' }));
@@ -388,5 +404,38 @@ describe('downloads', () => {
     vi.mocked(statementImportsApi.downloadFile).mockRejectedValue(new Error('network'));
     await inDetails(user, /Download original/);
     expect(await within(await details()).findByRole('alert')).toHaveTextContent("We couldn't download the original file. Please try again.");
+  });
+});
+
+describe('a 404', () => {
+  const GONE = 'This statement is no longer here. It may have been deleted in another tab.';
+  const actions = [
+    { name: 'import again', call: 'reimport', open: 'Import this file again', confirm: 'Read it again', failed: "We couldn't re-import this statement. Please try again." },
+    { name: 'delete', call: 'remove', open: 'Delete statement', confirm: 'Delete statement', failed: "We couldn't delete this statement. Please try again." },
+    { name: 'original', call: 'downloadFile', open: /Download original/, confirm: null, failed: "We couldn't download the original file. Please try again." },
+    { name: 'summary', call: 'downloadSummary', open: /Fynora summary/, confirm: null, failed: "We couldn't make the summary PDF. Please try again." },
+  ] as const;
+  async function press({ call, open, confirm }: (typeof actions)[number], refusal: unknown) {
+    const user = userEvent.setup();
+    vi.mocked(statementImportsApi[call]).mockRejectedValue(refusal);
+    await inDetails(user, open);
+    if (confirm) await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: confirm }));
+  }
+
+  // While Fynora restarts, its host can answer 404 for every address, in its own words.
+  it.each(actions)('from the host is an ordinary failure, and the statement stays: $name', async (action) => {
+    await press(action, { response: { status: 404, data: { message: 'Application not found' } } });
+    // A download's failure is on the statement's row as well as in its open details.
+    const box = action.confirm ? screen.getByRole('alertdialog') : await details();
+    expect(await within(box).findByText(action.failed)).toBeInTheDocument();
+    expect(screen.queryByText(GONE)).not.toBeInTheDocument();
+    expect(screen.queryByText('Application not found')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Nov 2026 statement/, hidden: true })).toBeInTheDocument();
+    expect(statementImportsApi.listGroupedByAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(actions)('from Fynora takes the statement off the list: $name', async (action) => {
+    await press(action, refuse(NOT_FOUND, 404));
+    expect(await screen.findByText(GONE)).toBeInTheDocument();
   });
 });
