@@ -408,6 +408,14 @@ jobs:
       - name: Nav taxonomy drift
         run: python3 scripts/check-nav-taxonomy-drift.py
 
+      # Rule files that exist in both apps word for word, because there is no shared package. A fix
+      # made in one copy only would have the two apps tell a customer different things. It cannot be
+      # a phone test: a change to the web copy alone does not run the phone's tests.
+      - name: Shared client files
+        run: |
+          python3 scripts/check-shared-client-files.py --self-test
+          python3 scripts/check-shared-client-files.py
+
       # The companion to the check above: the taxonomy can be perfectly consistent and still be
       # measured wrong, if a link opens a destination without reporting it. That shipped twice --
       # once for search, once for every in-content link -- and it does not look like a gap in the

@@ -763,6 +763,9 @@ export interface StatementSummary {
   statementPeriodEnd: string | null;
   openingBalance: number | null;
   closingBalance: number | null;
+  /** A credit card statement's own figures; null on any other statement. */
+  totalAmountDue?: number | null;
+  paymentDueDate?: string | null;
   transactionsImported: number;
   transactionsSkipped: number;
   importedAt: string;
@@ -777,6 +780,13 @@ export interface StatementSummary {
   /** File names for the original and for Fynora's summary PDF, e.g. Fynora_Axis_S_1234_Nov2026.pdf. */
   downloadFileName?: string | null;
   summaryFileName?: string | null;
+  /** The statement that replaced this one, and the first live statement read from the same file into
+   *  the same account. Absent from an older server. */
+  supersededBy?: string | null;
+  sameFileAs?: string | null;
+  /** True when only the latest month of a longer file was added (the Free plan's one-month limit).
+   *  The period above is then that month. */
+  latestMonthOnly?: boolean;
 }
 
 export interface AccountStatementGroup {
