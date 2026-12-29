@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Button, useDialogA11y } from '../../design-system';
+import { CategoryBoxOpenNote } from '../CategoryBoxOpenNote';
 import { CategoryCombobox } from '../CategoryCombobox';
 import { limitProblem, parseLimit, replaceLimitNote } from '../../lib/budgetPace';
 import type { Budget } from '../../types';
@@ -19,12 +20,13 @@ export function NewBudgetDialog({ budgets, money, onClose, onSave }: {
   const [limitText, setLimitText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [boxOpen, setBoxOpen] = useState(false);
   const inFlight = useRef(false);
   const panelRef = useDialogA11y({ onClose, closeDisabled: saving });
   const existing = budgets.find((b) => b.categoryName.toLowerCase() === categoryName.toLowerCase());
 
   async function save() {
-    if (inFlight.current) return;
+    if (inFlight.current || boxOpen) return;
     if (!categoryName) {
       setError('Pick a category first.');
       return;
@@ -62,7 +64,7 @@ export function NewBudgetDialog({ budgets, money, onClose, onSave }: {
           <h2 id="new-budget-title" className="font-display text-lg font-bold text-ink">New budget</h2>
           <div className="space-y-1.5">
             <label htmlFor="new-budget-category" className="block text-xs font-medium text-muted">Category</label>
-            <CategoryCombobox inputId="new-budget-category" value={categoryName} onChange={(name) => { setCategoryName(name); setError(null); }} />
+            <CategoryCombobox inputId="new-budget-category" value={categoryName} onChange={(name) => { setCategoryName(name); setError(null); }} onBoxOpen={setBoxOpen} />
             {existing && <p className="text-xs text-warning">{replaceLimitNote(existing.categoryName, existing.monthlyLimit, money)}</p>}
           </div>
           <div className="space-y-1.5">
@@ -81,9 +83,10 @@ export function NewBudgetDialog({ budgets, money, onClose, onSave }: {
             </div>
           </div>
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+          <CategoryBoxOpenNote open={boxOpen} />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
-            <Button onClick={() => void save()} loading={saving}>Save budget</Button>
+            <Button onClick={() => void save()} loading={saving} disabled={boxOpen}>Save budget</Button>
           </div>
         </div>
       </div>

@@ -976,3 +976,67 @@ describe('QuickSortCard "Who is X to you?"', () => {
     expect(screen.getByRole('group', { name: 'Who is Sample Cook to you?' })).toBeInTheDocument();
   });
 });
+
+describe('QuickSortCard — making a category for a question', () => {
+  const COFFEE = { id: 'c-1', name: 'Coffee', isSystem: false, icon: 'coffee', color: 'orange' };
+  const TEA = { id: 'c-2', name: 'Tea', isSystem: false, icon: 'coffee', color: 'orange' };
+  const answered = { filed: 3 };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(categoriesApi.list).mockResolvedValue([COFFEE]);
+    vi.mocked(categoriesApi.options).mockResolvedValue({ icons: [], colors: [] });
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([
+      question({ id: 'q-1', anchorTransactionId: 'txn-1', payee: 'FIRST STORE' }),
+      question({ id: 'q-2', anchorTransactionId: 'txn-2', payee: 'SECOND STORE' }),
+      question({ id: 'q-3', anchorTransactionId: 'txn-3', payee: 'THIRD STORE' }),
+    ]));
+  });
+
+  async function openBox(name: string) {
+    await userEvent.click(await screen.findByRole('button', { name: 'More…' }));
+    await userEvent.click(screen.getByRole('combobox'));
+    await userEvent.click(await screen.findByRole('button', { name: 'New category' }));
+    await userEvent.type(screen.getByPlaceholderText('Category name'), name);
+  }
+
+  it.each([['Save', 'Tea'], ['Use Coffee', 'coffee']])('%s pressed twice answers one question, not two', async (button, name) => {
+    let finish = () => {};
+    vi.mocked(categoriesApi.create).mockResolvedValue(TEA);
+    vi.mocked(transactionsApi.quickSortAnswer).mockImplementation(() => new Promise((r) => { finish = () => r(answered); }));
+    renderCard();
+    await openBox(name);
+
+    await userEvent.click(await screen.findByRole('button', { name: button }));
+    await waitFor(() => expect(transactionsApi.quickSortAnswer).toHaveBeenCalledTimes(1));
+    await userEvent.click(screen.getByRole('button', { name: button }));
+    finish();
+
+    expect(await screen.findByText(/SECOND STORE/)).toBeInTheDocument();
+    expect(transactionsApi.quickSortAnswer).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not answer a question skipped while its category was being saved', async () => {
+    let finish = () => {};
+    vi.mocked(categoriesApi.create).mockImplementation(() => new Promise((r) => { finish = () => r(TEA); }));
+    vi.mocked(transactionsApi.quickSortAnswer).mockResolvedValue(answered);
+    renderCard();
+    await openBox('Tea');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    finish();
+
+    await waitFor(() => expect(categoriesApi.list).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(/SECOND STORE/)).toBeInTheDocument();
+    expect(transactionsApi.quickSortAnswer).not.toHaveBeenCalled();
+  });
+
+  it('starts the next question with the list of categories, not the last question’s new one', async () => {
+    renderCard();
+    await openBox('Tea');
+    await userEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'More…' }));
+    expect(screen.queryByPlaceholderText('Category name')).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox')).toBeInTheDocument();
+  });
+});

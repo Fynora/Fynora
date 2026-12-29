@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Minus, Plus, X } from 'lucide-react';
 import { eventsApi, peopleApi, type OtherBill, type SplitMode, type TripEvent } from '../../api/endpoints';
 import { Button, useDialogA11y } from '../../design-system';
+import { CategoryBoxOpenNote } from '../CategoryBoxOpenNote';
 import { CategoryCombobox } from '../CategoryCombobox';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { friendBillParts, otherBillRequest, type FriendBillForm as FormState } from '../../lib/events';
@@ -70,6 +71,7 @@ export function FriendBillForm({ eventId, bill, onClose, onSaved }: {
   const [rows, setRows] = useState<Row[]>(() => (bill?.parts ?? []).filter((p) => p.personKey != null).map((p) => ({
     rowKey: `saved-${nextKey.current++}`, who: { key: p.personKey as string, label: p.name }, amount: amountText(p.amount), parts: p.parts ?? 1,
   })));
+  const [boxOpen, setBoxOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -239,7 +241,7 @@ export function FriendBillForm({ eventId, bill, onClose, onSaved }: {
                 <label htmlFor="friend-bill-category" className="block text-xs text-muted">Category (optional)</label>
                 <CategoryCombobox inputId="friend-bill-category" value={categoryName}
                   onChange={(name) => edit(() => { setCategoryName(name); setCategoryId(null); })}
-                  onSelect={(c) => setCategoryId(c.id)} />
+                  onSelect={(c) => setCategoryId(c.id)} onBoxOpen={setBoxOpen} />
               </>
             )}
           </div>
@@ -301,8 +303,9 @@ export function FriendBillForm({ eventId, bill, onClose, onSaved }: {
           ))}
           {over > 0 && <p className="text-sm font-medium text-danger">{`${exactRupees(over)} over`}</p>}
 
+          <CategoryBoxOpenNote open={boxOpen} />
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" disabled={busy || !fits} onClick={save}>Save</Button>
+            <Button size="sm" disabled={busy || !fits || boxOpen} onClick={save}>Save</Button>
             {bill && !locked && !confirmingDelete && (
               <Button size="sm" variant="secondary" disabled={busy} onClick={() => setConfirmingDelete(true)}>Delete</Button>
             )}

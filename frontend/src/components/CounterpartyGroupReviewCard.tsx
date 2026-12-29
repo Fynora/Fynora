@@ -162,7 +162,7 @@ export function CounterpartyGroupReviewCard() {
                     <motion.button
                       whileTap={{ scale: 0.96 }}
                       onClick={() => apply(g)}
-                      disabled={!picks[g.counterpartyKey] || applying === g.counterpartyKey}
+                      disabled={creatingFor === g.counterpartyKey || !picks[g.counterpartyKey] || applying === g.counterpartyKey}
                       className="bg-primary text-on-primary text-xs font-medium rounded-lg px-3 py-1.5 flex items-center gap-1 flex-shrink-0 disabled:opacity-40"
                     >
                       <Check size={13} />

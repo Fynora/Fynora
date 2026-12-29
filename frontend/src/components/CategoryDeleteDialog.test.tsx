@@ -166,3 +166,24 @@ describe('CategoryDeleteDialog', () => {
     expect(onDeleted).not.toHaveBeenCalled();
   });
 });
+
+describe('CategoryDeleteDialog — while a new category is being made', () => {
+  it('does not move everything to the category picked before', async () => {
+    vi.mocked(categoriesApi.list).mockResolvedValue([CATEGORY, { id: '2', name: 'SIP', isSystem: false, icon: 'tag', color: 'gray' }]);
+    vi.mocked(categoriesApi.options).mockResolvedValue({ icons: [], colors: [] });
+    vi.mocked(categoriesApi.usage).mockResolvedValue({ transactionCount: 5, hasBudget: false, ruleCount: 0, learningRowCount: 0 });
+    renderWithClient(<CategoryDeleteDialog category={CATEGORY} onDeleted={vi.fn()} onCancel={vi.fn()} />);
+    await userEvent.click(await screen.findByRole('combobox'));
+    await userEvent.click(await screen.findByRole('option', { name: /SIP/ }));
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
+
+    await userEvent.click(screen.getByRole('combobox'));
+    await userEvent.click(await screen.findByRole('button', { name: 'New category' }));
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(screen.getByText('Save or cancel the category first.')).toBeInTheDocument();
+
+    await userEvent.click(screen.getAllByRole('button', { name: 'Cancel' })[0]);
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
+    expect(screen.queryByText('Save or cancel the category first.')).not.toBeInTheDocument();
+  });
+});

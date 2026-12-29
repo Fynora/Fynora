@@ -14,16 +14,18 @@ const refreshed = vi.fn();
 vi.mock('../../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: () => refreshed }));
 // The combobox has its own tests; here a plain list stands in for it.
 vi.mock('../CategoryCombobox', () => ({
-  CategoryCombobox: ({ value, onChange, onSelect }: {
+  CategoryCombobox: ({ value, onChange, onSelect, onBoxOpen }: {
     value: string; onChange: (name: string) => void; onSelect?: (c: { id: string; name: string }) => void;
+    onBoxOpen?: (open: boolean) => void;
   }) => (
+    <><button type="button" onClick={() => onBoxOpen?.(true)}>New category</button>
     <select aria-label="Category" value={value} onChange={(e) => {
       onChange(e.target.value);
       onSelect?.({ id: `id-${e.target.value}`, name: e.target.value });
     }}>
       <option value="">None</option>
       <option value="Dining">Dining</option>
-    </select>
+    </select></>
   ),
 }));
 
@@ -196,6 +198,16 @@ describe('FriendBillForm', () => {
     await press('Yes, delete it');
     expect(deleteOtherBill).toHaveBeenCalledWith('e-1', 'ob-1');
     expect(onSaved).toHaveBeenCalledWith(trip);
+  });
+
+  it('waits for a new category to be saved', async () => {
+    show();
+    await pickPayer('Sample Priya');
+    await fill('Sample dinner', '900');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    await press('New category');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByText('Save or cancel the category first.')).toBeInTheDocument();
   });
 
   it('categoryIsSent', async () => {

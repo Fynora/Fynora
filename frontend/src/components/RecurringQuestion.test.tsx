@@ -140,3 +140,20 @@ describe('RecurringQuestion', () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+describe('RecurringQuestion — while a new category is being made', () => {
+  it('does not answer with the category picked before', async () => {
+    vi.mocked(categoriesApi.list).mockResolvedValue(categories(ALL) as any);
+    vi.mocked(categoriesApi.options).mockResolvedValue({ icons: [], colors: [] } as any);
+    renderQuestion();
+    await userEvent.click(await screen.findByRole('button', { name: 'Something else' }));
+    await userEvent.click(screen.getByRole('combobox'));
+    await userEvent.click((await screen.findAllByRole('option'))[0]);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+
+    await userEvent.click(screen.getByRole('combobox'));
+    await userEvent.click(await screen.findByRole('button', { name: 'New category' }));
+    expect(screen.getByText('Save or cancel the category first.')).toBeInTheDocument();
+    for (const save of screen.getAllByRole('button', { name: 'Save' })) expect(save).toBeDisabled();
+  });
+});

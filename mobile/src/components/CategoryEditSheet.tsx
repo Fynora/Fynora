@@ -28,11 +28,18 @@ interface Props {
   onSaved: (category: CategoryOption) => void;
 }
 
+/** Where the first icon to share a drawing is not the one it shows: a shirt, picked for clothes, must not become a
+ *  washing machine on the web. */
+const DRAWN_AS: Record<string, string> = { 'shirt-outline': 'shirt', 'fast-food-outline': 'sandwich' };
+
 function onePerDrawing(icons: { token: string; label: string }[], current: string | undefined) {
   const taken = new Set(current ? [iconNameFor(current)] : []);
+  const offered = new Set(icons.map((i) => i.token));
   return icons.filter(({ token }) => {
     if (token === current) return true;
     const drawing = iconNameFor(token);
+    const shown = DRAWN_AS[drawing];
+    if (shown && shown !== token && offered.has(shown)) return false;
     if (taken.has(drawing)) return false;
     taken.add(drawing);
     return true;
@@ -142,8 +149,8 @@ export function CategoryEditSheet({ mode, initialName, category, onClose, onSave
                     accessibilityState={{ selected: isSelected }}
                     style={[
                       styles.colorDot,
-                      { backgroundColor: col.label },
-                      isSelected && { borderWidth: 2, borderColor: c.ink },
+                      // The edge keeps slate and navy visible on the dark sheet.
+                      { backgroundColor: col.label, borderWidth: isSelected ? 2 : 1, borderColor: isSelected ? c.ink : c.muted },
                     ]}
                   >
                     {isSelected ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : null}

@@ -16,6 +16,7 @@ import { monthOf, spendingIn } from '../lib/fyn';
 import { AskOnceCard } from '../components/AskOnceCard';
 import { useCategoryScopePrompt } from '../components/CategoryScopePrompt';
 import { CategoryCombobox } from '../components/CategoryCombobox';
+import { CategoryBoxOpenNote } from '../components/CategoryBoxOpenNote';
 import { CategoryCreateEditPanel } from '../components/CategoryCreateEditPanel';
 import { MerchantGroupReviewCard } from '../components/MerchantGroupReviewCard';
 import { CounterpartyGroupReviewCard } from '../components/CounterpartyGroupReviewCard';
@@ -1748,6 +1749,8 @@ function EditTransactionModal({
   const [type, setType] = useState<'INCOME' | 'EXPENSE'>(transaction.type);
   const [category, setCategory] = useState(transaction.categoryName);
   const [creatingCategory, setCreatingCategory] = useState<string | null>(null);
+  const [pickerBoxOpen, setPickerBoxOpen] = useState(false);
+  const boxOpen = creatingCategory !== null || pickerBoxOpen;
   const [notes, setNotes] = useState(transaction.notes ?? '');
   const [tagsInput, setTagsInput] = useState((transaction.tags ?? []).join(', '));
   const [saving, setSaving] = useState(false);
@@ -1857,6 +1860,7 @@ function EditTransactionModal({
                   value={category}
                   onChange={setCategory}
                   onCreateNew={setCreatingCategory}
+                  onBoxOpen={setPickerBoxOpen}
                 />
               )}
             </div>
@@ -1870,11 +1874,12 @@ function EditTransactionModal({
             </div>
           </div>
 
+          <CategoryBoxOpenNote open={boxOpen} className="text-xs text-muted mt-4" />
           <div className="flex gap-3 mt-5">
             <Button
               onClick={save}
               loading={saving}
-              disabled={!description.trim() || !amount || !(parseFloat(amount) > 0)}
+              disabled={boxOpen || !description.trim() || !amount || !(parseFloat(amount) > 0)}
             >
               Save changes
             </Button>
