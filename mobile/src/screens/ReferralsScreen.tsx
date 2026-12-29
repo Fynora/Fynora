@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  AccessibilityInfo, Animated, Image, Linking, Platform, Pressable, 
+  AccessibilityInfo, Animated, Image, Linking, Platform, Pressable,
   Share, StyleSheet, Text, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
