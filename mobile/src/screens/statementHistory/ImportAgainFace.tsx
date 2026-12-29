@@ -12,7 +12,8 @@ export function ImportAgainFace({ needsPassword, wrong, error, busy, onImport }:
   const c = useTheme();
   const [password, setPassword] = useState('');
   const ready = !needsPassword || password !== '';
-  const send = () => { if (ready && !busy) onImport(needsPassword ? password : undefined); };
+  /** The keyboard's own key sends what the box holds, which on a slow phone can be ahead of the state. */
+  const send = (typed: string) => { if ((!needsPassword || typed !== '') && !busy) onImport(needsPassword ? typed : undefined); };
   return (
     <FaceBody>
       <Text style={[typography.bodyM, { color: c.ink }]}>Fynora reads the stored file again and shows you what it found. Nothing changes until you confirm.</Text>
@@ -21,7 +22,7 @@ export function ImportAgainFace({ needsPassword, wrong, error, busy, onImport }:
         <View>
           <TextField
             label="Statement password" secure value={password} onChangeText={setPassword} editable={!busy} autoFocus
-            autoCapitalize="none" autoCorrect={false} returnKeyType="go" onSubmitEditing={send}
+            autoCapitalize="none" autoCorrect={false} returnKeyType="go" onSubmitEditing={(e) => send(e.nativeEvent.text)}
             // The bank's password for one document, not a Fynora login: it does not belong in the phone's password manager.
             autoComplete="off" textContentType="none"
             error={wrong ? "That password didn't open this statement. Check it and try again." : null}
@@ -30,7 +31,7 @@ export function ImportAgainFace({ needsPassword, wrong, error, busy, onImport }:
         </View>
       ) : null}
       {error ? <Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>{error}</Text> : null}
-      <Button label="Read it again" onPress={send} loading={busy} disabled={!ready} />
+      <Button label="Read it again" onPress={() => send(password)} loading={busy} disabled={!ready} />
     </FaceBody>
   );
 }

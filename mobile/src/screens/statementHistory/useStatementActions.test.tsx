@@ -135,8 +135,9 @@ describe('deleting', () => {
     const hook = await start();
     const { confirm } = await ask(hook);
     await act(async () => { confirm(); });
-    expect(hook.result.current.errorFor('nov')).toBe("We couldn't delete this statement. Please try again.");
-    expect(hook.result.current.errorFor('oct')).toBeNull();
+    expect(hook.result.current.errorFor('nov', 'delete')).toBe("We couldn't delete this statement. Please try again.");
+    expect(hook.result.current.errorFor('nov', 'file')).toBeNull();
+    expect(hook.result.current.errorFor('oct', 'delete')).toBeNull();
     expect(hook.onClose).not.toHaveBeenCalled();
     expect(hook.ids()).toEqual(['nov', 'old', 'oct']);
     expectHaptics({ error: 1 });
@@ -182,7 +183,7 @@ describe('the two files', () => {
     expect(result.current).toMatchObject({ summaryIncluded: null, wholeFileAllowed: null });
     await act(() => result.current.summary(nov));
     expect(result.current.plusFor).toBe('nov');
-    expect(result.current.errorFor('nov')).toBeNull();
+    expect(result.current.errorFor('nov', 'file')).toBeNull();
     expect(plans.mine).toHaveBeenCalledTimes(2);
   });
   it('does not turn another statement into a Plus page when the refusal arrives late', async () => {
@@ -199,8 +200,8 @@ describe('the two files', () => {
     api.downloadSummary.mockRejectedValue(refusal(code));
     const { result } = await start();
     await act(() => result.current.summary(nov));
-    expect(result.current.errorFor('nov')).toBe('server words');
-    expect(result.current.errorFor('oct')).toBeNull();
+    expect(result.current.errorFor('nov', 'file')).toBe('server words');
+    expect(result.current.errorFor('oct', 'file')).toBeNull();
   });
 });
 
@@ -215,7 +216,7 @@ describe('a statement the server no longer has', () => {
       alert.mockRestore();
     } else await act(() => hook.result.current[action](nov));
     expect(hook.onGone).toHaveBeenCalledWith('nov');
-    expect(hook.result.current.errorFor('nov')).toBeNull();
+    expect(hook.result.current.failure).toBeNull();
     expect(hook.result.current.again).toBeNull();
     expect(hook.ids()).toEqual(['old', 'oct']);
   });

@@ -57,11 +57,15 @@ export function StatementFace({ entry: { statement: s, group }, dates, actions, 
   const busy = actions.busyId !== null;
   const making = actions.downloading?.statementId === s.id ? actions.downloading.kind : null;
   const locked = actions.summaryIncluded === false;
-  const error = actions.errorFor(s.id);
 
   const transactions = own.data;
   const newest = [...transactions ?? []].sort((a, b) => b.date.localeCompare(a.date));
   const sums = moneyInOut(newest);
+  /** Beside the button that failed: Delete can be a long list away from the files. */
+  const problem = (of: 'delete' | 'file') => {
+    const message = actions.errorFor(s.id, of);
+    return message ? <Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>{message}</Text> : null;
+  };
   const small = [typography.bodyS, { color: c.mutedInk }];
   const words = [typography.bodyS, { color: c.ink }];
 
@@ -120,7 +124,7 @@ export function StatementFace({ entry: { statement: s, group }, dates, actions, 
         busy={making === 'summary'} disabled={busy || actions.downloading !== null} onPress={() => void actions.summary(s)}
         tag={locked ? 'Plus' : undefined} spoken={locked ? 'Fynora summary, part of Plus' : undefined}
       />
-      {error ? <Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>{error}</Text> : null}
+      {problem('file')}
 
       {transactions ? (
         <View style={styles.heading}>
@@ -163,6 +167,8 @@ export function StatementFace({ entry: { statement: s, group }, dates, actions, 
       <View style={[styles.last, { borderTopColor: withAlpha(c.ink, 0.1) }]}>
         {quiet('Import this file again', 'refresh-outline', () => actions.startAgain(s), busy || blocked !== null, c.ink, blocked ?? undefined)}
         {blocked ? <Text style={[small, styles.why]}>{blocked}</Text> : null}
+        {/* Above Delete: under it, it could be out of sight. */}
+        {problem('delete')}
         {quiet('Delete statement', 'trash-outline', () => actions.askDelete(s, group, transactions?.length ?? null, comingBack), busy, c.dangerInk)}
       </View>
     </View>
@@ -172,7 +178,7 @@ export function StatementFace({ entry: { statement: s, group }, dates, actions, 
     // A list, not a scroll of everything: "Show all" can be several hundred.
     <FlatList
       data={showAll ? newest : newest.slice(0, FIRST)} keyExtractor={(t) => t.id} renderItem={({ item }) => <TransactionRow t={item} />}
-      ListHeaderComponent={top} ListFooterComponent={bottom} style={styles.list}
+      ListHeaderComponent={top} ListFooterComponent={bottom} style={styles.list} contentContainerStyle={styles.listBody}
     />
   );
 }
@@ -203,7 +209,9 @@ function TransactionRow({ t }: { t: Transaction }) {
 }
 
 const styles = StyleSheet.create({
-  list: { flexGrow: 0, flexShrink: 1 },
+  // Out to the sheet's edge, so the scroll bar is not drawn over the amounts.
+  list: { flexGrow: 0, flexShrink: 1, marginHorizontal: -spacing.md },
+  listBody: { paddingHorizontal: spacing.md },
   part: { gap: spacing.ms },
   note: { borderRadius: radius.lg, paddingHorizontal: spacing.ms, paddingVertical: spacing.sm },
   heading: { gap: 2, marginTop: spacing.sm, marginBottom: spacing.sm },

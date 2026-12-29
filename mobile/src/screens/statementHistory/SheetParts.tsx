@@ -84,6 +84,7 @@ const styles = StyleSheet.create({
   tag: { borderRadius: 999, borderWidth: 1, paddingHorizontal: spacing.sm, paddingVertical: 1 },
   link: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   line: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: spacing.md, paddingVertical: 6 },
-  scroll: { flexGrow: 0, flexShrink: 1 },
-  body: { gap: spacing.ms, paddingBottom: spacing.sm },
+  // Out to the sheet's edge, so the scroll bar is not drawn over the amounts.
+  scroll: { flexGrow: 0, flexShrink: 1, marginHorizontal: -spacing.md },
+  body: { gap: spacing.ms, paddingBottom: spacing.sm, paddingHorizontal: spacing.md },
 });

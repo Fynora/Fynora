@@ -105,6 +105,19 @@ describe('a statement', () => {
     expect(within(words()).getByText(/^Shop/).props.numberOfLines).toBeUndefined();
     size.mockRestore();
   });
+  it('says a failed delete beside Delete, which a long list puts far from the files', async () => {
+    api.remove.mockRejectedValueOnce(new Error('offline'));
+    const alert = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
+    await open('mar', account());
+    await loaded();
+    fireEvent.press(button('Delete statement'));
+    await act(async () => { alert.mock.calls[0][2]![1].onPress!(); });
+    alert.mockRestore();
+    const spoken = JSON.stringify(view.UNSAFE_root.findAll((n) => typeof n.type === 'string'
+      && (['Import this file again', 'Delete statement'].includes(n.props.accessibilityLabel) || n.props.accessibilityRole === 'alert')).map((n) => n.props.accessibilityLabel ?? 'alert'));
+    expect(spoken).toBe('["Import this file again","alert","Delete statement"]');
+    expect(view.getByRole('alert')).toHaveTextContent("We couldn't delete this statement. Please try again.");
+  });
   it('has a total due and a due date for a card, not balances', async () => {
     await open('mar', account([aStatement('mar', '2026-03-01', '2026-03-31', { totalAmountDue: 4200, paymentDueDate: '2026-04-18', closingBalance: 1 })], { accountType: 'CREDIT_CARD' }));
     expect(view.getByLabelText('Total due, ₹4,200.00')).toBeOnTheScreen();
@@ -235,6 +248,18 @@ describe('a gap', () => {
 
 describe('importing again', () => {
   const field = () => view.queryByLabelText('Statement password');
+  it('sends what the box holds when the keyboard sends it, even ahead of the screen', async () => {
+    api.reimport.mockRejectedValue(refusal(PDF_PASSWORD_REQUIRED));
+    await open('mar', account());
+    fireEvent.press(button('Import this file again'));
+    await act(async () => { fireEvent.press(button('Read it again')); });
+    fireEvent.changeText(field()!, 'SYNTH-P');
+    await act(async () => { fireEvent(field()!, 'submitEditing', { nativeEvent: { text: 'SYNTH-PW' } }); });
+    expect(api.reimport).toHaveBeenLastCalledWith('mar', 'SYNTH-PW');
+    const calls = api.reimport.mock.calls.length;
+    await act(async () => { fireEvent(field()!, 'submitEditing', { nativeEvent: { text: '' } }); });
+    expect(api.reimport).toHaveBeenCalledTimes(calls);
+  });
   it('asks for the password only when the server does, keeps a wrong one, and closes when it works', async () => {
     api.reimport.mockRejectedValueOnce(refusal(PDF_PASSWORD_REQUIRED)).mockRejectedValueOnce(refusal(PDF_PASSWORD_INVALID)).mockResolvedValueOnce({ accountId: 'sbi', accountName: 'SBI Savings', staging: {} as never });
     await open('mar', account());

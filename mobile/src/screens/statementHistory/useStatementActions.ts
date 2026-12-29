@@ -15,7 +15,7 @@ import { trackNavigation } from '../../lib/trackNavigation';
 import type { AppTabParamList, MoreStackParamList } from '../../navigation/types';
 import type { AccountStatementGroup, StatementSummary } from '../../types';
 
-type Failure = { statementId: string; message: string };
+type Failure = { statementId: string; of: 'delete' | 'file'; message: string };
 type Again = { statementId: string; needsPassword: boolean; wrong: boolean; error: string | null };
 
 const isGone = (e: unknown) => (e as { response?: { status?: number } } | undefined)?.response?.status === 404;
@@ -123,7 +123,7 @@ export function useStatementActions({ openId, onClose, onGone }: {
     removed(statement.id);
   }, (e) => {
     hapticError();
-    setFailure({ statementId: statement.id, message: toUserMessage(e, "We couldn't delete this statement. Please try again.") });
+    setFailure({ statementId: statement.id, of: 'delete', message: toUserMessage(e, "We couldn't delete this statement. Please try again.") });
   });
 
   /** `held` and `returning` are how many transactions go, and how many come back; null when not known. */
@@ -151,7 +151,7 @@ export function useStatementActions({ openId, onClose, onGone }: {
         if (open.current === statement.id) setPlusFor(statement.id);
       } else {
         reportTransportFailure(e, kind === 'summary' ? 'statement-history:summary' : 'statement-history:share', startedAt);
-        setFailure({ statementId: statement.id, message: toUserMessage(e, fallback) });
+        setFailure({ statementId: statement.id, of: 'file', message: toUserMessage(e, fallback) });
       }
     } finally {
       sharing.current = false;
@@ -178,7 +178,7 @@ export function useStatementActions({ openId, onClose, onGone }: {
     downloading,
     /** The last failure, for the page to say when its statement is not open any more. */
     failure,
-    errorFor: (id: string) => (failure?.statementId === id ? failure.message : null),
+    errorFor: (id: string, of: Failure['of']) => (failure?.statementId === id && failure.of === of ? failure.message : null),
     summaryIncluded,
     wholeFileAllowed,
     /** The statement whose sheet says the summary is part of Plus. */
