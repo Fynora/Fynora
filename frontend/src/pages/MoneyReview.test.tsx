@@ -94,7 +94,7 @@ describe('MoneyReview', () => {
       expect(await screen.findByText('Done. This now cost you ₹141.')).toBeInTheDocument();
       await waitFor(() => expect(inflowApi.unresolved).toHaveBeenCalledTimes(2));
       expect(screen.getByText('Done. This now cost you ₹141.')).toBeInTheDocument();
-      expect(screen.getByText('1 payment · latest 2026-10-20 · Savings One')).toBeInTheDocument();
+      expect(screen.getByText('1 payment · latest 20 Oct 2026 · Savings One')).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
       await waitFor(() => expect(inflowApi.unresolved).toHaveBeenCalledTimes(3));
@@ -127,7 +127,7 @@ describe('MoneyReview', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'No' }));
       await userEvent.click(screen.getByRole('button', { name: 'Not sure' }));
       expect(await screen.findByText('It stays in this list.')).toBeInTheDocument();
-      expect(await screen.findByText('2 payments · latest 2026-10-31 · Savings One')).toBeInTheDocument();
+      expect(await screen.findByText('2 payments · latest 31 Oct 2026 · Savings One')).toBeInTheDocument();
     });
 
     it('More choices opens the full picker for that payment only, and closing it asks again', async () => {
@@ -137,7 +137,7 @@ describe('MoneyReview', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'No' }));
       await userEvent.click(screen.getByRole('button', { name: 'More choices' }));
       const opened = screen.getByRole('button', { expanded: true });
-      expect(opened).toHaveTextContent('1 payment · latest 2026-10-31');
+      expect(opened).toHaveTextContent('1 payment · latest 31 Oct 2026');
       expect(opened).toHaveFocus();
       await userEvent.click(opened);
       expect(screen.getByRole('button', { name: 'Yes, refund' })).toBeInTheDocument();

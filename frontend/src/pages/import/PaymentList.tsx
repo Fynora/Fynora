@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type Dispatch, type RefObject } from 'react';
 import type { CategoryOption } from '../../api/endpoints';
 import { GlassPanel } from '../../components/GlassPanel';
-import { COLOR_HEX, ICON_COMPONENTS } from '../../lib/categoryIcons';
+import { categoryColor, iconFor } from '../../lib/categoryIcons';
 import { formatForeignAmount } from '../../lib/foreignAmount';
 import { isUnconfirmedGuess } from '../../lib/importReview';
 import { longMonth } from '../../lib/statementMonths';
@@ -129,8 +129,7 @@ const PaymentRow = memo(function PaymentRow({ index: i, section, row, included, 
   dispatch: Dispatch<CheckAction>;
 }) {
   const out = !included && !asked;
-  const Icon = ICON_COMPONENTS[option?.icon ?? 'tag'] ?? ICON_COMPONENTS.tag;
-  const color = COLOR_HEX[option?.color ?? 'gray'] ?? COLOR_HEX.gray;
+  const Icon = iconFor(option?.icon);
   const foreign = formatForeignAmount(row.foreignCurrency, row.foreignAmount);
   const facts = [
     ...(why ? [`Row ${i + 1}`] : []), day(row.date, false), ...(row.merchant ? [row.merchant] : []),
@@ -148,7 +147,7 @@ const PaymentRow = memo(function PaymentRow({ index: i, section, row, included, 
           onChange={(e) => dispatch({ type: 'tick', section, index: i, include: e.target.checked })}
         />
       </label>
-      <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-[10px]" style={{ background: `${color}20`, color }}>
+      <span aria-hidden="true" className="category-tile grid h-8 w-8 place-items-center rounded-[10px]" style={categoryColor(option?.color)}>
         <Icon size={16} />
       </span>
       <div className="min-w-0">
