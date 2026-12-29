@@ -173,6 +173,8 @@ describe('EventScreen', () => {
     show();
     fireEvent.press(await screen.findByRole('button', { name: 'Mark finished' }));
     await waitFor(() => expect(edit).toHaveBeenCalledWith('goa', expect.objectContaining({ status: 'FINISHED' })));
+    // Every button is off until the event is read again.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Archive' })).toBeEnabled());
     fireEvent.press(screen.getByRole('button', { name: 'Archive' }));
     await waitFor(() => expect(edit).toHaveBeenLastCalledWith('goa', expect.objectContaining({ status: 'ARCHIVED' })));
   });
