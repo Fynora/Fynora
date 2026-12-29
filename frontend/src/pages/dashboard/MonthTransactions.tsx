@@ -1,9 +1,8 @@
-import { ShoppingBag } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { CategoryOption } from '../../api/endpoints';
 import { MerchantLogo } from '../../components/MerchantLogo';
 import { Skeleton, useChartColors } from '../../design-system';
-import { COLOR_HEX, ICON_COMPONENTS } from '../../lib/categoryIcons';
+import { categoryColor, iconFor } from '../../lib/categoryIcons';
 import { rowTitle } from '../../lib/rowTitle';
 import { trackNavigation } from '../../lib/trackNavigation';
 import type { Transaction } from '../../types';
@@ -39,13 +38,13 @@ export function MonthTransactions({ month, rows, status, retry, categories }: {
       <ul>
         {rows.map((t) => {
           const category = byId.get(t.categoryId);
-          const Icon = ICON_COMPONENTS[category?.icon ?? 'tag'] ?? ShoppingBag;
+          const Icon = iconFor(category?.icon);
           const income = t.type === 'INCOME';
-          const color = income ? colors.success : (COLOR_HEX[category?.color ?? 'gray'] ?? COLOR_HEX.gray);
           return (
             <li key={t.id} className="dash-row flex-wrap">
-              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full" style={{ background: `${color}20` }}>
-                <MerchantLogo merchant={t.merchant} domain={t.logoDomain} size={36} className="rounded-full" fallback={<Icon size={16} style={{ color }} />} />
+              <span className={`grid h-9 w-9 flex-shrink-0 place-items-center rounded-full ${income ? '' : 'category-tile'}`}
+                style={income ? { background: `${colors.success}20`, color: colors.success } : categoryColor(category?.color)}>
+                <MerchantLogo merchant={t.merchant} domain={t.logoDomain} size={36} className="rounded-full" fallback={<Icon size={16} />} />
               </span>
               <span className="min-w-[5rem] flex-1">
                 <span className="block truncate text-sm font-medium text-ink">{rowTitle(t)}</span>

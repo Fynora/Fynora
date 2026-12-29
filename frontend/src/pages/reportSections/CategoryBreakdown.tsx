@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PieChart, Tag } from 'lucide-react';
+import { PieChart } from 'lucide-react';
 import type { CategoryOption, InsightsData, ReportData } from '../../api/endpoints';
 import { EmptyState, FinoraCard, SectionHeader } from '../../design-system';
-import { COLOR_HEX, ICON_COMPONENTS } from '../../lib/categoryIcons';
+import { categoryColor, iconFor } from '../../lib/categoryIcons';
 import { categoryIdByName, ledgerLinkForCategory } from '../../lib/ledgerUrlFilters';
 import { categoryRows, changeVsAverage, donutSlices, withShownRupees, type CategoryRow } from './categoryShare';
 import { fmt, lastDayOf, monthLabelLong } from './reportFormat';
@@ -24,8 +24,7 @@ const CHANGE_STYLE = {
 
 function DonutChart({ rows, total, categories }: { rows: CategoryRow[]; total: number; categories: Map<string, CategoryOption> }) {
   const slices = donutSlices(rows);
-  const colorOf = (name: string | null) =>
-    COLOR_HEX[(name ? categories.get(name.trim().toLowerCase())?.color : undefined) ?? 'gray'] ?? COLOR_HEX.gray;
+  const colorOf = (name: string | null) => categoryColor(name ? categories.get(name.trim().toLowerCase())?.color : undefined);
   let offset = 0;
   const summary = slices
     .slice(0, 4)
@@ -43,7 +42,7 @@ function DonutChart({ rows, total, categories }: { rows: CategoryRow[]; total: n
           const drawn = Math.max(length - (slices.length > 1 ? SLICE_GAP : 0), 0.01);
           const circle = (
             <circle
-              key={s.category ?? '__other'} cx="52" cy="52" r={RING_RADIUS} stroke={colorOf(s.category)}
+              key={s.category ?? '__other'} cx="52" cy="52" r={RING_RADIUS} className="category-stroke" style={colorOf(s.category)}
               strokeDasharray={`${drawn} ${RING_CIRCUMFERENCE - drawn}`} strokeDashoffset={-offset}
             />
           );
@@ -58,13 +57,13 @@ function DonutChart({ rows, total, categories }: { rows: CategoryRow[]; total: n
 }
 
 function RowBody({ row, largest, category, mover }: { row: CategoryRow; largest: number; category: CategoryOption | undefined; mover: Mover | undefined }) {
-  const Icon = ICON_COMPONENTS[category?.icon ?? 'tag'] ?? Tag;
-  const color = COLOR_HEX[category?.color ?? 'gray'] ?? COLOR_HEX.gray;
+  const Icon = iconFor(category?.icon);
+  const color = categoryColor(category?.color);
   const change = changeVsAverage(mover?.pctChange);
   return (
     <>
-      <span className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ backgroundColor: `${color}1f` }}>
-        <Icon size={14} style={{ color }} aria-hidden="true" />
+      <span className="category-tile flex h-7 w-7 items-center justify-center rounded-lg" style={color}>
+        <Icon size={14} aria-hidden="true" />
       </span>
       <span className="min-w-0">
         <span className="flex items-center gap-2">
@@ -76,7 +75,7 @@ function RowBody({ row, largest, category, mover }: { row: CategoryRow; largest:
           )}
         </span>
         <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-border" aria-hidden="true">
-          <span className="block h-full rounded-full" style={{ width: `${(row.amount / largest) * 100}%`, backgroundColor: color }} />
+          <span className="category-fill block h-full rounded-full" style={{ ...color, width: `${(row.amount / largest) * 100}%` }} />
         </span>
       </span>
       <span className="text-right text-sm tabular-nums text-ink">{fmt(row.amount)}</span>

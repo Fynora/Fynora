@@ -47,12 +47,13 @@ public class CategoryController {
         return ApiResponse.ok(categories);
     }
 
+    /** {@code all} is left out by phone builds that know only the first icons and colours. */
     @GetMapping("/options")
-    public ApiResponse<CategoryOptionsDto> options() {
-        var icons = CategoryPalette.ICONS.entrySet().stream()
+    public ApiResponse<CategoryOptionsDto> options(@RequestParam(defaultValue = "false") boolean all) {
+        var icons = CategoryPalette.iconsToOffer(all).entrySet().stream()
                 .map(e -> new CategoryOptionsDto.Option(e.getKey(), e.getValue()))
                 .toList();
-        var colors = CategoryPalette.COLORS.entrySet().stream()
+        var colors = CategoryPalette.colorsToOffer(all).entrySet().stream()
                 .map(e -> new CategoryOptionsDto.Option(e.getKey(), e.getValue()))
                 .toList();
         return ApiResponse.ok(new CategoryOptionsDto(icons, colors));

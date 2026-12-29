@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
-import { Wallet } from 'lucide-react';
 import { LimitEditor } from './LimitEditor';
 import type { CategoryOption } from '../../api/endpoints';
 import type { Budget } from '../../types';
 import { describePace, type BudgetPace, type MonthClock } from '../../lib/budgetPace';
-import { COLOR_HEX, ICON_COMPONENTS } from '../../lib/categoryIcons';
+import { categoryColor, iconFor } from '../../lib/categoryIcons';
 import { PaceBar } from './PaceBar';
 import { RowMenu, type RowMenuItem } from './RowMenu';
 
@@ -46,8 +45,7 @@ export function BudgetRow({
     focusAfterEdit.current = null;
     limitButton.current?.focus();
   });
-  const Icon = ICON_COMPONENTS[category?.icon ?? 'tag'] ?? Wallet;
-  const color = COLOR_HEX[category?.color ?? 'gray'];
+  const Icon = iconFor(category?.icon);
   const copy = describePace(pace, clock, money);
   const items: RowMenuItem[] = [
     ...(onSaveLimit ? [{ label: 'Edit limit', onSelect: () => setEditing(true) }] : []),
@@ -56,8 +54,8 @@ export function BudgetRow({
   ];
 
   const icon = (
-    <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: `${color}26` }}>
-      <Icon size={16} style={{ color }} aria-hidden="true" />
+    <div className="category-tile flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full" style={categoryColor(category?.color)}>
+      <Icon size={16} aria-hidden="true" />
     </div>
   );
   // On a phone the name keeps the first line to itself (the icon and its gap are 3rem): beside a
