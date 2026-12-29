@@ -175,6 +175,25 @@ describe('the title', () => {
   });
 });
 
+describe('where the page is scrolled to', () => {
+  const scrolled = vi.fn();
+  beforeEach(() => { vi.stubGlobal('scrollTo', scrolled); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it("goes to the top for a payee's payments, not for a filter or for Back", async () => {
+    const { user } = show();
+    await row();
+    await press(user, 'Money out');
+    await waitFor(() => expect(last().type).toBe('EXPENSE'));
+    expect(scrolled).not.toHaveBeenCalled();
+    await press(user, 'see all');
+    await waitFor(() => expect(title()).toBe('Payments to SAMPLE NAME'));
+    expect(scrolled).toHaveBeenCalledExactlyOnceWith(0, 0);
+    await press(user, 'browser back');
+    await waitFor(() => expect(title()).toBe('Transactions'));
+    expect(scrolled).toHaveBeenCalledOnce();
+  });
+});
+
 describe('Quick sort', () => {
   const waiting = (questions: number, rest = 0) => vi.mocked(transactionsApi.quickSort).mockResolvedValue({
     questions: Array.from({ length: questions }, (_, i) => ({ id: `q${i}` })), waitingTotal: 10, rest: { questions: rest, payments: 0, amount: 0, transactionIds: [] } } as never);
@@ -241,6 +260,13 @@ describe('the parts together', () => {
     expect(await screen.findByText('₹450', { selector: 'dd' })).toBeInTheDocument();
   });
 
+  it("says what a category's month counts besides its payments: the person's part of bills friends paid", async () => {
+    vi.mocked(reportsApi.forMonth).mockResolvedValue({ withPeople: { friendBills: { items: [{ categoryId: FOOD, amount: 120.5 }, { categoryId: TRAVEL, amount: 9 }] } } } as never);
+    show(`${PAGE}?category=Food%20%26%20Dining&from=2026-09-01&to=2026-09-30`);
+    expect(await screen.findByText('Also counts ₹120.50, your part of bills friends paid.')).toBeInTheDocument();
+    expect(reportsApi.forMonth).toHaveBeenCalledWith('2026-09');
+  });
+
   it('has no card and no filters for someone with no payments yet', async () => {
     vi.mocked(transactionsApi.search).mockResolvedValue(pageOf([]));
     vi.mocked(transactionsApi.summary).mockResolvedValue(totals({ spending: 0, count: 0, categories: [], buckets: [] }));
@@ -300,6 +326,9 @@ describe('the parts together', () => {
     await press(user, 'Delete');
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(transactionsApi.remove).toHaveBeenCalledWith('t1'));
+    // Nothing more is asked about the one that is gone.
+    expect(transactionsApi.explanation).toHaveBeenCalledOnce();
+    expect(transactionsApi.source).toHaveBeenCalledOnce();
     await waitFor(() => expect(again.mock.calls.map((c) => c[0]?.queryKey?.[0])).toEqual(expect.arrayContaining([
       'transactions', 'dashboard-summary', 'accounts', 'recent-transactions', 'budgets', 'goals', 'insights', 'ai-insights', 'report', 'report-months', 'recurring', 'people'])));
   });

@@ -28,7 +28,7 @@ test.describe('Card instalment rows', () => {
     const marks = list.getByText('EMI instalment', { exact: true });
     await expect(marks).toHaveCount(1);
     await expect(marks).toHaveAttribute('title', NOTE);
-    const row = list.getByRole('listitem').filter({ has: marks }).getByRole('button', { expanded: false }).first();
+    const row = list.getByRole('listitem').filter({ hasText: 'EMI instalment' }).getByRole('button', { expanded: false });
 
     await row.click();
 

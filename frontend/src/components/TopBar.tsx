@@ -179,7 +179,7 @@ export function TopBar({ onOpenMenu, glass = false }: { onOpenMenu?: () => void;
           }}
           onKeyDown={(e) => e.key === 'Enter' && runSearch()}
           // 16px below `lg`: iOS Safari zooms the whole page when a smaller input takes focus.
-          className="bg-card text-ink w-full border border-border rounded-lg pl-10 pr-16 py-2.5 text-sm shadow-card focus:outline-none focus:ring-2 focus:ring-primary/30 max-lg:pr-4 max-lg:text-base"
+          className="bg-card text-ink w-full border border-border rounded-lg pl-10 pr-[72px] py-2.5 text-ellipsis text-sm shadow-card focus:outline-none focus:ring-2 focus:ring-primary/30 max-lg:pr-4 max-lg:text-base"
         />
         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted bg-bg border border-border rounded px-1.5 py-0.5 max-lg:hidden">
           Ctrl + K

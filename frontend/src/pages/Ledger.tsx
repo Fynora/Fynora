@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { NavigationType, useNavigationType } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { accountsApi, onboardingApi, peopleApi, transactionsApi } from '../api/endpoints';
 import { FriendBillsNote } from '../components/people/FriendBillsNote';
@@ -35,6 +37,7 @@ export default function Ledger() {
   const [menu, setMenu] = useState<{ transaction: Transaction; anchor: HTMLElement; confirm?: true } | null>(null);
   const [said, setSaid] = useState<Change | null>(null);
   useReviewed();
+  useTopOf(`${view.payeeOf ?? view.personOf ?? ''} ${view.q}`);
 
   // The totals of what is listed; the same over the dates the bars cover; and without the category, for its menu.
   const { by, ...covered } = barsDates(view.period);
@@ -72,7 +75,7 @@ export default function Ledger() {
 
   return (
     <div>
-      <header className="mb-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+      <header className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div className="min-w-0">
           <h1 className="break-words font-display text-2xl font-bold text-ink md:text-[1.75rem]">
             {payee ? payee.title : view.q ? `Search results for “${view.q}”` : 'Transactions'}
@@ -126,7 +129,11 @@ export default function Ledger() {
         <TransactionPanel
           transaction={payment} wide={wide} accounts={accounts} categories={categories} share={payment && othersPart ? Math.max(0, payment.amount - othersPart) : undefined}
           onClose={close} onStep={step} canStep={canStep} onOpen={open} onCategory={openMenu}
-          onChanged={(latest, words) => { changed(latest); if (words) setSaid(words); }} onDeleted={(t) => { removed(t.id); changed(t); }}
+          onChanged={(latest, words) => { changed(latest); if (words) setSaid(words); }} onDeleted={(t) => {
+            // Off the screen before everything is read again, or its own details would be asked for once more.
+            flushSync(() => removed(t.id));
+            changed(t);
+          }}
         />
       </div>
       {menu && (
@@ -138,6 +145,18 @@ export default function Ledger() {
       <ChangeNote change={said} onUndone={changed} onClose={() => setSaid(null)} />
     </div>
   );
+}
+
+/** Someone else's payments, or another search, start at the top. Back is left to the browser, which returns to
+ *  where the person was; a filter keeps its place. */
+function useTopOf(what: string) {
+  const how = useNavigationType();
+  const shown = useRef(what);
+  useEffect(() => {
+    if (shown.current === what) return;
+    shown.current = what;
+    if (how !== NavigationType.Pop) window.scrollTo(0, 0);
+  }, [what, how]);
 }
 
 /** "Review transactions" in getting started is done after a moment here, not on arrival: someone who leaves at

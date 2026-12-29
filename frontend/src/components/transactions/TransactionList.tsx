@@ -100,7 +100,7 @@ export function TransactionList({ list, view, filters, accounts, categories, sel
       )}
 
       {days.map(({ date, rows: inDay }) => (
-        <section key={date} aria-label={dayHeading(date)} className="tx-day">
+        <section key={date} aria-label={dayHeading(date)} className="tx-day" style={{ containIntrinsicBlockSize: `auto ${46 + inDay.length * 57}px` }}>
           <header className="tx-day-head"><h2>{dayHeading(date)}</h2><p>{dayWords(date)}</p></header>
           <ul>
             {inDay.map((t) => (

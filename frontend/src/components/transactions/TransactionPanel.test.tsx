@@ -188,6 +188,9 @@ it('does not go back to an older answer about the open payment', async () => {
   act(() => hook.result.current.update(txn({ version: 5, merchant: 'new' })));
   act(() => hook.result.current.update(txn({ version: 4, merchant: 'late' })));
   expect(hook.result.current.payment?.merchant).toBe('new');
+  // Nor to a late answer about the one that was open before it.
+  act(() => hook.result.current.update(txn({ id: 'other', version: 9 })));
+  expect(hook.result.current.payment?.id).toBe('t1');
 });
 
 describe('actions', () => {
