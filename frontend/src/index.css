@@ -915,6 +915,26 @@ input, textarea, select {
   background: var(--color-card); color: rgb(var(--color-ink)); font-size: 14px;
 }
 
+.tx-button.is-on { border-color: rgb(var(--color-ink) / 0.55); background: rgb(var(--color-ink) / 0.06); }
+.tx-button > .truncate { max-width: 11rem; }
+.tx-switch { display: inline-flex; padding: 3px; border-radius: 11px; background: rgb(var(--color-ink) / 0.06); }
+.tx-switch button { min-height: 34px; padding: 0 13px; border-radius: 8px; font-size: 14px; font-weight: 500; white-space: nowrap; color: rgb(var(--color-ink)); }
+.tx-switch button[aria-pressed='true'] { background: var(--color-card); font-weight: 600; box-shadow: 0 0 0 1px rgb(var(--color-ink) / 0.14); }
+.tx-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 34px; padding: 0 12px; border: 1px solid rgb(var(--color-ink) / 0.2); border-radius: 99px;
+  font-size: 13px; font-weight: 500; color: rgb(var(--color-ink));
+}
+.tx-chip:hover { border-color: rgb(var(--color-ink) / 0.4); }
+.tx-chip.is-on { background: rgb(var(--color-ink) / 0.06); }
+.tx-chip[aria-pressed='true'] { border-color: rgb(var(--color-ink)); background: rgb(var(--color-ink)); color: var(--color-card); }
+.tx-more-filters { width: min(21rem, 100%); padding: 4px 10px 8px; }
+.tx-more-filters h3 { margin: 12px 0 8px; font-size: 13px; font-weight: 600; color: rgb(var(--color-ink)); }
+.tx-more-filters h3:first-child { margin-top: 6px; }
+.tx-more-filters > div { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (pointer: coarse) { .tx-switch button, .tx-chip { min-height: 44px; } .tx-field { height: 44px; } }
+/* Quick sort is a card of its own elsewhere; here the panel is the card. */
+.tx-sort > section { border: 0; background: none; }
+
 /* A category's menu, placed beside its button (placeBox). The boxes it can hold bring a frame of their own. */
 .tx-menu { position: fixed; z-index: 45; overflow-y: auto; overscroll-behavior: contain; border-radius: 14px; outline: 0; }
 .tx-menu > .border { border: 0; background: none; box-shadow: none; }

@@ -113,7 +113,7 @@ describe('AiSortCard', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Sort with AI' }));
     const link = await screen.findByRole('link', { name: 'check them in Quick sort' });
-    expect(link).toHaveAttribute('href', '/app/transactions');
+    expect(link).toHaveAttribute('href', '/app/transactions?sort=1');
     await userEvent.click(link);
     expect(trackNavigation).toHaveBeenCalledWith('transactions', 'contextual');
   });

@@ -157,7 +157,7 @@ describe('MoneyFlowHero', () => {
     const flow = flowOf({ result: 'NO_INCOME', shown: { expense: 5000 }, categories: [categoryOf(1, 'Rent', 3000), { ...categoryOf(2, 'Uncategorized', 2000), id: null }] });
     const { unmount } = show({ flow, toSort: 2 });
     await userEvent.click(part(/^Uncategorized/));
-    expect(within(detail()).getByRole('link', { name: 'Sort them' })).toHaveAttribute('href', '/app/transactions');
+    expect(within(detail()).getByRole('link', { name: 'Sort them' })).toHaveAttribute('href', '/app/transactions?sort=1');
     unmount();
     show({ flow, toSort: 0 });
     await userEvent.click(part(/^Uncategorized/));
