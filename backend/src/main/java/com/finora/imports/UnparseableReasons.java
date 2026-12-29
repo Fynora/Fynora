@@ -91,6 +91,12 @@ public final class UnparseableReasons {
         return AMOUNT_UNREADABLE_PREFIX + cell + AMOUNT_UNREADABLE_SUFFIX;
     }
 
+    /** Whether {@code reason} says the row had an amount cell and it could not be read. */
+    public static boolean saysAmountUnreadable(String reason) {
+        return reason != null && (reason.equals(UNPARSEABLE_RECOGNIZED_AMOUNT)
+                || between(reason, AMOUNT_UNREADABLE_PREFIX, AMOUNT_UNREADABLE_SUFFIX) != null);
+    }
+
     /**
      * {@code reason} as it may be persisted: a fixed reason unchanged, a quoting reason with the cell
      * replaced by its {@link ValueShape} (trimmed first, as {@link TransactionNormalizer#failureReasonKey}

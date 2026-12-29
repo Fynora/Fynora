@@ -27,6 +27,7 @@ import {
   indianDate,
   rowCount,
   sectionLabel,
+  unreadNote,
   xlsxOf,
   type ConvertedStatement,
 } from './converter/statementSheets';
@@ -35,6 +36,7 @@ import { useTurnstile } from './converter/useTurnstile';
 const MAX_BYTES = MAX_MEGABYTES * 1024 * 1024;
 const PREVIEW_ROWS = 8;
 
+const TICK_FIRST = 'Tick the box above first, then choose your file.';
 const UNREACHABLE = "Couldn't reach Fynora. Check your connection and try again.";
 const UNAVAILABLE = 'The free converter isn’t available right now. Please come back a little later.';
 const NOT_A_PDF = 'Choose a PDF statement. The free converter reads PDF files only.';
@@ -78,6 +80,8 @@ export function ConverterTool() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ConvertedStatement | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
+  const resultHeading = useRef<HTMLHeadingElement | null>(null);
+  const hadResult = useRef(false);
   const turnstile = useTurnstile(siteKey, availability === 'on' && result === null);
 
   useEffect(() => {
@@ -94,6 +98,20 @@ export function ConverterTool() {
       cancelled = true;
     };
   }, [siteKey]);
+
+  // The form and the result replace each other, which would leave the keyboard nowhere and, on a
+  // phone, the result's heading above the screen. Moving to the heading also has it read out.
+  useEffect(() => {
+    if (result) {
+      hadResult.current = true;
+      resultHeading.current?.scrollIntoView?.({ block: 'start' });
+      resultHeading.current?.focus({ preventScroll: true });
+    } else if (hadResult.current) {
+      hadResult.current = false;
+      fileInput.current?.scrollIntoView?.({ block: 'center' });
+      fileInput.current?.focus({ preventScroll: true });
+    }
+  }, [result]);
 
   function chooseFile(e: ChangeEvent<HTMLInputElement>) {
     const chosen = e.target.files?.[0] ?? null;
@@ -178,9 +196,10 @@ export function ConverterTool() {
   if (result) {
     const total = rowCount(result);
     const multi = result.sections.length > 1;
+    const unread = unreadNote(result);
     return (
       <section aria-labelledby="converter-result" className="bg-card border border-border rounded-xl2 p-6 shadow-soft">
-        <h2 id="converter-result" className="flex items-center gap-2 text-xl font-bold text-ink mb-2">
+        <h2 id="converter-result" ref={resultHeading} tabIndex={-1} className="scroll-mt-24 focus:outline-none flex items-center gap-2 text-xl font-bold text-ink mb-2">
           <CheckCircle2 size={20} className="text-success" /> Your file is ready
         </h2>
         <p className="text-sm text-muted mb-4">
@@ -196,6 +215,7 @@ export function ConverterTool() {
           ))}
         </p>
         <p className="text-sm text-ink bg-primary-light rounded-lg px-3 py-2 mb-4">{CHECKED_NOTE}</p>
+        {unread && <p className="text-sm text-warning border border-warning/40 rounded-lg px-3 py-2 mb-4">{unread}</p>}
 
         <div className="overflow-x-auto mb-5">
           <table className="w-full text-sm">
@@ -292,7 +312,12 @@ export function ConverterTool() {
           Statement PDF (up to {MAX_PAGES} pages, {MAX_MEGABYTES} MB)
         </label>
         <input id="converter-file" ref={fileInput} type="file" accept=".pdf,application/pdf"
-          onChange={chooseFile} disabled={!consent || unavailable || busy} className="w-full text-sm text-ink" />
+          onChange={chooseFile} disabled={!consent || unavailable || busy}
+          aria-describedby={!consent && !unavailable ? 'converter-file-hint' : undefined}
+          className="w-full text-sm text-ink file:mr-3 file:rounded-lg file:border file:border-solid file:border-border file:bg-bg file:px-3 file:py-2 file:font-medium file:text-ink file:enabled:cursor-pointer disabled:text-muted file:disabled:text-muted" />
+        {!consent && !unavailable && (
+          <p id="converter-file-hint" className="text-xs text-muted mt-1">{TICK_FIRST}</p>
+        )}
       </div>
 
       {needsPassword && (

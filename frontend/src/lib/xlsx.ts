@@ -10,7 +10,7 @@
  * Why not a library: the repository has none, the npm release of SheetJS is years out of date, and
  * ExcelJS is far larger than this needs. Every cell here is one of three shapes:
  *   - text, written inline (t="inlineStr"), so nothing in it can ever run as a formula;
- *   - a number, written as a number;
+ *   - a number, written as a number and shown with two decimals (every number here is an amount);
  *   - a date, written as Excel's day count with a dd-mm-yyyy format, so it sorts as a date.
  */
 
@@ -59,12 +59,42 @@ function cellXml(cell: Cell, ref: string): string {
   if (cell === null || cell === '') return '';
   if (typeof cell === 'number') {
     if (!Number.isFinite(cell)) return '';
-    return `<c r="${ref}"><v>${cell}</v></c>`;
+    return `<c r="${ref}" s="2"><v>${cell}</v></c>`;
   }
   if (typeof cell === 'object') {
     return `<c r="${ref}" s="1"><v>${excelSerial(cell.date)}</v></c>`;
   }
   return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(cell)}</t></is></c>`;
+}
+
+const MIN_WIDTH = 8;
+/** Wide enough for most descriptions; a longer one runs into the next column or is cut, as in any sheet. */
+const MAX_WIDTH = 60;
+
+/**
+ * A width for each column, in characters: its longest cell plus room to spare. A sheet that states
+ * none gets 8.43 for every column, too narrow for a date: Excel then shows "########" instead of
+ * it, and drops the decimals of a long amount.
+ */
+export function columnWidths(rows: Cell[][]): number[] {
+  const widths: number[] = [];
+  for (const row of rows) {
+    row.forEach((cell, c) => {
+      const length =
+        cell === null ? 0
+          : typeof cell === 'number' ? cell.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).length
+            : typeof cell === 'object' ? 'dd-mm-yyyy'.length
+              : [...cell].length;
+      widths[c] = Math.max(widths[c] ?? MIN_WIDTH, Math.min(length + 2, MAX_WIDTH));
+    });
+  }
+  return widths;
+}
+
+function columnsXml(rows: Cell[][]): string {
+  const widths = columnWidths(rows);
+  if (widths.length === 0) return '';
+  return `<cols>${widths.map((width, c) => `<col min="${c + 1}" max="${c + 1}" width="${width}" customWidth="1"/>`).join('')}</cols>`;
 }
 
 function worksheetXml(sheet: Sheet): string {
@@ -74,7 +104,7 @@ function worksheetXml(sheet: Sheet): string {
       return `<row r="${r + 1}">${cells}</row>`;
     })
     .join('');
-  return `${XML_HEADER}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rows}</sheetData></worksheet>`;
+  return `${XML_HEADER}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${columnsXml(sheet.rows)}<sheetData>${rows}</sheetData></worksheet>`;
 }
 
 /** Sheet names: at most 31 characters, none of : \ / ? * [ ], unique. */
@@ -122,7 +152,8 @@ export function workbookParts(sheets: Sheet[]): Record<string, string> {
         .join('') +
       `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
       '</Relationships>',
-    // Style 0 is the default; style 1 is a date shown as dd-mm-yyyy (custom format 164).
+    // Style 0 is the default; style 1 is a date shown as dd-mm-yyyy (custom format 164); style 2 is an
+    // amount shown as 1,234.50 (built-in format 4, grouped the way the reader's own computer groups).
     'xl/styles.xml':
       `${XML_HEADER}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
       '<numFmts count="1"><numFmt numFmtId="164" formatCode="dd\\-mm\\-yyyy"/></numFmts>' +
@@ -130,8 +161,9 @@ export function workbookParts(sheets: Sheet[]): Record<string, string> {
       '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
       '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-      '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
-      '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>' +
+      '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+      '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+      '<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>' +
       '</styleSheet>',
   };
   sheets.forEach((sheet, i) => {

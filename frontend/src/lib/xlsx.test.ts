@@ -89,10 +89,28 @@ describe('xlsx', () => {
 
   it('writes amounts as numbers and dates as dated numbers, and leaves empty cells out', () => {
     const sheet = parts['xl/worksheets/sheet1.xml'];
-    expect(sheet).toContain('<c r="C2"><v>1234.5</v></c>');
+    expect(sheet).toContain('<c r="C2" s="2"><v>1234.5</v></c>');
     expect(sheet).toContain('<c r="A2" s="1"><v>46268</v></c>');
     expect(sheet).not.toContain('r="C3"');
     expect(parts['xl/styles.xml']).toContain('formatCode="dd\\-mm\\-yyyy"');
+  });
+
+  it('makes every column wide enough for what it holds, before the rows', () => {
+    const [sheet] = Object.entries(workbookParts([{
+      name: 'S',
+      rows: [['Date', 'Description', 'Debit'], [{ date: '2026-09-03' }, 'x'.repeat(200), 12345678.9]],
+    }])).filter(([path]) => path.includes('worksheets')).map(([, xml]) => xml);
+    // A date needs 10 characters; the default column holds 8.
+    expect(sheet).toContain('<cols><col min="1" max="1" width="12" customWidth="1"/>');
+    expect(sheet).toContain('<col min="2" max="2" width="60" customWidth="1"/>');
+    expect(sheet).toContain(`<col min="3" max="3" width="${'1,23,45,678.90'.length + 2}" customWidth="1"/>`);
+    expect(sheet.indexOf('<cols>')).toBeLessThan(sheet.indexOf('<sheetData>'));
+  });
+
+  it('shows amounts with two decimals, and writes no column list for an empty sheet', () => {
+    expect(parts['xl/styles.xml']).toContain('<cellXfs count="3">');
+    expect(parts['xl/styles.xml']).toContain('<xf numFmtId="4" ');
+    expect(workbookParts([{ name: 'S', rows: [] }])['xl/worksheets/sheet1.xml']).not.toContain('<cols>');
   });
 
   it('refuses a workbook with no sheets', () => {
