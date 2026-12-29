@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { AccessibilityInfo, Keyboard, ScrollView } from 'react-native';
+import { AccessibilityInfo, Keyboard, ScrollView, StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { accountsApi, importJobsApi, statementImportsApi, statementRefreshApi, type ImportJobProgress } from '../api/endpoints';
@@ -164,6 +164,13 @@ describe('what is listed', () => {
     expect(screen.queryByRole('button', { name: 'All accounts' })).toBeNull();
     expect(screen.queryByTestId('year-strip')).toBeNull();
   });
+});
+
+// iOS hands out a used text field that keeps the last line height it was given, 32 points after a big
+// animated number, which drops the placeholder to the bottom of the box unless the box names its own.
+it('names its own line height for the search box on iOS', async () => {
+  show([sbi]);
+  expect(StyleSheet.flatten((await screen.findByLabelText('Search statements')).props.style)).toMatchObject({ fontSize: 14, lineHeight: 17 });
 });
 
 it('moves the search box to the top once the keyboard is up, so its results are in sight', async () => {

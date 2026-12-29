@@ -130,7 +130,7 @@ export function StatementHistoryScreen() {
               value={screen.search} onChangeText={screen.setSearch} placeholder="Search statements" placeholderTextColor={c.mutedInk}
               onFocus={() => { searchBox.current.focused = true; }} onBlur={() => { searchBox.current.focused = false; }}
               accessibilityLabel="Search statements" autoCorrect={false} autoCapitalize="none" returnKeyType="search" clearButtonMode="while-editing"
-              style={[typography.bodyM, styles.grow, styles.input, { color: c.ink }]}
+              style={[styles.grow, styles.input, searchFont(), { color: c.ink }]}
             />
           </View>
         ) : null}
@@ -196,6 +196,16 @@ export function StatementHistoryScreen() {
   );
 }
 
+/**
+ * bodyM for the search box. iOS reuses old text fields, and one that last drew a big animated number
+ * keeps that number's 32 point line, which drops this placeholder to the bottom of the box. An
+ * explicit line replaces it; bodyM's own 20 also sits low, so this is the font's natural 17.
+ */
+function searchFont() {
+  const { fontFamily, fontWeight, fontSize } = typography.bodyM;
+  return { fontFamily, fontWeight, fontSize, ...(Platform.OS === 'ios' ? { lineHeight: 17 } : null) };
+}
+
 const styles = StyleSheet.create({
   grow: { flex: 1 },
   content: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, gap: spacing.md },
@@ -206,8 +216,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.lg,
     paddingHorizontal: spacing.md,
   },
-  // A line height pushes the text to the bottom of the box on iOS.
-  input: { paddingVertical: spacing.sm, minHeight: 44, lineHeight: undefined },
+  input: { paddingVertical: spacing.sm, minHeight: 44 },
   chipStrip: { marginHorizontal: -spacing.md },
   chips: { gap: spacing.sm, paddingHorizontal: spacing.md },
   chip: { minHeight: 36, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },
