@@ -101,3 +101,28 @@ it('says what a minus means on a card', () => {
   type('500');
   expect(screen.queryByText(/The minus means/)).toBeNull();
 });
+
+it('counts it as saved when a first try whose answer was lost did save it', async () => {
+  vi.mocked(accountsApi.update).mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(refusal('ACC_004'));
+  const now = { ...salary, balance: 750, version: 8, balanceSource: 'TYPED' as const, balanceAsOf: TODAY };
+  vi.mocked(accountsApi.list).mockResolvedValue([now]);
+  show(salary);
+  type('750');
+  save();
+  await screen.findByRole('alert');
+  save();
+  await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith(now));
+});
+
+it.each([
+  ['from a statement', { balanceSource: 'STATEMENT' as const, balanceAsOf: TODAY }],
+  ['typed on an earlier day', { balanceSource: 'TYPED' as const, balanceAsOf: '2026-12-01' }],
+])('does not count the same figure %s as entered today', async (_, over) => {
+  vi.mocked(accountsApi.update).mockRejectedValueOnce(refusal('ACC_004'));
+  vi.mocked(accountsApi.list).mockResolvedValue([{ ...salary, balance: 750, version: 8, ...over }]);
+  show(salary);
+  type('750');
+  save();
+  await screen.findByRole('alert');
+  expect(onSaved).not.toHaveBeenCalled();
+});

@@ -6,7 +6,7 @@ import { ACCOUNT_KEY_REUSED, ACCOUNT_LIMIT_REACHED } from '../../api/errorCodes'
 import { AccountWindow, Labelled, Problem, TextField, WindowButtons } from '../../components/AccountWindow';
 import { BankPicker } from '../../components/BankPicker';
 import {
-  digitsProblem, ifscProblem, LIMIT_UNREADABLE, maskedNumber, NAME_MISSING, onlyLastFour, refusalCode, refusalText, tidyIfsc, wasAnswered,
+  digitsProblem, ifscProblem, LIMIT_UNREADABLE, maskedNumber, NAME_MISSING, onlyLastFour, mayHaveGoneThrough, readAccountsNow, refusalCode, refusalText, tidyIfsc,
 } from '../../lib/accountForm';
 import { bankLine, lastFour } from '../../lib/accountWords';
 import { readAmountOwed, readBalance } from '../../lib/amountOwed';
@@ -70,7 +70,9 @@ export function AddAccountDialog({ accounts, byHand = false, onImport, onAdded, 
   byHand?: boolean;
   onImport: () => void; onAdded: (account: Account) => void;
   /** The server refused it because the plan's places are used. */
-  onLimit: () => void; onClose: () => void;
+  onLimit: () => void;
+  /** `unsure`: a try got no answer, so what it was to change may have changed. */
+  onClose: (unsure?: boolean) => void;
 }) {
   const queryClient = useQueryClient();
   const invalidateMoneyFigures = useInvalidateMoneyFigures();
@@ -92,12 +94,9 @@ export function AddAccountDialog({ accounts, byHand = false, onImport, onAdded, 
 
   function readAccountsAgain() {
     invalidateMoneyFigures();
-    queryClient.fetchQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list() }).catch(() => { /* the page says so itself */ });
+    readAccountsNow(queryClient).catch(() => { /* the page says so itself */ });
   }
-  function close() {
-    if (unsure.current) readAccountsAgain();
-    onClose();
-  }
+  const close = () => onClose(unsure.current);
   /** Anything changed: what was said about the form before may no longer hold. */
   function changed() { setAlike(null); setProblem(null); }
   function set(name: Key, text: string) {
@@ -131,7 +130,7 @@ export function AddAccountDialog({ accounts, byHand = false, onImport, onAdded, 
         readAccountsAgain();
         onLimit();
       } else {
-        if (!wasAnswered(e)) unsure.current = true;
+        if (mayHaveGoneThrough(e)) unsure.current = true;
         setProblem(refusalText(e, "We couldn't add this account. Please try again."));
       }
     } finally {
@@ -141,7 +140,7 @@ export function AddAccountDialog({ accounts, byHand = false, onImport, onAdded, 
 
   if (!hand) {
     return (
-      <AccountWindow title="Add an account" onClose={onClose}>
+      <AccountWindow title="Add an account" onClose={close}>
         <div className="mt-4 grid gap-2.5">
           <button id="add-account-import" type="button" onClick={onImport} className="acct-pick is-main">
             <UploadCloud size={20} aria-hidden="true" />
@@ -154,7 +153,7 @@ export function AddAccountDialog({ accounts, byHand = false, onImport, onAdded, 
             <ChevronRight size={18} aria-hidden="true" />
           </button>
         </div>
-        <WindowButtons onClose={onClose} />
+        <WindowButtons onClose={close} />
       </AccountWindow>
     );
   }

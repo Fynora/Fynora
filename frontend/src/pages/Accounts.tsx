@@ -37,7 +37,7 @@ export default function Accounts() {
   /** The window that is open over the page, and for which account. */
   const [open, setOpen] = useState<{ kind: 'bank' | 'edit' | 'balance' | 'delete'; account: Account } | null>(null);
 
-  const [adding, setAdding] = useState<'choice' | 'hand' | 'plus' | null>(null);
+  const [adding, setAdding] = useState<'choice' | 'hand' | 'full' | 'refused' | null>(null);
   const [deleted, setDeleted] = useState<Account | null>(null);
 
   const today = localDateKey(new Date());
@@ -47,8 +47,19 @@ export default function Accounts() {
   const full = page.plan === 'free' && accounts.length >= FREE_ACCOUNT_LIMIT;
   const toPlans = () => { trackNavigation('subscription', 'contextual'); void navigate('/app/billing'); };
   const show = (kind: 'bank' | 'edit' | 'balance' | 'delete', account: Account) => { setDeleted(null); setOpen({ kind, account }); };
-  const startAdding = (how: 'choice' | 'hand') => { setDeleted(null); setAdding(full ? 'plus' : how); };
+  /** A window that got no answer closed: what it was to change may have changed. */
+  const closed = (unsure?: boolean) => { setOpen(null); setAdding(null); if (unsure) page.refreshAll(); };
+  function startAdding(how: 'choice' | 'hand') {
+    setDeleted(null);
+    setAdding(full ? 'full' : how);
+    // Plus may have been bought since, on a phone or in another tab. The window then turns into the one for adding.
+    if (full) page.readPlanAgain();
+  }
+  const refused = () => { setAdding('refused'); page.readPlanAgain(); };
+  const offering = adding === 'refused' || (adding === 'full' && full);
   const choose = (id: string) => { setDeleted(null); page.choose(id); };
+  /** On a narrow screen the next account's drawer covers the page. */
+  const behindDrawer = !page.wide && chosen !== null;
   const toImport = () => { trackNavigation('import-statement', 'contextual'); void navigate('/app/import'); };
 
   function saved() {
@@ -86,7 +97,7 @@ export default function Accounts() {
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-[18px]">
-        {deleted && <Deleted key={deleted.id} name={deleted.name} />}
+        {deleted && !behindDrawer && <Deleted key={deleted.id} name={deleted.name} />}
         {page.gone && <GlassPanel role="status" className="text-sm text-ink">This account is no longer here.</GlassPanel>}
         {page.stale && (
           <div role="status" className="dash-stale !m-0">
@@ -126,6 +137,7 @@ export default function Accounts() {
                 {full && <PlusOffer accounts={accounts} onPlans={toPlans} />}
               </div>
               <DetailsFrame name="Account details" wide={page.wide} open={chosen !== null} shownId={chosen?.id ?? null} onClose={page.close}>
+                {deleted && behindDrawer && <p role="status" className="mb-4 rounded-xl bg-ink/5 px-3.5 py-3 text-sm text-ink [overflow-wrap:anywhere]">{deleted.name} was deleted from Fynora.</p>}
                 {chosen && (
                   <AccountDetails
                     account={chosen} asked={shouldAskWhichBank(chosen)} today={today}
@@ -140,12 +152,12 @@ export default function Accounts() {
         )}
       </div>
 
-      {open?.kind === 'balance' && <CorrectBalanceDialog account={open.account} today={today} onClose={() => setOpen(null)} onSaved={saved} />}
-      {adding === 'plus' && <PlusWindow accounts={accounts} onPlans={toPlans} onClose={() => setAdding(null)} />}
-      {adding && adding !== 'plus' && <AddAccountDialog accounts={accounts} byHand={adding === 'hand'} onImport={toImport} onAdded={added} onLimit={() => setAdding('plus')} onClose={() => setAdding(null)} />}
-      {open?.kind === 'delete' && <DeleteAccountDialog account={open.account} hasOthers={accounts.length > 1} onDeleted={() => removed(open.account)} onClose={() => setOpen(null)} />}
+      {open?.kind === 'balance' && <CorrectBalanceDialog account={open.account} today={today} onClose={closed} onSaved={saved} />}
+      {offering && <PlusWindow accounts={accounts} onPlans={toPlans} onClose={() => closed()} />}
+      {adding && !offering && <AddAccountDialog accounts={accounts} byHand={adding === 'hand'} onImport={toImport} onAdded={added} onLimit={refused} onClose={closed} />}
+      {open?.kind === 'delete' && <DeleteAccountDialog account={open.account} hasOthers={accounts.length > 1} onDeleted={() => removed(open.account)} onClose={closed} />}
       {open && (open.kind === 'edit' || open.kind === 'bank') && (
-        <EditAccountDialog account={open.account} answeringWhichBank={open.kind === 'bank'} onClose={() => setOpen(null)} onSaved={saved} />
+        <EditAccountDialog account={open.account} answeringWhichBank={open.kind === 'bank'} onClose={closed} onSaved={saved} />
       )}
     </div>
   );

@@ -18,14 +18,21 @@ export const digitsProblem = (digits: string) => (digits && digits.length < 4 ? 
 export const ifscProblem = (typed: string) => (
   tidyIfsc(typed) && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(tidyIfsc(typed)) ? 'An IFSC has 4 letters, a zero, then 6 letters or numbers.' : undefined);
 
-type Refusal = { response?: { data?: { errorCode?: string; message?: string } } } | null | undefined;
+type Refusal = { response?: { status?: number; data?: { errorCode?: string; message?: string } } } | null | undefined;
 export const refusalCode = (e: unknown) => (e as Refusal)?.response?.data?.errorCode;
-/** False when no answer came back, so the request may have gone through. */
-export const wasAnswered = (e: unknown) => (e as Refusal)?.response !== undefined;
+/** No answer came back, or only one from a server in between, so the change may have been made all the same. */
+export const mayHaveGoneThrough = (e: unknown) => {
+  const response = (e as Refusal)?.response;
+  return response === undefined || (response.status ?? 0) >= 500;
+};
 export const refusalText = (e: unknown, otherwise: string) => (e as Refusal)?.response?.data?.message ?? otherwise;
 
 export const NOTHING_SAVED = 'This account changed while the window was open, so nothing was saved.';
 const GONE = 'This account is no longer here, so nothing was saved.';
+
+/** The accounts as they are on the server now. Without `staleTime` a copy up to 30 seconds old would do. */
+export const readAccountsNow = (queryClient: QueryClient) => (
+  queryClient.fetchQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list(), staleTime: 0 }));
 
 /**
  * After a save that failed: the account as it is now when that is why ("changed since you opened it"),
@@ -35,7 +42,7 @@ export async function afterFailedSave(queryClient: QueryClient, id: string, e: u
   const code = refusalCode(e);
   if (code !== ACCOUNT_CHANGED_SINCE && code !== CONFLICT && code !== NOT_FOUND) return { problem: refusalText(e, otherwise) };
   try {
-    const now = (await queryClient.fetchQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list() })).find((a) => a.id === id);
+    const now = (await readAccountsNow(queryClient)).find((a) => a.id === id);
     return now ? { now } : { problem: GONE };
   } catch {
     return { problem: code === NOT_FOUND ? GONE : `${NOTHING_SAVED} We couldn't read it again. Please try again.` };

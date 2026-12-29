@@ -128,7 +128,8 @@ describe('the data', () => {
     const spy = vi.spyOn(client, 'invalidateQueries');
     act(() => result.current.page.refreshAll());
     const keys = spy.mock.calls.map(([filter]) => filter?.queryKey?.[0]);
-    expect(keys).toEqual(expect.arrayContaining(['accounts', 'statement-imports', 'account-coverage', 'goals', 'onboarding', ...MONEY_FIGURE_KEYS]));
+    expect(keys).toEqual(expect.arrayContaining(['accounts', 'statement-imports', 'account-coverage', 'goals', 'onboarding',
+      'statement-import-groups', 'timeline', 'wrapped', 'transfer-candidates', 'payee-joins', 'advanced-reports-confidence', 'advanced-reports-learning-growth', ...MONEY_FIGURE_KEYS]));
   });
 });
 

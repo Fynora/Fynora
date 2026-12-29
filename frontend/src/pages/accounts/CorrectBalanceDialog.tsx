@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { accountsApi } from '../../api/endpoints';
 import { AccountWindow, Problem, TextField, WindowButtons } from '../../components/AccountWindow';
-import { afterFailedSave, NOTHING_SAVED } from '../../lib/accountForm';
+import { afterFailedSave, mayHaveGoneThrough, NOTHING_SAVED } from '../../lib/accountForm';
 import { amountText } from '../../lib/accountWords';
 import { isBalanceUnknown, readBalance } from '../../lib/amountOwed';
 import { longMonth } from '../../lib/statementMonths';
@@ -14,7 +14,9 @@ const asTyped = (a: Account) => (
 
 /** What the account holds, or the card owes, today. The figure is then recorded as entered by the person. */
 export function CorrectBalanceDialog({ account, today, onClose, onSaved }: {
-  account: Account; today: string; onClose: () => void; onSaved: (updated: Account) => void;
+  account: Account; today: string;
+  /** `unsure`: a try got no answer, so what it was to change may have changed. */
+  onClose: (unsure?: boolean) => void; onSaved: (updated: Account) => void;
 }) {
   const queryClient = useQueryClient();
   /** The account as last read: newer than `account` once a save was refused because it had changed. */
@@ -23,6 +25,8 @@ export function CorrectBalanceDialog({ account, today, onClose, onSaved }: {
   const [saving, setSaving] = useState(false);
   const [unreadable, setUnreadable] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const unsure = useRef(false);
+  const close = () => onClose(unsure.current);
   const field = useRef<HTMLInputElement>(null);
   // Runs after the window's own focus effect. Selected, so typing replaces the figure.
   useEffect(() => { field.current?.select(); field.current?.focus(); }, []);
@@ -45,8 +49,11 @@ export function CorrectBalanceDialog({ account, today, onClose, onSaved }: {
         name: base.name, accountType: base.accountType, balance: answer.value, ...(base.version == null ? {} : { version: base.version }),
       }));
     } catch (e) {
+      if (mayHaveGoneThrough(e)) unsure.current = true;
       const after = await afterFailedSave(queryClient, base.id, e, "We couldn't save this. Please try again.");
       if ('now' in after) {
+        // A first try whose answer was lost did save it.
+        if (after.now.balanceSource === 'TYPED' && after.now.balanceAsOf === today && after.now.balance === answer.value) { onSaved(after.now); return; }
         setBase(after.now);
         const now = isBalanceUnknown(after.now) ? '' : ` Fynora has ${amountText(after.now)} now.`;
         setProblem(`${NOTHING_SAVED}${now} Check your figure and save again.`);
@@ -57,7 +64,7 @@ export function CorrectBalanceDialog({ account, today, onClose, onSaved }: {
   }
 
   return (
-    <AccountWindow title={card ? `How much do you owe on ${base.name} today?` : `What is in ${base.name} today?`} busy={saving} onClose={onClose}>
+    <AccountWindow title={card ? `How much do you owe on ${base.name} today?` : `What is in ${base.name} today?`} busy={saving} onClose={close}>
       <p className="mt-1.5 text-sm text-muted">Copy it from your {card ? 'card' : base.accountType === 'WALLET' ? 'wallet' : 'bank'} app.{has}</p>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="mt-4">
         <TextField
@@ -74,7 +81,7 @@ export function CorrectBalanceDialog({ account, today, onClose, onSaved }: {
           It will show as entered by you on {Number(today.slice(8))} {longMonth(today.slice(0, 7), true)}. Older statements won't change it. A newer one will.
         </p>
         {problem && <Problem>{problem}</Problem>}
-        <WindowButtons busy={saving} label="Save" onClose={onClose} />
+        <WindowButtons busy={saving} label="Save" onClose={close} />
       </form>
     </AccountWindow>
   );

@@ -9,9 +9,10 @@ import { AddAccountDialog } from './AddAccountDialog';
 
 vi.mock('../../api/endpoints', () => ({ accountsApi: { list: vi.fn(), create: vi.fn() }, banksApi: { list: vi.fn() } }));
 const onAdded = vi.fn(), onImport = vi.fn(), onLimit = vi.fn();
+const onClose = vi.fn();
 function show(accounts: Account[] = [], byHand = true) {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <AddAccountDialog accounts={accounts} byHand={byHand} onImport={onImport} onAdded={onAdded} onLimit={onLimit} onClose={() => {}} />
+    <AddAccountDialog accounts={accounts} byHand={byHand} onImport={onImport} onAdded={onAdded} onLimit={onLimit} onClose={onClose} />
   </QueryClientProvider>);
 }
 const set = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -186,16 +187,16 @@ it("hands over when the plan's limit is why", async () => {
   await waitFor(() => expect(onLimit).toHaveBeenCalledOnce());
 });
 
-it('reads the accounts again when it is closed after a try that got no answer, and not otherwise', async () => {
+it('says when it is closed after a try that got no answer, so the page can read the accounts again', async () => {
   vi.mocked(accountsApi.create).mockRejectedValue(new Error('offline'));
   const { unmount } = show();
   press('Cancel');
-  expect(accountsApi.list).not.toHaveBeenCalled();
+  expect(onClose).toHaveBeenLastCalledWith(false);
   unmount();
   show();
   await fill();
   add();
   await screen.findByRole('alert');
   press('Cancel');
-  expect(accountsApi.list).toHaveBeenCalledOnce();
+  expect(onClose).toHaveBeenLastCalledWith(true);
 });

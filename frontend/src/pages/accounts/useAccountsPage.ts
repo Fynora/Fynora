@@ -8,7 +8,10 @@ import type { Account, StatementSummary } from '../../types';
 import { WIDE } from '../statementHistory/useStatementPage';
 
 /** What an account change moves, besides the money figures. */
-const CHANGED_WITH_AN_ACCOUNT = ['accounts', 'statement-imports', 'account-coverage', 'statement-import-transactions', 'goals', 'onboarding'];
+const CHANGED_WITH_AN_ACCOUNT = [
+  'accounts', 'statement-imports', 'statement-import-groups', 'account-coverage', 'statement-import-transactions', 'goals', 'onboarding',
+  'timeline', 'wrapped', 'transfer-candidates', 'payee-joins', 'advanced-reports-confidence', 'advanced-reports-learning-growth',
+];
 
 /** The accounts, the figures beside them, and which account is open (`?account=<id>`). */
 export function useAccountsPage() {
@@ -67,6 +70,8 @@ export function useAccountsPage() {
     CHANGED_WITH_AN_ACCOUNT.forEach((key) => { void queryClient.invalidateQueries({ queryKey: [key] }); });
   }, [invalidateMoneyFigures, queryClient]);
 
+  const readPlanAgain = useCallback(() => { void queryClient.invalidateQueries({ queryKey: ['entitlements'] }); }, [queryClient]);
+
   /** Null until they have loaded, and when they could not be: not the same as having none. */
   const statementsFor = (id: string): StatementSummary[] | null => (
     statements.data ? statements.data.find((g) => g.accountId === id)?.statements ?? [] : null);
@@ -91,7 +96,7 @@ export function useAccountsPage() {
     openedByPerson: named !== null,
     /** The account that was open is no longer there, and was not deleted here. */
     gone: gone !== null,
-    choose: address.choose, close: address.close, added, removed, refreshAll,
+    choose: address.choose, close: address.close, added, removed, refreshAll, readPlanAgain,
     /** A plan that is not known, or could not be checked, stays "loading", so no offer is shown. */
     plan: !planCode ? 'loading' as const : planCode === 'FREE' ? 'free' as const : 'plus' as const,
   };

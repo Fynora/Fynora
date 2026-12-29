@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { accountsApi, type AccountRequest } from '../api/endpoints';
 import {
-  afterFailedSave, digitsProblem, ifscProblem, LIMIT_UNREADABLE, maskedNumber, NAME_MISSING, NOTHING_SAVED, onlyLastFour, tidyIfsc,
+  afterFailedSave, digitsProblem, ifscProblem, LIMIT_UNREADABLE, maskedNumber, mayHaveGoneThrough, NAME_MISSING, NOTHING_SAVED, onlyLastFour, tidyIfsc,
 } from '../lib/accountForm';
 import { lastFour } from '../lib/accountWords';
 import { readAmountOwed } from '../lib/amountOwed';
@@ -79,7 +79,9 @@ function nowReads(key: Key, account: Account): string {
  * the same account being recognised and create a second one.
  */
 export function EditAccountDialog({ account, onClose, onSaved, answeringWhichBank = false }: {
-  account: Account; onClose: () => void; onSaved: (updated: Account) => void;
+  account: Account;
+  /** `unsure`: a try got no answer, so what it was to change may have changed. */
+  onClose: (unsure?: boolean) => void; onSaved: (updated: Account) => void;
   /** Opened from "Which bank is this?": asks for the name and bank only, and saving with nothing changed
    *  is still an answer ("Other bank", confirmed), so it reports back without a request. */
   answeringWhichBank?: boolean;
@@ -92,6 +94,8 @@ export function EditAccountDialog({ account, onClose, onSaved, answeringWhichBan
   const [focusOn, setFocusOn] = useState<{ key: Key }>({ key: 'name' });
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const unsure = useRef(false);
+  const close = () => onClose(unsure.current);
   // Runs after the window's own focus effect.
   useEffect(() => { document.getElementById(idOf(focusOn.key))?.focus(); }, [focusOn]);
 
@@ -116,6 +120,7 @@ export function EditAccountDialog({ account, onClose, onSaved, answeringWhichBan
     try {
       onSaved(await accountsApi.update(base.id, requestFor(base, fields, changed)));
     } catch (e) {
+      if (mayHaveGoneThrough(e)) unsure.current = true;
       const after = await afterFailedSave(queryClient, base.id, e, "We couldn't save this account. Please try again.");
       if ('now' in after) takeLatest(after.now); else setProblem(after.problem);
     } finally {
@@ -150,7 +155,7 @@ export function EditAccountDialog({ account, onClose, onSaved, answeringWhichBan
   const lockedNote = locked && <p id="edit-account-locked" className="text-[13px] text-muted">Set by Bank Sync, so it can't be changed here.</p>;
 
   return (
-    <AccountWindow title={answeringWhichBank ? 'Which bank is this?' : `Edit ${account.name}`} busy={saving} onClose={onClose}>
+    <AccountWindow title={answeringWhichBank ? 'Which bank is this?' : `Edit ${account.name}`} busy={saving} onClose={close}>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="mt-4 grid gap-4">
         {field('name', { maxLength: 120 })}
         {answeringWhichBank ? <>{bank}{lockedNote}</> : (
@@ -188,7 +193,7 @@ export function EditAccountDialog({ account, onClose, onSaved, answeringWhichBan
         )}
         <div>
           {problem && <Problem>{problem}</Problem>}
-          <WindowButtons busy={saving} disabled={changed.length === 0 && !answeringWhichBank} label="Save" onClose={onClose} />
+          <WindowButtons busy={saving} disabled={changed.length === 0 && !answeringWhichBank} label="Save" onClose={close} />
         </div>
       </form>
     </AccountWindow>

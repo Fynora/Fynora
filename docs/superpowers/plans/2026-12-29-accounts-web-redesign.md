@@ -296,6 +296,17 @@ Decided while building:
 - The number of places on Free is Billing's `FREE_ACCOUNT_LIMIT` in `billingStatus.ts`, so the web has it once.
 - `useAccountsPage` opens the next account at once after a delete. The list loses the deleted one a moment before the address names the next, and the drawer closed and opened again in between.
 
+### Review of Tasks 5 to 10 (2026-12-29)
+
+Each fault below was shown by a failing test first, then fixed.
+
+- After "This account changed while the window was open", the accounts were taken from a copy up to 30 seconds old, so saving again was refused again. They are now always read from the server.
+- A save, a correction, an add or a delete that got no answer (or a 5xx answer) may have gone through. Closing its window now reads the page again. Before, only adding tried to, from the same old copy.
+- A correction whose first answer was lost, saved again, counts as saved when the account already has that figure as typed today.
+- On a narrow screen "… was deleted from Fynora." was on the page behind the next account's drawer. It is now said in the drawer.
+- Someone who got Plus elsewhere since the page was opened was still offered Plus. "Add account" now asks for the plan again, and the window turns into the one for adding.
+- A change to an account also refreshes the timeline, the year's summary, the import page's history, transfer choices, joined payees and the two learning reports.
+
 ### Task 11: Remove the old page and check it for real
 
 - [ ] **Step 1:** Delete `pages/Setup.tsx`. Move each check in `Setup.test.tsx` that still applies to the new tests, and list in the PR any that was dropped and why.

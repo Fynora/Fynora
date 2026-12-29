@@ -20,7 +20,8 @@ let client: QueryClient;
 function open(path = '/app/accounts', wide = true) {
   restore();
   restore = mockMatchMedia({ [WIDE]: wide, [ROOM_FOR_BARS]: wide });
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // As in the app (AccountQueryProvider): an answer is kept for 30 seconds.
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
   const At = () => <output>{useLocation().pathname + useLocation().search}</output>;
   return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><Accounts /><At /></MemoryRouter></QueryClientProvider>);
 }
@@ -170,7 +171,11 @@ describe('deleting an account', () => {
     expect(await screen.findByText('-₹1,000')).toBeInTheDocument();
     expect(screen.queryByText('This account is no longer here.')).toBeNull();
     if (wide) expect(screen.getByText('Salary was deleted from Fynora.')).toHaveFocus();
-    else expect(details).toContainElement(document.activeElement as HTMLElement);
+    else {
+      expect(details).toContainElement(document.activeElement as HTMLElement);
+      // The page is behind the drawer, so that is where it has to be said.
+      expect(details).toContainElement(screen.getByText('Salary was deleted from Fynora.'));
+    }
   });
   it('keeps the account when it could not be deleted', async () => {
     vi.mocked(accountsApi.remove).mockRejectedValue(new Error('offline'));
@@ -248,6 +253,110 @@ describe('Plus', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add account' }));
     expect(await screen.findByRole('dialog', { name: 'Add a third account with Plus' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Add an account by hand' })).toBeNull();
+  });
+});
+
+describe('when the page is behind the server', () => {
+  const lost = new Error('offline');
+  const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+  const inWindow = (name: string) => fireEvent.click(within([...document.querySelectorAll<HTMLElement>('[aria-modal="true"]')].pop()!).getByRole('button', { name }));
+  const changedTo = (over: object) => vi.mocked(accountsApi.list).mockResolvedValue([{ ...salary, ...over }, card]);
+
+  it('reads an account changed elsewhere again, although it was read a moment ago', async () => {
+    vi.mocked(accountsApi.list).mockResolvedValue([{ ...salary, version: 1 }, card]);
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit details' }));
+    changedTo({ version: 2, branchName: 'New Road' });
+    vi.mocked(accountsApi.update).mockRejectedValueOnce({ response: { status: 409, data: { errorCode: 'ACC_004', message: 'x' } } }).mockResolvedValue(salary);
+    fireEvent.change(screen.getByLabelText('Account name'), { target: { value: 'Pay' } });
+    press('Save');
+    await screen.findByText(/This account changed while the window was open/);
+    press('Save');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(accountsApi.update).toHaveBeenLastCalledWith('a1', expect.objectContaining({ name: 'Pay', version: 2 }));
+  });
+
+  it('shows a correction whose answer was lost, once the window is closed', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Correct the balance' }));
+    vi.mocked(accountsApi.update).mockRejectedValue(lost);
+    fireEvent.change(screen.getByLabelText('Balance'), { target: { value: '750' } });
+    press('Save');
+    await screen.findByText("We couldn't save this. Please try again.");
+    changedTo({ balance: 750 });
+    vi.mocked(dashboardApi.summary).mockResolvedValue(aSummary({ netWorth: -250 }) as never);
+    press('Cancel');
+    expect(await screen.findByRole('button', { name: 'Salary, ₹750' })).toBeInTheDocument();
+    expect(await screen.findByText('-₹250')).toBeInTheDocument();
+  });
+
+  it('shows an edit whose answer was lost, once the window is closed', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit details' }));
+    vi.mocked(accountsApi.update).mockRejectedValue({ response: { status: 504, data: {} } });
+    fireEvent.change(screen.getByLabelText('Account name'), { target: { value: 'Pay' } });
+    press('Save');
+    await screen.findByText("We couldn't save this account. Please try again.");
+    changedTo({ name: 'Pay' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(await screen.findByRole('button', { name: 'Pay, ₹6,000' })).toBeInTheDocument();
+  });
+
+  it('shows an account that was added although its answer was lost', async () => {
+    vi.mocked(accountsApi.create).mockRejectedValue(lost);
+    open();
+    await screen.findByText('₹4,321');
+    press('Add account');
+    press(/^Add it by hand/);
+    press('Wallet');
+    fireEvent.change(screen.getByLabelText('Account name'), { target: { value: 'Purse' } });
+    inWindow('Add account');
+    await screen.findByText("We couldn't add this account. Please try again.");
+    vi.mocked(accountsApi.list).mockResolvedValue([salary, card, anAccount('w1', 'Purse', { accountType: 'WALLET', balance: 5 })]);
+    press('Cancel');
+    expect(await screen.findByRole('button', { name: 'Purse, ₹5' })).toBeInTheDocument();
+  });
+
+  it('does not keep showing an account that was deleted although the answer was lost', async () => {
+    vi.mocked(accountsApi.remove).mockRejectedValue(lost);
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete account' }));
+    inWindow('Delete account');
+    await screen.findByText("We couldn't delete this account. Please try again.");
+    vi.mocked(accountsApi.list).mockResolvedValue([card]);
+    press('Keep it');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Salary, ₹6,000' })).toBeNull());
+    expect(screen.getByText('This account is no longer here.')).toBeInTheDocument();
+  });
+
+  it('asks nothing of the server when a window is closed without a try', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete account' }));
+    vi.mocked(accountsApi.list).mockClear();
+    press('Keep it');
+    await new Promise((done) => { setTimeout(done, 20); });
+    expect(accountsApi.list).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing of the server when the Plus offer is put away', async () => {
+    vi.mocked(entitlementsApi.mine).mockResolvedValue({ planCode: 'FREE', planName: 'Free', features: {} });
+    open();
+    await screen.findByRole('region', { name: 'Bring in the rest of your accounts' });
+    press('Add account');
+    vi.mocked(accountsApi.list).mockClear();
+    press('Not now');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await new Promise((done) => { setTimeout(done, 20); });
+    expect(accountsApi.list).not.toHaveBeenCalled();
+  });
+
+  it('lets someone add who got Plus since the page was opened, on their phone or in another tab', async () => {
+    vi.mocked(entitlementsApi.mine).mockResolvedValueOnce({ planCode: 'FREE', planName: 'Free', features: {} });
+    open();
+    await screen.findByRole('region', { name: 'Bring in the rest of your accounts' });
+    press('Add account');
+    expect(await screen.findByRole('dialog', { name: 'Add an account' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Bring in the rest of your accounts' })).toBeNull();
   });
 });
 
