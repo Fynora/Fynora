@@ -493,8 +493,9 @@ describe('editing', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('keeps what was typed when the payment changed meanwhile, and Save then works', async () => {
-    vi.mocked(transactionsApi.update).mockRejectedValueOnce({ response: { status: 409, data: { errorCode: 'TXN_037', message: 'This payment changed since you opened it.' } } }).mockResolvedValue(txn({ version: 9 }));
+  // CONFLICT: two saves at the same moment, which only the database can tell apart.
+  it.each(['TXN_037', 'CONFLICT'])('keeps what was typed when the payment changed meanwhile, and Save then works (%s)', async (errorCode) => {
+    vi.mocked(transactionsApi.update).mockRejectedValueOnce({ response: { status: 409, data: { errorCode, message: 'This payment changed since you opened it.' } } }).mockResolvedValue(txn({ version: 9 }));
     vi.mocked(transactionsApi.search).mockResolvedValue({ content: [txn({ merchant: 'renamed shop', categoryName: 'Travel', version: 8 })], page: 0, size: 100, totalElements: 1, totalPages: 1 });
     const user = await show();
     await edit(user);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
-import { TXN_CHANGED_SINCE } from '../../api/errorCodes';
+import { CONFLICT, TXN_CHANGED_SINCE } from '../../api/errorCodes';
 import { transactionsApi, type CategoryScope, type UpdateTransactionPayload } from '../../api/endpoints';
 import { Button, useDialogA11y } from '../../design-system';
 import { readPayment } from '../../lib/readPayment';
@@ -85,7 +85,7 @@ export function EditTransactionModal({
       const latest = await transactionsApi.update(base.id, payload);
       onSaved(categoryChanged && applyTo !== 'ONLY_THIS', latest);
     } catch (e: any) {
-      if (e.response?.data?.errorCode === TXN_CHANGED_SINCE) setError(await takeLatest());
+      if ([TXN_CHANGED_SINCE, CONFLICT].includes(e.response?.data?.errorCode)) setError(await takeLatest());
       else setError(e.response?.data?.message ?? "We couldn't save these changes. Please try again.");
     } finally {
       setSaving(false);
