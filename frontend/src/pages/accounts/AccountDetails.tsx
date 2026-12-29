@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeftRight, FileText, Pencil, UploadCloud, X } from 'lucide-react';
+import { ArrowLeftRight, FileText, Pencil, RefreshCw, UploadCloud, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { accountsApi } from '../../api/endpoints';
 import { BankLogo } from '../../components/BankLogo';
@@ -72,7 +72,9 @@ export function AccountDetails({ account, asked, today, statements, statementsFa
     ['Account holder', account.accountHolderName],
     ['Number ends in', lastFour(account)],
     ['Type', TYPES[account.accountType]],
-    ['Credit limit', card && account.creditLimit ? rupees(account.creditLimit) : null],
+    ['Credit limit', card && (account.creditLimit
+      ? rupees(account.creditLimit)
+      : <button type="button" aria-label="Add the credit limit" onClick={onEdit} className="dash-link">Add it</button>)],
     [account.dueDate && account.dueDate < today ? 'Payment was due' : 'Pay by', card && account.dueDate ? formatDate(account.dueDate) : null],
     ['IFSC', account.ifscCode && <>{account.ifscCode}<CopyButton key={account.id} text={account.ifscCode} what="IFSC" /></>],
     ['Branch', account.branchName],
@@ -123,11 +125,12 @@ export function AccountDetails({ account, asked, today, statements, statementsFa
       </div>
 
       <dl className="acct-facts">
-        {facts.filter(([, value]) => value != null && value !== '').map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        {facts.filter(([, value]) => value != null && value !== '' && value !== false).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
 
       <div className="mt-3 border-t border-ink/10 pt-2">
         <button type="button" onClick={onEdit} className="cover-quiet"><Pencil size={17} aria-hidden="true" />Edit details</button>
+        {!unknown && <button type="button" onClick={onEnterBalance} className="cover-quiet"><RefreshCw size={17} aria-hidden="true" />{card ? 'Correct the amount owed' : 'Correct the balance'}</button>}
       </div>
     </>
   );

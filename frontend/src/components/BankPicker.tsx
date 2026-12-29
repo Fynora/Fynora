@@ -17,6 +17,7 @@ export function BankPicker({
   value,
   onChange,
   includeBanks = [],
+  optional = false,
   disabled = false,
   describedBy,
 }: {
@@ -26,6 +27,8 @@ export function BankPicker({
   /** Banks to offer even before, or without, the list loading -- e.g. the bank the statement named,
    *  so a pre-filled value always has its option. */
   includeBanks?: BankInfo[];
+  /** Nothing chosen is an answer too, so "None" can be picked again. */
+  optional?: boolean;
   disabled?: boolean;
   describedBy?: string;
 }) {
@@ -71,7 +74,8 @@ export function BankPicker({
         }}
         className="bg-card text-ink border border-border rounded-lg min-h-[44px] px-3 py-2 text-sm w-full disabled:bg-bg disabled:text-muted"
       >
-        {value === '' && <option value="" disabled>Choose a bank</option>}
+        {optional && <option value="">None</option>}
+        {!optional && value === '' && <option value="" disabled>Choose a bank</option>}
         {shown.map((b) => <option key={b.id} value={b.id}>{bankDisplayName(b)}</option>)}
         <option value={OTHER_BANK_ID}>Other bank</option>
       </select>

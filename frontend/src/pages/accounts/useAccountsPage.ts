@@ -53,6 +53,12 @@ export function useAccountsPage() {
     if (instead) address.choose(instead.id); else address.close();
   }
 
+  /** An account added here: it opens. The caller then calls refreshAll, which puts the figures right. */
+  function added(account: Account) {
+    queryClient.setQueryData<Account[]>(['accounts'], (now) => (now?.some((a) => a.id === account.id) ? now : [...(now ?? []), account]));
+    address.choose(account.id);
+  }
+
   const refreshAll = useCallback(() => {
     invalidateMoneyFigures();
     CHANGED_WITH_AN_ACCOUNT.forEach((key) => { void queryClient.invalidateQueries({ queryKey: [key] }); });
@@ -82,7 +88,7 @@ export function useAccountsPage() {
     openedByPerson: named !== null,
     /** The account that was open is no longer there, and was not deleted here. */
     gone: gone !== null,
-    choose: address.choose, close: address.close, removed, refreshAll,
+    choose: address.choose, close: address.close, added, removed, refreshAll,
     /** A plan that is not known, or could not be checked, stays "loading", so no offer is shown. */
     plan: !planCode ? 'loading' as const : planCode === 'FREE' ? 'free' as const : 'plus' as const,
   };

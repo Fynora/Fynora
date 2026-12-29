@@ -1574,6 +1574,15 @@ a.worth-bar.is-invested:hover { background: #F4F1EC1f; }
 .acct-facts dt { flex: none; color: var(--color-muted); }
 .acct-facts dd { min-width: 0; font-weight: 500; text-align: right; color: rgb(var(--color-ink)); overflow-wrap: anywhere; }
 
+.acct-pick {
+  display: grid; grid-template-columns: 24px minmax(0, 1fr) 18px; gap: 14px; align-items: center; padding: 15px 16px; border-radius: 14px; text-align: left;
+  border: 1px solid rgb(var(--color-ink) / 0.16); background: var(--color-card); color: rgb(var(--color-ink));
+}
+.acct-pick:hover { border-color: rgb(var(--color-ink) / 0.5); }
+.acct-pick.is-main { border: 1.5px solid rgb(var(--color-primary)); padding: 14.5px 15.5px; }
+.acct-pick b { display: block; font-size: 0.9375rem; font-weight: 600; }
+.acct-pick small { display: block; font-size: 0.8125rem; color: var(--color-muted); }
+
 .first-steps { display: grid; gap: 22px; counter-reset: step; font-size: 0.875rem; }
 .first-steps li { position: relative; padding-left: 46px; counter-increment: step; }
 .first-steps li::before { content: counter(step); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #F4F1EC1f; font-weight: 600; }

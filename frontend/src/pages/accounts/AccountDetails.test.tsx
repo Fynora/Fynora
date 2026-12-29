@@ -130,7 +130,24 @@ describe('where it leads', () => {
   });
 });
 
+describe('correcting the balance', () => {
+  it.each([[anAccount('a1', 'Salary'), 'Correct the balance'], [aCard('c1', 'Card'), 'Correct the amount owed']])('is offered when there is one (%#)', (account, name) => {
+    show(account);
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(onEnterBalance).toHaveBeenCalledOnce();
+  });
+  it('is not offered beside "Enter the balance"', () => {
+    show(anAccount('a1', 'Old', notKnown));
+    expect(screen.queryByRole('button', { name: /^Correct/ })).toBeNull();
+  });
+});
+
 describe('the details', () => {
+  it('offers to add a limit a card does not have', () => {
+    show(aCard('c1', 'Card'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add the credit limit' }));
+    expect(onEdit).toHaveBeenCalledOnce();
+  });
   const card = aCard('c1', 'Card', {
     accountHolderName: 'Sample Person', accountNumberMasked: 'XX9034', creditLimit: 150000, dueDate: '2027-01-04', ifscCode: 'SBIN0XXXXXX', branchName: 'Sample Road',
   });

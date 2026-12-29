@@ -11,7 +11,7 @@ import { ROOM_FOR_BARS } from './accounts/NetWorthPanel';
 import { WIDE } from './statementHistory/useStatementPage';
 
 vi.mock('../api/endpoints', () => ({
-  accountsApi: { list: vi.fn(), update: vi.fn(), coverage: vi.fn() }, banksApi: { list: vi.fn() }, dashboardApi: { summary: vi.fn() },
+  accountsApi: { list: vi.fn(), update: vi.fn(), create: vi.fn(), coverage: vi.fn() }, banksApi: { list: vi.fn() }, dashboardApi: { summary: vi.fn() },
   entitlementsApi: { mine: vi.fn() }, statementImportsApi: { listGroupedByAccount: vi.fn() },
 }));
 
@@ -103,7 +103,7 @@ describe('the details of an account', () => {
     vi.mocked(accountsApi.update).mockResolvedValue(unknown);
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'Enter the balance' }));
-    fireEvent.change(screen.getByLabelText('Balance today (₹)'), { target: { value: '750' } });
+    fireEvent.change(screen.getByLabelText('Balance'), { target: { value: '750' } });
     const before = vi.mocked(dashboardApi.summary).mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -124,7 +124,43 @@ describe('the details of an account', () => {
   });
 });
 
+describe('adding an account', () => {
+  const added = anAccount('n1', 'New savings', { balance: 70 });
+  it.each([true, false])('opens the one just added (wide: %s)', async (wide) => {
+    vi.mocked(accountsApi.create).mockResolvedValue(added);
+    open('/app/accounts', wide);
+    const button = await screen.findByRole('button', { name: 'Add account' });
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole('button', { name: /^Add it by hand/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Wallet' }));
+    fireEvent.change(screen.getByLabelText('Account name'), { target: { value: 'New savings' } });
+    vi.mocked(accountsApi.list).mockResolvedValue([salary, card, added]);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add account' }));
+    const details = await screen.findByRole(wide ? 'region' : 'dialog', { name: 'Account details' });
+    await waitFor(() => expect(within(details).getByRole('heading', { level: 2, name: 'New savings' })).toBeInTheDocument());
+    expect(screen.queryByText('This account is no longer here.')).toBeNull();
+    if (!wide) {
+      fireEvent.keyDown(document, { key: 'Escape' });
+      await waitFor(() => expect(button).toHaveFocus());
+    }
+  });
+  it('leads to the import', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add account' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Import a statement/ }));
+    expect(screen.getByText('/app/import')).toBeInTheDocument();
+  });
+});
+
 describe('with no accounts', () => {
+  it('can start by hand', async () => {
+    vi.mocked(accountsApi.list).mockResolvedValue([]);
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add an account by hand' }));
+    expect(screen.getByRole('dialog', { name: 'Add an account by hand' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add account', hidden: false })).toBe(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add account' }));
+  });
   it('starts with a statement', async () => {
     vi.mocked(accountsApi.list).mockResolvedValue([]);
     open();
@@ -176,7 +212,7 @@ describe('"Which bank is this?"', () => {
   it('is still asked after the window is closed', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'Choose bank for Travel' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('note')).toBeInTheDocument();
   });
 });

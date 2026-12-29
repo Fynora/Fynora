@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { Plus } from 'lucide-react';
+import { flushSync } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { AddAmountOwedDialog } from '../components/AddAmountOwedDialog';
 import { EditAccountDialog } from '../components/EditAccountDialog';
 import { GlassPanel } from '../components/GlassPanel';
 import { Skeleton } from '../design-system';
@@ -11,6 +12,8 @@ import { rememberWhichBankAnswered, shouldAskWhichBank } from '../lib/whichBankP
 import type { Account } from '../types';
 import { AccountDetails } from './accounts/AccountDetails';
 import { AccountList } from './accounts/AccountList';
+import { AddAccountDialog } from './accounts/AddAccountDialog';
+import { CorrectBalanceDialog } from './accounts/CorrectBalanceDialog';
 import { FirstAccount } from './accounts/FirstAccount';
 import { NetWorthPanel } from './accounts/NetWorthPanel';
 import { useAccountsPage } from './accounts/useAccountsPage';
@@ -24,6 +27,8 @@ export default function Accounts() {
   /** The window that is open over the page, and for which account. */
   const [open, setOpen] = useState<{ kind: 'bank' | 'edit' | 'balance'; account: Account } | null>(null);
 
+  const [adding, setAdding] = useState<'choice' | 'hand' | null>(null);
+
   const today = localDateKey(new Date());
   const { accounts, chosen } = page;
   const shownId = page.wide ? chosen?.id ?? null : null;
@@ -36,9 +41,21 @@ export default function Accounts() {
     page.refreshAll();
   }
 
+  function added(account: Account) {
+    // The window goes first and gives the focus back, so the details drawer returns it to the same button.
+    flushSync(() => setAdding(null));
+    page.added(account);
+    page.refreshAll();
+  }
+
   return (
     <div className="pb-6">
-      <h1 className="mb-[18px] font-display text-2xl font-semibold tracking-[-0.02em] text-ink">Accounts</h1>
+      <div className="mb-[18px] flex min-h-[44px] flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h1 className="font-display text-2xl font-semibold tracking-[-0.02em] text-ink">Accounts</h1>
+        {page.status === 'ready' && accounts.length > 0 && (
+          <button type="button" onClick={() => setAdding('choice')} className="cover-action is-main !w-auto"><Plus size={18} aria-hidden="true" />Add account</button>
+        )}
+      </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-[18px]">
         {page.gone && <GlassPanel role="status" className="text-sm text-ink">This account is no longer here.</GlassPanel>}
@@ -64,7 +81,7 @@ export default function Accounts() {
           </GlassPanel>
         )}
 
-        {page.status === 'ready' && accounts.length === 0 && <FirstAccount onImport={toImport} />}
+        {page.status === 'ready' && accounts.length === 0 && <FirstAccount onImport={toImport} onByHand={() => setAdding('hand')} />}
         {page.status === 'ready' && accounts.length > 0 && (
           <>
             <NetWorthPanel
@@ -91,7 +108,8 @@ export default function Accounts() {
         )}
       </div>
 
-      {open?.kind === 'balance' && <AddAmountOwedDialog account={open.account} onClose={() => setOpen(null)} onSaved={saved} />}
+      {open?.kind === 'balance' && <CorrectBalanceDialog account={open.account} today={today} onClose={() => setOpen(null)} onSaved={saved} />}
+      {adding && <AddAccountDialog accounts={accounts} byHand={adding === 'hand'} onImport={toImport} onAdded={added} onClose={() => setAdding(null)} />}
       {open && open.kind !== 'balance' && (
         <EditAccountDialog account={open.account} answeringWhichBank={open.kind === 'bank'} onClose={() => setOpen(null)} onSaved={saved} />
       )}

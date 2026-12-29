@@ -257,11 +257,23 @@ Decided while building:
 
 **Files:** `AddAccountDialog.tsx`, `CorrectBalanceDialog.tsx`, `components/EditAccountDialog.tsx`, with tests.
 
-- [ ] **Step 1: Write failing tests.**
+- [x] **Step 1: Write failing tests.**
   - Add: no bank is chosen beforehand; changing the type keeps the text; an unreadable amount keeps the window open; an empty balance sends none; a typed 0 sends `balanceTyped: true`; same bank, type and last four digits asks first and can still add; every try from one opening sends the same key; two quick presses send one request.
   - Edit: the warning appears only when the bank, number, IFSC or holder changed; emptying the limit sends `clearCreditLimit: true`; Bank Sync fields are locked with the reason; the version is sent.
   - Correct: starts with the present figure, or empty when not known. On `ACC_004` all three keep what was typed, show the present figures and ask to try again.
-- [ ] **Step 2:** Implement with the approved words, delete `AddAmountOwedDialog` only if nothing else uses it, and commit: `feat(frontend): add, edit and correct an account`.
+- [x] **Step 2:** Implement with the approved words, delete `AddAmountOwedDialog` only if nothing else uses it, and commit: `feat(frontend): add, edit and correct an account`.
+
+Decided while building:
+
+- `AddAmountOwedDialog` stays: the Dashboard still opens it. The new Accounts page uses `CorrectBalanceDialog` for a balance that is not known too.
+- The three windows share `components/AccountWindow.tsx` (frame, fields, buttons, messages) and `lib/accountForm.ts` (reading what was typed, and what a refused save means).
+- Edit sends only what changed. After a change made somewhere else it takes the rest from the account as it is now, so saving undoes nothing, and names each field that both sides changed.
+- A key refused with `ACC_005` means the first try did add the account. The window says so and reads the accounts again; it never sends a new key by itself, which could add a second account.
+- A window closed after a try that got no answer also reads the accounts again.
+- Save with an empty name is no longer switched off: it says "Enter a name."
+- The mock-up said the "Pay by" date goes away once it has passed. The details show it as "Payment was due", so the line now says "Statements don't update these two, so change them here."
+- A card's balance may be typed with a minus, for one in credit, and the window says what that means.
+- "Add account" on Free with both places used shows the server's refusal for now. The Plus window is Task 10.
 
 ### Task 10: Delete and Plus
 

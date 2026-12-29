@@ -206,7 +206,7 @@ describe('Setup — Edit account (name and bank)', () => {
     renderPage(queryClient);
 
     const dialog = await openEdit('Bank Statement Import');
-    expect(within(dialog).getByRole('heading', { name: 'Edit account' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('heading', { name: 'Edit Bank Statement Import' })).toBeInTheDocument();
     const save = within(dialog).getByRole('button', { name: 'Save' });
     expect(save).toBeDisabled(); // nothing changed yet
 
@@ -256,7 +256,9 @@ describe('Setup — Edit account (name and bank)', () => {
 
     const dialog = await openEdit('Salary Account');
     fireEvent.change(within(dialog).getByLabelText('Account name'), { target: { value: '   ' } });
-    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(within(dialog).getByText('Enter a name.')).toBeInTheDocument();
+    expect(accountsApi.update).not.toHaveBeenCalled();
   });
 
   it('keeps the bank read-only for a Bank Sync account, and never sends one for it', async () => {
