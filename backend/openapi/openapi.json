@@ -21391,6 +21391,24 @@
                     "installmentsTotal": {
                         "type": "integer",
                         "format": "int32"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "idempotencyKey": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "minLength": 0
+                    },
+                    "balanceTyped": {
+                        "type": "boolean"
+                    },
+                    "clearCreditLimit": {
+                        "type": "boolean"
+                    },
+                    "clearDueDate": {
+                        "type": "boolean"
                     }
                 },
                 "required": [

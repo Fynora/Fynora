@@ -9029,6 +9029,12 @@ export interface components {
             installmentsPaid?: number;
             /** Format: int32 */
             installmentsTotal?: number;
+            /** Format: int64 */
+            version?: number;
+            idempotencyKey?: string;
+            balanceTyped?: boolean;
+            clearCreditLimit?: boolean;
+            clearDueDate?: boolean;
         };
         AccountDto: {
             /** Format: uuid */

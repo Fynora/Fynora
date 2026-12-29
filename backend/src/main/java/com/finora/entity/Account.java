@@ -149,6 +149,11 @@ public class Account extends BaseEntity {
     @Column(name = "balance_typed_at")
     private java.time.Instant balanceTypedAt;
 
+    /** The key the "Add account" form sent, so that the same request sent twice makes one account
+     *  (V401). Null for every account the app makes itself. */
+    @Column(name = "idempotency_key", updatable = false)
+    private String idempotencyKey;
+
     // Which system is the source of truth for this account's transactions going forward. MANUAL
     // (the default, and the only value before this column existed) means the user uploads
     // statements themselves. ACCOUNT_AGGREGATOR means a live AccountAggregatorLink owns this
@@ -222,6 +227,8 @@ public class Account extends BaseEntity {
     public void setBalanceBaselineDate(java.time.LocalDate balanceBaselineDate) { this.balanceBaselineDate = balanceBaselineDate; }
     public java.time.Instant getBalanceTypedAt() { return balanceTypedAt; }
     public void setBalanceTypedAt(java.time.Instant balanceTypedAt) { this.balanceTypedAt = balanceTypedAt; }
+    public String getIdempotencyKey() { return idempotencyKey; }
+    public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
     public PrimarySource getPrimarySource() { return primarySource; }
     public void setPrimarySource(PrimarySource primarySource) { this.primarySource = primarySource; }
 }

@@ -126,14 +126,21 @@ One known side effect, kept: a saved net worth can step up when an account with 
 **Interfaces:**
 - Produces on `AccountDto.CreateRequest`: `Long version`, `String idempotencyKey` (max 255), `Boolean balanceTyped`, `Boolean clearCreditLimit`, `Boolean clearDueDate`. The existing 11-argument constructor stays. `ErrorCode.ACCOUNT_CHANGED_SINCE_OPENED("ACC_004", CONFLICT, "This account changed since you opened it.")` and `ACCOUNT_KEY_REUSED("ACC_005", CONFLICT, "This request was already used for a different account.")`.
 
-- [ ] **Step 1: Write failing tests.**
+- [x] **Step 1: Write failing tests.**
   - `anOldVersionIsRefusedAndNothingChanges`; `twoSavesAtOnceKeepOne`; `noVersionStillSaves` (today's phone app).
   - `theSameKeyReturnsTheFirstAccount`, also on Free with both places used, which is why the key is checked before the limit; `theSameKeyAfterDeletingReturnsTheFirstAccount`; `theSameKeyForADifferentAccountIsRefused`; `twoAddsAtOnceWithOneKeyMakeOne`.
   - `typedZeroIsKnown` with `balanceTyped: true`; `zeroWithoutTheFlagIsNotKnown` (the accounts the app makes itself); `noBalanceIsNotKnown`.
   - `clearingTheLimitAndDueDateEmptiesThem`; `leavingThemOutKeepsThem`; `blankHolderIsStoredAsNone`.
   - `aBankSyncAccountKeepsItsBankNumberAndIfsc`: an edit that changes one is refused with 400. An edit that sends them unchanged is accepted.
-- [ ] **Step 2: Implement.** Copy V97 for the column and its index. Copy `TransactionRepository.findByUserIdAndIdempotencyKey`, which is native so that it also sees deleted rows. Read the key after `lockById` and before the limit. Take the migration number from `origin/main` and open branches at that moment. Flush before building the answer, so the version sent is the stored one.
-- [ ] **Step 3:** Run both classes, regenerate the API files, commit: `feat(backend): safe repeats and stale edits for accounts`.
+- [x] **Step 2: Implement.** Copy V97 for the column and its index. Copy `TransactionRepository.findByUserIdAndIdempotencyKey`, which is native so that it also sees deleted rows. Read the key after `lockById` and before the limit. Take the migration number from `origin/main` and open branches at that moment. Flush before building the answer, so the version sent is the stored one.
+- [x] **Step 3:** Run both classes, regenerate the API files, commit: `feat(backend): safe repeats and stale edits for accounts`.
+
+Decided while building:
+
+- The migration is `V401`. The number is taken again at merge if `main` has moved past it.
+- A key is refused with `ACC_005` when any detail of the request differs from the account it made, the balance and whether it was typed included. So a retry after that account's balance or name has changed is refused too, rather than answered with something the person did not ask for.
+- Emptying a limit or date wins over a value sent in the same request.
+- A blank account holder is stored as none on an edit as well as on adding.
 
 ### Task 4: Today's web says "not known", and the production count
 

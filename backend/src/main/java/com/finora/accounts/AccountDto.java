@@ -298,7 +298,22 @@ public record AccountDto(
                                  @DecimalMin(value = MoneyLimits.MIN_SIGNED_AMOUNT_TEXT, message = "Instalment amount" + MoneyLimits.TOO_NEGATIVE)
                                  @DecimalMax(value = MoneyLimits.MAX_AMOUNT_TEXT, message = "Instalment amount" + MoneyLimits.TOO_LARGE)
                                  @WholePaise(message = "Instalment amount" + MoneyLimits.FINER_THAN_PAISA) BigDecimal installmentAmount,
-                                 Integer installmentsPaid, Integer installmentsTotal) {
+                                 Integer installmentsPaid, Integer installmentsTotal,
+                                 // Edits only: AccountDto.version as it was when the form opened. Sent back so
+                                 // that an old tab cannot save over a newer change. Null from older apps saves
+                                 // without the check.
+                                 Long version,
+                                 // Adding only: one key per opening of the form, resent on a retry. The same
+                                 // key returns the account it already made. Null or blank means no key.
+                                 @Size(max = 255, message = "Idempotency key can't exceed 255 characters")
+                                 String idempotencyKey,
+                                 // Adding only: true when the person entered the balance. It makes a 0 a real
+                                 // balance; without it a 0 is "nothing yet", as older apps and the app itself
+                                 // send it.
+                                 Boolean balanceTyped,
+                                 // Edits only: true empties the field. A null value means "leave it alone", so
+                                 // emptying needs saying.
+                                 Boolean clearCreditLimit, Boolean clearDueDate) {
 
         public CreateRequest(String name, String accountType, BigDecimal balance, BigDecimal creditLimit,
                              LocalDate dueDate, String investmentKind, String accountHolderName,
@@ -306,6 +321,19 @@ public record AccountDto(
             this(name, accountType, balance, creditLimit, dueDate, investmentKind, accountHolderName,
                     accountNumberMasked, bankId, branchName, ifscCode,
                     null, null, null, null, null, null, null);
+        }
+
+        /** What the app itself sends when it makes an account, from an import or Bank Sync. */
+        public CreateRequest(String name, String accountType, BigDecimal balance, BigDecimal creditLimit,
+                             LocalDate dueDate, String investmentKind, String accountHolderName,
+                             String accountNumberMasked, String bankId, String branchName, String ifscCode,
+                             BigDecimal principalAmount, BigDecimal interestRate, LocalDate maturityDate,
+                             BigDecimal maturityAmount, BigDecimal installmentAmount,
+                             Integer installmentsPaid, Integer installmentsTotal) {
+            this(name, accountType, balance, creditLimit, dueDate, investmentKind, accountHolderName,
+                    accountNumberMasked, bankId, branchName, ifscCode, principalAmount, interestRate,
+                    maturityDate, maturityAmount, installmentAmount, installmentsPaid, installmentsTotal,
+                    null, null, null, null, null);
         }
     }
 }

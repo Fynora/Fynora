@@ -369,6 +369,10 @@ public enum ErrorCode {
     // near-full account used to fail in the database as a 409 "refresh and try again".
     ACCOUNT_BALANCE_TOO_LARGE("ACC_003", HttpStatus.BAD_REQUEST,
             "This would take the account balance past 999,999,999,999.99 either side of zero, the most an account can hold."),
+    // AccountService.update: the version sent is not the stored one. Same meaning as TXN_037.
+    ACCOUNT_CHANGED_SINCE_OPENED("ACC_004", HttpStatus.CONFLICT, "This account changed since you opened it."),
+    // AccountService.create: the key already made an account, and this request asks for another one.
+    ACCOUNT_KEY_REUSED("ACC_005", HttpStatus.CONFLICT, "This request was already used for a different account."),
 
     // Auth / security
     //

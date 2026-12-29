@@ -209,7 +209,18 @@ public class AccountService {
         Account.Type accountType = parseAccountType(req.accountType());
         // Before the counts below: creations by one user take turns, so each sees the others'.
         // A count-then-insert let six at once each find room -- six accounts on a plan allowed two.
-        if (selfService) userRepository.lockById(userId);
+        // The same turn is what makes a key sent twice at once find the first request's account.
+        String key = req.idempotencyKey() == null || req.idempotencyKey().isBlank() ? null : req.idempotencyKey();
+        if (selfService || key != null) userRepository.lockById(userId);
+        Account a = accountFrom(userId, accountType, req);
+        // Before the limits below: a repeat adds nothing, so a full Free plan must not refuse it.
+        if (key != null) {
+            Account existing = accountRepository.findByUserIdAndIdempotencyKey(userId, key).orElse(null);
+            if (existing != null) {
+                if (!isWhatWasAskedFor(existing, a, statesABalance(req))) throw new ApiException(ErrorCode.ACCOUNT_KEY_REUSED);
+                return answerFor(existing);
+            }
+        }
         if (selfService && accountType == Account.Type.INVESTMENT) {
             if (accountRepository.countByUserIdAndAccountType(userId, Account.Type.INVESTMENT) >= MAX_INVESTMENT_HOLDINGS) {
                 throw new ApiException(ErrorCode.INVESTMENT_HOLDING_LIMIT_REACHED,
@@ -221,22 +232,40 @@ public class AccountService {
                 && accountRepository.countByUserIdAndAccountTypeNot(userId, Account.Type.INVESTMENT) >= FREE_ACCOUNT_LIMIT) {
             throw new ApiException(ErrorCode.ACCOUNT_LIMIT_REACHED);
         }
+        a.setIdempotencyKey(key);
+        if (statesABalance(req)) typedBalance.markTyped(a);
+        Account saved = accountRepository.save(a);
+        auditService.record(userId, "ACCOUNT_CREATED", "Account", saved.getId(),
+                Map.of("name", saved.getName(), "type", saved.getAccountType().name(),
+                        "actorId", actingAdminId.toString()));
+        // aaSyncStale is false -- correctly, not a simplification
+        // here: an account is always MANUAL the instant create() runs.
+        // AccountAggregatorIdentityResolutionService.createAccount calls this same method BEFORE
+        // its own separate attach() step ever flips primarySource to ACCOUNT_AGGREGATOR.
+        return answerFor(saved);
+    }
+
+    /** Whether the request gives a balance the person stated, and not only a starting figure. No
+     *  balance means the account starts from zero, which states nothing about any date -- recording it
+     *  as typed would make every older statement imported later look already counted, and freeze the
+     *  balance at zero. A zero is left out too unless the form says it was entered: the app itself
+     *  creates accounts with 0 as "nothing yet" (the Gmail receipts bucket, a new bank-link account),
+     *  and so do older apps. An edit to 0 ({@link #update}) is always typed. */
+    private static boolean statesABalance(AccountDto.CreateRequest req) {
+        return req.balance() != null && (req.balance().signum() != 0 || Boolean.TRUE.equals(req.balanceTyped()));
+    }
+
+    /** The account a create request describes, not saved. */
+    private Account accountFrom(UUID userId, Account.Type accountType, AccountDto.CreateRequest req) {
         Account a = new Account();
         a.setUserId(userId);
         a.setName(req.name());
         a.setAccountType(accountType);
         a.setBalance(req.balance() != null ? req.balance() : java.math.BigDecimal.ZERO);
-        // Only a balance the caller actually gave, and not zero. No balance means the account starts
-        // from zero, which states nothing about any date -- recording it as typed would make every
-        // older statement imported later look already counted, and freeze the balance at zero. Zero
-        // is excluded too: the app itself creates accounts with 0 as "nothing yet" (the Gmail
-        // receipts bucket, a new bank-link account), and a new account a user really opens at 0
-        // loses nothing by being treated the same way. An edit to 0 (update) is still typed.
-        if (req.balance() != null && req.balance().signum() != 0) typedBalance.markTyped(a);
         a.setCreditLimit(req.creditLimit());
         a.setDueDate(req.dueDate());
         a.setInvestmentKind(req.investmentKind());
-        a.setAccountHolderName(req.accountHolderName());
+        a.setAccountHolderName(blankToNone(req.accountHolderName()));
         a.setAccountNumberMasked(maskTypedAccountNumber(req.accountNumberMasked()));
         a.setBranchName(req.branchName());
         a.setIfscCode(normalizeIfsc(req.ifscCode()));
@@ -252,15 +281,50 @@ public class AccountService {
         // than throwing, so a manually-added account (no bank picked) or a caller that hasn't
         // sent this field yet both land here safely instead of a 400.
         a.setBankId(bankManagementService.resolve(req.bankId()).id());
-        Account saved = accountRepository.save(a);
-        auditService.record(userId, "ACCOUNT_CREATED", "Account", saved.getId(),
-                Map.of("name", saved.getName(), "type", saved.getAccountType().name(),
-                        "actorId", actingAdminId.toString()));
-        // aaSyncStale is false -- correctly, not a simplification
-        // here: an account is always MANUAL the instant create() runs.
-        // AccountAggregatorIdentityResolutionService.createAccount calls this same method BEFORE
-        // its own separate attach() step ever flips primarySource to ACCOUNT_AGGREGATOR.
-        return answerFor(saved);
+        return a;
+    }
+
+    /** Whether a key's account is the one now asked for. The form keeps its key while it is open, so
+     *  details changed after a lost reply arrive under the old key: answering with the first account
+     *  would drop them without a word. */
+    private static boolean isWhatWasAskedFor(Account existing, Account asked, boolean statesABalance) {
+        return existing.getAccountType() == asked.getAccountType()
+                && existing.getBalance().compareTo(asked.getBalance()) == 0
+                && (existing.getBalanceTypedAt() != null) == statesABalance
+                && java.util.stream.Stream.<java.util.function.Function<Account, java.math.BigDecimal>>of(
+                                Account::getCreditLimit, Account::getPrincipalAmount, Account::getInterestRate,
+                                Account::getMaturityAmount, Account::getInstallmentAmount)
+                        .allMatch(field -> sameAmount(field.apply(existing), field.apply(asked)))
+                && java.util.stream.Stream.<java.util.function.Function<Account, Object>>of(
+                                Account::getName, Account::getDueDate, Account::getInvestmentKind,
+                                Account::getAccountHolderName, Account::getAccountNumberMasked, Account::getBankId,
+                                Account::getBranchName, Account::getIfscCode, Account::getMaturityDate,
+                                Account::getInstallmentsPaid, Account::getInstallmentsTotal)
+                        .allMatch(field -> java.util.Objects.equals(field.apply(existing), field.apply(asked)));
+    }
+
+    private static boolean sameAmount(java.math.BigDecimal a, java.math.BigDecimal b) {
+        return a == null || b == null ? a == b : a.compareTo(b) == 0;
+    }
+
+    private static String blankToNone(String typed) {
+        return typed == null || typed.isBlank() ? null : typed.trim();
+    }
+
+    /** The bank, number and IFSC of a Bank Sync account come from the bank and are what its synced data
+     *  is matched by, so an edit cannot change them. Sending them back unchanged is fine. */
+    private void requireBankSyncDetailsUnchanged(Account a, AccountDto.CreateRequest req) {
+        if (a.getPrimarySource() != Account.PrimarySource.ACCOUNT_AGGREGATOR) return;
+        boolean changed = req.bankId() != null && !bankManagementService.resolve(req.bankId()).id()
+                        .equals(bankManagementService.resolve(a.getBankId()).id())
+                || req.accountNumberMasked() != null && !java.util.Objects.equals(
+                        maskTypedAccountNumber(req.accountNumberMasked()), maskTypedAccountNumber(a.getAccountNumberMasked()))
+                || req.ifscCode() != null && !java.util.Objects.equals(
+                        normalizeIfsc(req.ifscCode()), blankToNone(a.getIfscCode()));
+        if (changed) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "This account is kept up to date by Bank Sync, so its bank, number and IFSC can't be changed.");
+        }
     }
 
     /** Only the last four digits of a typed account number are kept, as {@code ••••1234}: the form
@@ -294,6 +358,11 @@ public class AccountService {
     @Transactional
     public AccountDto update(UUID userId, UUID accountId, AccountDto.CreateRequest req, UUID actingAdminId) {
         Account a = getOwned(userId, accountId);
+        // First of all, before anything is changed. Two edits sent at the same moment both pass here; the
+        // version Hibernate checks as it writes then refuses the second.
+        if (req.version() != null && !req.version().equals(a.getVersion())) {
+            throw new ApiException(ErrorCode.ACCOUNT_CHANGED_SINCE_OPENED);
+        }
         // The type is fixed once the account exists. It used to be ignored without a word -- an
         // edit to CREDIT_CARD answered "Account updated" and stayed SAVINGS. Changing it is not
         // offered: the balance and every row on the account mean the opposite on a card
@@ -304,6 +373,7 @@ public class AccountService {
             throw new ApiException(HttpStatus.BAD_REQUEST,
                     "An account's type can't be changed. Add a new account of the type you want, then delete this one.");
         }
+        requireBankSyncDetailsUnchanged(a, req);
         var previousBalance = a.getBalance();
         a.setName(req.name());
         // Only overwrite when the request actually carries a value. This matters beyond just
@@ -317,9 +387,12 @@ public class AccountService {
             // A fresh, fully-trusted figure: see TypedBalance for everything stating it does.
             typedBalance.state(a, req.balance());
         }
-        if (req.creditLimit() != null) a.setCreditLimit(req.creditLimit());
-        if (req.dueDate() != null) a.setDueDate(req.dueDate());
-        if (req.accountHolderName() != null) a.setAccountHolderName(req.accountHolderName());
+        // Emptying wins over a value sent with it.
+        if (Boolean.TRUE.equals(req.clearCreditLimit())) a.setCreditLimit(null);
+        else if (req.creditLimit() != null) a.setCreditLimit(req.creditLimit());
+        if (Boolean.TRUE.equals(req.clearDueDate())) a.setDueDate(null);
+        else if (req.dueDate() != null) a.setDueDate(req.dueDate());
+        if (req.accountHolderName() != null) a.setAccountHolderName(blankToNone(req.accountHolderName()));
         if (req.accountNumberMasked() != null) a.setAccountNumberMasked(maskTypedAccountNumber(req.accountNumberMasked()));
         if (req.branchName() != null) a.setBranchName(req.branchName());
         if (req.ifscCode() != null) a.setIfscCode(normalizeIfsc(req.ifscCode()));
