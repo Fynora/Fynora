@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { StrictMode, useState } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AddAmountOwedDialog, AmountOwedNotKnown } from './AddAmountOwedDialog';
+import { AddAmountOwedDialog, BalanceNotKnown } from './AddAmountOwedDialog';
 import { accountsApi } from '../api/endpoints';
 import type { Account } from '../types';
 
@@ -77,13 +77,45 @@ describe('AddAmountOwedDialog', () => {
   });
 });
 
-describe('AmountOwedNotKnown', () => {
-  it('shows no figure, and offers to add it', async () => {
-    const onAdd = vi.fn();
+describe('AddAmountOwedDialog for a bank account or wallet', () => {
+  const bank = { id: 'bank-1', name: 'Salary Account', accountType: 'SAVINGS', balance: 5200 } as Account;
+  beforeEach(() => { vi.mocked(accountsApi.update).mockReset(); });
+
+  it('asks for the balance, and takes an overdrawn one', async () => {
+    vi.mocked(accountsApi.update).mockResolvedValue({ ...bank, balance: -500 });
+    const onSaved = vi.fn();
     const user = userEvent.setup();
-    render(<AmountOwedNotKnown onAdd={onAdd} />);
-    expect(screen.getByText('Amount owed not known')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Add it' }));
-    expect(onAdd).toHaveBeenCalled();
+    render(<AddAmountOwedDialog account={bank} onClose={vi.fn()} onSaved={onSaved} />);
+
+    expect(screen.getByRole('dialog', { name: 'What is the balance of Salary Account today?' })).toBeInTheDocument();
+    expect(screen.queryByText(/owe|card/i)).toBeNull();
+    const field = screen.getByLabelText('Balance today (₹)');
+    // A phone's number pad for "decimal" has no minus key.
+    expect(field).toHaveAttribute('inputmode', 'text');
+    await user.type(field, '-500');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(accountsApi.update).toHaveBeenCalledWith('bank-1', { name: 'Salary Account', accountType: 'SAVINGS', balance: -500 });
   });
+
+  it('will not save an unreadable balance', async () => {
+    const user = userEvent.setup();
+    render(<AddAmountOwedDialog account={bank} onClose={vi.fn()} onSaved={vi.fn()} />);
+    await user.type(screen.getByLabelText('Balance today (₹)'), '12,50');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter the balance in rupees, like 12345.67');
+  });
+});
+
+describe('BalanceNotKnown', () => {
+  it.each([['CREDIT_CARD', 'Amount owed not known'], ['SAVINGS', 'Balance not known'], ['WALLET', 'Balance not known']] as const)(
+    '%s says "%s", and offers to add it', async (accountType, text) => {
+      const onAdd = vi.fn();
+      const user = userEvent.setup();
+      render(<BalanceNotKnown accountType={accountType} onAdd={onAdd} />);
+      expect(screen.getByText(text)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Add it' }));
+      expect(onAdd).toHaveBeenCalled();
+    });
 });

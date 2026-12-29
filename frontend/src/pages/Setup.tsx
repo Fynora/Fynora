@@ -13,8 +13,8 @@ import { ConfirmDialog, Button, IconButton, Skeleton } from '../design-system';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
 import { trackNavigation } from '../lib/trackNavigation';
 import { useQueryClient } from '@tanstack/react-query';
-import { AddAmountOwedDialog, AmountOwedNotKnown } from '../components/AddAmountOwedDialog';
-import { isAmountOwedUnknown } from '../lib/amountOwed';
+import { AddAmountOwedDialog, BalanceNotKnown } from '../components/AddAmountOwedDialog';
+import { isBalanceUnknown } from '../lib/amountOwed';
 import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
 import { EditAccountDialog } from '../components/EditAccountDialog';
 import { rememberWhichBankAnswered, shouldAskWhichBank } from '../lib/whichBankPrompt';
@@ -76,12 +76,12 @@ export default function Setup() {
   const [editing, setEditing] = useState<{ account: Account; answeringWhichBank: boolean } | null>(null);
   // Bumped when a "Which bank is this?" prompt is answered or dismissed, so the cards re-read it.
   const [, setWhichBankAnswers] = useState(0);
-  // The card whose "How much do you owe on this card today?" dialog is open (AddAmountOwedDialog).
+  // The account or card whose "what is its balance today?" dialog is open (AddAmountOwedDialog).
   const [addingAmountFor, setAddingAmountFor] = useState<Account | null>(null);
   const queryClient = useQueryClient();
   const invalidateMoneyFigures = useInvalidateMoneyFigures();
 
-  /** A stated amount changes the card and every total it was left out of: reload both. */
+  /** A stated balance changes the account and every total it was left out of: reload both. */
   function amountOwedSaved() {
     setAddingAmountFor(null);
     load();
@@ -113,6 +113,7 @@ export default function Setup() {
         // user stated today, and a stated 0 would make every older statement uploaded afterwards
         // look already counted. The account still starts at 0 either way.
         name, accountType: type, balance: balance.trim() ? parseFloat(balance) : undefined,
+        balanceTyped: balance.trim() ? true : undefined,
         creditLimit: type === 'CREDIT_CARD' ? parseFloat(limit || '0') : undefined,
         dueDate: type === 'CREDIT_CARD' ? dueDate || undefined : undefined,
         accountHolderName: holderName.trim() || undefined,
@@ -247,8 +248,8 @@ export default function Setup() {
                       </span>
                     </p>
                   </div>
-                  {isAmountOwedUnknown(a) ? (
-                    <AmountOwedNotKnown className="flex-shrink-0" onAdd={() => setAddingAmountFor(a)} />
+                  {isBalanceUnknown(a) ? (
+                    <BalanceNotKnown accountType={a.accountType} className="flex-shrink-0" onAdd={() => setAddingAmountFor(a)} />
                   ) : (
                     <p className="text-lg font-bold text-ink flex-shrink-0">{fmt(a.balance)}</p>
                   )}
@@ -318,7 +319,7 @@ export default function Setup() {
                     {a.accountHolderName ?? 'Not available'}
                   </InfoField>
                   <InfoField icon={Wallet} label="Current balance">
-                    {isAmountOwedUnknown(a) ? 'Not known' : fmt(a.balance)}
+                    {isBalanceUnknown(a) ? 'Not known' : fmt(a.balance)}
                   </InfoField>
                   <InfoField icon={Calendar} label="Last imported">
                     {lastImported ?? 'No statements yet'}

@@ -3,17 +3,20 @@ import { X } from 'lucide-react';
 import { accountsApi } from '../api/endpoints';
 import type { Account } from '../types';
 import { useDialogA11y } from '../design-system';
-import { readAmountOwed } from '../lib/amountOwed';
+import { readAmountOwed, readBalance } from '../lib/amountOwed';
 
 /**
- * Shown in place of a card's balance when the server says its amount owed is not known: the
- * balance was summed from zero off statements with no closing balance, so no figure is shown.
- * docs/superpowers/specs/2026-10-26-card-amount-owed-prompt-design.md.
+ * Shown in place of the balance of an account nothing ever stated one for (isBalanceUnknown): the
+ * server holds only a sum from zero, so no figure is shown.
+ * docs/superpowers/specs/2026-10-26-card-amount-owed-prompt-design.md for cards, and section 5 of
+ * 2026-12-29-accounts-web-redesign-design.md for bank accounts and wallets.
  */
-export function AmountOwedNotKnown({ onAdd, className = '' }: { onAdd: () => void; className?: string }) {
+export function BalanceNotKnown({ accountType, onAdd, className = '' }: {
+  accountType: Account['accountType']; onAdd: () => void; className?: string;
+}) {
   return (
     <span className={`inline-flex items-center gap-2 text-sm ${className}`}>
-      <span className="text-muted">Amount owed not known</span>
+      <span className="text-muted">{accountType === 'CREDIT_CARD' ? 'Amount owed not known' : 'Balance not known'}</span>
       <button type="button" onClick={onAdd} className="text-primary font-medium hover:underline">
         Add it
       </button>
@@ -21,10 +24,25 @@ export function AmountOwedNotKnown({ onAdd, className = '' }: { onAdd: () => voi
   );
 }
 
+const CARD_WORDS = {
+  title: (name: string) => `How much do you owe on ${name} today?`,
+  help: "Your statements don't show this card's balance. Check the amount owed today in your card app.",
+  label: 'Amount owed today (₹)',
+  invalid: 'Enter the amount in rupees, like 12345.67',
+  failed: "We couldn't save the amount. Please try again.",
+};
+const ACCOUNT_WORDS = {
+  title: (name: string) => `What is the balance of ${name} today?`,
+  help: 'Fynora has nothing that shows this balance yet. Check it in your bank or wallet app.',
+  label: 'Balance today (₹)',
+  invalid: 'Enter the balance in rupees, like 12345.67. If the account is overdrawn, put a minus in front.',
+  failed: "We couldn't save the balance. Please try again.",
+};
+
 /**
- * "How much do you owe on this card today?" for a card already on the Accounts page. Saves through
- * the ordinary account update, which records the figure as typed by the user: rows already on the
- * card, and statements for earlier periods, stop moving it.
+ * Asks what a card owes, or what a bank account or wallet holds, today. Saves through the ordinary
+ * account update, which records the figure as typed by the user: rows already on the account, and
+ * statements for earlier periods, stop moving it.
  */
 export function AddAmountOwedDialog({
   account,
@@ -38,7 +56,9 @@ export function AddAmountOwedDialog({
   const [value, setValue] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const answer = readAmountOwed(value);
+  const isCard = account.accountType === 'CREDIT_CARD';
+  const words = isCard ? CARD_WORDS : ACCOUNT_WORDS;
+  const answer = isCard ? readAmountOwed(value) : readBalance(value);
   const panelRef = useDialogA11y({ onClose, closeDisabled: saving });
   const inputRef = useRef<HTMLInputElement>(null);
   // Declared after useDialogA11y so it runs after that hook's focus effect. autoFocus alone lost
@@ -58,7 +78,7 @@ export function AddAmountOwedDialog({
       });
       onSaved(updated);
     } catch (e: any) {
-      setError(e.response?.data?.message ?? "We couldn't save the amount. Please try again.");
+      setError(e.response?.data?.message ?? words.failed);
     } finally {
       setSaving(false);
     }
@@ -77,22 +97,23 @@ export function AddAmountOwedDialog({
       >
         <div className="flex items-start justify-between gap-3 mb-2">
           <h2 id="add-amount-owed-title" className="text-lg font-semibold text-ink">
-            How much do you owe on {account.name} today?
+            {words.title(account.name)}
           </h2>
           <button type="button" onClick={onClose} disabled={saving} className="text-muted hover:text-ink" aria-label="Close">
             <X size={18} />
           </button>
         </div>
         <p className="text-sm text-muted mb-4">
-          Your statements don't show this card's balance. Check the amount owed today in your card app.
+          {words.help}
         </p>
         <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="space-y-3">
           <div>
-            <label htmlFor="add-amount-owed" className="block text-xs uppercase text-muted mb-1">Amount owed today (₹)</label>
+            <label htmlFor="add-amount-owed" className="block text-xs uppercase text-muted mb-1">{words.label}</label>
             <input
               id="add-amount-owed"
               ref={inputRef}
-              inputMode="decimal"
+              // The number pad has no minus key on a phone, and an account can be overdrawn.
+              inputMode={isCard ? 'decimal' : 'text'}
               value={value}
               onChange={(e) => { setValue(e.target.value); setError(null); }}
               aria-invalid={answer.state === 'invalid'}
@@ -101,7 +122,7 @@ export function AddAmountOwedDialog({
             />
             {answer.state === 'invalid' && (
               <p id="add-amount-owed-error" role="alert" className="text-xs text-danger mt-1">
-                Enter the amount in rupees, like 12345.67
+                {words.invalid}
               </p>
             )}
           </div>

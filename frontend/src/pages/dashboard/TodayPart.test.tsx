@@ -60,6 +60,16 @@ describe('TodayPart', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
+  it('says when a bank account is left out, and shows no figure for it', async () => {
+    vi.mocked(accountsApi.list).mockResolvedValue([account('1', { balance: 5200, balanceSource: 'NOT_KNOWN' })] as never);
+    show({ accountsWithUnknownBalance: 1, cardsWithUnknownAmountOwed: 1 });
+    expect(await screen.findByText("Leaves out 1 account and 1 card whose balance isn't known.")).toBeInTheDocument();
+    expect(await screen.findByText('Balance not known')).toBeInTheDocument();
+    expect(screen.queryByText(/5,200/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Add it' }));
+    expect(screen.getByRole('dialog', { name: 'What is the balance of Account 1 today?' })).toBeInTheDocument();
+  });
+
   it('keeps the real share of a budget or goal past 100%', async () => {
     show();
     expect(await screen.findByText('150%')).toBeInTheDocument();

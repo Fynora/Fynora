@@ -180,6 +180,40 @@ class AccountsAndDashboardBreaksIT extends AbstractIntegrationTest {
         assertThat(after.get("healthScore").asInt()).isEqualTo(100);
     }
 
+    /** Section 6.5 of the 2026-12-29 Accounts design: what deleting one side of a transfer does to the
+     *  other side's row. The savings account is deleted; the main account keeps the money it sent. */
+    @Test
+    void deletingOneSideOfATransfer_doesNotTurnTheOtherSideIntoSpending() throws Exception {
+        User user = createUser();
+        UUID main = account(user, "{\"name\":\"Main\",\"accountType\":\"SAVINGS\",\"balance\":200000}");
+        UUID savings = account(user, "{\"name\":\"Savings\",\"accountType\":\"SAVINGS\",\"balance\":50000}");
+        txn(user, main, "2026-09-01", "50000", "INCOME", "SALARY ACME", "Salary");
+        txn(user, main, "2026-09-10", "3000", "EXPENSE", "grocer", "Groceries");
+        // Fynora pairs these two on its own as the second is added.
+        payment(user, main, "EXPENSE");
+        payment(user, savings, "INCOME");
+        assertMonth(user, "matched", "50000", "3000");
+
+        ok(send(HttpMethod.DELETE, "/api/v1/accounts/" + savings, null, user));
+        assertMonth(user, "one side deleted", "50000", "3000");
+
+        // Any later payment runs reconciliation again, which could have let go of the mark.
+        txn(user, main, "2026-09-20", "100", "EXPENSE", "cafe", "Food & Dining");
+        assertMonth(user, "after reconciling again", "50000", "3100");
+    }
+
+    private void payment(User user, UUID accountId, String type) throws Exception {
+        ok(send(HttpMethod.POST, "/api/v1/transactions",
+                "{\"accountId\":\"" + accountId + "\",\"date\":\"2026-09-12\",\"description\":\"Self transfer\",\"amount\":20000,\"type\":\""
+                        + type + "\"}", user));
+    }
+
+    private void assertMonth(User user, String when, String income, String spending) throws Exception {
+        JsonNode month = ok(send(HttpMethod.GET, "/api/v1/dashboard/summary", null, user));
+        assertThat(month.get("monthlyIncome").decimalValue()).as("income, " + when).isEqualByComparingTo(income);
+        assertThat(month.get("monthlyExpense").decimalValue()).as("spending, " + when).isEqualByComparingTo(spending);
+    }
+
     @Test
     void aCustomRangeThatCannotBeShown_saysWhy() throws Exception {
         User user = createUser();

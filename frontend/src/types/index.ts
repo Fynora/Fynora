@@ -65,8 +65,12 @@ export interface Account {
   // the backend). Import.tsx's account picker re-enables the option when this is true, instead of
   // leaving a stale-linked account permanently unselectable.
   aaSyncStale: boolean;
-  // False only for a credit card whose balance was summed from zero off statements with no closing
-  // balance (AmountOwedRule on the backend): show "Amount owed not known", never the figure.
+  // Where the balance comes from (BalanceFacts on the backend). NOT_KNOWN: nothing ever stated it, so
+  // show no figure (lib/amountOwed.ts isBalanceUnknown). Null for an investment; missing from an older
+  // server.
+  balanceSource?: 'STATEMENT' | 'TYPED' | 'ADDED_UP' | 'NOT_KNOWN' | null;
+  // False when nothing ever stated the balance (AmountOwedRule on the backend; an older server says
+  // so for credit cards only). isBalanceUnknown reads it with balanceSource.
   // Optional so an older server's response still type-checks; missing means known.
   amountOwedKnown?: boolean;
   // Whether anything ever stated this account's figure (a closing balance that set it, a typed
@@ -203,6 +207,8 @@ export interface DashboardSummary {
   // Cards left out of totalLiabilities and netWorth because their amount owed is not known
   // (lib/amountOwed.ts). Optional: an older server does not send it.
   cardsWithUnknownAmountOwed?: number;
+  // Bank accounts and wallets left out the same way. Optional for the same reason.
+  accountsWithUnknownBalance?: number;
   // Newest day with a row in reportingMonth (YYYY-MM-DD): the cards say "1-8 Nov". Optional: an
   // older server does not send it, and then the cards keep "This Month".
   figuresThrough?: string | null;
@@ -428,6 +434,8 @@ export type DashboardRangeType = 'LAST_3_MONTHS' | 'LAST_6_MONTHS' | 'LAST_12_MO
 export interface DashboardRangeSummary {
   // Cards left out of a live currentBalance (lib/amountOwed.ts). Optional: older servers omit it.
   cardsWithUnknownAmountOwed?: number;
+  // Bank accounts and wallets left out the same way. Optional for the same reason.
+  accountsWithUnknownBalance?: number;
   rangeType: DashboardRangeType;
   startDate: string;
   endDate: string;

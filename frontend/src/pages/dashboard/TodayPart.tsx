@@ -2,10 +2,10 @@ import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { accountsApi, budgetsApi, goalsApi } from '../../api/endpoints';
-import { AddAmountOwedDialog, AmountOwedNotKnown } from '../../components/AddAmountOwedDialog';
+import { AddAmountOwedDialog, BalanceNotKnown } from '../../components/AddAmountOwedDialog';
 import { BankLogo } from '../../components/BankLogo';
 import { Skeleton } from '../../design-system';
-import { isAmountOwedUnknown, unknownCardsNote } from '../../lib/amountOwed';
+import { isBalanceUnknown, leftOutNote } from '../../lib/amountOwed';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { trackNavigation } from '../../lib/trackNavigation';
 import type { Account, DashboardSummary } from '../../types';
@@ -59,9 +59,9 @@ function NetWorth({ summary, failed }: { summary: DashboardSummary | null; faile
   const invalidateMoney = useInvalidateMoneyFigures();
   const [adding, setAdding] = useState<Account | null>(null);
   const owed = (accounts.data ?? [])
-    .filter((a) => a.accountType === 'CREDIT_CARD' && !isAmountOwedUnknown(a) && a.balance > 0)
+    .filter((a) => a.accountType === 'CREDIT_CARD' && !isBalanceUnknown(a) && a.balance > 0)
     .reduce((sum, a) => sum + a.balance, 0);
-  const note = summary && unknownCardsNote(summary.cardsWithUnknownAmountOwed);
+  const note = summary && leftOutNote(summary.accountsWithUnknownBalance, summary.cardsWithUnknownAmountOwed);
 
   return (
     <SectionCard title={failed && !summary ? 'Accounts' : 'Net worth'} aside={
@@ -85,8 +85,8 @@ function NetWorth({ summary, failed }: { summary: DashboardSummary | null; faile
                   <span className="block truncate text-sm font-medium text-ink">{a.name}</span>
                   <span className="block truncate text-xs text-muted">{a.accountNumberMasked || a.accountType.replace('_', ' ')}</span>
                 </span>
-                {isAmountOwedUnknown(a)
-                  ? <AmountOwedNotKnown className="text-xs" onAdd={() => setAdding(a)} />
+                {isBalanceUnknown(a)
+                  ? <BalanceNotKnown accountType={a.accountType} className="text-xs" onAdd={() => setAdding(a)} />
                   : (
                     <span className="text-right text-sm font-semibold tabular-nums text-ink">
                       {signedRupees(a.balance)}{a.accountType === 'CREDIT_CARD' && a.balance > 0 && <span className="font-normal text-muted"> owed</span>}
