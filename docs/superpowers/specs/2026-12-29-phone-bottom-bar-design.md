@@ -1,7 +1,7 @@
-# Phone bottom bar: open tab speaks, hides on scroll
+# Phone bottom bar: open tab speaks, follows the scroll
 
-**Status:** look picked by Sid from a tappable mock-up on 2026-12-29 ("B, open tab speaks"). This written design
-waits for Sid's approval. It replaces the look in `2026-10-15-mobile-floating-tab-pill-design.md`; the room each
+**Status:** look picked by Sid from a tappable mock-up on 2026-12-29 ("B, open tab speaks"),
+and its motion the same day ("2, follows finger"). This written design waits for Sid's approval. It replaces the look in `2026-10-15-mobile-floating-tab-pill-design.md`; the room each
 screen leaves at its bottom, set there, stays.
 
 ## Why
@@ -13,22 +13,38 @@ tab differs from the others only by a filled icon and slightly bolder 10 pt text
 
 1. **A glass pill with four tabs:** Home, Transactions, Insights, More. The open tab is a solid dark shape (light in
    the dark theme) with its icon and name. The other three show their icon only. Tapping one slides the shape open.
-2. **"+" is its own round button** to the right of the pill. It opens the same quick menu.
-3. **Scrolling down slides the bar away; scrolling up brings it back.** "+" moves with it.
+2. **"+" is its own round button** to the right of the pill. It opens the quick menu, which gets a new look (below).
+3. **The bar follows the finger.** It sinks as far as the page is scrolled down and rises as far as it is scrolled up;
+   a slow scroll moves it slowly. "+" moves with it.
 4. **Four places have no bar:** Ask Fyn and the step where a statement is checked (both already so), "Tell us who",
    and "Confirm your bank account". Each is one job with its own way out.
 
-Where the tabs lead, the quick menu, the red dot on Insights and the More menu do not change.
+Where the tabs and the quick menu lead, the red dot on Insights and the More menu do not change.
 
-## Rules for hiding
+## How the bar moves
 
-- Hides after about 14 pt of scrolling down, returns after about 8 pt up. Small finger movements do nothing.
-- Always shown near the top of a page, at its very end, on a page too short to scroll, and whenever a tab or a page
-  is opened or returned to.
+- It moves one point for each point scrolled, between fully shown and fully off the bottom of the screen.
+- When the page stops with the bar part way, it settles in about 0.4 seconds: back up if less than half is gone, away
+  if more. A flick is one movement; the bar settles when the page stops, not when the finger lifts.
+- Always fully shown near the top of a page, at its very end, on a page too short to scroll, and whenever a tab or a
+  page is opened or returned to.
 - The bounce at the top or end of a list on iPhone does not count as scrolling.
-- Never hides on scroll while a screen reader is on, or during the setup tour.
-- Still hides while the keyboard is up, as today. With Reduce Motion on it goes and comes at once.
+- Never moves while a screen reader is on, or during the setup tour.
+- Still hides while the keyboard is up, as today.
+- With Reduce Motion on it still follows the finger, but settles at once instead of gliding.
+- Fully away, it cannot be pressed.
 - The room at the bottom of a page stays the same while the bar is away, so nothing jumps.
+
+## Quick menu
+
+Sid, 2026-12-29: the menu's title must look different from its choices.
+
+- "Quick actions" is a small grey heading.
+- "Import statement" is one large dark card (light in the dark theme) with "PDF or CSV from your bank" under it.
+- "Add transaction", "Add goal" and "Ask Fyn" are three tiles, each with its icon. Two tiles while Ask Fyn is off.
+- At large text sizes the tiles become full-width rows, so no name is cut off.
+- It opens, closes and leads to the same places as today: a tap outside, or Android back, closes it. The small handle
+  drawn in the mock-up is left out, because the menu cannot be dragged.
 
 ## Size and fit
 
@@ -43,19 +59,20 @@ Every tab keeps its spoken name even when only its icon shows. The row reads as 
 
 ## Approaches
 
-- **Chosen: one shared scroll rule that each page's main list plugs into.** It touches many page files by a line or
-  two each, and a test fails if a page forgets it. The bar behaves the same everywhere.
-- Hide only on the four tab pages: far fewer files, but the bar would stay put on Accounts, Reports and the rest.
-- Drive the bar straight from the finger with animated lists: every list in the app would have to be replaced, and
-  the bar slides over a fixed time anyway.
+- **Chosen: the bar is moved by the page's own scroll, on the phone's drawing thread.** The main list of each page
+  (about 40 page files) is swapped for a shared version that reports its scroll straight to the bar, with no trip
+  through the app's JavaScript. A test fails if a page uses a plain list. This is what keeps it smooth on slow phones.
+- Report the scroll through JavaScript: smaller change, but the bar would lag behind the finger when the app is busy.
+- Soft glide, a timed slide started by a small scroll: less work, shown to Sid as motion 1, not picked.
 
 ## Checks
 
-- Tests first: the hiding rules at and either side of each distance; page end, short page, bounce, tab change,
-  keyboard, screen reader, Reduce Motion; order and spoken names; the four places without a bar; the narrow phone.
+- Tests first: following down and up; settling at, just under and just over half; page end, short page, bounce, tab change,
+  keyboard, screen reader, Reduce Motion; order and spoken names; the four places without a bar; the narrow phone; the
+  quick menu with and without Ask Fyn.
 - The setup tour rings the right tab after its shape has finished opening.
-- iPhone simulator and Android emulator: light, dark, large text, a 320 pt wide phone, scroll speed on Transactions
-  before and after.
+- iPhone simulator and Android emulator: light, dark, large text, a 320 pt wide phone, and scroll
+  smoothness on Transactions before and after. If the bar stutters on Android, Sid is told before the pull request opens.
 
 ## Not covered
 
