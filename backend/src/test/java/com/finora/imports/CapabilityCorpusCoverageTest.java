@@ -510,7 +510,8 @@ class CapabilityCorpusCoverageTest {
                         + "TotalAmountDuePlumbingPdfPreviewGeneratorTest and CardStatementBalancesTest cover it.");
         DECLARED_WITHOUT_A_TRACE.put("PRINTED_BALANCE_DISAGREES_WITH_CHAIN",
                 "no trace -- same site as the entry above; measured on the corpus to fire on no document once "
-                        + "the extractor skipped table headers and read inline figures first.");
+                        + "the extractor skipped table headers and read inline figures first. "
+                        + "PrintedBalanceMissingRowTest covers it: such a statement is held.");
         DECLARED_WITHOUT_A_TRACE.put("STATEMENT_PERIOD_FROM_STATEMENT_DATE_RANGE",
                 "no trace via this harness -- fires in PdfMetadataExtractor; the committed savings-ditto trace "
                         + "does produce it through PdfPreviewGenerator (its golden snapshot carries the period). "

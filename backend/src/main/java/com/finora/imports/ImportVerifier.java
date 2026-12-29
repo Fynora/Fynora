@@ -337,7 +337,7 @@ public class ImportVerifier {
                                                 java.util.Collection<String> tableColumns) {
         return verify(rows, openingBalance, closingBalance, printedSummary, rawRows, unparseableRows,
                 droppedTransactionCandidates, printedCreditCardSummary, headerReconstructionFindings, textSource,
-                contentDamage, displayedPositionOf, displayedPositionOfRawRow, tableColumns, null);
+                contentDamage, displayedPositionOf, displayedPositionOfRawRow, tableColumns, null, null, null);
     }
 
     /**
@@ -345,6 +345,10 @@ public class ImportVerifier {
      *                     Not {@code openingBalance}, which is worked out from the rows' own balances
      *                     when it can be and so agrees with any reading of them. Read only by the
      *                     column-ambiguity rule.
+     * @param ledgerPrintedOpening the same figure for the totals check, and
+     * @param ledgerPrintedClosing the closing balance the statement prints: null for a card, whose
+     *                     printed opening balance is the previous bill -- see {@link
+     *                     StatementTotalsValidator#check(List, BigDecimal, BigDecimal, BigDecimal, BigDecimal)}.
      */
     public ImportDto.VerificationReport verify(List<StagedRow> rows, BigDecimal openingBalance,
                                                 BigDecimal closingBalance, PrintedSummary printedSummary,
@@ -358,10 +362,13 @@ public class ImportVerifier {
                                                 int[] displayedPositionOf,
                                                 int[] displayedPositionOfRawRow,
                                                 java.util.Collection<String> tableColumns,
-                                                BigDecimal printedOpeningBalance) {
+                                                BigDecimal printedOpeningBalance,
+                                                BigDecimal ledgerPrintedOpening,
+                                                BigDecimal ledgerPrintedClosing) {
         List<ImportDto.VerificationFinding> findings = new ArrayList<>();
         findings.addAll(balanceChainValidator.report(rows, openingBalance, displayedPositionOf).findings());
-        findings.add(statementTotalsValidator.check(rows, openingBalance, closingBalance));
+        findings.add(statementTotalsValidator.check(rows, openingBalance, closingBalance,
+                ledgerPrintedOpening, ledgerPrintedClosing));
         // rawRows is what the locator found before normalisation. The summary rule needs its SIZE
         // to tell "the table was read and every row rejected" from "no table was found at all" --
         // both stage zero rows and they are not the same failure.

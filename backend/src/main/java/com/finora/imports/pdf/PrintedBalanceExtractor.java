@@ -72,6 +72,15 @@ public final class PrintedBalanceExtractor {
      *  Measured on two real HDFC statements whose ledger header ends in "Closing Balance": read as
      *  a summary label, the value under it was the FIRST transaction's balance. */
     private static final Pattern TABLE_HEADER_WORD = Pattern.compile("(?i)\\bdate\\b|narration|particulars|description");
+    /** A label and its figure printed as ONE piece of text: "Opening Balance: 10,000.00". Possessive
+     *  throughout, so a file made of long runs of spaces cannot make it backtrack. */
+    private static final Pattern LABEL_WITH_FIGURE = Pattern.compile(
+            "(?i)(opening\\s+balance|balance\\s+brought\\s+forward|balance\\s+b/f|opening\\s+bal\\.?"
+                    + "|closing\\s+balance|balance\\s+carried\\s+forward|balance\\s+c/f|closing\\s+bal\\.?)"
+                    + "\\s*+:?+\\s*+((?:inr|rs\\.?|\\u20b9)?+\\s*+\\d[\\d,]*+(?:\\.\\d{1,2})?(?:\\s*+(?:cr|dr)\\b\\.?)?)");
+    /** The whole text is one or more of those, so a sentence that mentions a balance is not one. */
+    private static final Pattern ONLY_LABELS_WITH_FIGURES = Pattern.compile(
+            "(?i)(?:" + LABEL_WITH_FIGURE.pattern().substring(4) + "[\\s|,;]*)+");
     private static final float MAX_ROW_GAP = 40.0f;
     private static final float SAME_ROW_MAX_X_DISTANCE = 320.0f;
 
@@ -92,6 +101,7 @@ public final class PrintedBalanceExtractor {
         for (int i = 0; i < rows.size(); i++) {
             if (isATransactionTableHeader(rows.get(i))) continue;
             for (PositionedText label : rows.get(i)) {
+                if (addLabelsWithFigures(label.text().trim(), RowLines.of(rows.get(i)), lines)) continue;
                 String text = label.text().trim().replaceAll(":$", "").trim();
                 boolean isOpening = OPENING_LABEL.matcher(text).matches();
                 if (!isOpening && !CLOSING_LABEL.matcher(text).matches()) continue;
@@ -102,17 +112,31 @@ public final class PrintedBalanceExtractor {
                 BigDecimal value = valueBeside(rows.get(i), label);
                 if (value == null) value = valueBelow(rows, i, label);
                 if (value == null) continue;
-                Pattern explicit = isOpening ? EXPLICIT_OPENING_LABEL : EXPLICIT_CLOSING_LABEL;
-                RowLines at = RowLines.of(rows.get(i));
-                // A line at a position no page has cannot be placed among the payments, so it is
-                // kept as an explicit one: never judged by where it stands.
-                lines.add(new BalanceLine(isOpening, !explicit.matcher(text).matches() && !at.isEmpty(),
-                        value, at.isEmpty() ? null : at.lines().get(0)));
+                lines.add(lineOf(isOpening, text, value, RowLines.of(rows.get(i))));
             }
         }
         if (lines.isEmpty()) return PrintedBalances.NONE;
         if (ctx != null) ctx.record("PRINTED_OPENING_CLOSING_BALANCE");
         return pick(lines);
+    }
+
+    private static BalanceLine lineOf(boolean isOpening, String label, BigDecimal value, RowLines at) {
+        Pattern explicit = isOpening ? EXPLICIT_OPENING_LABEL : EXPLICIT_CLOSING_LABEL;
+        // A line at a position no page has cannot be placed among the payments, so it is
+        // kept as an explicit one: never judged by where it stands.
+        return new BalanceLine(isOpening, !explicit.matcher(label).matches() && !at.isEmpty(),
+                value, at.isEmpty() ? null : at.lines().get(0));
+    }
+
+    /** Adds every balance in a text that is nothing but labels with their figures; false when it is not one. */
+    private static boolean addLabelsWithFigures(String text, RowLines at, List<BalanceLine> lines) {
+        if (!ONLY_LABELS_WITH_FIGURES.matcher(text).matches()) return false;
+        java.util.regex.Matcher pair = LABEL_WITH_FIGURE.matcher(text);
+        while (pair.find()) {
+            BigDecimal value = amountOf(pair.group(2));
+            if (value != null) lines.add(lineOf(OPENING_LABEL.matcher(pair.group(1)).matches(), pair.group(1), value, at));
+        }
+        return true;
     }
 
     /** The first opening line; and the last explicit closing line, else the last carried forward. */
@@ -230,7 +254,8 @@ public final class PrintedBalanceExtractor {
      *  a bare digit run -- a reference number -- with neither a decimal point nor a thousands
      *  separator; every printed balance in the real corpus carries at least one of the two). */
     static BigDecimal amountOf(String text) {
-        String bare = CURRENCY_DECORATION.matcher(text.trim()).replaceAll("").trim();
+        // ": 10,000.00" -- the label's own colon, printed with the figure.
+        String bare = CURRENCY_DECORATION.matcher(text.trim().replaceFirst("^:\\s*", "")).replaceAll("").trim();
         if (bare.isEmpty() || bare.contains(" ") || !bare.matches("[\\d,]+(?:\\.\\d{1,2})?")) return null;
         if (!bare.contains(".") && !bare.contains(",")) return null;
         BigDecimal value = CsvParser.parseNumeric(bare);

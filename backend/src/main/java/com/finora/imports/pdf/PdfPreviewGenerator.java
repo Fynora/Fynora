@@ -937,6 +937,12 @@ public class PdfPreviewGenerator {
         DetectedAccountInfo detected = buildDetectedAccountInfo(filename, section, staged, chainEdges, product, ctx,
                 printedCreditCardSummary, printedDateRange, gridPaymentDueDate, gridCreditLimit,
                 gridAccountNumberMasked, gridAccountNumberIsCardLabelled, sectionPrintedBalances, cardFactsApply);
+        // A card's printed "opening balance" is the previous statement's dues, so it is no evidence
+        // about its rows -- the same cards buildDetectedAccountInfo keeps the printed balances from.
+        boolean cardSection = product.type() == FinancialProductType.CREDIT_CARD
+                || (detected != null && "CREDIT_CARD".equals(detected.suggestedAccountType()));
+        PrintedBalanceExtractor.PrintedBalances ledgerPrinted =
+                cardSection ? PrintedBalanceExtractor.PrintedBalances.NONE : sectionPrintedBalances;
         // Per section rather than per file: a composite statement's sections have separate balance
         // chains, and one can verify while another does not.
         var verification = importVerifier.verify(documentOrder,
@@ -947,7 +953,8 @@ public class PdfPreviewGenerator {
                 printedSummary, sectionRows, unparseable, section.evidence().droppedTransactionCandidates(),
                 sectionCardSummary,
                 section.evidence().headerReconstructionFindings(), ctx.textSource(), ctx.contentDamage(),
-                displayedPositionOf, displayedPositionOfLocatedRow, tableColumns, sectionPrintedBalances.opening());
+                displayedPositionOf, displayedPositionOfLocatedRow, tableColumns, sectionPrintedBalances.opening(),
+                ledgerPrinted.opening(), ledgerPrinted.closing());
         // Held when a row whose amount could not be read left the opening or closing balance not
         // established and the statement printed none to fill it (Sid, 2026-10-25). Then nothing
         // confirms the statement's amounts: the totals check cannot run, and before the balance was
@@ -1441,23 +1448,23 @@ public class PdfPreviewGenerator {
             closingBalance = chainEdges.closing();
         }
         // The statement's own printed opening/closing balance: the fallback when the chain gave
-        // none (a real Bandhan Bank and a real Canara Bank statement), and otherwise a cross-check
-        // recorded when it disagrees with the chain. Never for a card: its "opening balance" is the
+        // none (a real Bandhan Bank and a real Canara Bank statement), and otherwise a cross-check,
+        // recorded here when it disagrees with the chain and failed by StatementTotalsValidator. Never for a card: its "opening balance" is the
         // previous statement's dues, read from the card's own summary panel just below instead.
         boolean cardSection = product.type() == FinancialProductType.CREDIT_CARD || facts.creditCardSignals();
         if (!cardSection && printedBalances != null && !printedBalances.isEmpty()) {
             if (openingBalance == null && printedBalances.opening() != null) {
                 openingBalance = printedBalances.opening();
                 if (ctx != null) ctx.record("PRINTED_BALANCE_USED_AS_OPENING");
-            } else if (openingBalance != null && printedBalances.opening() != null
-                    && openingBalance.compareTo(printedBalances.opening()) != 0 && ctx != null) {
+            } else if (ctx != null
+                    && com.finora.imports.StatementTotalsValidator.printedDiffers(printedBalances.opening(), openingBalance)) {
                 ctx.record("PRINTED_BALANCE_DISAGREES_WITH_CHAIN");
             }
             if (closingBalance == null && printedBalances.closing() != null) {
                 closingBalance = printedBalances.closing();
                 if (ctx != null) ctx.record("PRINTED_BALANCE_USED_AS_CLOSING");
-            } else if (closingBalance != null && printedBalances.closing() != null
-                    && closingBalance.compareTo(printedBalances.closing()) != 0 && ctx != null) {
+            } else if (ctx != null
+                    && com.finora.imports.StatementTotalsValidator.printedDiffers(printedBalances.closing(), closingBalance)) {
                 ctx.record("PRINTED_BALANCE_DISAGREES_WITH_CHAIN");
             }
         }
