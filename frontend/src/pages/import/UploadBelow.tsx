@@ -23,8 +23,6 @@ function Question({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-const toHistory = () => trackNavigation('statement-history', 'contextual');
-
 /** Under the upload card: statements with our team, three closed questions, and the last three added. */
 export function UploadBelow({ groups, jobs, shownJob, first }: {
   groups: AccountStatementGroup[];
@@ -45,7 +43,7 @@ export function UploadBelow({ groups, jobs, shownJob, first }: {
       {held > 0 && (
         <GlassPanel aria-label="Being checked by our team" className="flex flex-wrap items-center justify-between gap-x-4 !py-2">
           <p className="text-sm text-ink">{held === 1 ? 'Our team is checking 1 statement by hand.' : `Our team is checking ${held} statements by hand.`}</p>
-          <Link to="/app/statements" onClick={toHistory} className="dash-link min-h-[44px]">{held === 1 ? 'See it in Statement History' : 'See them in Statement History'}</Link>
+          <Link to="/app/statements" onClick={() => trackNavigation('statement-history', 'contextual')} className="dash-link min-h-[44px]">{held === 1 ? 'See it in Statement History' : 'See them in Statement History'}</Link>
         </GlassPanel>
       )}
       <div className="import-help">
@@ -67,7 +65,7 @@ export function UploadBelow({ groups, jobs, shownJob, first }: {
         <GlassPanel aria-labelledby="recently-added">
           <div className="flex items-center justify-between gap-3">
             <h2 id="recently-added" className="font-display text-base font-semibold text-ink">Recently added</h2>
-            <Link to="/app/statements" onClick={toHistory} className="dash-link min-h-[44px]">See all</Link>
+            <Link to="/app/statements" onClick={() => trackNavigation('statement-history', 'contextual')} className="dash-link min-h-[44px]">See all</Link>
           </div>
           <ul>
             {recent.map(({ group, statement }) => (
@@ -77,7 +75,7 @@ export function UploadBelow({ groups, jobs, shownJob, first }: {
                 <p className="hidden flex-1 text-[13px] text-muted sm:block">Added {formatDate(statement.importedAt, { day: 'numeric', month: 'long' })}</p>
                 <p className="hidden w-28 text-[13px] tabular-nums text-muted sm:block">{payments(statement.transactionsImported)}</p>
                 <Link
-                  to={`/app/statements?statement=${statement.id}`} onClick={toHistory} aria-label={`Open ${statementTitle(statement)}`}
+                  to={`/app/statements?statement=${statement.id}`} onClick={() => trackNavigation('statement-history', 'contextual')} aria-label={`Open ${statementTitle(statement)}`}
                   className="dash-link min-h-[44px]"
                 >
                   Open
