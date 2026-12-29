@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AuthProvider, useAuth } from './AuthContext';
 import { authApi, userApi } from '../api/endpoints';
@@ -646,6 +646,97 @@ describe('AuthContext', () => {
       otherTabWrote('finora_email', 'other@example.com');
 
       expect(reload).not.toHaveBeenCalled();
+    });
+  });
+
+  // WebKit cancels a page's requests as soon as a reload is asked for, while the old page still runs.
+  describe('when the page is left while the session is being restored', () => {
+    const PROFILE = { email: 'jane@example.com', fullName: 'Jane Doe', phoneVerified: true, onboardingCompleted: true };
+    const REFRESHED = { token: 'restored-token', refreshToken: 'unused' };
+    const settle = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    /** Mounts with one startup call unanswered; the returned function fails it. */
+    async function restoring(call: 'refresh' | 'profile') {
+      let fail: (reason: unknown) => void = () => {};
+      const unanswered = new Promise<never>((_, reject) => { fail = reject; });
+      if (call === 'refresh') {
+        vi.mocked(authApi.refresh).mockReturnValueOnce(unanswered);
+      } else {
+        vi.mocked(authApi.refresh).mockResolvedValueOnce(REFRESHED as any);
+        vi.mocked(userApi.get).mockReturnValueOnce(unanswered);
+      }
+      const view = renderHarness();
+      await settle();
+      expect(call === 'refresh' ? authApi.refresh : userApi.get).toHaveBeenCalledTimes(1);
+      return { ...view, fail: async (reason: unknown) => { fail(reason); await settle(); } };
+    }
+
+    it.each(['refresh', 'profile'] as const)('a cut-off %s request is not taken as signed out', async (call) => {
+      const { fail } = await restoring(call);
+      window.dispatchEvent(new Event('beforeunload'));
+      await fail(new Error('Network Error'));
+      expect(screen.getByTestId('bootstrapping')).toHaveTextContent('true');
+    });
+
+    it('asks again when the page is still here, and restores the session', async () => {
+      const { fail } = await restoring('refresh');
+      window.dispatchEvent(new Event('beforeunload'));
+      await fail(new Error('Network Error'));
+      vi.mocked(authApi.refresh).mockResolvedValue(REFRESHED as any);
+      vi.mocked(userApi.get).mockResolvedValue(PROFILE as any);
+      await settle(3000);
+      expect(screen.getByTestId('token')).toHaveTextContent('restored-token');
+      expect(screen.getByTestId('bootstrapping')).toHaveTextContent('false');
+    });
+
+    it('goes on waiting while a slow new page makes every request fail, then gives up', async () => {
+      const { fail } = await restoring('refresh');
+      window.dispatchEvent(new Event('beforeunload'));
+      await fail(new Error('Network Error'));
+      await settle(57_000);
+      expect(screen.getByTestId('bootstrapping')).toHaveTextContent('true');
+      await settle(3000);
+      expect(screen.getByTestId('bootstrapping')).toHaveTextContent('false');
+      expect(screen.getByTestId('token')).toHaveTextContent('none');
+    });
+
+    it('is signed out when asking again gets a 401', async () => {
+      const { fail } = await restoring('refresh');
+      window.dispatchEvent(new Event('beforeunload'));
+      await fail(new Error('Network Error'));
+      vi.mocked(authApi.refresh).mockRejectedValue({ response: { status: 401, data: {} } });
+      await settle(3000);
+      expect(screen.getByTestId('bootstrapping')).toHaveTextContent('false');
+      expect(screen.getByTestId('token')).toHaveTextContent('none');
+    });
+
+    it('does not ask again once unmounted', async () => {
+      const { fail, unmount } = await restoring('refresh');
+      window.dispatchEvent(new Event('beforeunload'));
+      await fail(new Error('Network Error'));
+      unmount();
+      await settle(10_000);
+      expect(authApi.refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['a 401', { response: { status: 401, data: {} } }],
+      ['a suspended account', { response: { status: 403, data: { errorCode: 'AUTH_018' } } }],
+      ['a server fault', { response: { status: 500, data: {} } }],
+    ])('%s still counts, even while the page is being left', async (_what, reason) => {
+      const { fail } = await restoring('refresh');
+      window.dispatchEvent(new Event('beforeunload'));
+      await fail(reason);
+      expect(screen.getByTestId('bootstrapping')).toHaveTextContent('false');
+    });
+
+    it('being offline, with nobody leaving, is signed out at once as before', async () => {
+      const { fail } = await restoring('refresh');
+      await fail(new Error('Network Error'));
+      expect(screen.getByTestId('bootstrapping')).toHaveTextContent('false');
     });
   });
 });

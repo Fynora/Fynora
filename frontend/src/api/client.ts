@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { forgetAccountValues } from '../lib/accountStorage';
+import { watchForLeaving } from '../lib/pageLeaving';
 import { safeStorage } from '../lib/safeStorage';
 import { AUTH_ACCOUNT_SUSPENDED } from './errorCodes';
 
@@ -383,18 +384,26 @@ api.interceptors.response.use(
       const staleToken = getAccessToken();
 
       if (staleToken) {
+        const leaving = watchForLeaving();
         try {
           const freshToken = await refreshAccessToken();
           originalRequest.headers.Authorization = `Bearer ${freshToken}`;
           return api(originalRequest);
         } catch (refreshError: any) {
           if (fromEarlierSession()) return Promise.reject(error);
+          // Cut off by a reload or by going elsewhere: nobody said the session is over, and going to
+          // /auth here would replace the page being opened. If the page stays after all, the next
+          // request refreshes again. On an iPhone or iPad this is any refresh with no answer, unless
+          // the device is offline (lib/pageLeaving.ts).
+          if (leaving.cutOff(refreshError)) return Promise.reject(error);
           // The REFRESH call's own failure is what explains the sign-out, not the original 401 --
           // that one just says "your access token is stale", which is routine and expected here.
           // The refresh response is where the backend distinguishes an ordinary expiry from a
           // reused (suspected stolen) token that revoked every session.
           clearSessionAndRedirect(refreshEndedReason(refreshError));
           return Promise.reject(error);
+        } finally {
+          leaving.stop();
         }
       } else if (originalRequest.headers?.Authorization) {
         // Privacy workstream 10. No session in this tab, but the request carried its own token: the
