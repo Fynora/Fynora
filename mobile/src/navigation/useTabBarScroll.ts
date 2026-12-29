@@ -60,7 +60,11 @@ export function useTabBarScrollState(insetBottom: number): TabBarScroll {
     () => ({ offset, max, movedBy, returning, follows, settleMs }),
     [offset, max, movedBy, returning, follows, settleMs],
   );
-  useEffect(() => { max.set(barTravel(insetBottom)); }, [insetBottom, max]);
+  useEffect(() => {
+    max.set(barTravel(insetBottom));
+    // A bar already away is away by the old distance, and part of it could show at the new one.
+    showTabBar(bar);
+  }, [insetBottom, max, bar]);
   useEffect(() => { settleMs.set(reducedMotion ? 0 : SETTLE_MS); }, [reducedMotion, settleMs]);
   useEffect(() => {
     follows.set(!screenReader);
