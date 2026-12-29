@@ -347,7 +347,8 @@ describe('ways in', () => {
     await userEvent.click(await button('Same payment, leave it out'));
     await userEvent.click(await button(/^Add 2 payments/));
     await screen.findByRole('heading', { name: '40 payments added' });
-    expect(where.state).toBeNull();
+    // The router tells the page a moment after the address itself has changed.
+    await waitFor(() => expect(where.state).toBeNull());
   });
 
   it.each<[string, unknown, RegExp]>([

@@ -153,6 +153,14 @@ describe('worth doing now', () => {
     expect(inflowApi.unresolvedForImport).toHaveBeenCalledWith('st-1');
     expect(inflowApi.unresolvedForImport).toHaveBeenCalledWith('st-2');
   });
+  it('says how many AI has sorted since, with what was added', async () => {
+    vi.mocked(aiSortApi.offer).mockResolvedValue({ show: true, mode: 'SORT', payments: 4, amount: 1200, payees: 2 });
+    vi.mocked(aiSortApi.start).mockResolvedValue({ id: 'run-1', status: 'DONE', paymentsTotal: 4, paymentsDone: 4, paymentsSorted: 3, paymentsLeft: 1 });
+    draw();
+    expect(screen.queryByTestId('ai-sorted-since')).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: /^Sort/ }));
+    expect(await screen.findByTestId('ai-sorted-since')).toHaveTextContent('AI has since sorted 3 of these.');
+  });
   it('is only a heading, which the page hides, when nothing applies', async () => {
     draw();
     await waitFor(() => expect(invitePromptApi.check).toHaveBeenCalled());

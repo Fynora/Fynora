@@ -68,6 +68,8 @@ describe('what the card shows, most urgent first', () => {
     expect(screen.getByRole('heading', { name: 'This PDF is locked' })).toBeInTheDocument();
     const box = screen.getByLabelText('Statement password');
     expect(box).toHaveFocus();
+    // The bank's password for one file: the browser must not save it as the Fynora password.
+    expect(box).toHaveAttribute('autocomplete', 'off');
     expect(box).toHaveAccessibleDescription(/not your UPI PIN, card PIN or netbanking password/);
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(button('Open statement')).toBeDisabled();

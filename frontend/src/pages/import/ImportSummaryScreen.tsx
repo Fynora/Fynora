@@ -24,7 +24,7 @@ function OneAccount({ summary: s, several }: { summary: ImportSummary; several: 
   const { account } = s;
   const categories = Object.entries(s.categoriesAssigned).sort((a, b) => b[1] - a[1]);
   return (
-    <div data-testid="added-account" className="mt-4">
+    <div data-testid="added-account" className="import-added mt-4">
       {account && (
         <div className="flex items-center gap-3 pb-3">
           <BankLogo bank={account.bank} size={34} />

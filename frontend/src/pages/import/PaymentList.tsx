@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type Dispatch, type RefObject } from 'react';
 import type { CategoryOption } from '../../api/endpoints';
 import { GlassPanel } from '../../components/GlassPanel';
 import { COLOR_HEX, ICON_COMPONENTS } from '../../lib/categoryIcons';
@@ -7,6 +7,7 @@ import { isUnconfirmedGuess } from '../../lib/importReview';
 import { longMonth } from '../../lib/statementMonths';
 import { shownRows, type CheckAction, type CheckState } from './importState';
 import { day, exact, payments } from './importText';
+import type { StagedRow } from '../../types';
 import { rowsToLookAt } from './rowsToLookAt';
 
 export const PAYMENTS_TITLE_ID = 'payments-title';
@@ -91,61 +92,13 @@ export function PaymentList({ state, section, categories, unreadLines, dispatch 
       ) : null}
 
       <ul className="mt-2">
-        {page.map((i) => {
-          const row = rows[i];
-          const asked = waiting(i);
-          const out = !review.included[i] && !asked;
-          const option = byName.get(chosenCategory[i]);
-          const Icon = ICON_COMPONENTS[option?.icon ?? 'tag'] ?? ICON_COMPONENTS.tag;
-          const color = COLOR_HEX[option?.color ?? 'gray'] ?? COLOR_HEX.gray;
-          const foreign = formatForeignAmount(row.foreignCurrency, row.foreignAmount);
-          const facts = [
-            ...(look.has(i) ? [`Row ${i + 1}`] : []), day(row.date, false), ...(row.merchant ? [row.merchant] : []),
-            ...(row.international ? ['International'] : []), ...(out && row.duplicateMatch ? ['Already in Fynora'] : []),
-          ];
-          return (
-            <li
-              key={i} ref={(el) => { if (el) items.current.set(i, el); else items.current.delete(i); }} tabIndex={-1} data-testid={`payment-${i}`}
-              className={`import-payment${out ? ' is-out' : ''}`}
-            >
-              <label className="import-tick">
-                <input
-                  type="checkbox" checked={review.included[i]} disabled={asked} aria-describedby={asked ? `asked-${section}-${i}` : undefined}
-                  aria-label={`Add ${row.description}, ${exact(row.amount)}`}
-                  onChange={(e) => dispatch({ type: 'tick', section, index: i, include: e.target.checked })}
-                />
-              </label>
-              <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-[10px]" style={{ background: `${color}20`, color }}>
-                <Icon size={16} />
-              </span>
-              <div className="min-w-0">
-                <p className="import-payment-name" title={row.description}>{row.description}</p>
-                <p className="text-[13px] leading-snug text-muted">
-                  {facts.join(', ')}
-                  {look.get(i)?.map((why) => <span key={why} className="import-dot">{why}</span>)}
-                  {isGuess(i) && <span className="import-dot">Check category</span>}
-                  {asked && <span id={`asked-${section}-${i}`} className="import-dot">Answer the question above</span>}
-                </p>
-              </div>
-              <div className="import-category">
-                <select
-                  value={chosenCategory[i]} aria-label={`Category for ${row.description}, ${exact(row.amount)}`}
-                  onChange={(e) => dispatch({ type: 'category', section, index: i, category: e.target.value })}
-                >
-                  {/* A category the file named is what Add saves, so it is shown even when the person does not have it. */}
-                  {!option && (
-                    <option value={chosenCategory[i]}>{chosenCategory[i]}{categories.length > 0 && chosenCategory[i] ? ' (new category)' : ''}</option>
-                  )}
-                  {categories.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
-                </select>
-              </div>
-              <p className={`import-amount ${row.type === 'INCOME' ? 'text-success' : 'text-danger'}`}>
-                <span className="sr-only">{row.type === 'INCOME' ? 'Money in ' : 'Money out '}</span>{exact(row.amount)}
-                {foreign && <span className="block text-xs font-normal text-muted">{foreign}</span>}
-              </p>
-            </li>
-          );
-        })}
+        {page.map((i) => (
+          <PaymentRow
+            key={i} index={i} section={section} row={rows[i]} included={review.included[i]} asked={waiting(i)} guess={isGuess(i)}
+            why={look.get(i)} category={chosenCategory[i]} option={byName.get(chosenCategory[i])} categories={categories}
+            items={items} dispatch={dispatch}
+          />
+        ))}
       </ul>
       {left > 0 && (
         <div className="pb-1 pt-4 text-center">
@@ -158,3 +111,71 @@ export function PaymentList({ state, section, categories, unreadLines, dispatch 
     </GlassPanel>
   );
 }
+
+/** One payment. Kept from drawing again while nothing about it changed: a statement can have a thousand of them. */
+const PaymentRow = memo(function PaymentRow({ index: i, section, row, included, asked, guess, why, category, option, categories, items, dispatch }: {
+  index: number;
+  section: number;
+  row: StagedRow;
+  included: boolean;
+  /** Waiting for an answer in the questions above. */
+  asked: boolean;
+  guess: boolean;
+  why: string[] | undefined;
+  category: string;
+  option: CategoryOption | undefined;
+  categories: CategoryOption[];
+  items: RefObject<Map<number, HTMLLIElement>>;
+  dispatch: Dispatch<CheckAction>;
+}) {
+  const out = !included && !asked;
+  const Icon = ICON_COMPONENTS[option?.icon ?? 'tag'] ?? ICON_COMPONENTS.tag;
+  const color = COLOR_HEX[option?.color ?? 'gray'] ?? COLOR_HEX.gray;
+  const foreign = formatForeignAmount(row.foreignCurrency, row.foreignAmount);
+  const facts = [
+    ...(why ? [`Row ${i + 1}`] : []), day(row.date, false), ...(row.merchant ? [row.merchant] : []),
+    ...(row.international ? ['International'] : []), ...(out && row.duplicateMatch ? ['Already in Fynora'] : []),
+  ];
+  return (
+    <li
+      ref={(el) => { if (el) items.current.set(i, el); else items.current.delete(i); }} tabIndex={-1} data-testid={`payment-${i}`}
+      className={`import-payment${out ? ' is-out' : ''}`}
+    >
+      <label className="import-tick">
+        <input
+          type="checkbox" checked={included} disabled={asked} aria-describedby={asked ? `asked-${section}-${i}` : undefined}
+          aria-label={`Add ${row.description}, ${exact(row.amount)}`}
+          onChange={(e) => dispatch({ type: 'tick', section, index: i, include: e.target.checked })}
+        />
+      </label>
+      <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-[10px]" style={{ background: `${color}20`, color }}>
+        <Icon size={16} />
+      </span>
+      <div className="min-w-0">
+        <p className="import-payment-name" title={row.description}>{row.description}</p>
+        <p className="flex flex-wrap gap-x-2 text-[13px] leading-snug text-muted">
+          <span>{facts.join(', ')}</span>
+          {why?.map((reason) => <span key={reason} className="import-dot">{reason}</span>)}
+          {guess && <span className="import-dot">Check category</span>}
+          {asked && <span id={`asked-${section}-${i}`} className="import-dot">Answer the question above</span>}
+        </p>
+      </div>
+      <div className="import-category">
+        <select
+          value={category} aria-label={`Category for ${row.description}, ${exact(row.amount)}`}
+          onChange={(e) => dispatch({ type: 'category', section, index: i, category: e.target.value })}
+        >
+          {/* A category the file named is what Add saves, so it is shown even when the person does not have it. */}
+          {!option && (
+            <option value={category}>{category}{categories.length > 0 && category ? ' (new category)' : ''}</option>
+          )}
+          {categories.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+        </select>
+      </div>
+      <p className={`import-amount ${row.type === 'INCOME' ? 'text-success' : 'text-danger'}`}>
+        <span className="sr-only">{row.type === 'INCOME' ? 'Money in ' : 'Money out '}</span>{exact(row.amount)}
+        {foreign && <span className="block text-xs font-normal text-muted">{foreign}</span>}
+      </p>
+    </li>
+  );
+});
