@@ -34,7 +34,7 @@ export function useOpenPayment(rows: Transaction[]) {
     /** `takeFocus`: opened with the keyboard. Beside the list the details are a long way from the row. */
     open,
     /** The latest of the open payment, from the answer to a save. */
-    update: useCallback((latest: Transaction) => setKept((now) => (now?.id === latest.id ? latest : now)), []),
+    update: useCallback((latest: Transaction) => setKept((now) => (now?.id === latest.id && (latest.version ?? 0) >= (now.version ?? 0) ? latest : now)), []),
     close: () => {
       goTo.current = kept?.id ?? null;
       setKept(null);

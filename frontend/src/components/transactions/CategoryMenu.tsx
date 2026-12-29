@@ -35,10 +35,12 @@ type Panel = { kind: 'create'; name: string } | { kind: 'edit' | 'delete'; categ
  * The categories, opened from a payment's own category. Picking one asks which payments it is for, in the same
  * box, whenever there is more than this one; nothing is saved before that is answered, or after the box is closed.
  */
-export function CategoryMenu({ transaction: t, anchor, categories, onClose, onSaved }: {
+export function CategoryMenu({ transaction: t, anchor, confirm, categories, onClose, onSaved }: {
   transaction: Transaction;
   /** The button it opened from. It goes beside it, and focus goes back to it. */
   anchor: HTMLElement;
+  /** The category it has is right: straight to which payments that is for. */
+  confirm?: boolean;
   categories: CategoryOption[];
   onClose: () => void;
   onSaved: (change: Change) => void;
@@ -46,7 +48,7 @@ export function CategoryMenu({ transaction: t, anchor, categories, onClose, onSa
   const [panel, setPanel] = useState<Panel | null>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const [picked, setPicked] = useState('');
+  const [picked, setPicked] = useState(confirm ? t.categoryName : '');
   const { ask, question, answer } = useCategoryScopePrompt();
   const title = rowTitle(t);
   const open = useRef(true);
@@ -99,7 +101,7 @@ export function CategoryMenu({ transaction: t, anchor, categories, onClose, onSa
   const asked = useRef<SimilarSummary | null>(null);
   useEffect(() => { if (question) asked.current = 'summary' in question ? question.summary : null; }, [question]);
 
-  async function pick({ name }: CategoryOption) {
+  async function pick({ name }: Pick<CategoryOption, 'name'>) {
     if (name === t.categoryName && !t.needsCategoryReview) { close(); return; }
     asked.current = null;
     setFailed(null);
@@ -118,6 +120,13 @@ export function CategoryMenu({ transaction: t, anchor, categories, onClose, onSa
       setSaving(false);
     }
   }
+
+  const confirmed = useRef(false);
+  useEffect(() => {
+    if (!confirm || confirmed.current) return;
+    confirmed.current = true;
+    void pick({ name: t.categoryName });
+  });
 
   return (
     <div ref={box} role="dialog" aria-modal="true" aria-label={`Category for ${title}`} tabIndex={-1} aria-busy={!!picked && !question} style={place} className="glass-menu tx-menu">

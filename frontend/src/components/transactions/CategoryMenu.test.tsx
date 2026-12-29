@@ -18,20 +18,20 @@ const categories = ['Food', 'Shopping', 'Travel'].map((name, i) => ({ id: `c${i}
 const payment = { id: 't1', categoryId: 'c0', categoryName: 'Food', type: 'EXPENSE', needsCategoryReview: false, description: 'Sample Shop', merchant: 'sample shop' } as Transaction;
 const onChanged = vi.fn();
 
-function Page({ t }: { t: Transaction }) {
+function Page({ t, confirm }: { t: Transaction; confirm?: boolean }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [change, setChange] = useState<Change | null>(null);
   return (
     <>
       <button type="button" onClick={(e) => setAnchor(e.currentTarget)}>Category: Food. Change</button>
       <p>Elsewhere</p>
-      {anchor && <CategoryMenu transaction={t} anchor={anchor} categories={categories} onClose={() => setAnchor(null)} onSaved={(c) => { setChange(c); onChanged(); }} />}
+      {anchor && <CategoryMenu transaction={t} anchor={anchor} confirm={confirm} categories={categories} onClose={() => setAnchor(null)} onSaved={(c) => { setChange(c); onChanged(); }} />}
       <ChangeNote change={change} onUndone={onChanged} onClose={() => setChange(null)} />
     </>
   );
 }
-async function open(t = payment) {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Page t={t} /></QueryClientProvider>);
+async function open(t = payment, confirm = false) {
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Page t={t} confirm={confirm} /></QueryClientProvider>);
   await userEvent.click(screen.getByRole('button', { name: 'Category: Food. Change' }));
 }
 const pick = (name: string) => userEvent.click(screen.getByRole('option', { name }));
@@ -45,6 +45,21 @@ beforeEach(() => {
   vi.mocked(transactionsApi.updateCategory).mockResolvedValue(payment);
   vi.mocked(transactionsApi.undoCategory).mockResolvedValue(payment);
   vi.mocked(peopleApi.personOf).mockRejectedValue(new Error('no one person'));
+});
+
+describe('confirming the category it has', () => {
+  const asked = { ...payment, needsCategoryReview: true };
+  it('asks which payments that is for, without the list first', async () => {
+    await open(asked, true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Only this one' }));
+    await waitFor(() => expect(transactionsApi.updateCategory).toHaveBeenCalledExactlyOnceWith('t1', 'Food', 'ONLY_THIS'));
+    expect(await screen.findByText('Food is confirmed for this payment.')).toBeInTheDocument();
+  });
+  it('saves at once when there is only this one', async () => {
+    vi.mocked(transactionsApi.similar).mockResolvedValue({ similar: 0, keptByUser: 0 });
+    await open(asked, true);
+    await waitFor(() => expect(transactionsApi.updateCategory).toHaveBeenCalledExactlyOnceWith('t1', 'Food', 'SIMILAR'));
+  });
 });
 
 describe('which payments', () => {

@@ -20,6 +20,9 @@ export function useLedgerNavigation() {
   const view = useMemo(() => readView(new URLSearchParams(location.search)), [location.search]);
   const beside = (location.state ?? {}) as Beside;
 
+  // Leaving one person's or payee's payments is going somewhere else, so Back returns to them. A filter is not.
+  const leaves = (next: LedgerView) => !!(view.payeeOf || view.personOf) && !next.payeeOf && !next.personOf;
+
   function go(next: LedgerView, state: Beside, replace: boolean) {
     const search = writeView(next).toString();
     void navigate({ search: search && `?${search}` }, { replace, state });
@@ -35,7 +38,7 @@ export function useLedgerNavigation() {
     setFilter: (patch: Partial<LedgerView>) => {
       const next = { ...view, ...patch };
       const { payee: _, incoming: __, ...rest } = beside;
-      go(next, next.payeeOf || next.personOf ? beside : rest, true);
+      go(next, next.payeeOf || next.personOf ? beside : rest, !leaves(next));
     },
     setSearch: (text: string) => {
       const q = text.trim();
@@ -53,7 +56,8 @@ export function useLedgerNavigation() {
     },
     clearFilters: () => {
       const { payee: _, incoming: __, ...rest } = beside;
-      go(withoutFilters(view), rest, true);
+      const next = withoutFilters(view);
+      go(next, rest, !leaves(next));
     },
     showEverything: () => {
       go({ period: { kind: 'all' }, sortOpen: false }, {}, false);

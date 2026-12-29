@@ -87,6 +87,18 @@ describe('useLedgerAddress', () => {
     expect(page.current.at.state).toEqual({});
   });
 
+  it.each([
+    ['taking it off', (page: ReturnType<typeof useLedgerAddress>) => page.setFilter({ payeeOf: undefined, personOf: undefined })],
+    ['clearing the filters', (page: ReturnType<typeof useLedgerAddress>) => page.clearFilters()],
+  ])('%s leaves a person or payee with a step, so Back returns to them', (_, leave) => {
+    const page = open([{ pathname: PAGE, search: `?person=${ID}`, state: { payee: 'Sample Name' } }]);
+    act(() => leave(page.current));
+    expect(page.current.view.personOf).toBeUndefined();
+    act(() => { void page.current.go(-1); });
+    expect(page.current.view.personOf).toBe(ID);
+    expect(page.current.at.state).toEqual({ payee: 'Sample Name' });
+  });
+
   it('clears the filters and keeps the dates and the search', () => {
     const page = open([`${PAGE}?q=tea&from=2026-10-01&to=2026-10-31&type=INCOME&min=5&account=${ID}&person=${ID}&sort=1`]);
     act(() => page.current.clearFilters());

@@ -242,7 +242,7 @@ export interface TransactionFilters {
   sortDir?: string;
   // The id of the last transaction already held: the server answers with the rows that follow it
   // in the requested order and ignores `page`, and its page/totalElements/totalPages then describe
-  // only what is left (page 0 of the remainder). See lib/ledgerPaging.
+  // only what is left (page 0 of the remainder).
   after?: string;
   // A transaction id: only the payments to (or from) that row's payee that Quick sort's pattern line
   // counts -- what its "See all N in Transactions" opens, so the list holds exactly N rows.

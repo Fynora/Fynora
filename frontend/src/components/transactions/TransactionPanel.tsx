@@ -102,6 +102,14 @@ function Details({ transaction: t, wide, accounts, categories, share, onClose, o
     setFailed(null);
   }
 
+  // Its question was answered, and the button that was pressed went with it.
+  const asked = useRef(t.needsCategoryReview);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (asked.current && !t.needsCategoryReview && document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
+    asked.current = t.needsCategoryReview;
+  }, [t.needsCategoryReview]);
+
   async function run(action: () => Promise<Transaction | void>, words: string) {
     if (busy) return;
     setBusy(true);
@@ -139,7 +147,7 @@ function Details({ transaction: t, wide, accounts, categories, share, onClose, o
           <header className="flex items-start gap-3">
             <PayeeMark transaction={t} size={44} />
             <div className="min-w-0">
-              <h2 tabIndex={-1} className="break-words font-display text-lg font-semibold leading-tight text-ink outline-none">{title}</h2>
+              <h2 ref={heading} tabIndex={-1} className="break-words font-display text-lg font-semibold leading-tight text-ink outline-none">{title}</h2>
               {kind && <p className="text-sm text-muted">{kind.full}</p>}
             </div>
           </header>

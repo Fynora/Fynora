@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -182,6 +182,14 @@ describe('where it came from', () => {
   });
 });
 
+it('does not go back to an older answer about the open payment', async () => {
+  const hook = renderHook(() => useOpenPayment([]));
+  act(() => hook.result.current.open(txn({ version: 3 })));
+  act(() => hook.result.current.update(txn({ version: 5, merchant: 'new' })));
+  act(() => hook.result.current.update(txn({ version: 4, merchant: 'late' })));
+  expect(hook.result.current.payment?.merchant).toBe('new');
+});
+
 describe('actions', () => {
   it.each([
     ['an ordinary payment', {}, ['Edit', 'Mark as transfer', 'Money with people', 'Delete'], ['Not a transfer']],
@@ -196,10 +204,12 @@ describe('actions', () => {
   });
 
   it('asks Fyn about the category in the month of the payment, only while Fyn is on and the payment counts', async () => {
-    const user = await show([txn(), txn({ id: 't2', reconciliationStatus: 'TRANSFER' }), txn({ id: 't3', type: 'INCOME' })], { fyn: true });
+    const user = await show([txn(), txn({ id: 't2', reconciliationStatus: 'TRANSFER' }), txn({ id: 't3', type: 'INCOME' }), txn({ id: 't4', categoryId: null as never, categoryName: 'Uncategorized' })], { fyn: true });
     await user.click(screen.getByRole('button', { name: 'Ask Fyn about Food in August' }));
-    expect(fynAsk).toHaveBeenCalledOnce();
-    for (const id of ['t2', 't3']) {
+    expect(fynAsk).toHaveBeenCalledExactlyOnceWith(
+      { text: 'How much went to Food in August 2026?', lookup: 'SPENDING', categories: ['Food'], from: '2026-08', to: '2026-08' });
+    expect(screen.queryByRole('region', { name: 'Payment details' })).not.toBeInTheDocument();
+    for (const id of ['t2', 't3', 't4']) {
       await user.click(rowButton(id));
       expect(screen.queryByRole('button', { name: /^Ask Fyn/ })).not.toBeInTheDocument();
     }
@@ -268,6 +278,25 @@ describe('actions', () => {
     await user.click(await screen.findByText('Other Side'));
     expect(await screen.findByRole('button', { name: 'Not a transfer' })).toBeInTheDocument();
     expect(transactionsApi.markTransfer).toHaveBeenCalledWith('t1', 'x');
+  });
+});
+
+describe('money with people', () => {
+  const credit = () => txn({ id: 'c1', merchant: 'Flatmate share', type: 'INCOME', amount: 9000, date: '2026-10-04', counterpartyType: 'PERSON' });
+  it('"Share of a bill" closes the window and opens the bill picker on the bills around the money', async () => {
+    const user = await show([credit()]);
+    await user.click(screen.getByRole('button', { name: 'Money with people' }));
+    await user.click(await screen.findByRole('button', { name: 'Share of a bill' }));
+    expect(await screen.findByRole('heading', { name: 'Share of which bill?' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'With people' })).not.toBeInTheDocument();
+    await waitFor(() => expect(transactionsApi.search).toHaveBeenCalledWith(expect.objectContaining({ type: 'EXPENSE', dateFrom: '2026-09-20', dateTo: '2026-10-18' })));
+  });
+  it('"See <person>" opens their page', async () => {
+    vi.mocked(peopleApi.paymentPeople).mockResolvedValue({ trackable: true, person: { personKey: 'vpa:flatmate.a', label: 'Flatmate A' }, answer: null });
+    const user = await show([credit()]);
+    await user.click(screen.getByRole('button', { name: 'Money with people' }));
+    await user.click(await screen.findByRole('button', { name: 'See Flatmate A' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/app/people/vpa%3Aflatmate.a');
   });
 });
 
