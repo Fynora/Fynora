@@ -22,6 +22,9 @@ export interface ConvertedSection {
   closingBalance: number | null;
   rows: ConvertedRow[];
   checks: string[];
+  /** Lines that look like a transaction and could not be read, so are not in `rows`. Absent from an
+   *  older server's answer. */
+  unreadLines?: number;
 }
 
 export interface ConvertedStatement {
@@ -69,6 +72,15 @@ export function csvOf(statement: ConvertedStatement): string {
   return toCsv(rows);
 }
 
+/** What to say when lines that look like transactions could not be read; null when there are none. */
+export function unreadNote(statement: ConvertedStatement): string | null {
+  const count = statement.sections.reduce((sum, section) => sum + (section.unreadLines ?? 0), 0);
+  if (count === 0) return null;
+  return count === 1
+    ? '1 line that looks like a transaction couldn’t be read, so it isn’t in this file. Compare the file with your statement before relying on it.'
+    : `${count} lines that look like transactions couldn’t be read, so they aren’t in this file. Compare the file with your statement before relying on it.`;
+}
+
 /** The Excel workbook: one sheet per account, real dates and numbers, and a sheet saying what was checked. */
 export function xlsxOf(statement: ConvertedStatement, checkedNote: string): Uint8Array<ArrayBuffer> {
   const sheets: Sheet[] = statement.sections.map((section, i) => ({
@@ -85,11 +97,13 @@ export function xlsxOf(statement: ConvertedStatement, checkedNote: string): Uint
       ]),
     ],
   }));
+  const unread = unreadNote(statement);
   sheets.push({
     name: 'About this file',
     rows: [
       ['Made with Fynora’s free statement converter (app.fynora.net).'],
       [checkedNote],
+      ...(unread ? [[unread]] : []),
       ...statement.sections.map((section, i): Cell[] => [
         `${sectionLabel(section, i)}: ${section.rows.length} transactions` +
           (section.periodStart && section.periodEnd
