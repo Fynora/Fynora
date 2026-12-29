@@ -38,7 +38,7 @@ final class NeedsYou {
 
     /**
      * @param today             the customer's own date
-     * @param unknownAmountOwed cards whose amount owed nothing ever stated
+     * @param unknownAmountOwed accounts and cards whose balance nothing ever stated
      * @param spentThisMonth    this calendar month's spending by category, what a budget is held against
      * @param reach             the reporting month's statements; null when there is no such month
      */
@@ -48,7 +48,7 @@ final class NeedsYou {
                                         int paymentsToSort, int duplicates, MonthReachDto reach) {
         List<NeedsYouActionDto> out = new ArrayList<>();
         addRow(out, Kind.CARD_BILL, cardBills(today, accounts, unknownAmountOwed));
-        addRow(out, Kind.LOW_BALANCE, lowBalances(accounts, lowBalanceThreshold));
+        addRow(out, Kind.LOW_BALANCE, lowBalances(accounts, unknownAmountOwed, lowBalanceThreshold));
         addRow(out, Kind.BUDGET_REACHED, budgetsReached(budgets, spentThisMonth, categoriesById));
         if (paymentsToSort > 0) out.add(countOnly(Kind.PAYMENTS_TO_SORT, paymentsToSort));
         if (duplicates > 0) out.add(countOnly(Kind.DUPLICATES, duplicates));
@@ -73,11 +73,11 @@ final class NeedsYou {
                 .toList();
     }
 
-    private static List<Item> lowBalances(List<Account> accounts, BigDecimal threshold) {
+    private static List<Item> lowBalances(List<Account> accounts, Set<UUID> unknown, BigDecimal threshold) {
         if (threshold == null) return List.of();
         return accounts.stream()
                 .filter(a -> (a.getAccountType() == Account.Type.SAVINGS || a.getAccountType() == Account.Type.WALLET)
-                        && a.getBalance().compareTo(threshold) < 0)
+                        && !unknown.contains(a.getId()) && a.getBalance().compareTo(threshold) < 0)
                 .map(a -> new Item(a.getName(), null, a.getBalance(), a.getId()))
                 // One limit for every account, so the lowest balance is the largest shortfall.
                 .sorted(Comparator.comparing(Item::amount).thenComparing(BY_NAME))

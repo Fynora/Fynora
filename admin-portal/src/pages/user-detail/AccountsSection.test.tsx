@@ -106,6 +106,14 @@ describe('AccountsSection — card balances and coverage with nothing on file', 
     expect(screen.getAllByText('amount owed not known')).toHaveLength(1);
   });
 
+  it('says "balance", not "amount owed", for a bank account', async () => {
+    mockHasPermission = () => false;
+    vi.mocked(adminAccountsApi.list).mockResolvedValue([{ ...ACCOUNT, amountOwedKnown: false }]);
+    renderSection();
+    expect(await screen.findByText('balance not known')).toBeInTheDocument();
+    expect(screen.queryByText('amount owed not known')).not.toBeInTheDocument();
+  });
+
   it('reads as no statements on file, not complete, when there are none', async () => {
     mockHasPermission = () => true;
     vi.mocked(adminAccountsApi.list).mockResolvedValue([ACCOUNT]);

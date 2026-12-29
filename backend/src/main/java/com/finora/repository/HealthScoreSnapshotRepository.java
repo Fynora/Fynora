@@ -75,7 +75,7 @@ public interface HealthScoreSnapshotRepository extends JpaRepository<HealthScore
     void upsertForMonth(@Param("userId") UUID userId, @Param("yearMonth") String yearMonth,
                          @Param("overallScore") int overallScore, @Param("label") String label,
                          @Param("savingsRateScore") Double savingsRateScore,
-                         @Param("debtScore") double debtScore,
+                         @Param("debtScore") Double debtScore,
                          @Param("emergencyFundScore") Double emergencyFundScore,
                          @Param("spendConsistencyScore") Double spendConsistencyScore,
                          @Param("cashFlowStabilityScore") Double cashFlowStabilityScore);

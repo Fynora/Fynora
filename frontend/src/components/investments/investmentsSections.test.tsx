@@ -245,6 +245,12 @@ describe('NetWorthCard', () => {
     expect(screen.getByText("Leaves out 1 card whose amount owed isn't known.")).toBeInTheDocument();
   });
 
+  it('says when a bank account is left out of the figures', () => {
+    renderCard({ netWorth: netWorth({ accountsWithUnknownBalance: 2 }) });
+
+    expect(screen.getByText("Leaves out 2 accounts whose balance isn't known.")).toBeInTheDocument();
+  });
+
   it('prints no figure when net worth failed to load', () => {
     renderCard({ netWorth: null, failed: true });
 

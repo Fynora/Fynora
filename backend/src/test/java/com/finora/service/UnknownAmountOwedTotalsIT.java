@@ -31,8 +31,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * A card whose amount owed is not known (summed from zero, see AmountOwedRule) is left out of
- * every total until the user states it, and the totals say how many cards they left out.
+ * An account whose balance is not known (nothing ever stated it, see AmountOwedRule) is left out of
+ * every total until the user states it, and the totals say how many cards and accounts they left out.
  * Design: docs/superpowers/specs/2026-10-26-card-amount-owed-prompt-design.md.
  */
 class UnknownAmountOwedTotalsIT extends AbstractIntegrationTest {
@@ -77,6 +77,13 @@ class UnknownAmountOwedTotalsIT extends AbstractIntegrationTest {
         return accountRepository.save(account).getId();
     }
 
+    /** An account whose balance the person entered, so it counts. */
+    private UUID stated(UUID userId, Account.Type type, String balance) {
+        Account account = accountRepository.findById(account(userId, type, balance)).orElseThrow();
+        account.setBalanceTypedAt(java.time.Instant.now());
+        return accountRepository.save(account).getId();
+    }
+
     private ConfirmedRow row(LocalDate date, String description, String amount, String type) {
         return new ConfirmedRow(date, description, new BigDecimal(amount), type,
                 "Other", true, "rule", null, false, null, null, false);
@@ -97,7 +104,7 @@ class UnknownAmountOwedTotalsIT extends AbstractIntegrationTest {
     @Test
     void anUnknownCardIsLeftOutOfEveryTotal_untilTheAmountOwedIsStated() throws Exception {
         UUID user = user();
-        account(user, Account.Type.SAVINGS, "10000.00");
+        stated(user, Account.Type.SAVINGS, "10000.00");
         UUID card = account(user, Account.Type.CREDIT_CARD, "0.00");
         Account withDueDate = accountRepository.findById(card).orElseThrow();
         withDueDate.setDueDate(LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).plusDays(3));
@@ -132,5 +139,66 @@ class UnknownAmountOwedTotalsIT extends AbstractIntegrationTest {
         assertThat(after.cardsWithUnknownAmountOwed()).isZero();
         assertThat(netWorthService.current(user).netWorth()).isEqualByComparingTo("7000.00");
         assertThat(netWorthService.current(user).cardsWithUnknownAmountOwed()).isZero();
+    }
+
+    @Test
+    void bankAccountsAndCardsLeftOutAreCountedApart_andEveryTotalAgrees() {
+        UUID user = user();
+        stated(user, Account.Type.SAVINGS, "50000.00");
+        UUID wallet = account(user, Account.Type.WALLET, "7000.00");
+        UUID card = account(user, Account.Type.CREDIT_CARD, "0.00");
+
+        DashboardSummaryDto summary = dashboardService.summarize(user);
+        assertThat(summary.currentBalance()).isEqualByComparingTo("50000.00");
+        assertThat(summary.totalAssets()).isEqualByComparingTo("50000.00");
+        assertThat(summary.netWorth()).isEqualByComparingTo("50000.00");
+        assertThat(summary.accountsWithUnknownBalance()).isEqualTo(1);
+        assertThat(summary.cardsWithUnknownAmountOwed()).isEqualTo(1);
+
+        NetWorthDto netWorth = netWorthService.current(user);
+        assertThat(netWorth.netWorth()).isEqualByComparingTo("50000.00");
+        assertThat(netWorth.accountsWithUnknownBalance()).isEqualTo(1);
+        assertThat(netWorth.cardsWithUnknownAmountOwed()).isEqualTo(1);
+
+        DashboardRangeSummaryDto range = dashboardRangeService.summarize(user, DashboardRangeType.LAST_3_MONTHS, null, null);
+        assertThat(range.accountsWithUnknownBalance()).isEqualTo(1);
+        assertThat(range.cardsWithUnknownAmountOwed()).isEqualTo(1);
+
+        assertThat(accountService.listForUser(user)).filteredOn(a -> !a.amountOwedKnown())
+                .extracting(AccountDto::id).containsExactlyInAnyOrder(wallet, card);
+    }
+
+    @Test
+    void anUnknownBalanceSetsOffNoLowBalanceWarning() {
+        UUID user = user();
+        account(user, Account.Type.WALLET, "0.00");
+        assertThat(dashboardService.summarize(user).notifications()).noneMatch(n -> n.contains("low-balance"));
+
+        stated(user, Account.Type.SAVINGS, "0.00");
+        assertThat(dashboardService.summarize(user).notifications())
+                .filteredOn(n -> n.contains("low-balance")).singleElement().asString().startsWith("Totals IT SAVINGS");
+    }
+
+    /** Savings Fynora does not know are not "no savings": the part is left out of the score. */
+    @Test
+    void theEmergencyFundIsNotScoredWhileABankBalanceIsNotKnown() throws Exception {
+        UUID user = user();
+        UUID savings = account(user, Account.Type.SAVINGS, "0.00");
+        LocalDate start = LocalDate.of(2025, 4, 1);
+        List<ConfirmedRow> rows = new ArrayList<>();
+        for (int i = 0; i < 30; i++) rows.add(row(start.plusDays(i), "SAMPLE GROCER " + i, "100.00", "EXPENSE"));
+        importService.confirm(user, new MockMultipartFile("file", "bank.csv", "text/csv",
+                "irrelevant".getBytes(StandardCharsets.UTF_8)),
+                new ConfirmRequest(null, rows, savings, null, null, null, null, start, start.plusMonths(1).minusDays(1)));
+
+        DashboardSummaryDto unknown = dashboardService.summarize(user);
+        assertThat(unknown.healthScoreAvailable()).isTrue();
+        assertThat(unknown.healthBreakdown()).containsEntry("Emergency Fund", null);
+        assertThat(unknown.healthBreakdownDetail().get("Emergency Fund"))
+                .isEqualTo("The balance of at least one of your accounts isn't known yet, so this can't be measured.");
+
+        accountService.update(user, savings, new AccountDto.CreateRequest("Totals IT savings", "SAVINGS",
+                new BigDecimal("3000.00"), null, null, null, null, null, null, null, null), user);
+        assertThat(dashboardService.summarize(user).healthBreakdown().get("Emergency Fund")).isNotNull();
     }
 }

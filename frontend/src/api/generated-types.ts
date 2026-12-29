@@ -9029,6 +9029,12 @@ export interface components {
             installmentsPaid?: number;
             /** Format: int32 */
             installmentsTotal?: number;
+            /** Format: int64 */
+            version?: number;
+            idempotencyKey?: string;
+            balanceTyped?: boolean;
+            clearCreditLimit?: boolean;
+            clearDueDate?: boolean;
         };
         AccountDto: {
             /** Format: uuid */
@@ -9070,6 +9076,15 @@ export interface components {
             installmentsTotal?: number;
             amountOwedKnown?: boolean;
             balanceStated?: boolean;
+            balanceSource?: string;
+            /** Format: date */
+            balanceAsOf?: string;
+            /** Format: int32 */
+            paymentsAfterBalance?: number;
+            /** Format: int32 */
+            handTypedPayments?: number;
+            /** Format: int64 */
+            version?: number;
         };
         ApiResponseAccountDto: {
             success?: boolean;
@@ -10795,6 +10810,8 @@ export interface components {
             history?: components["schemas"]["SnapshotPoint"][];
             /** Format: int32 */
             cardsWithUnknownAmountOwed?: number;
+            /** Format: int32 */
+            accountsWithUnknownBalance?: number;
         };
         SnapshotPoint: {
             /** Format: date */
@@ -15449,6 +15466,8 @@ export interface components {
             statementBehind?: components["schemas"]["StatementBehindDto"];
             /** Format: int32 */
             cardsWithUnknownAmountOwed?: number;
+            /** Format: int32 */
+            accountsWithUnknownBalance?: number;
             /** Format: date */
             figuresThrough?: string;
             /** Format: date */
@@ -15542,6 +15561,8 @@ export interface components {
             statementBehind?: components["schemas"]["StatementBehindDto"];
             /** Format: int32 */
             cardsWithUnknownAmountOwed?: number;
+            /** Format: int32 */
+            accountsWithUnknownBalance?: number;
         };
         ApiResponseChangeStampDto: {
             success?: boolean;

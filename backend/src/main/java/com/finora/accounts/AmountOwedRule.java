@@ -6,32 +6,35 @@ import com.finora.repository.StatementImportRepository;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * Whether Fynora knows what is owed on a credit card, or only a figure summed from zero.
+ * Whether Fynora knows an account's balance, or holds only a figure summed from zero. For a card the
+ * balance is what is owed on it, which is where the name comes from.
  *
- * <p>A card statement with no closing balance (a CSV export, typically) is imported ADDITIVE: the
- * card starts at zero and adds up the rows. A card almost never starts at zero -- payments at the
- * start of the file clear a bill whose spends are not in it -- so the sum can be far off, even
- * negative. Until the user states the figure, it is not shown and not counted in any total.
+ * <p>A statement with no closing balance (a CSV export, typically) is imported ADDITIVE: the account
+ * starts at zero and adds up the rows. Accounts almost never start at zero -- a card's payments at the
+ * start of the file clear a bill whose spends are not in it, and a bank account held money before its
+ * first statement -- so the sum can be far off, even negative. The same is true of an account added by
+ * hand with no balance. Until the user states the figure, it is not shown and not counted in any total.
  *
- * <p>A card's amount owed is not known when nothing ever stated it: no statement's closing balance
- * set it (no SET anchor), the user never typed it, it has no baseline date (an opening balance
- * read at import, or a typed balance), and its balance came only from statements whose effect is
- * recorded as added rows. A card with an {@code ABSOLUTE} or {@code UNKNOWN_LEGACY} statement is
- * left as known: an old SET that left no anchor is not second-guessed. A card with no statements
- * is the user's own (made by hand) and is never asked about.
+ * <p>A balance is not known when nothing ever stated it: no statement's closing balance set it (no SET
+ * anchor), the user never typed it, and it has no baseline date (an opening balance read at import, or
+ * a typed balance). An account with an {@code ABSOLUTE} or {@code UNKNOWN_LEGACY} statement is left as
+ * known: an old SET that left no anchor is not second-guessed.
  *
- * <p>Derived, never stored: typing a balance, a statement that sets the card, or deleting its only
- * statement each change the answer on their own.
+ * <p>Two kinds of account are never in it: investments, which have their own page and are valued by
+ * hand, and the "Gmail receipts" account, which the app makes for itself
+ * ({@link Account#GMAIL_RECEIPTS_NAME}) and nobody can give a balance for.
  *
- * <p>Design: docs/superpowers/specs/2026-10-26-card-amount-owed-prompt-design.md.
+ * <p>Derived, never stored: typing a balance, a statement that sets it, or deleting that statement
+ * each change the answer on their own.
+ *
+ * <p>Design: docs/superpowers/specs/2026-10-26-card-amount-owed-prompt-design.md for cards, and
+ * section 5 of 2026-12-29-accounts-web-redesign-design.md for every other account.
  */
 @Component
 public class AmountOwedRule {
@@ -42,30 +45,33 @@ public class AmountOwedRule {
         this.statementImportRepository = statementImportRepository;
     }
 
-    /** The ids of {@code accounts} whose amount owed is not known. One query, and none when no
-     *  account could qualify. */
-    public Set<UUID> unknownCardIds(UUID userId, Collection<Account> accounts) {
-        Set<UUID> candidates = new HashSet<>();
-        for (Account a : accounts) {
-            if (nothingStated(a)) candidates.add(a.getId());
-        }
-        // A mutable empty set, not Set.of(): callers ask contains(account.getId()), and Set.of()
+    /** The ids of {@code accounts} whose balance is not known. One query, and none when no account
+     *  could qualify. */
+    public Set<UUID> unknownBalanceIds(UUID userId, Collection<Account> accounts) {
+        // Always a mutable set, not Set.of(): callers ask contains(account.getId()), and Set.of()
         // throws on a null id (an unsaved account, as in hand-built tests).
-        if (candidates.isEmpty()) return new HashSet<>();
-        Map<UUID, Boolean> onlyAdded = new HashMap<>();
-        for (StatementImportRepository.ImportMode m : statementImportRepository.findImportModesForUser(userId)) {
-            if (!candidates.contains(m.getAccountId())) continue;
-            BalanceApplicationMode mode = m.getBalanceApplicationMode();
-            boolean added = mode != BalanceApplicationMode.ABSOLUTE && mode != BalanceApplicationMode.UNKNOWN_LEGACY;
-            onlyAdded.merge(m.getAccountId(), added, Boolean::logicalAnd);
-        }
         Set<UUID> unknown = new HashSet<>();
-        onlyAdded.forEach((id, added) -> { if (added) unknown.add(id); });
+        for (Account a : accounts) {
+            if (a.getId() != null && nothingStated(a)) unknown.add(a.getId());
+        }
+        if (unknown.isEmpty()) return unknown;
+        for (StatementImportRepository.ImportMode m : statementImportRepository.findImportModesForUser(userId)) {
+            BalanceApplicationMode mode = m.getBalanceApplicationMode();
+            if (mode == BalanceApplicationMode.ABSOLUTE || mode == BalanceApplicationMode.UNKNOWN_LEGACY) {
+                unknown.remove(m.getAccountId());
+            }
+        }
         return unknown;
     }
 
+    /** How many of {@code accounts} in {@code unknown} are credit cards. */
+    public static int cardsIn(Collection<Account> accounts, Set<UUID> unknown) {
+        return (int) accounts.stream()
+                .filter(a -> a.getAccountType() == Account.Type.CREDIT_CARD && unknown.contains(a.getId())).count();
+    }
+
     public boolean isUnknown(Account account) {
-        return !unknownCardIds(account.getUserId(), List.of(account)).isEmpty();
+        return !unknownBalanceIds(account.getUserId(), List.of(account)).isEmpty();
     }
 
     /** Whether anything states this account's figure: a statement's closing balance that set it, a
@@ -77,6 +83,8 @@ public class AmountOwedRule {
     }
 
     private static boolean nothingStated(Account a) {
-        return a.getAccountType() == Account.Type.CREDIT_CARD && !balanceStated(a);
+        return a.getAccountType() != Account.Type.INVESTMENT
+                && !Account.GMAIL_RECEIPTS_NAME.equals(a.getName())
+                && !balanceStated(a);
     }
 }

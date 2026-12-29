@@ -27,9 +27,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The account list says when a card's amount owed is not known: a card whose only statements gave
- * no closing balance, so its figure was summed from zero. Design:
- * docs/superpowers/specs/2026-10-26-card-amount-owed-prompt-design.md.
+ * The account list says when a balance is not known: nothing ever stated it, so the figure was
+ * summed from zero. Designs: docs/superpowers/specs/2026-10-26-card-amount-owed-prompt-design.md for
+ * cards, and section 5 of 2026-12-29-accounts-web-redesign-design.md for every other account.
  */
 class AmountOwedKnownIT extends AbstractIntegrationTest {
 
@@ -96,30 +96,30 @@ class AmountOwedKnownIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void aCardSummedFromZeroIsNotKnown_andDeletingItsOnlyStatementMakesItKnownAgain() throws Exception {
+    void aBalanceNothingStatedIsNotKnown_withOrWithoutStatements() throws Exception {
         UUID user = user();
         UUID card = account(user, Account.Type.CREDIT_CARD);
         UUID savings = account(user, Account.Type.SAVINGS);
-        assertThat(listed(user, card).amountOwedKnown()).as("made by hand, no statements").isTrue();
+        assertThat(listed(user, card).amountOwedKnown()).as("made by hand, no statements").isFalse();
 
         UUID statement = importWithoutClosing(user, card);
         importWithoutClosing(user, savings);
 
         assertThat(listed(user, card).amountOwedKnown()).isFalse();
-        assertThat(listed(user, savings).amountOwedKnown()).isTrue();
+        assertThat(listed(user, savings).amountOwedKnown()).isFalse();
 
         statementImportService.delete(user, statement, user);
-        assertThat(listed(user, card).amountOwedKnown()).as("no statements left").isTrue();
+        assertThat(listed(user, card).amountOwedKnown()).as("no statements left").isFalse();
     }
 
-    /** What the review screen asks on: a card nothing has stated a figure for. A card made by hand
-     *  at zero is known (no statements to doubt) but not stated, so its first statement with no
-     *  closing balance must be asked about -- that import is what makes it summed from zero. */
+    /** What the review screen asks on: a card nothing has stated a figure for, such as one
+     *  made by hand with no balance. Its first statement with no closing balance does not change
+     *  that; typing a figure does. */
     @Test
     void balanceStated_saysWhetherAnythingEverStatedTheFigure() throws Exception {
         UUID user = user();
         UUID handMadeAtZero = account(user, Account.Type.CREDIT_CARD);
-        assertThat(listed(user, handMadeAtZero).amountOwedKnown()).isTrue();
+        assertThat(listed(user, handMadeAtZero).amountOwedKnown()).isFalse();
         assertThat(listed(user, handMadeAtZero).balanceStated()).isFalse();
 
         UUID typedAtCreation = accountService.create(user, new AccountDto.CreateRequest("Typed card", "CREDIT_CARD",

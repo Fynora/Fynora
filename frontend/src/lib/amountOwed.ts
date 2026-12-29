@@ -61,13 +61,33 @@ export function amountOwedToSend(asked: boolean, raw: string, skipped: boolean):
   return answer.state === 'valid' ? answer.value : undefined;
 }
 
-/** A card whose balance was summed from zero (the server's AmountOwedRule): show no figure for it. */
-export function isAmountOwedUnknown(account: { accountType: string; amountOwedKnown?: boolean }): boolean {
-  return account.accountType === 'CREDIT_CARD' && account.amountOwedKnown === false;
+/** What was typed for a bank account or wallet. As readAmountOwed, but an overdrawn one has a minus in front. */
+export function readBalance(raw: string): AmountOwedAnswer {
+  const typed = raw.trim();
+  // Phones also type the longer minus sign.
+  const minus = /^[-\u2212]\s*/.exec(typed);
+  if (!minus) return readAmountOwed(typed);
+  const answer = readAmountOwed(typed.slice(minus[0].length));
+  if (answer.state === 'blank') return { state: 'invalid' };
+  // Not a plain "-value": that turns 0 into -0.
+  return answer.state === 'valid' ? { state: 'valid', value: 0 - answer.value } : answer;
 }
 
-/** Said under a total that leaves such cards out; null when it leaves none out. */
-export function unknownCardsNote(count: number | null | undefined): string | null {
-  if (!count || count <= 0) return null;
-  return `Leaves out ${count} card${count === 1 ? '' : 's'} whose amount owed isn't known.`;
+/**
+ * An account nothing ever stated a balance for (the server's AmountOwedRule): show no figure for it,
+ * as every total leaves it out. amountOwedKnown is what a server older than balanceSource sends.
+ */
+export function isBalanceUnknown(
+  account: { accountType: string; balanceSource?: string | null; amountOwedKnown?: boolean },
+): boolean {
+  return account.accountType !== 'INVESTMENT' && (account.balanceSource === 'NOT_KNOWN' || account.amountOwedKnown === false);
+}
+
+/** Said under a total that leaves such accounts or cards out; null when it leaves none out. */
+export function leftOutNote(accounts?: number | null, cards?: number | null): string | null {
+  const count = (n: number | null | undefined, what: string) => (n && n > 0 ? `${n} ${what}${n === 1 ? '' : 's'}` : null);
+  const both = [count(accounts, 'account'), count(cards, 'card')].filter(Boolean);
+  if (both.length === 0) return null;
+  const what = accounts && accounts > 0 ? 'balance' : 'amount owed';
+  return `Leaves out ${both.join(' and ')} whose ${what} isn't known.`;
 }

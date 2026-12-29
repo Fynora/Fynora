@@ -74,20 +74,41 @@ public record AccountDto(
         Integer installmentsPaid,
         Integer installmentsTotal,
 
-        // False only for a credit card whose amount owed nothing ever stated -- its balance was
-        // summed from zero off statements with no closing balance (see AmountOwedRule). The apps
-        // then show "Amount owed not known" instead of the figure, and the totals leave it out.
-        // Always true for every other account. Resolved by AccountService.listForUser and update;
-        // the other AccountDto.from call sites pass true, the same simplification as aaSyncStale.
+        // False for a card, bank account or wallet whose balance nothing ever stated: it was summed
+        // from zero (see AmountOwedRule). The apps then say it is not known instead of showing the
+        // figure, and the totals leave it out. Always true for an investment. Resolved by
+        // AccountService.listForUser and update; the other AccountDto.from call sites pass true,
+        // the same simplification as aaSyncStale.
         boolean amountOwedKnown,
 
         // True when something states this account's figure: a statement's closing balance that set
         // it, a balance the user typed (including a typed zero), or an opening balance read at
         // import. Read straight off the account (see AmountOwedRule.balanceStated). The review
         // screen asks "How much do you owe on this card today?" for a card where this is false and
-        // the statement gives no closing balance -- including a card made by hand at zero, which is
-        // amountOwedKnown (no statements yet) but becomes summed from zero with that import.
-        boolean balanceStated
+        // the statement gives no closing balance -- including a card made by hand with no balance.
+        boolean balanceStated,
+
+        // The five below are filled by AccountService (list, create and update); any other caller
+        // leaves them null, which means "not looked up".
+
+        // Where the balance comes from: STATEMENT, TYPED, ADDED_UP or NOT_KNOWN (see BalanceFacts).
+        // Null for an investment, which has its own page.
+        String balanceSource,
+
+        // The day the balance was right: the statement's last day, or the day it was typed in the
+        // person's own time zone. Null when it is not known.
+        LocalDate balanceAsOf,
+
+        // How many payments moved the balance after the statement or the typed figure. Null when
+        // there is no such figure to be after.
+        Integer paymentsAfterBalance,
+
+        // Payments the person typed into this account. They are in no statement file, so deleting
+        // the account loses them.
+        Integer handTypedPayments,
+
+        // Changes with every save of the account.
+        Long version
 ) {
     /** Pre-existing arity, from before {@code amountOwedKnown} and {@code balanceStated}: both default
      *  to true, so nothing built this way is asked about. */
@@ -103,7 +124,7 @@ public record AccountDto(
                 accountNumberMasked, branchName, ifscCode, bank, lastImportedAt, lastStatementPeriodStart,
                 lastStatementPeriodEnd, statementsCount, transactionsCount, status, primarySource, aaSyncStale,
                 principalAmount, interestRate, maturityDate, maturityAmount, installmentAmount,
-                installmentsPaid, installmentsTotal, true, true);
+                installmentsPaid, installmentsTotal, true, true, null, null, null, null, null);
     }
 
     /** Everything BankLogo and the bank picker need to render/search a bank, resolved
@@ -201,6 +222,15 @@ public record AccountDto(
                                    LocalDate lastStatementPeriodStart, LocalDate lastStatementPeriodEnd,
                                    int statementsCount, long transactionsCount, boolean aaSyncStale,
                                    boolean amountOwedKnown) {
+        return from(a, bank, lastImportedAt, lastStatementPeriodStart, lastStatementPeriodEnd,
+                statementsCount, transactionsCount, aaSyncStale, amountOwedKnown, null);
+    }
+
+    /** As above, with where the balance comes from. {@code facts} is null when it was not looked up. */
+    public static AccountDto from(Account a, BankDto bank, Instant lastImportedAt,
+                                   LocalDate lastStatementPeriodStart, LocalDate lastStatementPeriodEnd,
+                                   int statementsCount, long transactionsCount, boolean aaSyncStale,
+                                   boolean amountOwedKnown, BalanceFacts.Facts facts) {
         return new AccountDto(a.getId(), a.getName(), a.getAccountType().name(),
                 a.getBalance(), a.getCreditLimit(), a.getDueDate(), a.getInvestmentKind(),
                 a.getAccountHolderName(), a.getAccountNumberMasked(),
@@ -213,7 +243,12 @@ public record AccountDto(
                 aaSyncStale,
                 a.getPrincipalAmount(), a.getInterestRate(), a.getMaturityDate(), a.getMaturityAmount(),
                 a.getInstallmentAmount(), a.getInstallmentsPaid(), a.getInstallmentsTotal(),
-                amountOwedKnown, AmountOwedRule.balanceStated(a));
+                amountOwedKnown, AmountOwedRule.balanceStated(a),
+                facts == null || facts.source() == null ? null : facts.source().name(),
+                facts == null ? null : facts.asOf(),
+                facts == null ? null : facts.paymentsAfter(),
+                facts == null ? null : facts.handTyped(),
+                facts == null ? null : a.getVersion());
     }
 
     // Bug fix: this record had zero Bean Validation, and neither AccountController.create() nor
@@ -263,7 +298,22 @@ public record AccountDto(
                                  @DecimalMin(value = MoneyLimits.MIN_SIGNED_AMOUNT_TEXT, message = "Instalment amount" + MoneyLimits.TOO_NEGATIVE)
                                  @DecimalMax(value = MoneyLimits.MAX_AMOUNT_TEXT, message = "Instalment amount" + MoneyLimits.TOO_LARGE)
                                  @WholePaise(message = "Instalment amount" + MoneyLimits.FINER_THAN_PAISA) BigDecimal installmentAmount,
-                                 Integer installmentsPaid, Integer installmentsTotal) {
+                                 Integer installmentsPaid, Integer installmentsTotal,
+                                 // Edits only: AccountDto.version as it was when the form opened. Sent back so
+                                 // that an old tab cannot save over a newer change. Null from older apps saves
+                                 // without the check.
+                                 Long version,
+                                 // Adding only: one key per opening of the form, resent on a retry. The same
+                                 // key returns the account it already made. Null or blank means no key.
+                                 @Size(max = 255, message = "Idempotency key can't exceed 255 characters")
+                                 String idempotencyKey,
+                                 // Adding only: true when the person entered the balance. It makes a 0 a real
+                                 // balance; without it a 0 is "nothing yet", as older apps and the app itself
+                                 // send it.
+                                 Boolean balanceTyped,
+                                 // Edits only: true empties the field. A null value means "leave it alone", so
+                                 // emptying needs saying.
+                                 Boolean clearCreditLimit, Boolean clearDueDate) {
 
         public CreateRequest(String name, String accountType, BigDecimal balance, BigDecimal creditLimit,
                              LocalDate dueDate, String investmentKind, String accountHolderName,
@@ -271,6 +321,19 @@ public record AccountDto(
             this(name, accountType, balance, creditLimit, dueDate, investmentKind, accountHolderName,
                     accountNumberMasked, bankId, branchName, ifscCode,
                     null, null, null, null, null, null, null);
+        }
+
+        /** What the app itself sends when it makes an account, from an import or Bank Sync. */
+        public CreateRequest(String name, String accountType, BigDecimal balance, BigDecimal creditLimit,
+                             LocalDate dueDate, String investmentKind, String accountHolderName,
+                             String accountNumberMasked, String bankId, String branchName, String ifscCode,
+                             BigDecimal principalAmount, BigDecimal interestRate, LocalDate maturityDate,
+                             BigDecimal maturityAmount, BigDecimal installmentAmount,
+                             Integer installmentsPaid, Integer installmentsTotal) {
+            this(name, accountType, balance, creditLimit, dueDate, investmentKind, accountHolderName,
+                    accountNumberMasked, bankId, branchName, ifscCode, principalAmount, interestRate,
+                    maturityDate, maturityAmount, installmentAmount, installmentsPaid, installmentsTotal,
+                    null, null, null, null, null);
         }
     }
 }

@@ -2,7 +2,7 @@ import { Line } from 'react-chartjs-2';
 import { Chart as ChartJS, CategoryScale, LinearScale, LineElement, PointElement, Tooltip } from 'chart.js';
 import type { NetWorthData } from '../../api/endpoints';
 import { FinoraCard, useChartColors } from '../../design-system';
-import { unknownCardsNote } from '../../lib/amountOwed';
+import { leftOutNote } from '../../lib/amountOwed';
 import { formatDate } from '../../utils/date';
 
 ChartJS.register(CategoryScale, LinearScale, LineElement, PointElement, Tooltip);
@@ -18,7 +18,7 @@ export function NetWorthCard({ netWorth, failed, money }: { netWorth: NetWorthDa
       </FinoraCard>
     );
   }
-  const note = unknownCardsNote(netWorth.cardsWithUnknownAmountOwed);
+  const note = leftOutNote(netWorth.accountsWithUnknownBalance, netWorth.cardsWithUnknownAmountOwed);
   const enoughHistory = netWorth.history.length >= 2;
   return (
     <FinoraCard padding="lg" className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">

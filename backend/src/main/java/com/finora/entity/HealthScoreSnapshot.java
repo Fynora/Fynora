@@ -28,8 +28,9 @@ public class HealthScoreSnapshot {
     @Column(name = "savings_rate_score")
     private Double savingsRateScore;
 
-    @Column(name = "debt_score", nullable = false)
-    private double debtScore;
+    /** Null when this part could not be measured yet (V400). */
+    @Column(name = "debt_score")
+    private Double debtScore;
 
     /** Null when this part could not be measured yet (V296). */
     @Column(name = "emergency_fund_score")
@@ -57,8 +58,8 @@ public class HealthScoreSnapshot {
     public void setLabel(String label) { this.label = label; }
     public Double getSavingsRateScore() { return savingsRateScore; }
     public void setSavingsRateScore(Double savingsRateScore) { this.savingsRateScore = savingsRateScore; }
-    public double getDebtScore() { return debtScore; }
-    public void setDebtScore(double debtScore) { this.debtScore = debtScore; }
+    public Double getDebtScore() { return debtScore; }
+    public void setDebtScore(Double debtScore) { this.debtScore = debtScore; }
     public Double getEmergencyFundScore() { return emergencyFundScore; }
     public void setEmergencyFundScore(Double emergencyFundScore) { this.emergencyFundScore = emergencyFundScore; }
     public Double getSpendConsistencyScore() { return spendConsistencyScore; }

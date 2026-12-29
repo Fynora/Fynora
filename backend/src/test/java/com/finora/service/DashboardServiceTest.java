@@ -66,6 +66,7 @@ class DashboardServiceTest {
         when(transactionGraphService.ccPaymentFromTransactionIds(any())).thenReturn(Set.of());
 
         savings = new Account();
+        savings.setBalanceTypedAt(java.time.Instant.EPOCH);
         ReflectionTestUtils.setField(savings, "id", UUID.randomUUID());
         savings.setUserId(userId);
         savings.setAccountType(Account.Type.SAVINGS);
@@ -179,6 +180,7 @@ class DashboardServiceTest {
         // Emergency Fund=0.0, Spend Consistency=100.0, Cash Flow Stability=100.0}.
         savings.setBalance(BigDecimal.ZERO);
         Account card = new Account();
+        card.setBalanceTypedAt(java.time.Instant.EPOCH);
         ReflectionTestUtils.setField(card, "id", UUID.randomUUID());
         card.setUserId(userId);
         card.setAccountType(Account.Type.CREDIT_CARD);
@@ -215,6 +217,7 @@ class DashboardServiceTest {
         // gain is precisely 0.20 * (80 - 70) = 2 -- the boundary just below the >= 3 cutoff.
         savings.setBalance(new BigDecimal("500000"));
         Account card = new Account();
+        card.setBalanceTypedAt(java.time.Instant.EPOCH);
         ReflectionTestUtils.setField(card, "id", UUID.randomUUID());
         card.setUserId(userId);
         card.setAccountType(Account.Type.CREDIT_CARD);
@@ -252,6 +255,7 @@ class DashboardServiceTest {
         // so its gain is precisely 0.20 * (80 - 65) = 3 -- right at the cutoff, not past it.
         savings.setBalance(new BigDecimal("500000"));
         Account card = new Account();
+        card.setBalanceTypedAt(java.time.Instant.EPOCH);
         ReflectionTestUtils.setField(card, "id", UUID.randomUUID());
         card.setUserId(userId);
         card.setAccountType(Account.Type.CREDIT_CARD);
@@ -1060,6 +1064,7 @@ class DashboardServiceTest {
         // A near-zero CREDIT_CARD balance is good news, and INVESTMENT isn't "spendable cash" --
         // neither should ever trigger the low-balance notification, regardless of threshold.
         Account card = new Account();
+        card.setBalanceTypedAt(java.time.Instant.EPOCH);
         ReflectionTestUtils.setField(card, "id", UUID.randomUUID());
         card.setUserId(userId);
         card.setAccountType(Account.Type.CREDIT_CARD);
@@ -1236,6 +1241,7 @@ class DashboardServiceTest {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
 
         Account card = new Account();
+        card.setBalanceTypedAt(java.time.Instant.EPOCH);
         ReflectionTestUtils.setField(card, "id", UUID.randomUUID());
         card.setUserId(userId);
         card.setName("Visa Signature");
@@ -1380,6 +1386,7 @@ class DashboardServiceTest {
     @DisplayName("health breakdown detail: distinguishes \"no credit cards\" from \"cards with real utilization\"")
     void summarize_debtScoreDetail_distinguishesNoCardsFromRealUtilization() {
         Account card = new Account();
+        card.setBalanceTypedAt(java.time.Instant.EPOCH);
         ReflectionTestUtils.setField(card, "id", UUID.randomUUID());
         card.setUserId(userId);
         card.setAccountType(Account.Type.CREDIT_CARD);
@@ -1412,6 +1419,51 @@ class DashboardServiceTest {
         DashboardSummaryDto withoutCard = dashboardService.summarize(userId);
         assertThat(withoutCard.healthBreakdownDetail().get("Debt Score"))
                 .isEqualTo("You have no credit cards on file.");
+    }
+
+    /** What is owed is not known, which is neither "no cards" nor "no debt": the part is left out. */
+    @Test
+    void anUnknownCardIsNotScoredAsHavingNoDebt() {
+        Account card = new Account();
+        ReflectionTestUtils.setField(card, "id", UUID.randomUUID());
+        card.setUserId(userId);
+        card.setAccountType(Account.Type.CREDIT_CARD);
+        card.setCreditLimit(new BigDecimal("100000.00"));
+        when(accountRepository.findByUserId(any())).thenReturn(List.of(savings, card));
+        List<Transaction> txns = new java.util.ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            txns.add(txn(new BigDecimal("500.00"), Transaction.Type.INCOME,
+                    LocalDate.of(2026, 7, 1 + i), Transaction.ReconciliationStatus.OK));
+        }
+        when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any())).thenReturn(txns);
+
+        DashboardSummaryDto summary = dashboardService.summarize(userId);
+        assertThat(summary.healthBreakdown()).containsEntry("Debt Score", null);
+        assertThat(summary.healthBreakdownDetail().get("Debt Score"))
+                .isEqualTo("What you owe on your cards isn't known yet, so this can't be measured.");
+        // Only the savings rate can be measured here, and all of the income was saved.
+        assertThat(summary.healthScore()).isEqualTo(100);
+    }
+
+    /** Nothing at all can be measured: no score, rather than the zero that dividing by nothing gives. */
+    @Test
+    void withNoMeasurablePartThereIsNoScore() {
+        savings.setBalanceTypedAt(null);
+        Account card = new Account();
+        ReflectionTestUtils.setField(card, "id", UUID.randomUUID());
+        card.setUserId(userId);
+        card.setAccountType(Account.Type.CREDIT_CARD);
+        when(accountRepository.findByUserId(any())).thenReturn(List.of(savings, card));
+        List<Transaction> txns = new java.util.ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            txns.add(txn(new BigDecimal("500.00"), Transaction.Type.EXPENSE,
+                    LocalDate.of(2026, 7, 10 + i), Transaction.ReconciliationStatus.OK));
+        }
+        when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any())).thenReturn(txns);
+
+        DashboardSummaryDto summary = dashboardService.summarize(userId);
+        assertThat(summary.healthScoreAvailable()).isFalse();
+        assertThat(summary.healthScore()).isNull();
     }
 
     @Test

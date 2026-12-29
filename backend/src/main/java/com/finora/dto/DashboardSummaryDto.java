@@ -254,6 +254,12 @@ public record DashboardSummaryDto(
         int cardsWithUnknownAmountOwed,
 
         /*
+         * How many bank accounts and wallets were left out of currentBalance, totalAssets and
+         * netWorth because nothing ever stated their balance. The same rule as for cards.
+         */
+        int accountsWithUnknownBalance,
+
+        /*
          * The last day of reportingMonth the figures cover: the cards name the days they cover
          * ("1-8 Nov") instead of only "This Month". The newest across the user's live accounts of
          * each one's latest row, or where its printed statement ends when that is later (clipped to

@@ -4,6 +4,8 @@ import com.finora.entity.Account;
 import com.finora.entity.StatementImport.BalanceApplicationMode;
 import com.finora.repository.StatementImportRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
@@ -44,21 +46,13 @@ class AmountOwedRuleTest {
         modes.add(m);
     }
 
-    @Test
-    void unknownWhenCardHasOnlyAdditiveImports() {
-        Account card = account(Account.Type.CREDIT_CARD);
-        imported(card, BalanceApplicationMode.ADDITIVE);
-        imported(card, BalanceApplicationMode.COVERED);
-        assertThat(rule.unknownCardIds(userId, List.of(card))).containsExactly(card.getId());
-        assertThat(rule.isUnknown(card)).isTrue();
-    }
 
     @Test
     void knownWithAnchor() {
         Account card = account(Account.Type.CREDIT_CARD);
         card.setLastAbsoluteSetStatementId(UUID.randomUUID());
         imported(card, BalanceApplicationMode.ADDITIVE);
-        assertThat(rule.unknownCardIds(userId, List.of(card))).isEmpty();
+        assertThat(rule.unknownBalanceIds(userId, List.of(card))).isEmpty();
     }
 
     @Test
@@ -66,7 +60,7 @@ class AmountOwedRuleTest {
         Account card = account(Account.Type.CREDIT_CARD);
         card.setBalanceTypedAt(Instant.now());
         imported(card, BalanceApplicationMode.ADDITIVE);
-        assertThat(rule.unknownCardIds(userId, List.of(card))).isEmpty();
+        assertThat(rule.unknownBalanceIds(userId, List.of(card))).isEmpty();
     }
 
     @Test
@@ -74,53 +68,70 @@ class AmountOwedRuleTest {
         Account card = account(Account.Type.CREDIT_CARD);
         card.setBalanceBaselineDate(LocalDate.of(2025, 3, 31));
         imported(card, BalanceApplicationMode.ADDITIVE);
-        assertThat(rule.unknownCardIds(userId, List.of(card))).isEmpty();
+        assertThat(rule.unknownBalanceIds(userId, List.of(card))).isEmpty();
+    }
+
+    /** Every type a person holds money or debt in, with and without statements that only added rows. */
+    @ParameterizedTest
+    @EnumSource(value = Account.Type.class, names = {"SAVINGS", "WALLET", "CREDIT_CARD"})
+    void unknownWhenNothingStated(Account.Type type) {
+        Account byHand = account(type);
+        Account imported = account(type);
+        imported(imported, BalanceApplicationMode.ADDITIVE);
+        imported(imported, BalanceApplicationMode.COVERED);
+        assertThat(rule.unknownBalanceIds(userId, List.of(byHand, imported)))
+                .containsExactlyInAnyOrder(byHand.getId(), imported.getId());
+        assertThat(rule.isUnknown(byHand)).isTrue();
+        assertThat(rule.isUnknown(imported)).isTrue();
+    }
+
+    /** An old statement that set the balance and left no anchor is not second-guessed. */
+    @ParameterizedTest
+    @EnumSource(value = Account.Type.class, names = {"SAVINGS", "WALLET", "CREDIT_CARD"})
+    void oldStatementThatSetTheBalanceStaysKnown(Account.Type type) {
+        Account absolute = account(type);
+        imported(absolute, BalanceApplicationMode.ADDITIVE);
+        imported(absolute, BalanceApplicationMode.ABSOLUTE);
+        Account legacy = account(type);
+        imported(legacy, BalanceApplicationMode.UNKNOWN_LEGACY);
+        assertThat(rule.unknownBalanceIds(userId, List.of(absolute, legacy))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Account.Type.class, names = {"SAVINGS", "WALLET", "CREDIT_CARD"})
+    void statedIsKnownForEveryType(Account.Type type) {
+        Account typed = account(type);
+        typed.setBalanceTypedAt(Instant.now());
+        imported(typed, BalanceApplicationMode.ADDITIVE);
+        assertThat(rule.unknownBalanceIds(userId, List.of(typed))).isEmpty();
     }
 
     @Test
-    void knownWithNoImports() {
-        Account card = account(Account.Type.CREDIT_CARD);
-        assertThat(rule.unknownCardIds(userId, List.of(card))).isEmpty();
-        assertThat(rule.isUnknown(card)).isFalse();
+    void investmentIsNeverUnknown() {
+        assertThat(rule.unknownBalanceIds(userId, List.of(account(Account.Type.INVESTMENT)))).isEmpty();
+    }
+
+    /** The app makes this account itself, so the person is never told its balance is missing. */
+    @Test
+    void gmailReceiptsIsNeverUnknown() {
+        Account bucket = account(Account.Type.SAVINGS);
+        bucket.setName("Gmail receipts");
+        assertThat(rule.unknownBalanceIds(userId, List.of(bucket))).isEmpty();
     }
 
     @Test
-    void knownWithAbsoluteImport() {
-        Account card = account(Account.Type.CREDIT_CARD);
-        imported(card, BalanceApplicationMode.ADDITIVE);
-        imported(card, BalanceApplicationMode.ABSOLUTE);
-        assertThat(rule.unknownCardIds(userId, List.of(card))).isEmpty();
-    }
-
-    @Test
-    void knownWithLegacyImport() {
-        Account card = account(Account.Type.CREDIT_CARD);
-        imported(card, BalanceApplicationMode.UNKNOWN_LEGACY);
-        assertThat(rule.unknownCardIds(userId, List.of(card))).isEmpty();
-    }
-
-    @Test
-    void anotherAccountsImportsDoNotCount() {
+    void anotherAccountsStatementsDoNotCount() {
         Account card = account(Account.Type.CREDIT_CARD);
         Account other = account(Account.Type.CREDIT_CARD);
-        imported(other, BalanceApplicationMode.ADDITIVE);
-        assertThat(rule.unknownCardIds(userId, List.of(card, other))).containsExactly(other.getId());
+        imported(other, BalanceApplicationMode.ABSOLUTE);
+        assertThat(rule.unknownBalanceIds(userId, List.of(card, other))).containsExactly(card.getId());
     }
 
     @Test
-    void savingsNeverUnknown() {
-        Account savings = account(Account.Type.SAVINGS);
-        imported(savings, BalanceApplicationMode.ADDITIVE);
-        assertThat(rule.unknownCardIds(userId, List.of(savings))).isEmpty();
-    }
-
-    @Test
-    void noQueryWhenNoCandidateCard() {
-        Account savings = account(Account.Type.SAVINGS);
+    void noQueryWhenEveryBalanceIsStated() {
         Account typedCard = account(Account.Type.CREDIT_CARD);
         typedCard.setBalanceTypedAt(Instant.now());
-        assertThat(rule.unknownCardIds(userId, List.of(savings, typedCard))).isEmpty();
-        assertThat(rule.isUnknown(typedCard)).isFalse();
+        assertThat(rule.unknownBalanceIds(userId, List.of(account(Account.Type.INVESTMENT), typedCard))).isEmpty();
         verifyNoInteractions(repository);
     }
 
@@ -128,6 +139,6 @@ class AmountOwedRuleTest {
     void theResultAnswersContainsForAnUnsavedAccount() {
         Account unsaved = new Account();
         unsaved.setAccountType(Account.Type.SAVINGS);
-        assertThat(rule.unknownCardIds(userId, List.of(unsaved)).contains(unsaved.getId())).isFalse();
+        assertThat(rule.unknownBalanceIds(userId, List.of(unsaved)).contains(unsaved.getId())).isFalse();
     }
 }

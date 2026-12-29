@@ -225,7 +225,7 @@ public final class DataExportDto {
      *  about them, not just what the live Health Score card currently displays). */
     public record HealthScoreSnapshotExportDto(
             UUID id, String yearMonth, int overallScore, String label,
-            Double savingsRateScore, double debtScore, Double emergencyFundScore,
+            Double savingsRateScore, Double debtScore, Double emergencyFundScore,
             Double spendConsistencyScore, Double cashFlowStabilityScore, Instant computedAt
     ) {
         public static HealthScoreSnapshotExportDto from(HealthScoreSnapshot s) {

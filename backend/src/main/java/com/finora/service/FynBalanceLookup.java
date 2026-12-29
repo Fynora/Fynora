@@ -14,8 +14,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /** "What do I have?": the balance the dashboard shows ({@link DashboardService#summarize}), which is bank
  *  accounts and wallets, and the accounts it is made of. Cards and investments are not in it. */
@@ -25,9 +25,11 @@ public class FynBalanceLookup {
     private final DashboardService dashboardService;
     private final AccountRepository accountRepository;
     private final FynCoverageReader coverageReader;
+    private final AmountOwedRule amountOwedRule;
 
     public FynBalanceLookup(DashboardService dashboardService, AccountRepository accountRepository,
-                            FynCoverageReader coverageReader) {
+                            FynCoverageReader coverageReader, AmountOwedRule amountOwedRule) {
+        this.amountOwedRule = amountOwedRule;
         this.dashboardService = dashboardService;
         this.accountRepository = accountRepository;
         this.coverageReader = coverageReader;
@@ -37,14 +39,20 @@ public class FynBalanceLookup {
     public FynLookupResult answer(UUID userId) {
         List<Account> accounts = accountRepository.findByUserId(userId);
         if (accounts.isEmpty()) return new FynLookupResult(true, "Add a statement to ask me about your spending, budgets and balance.", null);
-        List<Account> counted = accounts.stream()
+        List<Account> held = accounts.stream()
                 .filter(FynBalanceLookup::counts)
                 .sorted(Comparator.comparing(Account::getBalance, Comparator.reverseOrder())
                         .thenComparing(a -> FynCoverageReader.nameOf(a.getName())))
                 .toList();
-        if (counted.isEmpty()) {
+        if (held.isEmpty()) {
             // The dashboard's figure is ₹0 here, which would read as an empty bank account.
             return new FynLookupResult(true, "You don't have a bank account or wallet in Fynora yet, so there's no balance to show.", null);
+        }
+        Set<UUID> unknown = amountOwedRule.unknownBalanceIds(userId, held);
+        List<Account> counted = held.stream().filter(a -> !unknown.contains(a.getId())).toList();
+        if (counted.isEmpty()) {
+            return new FynLookupResult(true,
+                    "I don't know your balance yet. No statement has shown one, and none has been entered.", null);
         }
 
         BigDecimal balance = dashboardService.summarize(userId).currentBalance();
@@ -59,12 +67,20 @@ public class FynBalanceLookup {
         List<Row> rows = counted.stream().map(a -> new Row(FynCoverageReader.nameOf(a.getName()), a.getBalance(), null, null,
                 asOf(dates.get(a.getId())), false)).toList();
         // Told as what is missing, not as a note on the card: it has to be read even where no card is shown.
-        String missing = counted.stream().filter(a -> !AmountOwedRule.balanceStated(a))
-                .map(a -> "No statement shows a balance for your " + FynCoverageReader.nameOf(a.getName())
-                        + ". Its figure is money in minus money out, using the payments Fynora has.").collect(Collectors.joining(" "));
+        String missing = notCounted(held.stream().filter(a -> unknown.contains(a.getId()))
+                .map(a -> FynCoverageReader.nameOf(a.getName())).sorted().toList());
         return new FynLookupResult(true, sentence, new FynCard("BALANCE", "Balance", asOf(through), Shape.ROWS, rows,
                 List.of(), Row.of("Balance", balance, null), List.of(),
-                new FynCoverage(FynCoverage.CoverageStatus.NOT_KNOWN, missing.isEmpty() ? null : missing, through, false), coverageReader.today(userId)));
+                new FynCoverage(FynCoverage.CoverageStatus.NOT_KNOWN, missing, through, false), coverageReader.today(userId)));
+    }
+
+    /** Names the accounts the total leaves out, or null when it leaves out none. */
+    private static String notCounted(List<String> names) {
+        if (names.isEmpty()) return null;
+        if (names.size() == 1) return "The balance of " + names.get(0) + " isn't known, so it isn't in this.";
+        String last = names.get(names.size() - 1);
+        return "The balances of " + String.join(", ", names.subList(0, names.size() - 1)) + " and " + last
+                + " aren't known, so they aren't in this.";
     }
 
     /** Whether an account is in the balance at all: bank accounts and wallets. */

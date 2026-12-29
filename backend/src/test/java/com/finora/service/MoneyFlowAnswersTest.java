@@ -70,6 +70,7 @@ class MoneyFlowAnswersTest {
         bank.setName("ICICI Bank");
         bank.setAccountType(Account.Type.SAVINGS);
         bank.setBalance(new BigDecimal("50000.00"));
+        bank.setBalanceTypedAt(java.time.Instant.EPOCH);
         when(accounts.findByUserId(userId)).thenReturn(List.of(bank));
 
         groceries = category("Groceries");

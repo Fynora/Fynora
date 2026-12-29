@@ -21391,6 +21391,24 @@
                     "installmentsTotal": {
                         "type": "integer",
                         "format": "int32"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "idempotencyKey": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "minLength": 0
+                    },
+                    "balanceTyped": {
+                        "type": "boolean"
+                    },
+                    "clearCreditLimit": {
+                        "type": "boolean"
+                    },
+                    "clearDueDate": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -21496,6 +21514,25 @@
                     },
                     "balanceStated": {
                         "type": "boolean"
+                    },
+                    "balanceSource": {
+                        "type": "string"
+                    },
+                    "balanceAsOf": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "paymentsAfterBalance": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "handTypedPayments": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "format": "int64"
                     }
                 }
             },
@@ -26308,6 +26345,10 @@
                         }
                     },
                     "cardsWithUnknownAmountOwed": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "accountsWithUnknownBalance": {
                         "type": "integer",
                         "format": "int32"
                     }
@@ -38751,6 +38792,10 @@
                         "type": "integer",
                         "format": "int32"
                     },
+                    "accountsWithUnknownBalance": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
                     "figuresThrough": {
                         "type": "string",
                         "format": "date"
@@ -38976,6 +39021,10 @@
                         "$ref": "#/components/schemas/StatementBehindDto"
                     },
                     "cardsWithUnknownAmountOwed": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "accountsWithUnknownBalance": {
                         "type": "integer",
                         "format": "int32"
                     }

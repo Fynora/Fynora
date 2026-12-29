@@ -100,12 +100,20 @@ describe('Setup', () => {
     fireEvent.click(screen.getByRole('button', { name: /^add$/i }));
     await waitFor(() => expect(accountsApi.create).toHaveBeenCalledTimes(1));
     expect(vi.mocked(accountsApi.create).mock.calls[0][0].balance).toBeUndefined();
+    expect(vi.mocked(accountsApi.create).mock.calls[0][0].balanceTyped).toBeUndefined();
 
     fireEvent.change(nameInput, { target: { value: 'Typed Balance' } });
     fireEvent.change(balanceInput, { target: { value: '2500' } });
     fireEvent.click(screen.getByRole('button', { name: /^add$/i }));
     await waitFor(() => expect(accountsApi.create).toHaveBeenCalledTimes(2));
     expect(vi.mocked(accountsApi.create).mock.calls[1][0].balance).toBe(2500);
+
+    // Without the flag the server takes a 0 as "nothing yet", and would answer "not known".
+    fireEvent.change(nameInput, { target: { value: 'Really Zero' } });
+    fireEvent.change(balanceInput, { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: /^add$/i }));
+    await waitFor(() => expect(accountsApi.create).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(accountsApi.create).mock.calls[2][0]).toMatchObject({ balance: 0, balanceTyped: true });
   });
 });
 
@@ -145,6 +153,21 @@ describe('Setup — a card whose amount owed is not known', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['dashboard-summary'] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['accounts'] });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('shows no figure for a bank account nothing stated, and takes its balance', async () => {
+    vi.mocked(accountsApi.list).mockResolvedValue([account({ balance: 5200, balanceSource: 'NOT_KNOWN', amountOwedKnown: false })]);
+    vi.mocked(accountsApi.update).mockResolvedValue(account({ balance: 800 }));
+    renderPage();
+    expect(await screen.findByText('Balance not known')).toBeInTheDocument();
+    expect(screen.getByText('Not known')).toBeInTheDocument();
+    expect(screen.queryByText(/5,200/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add it' }));
+    fireEvent.change(screen.getByLabelText('Balance today (₹)'), { target: { value: '800' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(accountsApi.update).toHaveBeenCalledWith('a1',
+      { name: 'Salary Account', accountType: 'SAVINGS', balance: 800 }));
   });
 
   it('shows a card with a known amount as before', async () => {
