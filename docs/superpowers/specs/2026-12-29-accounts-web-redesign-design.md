@@ -1,6 +1,6 @@
 # Accounts page redesign, web
 
-Date: 2026-12-29. Status: look approved, this document waiting for approval. Nothing here is built.
+Date: 2026-12-29. Status: approved by Sid on 2026-12-29. Nothing here is built.
 
 Mock-up (version 3, light and dark, desktop and phone width, made-up data):
 https://claude.ai/artifact/LACLAMBkh5rdjQCMAXomV2
@@ -245,9 +245,8 @@ accounts, or a balance would be on screen that the total leaves out. That small 
 - Page tests for sections 4 to 9, light and dark, at 1440, 1024, 768 and 390 px. Keyboard and screen reader names.
 - Safari and a real phone by hand. Neither was checked for the mock-up.
 
-## 12. For Sid to decide
+## 12. Decided
 
-One thing: the rule in section 5 for accounts that already have transactions but no stated balance.
-**Recommended:** show "not known" and leave them out of net worth, as cards do. The other way is to keep the sum
-and label it "Added up from transactions, not your bank's balance". That changes no totals, but keeps a figure
-that can be far off.
+Sid, 2026-12-29: accounts that have transactions but no stated balance show "not known" and leave net worth, as
+cards do (section 5). Not chosen: keeping the sum with the label "Added up from transactions, not your bank's
+balance".
