@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QuickSortCta } from './QuickSortCta';
 import { transactionsApi } from '../api/endpoints';
 
@@ -16,12 +16,16 @@ function q(id: string) {
   };
 }
 
+function Arrived() {
+  return <p>Ledger page{useLocation().search}</p>;
+}
+
 function renderCta() {
   return render(
     <MemoryRouter initialEntries={['/app/import']}>
       <Routes>
         <Route path="/app/import" element={<QuickSortCta />} />
-        <Route path="/app/transactions" element={<p>Ledger page</p>} />
+        <Route path="/app/transactions" element={<Arrived />} />
       </Routes>
     </MemoryRouter>
   );
@@ -53,7 +57,7 @@ describe('QuickSortCta', () => {
     });
     renderCta();
     await userEvent.click(await screen.findByRole('button', { name: 'Sort 1 question' }));
-    expect(await screen.findByText('Ledger page')).toBeInTheDocument();
+    expect(await screen.findByText('Ledger page?sort=1')).toBeInTheDocument();
   });
 
   it('shows nothing when nothing is waiting or the count cannot be read', async () => {

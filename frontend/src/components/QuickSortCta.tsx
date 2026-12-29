@@ -27,7 +27,7 @@ export function QuickSortCta() {
         <p className="text-sm font-semibold text-ink">Some payments need a category</p>
         <p className="text-[13px] text-muted">Fynora wasn't sure what these were for.</p>
       </div>
-      <Button className="min-h-[44px]" onClick={() => { trackNavigation('transactions', 'contextual'); void navigate('/app/transactions'); }}>
+      <Button className="min-h-[44px]" onClick={() => { trackNavigation('transactions', 'contextual'); void navigate('/app/transactions?sort=1'); }}>
         Sort {count} {count === 1 ? 'question' : 'questions'}
       </Button>
     </GlassPanel>
