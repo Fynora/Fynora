@@ -80,12 +80,14 @@ export function MoreNavigator() {
         headerStyle: { backgroundColor: c.bg /* glass-exempt: native-stack header; the mesh starts below it and its flat edge band meets this colour seamlessly */ },
         headerTintColor: c.ink,
         headerShadowVisible: false,
+        // The arrow alone, as on Android: with its name, Back read "More" above the bar's own "More".
+        headerBackButtonDisplayMode: 'minimal',
       }}
     >
       {/* Header hidden on the menu itself (it renders its own title), shown on pushed screens so
-          there's a native back affordance. The title is still set: iOS labels the next screen's
-          back button with it, and without one that button reads the route name, "MoreHome". The same
-          goes for every header-hidden screen below: a person's page can open over any of them. */}
+          there's a native back affordance. The title is still set: VoiceOver names the next screen's
+          back button with it, and without one it reads the route name, "MoreHome". The same goes for
+          every header-hidden screen below: a person's page can open over any of them. */}
       <MoreStack.Screen name="MoreHome" component={MoreScreen} options={{ headerShown: false, title: 'More' }} />
       <MoreStack.Screen name="Accounts" component={AccountsScreen} options={{ headerShown: false }} />
       {/* Header hidden: the screen renders its own title, same as MoreHome/Accounts above. */}

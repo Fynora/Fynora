@@ -57,9 +57,13 @@ jest.mock('@react-navigation/bottom-tabs', () => {
 
 /** Every screen on the More stack, with the title it was given. */
 const mockStackTitles = new Map<string, string | undefined>();
+let mockStackOptions: { headerBackButtonDisplayMode?: string } | undefined;
 jest.mock('@react-navigation/native-stack', () => ({
   createNativeStackNavigator: () => ({
-    Navigator: ({ children }: { children: ReactNode }) => children,
+    Navigator: ({ children, screenOptions }: { children: ReactNode; screenOptions?: object }) => {
+      mockStackOptions = screenOptions;
+      return children;
+    },
     // Only its title is recorded: the screens themselves have their own tests.
     Screen: ({ name, options }: { name: string; options?: { title?: string } }) => {
       mockStackTitles.set(name, options?.title);
@@ -178,6 +182,11 @@ it('puts Ask Fyn over the tabs, not in More', () => {
   mockStackTitles.clear();
   render(<AppTabs />);
   expect([...mockStackTitles.keys()]).toEqual(['Tabs', 'Fyn']);
+});
+
+it('shows only an arrow as the back button, not a second "More" above the bar', () => {
+  render(<MoreNavigator />);
+  expect(mockStackOptions?.headerBackButtonDisplayMode).toBe('minimal');
 });
 
 describe('AppTabs floating tab pill', () => {
