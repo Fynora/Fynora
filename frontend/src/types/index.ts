@@ -69,6 +69,14 @@ export interface Account {
   // show no figure (lib/amountOwed.ts isBalanceUnknown). Null for an investment; missing from an older
   // server.
   balanceSource?: 'STATEMENT' | 'TYPED' | 'ADDED_UP' | 'NOT_KNOWN' | null;
+  // The day the balance was right (YYYY-MM-DD): the statement's last day, or the day it was typed.
+  balanceAsOf?: string | null;
+  // How many payments moved the balance after that. Null when no stated figure is there to be after.
+  paymentsAfterBalance?: number | null;
+  // Payments the person typed in. They are in no statement, so deleting the account loses them.
+  handTypedPayments?: number | null;
+  // Changes with every save. Sent back on an edit, so an old tab can't save over a newer change.
+  version?: number | null;
   // False when nothing ever stated the balance (AmountOwedRule on the backend; an older server says
   // so for credit cards only). isBalanceUnknown reads it with balanceSource.
   // Optional so an older server's response still type-checks; missing means known.

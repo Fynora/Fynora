@@ -1,0 +1,115 @@
+import type { Account } from '../types';
+import { formatDate } from '../utils/date';
+import { isBalanceUnknown } from './amountOwed';
+import { dayMonth, daysBetween } from './people';
+import { longMonth } from './statementMonths';
+import { money } from './statementRows';
+
+/**
+ * What the Accounts page says about a balance: where it comes from, how old it is, and what deleting
+ * the account does. No screen code, so the phone app can take the same words. Dates are YYYY-MM-DD.
+ * Design: docs/superpowers/specs/2026-12-29-accounts-web-redesign-design.md, sections 4 and 6.5.
+ */
+
+/** A monthly statement usually arrives within this many days. */
+const OLD_AFTER_DAYS = 45;
+const NOT_KNOWN = 'Balance not known';
+
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+const isCard = (a: Account) => a.accountType === 'CREDIT_CARD';
+const yearOf = (date: string) => date.slice(0, 4);
+
+/** The day the balance was right, or null for one that is not known and for an investment. */
+const dateOf = (a: Account) => (a.accountType === 'INVESTMENT' || isBalanceUnknown(a) ? null : a.balanceAsOf ?? null);
+
+export function isOld(a: Account, today: string): boolean {
+  const date = dateOf(a);
+  return date !== null && daysBetween(date, today) > OLD_AFTER_DAYS;
+}
+
+function recordedText(a: Account, today: string): string {
+  const date = dateOf(a);
+  const day = date && (yearOf(date) === yearOf(today) ? dayMonth(date) : formatDate(date));
+  if (a.balanceSource === 'ADDED_UP') return day ? `Worked out, ${day}` : 'Worked out';
+  if (!day) return '';
+  const after = a.paymentsAfterBalance ? ` + ${a.paymentsAfterBalance} after` : '';
+  if (a.balanceSource === 'TYPED') return `You entered, ${day}${after}`;
+  if (a.balanceSource === 'STATEMENT') return after ? `${day}${after}` : `On ${day}`;
+  return '';
+}
+
+/** The short line under a balance in the list. `old` turns a date amber, so it is never set for a due date. */
+export function rowLine(a: Account, today: string): { text: string; old: boolean } {
+  if (isBalanceUnknown(a)) return { text: NOT_KNOWN, old: false };
+  if (isCard(a) && a.dueDate && a.dueDate >= today) {
+    // 4 January is plain in December; a due date a year or more away needs its year.
+    const far = daysBetween(today, a.dueDate) >= 365;
+    return { text: `Pay by ${far ? formatDate(a.dueDate) : dayMonth(a.dueDate)}`, old: false };
+  }
+  return { text: recordedText(a, today), old: isOld(a, today) };
+}
+
+/** Where the balance comes from, in full. Empty when an older server doesn't say. */
+export function sourceLine(a: Account): string {
+  if (isBalanceUnknown(a)) return NOT_KNOWN;
+  if (a.balanceSource === 'ADDED_UP') return 'Worked out from your statements';
+  const day = formatDate(a.balanceAsOf);
+  if (!day) return '';
+  const after = a.paymentsAfterBalance ? `, plus ${count(a.paymentsAfterBalance, 'transaction')} after it` : '';
+  if (a.balanceSource === 'TYPED') return `You entered this on ${day}${after}`;
+  if (a.balanceSource === 'STATEMENT') return after ? `Your statement of ${day}${after}` : `From your statement of ${day}`;
+  return '';
+}
+
+/** Beside a net worth that leaves something out; null when it leaves nothing out. */
+export function incompleteLabel(accounts: number, cards: number): string | null {
+  const left = [accounts > 0 && count(accounts, 'account'), cards > 0 && count(cards, 'card')].filter(Boolean);
+  return left.length > 0 ? `Incomplete: ${left.join(' and ')} not known` : null;
+}
+
+/**
+ * The line under net worth. `oldest` is set when that account's balance is old: the page shows its name as a
+ * link between the two sentences ("Sample Savings" "is the oldest.").
+ */
+export interface DatesLine { recorded: string; oldest: Account | null; ending: string }
+
+export function datesLine(accounts: Account[], today: string): DatesLine | null {
+  const dated = accounts.flatMap((account) => {
+    const date = dateOf(account);
+    return date ? [{ account, date }] : [];
+  }).sort((a, b) => a.date.localeCompare(b.date));
+  if (dated.length === 0) return null;
+  const first = dated[0];
+  const last = dated[dated.length - 1].date;
+  const long = (date: string, withYear: boolean) => `${Number(date.slice(8))} ${longMonth(date.slice(0, 7), withYear)}`;
+  const recorded = first.date === last
+    ? `on ${long(last, true)}`
+    : `between ${long(first.date, yearOf(first.date) !== yearOf(last))} and ${long(last, true)}`;
+  const oldest = isOld(first.account, today) ? first.account : null;
+  return { recorded: `Adds balances recorded ${recorded}.`, oldest, ending: oldest ? 'is the oldest.' : "It isn't a live figure." };
+}
+
+/**
+ * What deleting the account does, only the lines that are true for it. The window itself says "Nothing
+ * changes at your bank." above them and "This can't be undone." below. `matchedElsewhere`: a refund or
+ * card payment in it is matched with another account.
+ */
+export function deleteLines(a: Account, matchedElsewhere: boolean): string[] {
+  const { transactionsCount: rows, statementsCount: statements } = a;
+  const typed = a.handTypedPayments ?? 0;
+  const lines: string[] = [];
+  if (rows > 0) lines.push(`Its ${rows === 1 ? 'transaction leaves' : `${rows} transactions leave`} your totals, budgets and reports, for past months too.`);
+  if (a.balance !== 0 && !isBalanceUnknown(a)) {
+    // What is owed on a card, and an overdrawn account, were lowering net worth.
+    const lowered = isCard(a) === a.balance > 0;
+    lines.push(`Its ${money(Math.abs(a.balance))} is no longer ${lowered ? 'taken off' : 'counted in'} your net worth here.`);
+  }
+  if (statements > 0) lines.push(`Its ${statements === 1 ? 'statement stays' : `${statements} statements stay`} in Statement History for 7 days, to download.`);
+  if (typed > 0) {
+    lines.push(typed === 1
+      ? "The transaction you typed in is in no statement, so it can't be brought back."
+      : `The ${typed} transactions you typed in are in no statement, so they can't be brought back.`);
+  }
+  if (matchedElsewhere) lines.push('Refunds and card payments matched with your other accounts lose that match.');
+  return lines;
+}

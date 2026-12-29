@@ -182,6 +182,13 @@ export interface AccountRequest {
   bankId?: string;
   branchName?: string;
   ifscCode?: string;
+  /** Editing only: Account.version as it was when the form opened. A newer change is then refused (ACC_004). */
+  version?: number;
+  /** Adding only: one key per opening of the form, sent again on a retry (lib/idempotencyKey). */
+  idempotencyKey?: string;
+  /** Editing only: true empties the field; leaving the field out keeps it. */
+  clearCreditLimit?: boolean;
+  clearDueDate?: boolean;
 }
 
 export const accountsApi = {

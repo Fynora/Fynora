@@ -176,18 +176,26 @@ Decided while building:
   - `rowLine(a: Account, today: string): { text: string; old: boolean }`
   - `sourceLine(a: Account): string`
   - `incompleteLabel(accounts: number, cards: number): string | null`
-  - `datesLine(accounts: Account[], today: string): string | null`
+  - `datesLine(accounts: Account[], today: string): { recorded: string; oldest: Account | null; ending: string } | null`; `isOld(a: Account, today: string): boolean`
   - `deleteLines(a: Account, matchedElsewhere: boolean): string[]`
-  - `monthBars(statements: StatementSummary[], accountType: string, today: string): MonthBar[]`, with `MonthBar = { month: string; value: number | null; statement: boolean }`
+  - `monthBars(statements: StatementSummary[], accountType: string, today: string, coverage?: AccountCoverage): MonthBar[]`, with `MonthBar = { month: string; value: number | null; statement: boolean }`
 
-- [ ] **Step 1: Write failing tests** with the exact words of 4.1 to 4.3 and 6.5:
+- [x] **Step 1: Write failing tests** with the exact words of 4.1 to 4.3 and 6.5:
   - Rows: "On 30 Nov", "30 Nov + 2 after", "You entered, 12 Dec", "Balance not known", "Pay by 4 Jan". A due date of yesterday is not shown. Another year is written "30 Nov 2025".
   - 45 days is not old; 46 is.
   - `incompleteLabel(1, 1)` is "Incomplete: 1 account and 1 card not known".
   - Months: twelve at most, ending with the newest statement's month; a gap is `{ value: null, statement: false }`; a statement with no balance is `{ value: null, statement: true }`; two in one month use the later; replaced ones are left out; a card uses its total due.
   - `readBalance`: `1,00,396.53` and `-500` are read; `12,50` is invalid.
   - `deleteLines` leaves out each line that is not true: no payments, no statements, none typed by hand.
-- [ ] **Step 2:** Implement, run, commit: `feat(frontend): words and months for the accounts page`.
+- [x] **Step 2:** Implement, run, commit: `feat(frontend): words and months for the accounts page`.
+
+Decided while building:
+
+- `datesLine` gives its parts, not one sentence: the approved look makes the oldest account's name a link.
+- A balance that was worked out had no row wording. It says "Worked out, 30 Nov".
+- "Pay by" is never amber. An old card balance is still named in the net worth line and in its details (`isOld`).
+- A statement that printed no dates is placed only when `monthBars` is given the account's coverage (`accountsApi.coverage`). Task 8 passes it for the chart. Without it that month would wrongly look as if it had no statement, so Task 7's small bars have the same limit.
+- `deleteLines` holds only the lines that depend on the account. "Nothing changes at your bank." and "This can't be undone." are always shown, so Task 10's window says them itself.
 
 ### Task 6: Data and the chosen account
 
