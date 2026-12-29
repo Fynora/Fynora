@@ -120,3 +120,8 @@ export const AUTH_REAUTH_REQUIRED = 'AUTH_019';
 // Sign-up refused because the MOBILE NUMBER has an account. The email typed beside it does not, so the
 // number is what to sign in with.
 export const AUTH_PHONE_ALREADY_REGISTERED = 'AUTH_011';
+
+// Fynora's own "there is no such record" (a 404 from OwnershipGuard). A 404 WITHOUT it may come from
+// the hosting service, which can answer 404 for every address while the server restarts, so a page
+// must check for this code before it tells anyone their record is gone.
+export const NOT_FOUND = 'NOT_FOUND';
