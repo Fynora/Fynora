@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { FynTyped, RNFile } from '../../api/endpoints';
 import { toUserMessage } from '../../lib/apiError';
@@ -7,6 +7,7 @@ import { typedLine } from '../../lib/fyn';
 import { pickFynScreenshot, ScreenshotTooLargeError } from '../../lib/fynScreenshot';
 import { spacing, typography, useTheme } from '../../theme';
 import { GlassSurface } from '../GlassSurface';
+import { TextInput } from '../TextInput';
 import { TextLink } from '../moneyFlow/Section';
 import { FynNotice } from './FynNotice';
 

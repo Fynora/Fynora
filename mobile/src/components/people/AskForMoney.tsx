@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext';
 import { AppModal } from '../AppModal';
 import { Button } from '../Button';
 import { GlassSurface } from '../GlassSurface';
+import { TextInput } from '../TextInput';
 import { fmtCurrency } from '../../lib/format';
 import { hapticError } from '../../lib/haptics';
 import { UPI_PAYMENT_LIMIT_PAISE, fullAskPaise, paiseLabel, parseAmount, payeeOf, reminderText, showsGalleryNotice, upiPayUrl, type CardContent } from '../../lib/upiPay';

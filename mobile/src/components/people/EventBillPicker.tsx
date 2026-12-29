@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { eventsApi, transactionsApi, type TripEvent } from '../../api/endpoints';
 import { AppModal } from '../AppModal';
 import { Button } from '../Button';
 import { GlassSurface } from '../GlassSurface';
+import { TextInput } from '../TextInput';
 import { toUserMessage } from '../../lib/apiError';
 import { MAX_BILLS_AT_ONCE, dayMonth, isTaken, moveQuestion, takenOf, toggleChosen, type TakenBill } from '../../lib/events';
 import { fmtCurrency } from '../../lib/format';

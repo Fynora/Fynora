@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { AppSwitch } from './AppSwitch';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { inflowApi } from '../api/endpoints';
 import { Button } from './Button';
 import { Card, SectionHeading } from './Card';
 import { InflowKindPicker } from './InflowKindPicker';
+import { TextInput } from './TextInput';
 import { InflowKindRowsSkeleton, SenderRuleRowsSkeleton } from './skeletons/ScreenSkeletons';
 import { SkeletonGroup } from './skeletons/Skeletons';
 import { apiErrorDetails, toUserMessage } from '../lib/apiError';

@@ -197,10 +197,10 @@ describe('what is listed', () => {
 });
 
 // iOS hands out a used text field that keeps the last line height it was given, 32 points after a big
-// animated number, which drops the placeholder to the bottom of the box unless the box names its own.
-it('names its own line height for the search box on iOS', async () => {
+// animated number, which drops the placeholder to the bottom of the box unless the box clears it. 0 does.
+it('clears the line height of the search box on iOS', async () => {
   show([sbi]);
-  expect(StyleSheet.flatten((await screen.findByLabelText('Search statements')).props.style)).toMatchObject({ fontSize: 14, lineHeight: 17 });
+  expect(StyleSheet.flatten((await screen.findByLabelText('Search statements')).props.style)).toMatchObject({ fontSize: 14, lineHeight: 0 });
 });
 
 it('moves the search box to the top once the keyboard is up, so its results are in sight', async () => {

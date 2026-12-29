@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import {
-  KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View
+  KeyboardAvoidingView, Pressable, StyleSheet, Text, View
 } from 'react-native';
 import { AppModal } from './AppModal';
+import { TextInput } from './TextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { parsePositiveAmount } from '../lib/validation';
 import { radius, spacing, useTheme } from '../theme';

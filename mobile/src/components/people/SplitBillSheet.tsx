@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,6 +19,7 @@ import type { Transaction } from '../../types';
 import { WhosePicker } from './WhosePicker';
 import { EventChooser } from './EventChooser';
 import { DateField } from '../DateField';
+import { TextInput } from '../TextInput';
 import { latestDueDate, todayLocal } from '../../lib/dueDate';
 
 /** The server's limits on one split (PeopleDtos.SplitRequest / PartRequest). */

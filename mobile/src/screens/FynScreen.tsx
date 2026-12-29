@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance,
+  KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance,
 } from 'react-native';
 import { useNavigation, type NavigationProp, type ParamListBase } from '@react-navigation/native';
 import { FYN_AI_CONSENT_OFF } from '../api/errorCodes';
@@ -16,6 +16,7 @@ import { toUserMessage } from '../lib/apiError';
 import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
 import { spacing, radius, useTheme } from '../theme';
 import { GlassScreen } from '../components/GlassScreen';
+import { TextInput } from '../components/TextInput';
 import { useFynOn } from '../components/fyn/useFyn';
 import { FynAnswersScreen } from './FynAnswersScreen';
 import { useTabBarSpace } from '../navigation/useTabBarSpace';

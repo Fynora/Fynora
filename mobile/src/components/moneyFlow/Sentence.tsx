@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+// eslint-disable-next-line no-restricted-imports -- draws a number; nobody types in it, and it needs its own line height
 import { StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedProps, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { headline, headlineParts, type HeadlinePart } from '../../lib/moneyFlow';

@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef } from 'react';
-import { AccessibilityInfo, findNodeHandle, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -13,6 +13,7 @@ import { BIG_TEXT_MAX_SCALE } from '../components/moneyFlow/HeroText';
 import { StatementGroupCardsSkeleton } from '../components/skeletons/ScreenSkeletons';
 import { SkeletonGroup } from '../components/skeletons/Skeletons';
 import { StatementRefreshBanner } from '../components/StatementRefreshBanner';
+import { TextInput } from '../components/TextInput';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import { matches } from '../lib/statementRows';
 import { entriesInYear, type Entry } from '../lib/statementScreen';
@@ -33,6 +34,7 @@ export function StatementHistoryScreen() {
   // SEC-17: account numbers, balances and transactions are on this screen.
   usePreventScreenCapture();
   const c = useTheme();
+  const { bodyM } = typography;
   const tabBar = useTabBarSpace();
   const glass = useGlassSurfaceStyle();
   const navigation = useNavigation<NativeStackNavigationProp<MoreStackParamList>>();
@@ -141,7 +143,7 @@ export function StatementHistoryScreen() {
               value={screen.search} onChangeText={screen.setSearch} placeholder="Search statements" placeholderTextColor={c.mutedInk}
               onFocus={() => { searchBox.current.focused = true; }} onBlur={() => { searchBox.current.focused = false; }}
               accessibilityLabel="Search statements" autoCorrect={false} autoCapitalize="none" returnKeyType="search" clearButtonMode="while-editing"
-              style={[styles.grow, styles.input, searchFont(), { color: c.ink }]}
+              style={[styles.grow, styles.input, { fontFamily: bodyM.fontFamily, fontWeight: bodyM.fontWeight, fontSize: bodyM.fontSize, color: c.ink }]}
             />
           </View>
         ) : null}
@@ -207,16 +209,6 @@ export function StatementHistoryScreen() {
       <StatementSheet screen={screen} actions={actions} onClosed={backToRow} />
     </GlassScreen>
   );
-}
-
-/**
- * bodyM for the search box. iOS reuses old text fields, and one that last drew a big animated number
- * keeps that number's 32 point line, which drops this placeholder to the bottom of the box. An
- * explicit line replaces it; bodyM's own 20 also sits low, so this is the font's natural 17.
- */
-function searchFont() {
-  const { fontFamily, fontWeight, fontSize } = typography.bodyM;
-  return { fontFamily, fontWeight, fontSize, ...(Platform.OS === 'ios' ? { lineHeight: 17 } : null) };
 }
 
 const styles = StyleSheet.create({
