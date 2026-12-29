@@ -3,7 +3,7 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { accountsApi, statementImportsApi } from '../../api/endpoints';
 import { orderedGroups } from '../../lib/statementRows';
 import { entries, entriesInYear, inYear, statementDates, yearsToShow, type Entry } from '../../lib/statementScreen';
-import { checksGaps, timelineRow, type GapBar } from '../../lib/statementTimeline';
+import { checksGaps, shortHistory, timelineRow, type GapBar } from '../../lib/statementTimeline';
 
 /** What is open, by id: the list can be read again under it, and the sheet then shows what is there now. */
 type Open = { kind: 'statement'; id: string } | { kind: 'gap'; accountId: string; start: string; end: string };
@@ -44,6 +44,10 @@ export function useStatementScreen() {
   const [picked, setPicked] = useState<number | null>(null);
   // Every year from the first to the last, also one with no statement: a gap can fill a whole year.
   const year = picked !== null && picked >= first && picked <= last ? picked : last;
+
+  // One account with a few statements has no year to choose, so all of them are listed.
+  const few = shortHistory(rows);
+  const short = few && { title: few.title, line: coverage.checking ? null : few.line };
 
   const [search, setSearch] = useState('');
   const [chosen, setChosen] = useState<string | null>(null);
@@ -99,6 +103,7 @@ export function useStatementScreen() {
     dates,
     /** Coverage is still on its way, so "couldn't check" would be wrong. */
     checkingGaps: coverage.checking,
+    short,
     /** Every statement and gap of an account, oldest first. */
     entriesOf: (accountId: string): Entry[] => byAccount.get(accountId) ?? [],
     years: { first, last },

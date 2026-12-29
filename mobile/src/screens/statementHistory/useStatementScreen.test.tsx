@@ -97,6 +97,18 @@ describe('the year', () => {
   });
 });
 
+it('has a sentence for one account with a few statements, without a word on gaps until they are checked', async () => {
+  listApi.mockResolvedValue([hdfc]);
+  let answer: () => void = () => {};
+  coverageApi.mockReturnValue(new Promise((resolve) => { answer = () => resolve(aCoverage(hdfc)); }));
+  const { result } = start();
+  expect(result.current.short).toBeNull();
+  await waitFor(() => expect(result.current.short).toEqual({ title: 'HDFC Savings has 1 statement', line: null }));
+  await act(async () => answer());
+  await ready(result);
+  expect(result.current.short).toEqual({ title: 'HDFC Savings is covered from 1 to 31 May 2024', line: '1 statement.' });
+});
+
 describe('the account and the search', () => {
   it('falls back to every account when the chosen one goes', async () => {
     const { result } = await started();

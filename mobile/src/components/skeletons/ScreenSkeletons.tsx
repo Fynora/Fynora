@@ -373,15 +373,23 @@ export function NotificationPreferencesRowsSkeleton() {
   );
 }
 
-/** StatementHistoryScreen's account cards: the account name over its bank and statement count,
- *  straight inside the card's padding. Two stand in for "some". */
+/** StatementHistoryScreen: the band, the search, and accounts with a year strip and rows. The screen spaces them. */
 export function StatementGroupCardsSkeleton() {
   return (
     <>
+      <SkeletonBox size="coverBand" />
+      <SkeletonBox size="touch" />
       {[0, 1].map((i) => (
-        <Card key={i} style={styles.statementCard}>
-          <SkeletonText size="heading" width="45%" />
-          <SkeletonText size="label" width="55%" line={skeletonTokens.textLine.statementBody} />
+        <Card key={i}>
+          <View style={styles.rowCenter}>
+            <SkeletonIcon size="md" />
+            <View style={styles.fill}>
+              <SkeletonText size="heading" width="45%" />
+              <SkeletonText size="caption" width="55%" style={styles.tight} />
+            </View>
+          </View>
+          <SkeletonBox size="yearStrip" style={styles.gapSm} />
+          {[0, 1, 2].map((r) => <SkeletonListRow key={r} />)}
         </Card>
       ))}
     </>
@@ -576,7 +584,6 @@ const styles = StyleSheet.create({
   // InflowKindsSettings' card: its children 8 apart, 16 below what is above; SectionHeading's 8
   // under the title; rows padded 8 with a hairline under each.
   inflowCard: { gap: spacing.sm, marginTop: spacing.md },
-  statementCard: { marginBottom: spacing.md },
   // InvestmentsScreen's holding row: padded 10 with a hairline under it, aligned to the top; the
   // kind 2 under the name; the Delete link 6 under the value.
   holdingRow: {
