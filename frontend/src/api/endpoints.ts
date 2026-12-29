@@ -225,7 +225,7 @@ export interface AccountCoverage {
 
 export const banksApi = {
   // q is optional -- omitted returns every registered bank. Powers the "Search Bank" step of
-  // manual account creation (see Setup.tsx) without hardcoding a bank list client-side.
+  // manual account creation (see AddAccountDialog.tsx) without hardcoding a bank list client-side.
   list: (q?: string) => api.get<BankInfo[]>('/banks', { params: q ? { q } : undefined }).then((r) => r.data),
 };
 

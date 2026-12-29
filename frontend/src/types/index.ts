@@ -38,7 +38,7 @@ export interface Account {
   dueDate?: string;
   investmentKind?: string;
   // Both null on most accounts (manually created, or imported from a file without these
-  // columns) — see Setup.tsx's masked-number eye-toggle and Import.tsx's detected-field display.
+  // columns) — see Import.tsx's detected-field display.
   accountHolderName?: string | null;
   accountNumberMasked?: string | null;
   // Both optional -- entered manually or detected from a statement's own branch/IFSC columns.

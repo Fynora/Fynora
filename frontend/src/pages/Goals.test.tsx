@@ -35,7 +35,7 @@ describe('Goals', () => {
   });
 
   // The bug: `goals` started `[]`, indistinguishable from "genuinely no goals" -- same class of
-  // bug as Budgets.tsx/Setup.tsx.
+  // bug as Budgets.tsx.
   it('never shows the empty state while the initial fetch is still in flight', async () => {
     let resolveList: (g: Goal[]) => void;
     vi.mocked(goalsApi.list).mockReturnValue(

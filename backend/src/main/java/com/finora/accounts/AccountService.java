@@ -19,6 +19,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -88,7 +89,10 @@ public class AccountService {
 
     @Transactional(readOnly = true)
     public List<AccountDto> listForUser(UUID userId) {
-        List<Account> accounts = accountRepository.findByUserId(userId);
+        // In the order they were made. The query has no order of its own, and Postgres moves a row when
+        // it is edited, so the account just edited would jump down the customer's list.
+        List<Account> accounts = accountRepository.findByUserId(userId).stream()
+                .sorted(Comparator.comparing(Account::getCreatedAt).thenComparing(Account::getId)).toList();
 
         // One query for every import this user has ever made -- used for both "last imported" /
         // "statement period" (latest per account) and "N statements" (count per account),
@@ -380,8 +384,8 @@ public class AccountService {
         // "don't silently erase data set elsewhere" (the original reasoning for
         // accountHolderName/accountNumberMasked below): `balance` is NOT NULL at the DB level
         // (see V1__init_schema.sql), so unconditionally calling setBalance(req.balance()) would
-        // set it to null whenever a caller sends a partial payload -- e.g. Setup.tsx's "Rename
-        // Account" action, which only sends {name, accountType} -- and accountRepository.save()
+        // set it to null whenever a caller sends a partial payload -- e.g. a rename,
+        // which may send only {name, accountType} -- and accountRepository.save()
         // would then fail outright with a NOT NULL constraint violation on every rename.
         if (req.balance() != null) {
             // A fresh, fully-trusted figure: see TypedBalance for everything stating it does.

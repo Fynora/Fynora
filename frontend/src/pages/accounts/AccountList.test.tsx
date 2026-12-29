@@ -109,6 +109,11 @@ describe('"Which bank is this?"', () => {
     expect(screen.queryByRole('note')).toBeNull();
   });
 
+  it('is not asked of a Bank Sync account, or of one with a bank', () => {
+    show([{ ...imported, primarySource: 'ACCOUNT_AGGREGATOR' }, { ...imported, id: 'a2', name: 'Named', bank: aBank('SAMPLE', 'Sample Bank') }]);
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
   it('is not asked once answered, or of an account added by hand', () => {
     rememberWhichBankAnswered('a1');
     show([imported, { ...imported, id: 'a2', name: 'By hand', statementsCount: 0 }]);

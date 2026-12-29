@@ -166,3 +166,21 @@ it('closes when the same change was already made somewhere else', async () => {
   await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith(now));
   expect(accountsApi.update).toHaveBeenCalledOnce();
 });
+
+it('narrows the banks while searching, and keeps the chosen one listed', async () => {
+  vi.mocked(banksApi.list).mockResolvedValue([aBank('SAMPLE', 'Sample Bank'), aBank('OTHERBANK', 'Second Bank'), aBank('THIRD', 'Third Bank')]);
+  show(salary);
+  await screen.findByRole('option', { name: 'Third Bank' });
+  set('Search banks', 'second');
+  expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Sample Bank', 'Second Bank', 'Other bank']);
+});
+
+it('says why when the server refuses, and keeps the window open', async () => {
+  vi.mocked(accountsApi.update).mockRejectedValue({ response: { status: 400, data: { message: 'Name is too long' } } });
+  show(salary);
+  set('Account name', 'Pay');
+  save();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Name is too long');
+  expect(screen.getByLabelText('Account name')).toHaveValue('Pay');
+  expect(onSaved).not.toHaveBeenCalled();
+});

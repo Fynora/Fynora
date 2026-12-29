@@ -111,7 +111,7 @@ export function AddTransactionModal({ onClose, onSaved }: { onClose: () => void;
             <p className="text-sm text-muted">Loading your accounts…</p>
           ) : !hasAccount ? (
             // A transaction always belongs to an account (TransactionService.create()'s
-            // getOwnedAccount call has nothing to attach to otherwise) -- Setup.tsx is the
+            // getOwnedAccount call has nothing to attach to otherwise) -- the Accounts page has the
             // existing manual-account-creation flow; this doesn't duplicate it.
             <div className="text-sm text-ink">
               <p className="mb-3">

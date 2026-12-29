@@ -309,9 +309,16 @@ Each fault below was shown by a failing test first, then fixed.
 
 ### Task 11: Remove the old page and check it for real
 
-- [ ] **Step 1:** Delete `pages/Setup.tsx`. Move each check in `Setup.test.tsx` that still applies to the new tests, and list in the PR any that was dropped and why.
-- [ ] **Step 2:** Run the full web suite, type check, lint and build.
-- [ ] **Step 3:** Run the app against a local server with made-up accounts. Look at it at 1440, 1024, 768 and 390 px, light and dark. Go through it by keyboard. Compare with the mock-up. Check Review Focus 5.
-- [ ] **Step 4:** Check net worth is the same on Accounts and the Dashboard for the same data, before and after an edit.
-- [ ] **Step 5:** Check it in Safari. A real phone browser and a screen reader stay on the list for Sid if they cannot be done here.
-- [ ] **Step 6:** Open PR 2 with pictures.
+- [x] **Step 1:** Delete `pages/Setup.tsx`. Move each check in `Setup.test.tsx` that still applies to the new tests, and list in the PR any that was dropped and why.
+- [x] **Step 2:** Run the full web suite, type check, lint and build.
+- [x] **Step 3:** Run the app against a local server with made-up accounts. Look at it at 1440, 1024, 768 and 390 px, light and dark. Go through it by keyboard. Compare with the mock-up. Check Review Focus 5.
+- [x] **Step 4:** Check net worth is the same on Accounts and the Dashboard for the same data, before and after an edit.
+- [x] **Step 5:** Check it in Safari. A real phone browser and a screen reader stay on the list for Sid if they cannot be done here.
+- [x] **Step 6:** Open PR 2 with pictures.
+
+Found while checking on a real server (2026-12-29 and 30):
+
+- The server gave the accounts in no order of its own, and Postgres moves an edited row, so the account just edited jumped down the list and a wide screen could then open another one. `AccountService.listForUser` now keeps the order they were made in.
+- Every old test's rule is in a new test. Three had none until this task and got one: narrowing the bank list, a refused save in the edit window, and not asking "Which bank?" of a Bank Sync account. The account number is no longer hidden behind a toggle: the page shows the last four digits only.
+- The page was opened in Chrome's and Safari's engines. The Safari app, a real phone and a screen reader were not used.
+- With only accounts that are not known left, the Dashboard says ₹0 with a note and this page gives no figure, as designed in Task 7.
