@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type ReactNode } from 'react';
+import { useEffect, useId, useState, type Dispatch, type ReactNode } from 'react';
 import { AmountOwedQuestion } from '../../components/AmountOwedQuestion';
 import { BankLogo } from '../../components/BankLogo';
 import { GlassPanel } from '../../components/GlassPanel';
@@ -8,7 +8,7 @@ import { spanText } from '../../lib/statementTimeline';
 import type { Account, BankInfo } from '../../types';
 import { AccountFields, fieldId } from './AccountFields';
 import { AmountsPart } from './AmountsPart';
-import { sectionAsksAmountOwed } from './importSection';
+import { openingIsEstimated, sectionAsksAmountOwed } from './importSection';
 import { holderClaimAvailable, shownRows, toAdd, type CheckAction, type CheckState } from './importState';
 import { exact, lastFour, payments } from './importText';
 
@@ -41,10 +41,12 @@ export function CheckSummary({ state, section, accounts, fullName, onRetryAccoun
   const match = accounts && !reimport ? matchExistingAccount(d, accounts) : null;
   const conflict = chosen && !reimport ? accountConflict(d, chosen) : null;
 
-  // Opens by itself when something inside must be answered, and never closes by itself.
+  // Opens by itself when something inside must be answered or was not certain, and never closes by itself.
   const mustChoose = !reimport && accounts !== null && (existing ? !chosen : s.newBankId === '');
-  const [opened, setOpen] = useState(mustChoose);
-  useEffect(() => { if (mustChoose) setOpen(true); }, [mustChoose]);
+  const uncertain = d.productNeedsReview || d.detectedProduct === 'UNKNOWN' || openingIsEstimated(s);
+  const showIt = mustChoose || (!reimport && accounts !== null && !existing && uncertain && !s.accountChosen);
+  const [opened, setOpen] = useState(showIt);
+  useEffect(() => { if (showIt) setOpen(true); }, [showIt]);
   const open = opened || mustChoose;
 
   const name = reimport ? reimport.accountName : existing ? chosen?.name ?? 'Choose an account' : s.newName.trim() || 'New account';
@@ -55,6 +57,7 @@ export function CheckSummary({ state, section, accounts, fullName, onRetryAccoun
   const adding = toAdd(state, section);
   const all = shownRows(state, section).length;
   const asksOwed = !reimport && accounts !== null && sectionAsksAmountOwed(s, accounts);
+  const claimId = useId();
   const claim = accounts !== null && holderClaimAvailable(state, accounts, fullName) ? fullName : null;
 
   return (
@@ -115,7 +118,20 @@ export function CheckSummary({ state, section, accounts, fullName, onRetryAccoun
       ) : null}
 
       {open && !reimport && accounts && (
-        <AccountFields state={state} section={section} accounts={accounts} holderName={claim} dispatch={dispatch} />
+        <AccountFields state={state} section={section} accounts={accounts} dispatch={dispatch} />
+      )}
+
+      {claim && (
+        <label htmlFor={claimId} className="mt-3.5 flex min-h-[44px] items-start gap-2.5 text-sm text-ink">
+          <input
+            id={claimId} type="checkbox" className="import-box" checked={state.claimHolder}
+            onChange={(e) => dispatch({ type: 'claim-holder', on: e.target.checked })}
+          />
+          <span>
+            This is my account. Save my name ({claim}) as the account holder.
+            <span className="block text-[13px] text-muted">We couldn't read the account holder's name from this statement.</span>
+          </span>
+        </label>
       )}
 
       <AmountsPart section={s} />

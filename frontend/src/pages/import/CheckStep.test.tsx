@@ -69,6 +69,33 @@ describe('the summary', () => {
     expect(button('Add 2 payments')).toHaveAttribute('aria-disabled', 'false');
   });
 
+  it.each([
+    ['the type was not certain', { productNeedsReview: true }, /but we couldn't confirm it from the statement/],
+    ['the type was not read', { detectedProduct: 'UNKNOWN' }, /We couldn't tell the account type/],
+    ['the opening balance is only worked out', { suggestedAccountType: 'CREDIT_CARD', detectedProduct: 'CREDIT_CARD', openingBalance: null, totalAmountDue: 500 }, /Check it against your statement/],
+  ])('opens a new account by itself when %s, and lets it be closed', async (_, detected, text) => {
+    draw({ accounts: [], sections: [aSection(two, detected as never)] });
+    expect(summary().getByText(text)).toBeInTheDocument();
+    expect(button('Add 2 payments')).toHaveAttribute('aria-disabled', 'false');
+    await userEvent.click(button('Close the account details'));
+    expect(summary().queryByText(text)).not.toBeInTheDocument();
+  });
+  it('opens it too when the accounts come later', () => {
+    const { again } = draw({ accounts: null, sections: [aSection(two, { productNeedsReview: true } as never)] });
+    again({ accounts: [] });
+    expect(summary().getByText(/but we couldn't confirm it/)).toBeInTheDocument();
+  });
+  it('stays closed when everything about a new account was read', () => {
+    draw({ accounts: [], sections: [aSection(two)] });
+    expect(button('Change the account')).toBeInTheDocument();
+  });
+  it('offers to save the name without anything being opened', async () => {
+    draw({ accounts: [], sections: [aSection(two, { accountHolderName: null })] });
+    expect(button('Change the account')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('checkbox', { name: /This is my account/ }));
+    expect(state.claimHolder).toBe(true);
+  });
+
   it('asks before adding to an account the statement is not from', async () => {
     draw({ sections: [aSection(two)] });
     await userEvent.click(button('Change the account'));

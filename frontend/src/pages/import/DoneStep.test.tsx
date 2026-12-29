@@ -198,6 +198,18 @@ describe('a statement of a period already here', () => {
     expect(vi.mocked(statementImportsApi.supersede).mock.calls).toEqual([['old-1', 'st-1']]);
     expect(about('ICICI Card').getByRole('button', replace)).toBeInTheDocument();
   });
+  it('refreshes what replacing changed', async () => {
+    vi.mocked(statementImportsApi.supersede).mockResolvedValue({ warning: null } as never);
+    const refreshed = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    draw(two());
+    await userEvent.click(about('HDFC Savings').getByRole('button', replace));
+    expect(refreshed).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Replace' }));
+    await about('HDFC Savings').findByText(/has been replaced/);
+    const keys = refreshed.mock.calls.map(([f]) => f?.queryKey?.[0]);
+    expect(keys).toEqual(expect.arrayContaining(['dashboard-summary', 'accounts', 'account-coverage', 'statement-import-groups']));
+    refreshed.mockRestore();
+  });
   it('offers it only for a period that is the same', () => {
     const [a, b] = two();
     draw([a, { ...b, duplicateOfStatementId: null }]);

@@ -1,11 +1,11 @@
-import { useId, useState, type Dispatch, type ReactNode } from 'react';
+import { useState, type Dispatch, type ReactNode } from 'react';
 import { BankPicker } from '../../components/BankPicker';
 import { MaskedAccountNumber } from '../../components/MaskedAccountNumber';
 import { sameBankAccounts } from '../../lib/accountMatch';
 import { bankHint, bankSourceOf } from '../../lib/importBank';
 import type { Account, DetectedAccountInfo } from '../../types';
 import { formatDate } from '../../utils/date';
-import type { SectionState } from './importSection';
+import { openingIsEstimated, type SectionState } from './importSection';
 import type { CheckAction, CheckState, SectionEdit } from './importState';
 import { exact, productLabel } from './importText';
 
@@ -75,7 +75,7 @@ function NewAccount({ state, section, s, accounts, dispatch }: {
   // What the month alone records in place of the whole statement's figures. The server works these out.
   const monthOpening = month ? limit?.latestMonthOpeningBalance ?? null : null;
   const monthClosing = month ? limit?.latestMonthClosingBalance ?? null : null;
-  const estimated = d.openingBalance == null && s.newType === 'CREDIT_CARD' && d.totalAmountDue != null;
+  const estimated = openingIsEstimated(s);
 
   return (
     <>
@@ -157,17 +157,14 @@ function NewAccount({ state, section, s, accounts, dispatch }: {
 }
 
 /** Which account a section goes into: one the person has, or a new one filled in from the statement. */
-export function AccountFields({ state, section, accounts, holderName, dispatch }: {
+export function AccountFields({ state, section, accounts, dispatch }: {
   state: CheckState;
   section: number;
   accounts: Account[];
-  /** The person's own name, when the statement has none and it can be saved on the account. */
-  holderName: string | null;
   dispatch: Dispatch<CheckAction>;
 }) {
   const s = state.sections[section];
   const existing = s.accountChoice === 'existing';
-  const claimId = useId();
   return (
     <div className="mt-3.5 grid gap-3 border-t border-ink/10 pt-3.5">
       <div className="import-seg" role="group" aria-label="Which account">
@@ -199,18 +196,6 @@ export function AccountFields({ state, section, accounts, holderName, dispatch }
         </Field>
       ) : (
         <NewAccount state={state} section={section} s={s} accounts={accounts} dispatch={dispatch} />
-      )}
-      {holderName && (
-        <label htmlFor={claimId} className="flex min-h-[44px] items-start gap-2.5 text-sm text-ink">
-          <input
-            id={claimId} type="checkbox" className="import-box" checked={state.claimHolder}
-            onChange={(e) => dispatch({ type: 'claim-holder', on: e.target.checked })}
-          />
-          <span>
-            This is my account. Save my name ({holderName}) as the account holder.
-            <span className="block text-[13px] text-muted">We couldn't read the account holder's name from this statement.</span>
-          </span>
-        </label>
       )}
     </div>
   );

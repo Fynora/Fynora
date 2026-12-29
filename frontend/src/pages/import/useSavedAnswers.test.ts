@@ -23,7 +23,7 @@ type View = ReturnType<typeof draw>;
 const show = (view: View, state: CheckState, revision = 0) => view.rerender({ sessionId: 's', state, revision });
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 /** What was sent: the revision, and the positions unticked. */
-const sent = () => save.mock.calls.map(([, answers]: [string, ReviewAnswers]) => [answers.revision, ...answers.sections[0].rows.map((r) => r.position)]);
+const sent = () => save.mock.calls.map(([, answers]: Parameters<typeof importApi.saveAnswers>) => [answers.revision, ...answers.sections[0].rows.map((r) => r.position)]);
 const failsWith = (status?: number, errorCode?: string) => (status ? { response: { status, data: { errorCode } } } : new Error('offline'));
 function held() {
   let resolve: (v: { revision: number }) => void = () => {};
@@ -154,6 +154,8 @@ describe('useSavedAnswers', () => {
     show(view, a);
     act(() => { document.dispatchEvent(new Event('visibilitychange')); });
     expect(sent()).toEqual([[0, 0]]);
+    // The page may be closing: this one has to outlive it.
+    expect(save.mock.calls[0][2]).toBe(true);
     hidden.mockRestore();
     await wait(0);
     show(view, ab);

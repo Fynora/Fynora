@@ -119,6 +119,16 @@ describe('choosing a file', () => {
     expect(onFileChosen).toHaveBeenCalledTimes(1);
   });
 
+  it('a job that ended is counted again, so how many are with our team is right', async () => {
+    const counted = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    const hook = await open({ queue: true });
+    await choose(hook, file());
+    counted.mockClear();
+    act(() => hook.current.jobEnded(job('j1', 'HELD_FOR_REVIEW')));
+    expect(counted).toHaveBeenCalledWith({ queryKey: ['import-jobs-recent'] });
+    counted.mockRestore();
+  });
+
   it('a cancelled job goes back to the start', async () => {
     const hook = await open({ queue: true });
     await choose(hook, file());

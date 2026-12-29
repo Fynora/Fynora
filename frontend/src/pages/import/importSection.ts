@@ -65,6 +65,10 @@ export function openingFor(rows: StagedRow[], detected: DetectedAccountInfo, typ
   return opening != null ? String(opening) : '';
 }
 
+/** The opening balance was not read but worked out from the total due, so the person is asked to check it. */
+export const openingIsEstimated = ({ detectedAccount: d, newType }: Pick<SectionState, 'detectedAccount' | 'newType'>) =>
+  d.openingBalance == null && newType === 'CREDIT_CARD' && d.totalAmountDue != null;
+
 export function initialSectionState(section: StagedAccountSection, existingAccounts: Account[]): SectionState {
   const detected = section.detectedAccount;
   // Per section, not per file. This defaulted every section of a composite statement to

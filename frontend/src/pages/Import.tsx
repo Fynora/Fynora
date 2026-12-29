@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { accountsApi, categoriesApi, importApi, passApi, type FunnelEvent } from '../api/endpoints';
 import { IMPORT_SESSION_ALREADY_CONFIRMED } from '../api/errorCodes';
 import { importFailureMessage } from '../api/importFailureMessages';
@@ -16,18 +16,9 @@ import type { Account, ImportSummary } from '../types';
 import { CheckImport } from './import/CheckImport';
 import { DoneStep } from './import/DoneStep';
 import { fromReimport, fromSession, type OpenedImport } from './import/openImport';
+import { refreshAfterImport } from './import/refreshAfterImport';
 import { UploadStep } from './import/UploadStep';
 import type { LeftOut } from './import/whatWasAdded';
-
-/** Everything that shows imported payments, or counts them. */
-const CHANGED_BY_AN_IMPORT = [
-  'dashboard-summary', 'accounts', 'transactions', 'recent-transactions', 'goals', 'insights', 'ai-insights', 'recurring',
-  'statement-imports', 'statement-import-groups', 'import-sessions', 'import-jobs-recent', 'account-coverage', 'budgets', 'report-months', 'report',
-  // The getting-started list, money with people, and the pass a first statement uses.
-  'onboarding', 'people', 'passes-mine',
-];
-const refreshAfterImport = (queryClient: QueryClient) =>
-  CHANGED_BY_AN_IMPORT.forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }));
 
 const STEPS = ['Upload', 'Check', 'Done'];
 type Step =
@@ -113,7 +104,10 @@ export default function Import() {
       void queryClient.invalidateQueries({ queryKey: ['import-sessions'] });
       setUploads((n) => n + 1);
       setStep({ at: 'upload', month: null });
-      if (e.response?.data?.errorCode === IMPORT_SESSION_ALREADY_CONFIRMED) setNotice(ALREADY_ADDED);
+      if (e.response?.data?.errorCode === IMPORT_SESSION_ALREADY_CONFIRMED) {
+        refreshAfterImport(queryClient);
+        setNotice(ALREADY_ADDED);
+      }
       else if (from === 'upload') {
         setNotice({ alert: true, text: "Your statement was read, but we couldn't open it. Open it from your unfinished imports." });
       } else if (e.response === undefined || e.response.status >= 500) {
@@ -199,6 +193,8 @@ export default function Import() {
           onDiscarded={() => { startAgain(); setAskWhy(true); }}
           onGone={(why) => {
             startAgain();
+            // Added in another tab, or by an earlier try whose reply was lost.
+            if (why !== 'expired') refreshAfterImport(queryClient);
             setNotice(why === 'added' ? ALREADY_ADDED : { alert: true, text: why === 'expired'
               ? 'This import was removed after 48 hours. Nothing was added.'
               : 'This import is no longer available. If it is not in Statement History, upload the statement again.' });

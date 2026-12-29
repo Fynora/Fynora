@@ -238,9 +238,11 @@ export function useStatementUpload({ onReady, onFileChosen, followOnOpen }: {
   /** The job stopped with nothing to check. Cancelling needs no explanation; a failure and a hold stay to be read. */
   const jobEnded = useCallback((job: Pick<ImportJobProgress, 'status'>) => {
     const over = job.status === 'FAILED' ? 'failed' as const : isHeld(job) ? 'held' as const : null;
+    // How many are with our team is counted from this list.
+    void queryClient.invalidateQueries({ queryKey: ['import-jobs-recent'] });
     if (over) setState((s) => (s.kind === 'job' ? { ...s, over } : s));
     else reset();
-  }, [reset]);
+  }, [reset, queryClient]);
 
   const forgetHeldPassword = useCallback(() => setHeld(null), []);
 

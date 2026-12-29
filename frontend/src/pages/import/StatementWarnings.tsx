@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, AlertTriangle } from 'lucide-react';
 import { statementImportsApi } from '../../api/endpoints';
 import { GlassPanel } from '../../components/GlassPanel';
 import { ConfirmDialog } from '../../design-system';
 import type { ImportSummary, SupersedeResult } from '../../types';
+import { refreshAfterImport } from './refreshAfterImport';
 
 /**
  * A statement's warnings, such as a gap before it or a period already added, and, when its period is
@@ -11,6 +13,7 @@ import type { ImportSummary, SupersedeResult } from '../../types';
  * its own, with its own answer.
  */
 export function StatementWarnings({ summary, name }: { summary: ImportSummary; /** The account, where a file holds several. */ name?: string }) {
+  const queryClient = useQueryClient();
   const [confirmingSupersede, setConfirmingSupersede] = useState(false);
   const [supersedeStatus, setSupersedeStatus] = useState<'idle' | 'loading' | 'error'>('idle');
   const [supersedeResult, setSupersedeResult] = useState<SupersedeResult | null>(null);
@@ -24,6 +27,7 @@ export function StatementWarnings({ summary, name }: { summary: ImportSummary; /
     try {
       const result = await statementImportsApi.supersede(summary.duplicateOfStatementId, summary.statementImportId);
       setSupersedeResult(result);
+      refreshAfterImport(queryClient);
       setSupersedeStatus('idle');
     } catch (e: any) {
       setSupersedeStatus('error');

@@ -843,8 +843,12 @@ export const importApi = {
       }>(`/import/sessions/${id}`)
       .then((r) => r.data),
   /** 409 IMPORT_028 when another tab saved since. A repeat of the last save is accepted. */
-  saveAnswers: (id: string, answers: ReviewAnswers) =>
-    api.put<{ revision: number }>(`/import/sessions/${id}/answers`, answers).then((r) => r.data),
+  // closing: the page may be about to go, so the request is sent in the one way that outlives it. A
+  // browser takes at most 64 KB that way and refuses more, so a longer save goes the usual way.
+  saveAnswers: (id: string, answers: ReviewAnswers, closing = false) =>
+    api.put<{ revision: number }>(`/import/sessions/${id}/answers`, answers,
+      closing && new Blob([JSON.stringify(answers)]).size < 60_000 ? { adapter: 'fetch', fetchOptions: { keepalive: true } } : undefined,
+    ).then((r) => r.data),
   // `reason`: the customer's optional one-tap reason from the discard dialog; omitted when skipped.
   // confirmedByCustomer: true only from a discard dialog the customer answered -- never from the
   // app deleting a statement by itself.

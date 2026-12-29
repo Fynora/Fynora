@@ -291,6 +291,20 @@ describe('an import that can no longer be added', () => {
     if (String(text).includes('added/')) expect(screen.getByRole('link', { name: 'See it in Statement History' })).toHaveAttribute('href', '/app/statements');
   });
 
+  it.each([['when adding', false], ['when opening', true]])('refreshes what was added elsewhere, found out %s', async (_, atOpen) => {
+    if (atOpen) vi.mocked(importApi.getSession).mockRejectedValue(refusal(400, 'IMPORT_012'));
+    const { queryClient } = open(resume);
+    const refreshed = vi.spyOn(queryClient, 'invalidateQueries');
+    if (!atOpen) {
+      await userEvent.click(await button('Same payment, leave it out'));
+      vi.mocked(importApi.confirm).mockRejectedValue(refusal(400, 'IMPORT_012'));
+      await userEvent.click(await button(/^Add 2 payments/));
+    }
+    expect(await screen.findByRole('alert')).toHaveTextContent(/already been checked and added/);
+    const keys = refreshed.mock.calls.map(([f]) => (f as { queryKey: string[] }).queryKey[0]);
+    expect(keys).toEqual(expect.arrayContaining(['dashboard-summary', 'accounts', 'transactions', 'statement-import-groups']));
+  });
+
   it('never says nothing was added after a try whose answer was lost', async () => {
     vi.mocked(importApi.listSessions).mockResolvedValue([waiting({ expiresAt: '2026-01-01T00:00:00Z' })]);
     open(resume);

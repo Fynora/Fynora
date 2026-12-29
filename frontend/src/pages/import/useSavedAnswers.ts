@@ -31,13 +31,15 @@ function createSaver(sessionId: string, start: string, firstRevision: number, te
   const say = (s: SaveStatus) => { if (!paused && !left) tell(s); };
   const after = (ms: number) => { clearTimeout(timer); timer = setTimeout(send, ms); };
 
-  function send() {
+  /** `closing`: the page may be about to go. */
+  function send(closing = false) {
     clearTimeout(timer);
     if (sending || paused || over || (unanswered === null && latest === stored)) return;
     const body = unanswered ?? latest;
     sending = true;
     say('saving');
-    importApi.saveAnswers(sessionId, { ...(JSON.parse(body) as ReviewAnswers), revision }).then((reply) => {
+    const answers = { ...(JSON.parse(body) as ReviewAnswers), revision };
+    (closing ? importApi.saveAnswers(sessionId, answers, true) : importApi.saveAnswers(sessionId, answers)).then((reply) => {
       sending = false;
       revision = reply.revision;
       stored = body;
@@ -70,7 +72,7 @@ function createSaver(sessionId: string, start: string, firstRevision: number, te
       latest = next;
       if (!sending) after(failures > 0 ? 0 : WAIT_MS);
     },
-    now: send,
+    now: () => send(true),
     stop() { paused = true; clearTimeout(timer); },
     resume() { paused = false; after(WAIT_MS); },
     leave() { left = true; send(); },
