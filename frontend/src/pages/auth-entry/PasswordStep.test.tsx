@@ -465,7 +465,9 @@ describe('PasswordStep', () => {
     renderStep({ identifier: '9876500011' }); // synthetic-ok: fake sequential example number
     await userEvent.click(screen.getByRole('button', { name: 'Use a code instead' }));
     await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
-    await screen.findByLabelText('Code');
+    // The cursor moves to the code a moment after the code appears, and would take what is typed next.
+    const code = await screen.findByLabelText('Code');
+    await waitFor(() => expect(code).toHaveFocus());
 
     await userEvent.type(screen.getByLabelText('Email or mobile number'), '{Backspace}2');
 
