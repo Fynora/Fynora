@@ -120,3 +120,6 @@ export const AUTH_REAUTH_REQUIRED = 'AUTH_019';
 // Sign-up refused because the MOBILE NUMBER has an account. The email typed beside it does not, so the
 // number is what to sign in with.
 export const AUTH_PHONE_ALREADY_REGISTERED = 'AUTH_011';
+
+// An edit sent with the version that was open, after the payment changed: read it again and keep what was typed.
+export const TXN_CHANGED_SINCE = 'TXN_037';

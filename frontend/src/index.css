@@ -925,6 +925,14 @@ input, textarea, select {
 .tx-note button { min-height: 36px; border-radius: 6px; }
 .tx-note :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
+.tx-part { margin-top: 16px; padding-top: 16px; border-top: 1px solid rgb(var(--color-ink) / 0.09); }
+.tx-facts { display: grid; gap: 10px; font-size: 0.875rem; }
+.tx-facts > div { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 12px; }
+.tx-facts dt { color: var(--color-muted); }
+.tx-facts dd { overflow-wrap: anywhere; color: rgb(var(--color-ink)); font-variant-numeric: tabular-nums; }
+.tx-more summary { display: inline-flex; align-items: center; min-height: 32px; cursor: pointer; border-radius: 4px; text-decoration: underline; text-underline-offset: 3px; }
+@media (pointer: coarse) { .tx-more summary { min-height: 44px; } }
+
 .sum {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 48px; align-items: end; padding: 18px 26px 14px;
   grid-template-areas: 'scope bars bars' 'figures bars bars' 'where where help' 'note note note' 'counted counted counted';

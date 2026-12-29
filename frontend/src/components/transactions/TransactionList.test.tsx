@@ -190,7 +190,7 @@ describe('a row', () => {
     expect(open.contains(change) || change.contains(open)).toBe(false);
     expect(open).toHaveAttribute('aria-expanded', 'true');
     await userEvent.click(open);
-    expect(onOpen).toHaveBeenCalledExactlyOnceWith(all[0]);
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(all[0], false);
     await userEvent.click(change);
     expect(onCategory).toHaveBeenCalledExactlyOnceWith(all[0], change);
     expect(onOpen).toHaveBeenCalledOnce();

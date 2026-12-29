@@ -24,7 +24,7 @@ export const TransactionRow = memo(function TransactionRow({ transaction: t, cat
   transaction: Transaction; category: CategoryOption | undefined; accountName: string | undefined;
   /** The person's own part of a shared bill. */
   share: number | undefined;
-  selected: boolean; onOpen: (t: Transaction) => void; onCategory: (t: Transaction, button: HTMLElement) => void;
+  selected: boolean; onOpen: (t: Transaction, byKeyboard: boolean) => void; onCategory: (t: Transaction, button: HTMLElement) => void;
 }) {
   const title = rowTitle(t);
   const received = t.type === 'INCOME';
@@ -38,7 +38,7 @@ export const TransactionRow = memo(function TransactionRow({ transaction: t, cat
         <div className="flex min-w-0 flex-wrap items-center gap-x-2">
           <button
             type="button" data-payment={t.id} aria-expanded={selected} aria-label={`${title}, ${rupees(t.amount)} ${received ? 'received' : 'paid'}`}
-            onClick={() => onOpen(t)} className="tx-open"
+            onClick={(e) => onOpen(t, e.detail === 0)} className="tx-open"
           >
             {title}
           </button>

@@ -42,7 +42,7 @@ export function TransactionList({ list, view, filters, accounts, categories, sel
   /** The person has payments at all, whatever is shown now. */
   hasAny: boolean;
   /** Both have to stay the same function between renders: a row is only drawn again when it changes. */
-  onOpen: (t: Transaction) => void;
+  onOpen: (t: Transaction, byKeyboard: boolean) => void;
   onCategory: (t: Transaction, button: HTMLElement) => void;
   onClearSearch: () => void;
   onShowEverything: () => void;
