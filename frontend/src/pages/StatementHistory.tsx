@@ -73,6 +73,13 @@ export default function StatementHistory() {
         <StatementRefreshBanner />
         {actions.notice && <Notice text={actions.notice} covered={!page.wide && chosen !== null} />}
 
+        {page.stale && (
+          <div role="status" className="dash-stale !m-0">
+            <p>We couldn't refresh. Showing what was last loaded.</p>
+            <button type="button" onClick={page.retry} className="dash-link">Try again</button>
+          </div>
+        )}
+
         {page.status === 'loading' && (
           <Skeleton.Region label="Loading statement history">
             <div className="grid gap-[18px]">

@@ -1370,7 +1370,11 @@ Every `@Scheduled` method's runs are recorded (`com.finora.observability.jobs`, 
   time; a run going over 6 hours is stuck; a workflow with no run read yet is not late. A Claude fix
   run whose only failed steps are "no fix" or "the guard refused the public PR" counts as OK. GitHub
   traffic metrics is Off until it has a token. If the token stops working, the "GitHub checks reader"
-  row turns Partly failed. Design: `docs/superpowers/specs/2026-11-14-background-jobs-github-design.md`.
+  row turns Partly failed, and the log names the HTTP status: 401 is a refused or expired token, 301 a
+  repository renamed on GitHub (the reader follows no redirects, so the new name goes in
+  `GitHubWorkflowCatalog` and `ClaudeFixProperties`). The job keys keep the names from before the
+  2026-12-24 rename (`github:Fynora/finora/...`), because stored runs, failures and email state are
+  filed under them. Design: `docs/superpowers/specs/2026-11-14-background-jobs-github-design.md`.
 
 ## 17. Security metrics and alerts
 

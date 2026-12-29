@@ -6,8 +6,10 @@ import com.finora.exception.ApiException;
 import com.finora.exception.ErrorCode;
 import com.finora.imports.ExtractionCheck;
 import com.finora.imports.ImportVerifier;
+import com.finora.imports.ParseDeadline;
 import com.finora.imports.StagedAccountSectionFilter;
 import com.finora.imports.TransactionNormalizer;
+import com.finora.imports.pdf.PdfExpansionLimit;
 import com.finora.imports.pdf.PdfHeader;
 import com.finora.imports.pdf.PdfMetadataExtractor;
 import com.finora.imports.pdf.PdfPreviewGenerator;
@@ -31,6 +33,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayInputStream;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -70,7 +73,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <h2>Cost and abuse</h2>
  * Turnstile on every conversion, then per-address and global limits ({@link ConverterLimits}),
  * 5 MB, 20 pages, a pool of its own (2 at a time, refused at once when full -- never the import
- * pool, so the converter can never make a paying user's import "busy"), and a 60 s deadline.
+ * pool, so the converter can never make a paying user's import "busy"), and a 60 s deadline. Every
+ * step that opens the PDF, the password check included, runs in that pool under that deadline, and
+ * within a limit on how much the file may unpack to ({@link PdfExpansionLimit}).
  * Off unless {@code app.converter.enabled} is true.
  */
 @Service
@@ -238,21 +243,15 @@ public class StatementConversionService {
 
         scanGate.requireCleanAnonymous(pdf, SCAN_CONTEXT);
 
-        String password;
-        if (reader == null) {
-            password = passwordFor(pdf, request.password());
-            outcome.pages = pageCount(pdf, password);
-        } else {
-            password = passwordAndPagesFromReader(pdf, request.password(), outcome);
-        }
-        if (outcome.pages > maxPages) throw new ApiException(ErrorCode.CONVERT_TOO_MANY_PAGES);
-
         if (!permits.tryAcquire()) throw new ApiException(ErrorCode.CONVERT_BUSY);
         Future<ConvertDto.Result> work;
+        // Started here, with the wait below, so the read and the waiter give up at the same moment.
+        ParseDeadline.Scope deadline = ParseDeadline.startingNow(Duration.ofSeconds(deadlineSeconds));
         try {
             work = workers.submit(() -> {
                 try {
-                    return parseStep.run(pdf, password, outcome);
+                    return ParseDeadline.run(deadline, () -> PdfExpansionLimit.forConverter(
+                            () -> read(pdf, request.password(), outcome)));
                 } finally {
                     // Released when the parse really ends, not at the deadline: a parse that ignores
                     // the interrupt still holds its memory, so it still holds its place.
@@ -266,6 +265,7 @@ public class StatementConversionService {
         try {
             return work.get(deadlineSeconds, TimeUnit.SECONDS);
         } catch (TimeoutException e) {
+            deadline.abandon();
             work.cancel(true);
             log.warn("Statement conversion passed its {} s deadline and was abandoned", deadlineSeconds);
             throw new ApiException(ErrorCode.CONVERT_FAILED);
@@ -275,12 +275,30 @@ public class StatementConversionService {
             throw new ApiException(ErrorCode.CONVERT_FAILED);
         } catch (ExecutionException e) {
             Throwable cause = e.getCause();
-            if (cause instanceof ApiException refused) throw refused;
+            if (cause instanceof ApiException refused) {
+                // The read saw the deadline just before this thread did: one answer either way.
+                throw refused.getCode() == ErrorCode.IMPORT_PARSE_TIMED_OUT
+                        ? new ApiException(ErrorCode.CONVERT_FAILED) : refused;
+            }
             // The reader service being down is not the visitor's doing: "busy", allowance returned.
             if (cause instanceof StatementReaderUnavailableException) throw new ApiException(ErrorCode.CONVERT_BUSY);
             logWithoutMessage("Statement conversion failed in the parser", cause);
             throw new ApiException(ErrorCode.CONVERT_FAILED);
         }
+    }
+
+    /** Everything that opens the PDF. On a worker thread, never the request's. */
+    private ConvertDto.Result read(byte[] pdf, String typedPassword, Outcome outcome) throws Exception {
+        String password;
+        if (reader == null) {
+            password = passwordFor(pdf, typedPassword);
+            outcome.pages = pageCount(pdf, password);
+        } else {
+            password = passwordAndPagesFromReader(pdf, typedPassword, outcome);
+        }
+        if (outcome.pages > maxPages) throw new ApiException(ErrorCode.CONVERT_TOO_MANY_PAGES);
+        ParseDeadline.check();
+        return parseStep.run(pdf, password, outcome);
     }
 
     private ConvertDto.Result parse(byte[] pdf, String password, Outcome outcome) throws java.io.IOException {
@@ -333,7 +351,7 @@ public class StatementConversionService {
                 account == null ? null : account.statementPeriodEnd(),
                 account == null ? null : account.openingBalance(),
                 account == null ? null : account.closingBalance(),
-                List.copyOf(rows), checks);
+                List.copyOf(rows), checks, UnreadTransactionLines.count(section.unparseableRows()));
     }
 
     private static String bankIdOf(List<StagedAccountSection> sections) {

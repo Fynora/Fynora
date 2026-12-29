@@ -35,8 +35,8 @@ class GitHubWorkflowPollerTest {
 
     @Test
     void aNewFailedRunIsRecordedWithItsStepNames() {
-        when(client.runs("Fynora/finora", "e2e-nightly.yml", "main")).thenReturn(List.of(run(9, "completed", "failure")));
-        when(client.failedSteps("Fynora/finora", 9)).thenReturn(List.of("Run Playwright", "Upload report"));
+        when(client.runs("Fynora/Fynora", "e2e-nightly.yml", "main")).thenReturn(List.of(run(9, "completed", "failure")));
+        when(client.failedSteps("Fynora/Fynora", 9)).thenReturn(List.of("Run Playwright", "Upload report"));
 
         poller.read(E2E);
 
@@ -46,7 +46,7 @@ class GitHubWorkflowPollerTest {
 
     @Test
     void skippedAndCancelledRunsAreIgnored_theLatestOtherRunCounts() {
-        when(client.runs("Fynora/finora", "e2e-nightly.yml", "main")).thenReturn(List.of(
+        when(client.runs("Fynora/Fynora", "e2e-nightly.yml", "main")).thenReturn(List.of(
                 run(12, "completed", "skipped"), run(11, "completed", "cancelled"), run(10, "completed", "success")));
 
         poller.read(E2E);
@@ -56,7 +56,7 @@ class GitHubWorkflowPollerTest {
 
     @Test
     void aRunInProgressIsRecordedAsRunning() {
-        when(client.runs("Fynora/finora", "e2e-nightly.yml", "main")).thenReturn(List.of(run(13, "in_progress", null)));
+        when(client.runs("Fynora/Fynora", "e2e-nightly.yml", "main")).thenReturn(List.of(run(13, "in_progress", null)));
 
         poller.read(E2E);
 
@@ -83,7 +83,7 @@ class GitHubWorkflowPollerTest {
     void aReadFailureIsAFailedItem_andOtherWorkflowsStillRead() {
         when(client.runs(anyString(), anyString(), anyString())).thenThrow(new GitHubReadException("read runs", 401));
         org.mockito.Mockito.doReturn(List.of(run(20, "completed", "success")))
-                .when(client).runs("Fynora/finora", "e2e-nightly.yml", "main");
+                .when(client).runs("Fynora/Fynora", "e2e-nightly.yml", "main");
 
         int failed = poller.readAll();
 
@@ -94,12 +94,12 @@ class GitHubWorkflowPollerTest {
     @Test
     void offWorkflowsAreNotRead() {
         poller.readAll();
-        verify(client, never()).runs(eq("Fynora/finora"), eq("github-traffic-metrics.yml"), anyString());
+        verify(client, never()).runs(eq("Fynora/Fynora"), eq("github-traffic-metrics.yml"), anyString());
     }
 
     @Test
     void noRunsYetRecordsNothing() {
-        when(client.runs("Fynora/finora", "e2e-nightly.yml", "main")).thenReturn(List.of());
+        when(client.runs("Fynora/Fynora", "e2e-nightly.yml", "main")).thenReturn(List.of());
         poller.read(E2E);
         verify(store, never()).recordExternalRun(anyString(), anyLong(), anyString(), any(), any(), any(), any());
     }
@@ -116,8 +116,8 @@ class GitHubWorkflowPollerTest {
         GitHubRunsClient.Run failed = run(9, "completed", "failure");
         GitHubRunsClient.Run yesterday = new GitHubRunsClient.Run(8, "completed", "success",
                 T0.minusSeconds(86_400), T0.minusSeconds(86_000), "https://github.com/r/8");
-        when(client.runs("Fynora/finora", "e2e-nightly.yml", "main")).thenReturn(List.of(failed, yesterday));
-        when(client.failedSteps("Fynora/finora", 9)).thenReturn(List.of("Run Playwright"));
+        when(client.runs("Fynora/Fynora", "e2e-nightly.yml", "main")).thenReturn(List.of(failed, yesterday));
+        when(client.failedSteps("Fynora/Fynora", 9)).thenReturn(List.of("Run Playwright"));
 
         poller.read(E2E);
 
@@ -126,8 +126,8 @@ class GitHubWorkflowPollerTest {
 
     @Test
     void noSuccessInTheList_notesNothing() {
-        when(client.runs("Fynora/finora", "e2e-nightly.yml", "main")).thenReturn(List.of(run(9, "completed", "failure")));
-        when(client.failedSteps("Fynora/finora", 9)).thenReturn(List.of("Run Playwright"));
+        when(client.runs("Fynora/Fynora", "e2e-nightly.yml", "main")).thenReturn(List.of(run(9, "completed", "failure")));
+        when(client.failedSteps("Fynora/Fynora", 9)).thenReturn(List.of("Run Playwright"));
         poller.read(E2E);
         verify(store, never()).noteExternalSuccess(anyString(), any());
     }

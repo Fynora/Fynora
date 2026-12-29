@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { authApi, userApi, type SignUpConsent } from '../api/endpoints';
 import { AUTH_CHANGED_EVENT } from './ThemeContext';
 import { safeStorage } from '../lib/safeStorage';
+import { ASK_AGAIN_AFTER_MS, watchForLeaving } from '../lib/pageLeaving';
 import { forgetActivationAnswered } from '../lib/activationQuestions';
 import { forgetAccountValues, REFERRAL_PROMPT_KEY } from '../lib/accountStorage';
 import { forgetReadNotifications } from '../lib/readNotifications';
@@ -289,9 +290,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // by the first invocation -- so a raw authApi.refresh() call here sends two real requests
   // racing to rotate the SAME refresh token. refreshAccessToken() already sets the access token
   // itself on success, so this effect no longer needs its own setAccessToken call.
+  //
+  // A request cut off because this page is being left (lib/pageLeaving.ts) is no answer at all, so
+  // `bootstrapping` stays true: ending it would have ProtectedRoute go to /auth, and the reload
+  // under way could end there. Should the page stay after all, the session is asked for again.
   useEffect(() => {
     let cancelled = false;
-    void (async () => {
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const leaving = watchForLeaving();
+    const restore = async () => {
+      const startedIn = getSessionNumber();
+      let cutOff = false;
       try {
         const token = await refreshAccessToken();
         if (cancelled) return;
@@ -313,6 +322,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         forgetReadNotifications(profile.email);
         window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
       } catch (err: any) {
+        // Not if someone signed in on this tab meanwhile: there is nothing left to restore.
+        cutOff = leaving.cutOff(err) && getSessionNumber() === startedIn;
+        if (cutOff) return;
         // No valid session to recover -- leave every field at its logged-out default.
         //
         // Except for one reason worth saying (privacy workstream 10): the account was suspended
@@ -330,11 +342,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           || err?.response?.data?.errorCode === AUTH_ACCOUNT_SUSPENDED;
         if (sessionOver && !getAccessToken()) forgetAccountValues();
       } finally {
-        if (!cancelled) setBootstrapping(false);
+        if (!cutOff) leaving.stop();
+        if (!cancelled) {
+          if (cutOff) again = setTimeout(() => void restore(), ASK_AGAIN_AFTER_MS);
+          else setBootstrapping(false);
+        }
       }
-    })();
+    };
+    void restore();
     return () => {
       cancelled = true;
+      leaving.stop();
+      clearTimeout(again);
     };
   }, []);
 

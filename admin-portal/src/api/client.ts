@@ -1,4 +1,5 @@
 import axios, { type InternalAxiosRequestConfig } from 'axios';
+import { watchForLeaving } from '../lib/pageLeaving';
 import { safeStorage } from '../lib/safeStorage';
 import { loginPathFor } from '../lib/returnTo';
 import { MFA_ENROLLMENT_REQUIRED } from './errorCodes';
@@ -238,18 +239,25 @@ api.interceptors.response.use(
       const staleToken = getAdminToken();
 
       if (staleToken) {
+        const leaving = watchForLeaving();
         try {
           const refreshed = await refreshAccessToken();
           originalRequest.headers.Authorization = `Bearer ${refreshed.token}`;
           return api(originalRequest);
         } catch (refreshError: any) {
           if (fromEarlierSession()) return Promise.reject(error);
+          // Cut off by a reload or by going elsewhere (lib/pageLeaving.ts): nobody said the session is
+          // over, and going to /login here would replace the page being opened. If the page stays
+          // after all, the next request refreshes again.
+          if (leaving.cutOff(refreshError)) return Promise.reject(error);
           // The REFRESH call's own failure is what explains the sign-out, not the original 401 --
           // that one only says "your access token is stale", which is routine here. The refresh
           // response is where the backend distinguishes an ordinary expiry (AUTH_002) from a reused
           // token that revoked every session as a theft precaution (AUTH_004).
           endSessionAndRedirect(refreshError?.response?.data?.message);
           return Promise.reject(error);
+        } finally {
+          leaving.stop();
         }
       } else if (originalRequest.headers?.Authorization) {
         // Sent with a token this tab no longer has: it signed out (the button, or the idle

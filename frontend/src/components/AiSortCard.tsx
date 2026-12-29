@@ -124,7 +124,7 @@ export function AiSortCard({ statementImportIds, onSorted }: {
 
 function QuickSortLink() {
   return (
-    <Link to="/app/transactions" onClick={() => trackNavigation('transactions', 'contextual')}
+    <Link to="/app/transactions?sort=1" onClick={() => trackNavigation('transactions', 'contextual')}
       className="text-primary font-medium underline underline-offset-2">
       check them in Quick sort
     </Link>

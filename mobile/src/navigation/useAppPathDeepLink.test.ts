@@ -80,7 +80,7 @@ describe('useAppPathDeepLink', () => {
 
     urlListener?.({ url: 'https://app.fynora.net/app/imports/job-1' });
 
-    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', params: { openUploads: expect.any(Number) }, initial: false });
   });
 
   it('opens the Import tab, not a More screen, for the first-statement email', async () => {
@@ -147,7 +147,7 @@ describe('useAppPathDeepLink', () => {
     rerender({ ready: true, signedIn: true });
 
     expect(navigationRef.navigate).toHaveBeenCalledTimes(1);
-    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', params: { openUploads: expect.any(Number) }, initial: false });
   });
 
   it('keeps a held link through a transient ready dip while still signed in', async () => {
@@ -254,7 +254,7 @@ describe('useAppPathDeepLink', () => {
       urlListener?.({ url: LAUNCH });
 
       expect(navigationRef.navigate).toHaveBeenCalledTimes(1);
-      expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
+      expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', params: { openUploads: expect.any(Number) }, initial: false });
     });
   });
 

@@ -63,54 +63,63 @@ class GitHubRunsClientTest {
 
     @Test
     void readsMainRunsWithTheRightTokenPerRepo() {
-        answers.put("/repos/Fynora/finora/actions/workflows/e2e-nightly.yml/runs?branch=main&per_page=10", new Object[] {200, RUNS});
-        answers.put("/repos/Fynora/finora-statement-traces/actions/workflows/fix.yml/runs?branch=incoming&per_page=10", new Object[] {200, RUNS});
+        answers.put("/repos/Fynora/Fynora/actions/workflows/e2e-nightly.yml/runs?branch=main&per_page=10", new Object[] {200, RUNS});
+        answers.put("/repos/Fynora/Fynora-statement-traces/actions/workflows/fix.yml/runs?branch=incoming&per_page=10", new Object[] {200, RUNS});
 
-        List<GitHubRunsClient.Run> runs = client.runs("Fynora/finora", "e2e-nightly.yml", "main");
-        client.runs("Fynora/finora-statement-traces", "fix.yml", "incoming");
+        List<GitHubRunsClient.Run> runs = client.runs("Fynora/Fynora", "e2e-nightly.yml", "main");
+        client.runs("Fynora/Fynora-statement-traces", "fix.yml", "incoming");
 
         assertThat(runs).hasSize(2);
         assertThat(runs.get(0)).isEqualTo(new GitHubRunsClient.Run(9, "completed", "failure",
                 Instant.parse("2026-11-14T03:00:05Z"), Instant.parse("2026-11-14T03:20:00Z"), "https://github.com/x/runs/9"));
-        assertThat(authBy.get("/repos/Fynora/finora/actions/workflows/e2e-nightly.yml/runs?branch=main&per_page=10"))
+        assertThat(authBy.get("/repos/Fynora/Fynora/actions/workflows/e2e-nightly.yml/runs?branch=main&per_page=10"))
                 .isEqualTo("Bearer public-token");
-        assertThat(authBy.get("/repos/Fynora/finora-statement-traces/actions/workflows/fix.yml/runs?branch=incoming&per_page=10"))
+        assertThat(authBy.get("/repos/Fynora/Fynora-statement-traces/actions/workflows/fix.yml/runs?branch=incoming&per_page=10"))
                 .isEqualTo("Bearer private-token");
     }
 
     @Test
     void withNoPublicReadToken_thePublicRepoUsesTheMainToken() {
         properties.setPublicReadToken("");
-        answers.put("/repos/Fynora/finora/actions/workflows/e2e-nightly.yml/runs?branch=main&per_page=10", new Object[] {200, RUNS});
-        client.runs("Fynora/finora", "e2e-nightly.yml", "main");
-        assertThat(authBy.get("/repos/Fynora/finora/actions/workflows/e2e-nightly.yml/runs?branch=main&per_page=10"))
+        answers.put("/repos/Fynora/Fynora/actions/workflows/e2e-nightly.yml/runs?branch=main&per_page=10", new Object[] {200, RUNS});
+        client.runs("Fynora/Fynora", "e2e-nightly.yml", "main");
+        assertThat(authBy.get("/repos/Fynora/Fynora/actions/workflows/e2e-nightly.yml/runs?branch=main&per_page=10"))
                 .isEqualTo("Bearer private-token");
     }
 
     @Test
     void failedStepsAreTheStepsThatFailed() {
-        answers.put("/repos/Fynora/finora-statement-traces/actions/runs/9/jobs", new Object[] {200, """
+        answers.put("/repos/Fynora/Fynora-statement-traces/actions/runs/9/jobs", new Object[] {200, """
                 {"jobs":[{"steps":[{"name":"Set up job","conclusion":"success"},
                   {"name":"Token to open the PRs","conclusion":"failure"},
                   {"name":"Open the private PR","conclusion":"skipped"}]}]}"""});
-        assertThat(client.failedSteps("Fynora/finora-statement-traces", 9)).containsExactly("Token to open the PRs");
+        assertThat(client.failedSteps("Fynora/Fynora-statement-traces", 9)).containsExactly("Token to open the PRs");
     }
 
     @Test
     void a401IsAGitHubReadException_withoutTheToken() {
-        answers.put("/repos/Fynora/finora/actions/workflows/e2e-nightly.yml/runs?branch=main&per_page=10",
+        answers.put("/repos/Fynora/Fynora/actions/workflows/e2e-nightly.yml/runs?branch=main&per_page=10",
                 new Object[] {401, "{\"message\":\"Bad credentials\"}"});
-        assertThatThrownBy(() -> client.runs("Fynora/finora", "e2e-nightly.yml", "main"))
+        assertThatThrownBy(() -> client.runs("Fynora/Fynora", "e2e-nightly.yml", "main"))
                 .isInstanceOf(GitHubReadException.class)
                 .hasMessageContaining("401")
                 .satisfies(e -> assertThat(e.getMessage()).doesNotContain("public-token").doesNotContain("private-token"));
+    }
+
+    /** What GitHub answers for a repository's old name. Following it would send the token on to wherever it points. */
+    @Test
+    void aRenamedRepositorysRedirectIsAReadExceptionNamingTheStatus() {
+        answers.put("/repos/Fynora/old-name/actions/workflows/e2e-nightly.yml/runs?branch=main&per_page=10",
+                new Object[] {301, "{\"message\":\"Moved Permanently\"}"});
+        assertThatThrownBy(() -> client.runs("Fynora/old-name", "e2e-nightly.yml", "main"))
+                .isInstanceOf(GitHubReadException.class).hasMessageContaining("301");
     }
 
     @Test
     void aBlankTokenIsAReadExceptionWithoutCallingGitHub() {
         properties.setGithubToken("");
         properties.setPublicReadToken("");
-        assertThatThrownBy(() -> client.runs("Fynora/finora", "e2e-nightly.yml", "main"))
+        assertThatThrownBy(() -> client.runs("Fynora/Fynora", "e2e-nightly.yml", "main"))
                 .isInstanceOf(GitHubReadException.class).hasMessageContaining("no GitHub token");
         assertThat(authBy).isEmpty();
     }

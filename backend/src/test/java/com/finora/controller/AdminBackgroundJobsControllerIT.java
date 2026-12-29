@@ -190,7 +190,7 @@ class AdminBackgroundJobsControllerIT extends AbstractIntegrationTest {
     void githubRowsCarrySourceRunUrlAndOffReason() throws Exception {
         String traces = "github:Fynora/finora-statement-traces/traces.yml";
         jdbc.update("DELETE FROM background_job_status WHERE job_key = ?", traces);
-        store.recordExternalRun(traces, 7001L, "https://github.com/Fynora/finora-statement-traces/actions/runs/7001",
+        store.recordExternalRun(traces, 7001L, "https://github.com/Fynora/Fynora-statement-traces/actions/runs/7001",
                 Instant.now().minusSeconds(900), Instant.now().minusSeconds(300), com.finora.observability.jobs.JobOutcome.OK, null);
 
         JsonNode jobs = mapper.readTree(get("/api/v1/admin/background-jobs", admin("ADMIN", User.SCOPE_ADMIN)).getBody()).get("data");
@@ -204,7 +204,7 @@ class AdminBackgroundJobsControllerIT extends AbstractIntegrationTest {
         assertThat(row).isNotNull();
         assertThat(row.get("source").asText()).isEqualTo("GITHUB");
         assertThat(row.get("name").asText()).isEqualTo("Statement trace tests");
-        assertThat(row.get("runUrl").asText()).isEqualTo("https://github.com/Fynora/finora-statement-traces/actions/runs/7001");
+        assertThat(row.get("runUrl").asText()).isEqualTo("https://github.com/Fynora/Fynora-statement-traces/actions/runs/7001");
         assertThat(row.get("schedule").asText()).isEqualTo("daily at 04:30 UTC");
         assertThat(traffic.get("state").asText()).isEqualTo("OFF");
         assertThat(traffic.get("offReason").asText()).isEqualTo("Needs a GitHub token from Sid");

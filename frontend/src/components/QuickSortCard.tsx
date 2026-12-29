@@ -415,7 +415,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
             <p className="text-sm text-ink">
               {stillWaiting} {stillWaiting === 1 ? 'person or business' : 'people or businesses'} still to sort
             </p>
-            <Link to="/app/transactions" onClick={() => trackNavigation('transactions', 'contextual')}
+            <Link to="/app/transactions?sort=1" onClick={() => trackNavigation('transactions', 'contextual')}
               className="text-sm font-medium text-primary underline">
               Open Quick sort
             </Link>

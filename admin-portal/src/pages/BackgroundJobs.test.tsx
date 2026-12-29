@@ -244,7 +244,7 @@ describe('BackgroundJobs GitHub rows', () => {
   it('githubRowsShowTagFailedLabelAndRunLink', async () => {
     vi.mocked(adminBackgroundJobsApi.list).mockResolvedValue([
       job({ key: 'github:Fynora/finora/e2e-nightly.yml', name: 'Web app tests (nightly)', state: 'CRASHED',
-        source: 'GITHUB', runUrl: 'https://github.com/Fynora/finora/actions/runs/42', consecutiveFailures: 1 }),
+        source: 'GITHUB', runUrl: 'https://github.com/Fynora/Fynora/actions/runs/42', consecutiveFailures: 1 }),
     ]);
     vi.mocked(adminBackgroundJobsApi.failures).mockResolvedValue([
       { occurredAt: '2026-11-14T05:45:00Z', outcome: 'CRASHED', failedItems: 0, errorSummary: 'Failed: Run Playwright' },
@@ -257,7 +257,7 @@ describe('BackgroundJobs GitHub rows', () => {
     expect(within(row).queryByText('Crashed')).toBeNull();
     expect(within(row).getByText(/^Last run failed/)).toBeInTheDocument();
     const link = within(row).getByRole('link', { name: /Open this run on GitHub/ });
-    expect(link).toHaveAttribute('href', 'https://github.com/Fynora/finora/actions/runs/42');
+    expect(link).toHaveAttribute('href', 'https://github.com/Fynora/Fynora/actions/runs/42');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(await within(row).findByText('14 Nov 2026, 11:15 IST · Failed')).toBeInTheDocument();
     expect(within(row).queryByText(/· Crashed/)).toBeNull();

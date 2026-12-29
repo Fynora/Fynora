@@ -1,894 +1,238 @@
-import { useRef, useState } from 'react';
-import {
-  FlatList, KeyboardAvoidingView, Pressable, StyleSheet,
-  Text, TextInput, View
-} from 'react-native';
-import { AppAlert } from '../lib/appAlert';
-import { AppModal } from '../components/AppModal';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigation } from '@react-navigation/native';
-import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { usePreventScreenCapture } from '../lib/screenCapture';
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef } from 'react';
+import { AccessibilityInfo, findNodeHandle, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { entitlementsApi, importJobsApi, statementImportsApi, type ImportJobProgress } from '../api/endpoints';
-import {
-  detail as jobDetail, failureReason, isDismissable, isHeld, isReviewExpired, label as jobLabel,
-  listedRecentImports, recentImportsRefetchIntervalMs,
-} from '../lib/importJob';
-import { ENTITLEMENT_REQUIRED, PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED } from '../api/errorCodes';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { AppRefreshControl } from '../components/AppRefreshControl';
 import { Button } from '../components/Button';
-import { Card, DetailField, EmptyState, SectionHeading } from '../components/Card';
-import { HeldPasswordPanel } from '../components/HeldPasswordPanel';
-import { LoadFailed } from '../components/LoadFailed';
-import { StatementGroupCardsSkeleton } from '../components/skeletons/ScreenSkeletons';
-import { SkeletonGroup, SkeletonTransactionRow } from '../components/skeletons/Skeletons';
-import { apiErrorCode, toUserMessage } from '../lib/apiError';
-import { hapticError, hapticSuccess } from '../lib/haptics';
-import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
-import { fmtCurrency, fmtDate } from '../lib/format';
-import { invalidateFinancialData } from '../lib/invalidateFinancialData';
-import { useKeyedSingleFlight } from '../lib/useSingleFlight';
-import { useLargeFontScale } from '../lib/useLargeFontScale';
-import { radius, spacing, useTheme } from '../theme';
-import type { AppTabParamList, MoreStackParamList } from '../navigation/types';
-import { StatementName } from '../components/StatementName';
-import { spokenStatementTitle, statementTitle } from '../lib/statementName';
-import type { AccountStatementGroup, StatementSummary } from '../types';
-import { trackNavigation } from '../lib/trackNavigation';
-import { StatementRefreshBanner } from '../components/StatementRefreshBanner';
+import { Card } from '../components/Card';
 import { GlassScreen } from '../components/GlassScreen';
-import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { useGlassSurfaceStyle } from '../components/GlassSurface';
+import { LoadFailed } from '../components/LoadFailed';
+import { BIG_TEXT_MAX_SCALE } from '../components/moneyFlow/HeroText';
+import { StatementGroupCardsSkeleton } from '../components/skeletons/ScreenSkeletons';
+import { SkeletonGroup } from '../components/skeletons/Skeletons';
+import { StatementRefreshBanner } from '../components/StatementRefreshBanner';
+import { usePreventScreenCapture } from '../lib/screenCapture';
+import { matches } from '../lib/statementRows';
+import { entriesInYear, type Entry } from '../lib/statementScreen';
+import type { MoreStackParamList } from '../navigation/types';
 import { TabScrollView } from '../navigation/TabScroll';
+import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { radius, spacing, typography, useTheme } from '../theme';
+import { AccountCard, type RowRef } from './statementHistory/AccountCard';
+import { CoverBand } from './statementHistory/CoverBand';
+import { StatementSheet } from './statementHistory/StatementSheet';
+import { UnfinishedUploads } from './statementHistory/UnfinishedUploads';
+import { useStatementActions } from './statementHistory/useStatementActions';
+import { useStatementScreen } from './statementHistory/useStatementScreen';
 
-/** Mirrors the backend's 7-day retention window for a deleted account's history. */
-function daysUntilRemoved(deletedAt: string): string {
-  const removedAtMs = new Date(deletedAt).getTime() + 7 * 24 * 60 * 60 * 1000;
-  const daysLeft = Math.max(0, Math.ceil((removedAtMs - Date.now()) / (24 * 60 * 60 * 1000)));
-  if (daysLeft === 0) return 'hidden from this page today';
-  return `hidden from this page in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`;
-}
+const GONE = 'That statement is no longer here.';
 
-type Detail = { mode: 'summary' | 'transactions'; statement: StatementSummary };
-
-/** The plan feature behind Fynora's summary PDF (V384): Plus and Premium. */
-const SUMMARY_FEATURE = 'STATEMENT_SUMMARY_PDF';
-
-/**
- * Statement History — every imported statement, grouped by the account it landed in rather than by
- * the file it came from.
- *
- * Lives in the More stack next to Accounts. The one behaviour worth knowing before reading: a
- * statement originally uploaded as a password-protected PDF is still stored encrypted (the
- * upload-time password is deliberately never persisted), so re-importing one has to ask for the
- * password again. This tries WITHOUT one first and prompts only when the server says it is needed
- * — see handleReimport.
- */
+/** Every imported statement by account, with the days they cover and the days none does. A statement or a gap opens in a sheet. */
 export function StatementHistoryScreen() {
-  // SEC-17 (docs/quality/bug-reports/2026-08-19-security-review-findings.md). Account numbers,
-  // balances and per-statement transaction detail render here -- see DashboardScreen's identical
-  // comment for the platform coverage/degrade behavior.
+  // SEC-17: account numbers, balances and transactions are on this screen.
   usePreventScreenCapture();
   const c = useTheme();
   const tabBar = useTabBarSpace();
-  const insets = useSafeAreaInsets();
-  const queryClient = useQueryClient();
-  const navigation = useNavigation();
-  const reimportGuard = useKeyedSingleFlight();
-
-  const [openAccounts, setOpenAccounts] = useState<Set<string>>(new Set());
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [detail, setDetail] = useState<Detail | null>(null);
-  // Set only once the server has told us this statement needs a password. `wrong` separates "we
-  // have not asked yet" from "you answered and the document rejected it".
-  const [passwordPrompt, setPasswordPrompt] = useState<{ statement: StatementSummary; wrong: boolean } | null>(null);
-  // The one download in progress, original or summary. One at a time: each ends in the share
-  // sheet, which shows one file at a time, and both write the file into the same cache folder under
-  // its name (two unnamed summaries are both Fynora_Summary.pdf, so a second would replace the
-  // first's file while its sheet is open). The ref catches a second tap before the state renders.
-  const [downloading, setDownloading] = useState<{ statementId: string; kind: 'summary' | 'original' } | null>(null);
-  const downloadingRef = useRef(false);
-  // A failed download, tied to its statement so its open details window can show it (the page's
-  // message sits behind that window).
-  const [downloadError, setDownloadError] = useState<{ statementId: string; message: string } | null>(null);
-
-  // Whether the plan includes the summary PDF: true, false, or null while unknown (then the server
-  // decides, and refuses with ENTITLEMENT_001).
-  const { data: entitlements } = useQuery({
-    queryKey: ['entitlements'],
-    queryFn: () => entitlementsApi.mine(),
-    staleTime: 60_000,
-  });
-  const summaryIncluded = entitlements ? entitlements.features[SUMMARY_FEATURE] === true : null;
-
-  const { data: groups = [], isLoading, isError, refetch } = useQuery({
-    queryKey: ['statement-imports'],
-    queryFn: () => statementImportsApi.listGroupedByAccount(),
+  const glass = useGlassSurfaceStyle();
+  const navigation = useNavigation<NativeStackNavigationProp<MoreStackParamList>>();
+  const openUploads = useRoute<RouteProp<MoreStackParamList, 'Statements'>>().params?.openUploads;
+  const screen = useStatementScreen();
+  const actions = useStatementActions({
+    openId: screen.open?.kind === 'statement' ? screen.open.statement.id : null,
+    onClose: screen.close,
+    onGone: () => screen.setGone(true),
   });
 
-  // Every held, rejected or resolved-statement push lands on this screen, and until this list it
-  // showed only statements that finished importing -- so the import the push was about appeared
-  // nowhere. The Import tab cannot help either: it remembers a queued job only while its progress
-  // card stays mounted. A rejected import was invisible on this app the moment that card was gone.
-  // Optional context, like the Import tab's failures card: a failed fetch shows nothing rather than
-  // an error over the statements the screen is for.
-  const { data: recentJobs = [] } = useQuery({
-    queryKey: ['import-jobs-recent'],
-    queryFn: () => importJobsApi.recent(),
-    retry: false,
-    refetchInterval: (query) => recentImportsRefetchIntervalMs(query.state.data ?? []),
-  });
-  const listedJobs = listedRecentImports(recentJobs);
+  // Over another screen, or over the uploads a push is about, an open sheet would hide what was asked for.
+  const { closeAll } = actions;
+  const closeSheet = useRef(closeAll);
+  useEffect(() => { closeSheet.current = closeAll; }, [closeAll]);
+  useEffect(() => navigation.addListener('blur', () => closeSheet.current()), [navigation]);
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (openUploads === undefined) return;
+    closeSheet.current();
+    scroller.current?.scrollTo({ y: 0, animated: false });
+  }, [openUploads]);
 
-  function toggleAccount(accountId: string) {
-    setOpenAccounts((prev) => {
-      const next = new Set(prev);
-      if (next.has(accountId)) next.delete(accountId);
-      else next.add(accountId);
-      return next;
+  const { importStatement } = actions;
+  const goImport = useRef(importStatement);
+  useEffect(() => { goImport.current = importStatement; }, [importStatement]);
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <Pressable onPress={() => goImport.current()} accessibilityRole="button" accessibilityLabel="Import a statement" style={styles.import}>
+          <Text maxFontSizeMultiplier={1.4} style={[typography.labelM, { color: c.primary }]}>Import</Text>
+        </Pressable>
+      ),
     });
-  }
+  }, [navigation, c]);
 
-  /**
-   * Re-import replays the ORIGINAL stored bytes, which for a protected PDF are still encrypted.
-   *
-   * Tries without a password first, unlike the upload flow, which offers the field up front. The
-   * difference is what a failed attempt costs: on upload it means sending the whole file over the
-   * network for nothing, so asking first is cheaper; here the bytes are already on the server, so
-   * "just try it" is one small request. Every statement that never needed a password — most of
-   * them — keeps its single-tap re-import.
-   */
-  async function handleReimport(statement: StatementSummary, password?: string) {
-    // Keyed on the statement, not global: the `busyId` state below disables only THIS row, so a
-    // guard that blocked the whole screen would falsely drop a tap on a different statement. What
-    // it protects against is two rapid taps on the SAME row landing before the first setBusyId
-    // reaches a render -- each would otherwise stage its own server-side session for one re-import
-    // (see B5 in the mobile-correctness-trust-roadmap: the confirm side is already claimed
-    // atomically by V133, but nothing stopped a duplicate staging session from being created here).
-    await reimportGuard(statement.id, async () => {
-      setBusyId(statement.id);
-      setError(null);
-      const startedAt = requestStartedAt();
-      try {
-        const result = await statementImportsApi.reimport(statement.id, password);
-        setPasswordPrompt(null);
-        // Hand the staged rows to the Import TAB rather than rebuilding the review UI here -- it is
-        // the same review and confirm the user already knows. Import lives in the tab navigator and
-        // this screen lives in the More stack, so the jump goes through the parent.
-        trackNavigation('import-statement', 'contextual');
-        navigation.getParent<BottomTabNavigationProp<AppTabParamList>>()?.navigate('Import', {
-          reimport: {
-            statementImportId: statement.id,
-            accountId: result.accountId,
-            accountName: result.accountName,
-            staging: result.staging,
-            onlyMonth: result.onlyMonth,
-            password,
-            nonce: Date.now(),
-          },
-        });
-      } catch (e) {
-        const code = apiErrorCode(e);
-        if (code === PDF_PASSWORD_REQUIRED || code === PDF_PASSWORD_INVALID) {
-          // Not a re-import failure and not shown as one -- the statement is intact, it just has not
-          // been unlocked. Keeping the prompt open on INVALID preserves what was typed.
-          setPasswordPrompt({ statement, wrong: code === PDF_PASSWORD_INVALID });
-        } else {
-          reportTransportFailure(e, 'statement-history:reimport', startedAt);
-          setError(toUserMessage(e, "We couldn't re-import this statement. Please try again."));
-        }
-      } finally {
-        setBusyId(null);
-      }
+  useEffect(() => {
+    // Android says it from the live region.
+    if (screen.gone && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(GONE);
+  }, [screen.gone]);
+
+  // The row the sheet was opened from, which a screen reader goes back to.
+  const from = useRef<RowRef | null>(null);
+  const { openStatement, openGap } = screen;
+  function open(entry: Entry, row: RowRef) {
+    from.current = row;
+    // The search box would bring the keyboard back when the sheet closes.
+    Keyboard.dismiss();
+    if (entry.kind === 'gap') openGap(entry.gap);
+    else openStatement(entry.statement.id);
+  }
+  const backToRow = useCallback(() => {
+    const node = navigation.isFocused() ? findNodeHandle(from.current?.current ?? null) : null;
+    if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
+  }, [navigation]);
+
+  // On a small phone the keyboard would cover every result, so the search box goes to the top once it is up.
+  const searchBox = useRef({ y: 0, focused: false });
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', () => {
+      if (searchBox.current.focused) scroller.current?.scrollTo({ y: searchBox.current.y - spacing.sm, animated: true });
     });
-  }
+    return () => shown.remove();
+  }, []);
 
-  function confirmDelete(statement: StatementSummary) {
-    AppAlert.alert(
-      'Delete this import?',
-      `This deletes "${statementTitle(statement)}" and the ${statement.transactionsImported} transaction(s) it imported, and moves the account balance back. Your other transactions stay.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: () => void handleDelete(statement) },
-      ]
+  // Behind the typing: with years of statements the list takes longer to draw than a letter to type.
+  const search = useDeferredValue(screen.search).trim();
+  const searching = search !== '';
+  const year = searching || screen.short ? null : screen.year;
+  const cards = screen.rows
+    .filter((row) => screen.account === null || row.group.accountId === screen.account)
+    .map((row) => {
+      const all = screen.entriesOf(row.group.accountId);
+      const list = searching
+        ? all.filter((e) => e.kind === 'statement' && matches(e.statement, e.group, search, screen.dates.get(e.statement.id) ?? null)).reverse()
+        : year === null ? [...all].reverse() : entriesInYear(all, screen.dates, year);
+      return { row, list };
+    })
+    .filter(({ list }) => list.length > 0);
+  const chosen = screen.rows.find((r) => r.group.accountId === screen.account)?.group.accountName;
+  const error = screen.open === null ? actions.failure?.message : undefined;
+
+  let body: React.ReactElement;
+  if (screen.status === 'loading') {
+    body = <SkeletonGroup style={styles.parts}><StatementGroupCardsSkeleton /></SkeletonGroup>;
+  } else if (screen.status === 'failed') {
+    body = (
+      <>
+        <Card><LoadFailed message="We couldn't load your statements." onRetry={() => void screen.refresh()} /></Card>
+        <UnfinishedUploads openedBy={openUploads} onUploadAnother={importStatement} />
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <CoverBand screen={screen} onOpenGap={(gap) => { from.current = null; openGap(gap); }} onImport={importStatement} />
+        <UnfinishedUploads openedBy={openUploads} onUploadAnother={importStatement} />
+        {screen.groups.length > 0 ? (
+          <View
+            testID="search-box"
+            onLayout={(e) => { searchBox.current.y = e.nativeEvent.layout.y; }}
+            style={[styles.search, { borderColor: glass.borderColor, backgroundColor: glass.backgroundColor }]}
+          >
+            <Ionicons name="search" size={16} color={c.mutedInk} />
+            <TextInput
+              value={screen.search} onChangeText={screen.setSearch} placeholder="Search statements" placeholderTextColor={c.mutedInk}
+              onFocus={() => { searchBox.current.focused = true; }} onBlur={() => { searchBox.current.focused = false; }}
+              accessibilityLabel="Search statements" autoCorrect={false} autoCapitalize="none" returnKeyType="search" clearButtonMode="while-editing"
+              style={[styles.grow, styles.input, searchFont(), { color: c.ink }]}
+            />
+          </View>
+        ) : null}
+        {screen.groups.length > 1 ? (
+          <ScrollView
+            horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" accessibilityLabel="Accounts"
+            style={styles.chipStrip} contentContainerStyle={styles.chips}
+          >
+            {[{ id: null, name: 'All' }, ...screen.groups.map((g) => ({ id: g.accountId, name: g.accountName }))].map(({ id, name }) => {
+              const on = id === screen.account;
+              return (
+                <Pressable
+                  key={id ?? 'all'} onPress={() => screen.setAccount(id)} accessibilityRole="button" accessibilityState={{ selected: on }}
+                  accessibilityLabel={id === null ? 'All accounts' : name} hitSlop={{ top: 4, bottom: 4 }}
+                  style={[styles.chip, on ? { backgroundColor: c.primary, borderColor: c.primary } : glass]}
+                >
+                  <Text style={[typography.labelS, { color: on ? c.onPrimary : c.mutedInk }]}>{name}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+        {cards.map(({ row, list }) => (
+          <AccountCard key={row.group.accountId} row={row} entries={list} searching={searching} year={year} dates={screen.dates} onOpen={open} />
+        ))}
+        {cards.length === 0 && screen.groups.length > 0 ? (
+          <Card style={styles.none}>
+            <Text style={[typography.labelM, { color: c.ink }]}>
+              {searching ? `${chosen ? `Nothing in ${chosen} matches` : 'Nothing matches'} "${search}"` : chosen ? `${chosen} has no statements in ${year}` : `Nothing to show for ${year}`}
+            </Text>
+            <Text style={[typography.bodyS, { color: c.mutedInk }]}>
+              {searching ? 'Search looks at the month, bank, account and file name.' : 'The arrows above go to another year.'}
+            </Text>
+            {searching && chosen ? <Button label="Search every account" variant="secondary" onPress={() => screen.setAccount(null)} /> : null}
+            {searching ? <Button label="Clear search" variant="secondary" onPress={screen.clear} /> : null}
+          </Card>
+        ) : null}
+      </>
     );
   }
 
-  async function handleDelete(statement: StatementSummary) {
-    setBusyId(statement.id);
-    setError(null);
-    const startedAt = requestStartedAt();
-    try {
-      await statementImportsApi.remove(statement.id);
-      hapticSuccess();
-      await queryClient.invalidateQueries({ queryKey: ['statement-imports'] });
-      invalidateFinancialData(queryClient);
-    } catch (e) {
-      hapticError();
-      reportTransportFailure(e, 'statement-history:delete', startedAt);
-      setError(toUserMessage(e, "We couldn't delete this statement. Please try again."));
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  /** Runs one download, if none is running; `onError` answers a failure. */
-  async function download(
-    statement: StatementSummary, kind: 'summary' | 'original', run: () => Promise<void>, onError: (e: unknown) => void,
-  ) {
-    if (downloadingRef.current) return;
-    downloadingRef.current = true;
-    setDownloading({ statementId: statement.id, kind });
-    setError(null);
-    setDownloadError(null);
-    try {
-      await run();
-    } catch (e) {
-      onError(e);
-    } finally {
-      downloadingRef.current = false;
-      setDownloading(null);
-    }
-  }
-
-  async function handleShare(statement: StatementSummary) {
-    const startedAt = requestStartedAt();
-    await download(statement, 'original',
-      // Fynora's file name (Fynora_Axis_S_1234_Nov2026.pdf); the bytes are exactly what was uploaded.
-      () => statementImportsApi.downloadFile(statement.id, statement.downloadFileName ?? statement.fileName),
-      (e) => {
-        reportTransportFailure(e, 'statement-history:share', startedAt);
-        setDownloadError({
-          statementId: statement.id,
-          message: toUserMessage(e, "We couldn't open the original file. Please try again."),
-        });
-      });
-  }
-
-  function showPlans() {
-    trackNavigation('subscription', 'contextual');
-    setDetail(null);
-    (navigation as unknown as NativeStackNavigationProp<MoreStackParamList>).navigate('Subscription');
-  }
-
-  async function handleSummary(statement: StatementSummary) {
-    if (summaryIncluded === false) {
-      showPlans();
-      return;
-    }
-    const startedAt = requestStartedAt();
-    await download(statement, 'summary',
-      // The server names every statement it can; one it cannot name still gets a safe file name.
-      () => statementImportsApi.downloadSummary(statement.id, statement.summaryFileName ?? 'Fynora_Summary.pdf'),
-      (e) => {
-        if (apiErrorCode(e) === ENTITLEMENT_REQUIRED) {
-          // The plan changed since the screen loaded, or the plan check was still loading.
-          void queryClient.invalidateQueries({ queryKey: ['entitlements'] });
-          showPlans();
-          return;
-        }
-        reportTransportFailure(e, 'statement-history:summary', startedAt);
-        // The server's own words for a statement too large to summarise and for too many requests.
-        setDownloadError({
-          statementId: statement.id,
-          message: toUserMessage(e, "We couldn't make the summary PDF. Please try again."),
-        });
-      });
-  }
-
   return (
-    <GlassScreen style={[styles.flex, {paddingTop: insets.top + spacing.md }]}>
+    <GlassScreen style={styles.grow}>
       <TabScrollView
-        testID="statement-history-scroll"
-        contentContainerStyle={padForTabBar(styles.padded, tabBar)}
+        ref={scroller} testID="statement-history-scroll"
+        contentContainerStyle={padForTabBar(styles.content, tabBar)}
         scrollIndicatorInsets={{ bottom: tabBar }}
-        // A held row's password field (V379): room to scroll it above the keyboard (iOS; Android
-        // resizes the window), and "Add password" takes the first tap rather than only closing it.
+        // A locked upload's password field (V379) needs room above the keyboard (iOS; Android resizes
+        // the window), and "Add password" takes the first tap rather than only closing it.
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        refreshControl={<AppRefreshControl refreshing={screen.refreshing} onRefresh={() => void screen.refresh()} tintColor={c.primary} />}
       >
-        <Text style={[styles.title, { color: c.ink }]}>Statement History</Text>
-        <Text style={[styles.body, { color: c.muted, marginBottom: spacing.md }]}>
-          Your imported statements, grouped by account.
-        </Text>
-
-        <StatementRefreshBanner />
-
-        {error ? (
-          <Card style={{ ...styles.section, borderColor: c.danger }}>
-            <Text style={[styles.body, { color: c.dangerInk }]} accessibilityRole="alert">{error}</Text>
-          </Card>
-        ) : null}
-        {downloadError && !detail ? (
-          <Card style={{ ...styles.section, borderColor: c.danger }}>
-            <Text style={[styles.body, { color: c.dangerInk }]} accessibilityRole="alert">{downloadError.message}</Text>
-          </Card>
-        ) : null}
-
-        {listedJobs.length > 0 ? (
-          <RecentImportsCard
-            jobs={listedJobs}
-            onUploadAnother={() => {
-              trackNavigation('import-statement', 'contextual');
-              navigation.getParent<BottomTabNavigationProp<AppTabParamList>>()?.navigate('Import');
-            }}
-          />
-        ) : null}
-
-        {isLoading ? (
-          <SkeletonGroup>
-            <StatementGroupCardsSkeleton />
-          </SkeletonGroup>
-        ) : isError ? (
-          <Card style={styles.section}>
-            <LoadFailed message="We couldn't load your statement history." onRetry={() => void refetch()} />
-          </Card>
-        ) : groups.length === 0 ? (
-          <Card style={styles.section}>
-            <EmptyState message="No statements imported yet. Use the Import tab to add one." />
-          </Card>
-        ) : (
-          groups.map((group) => (
-            <AccountGroupCard
-              key={group.accountId}
-              group={group}
-              // A lone account opens on its own -- there is nothing to choose between.
-              open={openAccounts.has(group.accountId) || groups.length === 1}
-              onToggle={() => toggleAccount(group.accountId)}
-              busyId={busyId}
-              downloading={downloading}
-              summaryLocked={summaryIncluded === false}
-              onReimport={(s) => void handleReimport(s)}
-              onDelete={confirmDelete}
-              onShare={(s) => void handleShare(s)}
-              onSummary={(s) => void handleSummary(s)}
-              onView={(mode, statement) => setDetail({ mode, statement })}
-            />
-          ))
-        )}
+        <Text accessibilityRole="header" maxFontSizeMultiplier={BIG_TEXT_MAX_SCALE} style={[typography.screenTitle, { color: c.ink }]}>Statement History</Text>
+        {screen.gone ? <Text accessibilityLiveRegion="polite" style={[typography.bodyM, { color: c.mutedInk }]}>{GONE}</Text> : null}
+        {screen.stale ? <Text accessibilityLiveRegion="polite" style={[typography.bodyM, { color: c.mutedInk }]}>We couldn&apos;t refresh. Showing what was last loaded.</Text> : null}
+        {error ? <Card><Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>{error}</Text></Card> : null}
+        {/* The banner has its own space below it, and is often not there at all. */}
+        <View style={styles.banner}><StatementRefreshBanner /></View>
+        {body}
       </TabScrollView>
-
-      {detail ? (
-        <StatementDetailModal
-          detail={detail}
-          onClose={() => { setDetail(null); setDownloadError(null); }}
-          summaryLocked={summaryIncluded === false}
-          summaryBusy={downloading?.statementId === detail.statement.id && downloading.kind === 'summary'}
-          originalBusy={downloading?.statementId === detail.statement.id && downloading.kind === 'original'}
-          // Another download is running: these wait for it.
-          downloadsDisabled={downloading !== null || busyId === detail.statement.id}
-          downloadError={downloadError?.statementId === detail.statement.id ? downloadError.message : null}
-          onSummary={() => void handleSummary(detail.statement)}
-          onOriginal={() => void handleShare(detail.statement)}
-        />
-      ) : null}
-
-      {passwordPrompt ? (
-        <ReimportPasswordModal
-          prompt={passwordPrompt}
-          busy={busyId === passwordPrompt.statement.id}
-          onSubmit={(password) => void handleReimport(passwordPrompt.statement, password)}
-          onClose={() => setPasswordPrompt(null)}
-        />
-      ) : null}
+      <StatementSheet screen={screen} actions={actions} onClosed={backToRow} />
     </GlassScreen>
   );
 }
 
 /**
- * Queued imports that are still running, held for a check, failed or cancelled -- the mobile
- * counterpart of web Statement History's "Recent Imports". A failed row carries its reason inline:
- * there is no detail page to tap through to here, and "Couldn't finish" alone is the dead end this
- * card exists to close.
+ * bodyM for the search box. iOS reuses old text fields, and one that last drew a big animated number
+ * keeps that number's 32 point line, which drops this placeholder to the bottom of the box. An
+ * explicit line replaces it; bodyM's own 20 also sits low, so this is the font's natural 17.
  */
-function RecentImportsCard({ jobs, onUploadAnother }: { jobs: ImportJobProgress[]; onUploadAnother: () => void }) {
-  const c = useTheme();
-  const queryClient = useQueryClient();
-  const [dismissing, setDismissing] = useState<string | null>(null);
-  const [dismissError, setDismissError] = useState<string | null>(null);
-
-  // A failure stays listed until newer uploads push it out -- including after the statement was
-  // uploaded again and imported -- so once read, the user can clear it. The server keeps the job;
-  // only the list (on every device) stops showing it.
-  async function dismiss(job: ImportJobProgress) {
-    setDismissing(job.jobId);
-    setDismissError(null);
-    const startedAt = requestStartedAt();
-    try {
-      await importJobsApi.dismiss(job.jobId);
-      hapticSuccess();
-      queryClient.setQueryData<ImportJobProgress[]>(['import-jobs-recent'],
-        (current) => current?.filter((j) => j.jobId !== job.jobId));
-      void queryClient.invalidateQueries({ queryKey: ['import-jobs-recent'] });
-    } catch (e) {
-      hapticError();
-      reportTransportFailure(e, 'statement-history:dismiss-import', startedAt);
-      setDismissError(toUserMessage(e, `We couldn't dismiss ${job.fileName}. Please try again.`));
-    } finally {
-      setDismissing(null);
-    }
-  }
-
-  return (
-    <Card style={styles.section}>
-      <SectionHeading title="Recent imports" />
-      <Text style={[styles.body, { color: c.muted }]}>
-        Imports still in progress or not finished.
-      </Text>
-      {dismissError ? (
-        <Text style={[styles.body, { color: c.dangerInk }]} accessibilityRole="alert">{dismissError}</Text>
-      ) : null}
-      {jobs.map((job) => {
-        const reason = failureReason(job) ?? jobDetail(job);
-        return (
-          <View key={job.jobId} style={[styles.statementRow, { borderTopColor: c.border }]} testID={`recent-import-${job.jobId}`}>
-            <Text style={[styles.fileName, { color: c.ink }]} numberOfLines={2}>{job.fileName}</Text>
-            <Text style={[styles.body, {
-              // An expired review ended without importing anything, as a failure does.
-              color: job.status === 'FAILED' || isReviewExpired(job) ? c.warningInk : c.mutedInk,
-            }]}>
-              {jobLabel(job)}
-              {fmtDate(job.createdAt) ? ` · ${fmtDate(job.createdAt)}` : ''}
-            </Text>
-            {reason ? (
-              <Text style={[styles.body, { color: c.mutedInk }]}>{reason}</Text>
-            ) : null}
-            {/* A locked statement waiting for its password (V379): the one held state where there is
-                something to do here, and the place the customer comes back to for it. Renders
-                nothing for any other job. */}
-            <HeldPasswordPanel
-              job={job}
-              onJob={(next) => {
-                queryClient.setQueryData<ImportJobProgress[]>(['import-jobs-recent'],
-                  (current) => current?.map((j) => (j.jobId === next.jobId ? next : j)));
-                void queryClient.invalidateQueries({ queryKey: ['import-jobs-recent'] });
-              }}
-            />
-            {isDismissable(job) ? (
-              <View style={styles.actionRow}>
-                <RowAction
-                  label="Dismiss"
-                  accessibilityLabel={`Dismiss ${job.fileName}`}
-                  icon="close-circle-outline"
-                  onPress={() => void dismiss(job)}
-                  busy={dismissing === job.jobId}
-                />
-              </View>
-            ) : null}
-            {/* An overdue hold's apology offers uploading a different statement meanwhile (Gate 1
-                spec §4), so its row offers the way to do it. Within the promise there is nothing
-                to do but wait, and the copy says so. */}
-            {/* An expired review's way on is a new upload of the same file, and its reason says so;
-                the row offers it, as web's import detail page does. */}
-            {isReviewExpired(job) ? (
-              <View style={styles.actionRow}>
-                <RowAction
-                  label="Upload it again"
-                  accessibilityLabel={`Upload ${job.fileName} again`}
-                  icon="cloud-upload-outline"
-                  onPress={onUploadAnother}
-                />
-              </View>
-            ) : null}
-            {isHeld(job) && job.holdOverdue ? (
-              <View style={styles.actionRow}>
-                <RowAction
-                  label="Upload a different statement"
-                  accessibilityLabel={`Upload a different statement instead of ${job.fileName}`}
-                  icon="cloud-upload-outline"
-                  onPress={onUploadAnother}
-                />
-              </View>
-            ) : null}
-          </View>
-        );
-      })}
-    </Card>
-  );
-}
-
-function AccountGroupCard({
-  group, open, onToggle, busyId, downloading, summaryLocked, onReimport, onDelete, onShare, onSummary, onView,
-}: {
-  group: AccountStatementGroup;
-  open: boolean;
-  onToggle: () => void;
-  busyId: string | null;
-  downloading: { statementId: string; kind: 'summary' | 'original' } | null;
-  summaryLocked: boolean;
-  onReimport: (s: StatementSummary) => void;
-  onDelete: (s: StatementSummary) => void;
-  onShare: (s: StatementSummary) => void;
-  onSummary: (s: StatementSummary) => void;
-  onView: (mode: 'summary' | 'transactions', s: StatementSummary) => void;
-}) {
-  const c = useTheme();
-  const largeText = useLargeFontScale();
-
-  return (
-    <Card style={styles.section}>
-      <Pressable
-        onPress={onToggle}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityLabel={`${group.accountName}, ${group.statements.length} statements`}
-        style={styles.groupHeader}
-      >
-        <View style={styles.flexShrink}>
-          <Text style={[styles.groupName, { color: c.ink }]} numberOfLines={largeText ? 2 : 1}>{group.accountName}</Text>
-          <Text style={[styles.body, { color: c.mutedInk }]}>
-            {group.bank?.shortName ?? 'Other'} · {group.statements.length} statement
-            {group.statements.length === 1 ? '' : 's'}
-          </Text>
-          {group.deleted && group.deletedAt ? (
-            <Text style={[styles.body, { color: c.warningInk }]}>
-              Account deleted — {daysUntilRemoved(group.deletedAt)}
-            </Text>
-          ) : null}
-          {group.primarySource === 'ACCOUNT_AGGREGATOR' ? (
-            <Text style={[styles.body, { color: c.mutedInk }]}>Bank Sync active</Text>
-          ) : null}
-        </View>
-        <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={18} color={c.muted} />
-      </Pressable>
-
-      {open
-        ? group.statements.map((s) => {
-            const downloadingHere = downloading?.statementId === s.id;
-            // Re-import, delete or a download of this statement in progress.
-            const busy = busyId === s.id || downloadingHere;
-            return (
-              <View key={s.id} style={[styles.statementRow, { borderTopColor: c.border }]}>
-                <StatementName statement={s} titleStyle={styles.fileName} />
-                <Text style={[styles.body, { color: c.mutedInk }]}>
-                  {fmtDate(s.statementPeriodStart) ?? '—'} – {fmtDate(s.statementPeriodEnd) ?? '—'} ·{' '}
-                  {s.transactionsImported} txns
-                  {s.duplicateCount > 0 ? ` · ${s.duplicateCount} duplicate${s.duplicateCount === 1 ? '' : 's'}` : ''}
-                </Text>
-
-                <View style={styles.actionRow}>
-                  <RowAction label="Summary" icon="information-circle-outline" onPress={() => onView('summary', s)} busy={busy} />
-                  <RowAction label="Transactions" icon="list-outline" onPress={() => onView('transactions', s)} busy={busy} />
-                  <RowAction
-                    label="Re-import"
-                    icon="refresh-outline"
-                    onPress={() => onReimport(s)}
-                    busy={busy}
-                    // group.deleted: the account is gone, so there is nowhere to replay these rows
-                    // into. group.primarySource === 'ACCOUNT_AGGREGATOR': this account syncs
-                    // automatically -- without this check, re-import staged fine and only failed
-                    // after the user confirmed, hitting AccountAggregatorGuard's 409 (same gap web's
-                    // StatementHistory.tsx had before its fix).
-                    disabled={group.deleted || group.primarySource === 'ACCOUNT_AGGREGATOR'}
-                  />
-                  <RowAction
-                    label="Summary PDF"
-                    accessibilityLabel={summaryLocked
-                      ? 'Fynora summary PDF: Plus and Premium. See plans'
-                      : 'Download Fynora summary PDF'}
-                    icon={summaryLocked ? 'lock-closed-outline' : 'document-text-outline'}
-                    onPress={() => onSummary(s)}
-                    busy={busy}
-                    // One download at a time across the screen (see `downloading`).
-                    disabled={downloading !== null}
-                    tag={summaryLocked ? 'Plus' : undefined}
-                  />
-                  <RowAction label="Share file" icon="share-outline" onPress={() => onShare(s)} busy={busy}
-                    disabled={downloading !== null} />
-                  <RowAction label="Delete" icon="trash-outline" onPress={() => onDelete(s)} busy={busy} danger />
-                </View>
-              </View>
-            );
-          })
-        : null}
-    </Card>
-  );
-}
-
-function RowAction({
-  label, icon, onPress, busy, danger, disabled, accessibilityLabel, tag,
-}: {
-  /** A small pill after the label, e.g. "Plus" on a feature the plan does not include. */
-  tag?: string;
-  label: string;
-  /** Defaults to `label`; set when several rows share one label and a screen reader needs to
-   *  know which row it acts on. */
-  accessibilityLabel?: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  onPress: () => void;
-  busy?: boolean;
-  danger?: boolean;
-  disabled?: boolean;
-}) {
-  const c = useTheme();
-  const isDisabled = busy || disabled;
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={isDisabled}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled: !!isDisabled, busy: !!busy }}
-      hitSlop={6}
-      style={[styles.action, { borderColor: c.border }, isDisabled && styles.actionDisabled]}
-    >
-      <Ionicons name={icon} size={14} color={danger ? c.danger : c.muted} />
-      <Text style={[styles.actionText, { color: danger ? c.dangerInk : c.muted }]}>{label}</Text>
-      {tag ? <PlusTag label={tag} /> : null}
-    </Pressable>
-  );
-}
-
-function PlusTag({ label }: { label: string }) {
-  const c = useTheme();
-  return (
-    <View style={[styles.tag, { backgroundColor: c.planPlusBg, borderColor: c.planPlusBorder }]}>
-      <Text style={[styles.tagText, { color: c.planPlusText }]}>{label}</Text>
-    </View>
-  );
-}
-
-/**
- * Asks for the document password of a protected PDF being re-imported.
- *
- * Mounted only after the server has said one is needed, so unlike the upload flow's field there is
- * no "leave blank" case to explain — reaching this already means blank was tried and rejected.
- * Submitting is therefore gated on a non-empty value.
- */
-function ReimportPasswordModal({
-  prompt, busy, onSubmit, onClose,
-}: {
-  prompt: { statement: StatementSummary; wrong: boolean };
-  busy: boolean;
-  onSubmit: (password: string) => void;
-  onClose: () => void;
-}) {
-  const c = useTheme();
-  const [password, setPassword] = useState('');
-  // Show/hide for the password -- see ImportScreen's passwordRevealed for why this field carries
-  // the toggle inline rather than through TextField.
-  const [passwordRevealed, setPasswordRevealed] = useState(false);
-
-  return (
-    <AppModal visible transparent animationType="fade" onRequestClose={busy ? () => {} : onClose}>
-      <KeyboardAvoidingView style={styles.flex} behavior="padding">
-        <View style={styles.modalBackdrop}>
-          <Card style={styles.modalCard}>
-            <SectionHeading title="Unlock this statement" />
-            <Text
-              style={[styles.body, { color: c.muted }]}
-              // "••1234" read aloud is "bullet bullet"; say "ending 1234" instead.
-              accessibilityLabel={`${spokenStatementTitle(statementTitle(prompt.statement))} is password protected. Re-importing it needs its password.`}
-            >
-              <Text style={{ color: c.ink }}>{statementTitle(prompt.statement)}</Text> is password protected.
-              Re-importing it needs its password.
-            </Text>
-
-            <Text style={[styles.fieldLabel, { color: c.ink }]}>Statement password</Text>
-            <View style={[styles.passwordRow, { borderColor: c.border, backgroundColor: c.inputBg }]}>
-              <TextInput
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry={!passwordRevealed}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoFocus
-                // The bank's password for one document, not a Fynora credential -- it does not belong
-                // in the OS keychain alongside real logins, and it changes every statement.
-                autoComplete="off"
-                textContentType="none"
-                accessibilityLabel="Statement password"
-                editable={!busy}
-                style={[styles.passwordInput, { color: c.ink }]}
-              />
-              <Pressable
-                onPress={() => setPasswordRevealed((r) => !r)}
-                hitSlop={8}
-                disabled={busy}
-                accessibilityRole="button"
-                accessibilityLabel={passwordRevealed ? 'Hide password' : 'Show password'}
-              >
-                <Text style={[styles.passwordToggle, { color: c.primary }]}>{passwordRevealed ? 'Hide' : 'Show'}</Text>
-              </Pressable>
-            </View>
-            <Text style={[styles.helpText, { color: prompt.wrong ? c.dangerInk : c.mutedInk }]}>
-              {prompt.wrong
-                ? "That password didn't open this statement — check it and try again."
-                : 'The password your bank uses for this statement.'}
-            </Text>
-
-            <Button
-              label={busy ? 'Unlocking…' : 'Re-import statement'}
-              onPress={() => onSubmit(password)}
-              disabled={!password}
-              loading={busy}
-            />
-            <Button label="Cancel" variant="link" onPress={onClose} disabled={busy} />
-          </Card>
-        </View>
-      </KeyboardAvoidingView>
-    </AppModal>
-  );
-}
-
-function StatementDetailModal({
-  detail, onClose, summaryLocked, summaryBusy, originalBusy, downloadsDisabled, downloadError, onSummary, onOriginal,
-}: {
-  detail: Detail;
-  onClose: () => void;
-  summaryLocked: boolean;
-  summaryBusy: boolean;
-  originalBusy: boolean;
-  downloadsDisabled: boolean;
-  downloadError: string | null;
-  onSummary: () => void;
-  onOriginal: () => void;
-}) {
-  const c = useTheme();
-  const largeText = useLargeFontScale();
-  const { statement, mode } = detail;
-
-  const { data: transactions, isLoading, isError, refetch } = useQuery({
-    queryKey: ['statement-import-transactions', statement.id],
-    queryFn: () => statementImportsApi.transactions(statement.id),
-    enabled: mode === 'transactions',
-  });
-
-  return (
-    <AppModal visible transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.modalBackdrop}>
-        <Card style={styles.detailCard}>
-          <SectionHeading title={mode === 'summary' ? 'Import summary' : 'Imported transactions'} />
-          <StatementName statement={statement} titleStyle={styles.fileName} />
-
-          {mode === 'summary' ? (
-            <View style={styles.fieldGrid}>
-              <DetailField label="Statement period" value={
-                // Guards each date independently -- statementPeriodStart/End are two separately
-                // nullable columns (a real, documented extraction gap), not a both-or-neither
-                // pair. Joining fmtDate(end) unguarded here used to render the literal text
-                // "null" whenever only the start date had been extracted.
-                statement.statementPeriodStart || statement.statementPeriodEnd
-                  ? [fmtDate(statement.statementPeriodStart), fmtDate(statement.statementPeriodEnd)]
-                      .filter(Boolean).join(' – ')
-                  : 'Unknown'
-              } />
-              <DetailField label="Imported" value={fmtDate(statement.importedAt) ?? '—'} />
-              <DetailField label="Opening balance" value={statement.openingBalance != null ? fmtCurrency(statement.openingBalance) : '—'} />
-              <DetailField label="Closing balance" value={statement.closingBalance != null ? fmtCurrency(statement.closingBalance) : '—'} />
-              <DetailField label="Transactions imported" value={String(statement.transactionsImported)} />
-              <DetailField label="Transactions skipped" value={String(statement.transactionsSkipped)} />
-              <DetailField label="Possible duplicates found" value={String(statement.duplicateCount)} />
-              {/* The name the file was uploaded with, exactly as it came. */}
-              {statement.displayTitle ? <DetailField label="Uploaded as" value={statement.fileName} /> : null}
-            </View>
-          ) : null}
-
-          {mode === 'summary' ? (
-            <View style={styles.downloads}>
-              <View style={styles.download}>
-                <Pressable
-                  onPress={onSummary}
-                  disabled={downloadsDisabled}
-                  accessibilityRole="button"
-                  accessibilityLabel={summaryLocked ? 'Download summary: Plus and Premium. See plans' : 'Download summary'}
-                  accessibilityState={{ disabled: downloadsDisabled, busy: summaryBusy }}
-                  style={[styles.downloadButton, { borderColor: c.border }, downloadsDisabled && styles.actionDisabled]}
-                >
-                  <Ionicons name={summaryLocked ? 'lock-closed-outline' : 'document-text-outline'} size={16} color={c.ink} />
-                  <Text style={[styles.downloadText, { color: c.ink }]}>{summaryBusy ? 'Making…' : 'Download summary'}</Text>
-                  {summaryLocked ? <PlusTag label="Plus" /> : null}
-                </Pressable>
-                <Text style={[styles.helpText, { color: c.mutedInk }]}>Made by Fynora from your transactions.</Text>
-              </View>
-              <View style={styles.download}>
-                <Pressable
-                  onPress={onOriginal}
-                  disabled={downloadsDisabled}
-                  accessibilityRole="button"
-                  accessibilityLabel="Download original"
-                  accessibilityState={{ disabled: downloadsDisabled, busy: originalBusy }}
-                  style={[styles.downloadButton, { borderColor: c.border }, downloadsDisabled && styles.actionDisabled]}
-                >
-                  <Ionicons name="download-outline" size={16} color={c.ink} />
-                  <Text style={[styles.downloadText, { color: c.ink }]}>{originalBusy ? 'Opening…' : 'Download original'}</Text>
-                </Pressable>
-                <Text style={[styles.helpText, { color: c.mutedInk }]}>The exact file you uploaded, unchanged.</Text>
-              </View>
-              {downloadError ? (
-                <Text style={[styles.helpText, { color: c.dangerInk }]} accessibilityRole="alert">{downloadError}</Text>
-              ) : null}
-            </View>
-          ) : isLoading ? (
-            <SkeletonGroup style={styles.detailLoading}>
-              {[0, 1, 2, 3].map((i) => <SkeletonTransactionRow key={i} />)}
-            </SkeletonGroup>
-          ) : isError && transactions === undefined ? (
-            <LoadFailed message="We couldn't load this import's transactions." tone="danger" onRetry={() => void refetch()} />
-          ) : !transactions || transactions.length === 0 ? (
-            <EmptyState message="This import's transactions are no longer in Fynora." />
-          ) : (
-            <FlatList
-              data={transactions}
-              keyExtractor={(t) => t.id}
-              style={styles.detailList}
-              renderItem={({ item }) => (
-                <View style={[styles.txnRow, { borderBottomColor: c.border }]}>
-                  <View style={styles.flexShrink}>
-                    <Text style={[styles.body, { color: c.ink }]} numberOfLines={largeText ? 2 : 1}>{item.description}</Text>
-                    <Text style={[styles.body, { color: c.mutedInk }]}>{fmtDate(item.date)}</Text>
-                  </View>
-                  <Text style={[styles.body, { color: item.type === 'INCOME' ? c.successInk : c.dangerInk }]}>
-                    {item.type === 'INCOME' ? '+' : '-'}{fmtCurrency(Math.abs(item.amount))}
-                  </Text>
-                </View>
-              )}
-            />
-          )}
-
-          <Button label="Close" variant="link" onPress={onClose} />
-        </Card>
-      </View>
-    </AppModal>
-  );
+function searchFont() {
+  const { fontFamily, fontWeight, fontSize } = typography.bodyM;
+  return { fontFamily, fontWeight, fontSize, ...(Platform.OS === 'ios' ? { lineHeight: 17 } : null) };
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  flexShrink: { flexShrink: 1 },
-  padded: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
-  title: { fontSize: 22, fontWeight: '700' },
-  body: { fontSize: 13, lineHeight: 18 },
-  section: { marginBottom: spacing.md },
-  groupHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  groupName: { fontSize: 15, fontWeight: '600' },
-  statementRow: { borderTopWidth: 1, paddingTop: spacing.sm, marginTop: spacing.sm, gap: 4 },
-  fileName: { fontSize: 14, fontWeight: '500' },
-  // gap 12, not 6 -- RowAction below carries hitSlop={6}, and at a 6pt gap adjacent buttons' hit
-  // regions overlapped by 6pt (6+6=12 > 6), so a tap meant for one (e.g. "Delete") could land on
-  // its neighbor. Same bug, same fix shape as LedgerScreen's row-action icons and
-  // CategoryPickerModal's edit/delete pair. flexWrap already handles the extra width on narrow
-  // screens, so widening the gap doesn't risk clipping the way a non-wrapping row would.
-  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 6 },
-  action: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 8, minHeight: 32,
+  grow: { flex: 1 },
+  content: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, gap: spacing.md },
+  parts: { gap: spacing.md },
+  banner: { marginBottom: -spacing.md },
+  import: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm },
+  search: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.lg,
+    paddingHorizontal: spacing.md,
   },
-  actionDisabled: { opacity: 0.4 },
-  actionText: { fontSize: 12 },
-  tag: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 6, paddingVertical: 1 },
-  tagText: { fontSize: 10, fontWeight: '700' },
-  downloads: { gap: spacing.sm },
-  download: { gap: 4 },
-  downloadButton: {
-    // Wraps at large text sizes rather than running past the button's edge.
-    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6,
-    borderWidth: 1, borderRadius: radius.md, minHeight: 44, paddingHorizontal: 12,
-  },
-  downloadText: { fontSize: 14, fontWeight: '600' },
-  modalBackdrop: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.45)',
-    alignItems: 'center', justifyContent: 'center', padding: spacing.md,
-  },
-  modalCard: { width: '100%', maxWidth: 420, gap: spacing.sm },
-  detailCard: { width: '100%', maxWidth: 420, maxHeight: '80%', gap: spacing.sm },
-  detailList: { maxHeight: 360 },
-  detailLoading: { marginVertical: spacing.md },
-  fieldGrid: { flexDirection: 'row', flexWrap: 'wrap' },
-  fieldLabel: { fontSize: 12, fontWeight: '500', marginBottom: 4 },
-  helpText: { fontSize: 12, lineHeight: 17 },
-  input: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 12, minHeight: 48, fontSize: 15 },
-  // `input`'s geometry split across a row so the Show/Hide toggle sits inside the field's border.
-  passwordRow: {
-    flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: radius.md,
-    paddingHorizontal: 12, minHeight: 48,
-  },
-  passwordInput: { flex: 1, fontSize: 15, paddingVertical: 12 },
-  passwordToggle: { fontSize: 13, fontWeight: '600', paddingLeft: 8 },
-  txnRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    gap: spacing.sm, paddingVertical: 8, borderBottomWidth: 1,
-  },
+  input: { paddingVertical: spacing.sm, minHeight: 44 },
+  chipStrip: { marginHorizontal: -spacing.md },
+  chips: { gap: spacing.sm, paddingHorizontal: spacing.md },
+  chip: { minHeight: 36, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },
+  none: { gap: spacing.sm },
 });

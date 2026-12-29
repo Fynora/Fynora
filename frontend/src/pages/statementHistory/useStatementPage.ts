@@ -127,6 +127,8 @@ export function useStatementPage() {
 
   return {
     status: list.data ? 'ready' as const : list.isError ? 'failed' as const : 'loading' as const,
+    /** The last refresh failed, so what is on screen may be out of date. */
+    stale: list.isError && list.data !== undefined,
     retry: () => { void list.refetch(); },
     groups, rows, dates, wide,
     /** Coverage is still on its way, so "couldn't check" would be wrong. */

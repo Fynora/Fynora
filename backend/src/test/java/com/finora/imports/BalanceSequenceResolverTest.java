@@ -648,4 +648,19 @@ class BalanceSequenceResolverTest {
                 List.of(new BalanceSequenceResolver.UnreadAmountRow(day, new BigDecimal("9800.00"))));
         assertThat(after.opening()).isEqualByComparingTo("9900.00");
     }
+
+    /** The oldest payment of a newest-first statement takes in the summary printed under the table. */
+    @Test
+    void aPaymentWithTheSummaryLineGluedOn_isNotTheOpeningBalanceLine() {
+        Obs payment = new Obs(LocalDate.parse("2026-09-02"), new BigDecimal("-500.00"), new BigDecimal("9500.00"),
+                "UPI SAMPLE GROCER Opening Balance 10,000.00 Closing Balance 19,000.00");
+        Obs salary = obs("2026-09-05", "20000.00", "29500.00");
+        assertThat(BalanceSequenceResolver.resolve(List.of(salary, payment)).openingBalance()).isEqualByComparingTo("10000.00");
+
+        for (String line : List.of("To Opening Balance", "Opening Balance 9,500.00", "To Opening Balance 9,500.00")) {
+            Obs declared = new Obs(LocalDate.parse("2026-09-02"), new BigDecimal("9500.00"), new BigDecimal("9500.00"), line);
+            assertThat(BalanceSequenceResolver.resolve(List.of(declared, salary)).openingBalance()).as(line)
+                    .isEqualByComparingTo("9500.00");
+        }
+    }
 }
