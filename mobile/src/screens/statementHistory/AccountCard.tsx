@@ -13,7 +13,8 @@ import { spacing, typography, useTheme } from '../../theme';
 import { withAlpha } from '../../theme/glass';
 import { YearStrip } from './YearStrip';
 
-export type RowView = React.ComponentRef<typeof View>;
+/** The pressed row, for returning to it. Empty once the row is gone. */
+export type RowRef = React.RefObject<React.ComponentRef<typeof View> | null>;
 /** Font scale from which an amount goes under its name; the cut-off PeopleScreen and MenuGroup use. */
 const BIG_TEXT_SCALE = 1.6;
 const DAY_MS = 86_400_000;
@@ -35,8 +36,7 @@ export function AccountCard({ row, entries, searching = false, year, dates, onOp
   /** The year shown, or null when every year is. */
   year: number | null;
   dates: StatementDates;
-  /** `from` is the pressed row, for returning to it. */
-  onOpen: (entry: Entry, from: RowView | null) => void;
+  onOpen: (entry: Entry, from: RowRef) => void;
 }) {
   const c = useTheme();
   const { group } = row;
@@ -76,9 +76,9 @@ export function AccountCard({ row, entries, searching = false, year, dates, onOp
   );
 }
 
-function StatementRow({ entry, dates, onOpen }: { entry: StatementEntry; dates: StatementDates; onOpen: (entry: Entry, from: RowView | null) => void }) {
+function StatementRow({ entry, dates, onOpen }: { entry: StatementEntry; dates: StatementDates; onOpen: (entry: Entry, from: RowRef) => void }) {
   const c = useTheme();
-  const ref = useRef<RowView>(null);
+  const ref = useRef<React.ComponentRef<typeof View>>(null);
   const bigText = useWindowDimensions().fontScale >= BIG_TEXT_SCALE;
   const s = entry.statement;
   const when = datesLine(s, dates);
@@ -93,7 +93,7 @@ function StatementRow({ entry, dates, onOpen }: { entry: StatementEntry; dates: 
   ) : null;
   return (
     <Pressable
-      ref={ref} testID={`statement-${s.id}`} onPress={() => onOpen(entry, ref.current)}
+      ref={ref} testID={`statement-${s.id}`} onPress={() => onOpen(entry, ref)}
       accessibilityRole="button" accessibilityLabel={rowSpoken(s, dates)}
       style={({ pressed }) => [styles.row, { borderTopColor: withAlpha(c.ink, 0.1) }, pressed && styles.pressed]}
     >
@@ -109,13 +109,13 @@ function StatementRow({ entry, dates, onOpen }: { entry: StatementEntry; dates: 
   );
 }
 
-function GapRow({ entry, withYear, onOpen }: { entry: GapEntry; withYear: boolean; onOpen: (entry: Entry, from: RowView | null) => void }) {
+function GapRow({ entry, withYear, onOpen }: { entry: GapEntry; withYear: boolean; onOpen: (entry: Entry, from: RowRef) => void }) {
   const c = useTheme();
-  const ref = useRef<RowView>(null);
+  const ref = useRef<React.ComponentRef<typeof View>>(null);
   const days = spanText(entry.gap.start, entry.gap.end, withYear);
   return (
     <Pressable
-      ref={ref} testID="gap-row" onPress={() => onOpen(entry, ref.current)}
+      ref={ref} testID="gap-row" onPress={() => onOpen(entry, ref)}
       accessibilityRole="button" accessibilityLabel={`No statement, ${days}`}
       style={({ pressed }) => [styles.row, { borderTopColor: withAlpha(c.ink, 0.1) }, pressed && styles.pressed]}
     >
