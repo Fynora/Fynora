@@ -89,6 +89,9 @@ export function useAppPathDeepLink(
       navigationRef.navigate('More', {
         screen: 'SupportTicketDetail', params: { ticketId: target.ticketId }, initial: false,
       });
+    } else if (target.screen === 'Statements') {
+      // Every link here is about one upload, which is in the list that is closed until asked for.
+      navigationRef.navigate('More', { screen: 'Statements', params: { openUploads: Date.now() }, initial: false });
     } else {
       navigationRef.navigate('More', { screen: target.screen, initial: false });
     }
