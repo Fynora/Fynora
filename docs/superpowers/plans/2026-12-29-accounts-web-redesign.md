@@ -73,20 +73,22 @@ Web, under `frontend/src/`:
 **Interfaces:**
 - Produces: `Set<UUID> AmountOwedRule.unknownBalanceIds(UUID userId, Collection<Account> accounts)`, replacing `unknownCardIds`; `boolean isUnknown(Account)`, now for any type; `int accountsWithUnknownBalance` on the three DTOs, for bank accounts and wallets. `cardsWithUnknownAmountOwed` keeps meaning cards only.
 
-- [ ] **Step 1: Write failing rule tests.**
+- [x] **Step 1: Write failing rule tests.**
   - `unknownWhenNothingStated`: for each of `SAVINGS`, `WALLET`, `CREDIT_CARD`, with no statement and with only `ADDITIVE` ones, the id is returned.
   - `investmentIsNeverUnknown`, `gmailReceiptsIsNeverUnknown` (a `SAVINGS` account named "Gmail receipts").
   - `oldStatementThatSetTheBalanceStaysKnown`: one `ABSOLUTE` or one `UNKNOWN_LEGACY` statement, not returned, for each type.
   - Change `knownWithNoImports` to `unknownWithNoImports`. This is the design's decision, not a broken test.
-- [ ] **Step 2:** Run `./mvnw -q test -Dtest=AmountOwedRuleTest` in `backend/`. Expected: the new cases fail.
-- [ ] **Step 3: Implement.** A candidate is any account with `!balanceStated(a)`, not `INVESTMENT`, and not the Gmail bucket. It is unknown unless one of its statements is `ABSOLUTE` or `UNKNOWN_LEGACY`. Move the name constant to `Account.GMAIL_RECEIPTS_NAME` and use it in `GmailReviewService`. Rewrite the class comment, which says the opposite about cards with no statements.
-- [ ] **Step 4: Write failing tests for the totals** in `UnknownAmountOwedTotalsIT`: a user with one stated account of 50,000, one unstated of 7,000 (added up) and one unstated card. Dashboard, date range and net worth all give 50,000, `accountsWithUnknownBalance == 1` and `cardsWithUnknownAmountOwed == 1`. The export marks both unstated ones as not known.
-- [ ] **Step 5: Implement.** Count the two groups by type; do not pass `unknown.size()` into the card field.
-- [ ] **Step 6: Low balance.** Tests `anUnknownBalanceIsNeverLow` in `NeedsYouTest` and for the notifications text. Give `lowBalances` the unknown set and skip its members in both places.
-- [ ] **Step 7: Ask Fyn.** Tests: an unstated account is not in the rows or the total, and the answer says "The balance of Sample Wallet isn't known, so it isn't in this."; when none is known, the answer says so and gives no amount. Replace the "money in minus money out" sentence.
-- [ ] **Step 8:** Run the six named test classes and commit: `feat(backend): leave balances nothing stated out of every total`.
+- [x] **Step 2:** Run `./mvnw -q test -Dtest=AmountOwedRuleTest` in `backend/`. Expected: the new cases fail.
+- [x] **Step 3: Implement.** A candidate is any account with `!balanceStated(a)`, not `INVESTMENT`, and not the Gmail bucket. It is unknown unless one of its statements is `ABSOLUTE` or `UNKNOWN_LEGACY`. Move the name constant to `Account.GMAIL_RECEIPTS_NAME` and use it in `GmailReviewService`. Rewrite the class comment, which says the opposite about cards with no statements.
+- [x] **Step 4: Write failing tests for the totals** in `UnknownAmountOwedTotalsIT`: a user with one stated account of 50,000, one unstated of 7,000 (added up) and one unstated card. Dashboard, date range and net worth all give 50,000, `accountsWithUnknownBalance == 1` and `cardsWithUnknownAmountOwed == 1`. The export marks both unstated ones as not known.
+- [x] **Step 5: Implement.** Count the two groups by type; do not pass `unknown.size()` into the card field.
+- [x] **Step 6: Low balance.** Tests `anUnknownBalanceIsNeverLow` in `NeedsYouTest` and for the notifications text. Give `lowBalances` the unknown set and skip its members in both places.
+- [x] **Step 7: Ask Fyn.** Tests: an unstated account is not in the rows or the total, and the answer says "The balance of Sample Wallet isn't known, so it isn't in this."; when none is known, the answer says so and gives no amount. Replace the "money in minus money out" sentence.
+- [x] **Step 8:** Run the six named test classes and commit: `feat(backend): leave balances nothing stated out of every total`.
 
 One known side effect, kept: a saved net worth can step up when an account with a negative sum leaves the total, and that step can record the "Saved your first ₹10,000" milestone.
+
+**Found while building, and done in this task:** the health score's Emergency Fund part and its card part (migration V400), the second Ask Fyn balance path (`FynGetBalanceTool`), and the staff portal's tag, which said "amount owed not known" for a bank account. An account that has not been saved yet has no answer, so it is never in the set.
 
 ### Task 2: Where a balance comes from
 

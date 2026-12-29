@@ -42,6 +42,8 @@ public class FynGetBalanceTool implements FynChatTool {
     @Cacheable(cacheNames = CacheConfig.FYN_TOOL_RESULT_CACHE, key = "'GET_BALANCE:' + #userId", sync = true)
     public String execute(UUID userId, Map<String, Object> input) {
         var summary = dashboardService.summarize(userId);
-        return "Current total balance: ₹" + summary.currentBalance();
+        int leftOut = summary.accountsWithUnknownBalance();
+        return "Current total balance: ₹" + summary.currentBalance() + (leftOut == 0 ? ""
+                : ". This leaves out " + leftOut + (leftOut == 1 ? " account" : " accounts") + " whose balance is not known.");
     }
 }

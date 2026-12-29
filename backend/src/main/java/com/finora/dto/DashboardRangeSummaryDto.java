@@ -106,5 +106,8 @@ public record DashboardRangeSummaryDto(
          * nothing ever stated what is owed on them (see AmountOwedRule). Same meaning as
          * DashboardSummaryDto.cardsWithUnknownAmountOwed.
          */
-        int cardsWithUnknownAmountOwed
+        int cardsWithUnknownAmountOwed,
+
+        /* Bank accounts and wallets left out of it the same way: nothing ever stated their balance. */
+        int accountsWithUnknownBalance
 ) {}

@@ -1,8 +1,10 @@
 package com.finora.service;
 
+import com.finora.accounts.AmountOwedRule;
 import com.finora.dto.DashboardSummaryDto;
 import com.finora.entity.Account;
 import com.finora.repository.AccountRepository;
+import com.finora.repository.StatementImportRepository;
 import com.finora.service.FynCard.Row;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,7 +34,8 @@ class FynBalanceLookupTest {
     private final DashboardService dashboard = mock(DashboardService.class);
     private final AccountRepository accounts = mock(AccountRepository.class);
     private final FynCoverageReader coverage = mock(FynCoverageReader.class);
-    private final FynBalanceLookup lookup = new FynBalanceLookup(dashboard, accounts, coverage);
+    private final FynBalanceLookup lookup = new FynBalanceLookup(dashboard, accounts, coverage,
+            new AmountOwedRule(mock(StatementImportRepository.class)));
     private final List<Account> held = new ArrayList<>();
     private final Map<UUID, LocalDate> dates = new HashMap<>();
 
@@ -111,14 +114,41 @@ class FynBalanceLookupTest {
         verifyNoInteractions(dashboard);
     }
 
-    @Test
-    void aBalanceNoStatementGaveIsPointedOut() {
-        Account a = account("Sample Savings", Account.Type.SAVINGS, "-300", DEC_20);
-        a.setBalanceTypedAt(null);
-        balance("-300");
 
-        assertThat(lookup.answer(userId).card().coverage().note()).isEqualTo(
-                "No statement shows a balance for your Sample Savings. Its figure is money in minus money out, using the payments Fynora has.");
+    /** Left out of the total, so left out of the rows and the date too, and named. */
+    @Test
+    void anAccountWhoseBalanceIsNotKnownIsNamedAndNotCounted() {
+        account("Sample Savings", Account.Type.SAVINGS, "500", DEC_20);
+        account("Sample Wallet", Account.Type.WALLET, "-300", LocalDate.of(2025, 3, 31)).setBalanceTypedAt(null);
+        balance("500");
+
+        FynLookupResult result = lookup.answer(userId);
+
+        assertThat(result.sentence()).isEqualTo("Your balance is ₹500 as of 20 December 2026.");
+        assertThat(result.card().rows()).extracting(Row::label).containsExactly("Sample Savings");
+        assertThat(result.card().coverage().note())
+                .isEqualTo("The balance of Sample Wallet isn't known, so it isn't in this.");
+    }
+
+    @Test
+    void severalUnknownAccountsAreNamedTogether() {
+        account("Sample Savings", Account.Type.SAVINGS, "500", DEC_20);
+        account("Old Wallet", Account.Type.WALLET, "0", null).setBalanceTypedAt(null);
+        account("Sample Wallet", Account.Type.WALLET, "0", null).setBalanceTypedAt(null);
+        balance("500");
+
+        assertThat(lookup.answer(userId).card().coverage().note())
+                .isEqualTo("The balances of Old Wallet and Sample Wallet aren't known, so they aren't in this.");
+    }
+
+    /** "₹0" would read as an empty bank account. */
+    @Test
+    void whenNoBalanceIsKnownItSaysSoAndGivesNoAmount() {
+        account("Sample Savings", Account.Type.SAVINGS, "-300", DEC_20).setBalanceTypedAt(null);
+
+        assertThat(lookup.answer(userId)).isEqualTo(new FynLookupResult(true,
+                "I don't know your balance yet. No statement has shown one, and none has been entered.", null));
+        verifyNoInteractions(dashboard);
     }
 
     @Test

@@ -148,14 +148,27 @@ class FynControllerIT extends AbstractIntegrationTest {
 
     /** The words alone must say it: an app may leave the card out. */
     @Test
-    void aBalanceNoStatementGaveIsSaidInTheReply() {
+    void anAccountLeftOutOfTheBalanceIsSaidInTheReply() {
+        octoberIsWhole();
+        account("Sample Wallet", Account.Type.WALLET);
+
+        JsonNode answer = ask(Map.of("lookup", "BALANCE"));
+
+        String warning = "The balance of Sample Wallet isn't known, so it isn't in this.";
+        assertThat(answer.at("/answer/cards/0/kind").asText()).isEqualTo("BALANCE");
+        assertThat(answer.at("/answer/note").asText()).isEqualTo(warning);
+        assertThat(answer.get("reply").asText()).endsWith(". " + warning);
+    }
+
+    @Test
+    void aBalanceNothingStatedIsNotGivenAsAFigure() {
         buy("300", OCT.atDay(2), "Transport");
 
         JsonNode answer = ask(Map.of("lookup", "BALANCE"));
 
-        String warning = "No statement shows a balance for your Sample Savings. Its figure is money in minus money out, using the payments Fynora has.";
-        assertThat(answer.at("/answer/note").asText()).isEqualTo(warning);
-        assertThat(answer.get("reply").asText()).endsWith(". " + warning);
+        assertThat(answer.get("reply").asText())
+                .isEqualTo("I don't know your balance yet. No statement has shown one, and none has been entered.");
+        assertThat(answer.at("/answer/cards")).isEmpty();
     }
 
     @Test

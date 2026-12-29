@@ -74,19 +74,18 @@ public record AccountDto(
         Integer installmentsPaid,
         Integer installmentsTotal,
 
-        // False only for a credit card whose amount owed nothing ever stated -- its balance was
-        // summed from zero off statements with no closing balance (see AmountOwedRule). The apps
-        // then show "Amount owed not known" instead of the figure, and the totals leave it out.
-        // Always true for every other account. Resolved by AccountService.listForUser and update;
-        // the other AccountDto.from call sites pass true, the same simplification as aaSyncStale.
+        // False for a card, bank account or wallet whose balance nothing ever stated: it was summed
+        // from zero (see AmountOwedRule). The apps then say it is not known instead of showing the
+        // figure, and the totals leave it out. Always true for an investment. Resolved by
+        // AccountService.listForUser and update; the other AccountDto.from call sites pass true,
+        // the same simplification as aaSyncStale.
         boolean amountOwedKnown,
 
         // True when something states this account's figure: a statement's closing balance that set
         // it, a balance the user typed (including a typed zero), or an opening balance read at
         // import. Read straight off the account (see AmountOwedRule.balanceStated). The review
         // screen asks "How much do you owe on this card today?" for a card where this is false and
-        // the statement gives no closing balance -- including a card made by hand at zero, which is
-        // amountOwedKnown (no statements yet) but becomes summed from zero with that import.
+        // the statement gives no closing balance -- including a card made by hand with no balance.
         boolean balanceStated
 ) {
     /** Pre-existing arity, from before {@code amountOwedKnown} and {@code balanceStated}: both default

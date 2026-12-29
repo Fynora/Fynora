@@ -489,7 +489,7 @@ public class DataExportService {
         List<Account> accountEntities = accountRepository.findByUserIdIncludingDeleted(userId);
         // Same answer the app gives (see AmountOwedRule): one query, none when no card qualifies.
         java.util.Set<UUID> unknownAmountOwed = new com.finora.accounts.AmountOwedRule(statementImportRepository)
-                .unknownCardIds(userId, accountEntities);
+                .unknownBalanceIds(userId, accountEntities);
         List<AccountExportEntry> accounts = accountEntities.stream()
                 .map(a -> toAccountExportEntry(a, latestImportByAccount, statementsCountByAccount, transactionsCountByAccount,
                         !unknownAmountOwed.contains(a.getId())))

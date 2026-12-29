@@ -54,7 +54,7 @@ public class GmailReviewService {
     /** Matches {@code GmailStagingBridge.unknownAccount()}'s own {@code suggestedName} exactly —
      *  this is the name every Gmail receipt has suggested since C5-B, reused here as the lookup
      *  key for "does the shared account already exist". */
-    static final String GMAIL_RECEIPTS_ACCOUNT_NAME = "Gmail receipts";
+    static final String GMAIL_RECEIPTS_ACCOUNT_NAME = Account.GMAIL_RECEIPTS_NAME;
 
     /** Cosmetic domain -> display name. Deliberately not derived from {@code MerchantTemplate} or
      *  each hand-written parser's own constants: {@code ParsedReceipt} carries only the domain

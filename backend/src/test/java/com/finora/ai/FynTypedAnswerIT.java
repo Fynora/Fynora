@@ -114,6 +114,7 @@ class FynTypedAnswerIT extends AbstractIntegrationTest {
         account.setName(ACCOUNT_NAME);
         account.setAccountType(Account.Type.SAVINGS);
         account.setBalance(new BigDecimal("4321"));
+        account.setBalanceTypedAt(Instant.now());
         account = accounts.save(account);
         UUID household = category("Household");
         pay(account.getId(), household, SHOP, "900", null);

@@ -560,8 +560,8 @@ export interface AccountDto {
   statementsCount: number;
   transactionsCount: number;
   status: string;
-  // False only for a credit card whose balance was summed from zero off statements with no closing
-  // balance (AmountOwedRule on the backend). Optional: an older server does not send it.
+  // False for a card, bank account or wallet whose balance nothing ever stated, so it was summed from
+  // zero (AmountOwedRule on the backend). Optional: an older server does not send it.
   amountOwedKnown?: boolean;
 }
 

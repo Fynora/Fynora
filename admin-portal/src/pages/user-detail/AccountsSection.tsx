@@ -345,7 +345,7 @@ export function AccountsSection({ userId }: { userId: string }) {
                       the customer has not stated it (AmountOwedRule on the backend). */}
                   {account.amountOwedKnown === false && (
                     <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-warning-bg text-warning">
-                      amount owed not known
+                      {account.accountType === 'CREDIT_CARD' ? 'amount owed not known' : 'balance not known'}
                     </span>
                   )}
                   <span className="text-sm font-semibold text-ink">{formatInr(account.balance)}</span>

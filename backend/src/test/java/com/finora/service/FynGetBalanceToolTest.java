@@ -31,6 +31,20 @@ class FynGetBalanceToolTest {
         assertThat(result).contains("52340.00");
     }
 
+    /** The model is told what the figure leaves out, or it would call ₹0 an empty account. */
+    @Test
+    void saysHowManyAccountsTheFigureLeavesOut() {
+        DashboardService dashboardService = mock(DashboardService.class);
+        DashboardSummaryDto summary = mock(DashboardSummaryDto.class);
+        when(summary.currentBalance()).thenReturn(BigDecimal.ZERO);
+        when(summary.accountsWithUnknownBalance()).thenReturn(2);
+        UUID userId = UUID.randomUUID();
+        when(dashboardService.summarize(userId)).thenReturn(summary);
+
+        assertThat(new FynGetBalanceTool(dashboardService).execute(userId, Map.of()))
+                .isEqualTo("Current total balance: ₹0. This leaves out 2 accounts whose balance is not known.");
+    }
+
     @Test
     void takesNoInput() {
         FynGetBalanceTool tool = new FynGetBalanceTool(mock(DashboardService.class));

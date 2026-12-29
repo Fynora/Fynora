@@ -120,7 +120,7 @@ public class AccountService {
                                 java.util.function.Function.identity()));
 
         // One query at most -- and none when no card could qualify.
-        java.util.Set<UUID> unknownAmountOwed = amountOwedRule.unknownCardIds(userId, accounts);
+        java.util.Set<UUID> unknownAmountOwed = amountOwedRule.unknownBalanceIds(userId, accounts);
 
         return accounts.stream()
                 .map(a -> {

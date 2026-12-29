@@ -10795,6 +10795,8 @@ export interface components {
             history?: components["schemas"]["SnapshotPoint"][];
             /** Format: int32 */
             cardsWithUnknownAmountOwed?: number;
+            /** Format: int32 */
+            accountsWithUnknownBalance?: number;
         };
         SnapshotPoint: {
             /** Format: date */
@@ -15447,6 +15449,8 @@ export interface components {
             statementBehind?: components["schemas"]["StatementBehindDto"];
             /** Format: int32 */
             cardsWithUnknownAmountOwed?: number;
+            /** Format: int32 */
+            accountsWithUnknownBalance?: number;
             /** Format: date */
             figuresThrough?: string;
             /** Format: date */
@@ -15540,6 +15544,8 @@ export interface components {
             statementBehind?: components["schemas"]["StatementBehindDto"];
             /** Format: int32 */
             cardsWithUnknownAmountOwed?: number;
+            /** Format: int32 */
+            accountsWithUnknownBalance?: number;
         };
         ApiResponseChangeStampDto: {
             success?: boolean;

@@ -168,6 +168,17 @@ class NeedsYouTest {
         });
     }
 
+    /** A sum that started from nothing is not a low balance. */
+    @Test
+    void anUnknownBalanceIsNeverLow() {
+        unknownOwed.add(account("Sample Wallet", Account.Type.WALLET, "0").getId());
+        assertThat(list()).isEmpty();
+
+        Account low = account("Sample Savings", Account.Type.SAVINGS, "150");
+        assertThat(list()).containsExactly(
+                new NeedsYouActionDto(LOW_BALANCE, 1, "Sample Savings", null, new BigDecimal("150"), low.getId()));
+    }
+
     @Test
     void nothingToDoIsAnEmptyList() {
         assertThat(list()).isEmpty();

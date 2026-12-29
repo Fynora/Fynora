@@ -109,4 +109,14 @@ class HealthScoreSnapshotRepositoryIT extends AbstractIntegrationTest {
         assertThat(saved.getDebtScore()).isEqualTo(100.0);
         assertThat(saved.getEmergencyFundScore()).isEqualTo(76.0);
     }
+
+    // V400: what is owed on a card can be unknown too.
+    @Test
+    void theCardPartCanBeStoredAsNull() {
+        UUID userId = persistUser();
+
+        repository.upsertForMonth(userId, "2026-10", 56, "Fair", 40.0, null, 76.0, null, null);
+
+        assertThat(repository.findByUserIdOrderByYearMonthAsc(userId).get(0).getDebtScore()).isNull();
+    }
 }

@@ -125,7 +125,13 @@ all use it. The rule grows to cover bank accounts and wallets:
   see "Incomplete" for an account they never made.
 - A card added by hand without an amount is included. Today it counts as ₹0.
 - The low-balance warning skips these accounts. Today a blank account at ₹0 can set it off.
-- Ask Fyn's balance answer uses the same rule, so it does not give a different total.
+- Ask Fyn's balance answer uses the same rule, so it does not give a different total. When no balance is known it
+  says so and gives no amount.
+- The health score leaves out its Emergency Fund part while a bank account or wallet is not known, and its card part
+  while a card is not known, and shares their weight among the other parts, as it already does for a part it cannot
+  measure. Otherwise unknown savings would be scored as no savings, and an unknown card as no debt. With no part
+  left to measure there is no score. The score history can store an empty card part (V400).
+- Staff see the stored figure with a "balance not known" tag, as they already do for cards.
 - **Typing 0 counts as a real balance.** Today the server treats a 0 at creation as "nothing yet", because the app
   itself makes accounts with 0. The form will say plainly that the person entered it.
 

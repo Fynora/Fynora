@@ -41,7 +41,9 @@ public class NetWorthService {
     @Transactional(readOnly = true)
     public NetWorthDto current(UUID userId) {
         List<Account> all = accountRepository.findByUserId(userId);
-        List<Account> accounts = statedOnly(userId, all);
+        java.util.Set<UUID> unknown = amountOwedRule.unknownBalanceIds(userId, all);
+        List<Account> accounts = without(unknown, all);
+        int cards = AmountOwedRule.cardsIn(all, unknown);
         BigDecimal liquid = sum(accounts, Account.Type.SAVINGS).add(sum(accounts, Account.Type.WALLET));
         BigDecimal investments = sum(accounts, Account.Type.INVESTMENT);
         BigDecimal liabilities = sum(accounts, Account.Type.CREDIT_CARD);
@@ -51,7 +53,7 @@ public class NetWorthService {
         List<NetWorthDto.SnapshotPoint> history = snapshotRepository.findByUserIdOrderBySnapshotDateAsc(userId)
                 .stream().map(s -> new NetWorthDto.SnapshotPoint(s.getSnapshotDate(), s.getNetWorth())).toList();
 
-        return new NetWorthDto(totalAssets, liabilities, netWorth, history, all.size() - accounts.size());
+        return new NetWorthDto(totalAssets, liabilities, netWorth, history, cards, all.size() - accounts.size() - cards);
     }
 
     /** Called from the Investments page's "Save today's snapshot" button — same-day snapshots overwrite.
@@ -92,7 +94,8 @@ public class NetWorthService {
      *  swept user a duplicate {@code accountRepository.findByUserId} call and a fetch of their
      *  entire, unbounded snapshot history just to discard both. */
     public void snapshotForTodayOnly(UUID userId, String timezone) {
-        List<Account> accounts = statedOnly(userId, accountRepository.findByUserId(userId));
+        List<Account> accounts = accountRepository.findByUserId(userId);
+        accounts = without(amountOwedRule.unknownBalanceIds(userId, accounts), accounts);
         BigDecimal liquid = sum(accounts, Account.Type.SAVINGS).add(sum(accounts, Account.Type.WALLET));
         BigDecimal investments = sum(accounts, Account.Type.INVESTMENT);
         BigDecimal liabilities = sum(accounts, Account.Type.CREDIT_CARD);
@@ -134,10 +137,9 @@ public class NetWorthService {
         return com.finora.util.UserZone.of(timezone);
     }
 
-    /** {@code accounts} without the cards whose amount owed is not known (see AmountOwedRule): a
-     *  balance summed from zero is not counted in any total until the user states it. */
-    private List<Account> statedOnly(UUID userId, List<Account> accounts) {
-        java.util.Set<UUID> unknown = amountOwedRule.unknownCardIds(userId, accounts);
+    /** {@code accounts} without those whose balance is not known (see AmountOwedRule): one summed
+     *  from zero is not counted in any total until the user states it. */
+    private static List<Account> without(java.util.Set<UUID> unknown, List<Account> accounts) {
         return unknown.isEmpty() ? accounts : accounts.stream().filter(a -> !unknown.contains(a.getId())).toList();
     }
 

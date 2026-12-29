@@ -20,6 +20,9 @@ import java.util.UUID;
 @SQLRestriction("deleted_at IS NULL")
 public class Account extends BaseEntity {
 
+    /** The one account GmailReviewService makes for a user's approved receipts. */
+    public static final String GMAIL_RECEIPTS_NAME = "Gmail receipts";
+
     public enum Type { SAVINGS, CREDIT_CARD, WALLET, INVESTMENT }
 
     public enum PrimarySource { MANUAL, ACCOUNT_AGGREGATOR }

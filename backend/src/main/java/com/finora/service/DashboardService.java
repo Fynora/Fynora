@@ -76,10 +76,12 @@ public class DashboardService {
     @Transactional(readOnly = true)
     public DashboardSummaryDto summarize(UUID userId) {
         List<Account> accounts = accountRepository.findByUserId(userId);
-        // Cards whose amount owed nothing ever stated (see AmountOwedRule): a balance summed from
+        // Accounts and cards whose balance nothing ever stated (see AmountOwedRule): one summed from
         // zero, left out of every total and the health score until the user states it.
         java.util.Set<UUID> unknownAmountOwed = new com.finora.accounts.AmountOwedRule(statementImportRepository)
-                .unknownCardIds(userId, accounts);
+                .unknownBalanceIds(userId, accounts);
+        int unknownCards = com.finora.accounts.AmountOwedRule.cardsIn(accounts, unknownAmountOwed);
+        int unknownBankAccounts = unknownAmountOwed.size() - unknownCards;
         List<Account> statedAccounts = unknownAmountOwed.isEmpty() ? accounts
                 : accounts.stream().filter(a -> !unknownAmountOwed.contains(a.getId())).toList();
         // Soft-deleting an account never touches its transactions'/statements' own deleted_at
@@ -211,7 +213,7 @@ public class DashboardService {
         SavingsRate.Reading savingsReading = SavingsRate.of(incomeCur, expenseCur, unresolvedCur);
         BigDecimal savingsRate = savingsReading.pct();
 
-        var health = computeHealthScore(statedAccounts, activeForTotals, edges, months, liquid, spend, flow,
+        var health = computeHealthScore(statedAccounts, unknownBankAccounts > 0, unknownCards > 0, activeForTotals, edges, months, liquid, spend, flow,
                 com.finora.people.PayeeJoinReader.forUser(joinReader, userId));
 
         // Write-on-read: keeps this month's snapshot fresh the moment the user opens their
@@ -415,7 +417,7 @@ public class DashboardService {
                 currentMonth == null || months.isEmpty() ? null
                         : statementReach.behindFor(userId, YearMonth.parse(currentMonth),
                                 YearMonth.parse(months.get(months.size() - 1))).orElse(null),
-                unknownAmountOwed.size(),
+                unknownCards, unknownBankAccounts,
                 covered == null ? null : covered.through(),
                 covered == null ? null : covered.from(),
                 monthFlow,
@@ -713,7 +715,8 @@ public class DashboardService {
      *  shows up in it) -- not a true reading of their finances, just an artifact of too little
      *  data. D-19's own {@code isEmpty} gate already hides this section entirely at zero
      *  transactions; this covers the gap between zero and "enough," which that gate never did. */
-    private HealthResult computeHealthScore(List<Account> accounts, List<Transaction> active,
+    private HealthResult computeHealthScore(List<Account> accounts, boolean bankBalanceUnknown,
+                                             boolean cardBalanceUnknown, List<Transaction> active,
                                              StatementReachService.HistoryEdges edges,
                                              List<String> months, BigDecimal liquid,
                                              RefundNetting refunds, FlowTotals.Context flow,
@@ -807,8 +810,9 @@ public class DashboardService {
         // "Fair" (56) its measured parts give.
         Map<String, Double> breakdown = new LinkedHashMap<>();
         breakdown.put("Savings Rate", savingsGate == null ? savingsRateScore : null);
-        breakdown.put("Debt Score", debtScore);
-        breakdown.put("Emergency Fund", avgExpense.compareTo(BigDecimal.ZERO) > 0 ? emergencyScore : null);
+        // What is owed on a card is not known: that is not "no debt". The same goes for savings below.
+        breakdown.put("Debt Score", cardBalanceUnknown ? null : debtScore);
+        breakdown.put("Emergency Fund", avgExpense.compareTo(BigDecimal.ZERO) > 0 && !bankBalanceUnknown ? emergencyScore : null);
         breakdown.put("Spend Consistency", fullMonthlyExpense.size() > 1 ? consistencyScore : null);
         breakdown.put("Cash Flow Stability", fullMonthlyExpense.isEmpty() ? null : cashFlowScore);
         double weighted = 0, weightMeasured = 0;
@@ -817,7 +821,10 @@ public class DashboardService {
             weighted += part.getValue() * HEALTH_SCORE_WEIGHTS.get(part.getKey());
             weightMeasured += HEALTH_SCORE_WEIGHTS.get(part.getKey());
         }
-        // Debt Score is always measured, so the weight is never zero.
+        // Nothing could be measured: no score, rather than one made from no parts.
+        if (weightMeasured == 0) {
+            return new HealthResult(null, null, Map.of(), Map.of(), false, active.size(), MIN_TRANSACTIONS_FOR_HEALTH_SCORE);
+        }
         int overall = (int) Math.round(weighted / weightMeasured);
         String label = overall >= 80 ? "Excellent" : overall >= 60 ? "Good" : overall >= 40 ? "Fair" : "Needs Attention";
 
@@ -844,11 +851,15 @@ public class DashboardService {
         // Only the sentence follows SavingsRate's gate and the month's result, never the score above.
         breakdownDetail.put("Savings Rate", savingsSentence(incomeCur, expenseCur, savingsGate,
                 MoneyFlowBuilder.resultOf(incomeCur, expenseCur, unresolvedLatest, latestRows, flow, joins)));
-        breakdownDetail.put("Debt Score", cards.isEmpty()
+        breakdownDetail.put("Debt Score", cardBalanceUnknown
+                ? "What you owe on your cards isn't known yet, so this can't be measured."
+                : cards.isEmpty()
                 ? "You have no credit cards on file."
                 : String.format(Locale.ENGLISH, "Your average credit utilization is %.0f%% across %d card%s.",
                         avgUtil * 100, cards.size(), cards.size() == 1 ? "" : "s"));
-        breakdownDetail.put("Emergency Fund", avgExpense.compareTo(BigDecimal.ZERO) > 0
+        breakdownDetail.put("Emergency Fund", bankBalanceUnknown
+                ? "The balance of at least one of your accounts isn't known yet, so this can't be measured."
+                : avgExpense.compareTo(BigDecimal.ZERO) > 0
                 ? String.format(Locale.ENGLISH, "Your liquid savings would cover %.1f months of expenses.", monthsCovered)
                 : "You don't have enough recorded expenses yet to measure this against your savings.");
         breakdownDetail.put("Spend Consistency", fullMonthlyExpense.size() > 1
@@ -898,8 +909,10 @@ public class DashboardService {
             // balances aren't "spendable cash" in the same sense, and a low CREDIT_CARD balance is
             // good news, not a warning. lowBalanceThreshold is null only if the user row couldn't be
             // found (shouldn't happen for an authenticated caller), in which case skip the check
-            // rather than risk a NPE from the compareTo below.
+            // rather than risk a NPE from the compareTo below. A balance that is not known is skipped
+            // too: a sum from zero is not a low balance.
             if ((c.getAccountType() == Account.Type.SAVINGS || c.getAccountType() == Account.Type.WALLET)
+                    && !unknownAmountOwed.contains(c.getId())
                     && lowBalanceThreshold != null && c.getBalance().compareTo(lowBalanceThreshold) < 0) {
                 notifs.add(c.getName() + " balance of " + c.getBalance()
                         + " is below your low-balance threshold of " + lowBalanceThreshold + ".");

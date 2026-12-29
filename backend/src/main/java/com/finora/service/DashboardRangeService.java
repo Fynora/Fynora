@@ -72,9 +72,9 @@ public class DashboardRangeService {
         ZoneId zone = com.finora.util.UserZone.forUser(userRepository, userId);
         List<Account> accounts = accountRepository.findByUserId(userId);
         List<UUID> liveAccountIds = accounts.stream().map(Account::getId).toList();
-        // Cards whose amount owed nothing ever stated: left out of the live balance below (see
+        // Accounts and cards whose balance nothing ever stated: left out of the live balance below (see
         // AmountOwedRule), and counted so the client can say so.
-        java.util.Set<UUID> unknownAmountOwed = amountOwedRule.unknownCardIds(userId, accounts);
+        java.util.Set<UUID> unknownAmountOwed = amountOwedRule.unknownBalanceIds(userId, accounts);
         // A row dated in the future anchors nothing: see ReportableDates.
         LocalDate through = ReportableDates.latestAllowed(LocalDate.now(zone));
         LocalDate earliestTxnDate = liveAccountIds.isEmpty() ? null
@@ -196,6 +196,7 @@ public class DashboardRangeService {
         // rather than risking a NullPointerException inside BigDecimal.subtract.
         Double balanceDeltaPct = currentBalance == null ? null : pct(currentBalance, previousBalance, true);
 
+        int unknownCards = com.finora.accounts.AmountOwedRule.cardsIn(accounts, unknownAmountOwed);
         return new DashboardRangeSummaryDto(
                 rangeType.name(), start, end, prevStart, prevEnd,
                 incomeTotal, expenseTotal, netSavingsTotal, savingsRatePct,
@@ -209,7 +210,7 @@ public class DashboardRangeService {
                 // is not "so far" -- StatementReachService only looks at the newest two.
                 latestTxnDate == null ? null
                         : statementReach.behindFor(userId, YearMonth.from(end), YearMonth.from(latestTxnDate)).orElse(null),
-                unknownAmountOwed.size()
+                unknownCards, unknownAmountOwed.size() - unknownCards
         );
     }
 

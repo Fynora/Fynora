@@ -26310,6 +26310,10 @@
                     "cardsWithUnknownAmountOwed": {
                         "type": "integer",
                         "format": "int32"
+                    },
+                    "accountsWithUnknownBalance": {
+                        "type": "integer",
+                        "format": "int32"
                     }
                 }
             },
@@ -38747,6 +38751,10 @@
                         "type": "integer",
                         "format": "int32"
                     },
+                    "accountsWithUnknownBalance": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
                     "figuresThrough": {
                         "type": "string",
                         "format": "date"
@@ -38972,6 +38980,10 @@
                         "$ref": "#/components/schemas/StatementBehindDto"
                     },
                     "cardsWithUnknownAmountOwed": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "accountsWithUnknownBalance": {
                         "type": "integer",
                         "format": "int32"
                     }
