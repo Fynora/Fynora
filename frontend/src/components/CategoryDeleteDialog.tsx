@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { categoriesApi, type CategoryOption } from '../api/endpoints';
+import { CategoryBoxOpenNote } from './CategoryBoxOpenNote';
 import { CategoryCombobox } from './CategoryCombobox';
 
 interface Usage {
@@ -42,7 +43,8 @@ export function CategoryDeleteDialog({ category, onDeleted, onCancel }: Category
 
   const hasDependents = usage != null && (usage.transactionCount > 0 || usage.hasBudget
     || usage.ruleCount > 0 || usage.learningRowCount > 0);
-  const canDelete = usage != null && (!hasDependents || targetId != null);
+  const [boxOpen, setBoxOpen] = useState(false);
+  const canDelete = usage != null && !boxOpen && (!hasDependents || targetId != null);
 
   const confirm = async () => {
     setDeleting(true);
@@ -93,10 +95,12 @@ export function CategoryDeleteDialog({ category, onDeleted, onCancel }: Category
             // selected here. See CategoryCombobox's onSelect doc comment.
             onSelect={(c: CategoryOption) => setTargetId(c.id)}
             excludeCategoryId={category.id}
+            onBoxOpen={setBoxOpen}
           />
         </div>
       )}
       {error && <p className="text-2xs text-danger">{error}</p>}
+      <CategoryBoxOpenNote open={boxOpen} className="text-2xs text-muted" />
       <div className="flex gap-2 justify-end">
         <button type="button" className="text-sm px-3 py-1.5" onClick={onCancel}>Cancel</button>
         <button

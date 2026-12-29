@@ -294,3 +294,20 @@ describe('AskOnceCard: all from this payee, or only this one', () => {
     expect(screen.getByText('Metro fare 1')).toBeInTheDocument();
   });
 });
+
+describe('AskOnceCard — while a new category is being made', () => {
+  it('does not use the category picked before', async () => {
+    vi.mocked(categoriesApi.list).mockResolvedValue([{ id: 'cat-1', name: 'Food', isSystem: false, icon: 'tag', color: 'gray' }] as any);
+    vi.mocked(categoriesApi.options).mockResolvedValue({ icons: [], colors: [] } as any);
+    vi.mocked(transactionsApi.needsReview).mockResolvedValue([txn('t-1', 'Card purchase')]);
+    const user = userEvent.setup();
+    renderCard();
+    await user.click(await screen.findByRole('combobox'));
+    await user.click(await screen.findByText('Food'));
+    expect(screen.getByRole('button', { name: /confirm/i })).toBeEnabled();
+
+    await user.click(screen.getByRole('combobox'));
+    await user.click(await screen.findByRole('button', { name: 'New category' }));
+    expect(screen.getByRole('button', { name: /confirm/i })).toBeDisabled();
+  });
+});

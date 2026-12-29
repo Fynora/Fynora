@@ -204,6 +204,10 @@ export function RootNavigator() {
       ref={navigationRef}
       theme={navTheme}
       linking={{ prefixes: linkingPrefixes }}
+      // Ask Fyn opens over the tabs. While it is open, a notification, a link or one of Fyn's own buttons still names
+      // a tab: this lets that reach the tabs under it, which closes Fyn. The library calls it deprecated, so its
+      // next major version needs another way; fynOverTabs.integration.test.tsx fails if it stops working.
+      navigationInChildEnabled
       onReady={onNavigationReady}
       // No initialState/onStateChange: by product decision, a killed-and-relaunched app always
       // opens on AppTabs's own default route -- Home/Dashboard, the first Tab.Screen registered

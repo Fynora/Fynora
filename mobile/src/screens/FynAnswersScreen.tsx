@@ -8,7 +8,7 @@ import { FynView } from '../components/fyn/FynView';
 import { PastChats } from '../components/fyn/PastChats';
 import { FYN_HOME, useFynChat } from '../components/fyn/useFynChat';
 import { GlassScreen } from '../components/GlassScreen';
-import type { MoreStackParamList } from '../navigation/types';
+import type { OverTabsParamList } from '../navigation/types';
 import { spacing, typography, useTheme } from '../theme';
 
 /** Ask Fyn with tapped answers (docs/superpowers/specs/2026-12-25-ask-fyn-redesign-design.md). */
@@ -16,7 +16,7 @@ export function FynAnswersScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const { params } = useRoute<RouteProp<MoreStackParamList, 'Fyn'>>();
+  const { params } = useRoute<RouteProp<OverTabsParamList, 'Fyn'>>();
   const client = useQueryClient();
   const chat = useFynChat();
   const { fresh, ask } = chat;
@@ -47,7 +47,7 @@ export function FynAnswersScreen() {
         {button('Past chats', 'time-outline', () => setPast(true))}
         {button('New chat', 'add', fresh)}
       </View>
-      <FynView chat={chat} />
+      <FynView chat={chat} openedFrom={params?.place} />
       <PastChats visible={past} current={chat.chatId} onClose={() => setPast(false)} onOpen={(id) => { setPast(false); chat.open(id); }} />
     </GlassScreen>
   );

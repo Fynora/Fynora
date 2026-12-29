@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { categoriesApi, recurringApi, type RecurringQuestionState } from '../api/endpoints';
 import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
+import { CategoryBoxOpenNote } from './CategoryBoxOpenNote';
 import { CategoryCombobox } from './CategoryCombobox';
 
 /** What a repeating payment usually is, in the order the chips show (spec decision 2). */
@@ -34,6 +35,7 @@ export function RecurringQuestion({ merchant, state, answer, amount, label = 'Mo
   const invalidateMoneyFigures = useInvalidateMoneyFigures();
   const [changing, setChanging] = useState(false);
   const [other, setOther] = useState(false);
+  const [boxOpen, setBoxOpen] = useState(false);
   const [otherPick, setOtherPick] = useState('');
   const categoriesQ = useQuery({ queryKey: ['categories'], queryFn: () => categoriesApi.list(), retry: false });
   const save = useMutation({
@@ -119,11 +121,11 @@ export function RecurringQuestion({ merchant, state, answer, amount, label = 'Mo
       {other && (
         <div className="flex items-center gap-2">
           <div className="flex-1 min-w-0">
-            <CategoryCombobox value={otherPick} onChange={setOtherPick} />
+            <CategoryCombobox value={otherPick} onChange={setOtherPick} onBoxOpen={setBoxOpen} />
           </div>
           <button
             type="button"
-            disabled={save.isPending || !otherPick.trim()}
+            disabled={save.isPending || boxOpen || !otherPick.trim()}
             onClick={() => save.mutate(otherPick.trim())}
             className="px-2.5 py-1 text-xs rounded-lg bg-primary text-on-primary disabled:opacity-50"
           >
@@ -131,6 +133,7 @@ export function RecurringQuestion({ merchant, state, answer, amount, label = 'Mo
           </button>
         </div>
       )}
+      <CategoryBoxOpenNote open={other && boxOpen} />
       {save.isError && <p className="text-xs text-danger">We couldn't save. Please try again.</p>}
     </div>
   );

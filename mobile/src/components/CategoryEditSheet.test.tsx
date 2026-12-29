@@ -1,3 +1,4 @@
+import { StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CategoryEditSheet } from './CategoryEditSheet';
@@ -121,6 +122,29 @@ describe('CategoryEditSheet — icons that share a drawing', () => {
     expect(await screen.findByLabelText('Pets')).toBeTruthy();
     expect(screen.queryByLabelText('Dog')).toBeNull();
     expect(screen.queryByLabelText('Cat')).toBeNull();
+  });
+
+  it('offers the one the drawing shows, so the web draws what was picked', async () => {
+    api.options.mockResolvedValue({
+      ...OPTIONS,
+      icons: [
+        { token: 'cookie', label: 'Cookie' }, { token: 'sandwich', label: 'Sandwich' },
+        { token: 'washing-machine', label: 'Washing machine' }, { token: 'shirt', label: 'Shirt' },
+      ],
+    });
+    renderSheet({ mode: 'create', initialName: 'Clothes', onClose, onSaved });
+    await settle();
+    expect(await screen.findByLabelText('Shirt')).toBeTruthy();
+    expect(screen.getByLabelText('Sandwich')).toBeTruthy();
+    expect(screen.queryByLabelText('Washing machine')).toBeNull();
+    expect(screen.queryByLabelText('Cookie')).toBeNull();
+  });
+
+  it('gives every colour an edge, as slate and navy are close to the dark sheet', async () => {
+    renderSheet({ mode: 'create', initialName: 'Vet', onClose, onSaved });
+    await settle();
+    const dot = StyleSheet.flatten((await screen.findByLabelText('blue')).props.style);
+    expect(dot.borderWidth).toBeGreaterThan(0);
   });
 
   it('keeps the one the category has', async () => {

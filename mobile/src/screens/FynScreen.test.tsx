@@ -243,7 +243,7 @@ describe('FynScreen', () => {
 
     expect(await screen.findByText(/AI features are off/)).toBeTruthy();
     fireEvent.press(screen.getByText('Open Settings → Data'));
-    expect(mockNavigate).toHaveBeenCalledWith('SettingsData');
+    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'SettingsData', initial: false });
   });
 
   it('offers no Settings link for any other error', async () => {

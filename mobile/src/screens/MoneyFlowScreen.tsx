@@ -224,10 +224,10 @@ export function MoneyFlowScreen() {
             ) : (
               <MoneyFlowHero month={month} flow={flow} plain={money.plain} status={status} offline={money.offline} firstLoad={money.firstLoad}
                 selectedKey={selectedKey} onSelect={setSelectedKey} onRetry={money.retry} toSort={summary?.categoryReviewTransactionCount ?? 0}
-                onAskFyn={fyn.on ? (question) => openFyn(question) : undefined} />
+                onAskFyn={fyn.on ? (ask) => openFyn({ ask }) : undefined} />
             )}
           </View>
-          {fyn.on && summary && !isNew ? <FynBar onPress={() => openFyn()} /> : null}
+          {fyn.on && summary && !isNew ? <FynBar onPress={() => openFyn({ place: { screen: 'home', month: month ?? undefined } })} /> : null}
 
           <View testID="dashboard-notice-place" onLayout={(e) => setNoticeAt(e.nativeEvent.layout.y)}>
             <NoticeSlot accountEmail={email ?? null} limitedHistory={summary?.limitedHistory && !isNew ? summary : null}

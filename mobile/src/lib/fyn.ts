@@ -1,4 +1,5 @@
 import type { FynCard, FynCardRow, FynChatItem, FynQuestion, FynTyped } from '../api/endpoints';
+import type { FynPlace } from '../navigation/types';
 import { rupees } from './insightsPage';
 
 /** What Ask Fyn writes and measures around the server's answers. No figure is worked out here: only how long
@@ -17,6 +18,26 @@ export function spendingIn(month: string, category?: string): FynQuestion {
 }
 /** "November" of a "2026-11", for a button's name. */
 export const monthOf = (month: string) => MONTHS[Number(month.slice(5, 7)) - 1];
+/** This month beside the one before it, in the words the server would use. */
+function withMonthBefore(month: string): FynQuestion {
+  const [y, m] = month.split('-').map(Number);
+  const [by, bm] = m === 1 ? [y - 1, 12] : [y, m - 1];
+  return {
+    text: `How much did I spend from ${MONTHS[bm - 1]}${by === y ? '' : ` ${by}`} to ${MONTHS[m - 1]} ${y}?`,
+    lookup: 'SPENDING', categories: [], from: `${by}-${String(bm).padStart(2, '0')}`, to: month,
+  };
+}
+
+/** The server's questions, with the one that fits the page Fyn was opened from first. */
+export function questionsAt(place: FynPlace | undefined, ready: FynQuestion[]): FynQuestion[] {
+  if (!place) return ready;
+  const spending = ready.filter((q) => q.lookup === 'SPENDING');
+  // No month on the page and no spending to ask about: nothing would fit better than what there is.
+  const month = place.month ?? spending[0]?.to;
+  const first = place.screen === 'transactions' ? spending.find((q) => q.categories.length > 0)
+    : !month ? undefined : place.screen === 'home' ? spendingIn(month) : withMonthBefore(month);
+  return first ? [first, ...ready.filter((q) => q.text !== first.text)] : ready;
+}
 export const BUDGETS_QUESTION: FynQuestion = { text: 'Am I over any budget?', lookup: 'BUDGETS', categories: [], from: null, to: null };
 
 /**

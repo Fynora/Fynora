@@ -22,6 +22,14 @@ describe('suggestCategoryLook', () => {
     expect(suggestCategoryLook('Bus').icon).toBe('bus');
   });
 
+  it('knows everyday names people here use', () => {
+    const icons = ['Medical', 'Auto', 'Rickshaw', 'Wi-Fi', 'Spa', 'Room rent', 'Kirana store', 'Maid salary', 'Tea stall', 'SIP']
+      .map((name) => suggestCategoryLook(name).icon);
+    expect(icons).toEqual([
+      'heart-pulse', 'car-front', 'car-front', 'wifi', 'scissors', 'home', 'shopping-basket', 'spray-can', 'coffee', 'sprout',
+    ]);
+  });
+
   it('has a plain tag for what it does not know', () => {
     for (const name of ['Zzyzx', '', '   ', '123', 'चाय', '☕', 'constructor']) {
       expect(suggestCategoryLook(name), name).toEqual({ icon: 'tag', color: 'gray' });

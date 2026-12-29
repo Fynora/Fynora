@@ -167,7 +167,7 @@ export function AskOnceCard() {
                 <motion.button
                   whileTap={{ scale: 0.96 }}
                   onClick={() => resolve(t.id)}
-                  disabled={!picks[t.id]}
+                  disabled={creatingFor === t.id || !picks[t.id]}
                   className="bg-primary text-on-primary text-xs font-medium rounded-lg px-3 py-1.5 flex items-center gap-1 flex-shrink-0 disabled:opacity-40"
                 >
                   <Check size={13} /> Confirm

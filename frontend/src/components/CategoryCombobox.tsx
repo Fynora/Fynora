@@ -31,6 +31,9 @@ interface CategoryComboboxProps {
    */
   onSelect?: (category: CategoryOption) => void;
   excludeCategoryId?: string;
+  /** Optional. Told when this picker's own box (new, change or delete a category) takes its place, and when it goes: a
+   *  Save beside it must wait, or it would use the category picked before and drop what is in the box. */
+  onBoxOpen?: (open: boolean) => void;
   /**
    * Associates an external `<label htmlFor>` with the real input. Ledger's edit modal has carried
    * `<label htmlFor="edit-txn-category">` since long before this component existed; when the
@@ -45,7 +48,7 @@ type Panel =
   | { kind: 'delete'; category: CategoryOption };
 
 export function CategoryCombobox({
-  value, onChange, onCreateNew, onSelect, excludeCategoryId, inputId,
+  value, onChange, onCreateNew, onSelect, excludeCategoryId, onBoxOpen, inputId,
 }: CategoryComboboxProps) {
   // Shared cache key, deliberately: AskOnceCard renders one of these per row (up to ten) and
   // MerchantGroupReviewCard one per merchant group. With a local useState fetch that was N
@@ -62,6 +65,8 @@ export function CategoryCombobox({
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
+  const boxOpen = panel !== null;
+  useEffect(() => { onBoxOpen?.(boxOpen); }, [boxOpen, onBoxOpen]);
   const containerRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);

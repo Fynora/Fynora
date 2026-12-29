@@ -2665,14 +2665,22 @@ describe('money with people, from the detail sheet', () => {
     })));
   });
 
+  it('"Ask Fyn" opens Fyn from this page', async () => {
+    jest.mocked(entitlementsApi.mine).mockResolvedValueOnce({ planCode: 'FREE', planName: 'Free', features: { FYN_CHAT: true, FYN_ANSWERS: true } });
+    transactions.search.mockResolvedValue(page([credit()]) as never);
+    renderScreen();
+    fireEvent.press(await screen.findByRole('button', { name: 'Ask Fyn' }));
+    expect(mockNavigate).toHaveBeenLastCalledWith('Fyn', { place: { screen: 'transactions' }, nonce: expect.any(Number) });
+  });
+
   it('"Ask Fyn about ..." closes the details and opens Fyn with the question', async () => {
     jest.mocked(entitlementsApi.mine).mockResolvedValueOnce({ planCode: 'FREE', planName: 'Free', features: { FYN_CHAT: true, FYN_ANSWERS: true } });
     transactions.search.mockResolvedValue(page([credit({ type: 'EXPENSE', amount: -500, categoryId: 'c-1', categoryName: 'Shopping', reconciliationStatus: 'OK' })]) as never);
     renderScreen();
     fireEvent.press(await screen.findByText('Flatmate share'));
     fireEvent.press(await screen.findByRole('button', { name: /^Ask Fyn about Shopping in / }));
-    expect(mockNavigate).toHaveBeenLastCalledWith('More',
-      { screen: 'Fyn', params: { ask: expect.objectContaining({ categories: ['Shopping'] }), nonce: expect.any(Number) }, initial: false });
+    expect(mockNavigate).toHaveBeenLastCalledWith('Fyn',
+      { ask: expect.objectContaining({ categories: ['Shopping'] }), nonce: expect.any(Number) });
     expect(screen.queryByText('Transaction Details')).toBeNull();
   });
 

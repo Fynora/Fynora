@@ -76,6 +76,13 @@ export function CategoryCreateEditPanel({
   /** Made here already: the screen that opened the box is still working with it, so its own name is not news. */
   const [created, setCreated] = useState<CategoryOption | null>(null);
   const nameHelp = useId();
+  // Closed while saving (Cancel, or Skip on the screen around it): a new category is made, but not used for anything.
+  // A changed one is still passed on, or the screen would go on using its old name.
+  const open = useRef(false);
+  useEffect(() => {
+    open.current = true;
+    return () => { open.current = false; };
+  }, []);
 
   const typed = name.trim();
   const suggested = suggestCategoryLook(mode === 'create' ? name : '');
@@ -106,6 +113,8 @@ export function CategoryCreateEditPanel({
     const box = iconsRef.current;
     const chosen = box?.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (!box || !chosen || pickedIcon != null && pickedIcon !== initialIcon) return;
+    // Nothing to suggest: the plain tag is in the last group, so following it would open the list at its end.
+    if (pickedIcon == null && icon === 'tag') { box.scrollTop = 0; return; }
     const [outer, inner] = [box.getBoundingClientRect(), chosen.getBoundingClientRect()];
     if (inner.top < outer.top || inner.bottom > outer.bottom) box.scrollTop += inner.top - outer.top - 32;
   }, [icon, pickedIcon, initialIcon, optionsQ.data]);
@@ -133,7 +142,7 @@ export function CategoryCreateEditPanel({
       // included -- same reason CategoryDeleteDialog invalidates this after a reassignment.
       // Create can't affect existing transactions, so it is left alone.
       if (mode === 'edit') void queryClient.invalidateQueries({ queryKey: ['transactions'] });
-      onSaved(saved);
+      if (open.current || mode === 'edit') onSaved(saved);
     } catch (e: any) {
       setError(e?.response?.data?.message ?? "We couldn't save this category. Please try again.");
     } finally {
