@@ -964,6 +964,47 @@ input, textarea, select {
 .sum-note { grid-area: note; font-size: 13px; color: #B5B2A9; }
 .sum-counted { grid-area: counted; margin-top: 4px; padding: 10px 0 4px 18px; border-top: 1px solid #ffffff1f; list-style: disc; font-size: 13px; line-height: 1.6; color: #D3CEC4; }
 
+.glass-panel.tx-list { container-type: inline-size; padding-block: 4px 14px; }
+.tx-list.is-old .tx-day { opacity: 0.5; }
+.tx-day-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 16px 0 6px; font-size: 13px; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.tx-day-head h2 { font: 600 13px/1.5 Manrope, Inter, sans-serif; color: rgb(var(--color-ink)); }
+.tx-row {
+  position: relative; display: grid; grid-template-columns: 36px minmax(0, 1.5fr) minmax(0, 190px) minmax(0, 170px) minmax(116px, auto); align-items: center; gap: 0 16px;
+  min-height: 56px; margin: 0 -12px; padding: 6px 12px; border-top: 1px solid rgb(var(--color-ink) / 0.07);
+}
+.tx-row:hover { background: rgb(var(--color-ink) / 0.02); }
+/* An outline, not a filled row: a filled one made the red and the green too faint. */
+.tx-row.is-open { border-radius: 10px; background: rgb(var(--color-ink) / 0.02); box-shadow: inset 0 0 0 1.5px rgb(var(--color-ink) / 0.5); }
+.tx-open { min-width: 0; max-width: 100%; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; color: rgb(var(--color-ink)); outline: 0; }
+.tx-open::after { content: ''; position: absolute; inset: 0; border-radius: 10px; }
+.tx-open:focus-visible::after { outline: 2px solid rgb(var(--color-ink) / 0.6); outline-offset: -2px; }
+.tx-word { flex: none; padding: 1px 8px; border-radius: 99px; background: rgb(var(--color-ink) / 0.07); font-size: 12px; color: var(--color-muted); }
+.tx-word.is-ask { display: inline-flex; align-items: center; gap: 6px; padding: 0; background: none; font-weight: 500; color: var(--color-warning); }
+.tx-word.is-ask::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.tx-under { display: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 1.3; color: var(--color-muted); }
+.tx-under-category { display: none; }
+.tx-category {
+  position: relative; z-index: 1; display: flex; align-items: center; justify-self: start; gap: 8px; max-width: 100%; min-height: 36px; margin-left: -4px; padding: 3px 12px 3px 3px;
+  border: 1px solid transparent; border-radius: 12px; font-size: 0.875rem; color: rgb(var(--color-ink));
+}
+.tx-category:hover, .tx-category[aria-expanded='true'] { border-color: rgb(var(--color-ink) / 0.14); background: rgb(var(--color-ink) / 0.05); }
+.tx-account { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; color: var(--color-muted); }
+.tx-amount { font-size: 15px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tx-pop-in { animation: txPop 0.35s cubic-bezier(0.22, 0.8, 0.2, 1); }
+@keyframes txPop { from { transform: scale(0.6); } 60% { transform: scale(1.12); } }
+@container (max-width: 800px) {
+  .tx-row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 170px) minmax(96px, auto); }
+  .tx-account { display: none; }
+  .tx-under { display: block; }
+}
+/* The category keeps its tile, as the button, and gives its name to the line under the title. */
+@container (max-width: 560px) {
+  .tx-row { grid-template-columns: 36px minmax(0, 1fr) auto auto; gap: 0 10px; min-height: 62px; }
+  .tx-under-category { display: inline; }
+  .tx-category { grid-column: 4; grid-row: 1; margin: 0 -6px 0 0; padding: 7px; }
+  .tx-category > .truncate { display: none; }
+}
+
 @media (max-width: 1200px) {
   .sum { grid-template-areas: 'scope scope help' 'figures bars bars' 'where where where' 'note note note' 'counted counted counted'; column-gap: 32px; padding-inline: 22px; }
   .sum-scope { max-width: none; align-self: center; }
@@ -982,7 +1023,8 @@ input, textarea, select {
   .tx-field { font-size: 16px; }
 }
 @media (max-width: 600px), (pointer: coarse) { .sum-back, .sum-help button, .tx-button, .tx-icon, .tx-option, .tx-field { min-height: 44px; } .tx-icon { width: 44px; } }
-@media (prefers-reduced-motion: reduce) { .sum-bars.is-growing b { animation: none; } }
+@media (pointer: coarse) { .tx-category { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .sum-bars.is-growing b, .tx-pop-in { animation: none; } }
 
 /* ------------------------------------------------------------------ */
 /*  After paying for Plus (components/PlusOpening.tsx): dark halves     */

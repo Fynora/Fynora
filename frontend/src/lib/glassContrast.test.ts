@@ -73,6 +73,16 @@ describe.each([
     for (const under of behind) expect(contrast(colour, under)).toBeGreaterThanOrEqual(4.5);
   });
 
+  // Transactions: the row under the pointer and the one that is open are tinted, not filled.
+  it.each(Object.entries(text))('%s reads on the open payment', (_name, colour) => {
+    const tint = /rgb\(var\(--color-ink\) \/ ([\d.]+)\)/.exec(value('.tx-row.is-open', 'background'))!;
+    for (const under of behind) {
+      const panel = over(value(page, '--glass-fill'), under);
+      const row = text.ink.map((c, i) => c * Number(tint[1]) + panel[i] * (1 - Number(tint[1]))) as Rgb;
+      expect(contrast(colour, row)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('the top bar and the month list read over the page and over the hero', () => {
     const hero = over(value(theme === 'light' ? '.flow-hero' : '.dark .flow-hero', 'background'), ground);
     for (const under of [...behind, hero]) {
