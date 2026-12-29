@@ -204,6 +204,45 @@ class MoneyFlowAnswersTest {
     }
 
     @Test
+    void theNewestMonthGivesNoReasonUntilItIsWhole() {
+        for (int day : List.of(1, 10, 31)) row(LocalDate.of(2026, 10, day), "9000.00", groceries, ReconciliationStatus.OK);
+        for (int day : List.of(1, 4, 8)) row(LocalDate.of(2026, 11, day), "1000.00", groceries, ReconciliationStatus.OK);
+
+        // Eight days of November against all of October would read as "Groceries 24,000 less".
+        DashboardSummaryDto summary = dashboard.summarize(userId);
+
+        assertThat(summary.expenseDeltaPct()).isNotNull();
+        assertThat(summary.expenseCategoryMovers()).isEmpty();
+        assertThat(reports.forMonth(userId, "2026-11").expenseCategoryMovers()).isEmpty();
+
+        // The rest of the month arrives.
+        row(LocalDate.of(2026, 11, 30), "1000.00", groceries, ReconciliationStatus.OK);
+        assertThat(dashboard.summarize(userId).expenseCategoryMovers()).hasSize(1)
+                .isEqualTo(reports.forMonth(userId, "2026-11").expenseCategoryMovers());
+    }
+
+    @Test
+    void theNewestMonthGivesNoReasonWhileAStatementIsMissingFromEitherMonth() {
+        for (int day : List.of(1, 10, 31)) row(LocalDate.of(2026, 10, day), "9000.00", groceries, ReconciliationStatus.OK);
+        for (int day : List.of(1, 10, 30)) row(LocalDate.of(2026, 11, day), "1000.00", groceries, ReconciliationStatus.OK);
+        assertThat(dashboard.summarize(userId).expenseCategoryMovers()).hasSize(1);
+
+        for (YearMonth holed : List.of(YearMonth.of(2026, 10), YearMonth.of(2026, 11))) {
+            when(coverage.gapsForUser(userId)).thenReturn(List.of(
+                    new AccountCoverageService.DateRange(holed.atDay(12), holed.atDay(20))));
+            assertThat(dashboard.summarize(userId).expenseCategoryMovers()).as("hole in " + holed).isEmpty();
+            assertThat(reports.forMonth(userId, "2026-11").expenseCategoryMovers()).as("hole in " + holed).isEmpty();
+        }
+
+        // No hole, but the account's own statements stop on the 11th.
+        when(coverage.gapsForUser(userId)).thenReturn(List.of());
+        when(coverage.latestCoverageEnds(userId)).thenReturn(Map.of(bank.getId(), LocalDate.of(2026, 11, 11)));
+        when(transactions.findAccountIdsWithTransactionsBetween(eq(userId), any(), any(), any())).thenReturn(List.of(bank.getId()));
+        assertThat(dashboard.summarize(userId).expenseCategoryMovers()).isEmpty();
+        assertThat(reports.forMonth(userId, "2026-11").expenseCategoryMovers()).isEmpty();
+    }
+
+    @Test
     void changesOfTheSameSizeKeepOneOrder() {
         Map<String, BigDecimal> before = Map.of("Fuel", new BigDecimal("100"), "Dining", new BigDecimal("300"));
         Map<String, BigDecimal> now = Map.of("Fuel", new BigDecimal("300"), "Dining", new BigDecimal("100"), "Bills", new BigDecimal("200"));

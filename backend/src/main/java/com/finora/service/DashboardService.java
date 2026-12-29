@@ -238,9 +238,13 @@ public class DashboardService {
         // (activeForTotals, so a larger SIP is never named as why expenses rose), not
         // InsightsService's rolling 3-month average (a different prior-period definition) -- a
         // category breakdown computed on a different comparison than the number it's explaining would
-        // be a fresh instance of the class of bug Comparison Gating exists to prevent. Empty whenever expenseDeltaPct itself is null: there's nothing to explain about a
-        // number that isn't being shown, and #490's "Why?" disclosure already covers that case.
+        // be a fresh instance of the class of bug Comparison Gating exists to prevent. Empty whenever
+        // expenseDeltaPct itself is null: there's nothing to explain about a number that isn't being
+        // shown, and #490's "Why?" disclosure already covers that case. Empty too until both months are
+        // held in full, as Reports has it: eight days of November against all of October would name every
+        // category as spending "less".
         List<DashboardSummaryDto.CategoryMover> expenseCategoryMovers = expenseDeltaPct != null
+                && statementReach.holdsMonthAndTheOneBefore(userId, liveAccountIds, reportRows.latestDate(userId), YearMonth.parse(currentMonth))
                 ? CategoryMovers.between(categorySpendForMonth(activeForTotals, currentMonth, categoriesById, spend),
                         categorySpendForMonth(activeForTotals, priorMonth, categoriesById, spend))
                 : List.of();

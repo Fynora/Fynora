@@ -179,7 +179,7 @@ function Answer({ month, flow, firstLoad, selectedKey, onSelect, onOpenCategory,
               const row = (
                 <>
                   <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                  <span className="w-28 flex-shrink-0 text-right text-[#B5B2A9]">{percent(c.shown, flow.shown.expense)}</span>
+                  <span className="flex-shrink-0 text-right text-[#B5B2A9] sm:w-28">{percent(c.shown, flow.shown.expense)}</span>
                   <span className="flex-shrink-0 whitespace-nowrap text-right font-semibold tabular-nums sm:w-32">{rupees(c.shown)}</span>
                 </>
               );

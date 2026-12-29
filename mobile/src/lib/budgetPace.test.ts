@@ -372,14 +372,21 @@ describe('limitProblem', () => {
 });
 
 describe('closestToLimit', () => {
-  const of = (name: string, spentThisMonth: number, monthlyLimit: number) => ({ name, spentThisMonth, monthlyLimit });
+  const of = (categoryName: string, spentThisMonth: number, monthlyLimit: number) => ({ categoryName, spentThisMonth, monthlyLimit });
+  const names = (budgets: { categoryName: string }[]) => budgets.map((b) => b.categoryName);
   it('puts the budget with the least of its limit left first, by share and not by rupees', () => {
     const budgets = [of('Rent', 20000, 40000), of('Fun', 0, 500), of('Dining', 950, 1000), of('Fuel', 1500, 1000)];
-    expect(closestToLimit(budgets).map((b) => b.name)).toEqual(['Fuel', 'Dining', 'Rent', 'Fun']);
-    expect(budgets.map((b) => b.name)).toEqual(['Rent', 'Fun', 'Dining', 'Fuel']);
+    expect(names(closestToLimit(budgets))).toEqual(['Fuel', 'Dining', 'Rent', 'Fun']);
+    expect(names(budgets)).toEqual(['Rent', 'Fun', 'Dining', 'Fuel']);
   });
-  it('keeps the given order for equal shares, and puts a budget with no limit last', () => {
-    expect(closestToLimit([of('None', 300, 0), of('B', 5, 10), of('A', 50, 100), of('Unspent', 0, 100)]).map((b) => b.name))
-      .toEqual(['B', 'A', 'Unspent', 'None']);
+  it('gives one order however the list arrives: equal shares go by the bigger limit, then by name', () => {
+    // Nothing spent yet, as on the 1st, or before this month's statement is in.
+    const unspent = [of('Fuel', 0, 2000), of('Rent', 0, 40000), of('Bills', 0, 2000), of('Food', 0, 9000)];
+    for (const list of [unspent, [...unspent].reverse()]) {
+      expect(names(closestToLimit(list))).toEqual(['Rent', 'Food', 'Bills', 'Fuel']);
+    }
+  });
+  it('puts a budget with no limit last', () => {
+    expect(names(closestToLimit([of('None', 300, 0), of('B', 5, 10), of('Unspent', 0, 100)]))).toEqual(['B', 'Unspent', 'None']);
   });
 });

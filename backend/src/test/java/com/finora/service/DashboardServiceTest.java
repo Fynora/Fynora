@@ -1780,6 +1780,8 @@ class DashboardServiceTest {
         StatementReachService reach = mock(StatementReachService.class);
         when(reach.historyEdges(any(), any(), any(), any())).thenAnswer(i ->
                 new StatementReachService.HistoryEdges(i.getArgument(2), i.getArgument(3)));
+        // Whether both months are whole is MoneyFlowAnswersTest's question, asked of the real service.
+        when(reach.holdsMonthAndTheOneBefore(any(), any(), any(), any())).thenReturn(true);
         return reach;
     }
 

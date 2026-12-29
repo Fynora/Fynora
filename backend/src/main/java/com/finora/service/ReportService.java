@@ -338,7 +338,8 @@ public class ReportService {
      * {@link #totalsOf}, the same refund-netted, deleted-account-safe computation {@link #forRange} gives,
      * so the two sides of the comparison are built identically. Whether the comparison is trustworthy is
      * decided by {@link MonthComparisonGate}, the same rule the Dashboard applies -- this method only
-     * gathers its inputs and does the arithmetic. Income and net are left out while either month has money not counted yet: counting it could turn "less" into "more".
+     * gathers its inputs and does the arithmetic. Income and net are left out while either month has money
+     * not counted yet: counting it could turn "less" into "more".
      */
     private ReportDto.MonthComparison comparisonFor(YearMonth month, BigDecimal income, BigDecimal expense,
                                                BigDecimal unresolvedInflow, int transactionCount, MonthCoverage coverage,
