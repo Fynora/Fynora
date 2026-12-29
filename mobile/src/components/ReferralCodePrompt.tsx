@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppModal } from './AppModal';
+import { TextInput } from './TextInput';
 import { useAuth } from '../context/AuthContext';
 import { referralsApi } from '../api/endpoints';
 import { toUserMessage } from '../lib/apiError';

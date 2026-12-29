@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { peopleApi, type WhoseCandidate } from '../../api/endpoints';
 import { Button } from '../Button';
+import { TextInput } from '../TextInput';
 import { fmtDate } from '../../lib/format';
 import { radius, spacing, typography, useTheme } from '../../theme';
 

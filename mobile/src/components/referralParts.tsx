@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card } from './Card';
+import { TextInput } from './TextInput';
 import { referralsApi, type MyReferralEntry, type ReferralGrantEntry } from '../api/endpoints';
 import { fmtCurrency, fmtDate } from '../lib/format';
 import { toUserMessage } from '../lib/apiError';

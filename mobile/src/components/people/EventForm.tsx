@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import type { EventRequest } from '../../api/endpoints';
 import { Button } from '../Button';
 import { DateField } from '../DateField';
+import { TextInput } from '../TextInput';
 import { radius, spacing, typography, useTheme } from '../../theme';
 
 /** The server's limit on an event's name (EventService.MAX_NAME). */

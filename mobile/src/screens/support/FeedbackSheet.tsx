@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View
+  KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View
 } from 'react-native';
 import { AppModal } from '../../components/AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import { reportTransportFailure, requestStartedAt } from '../../lib/monitoring';
 import { useSingleFlight } from '../../lib/useSingleFlight';
 import { radius, spacing, useTheme } from '../../theme';
 import { GlassSurface } from '../../components/GlassSurface';
+import { TextInput } from '../../components/TextInput';
 
 const TYPES: { value: FeedbackType; label: string }[] = [
   { value: 'BUG', label: 'Something’s broken' },

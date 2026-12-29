@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, TextInput, View, type HostInstance } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { exitSurveyApi, type ExitSurveyCard, type ExitSurveyReason } from '../api/endpoints';
@@ -12,6 +12,7 @@ import { useSingleFlight } from '../lib/useSingleFlight';
 import { radius, spacing, typography, useTheme } from '../theme';
 import { Button } from './Button';
 import { Card } from './Card';
+import { TextInput } from './TextInput';
 
 // Under 'entitlements', so whatever refreshes the customer's plan (a purchase here, or a billing change noticed from
 // another device) also asks again whether to show this.

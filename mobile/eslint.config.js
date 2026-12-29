@@ -102,6 +102,11 @@ module.exports = defineConfig([
               importNames: ['Alert'],
               message: "Use AppAlert from 'lib/appAlert' -- a native Alert cannot be hidden while the app is locked.",
             },
+            {
+              name: 'react-native',
+              importNames: ['TextInput'],
+              message: "Use TextInput from 'components/TextInput' -- a reused iOS field keeps the last one's line height, which drops the placeholder.",
+            },
           ],
         },
       ],

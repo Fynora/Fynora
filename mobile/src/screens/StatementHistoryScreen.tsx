@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   FlatList, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet,
-  Text, TextInput, View
+  Text, View
 } from 'react-native';
 import { AppAlert } from '../lib/appAlert';
 import { AppModal } from '../components/AppModal';
@@ -39,6 +39,7 @@ import type { AccountStatementGroup, StatementSummary } from '../types';
 import { trackNavigation } from '../lib/trackNavigation';
 import { StatementRefreshBanner } from '../components/StatementRefreshBanner';
 import { GlassScreen } from '../components/GlassScreen';
+import { TextInput } from '../components/TextInput';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
 
 /** Mirrors the backend's 7-day retention window for a deleted account's history. */
