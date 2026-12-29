@@ -90,7 +90,7 @@ export function useAppPathDeepLink(
         screen: 'SupportTicketDetail', params: { ticketId: target.ticketId }, initial: false,
       });
     } else if (target.screen === 'Statements') {
-      // Every link here is about one upload, which is in the list that is closed until asked for.
+      // Every link here is about one upload, in a list that is closed until asked for. Untracked, as above.
       navigationRef.navigate('More', { screen: 'Statements', params: { openUploads: Date.now() }, initial: false });
     } else {
       navigationRef.navigate('More', { screen: target.screen, initial: false });

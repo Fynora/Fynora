@@ -10,10 +10,11 @@ import { fmtDate } from '../../lib/format';
 import { rowTitle } from '../../lib/ledgerRows';
 import { importAgainBlocked, money, moneyInOut, onlyMonthAdded, returningWith, rowName, transactionCount } from '../../lib/statementRows';
 import { sameFile, type StatementDates, type StatementEntry } from '../../lib/statementScreen';
+import { AMOUNT_MAX_SCALE } from '../../lib/useLargeFontScale';
 import type { Transaction } from '../../types';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import { withAlpha } from '../../theme/glass';
-import { Line, SheetButton, TextLink } from './SheetParts';
+import { Line, SheetButton, TextLink, useStacked } from './SheetParts';
 import type { StatementActions } from './useStatementActions';
 
 const FIRST = 5;
@@ -152,7 +153,7 @@ export function StatementFace({ entry: { statement: s, group }, dates, actions, 
       style={({ pressed }) => [styles.quiet, (pressed || off) && styles.off]}
     >
       <Ionicons name={icon} size={18} color={color} />
-      <Text style={[typography.labelM, { color }]}>{label}</Text>
+      <Text style={[typography.labelM, styles.shrink, { color }]}>{label}</Text>
     </Pressable>
   );
   const bottom = (
@@ -178,18 +179,25 @@ export function StatementFace({ entry: { statement: s, group }, dates, actions, 
 
 function TransactionRow({ t }: { t: Transaction }) {
   const c = useTheme();
+  const stacked = useStacked();
   const income = t.type === 'INCOME';
   const about = [fmtDate(t.date), t.categoryName, t.reconciliationStatus === 'DUPLICATE' && 'Duplicate, not counted'].filter(Boolean).join(', ');
+  const amount = (
+    <Text maxFontSizeMultiplier={AMOUNT_MAX_SCALE} style={[typography.numberS, { color: income ? c.successInk : c.dangerInk }]}>
+      {income ? '+' : '-'}{money(t.amount)}
+    </Text>
+  );
   return (
     <View accessible style={[styles.row, { borderTopColor: withAlpha(c.ink, 0.1) }]}>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <MerchantLogo merchant={t.merchant || rowTitle(t)} domain={t.logoDomain} size={36} />
       </View>
-      <View style={styles.grow}>
-        <Text numberOfLines={2} style={[typography.bodyM, { color: c.ink }]}>{rowTitle(t)}</Text>
+      <View testID="transaction-words" style={styles.grow}>
+        <Text numberOfLines={stacked ? undefined : 2} style={[typography.bodyM, { color: c.ink }]}>{rowTitle(t)}</Text>
         <Text style={[typography.bodyS, { color: c.mutedInk }]}>{about}</Text>
+        {stacked ? amount : null}
       </View>
-      <Text style={[typography.numberS, { color: income ? c.successInk : c.dangerInk }]}>{income ? '+' : '-'}{money(t.amount)}</Text>
+      {stacked ? null : amount}
     </View>
   );
 }
@@ -201,6 +209,7 @@ const styles = StyleSheet.create({
   heading: { gap: 2, marginTop: spacing.sm, marginBottom: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.ms, paddingVertical: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth },
   grow: { flex: 1 },
+  shrink: { flexShrink: 1 },
   imported: { marginTop: spacing.ms },
   last: { marginTop: spacing.ms, borderTopWidth: StyleSheet.hairlineWidth },
   quiet: { flexDirection: 'row', alignItems: 'center', gap: spacing.ms, minHeight: 48 },

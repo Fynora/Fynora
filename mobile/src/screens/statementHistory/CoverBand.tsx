@@ -1,11 +1,12 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { HeroText } from '../../components/moneyFlow/HeroText';
+import { BIG_TEXT_MAX_SCALE, HeroText } from '../../components/moneyFlow/HeroText';
 import { HeroButton, HeroLink, HeroPanel } from '../../components/moneyFlow/MoneyFlowHero';
 import { FLOW_TONES } from '../../lib/heroTones';
 import { bandLine } from '../../lib/statementScreen';
 import { countInYear, type GapBar } from '../../lib/statementTimeline';
 import { radius, spacing } from '../../theme';
+import { useStacked } from './SheetParts';
 import type { StatementScreen } from './useStatementScreen';
 import { StripPicture } from './YearStrip';
 
@@ -18,12 +19,14 @@ export function CoverBand({ screen, onOpenGap, onImport }: {
   screen: Pick<StatementScreen, 'groups' | 'rows' | 'year' | 'years' | 'setYear' | 'short' | 'checkingGaps'>;
   onOpenGap: (gap: GapBar) => void; onImport: () => void;
 }) {
+  // The arrows leave too little room for the longest word at big text.
+  const stacked = useStacked();
   const { groups, rows, year, years, setYear, short } = screen;
   if (groups.length === 0) {
     return (
       <HeroPanel>
         <StripPicture covered={EXAMPLE} gaps={EXAMPLE_GAP} onHero />
-        <HeroText type="numberM" tone="text" accessibilityRole="header" style={styles.below}>Every statement you import is kept here</HeroText>
+        <HeroText maxFontSizeMultiplier={BIG_TEXT_MAX_SCALE} type="numberM" tone="text" accessibilityRole="header" style={styles.below}>Every statement you import is kept here</HeroText>
         <HeroText style={styles.line}>See which dates you have for each account, open any of them, and save the original file again whenever you need it.</HeroText>
         <HeroButton label="Import a statement" onPress={onImport} />
       </HeroPanel>
@@ -32,7 +35,7 @@ export function CoverBand({ screen, onOpenGap, onImport }: {
   if (short) {
     return (
       <HeroPanel>
-        <HeroText type="numberM" tone="text" accessibilityRole="header">{short.title}</HeroText>
+        <HeroText maxFontSizeMultiplier={BIG_TEXT_MAX_SCALE} type="numberM" tone="text" accessibilityRole="header">{short.title}</HeroText>
         {short.line ? <HeroText style={styles.line}>{short.line}</HeroText> : null}
       </HeroPanel>
     );
@@ -49,12 +52,12 @@ export function CoverBand({ screen, onOpenGap, onImport }: {
   );
   return (
     <HeroPanel>
-      <View style={styles.head}>
-        <HeroText type="numberM" tone="text" accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.grow}>
+      <View testID="band-head" style={[styles.head, stacked && styles.stacked]}>
+        <HeroText maxFontSizeMultiplier={BIG_TEXT_MAX_SCALE} type="numberM" tone="text" accessibilityRole="header" accessibilityLiveRegion="polite" style={stacked ? null : styles.grow}>
           {count === 0 ? 'No statements' : `${count} statement${count === 1 ? '' : 's'}`} in {year}
         </HeroText>
         {years.first !== years.last ? (
-          <View style={styles.arrows}>
+          <View style={[styles.arrows, stacked && styles.arrowsBelow]}>
             {arrow(year - 1, 'chevron-back', year <= years.first)}
             {arrow(year + 1, 'chevron-forward', year >= years.last)}
           </View>
@@ -68,8 +71,10 @@ export function CoverBand({ screen, onOpenGap, onImport }: {
 
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start' },
   grow: { flex: 1 },
   arrows: { flexDirection: 'row', marginVertical: -spacing.sm, marginRight: -spacing.sm },
+  arrowsBelow: { marginVertical: 0, marginLeft: -spacing.sm },
   arrow: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg },
   pressed: { backgroundColor: FLOW_TONES.chosen },
   off: { opacity: 0.35 },

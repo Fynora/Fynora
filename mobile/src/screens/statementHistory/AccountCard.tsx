@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { BankLogo } from '../../components/BankLogo';
 import { Card } from '../../components/Card';
@@ -11,12 +11,11 @@ import { todayLocal } from '../../lib/dueDate';
 import { AMOUNT_MAX_SCALE } from '../../lib/useLargeFontScale';
 import { spacing, typography, useTheme } from '../../theme';
 import { withAlpha } from '../../theme/glass';
+import { useStacked } from './SheetParts';
 import { YearStrip } from './YearStrip';
 
 /** The pressed row, for returning to it. Empty once the row is gone. */
 export type RowRef = React.RefObject<React.ComponentRef<typeof View> | null>;
-/** Font scale from which an amount goes under its name; the cut-off PeopleScreen and MenuGroup use. */
-const BIG_TEXT_SCALE = 1.6;
 const DAY_MS = 86_400_000;
 
 /** Mirrors the backend's 7 days (StatementImportService.DELETED_ACCOUNT_RETENTION); the backend is what removes it. */
@@ -44,6 +43,8 @@ export function AccountCard({ row, entries, searching = false, year, dates, onOp
   const [allFor, setAllFor] = useState<number | null>(null);
   const { shown, hidden } = firstEntries(entries, searching || year === null || allFor === year);
   const title = group.statements[0]?.displayTitle?.trim();
+  // The name is right above, so only the number is new when the title starts with it.
+  const under = title?.startsWith(`${group.accountName} `) ? title.slice(group.accountName.length + 1).trim() : title;
 
   return (
     <Card testID={`account-${group.accountId}`} style={styles.card}>
@@ -51,8 +52,8 @@ export function AccountCard({ row, entries, searching = false, year, dates, onOp
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><BankLogo bank={group.bank} size={36} /></View>
         <View style={styles.grow}>
           <Text accessibilityRole="header" style={[typography.cardTitle, { color: c.ink }]}>{group.accountName}</Text>
-          {title && title !== group.accountName ? (
-            <Text accessibilityLabel={spokenStatementTitle(title)} style={[typography.bodyS, { color: c.mutedInk }]}>{title}</Text>
+          {under && under !== group.accountName ? (
+            <Text accessibilityLabel={spokenStatementTitle(under)} style={[typography.bodyS, { color: c.mutedInk }]}>{under}</Text>
           ) : null}
           {group.deleted ? <Text style={[typography.bodyS, { color: c.warningInk }]}>{leavesIn(group.deletedAt)}</Text> : null}
           {group.primarySource === 'ACCOUNT_AGGREGATOR' ? <Text style={[typography.bodyS, { color: c.mutedInk }]}>Bank Sync active</Text> : null}
@@ -79,7 +80,7 @@ export function AccountCard({ row, entries, searching = false, year, dates, onOp
 function StatementRow({ entry, dates, onOpen }: { entry: StatementEntry; dates: StatementDates; onOpen: (entry: Entry, from: RowRef) => void }) {
   const c = useTheme();
   const ref = useRef<React.ComponentRef<typeof View>>(null);
-  const bigText = useWindowDimensions().fontScale >= BIG_TEXT_SCALE;
+  const bigText = useStacked();
   const s = entry.statement;
   const when = datesLine(s, dates);
   const label = rowLabel(s);

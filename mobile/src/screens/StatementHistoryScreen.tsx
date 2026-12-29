@@ -9,6 +9,7 @@ import { Card } from '../components/Card';
 import { GlassScreen } from '../components/GlassScreen';
 import { useGlassSurfaceStyle } from '../components/GlassSurface';
 import { LoadFailed } from '../components/LoadFailed';
+import { BIG_TEXT_MAX_SCALE } from '../components/moneyFlow/HeroText';
 import { StatementGroupCardsSkeleton } from '../components/skeletons/ScreenSkeletons';
 import { SkeletonGroup } from '../components/skeletons/Skeletons';
 import { StatementRefreshBanner } from '../components/StatementRefreshBanner';
@@ -76,6 +77,16 @@ export function StatementHistoryScreen() {
     if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
   }, [navigation]);
 
+  // On a small phone the keyboard would cover every result, so the search box goes to the top once it is up.
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const searchBox = useRef({ y: 0, focused: false });
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', () => {
+      if (searchBox.current.focused) scroller.current?.scrollTo({ y: searchBox.current.y - spacing.sm, animated: true });
+    });
+    return () => shown.remove();
+  }, []);
+
   // Behind the typing: with years of statements the list takes longer to draw than a letter to type.
   const search = useDeferredValue(screen.search).trim();
   const searching = search !== '';
@@ -109,10 +120,15 @@ export function StatementHistoryScreen() {
         <CoverBand screen={screen} onOpenGap={(gap) => { from.current = null; openGap(gap); }} onImport={importStatement} />
         <UnfinishedUploads openedBy={openUploads} onUploadAnother={importStatement} />
         {screen.groups.length > 0 ? (
-          <View style={[styles.search, { borderColor: glass.borderColor, backgroundColor: glass.backgroundColor }]}>
+          <View
+            testID="search-box"
+            onLayout={(e) => { searchBox.current.y = e.nativeEvent.layout.y; }}
+            style={[styles.search, { borderColor: glass.borderColor, backgroundColor: glass.backgroundColor }]}
+          >
             <Ionicons name="search" size={16} color={c.mutedInk} />
             <TextInput
               value={screen.search} onChangeText={screen.setSearch} placeholder="Search statements" placeholderTextColor={c.mutedInk}
+              onFocus={() => { searchBox.current.focused = true; }} onBlur={() => { searchBox.current.focused = false; }}
               accessibilityLabel="Search statements" autoCorrect={false} autoCapitalize="none" returnKeyType="search" clearButtonMode="while-editing"
               style={[typography.bodyM, styles.grow, styles.input, { color: c.ink }]}
             />
@@ -158,16 +174,17 @@ export function StatementHistoryScreen() {
   return (
     <GlassScreen style={styles.grow}>
       <ScrollView
-        testID="statement-history-scroll"
+        ref={scroller} testID="statement-history-scroll"
         contentContainerStyle={padForTabBar(styles.content, tabBar)}
         scrollIndicatorInsets={{ bottom: tabBar }}
         // A locked upload's password field (V379) needs room above the keyboard (iOS; Android resizes
         // the window), and "Add password" takes the first tap rather than only closing it.
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         refreshControl={<AppRefreshControl refreshing={screen.refreshing} onRefresh={() => void screen.refresh()} tintColor={c.primary} />}
       >
-        <Text accessibilityRole="header" style={[typography.screenTitle, { color: c.ink }]}>Statement History</Text>
+        <Text accessibilityRole="header" maxFontSizeMultiplier={BIG_TEXT_MAX_SCALE} style={[typography.screenTitle, { color: c.ink }]}>Statement History</Text>
         {screen.gone ? <Text accessibilityLiveRegion="polite" style={[typography.bodyM, { color: c.mutedInk }]}>{GONE}</Text> : null}
         {error ? <Card><Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>{error}</Text></Card> : null}
         {/* The banner has its own space below it, and is often not there at all. */}
@@ -189,7 +206,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.lg,
     paddingHorizontal: spacing.md,
   },
-  input: { paddingVertical: spacing.sm, minHeight: 44 },
+  // A line height pushes the text to the bottom of the box on iOS.
+  input: { paddingVertical: spacing.sm, minHeight: 44, lineHeight: undefined },
   chipStrip: { marginHorizontal: -spacing.md },
   chips: { gap: spacing.sm, paddingHorizontal: spacing.md },
   chip: { minHeight: 36, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },

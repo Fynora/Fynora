@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { AccessibilityInfo, Modal } from 'react-native';
+import { AccessibilityInfo, Dimensions, Modal, StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen as view, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { accountsApi, entitlementsApi, statementImportsApi } from '../../api/endpoints';
@@ -78,6 +78,32 @@ describe('a statement', () => {
     }
     expect(view.getByText(/Groceries, Duplicate, not counted/)).toBeOnTheScreen();
     expect(view.getAllByText(/^Shop/).map((x) => x.props.children)).toEqual(['Shop b', 'Shop c', 'Shop a']);
+  });
+  it('gives the heading the full width at big text, with every button still there', async () => {
+    const size = jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 3.1 });
+    await open('mar', account());
+    expect(StyleSheet.flatten(view.getByTestId('sheet-header').props.style).flexDirection).toBe('column-reverse');
+    expect(view.getAllByRole('header')[0].props.maxFontSizeMultiplier).toBe(1.8);
+    for (const name of ['Statement before', 'Statement after', 'Close']) expect(button(name)).toBeOnTheScreen();
+    fireEvent.press(button('Import this file again'));
+    expect(button('Close')).toBeOnTheScreen();
+    fireEvent.press(button('Back'));
+    expect(button('Statement before')).toBeOnTheScreen();
+    size.mockRestore();
+  });
+  it('puts a transaction\'s amount under its words at big text, and never cuts its name', async () => {
+    const size = jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 1.5 });
+    await open('mar', account());
+    await loaded();
+    const words = () => view.getAllByTestId('transaction-words')[0];
+    expect(within(words()).queryByText(/₹100\.00/)).toBeNull();
+    view.unmount();
+    size.mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 1.6 });
+    await open('mar', account());
+    await loaded();
+    expect(within(words()).getByText(/₹100\.00/)).toBeOnTheScreen();
+    expect(within(words()).getByText(/^Shop/).props.numberOfLines).toBeUndefined();
+    size.mockRestore();
   });
   it('has a total due and a due date for a card, not balances', async () => {
     await open('mar', account([aStatement('mar', '2026-03-01', '2026-03-31', { totalAmountDue: 4200, paymentDueDate: '2026-04-18', closingBalance: 1 })], { accountType: 'CREDIT_CARD' }));

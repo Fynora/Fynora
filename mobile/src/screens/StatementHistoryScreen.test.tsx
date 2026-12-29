@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, Keyboard, ScrollView } from 'react-native';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { accountsApi, importJobsApi, statementImportsApi, statementRefreshApi, type ImportJobProgress } from '../api/endpoints';
@@ -164,6 +164,22 @@ describe('what is listed', () => {
     expect(screen.queryByRole('button', { name: 'All accounts' })).toBeNull();
     expect(screen.queryByTestId('year-strip')).toBeNull();
   });
+});
+
+it('moves the search box to the top once the keyboard is up, so its results are in sight', async () => {
+  const listeners: Record<string, () => void> = {};
+  const add = jest.spyOn(Keyboard, 'addListener').mockImplementation((name, fn) => { listeners[name] = fn as () => void; return { remove: jest.fn() } as never; });
+  const scrollTo = jest.spyOn(ScrollView.prototype as unknown as { scrollTo: (to: unknown) => void }, 'scrollTo').mockImplementation(() => {});
+  try {
+    show([sbi]);
+    const box = await screen.findByLabelText('Search statements');
+    fireEvent(screen.getByTestId('search-box'), 'layout', { nativeEvent: { layout: { x: 0, y: 340, width: 300, height: 44 } } });
+    act(() => listeners.keyboardDidShow());
+    expect(scrollTo).not.toHaveBeenCalled();
+    fireEvent(box, 'focus');
+    act(() => listeners.keyboardDidShow());
+    expect(scrollTo).toHaveBeenCalledWith({ y: 332, animated: true });
+  } finally { add.mockRestore(); scrollTo.mockRestore(); }
 });
 
 describe('opening and closing', () => {

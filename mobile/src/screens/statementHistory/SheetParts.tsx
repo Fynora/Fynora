@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import { withAlpha } from '../../theme/glass';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+/** Whether text is so big that an amount or a row of buttons goes under its words. PeopleScreen and MenuGroup use the same cut-off. */
+export const useStacked = () => useWindowDimensions().fontScale >= 1.6;
 
 /** A round button in the sheet's header. */
 export function IconButton({ icon, label, onPress, disabled = false }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean }) {

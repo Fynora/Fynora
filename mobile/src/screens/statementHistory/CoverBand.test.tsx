@@ -1,5 +1,5 @@
 import { fireEvent, render, screen as view, within } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 import { aCoverage, aGroup, aStatement } from '../../test/statementData';
 import { timelineRow, type GapBar } from '../../lib/statementTimeline';
 import type { AccountStatementGroup } from '../../types';
@@ -36,6 +36,19 @@ describe('CoverBand', () => {
     expect(view.getByRole('button', { name: 'Year 2027' })).toBeDisabled();
     fireEvent.press(view.getByRole('button', { name: 'Year 2025' }));
     expect(setYear).toHaveBeenCalledWith(2025);
+  });
+  it('puts the arrows under the words at big text, so no word is split', () => {
+    const size = jest.spyOn(Dimensions, 'get');
+    const direction = () => StyleSheet.flatten(view.getByTestId('band-head').props.style).flexDirection;
+    size.mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 1.5 });
+    band();
+    expect(direction()).toBe('row');
+    view.unmount();
+    size.mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 1.6 });
+    band();
+    expect(direction()).toBe('column');
+    expect(view.getByRole('header').props.maxFontSizeMultiplier).toBe(1.8);
+    size.mockRestore();
   });
   it('has no arrows for one year', () => {
     band({ years: { first: 2026, last: 2026 } });

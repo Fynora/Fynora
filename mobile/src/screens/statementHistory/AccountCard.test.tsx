@@ -77,8 +77,12 @@ describe('the account', () => {
   });
   it('has its masked number, spoken without the dots', () => {
     card(eleven);
-    expect(view.getByText('SBI Savings ••4821')).toBeOnTheScreen();
-    expect(view.getByLabelText('SBI Savings ending 4821')).toBeOnTheScreen();
+    expect(view.getByText('••4821')).toBeOnTheScreen();
+    expect(view.getByLabelText('ending 4821')).toBeOnTheScreen();
+  });
+  it("has the server's whole title when the account is called something else", () => {
+    card({ ...eleven, statements: eleven.statements.map((s) => ({ ...s, displayTitle: 'State Bank of India Savings ••4821' })) });
+    expect(view.getByText('State Bank of India Savings ••4821')).toBeOnTheScreen();
   });
   it('says Bank Sync active', () => {
     card(aGroup('a', 'A', [month(1)], { primarySource: 'ACCOUNT_AGGREGATOR' }));

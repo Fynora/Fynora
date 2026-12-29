@@ -3,6 +3,7 @@ import { AccessibilityInfo, findNodeHandle, KeyboardAvoidingView, Platform, Pres
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppModal } from '../../components/AppModal';
 import { GlassSurface } from '../../components/GlassSurface';
+import { BIG_TEXT_MAX_SCALE } from '../../components/moneyFlow/HeroText';
 import { spokenStatementTitle } from '../../lib/statementName';
 import { fullName, rowName } from '../../lib/statementRows';
 import type { Entry } from '../../lib/statementScreen';
@@ -11,7 +12,7 @@ import { radius, spacing, typography, useTheme } from '../../theme';
 import { GapFace } from './GapFace';
 import { ImportAgainFace } from './ImportAgainFace';
 import { PlusFace } from './PlusFace';
-import { IconButton } from './SheetParts';
+import { IconButton, useStacked } from './SheetParts';
 import { StatementFace } from './StatementFace';
 import type { StatementActions } from './useStatementActions';
 import type { StatementScreen } from './useStatementScreen';
@@ -69,10 +70,12 @@ export function StatementSheet({ screen, actions, onClosed }: {
     if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(name);
   }, [name]);
 
+  const stacked = useStacked();
   if (!shown) return null;
   const { entry } = shown;
   const busy = actions.busyId !== null;
   const back = shown.face === 'again' ? actions.endAgain : shown.face === 'plus' ? actions.endPlus : null;
+  const backButton = back ? <IconButton icon="chevron-back" label="Back" onPress={back} disabled={busy} /> : null;
   const close = () => { if (!busy) actions.closeAll(); };
   const when = entry.kind === 'statement' ? screen.dates.get(entry.statement.id) : undefined;
 
@@ -94,24 +97,27 @@ export function StatementSheet({ screen, actions, onClosed }: {
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <Pressable style={styles.backdrop} onPress={close} accessible={false} testID="sheet-backdrop" />
         <GlassSurface testID="statement-sheet" accessibilityViewIsModal style={[styles.sheet, { paddingBottom: insets.bottom + spacing.sm }]}>
-          <View style={styles.header}>
-            {back ? <IconButton icon="chevron-back" label="Back" onPress={back} disabled={busy} /> : null}
-            <View style={styles.flex}>
+          <View testID="sheet-header" style={[styles.header, stacked && styles.stacked]}>
+            {back && !stacked ? backButton : null}
+            <View style={stacked ? null : styles.flex}>
               <Text
                 ref={title} accessibilityRole="header" accessibilityLiveRegion="polite" accessibilityLabel={spokenStatementTitle(heading)}
-                style={[typography.cardTitle, { color: c.ink }]}
+                maxFontSizeMultiplier={BIG_TEXT_MAX_SCALE} style={[typography.cardTitle, { color: c.ink }]}
               >
                 {heading}
               </Text>
-              <Text accessibilityLabel={spokenStatementTitle(sub)} style={[typography.bodyS, { color: c.mutedInk }]}>{sub}</Text>
+              <Text accessibilityLabel={spokenStatementTitle(sub)} maxFontSizeMultiplier={BIG_TEXT_MAX_SCALE} style={[typography.bodyS, { color: c.mutedInk }]}>{sub}</Text>
             </View>
-            {back ? null : (
-              <>
-                <IconButton icon="chevron-back" label="Statement before" onPress={() => go(screen.previous)} disabled={busy || !screen.previous} />
-                <IconButton icon="chevron-forward" label="Statement after" onPress={() => go(screen.next)} disabled={busy || !screen.next} />
-              </>
-            )}
-            <IconButton icon="close" label="Close" onPress={close} disabled={busy} />
+            <View style={[styles.buttons, stacked && styles.buttonsAbove]}>
+              {back && stacked ? backButton : null}
+              {back ? null : (
+                <>
+                  <IconButton icon="chevron-back" label="Statement before" onPress={() => go(screen.previous)} disabled={busy || !screen.previous} />
+                  <IconButton icon="chevron-forward" label="Statement after" onPress={() => go(screen.next)} disabled={busy || !screen.next} />
+                </>
+              )}
+              <IconButton icon="close" label="Close" onPress={close} disabled={busy} />
+            </View>
           </View>
           {entry.kind === 'gap' ? <GapFace entry={entry} onImport={actions.importStatement} />
             : shown.face === 'plus' ? <PlusFace onPlans={actions.showPlans} />
@@ -140,4 +146,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md, paddingTop: spacing.ms,
   },
   header: { flexDirection: 'row', alignItems: 'center', marginRight: -spacing.sm, marginBottom: spacing.sm },
+  // At big text the heading is fixed above what scrolls, so it gets the full width and the buttons go over it.
+  stacked: { flexDirection: 'column-reverse', alignItems: 'stretch' },
+  buttons: { flexDirection: 'row' },
+  buttonsAbove: { justifyContent: 'flex-end' },
 });

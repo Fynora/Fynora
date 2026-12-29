@@ -188,8 +188,7 @@ export function usePushNotificationNavigation(
     else if (route === 'Referrals') navigationRef.navigate('More', { screen: 'Referrals', initial: false });
     else if (route === 'Import') navigationRef.navigate('Import');
     else if (route === 'Insights') navigationRef.navigate('Insights');
-    else if (tap.uploads) navigationRef.navigate('More', { screen: 'Statements', params: { openUploads: Date.now() }, initial: false });
-    else navigationRef.navigate('More', { screen: 'Statements', initial: false });
+    else navigationRef.navigate('More', { screen: 'Statements', params: tap.uploads ? { openUploads: Date.now() } : undefined, initial: false });
   }, [navigationRef, openPerson]);
 
   useEffect(() => {
