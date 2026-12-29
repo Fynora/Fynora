@@ -365,6 +365,36 @@ class StatementConversionServiceTest {
         assertThat(service.convert(request(statement, null), IP).pageCount()).isEqualTo(1);
     }
 
+    /** Opening a PDF is what unpacks it, so the password check and page count need the limits too. */
+    @Test
+    void aSmallFileThatUnpacksToALotIsRefused_lockedOrNot_andTheNextStatementStillConverts() throws Exception {
+        StatementConversionService service = service(true, 5L * 1024 * 1024, 1, 60);
+        byte[] opening = com.finora.imports.pdf.HostilePdfs.objectStream(20, "[]");
+        byte[] page = com.finora.imports.pdf.HostilePdfs.page(20, com.finora.imports.pdf.HostilePdfs.TEXT, null);
+        byte[] locked = com.finora.imports.pdf.HostilePdfs.page(20, com.finora.imports.pdf.HostilePdfs.TEXT, "sample");
+        assertThat(opening.length).as("small enough to be accepted").isLessThan(1024 * 1024);
+
+        assertThat(refusal(() -> service.convert(request(opening, null), IP))).isEqualTo(ErrorCode.CONVERT_FAILED);
+        assertThat(refusal(() -> service.convert(request(page, null), IP))).isEqualTo(ErrorCode.CONVERT_FAILED);
+        assertThat(refusal(() -> service.convert(request(locked, "sample"), IP))).isEqualTo(ErrorCode.CONVERT_FAILED);
+
+        byte[] statement = PdfFixtureBuilder.buildChainedOldestFirstRunningBalanceSample();
+        assertThat(service.convert(request(statement, null), IP).sections().get(0).rows()).hasSize(6);
+    }
+
+    // ---- what could not be read -----------------------------------------------------------------
+
+    @Test
+    void aPaymentLineThatCouldNotBeReadIsCounted_andNoneOnACleanStatement() throws Exception {
+        assertThat(service().convert(request(PdfFixtureBuilder.buildChainedOldestFirstRunningBalanceSample(), null), IP)
+                .sections()).allSatisfy(section -> assertThat(section.unreadLines()).isZero());
+
+        ConvertDto.Section partly = service().convert(request(
+                PdfFixtureBuilder.buildUnreadableAmountCellSample(), null), IP).sections().get(0);
+        assertThat(partly.rows()).hasSize(3);
+        assertThat(partly.unreadLines()).isEqualTo(1);
+    }
+
     // ---- nothing from the statement in the logs -------------------------------------------------
 
     @Test

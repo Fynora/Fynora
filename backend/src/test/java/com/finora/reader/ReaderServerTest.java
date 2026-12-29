@@ -408,4 +408,42 @@ class ReaderServerTest {
         env.put("READER_CONVERTER_MAX_CONCURRENT", "0");
         assertThatThrownBy(() -> ReaderServer.Settings.fromEnvironment(env)).isInstanceOf(IllegalStateException.class);
     }
+
+    // ---- the converter lane's own limits -------------------------------------------------------
+
+    /** A stranger's file is stopped by its size in the converter lane; a customer's import is not
+     *  counted at all. */
+    @Test
+    void theConverterLaneRefusesAFileThatUnpacksToALot_andTheImportLaneDoesNotCount() throws Exception {
+        byte[] opening = com.finora.imports.pdf.HostilePdfs.objectStream(12, "[]");
+        byte[] page = com.finora.imports.pdf.HostilePdfs.page(12, com.finora.imports.pdf.HostilePdfs.TEXT, null);
+        try (LocalReader reader = LocalReader.start()) {
+            assertThat(refusalCode(() -> reader.client.inspect(opening, null, ReaderClient.Lane.CONVERTER)))
+                    .isEqualTo(com.finora.exception.ErrorCode.CONVERT_FAILED);
+            assertThat(refusalCode(() -> reader.client.read(page, null, ReaderProtocol.MODE_NATIVE,
+                    ReaderClient.Lane.CONVERTER))).isEqualTo(com.finora.exception.ErrorCode.CONVERT_FAILED);
+            assertThat(reader.client.read(page, null, ReaderProtocol.MODE_NATIVE)).isNotNull();
+        }
+    }
+
+    /** Halting is for a read that will not stop. One long page used to be such a read: it was only
+     *  looked at between pages, and the halt takes customers' imports in flight with it. */
+    @Test
+    void aLongPageInTheConverterLaneStopsItself_soTheReaderIsNotHalted() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger halts = new java.util.concurrent.atomic.AtomicInteger();
+        byte[] page = com.finora.imports.pdf.HostilePdfs.page(7, "BT /F1 9 Tf 40 700 Td (A) Tj ET\n", null);
+        ReaderServer.Settings settings = new ReaderServer.Settings(0, LocalReader.TOKEN, 11L * 1024 * 1024, 2,
+                java.time.Duration.ofSeconds(120), java.time.Duration.ofSeconds(1), 1, java.time.Duration.ofMillis(300));
+        try (LocalReader reader = LocalReader.start(settings, ReaderServer.productionReaders(), halts::incrementAndGet)) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> reader.client.read(page, null,
+                    ReaderProtocol.MODE_NATIVE, ReaderClient.Lane.CONVERTER)).isInstanceOf(RuntimeException.class);
+            Thread.sleep(1500);
+            assertThat(halts).hasValue(0);
+            assertThat(reader.server().freeConverterSlots()).isEqualTo(1);
+        }
+    }
+
+    private static com.finora.exception.ErrorCode refusalCode(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        return org.assertj.core.api.Assertions.catchThrowableOfType(com.finora.exception.ApiException.class, call).getCode();
+    }
 }

@@ -234,7 +234,7 @@ function Detail({ flow, part, month, toSort, onOpenCategory, onOpenAll }: {
       )}
       {part.kind === 'category' && part.id && <AskFyn name={partName(flow, part)} question={spendingIn(month, partName(flow, part))} />}
       {part.kind === 'category' && !part.id && toSort > 0 && (
-        <Link to="/app/transactions" onClick={() => trackNavigation('transactions', 'contextual')} className="flow-link">Sort them</Link>
+        <Link to="/app/transactions?sort=1" onClick={() => trackNavigation('transactions', 'contextual')} className="flow-link">Sort them</Link>
       )}
       {part.kind === 'rest' && <button type="button" onClick={onOpenAll} className="flow-link">See what's in it</button>}
     </>

@@ -114,8 +114,40 @@ describe('StatementConverter', () => {
 
     expect(screen.getByRole('checkbox')).not.toBeChecked();
     expect(screen.getByLabelText(/statement pdf/i)).toBeDisabled();
+    expect(screen.getByLabelText(/statement pdf/i)).toHaveAccessibleDescription('Tick the box above first, then choose your file.');
     await user.click(screen.getByRole('checkbox'));
     expect(screen.getByLabelText(/statement pdf/i)).toBeEnabled();
+    expect(screen.queryByText(/Tick the box above first/)).not.toBeInTheDocument();
+  });
+
+  it('moves to the result when it is ready, and back to the file when starting again', async () => {
+    convert.mockResolvedValue(RESULT);
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() => expect(availability).toHaveBeenCalled());
+    expect(document.body).toHaveFocus();
+
+    await chooseAndConvert(user, pdf());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Your file is ready' })).toHaveFocus());
+
+    await user.click(screen.getByRole('button', { name: /convert another statement/i }));
+    expect(screen.getByLabelText(/statement pdf/i)).toHaveFocus();
+  });
+
+  it('says so when a line that looks like a transaction was left out, and only then', async () => {
+    convert.mockResolvedValueOnce({ ...RESULT, sections: [{ ...RESULT.sections[0], unreadLines: 2 }] }).mockResolvedValueOnce(RESULT);
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() => expect(availability).toHaveBeenCalled());
+
+    await chooseAndConvert(user, pdf());
+    expect(await screen.findByText(/^2 lines that look like transactions couldn’t be read/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /convert another statement/i }));
+    await user.upload(screen.getByLabelText(/statement pdf/i), pdf());
+    await user.click(screen.getByRole('button', { name: /convert to excel or csv/i }));
+    await screen.findByText('Your file is ready');
+    expect(screen.queryByText(/couldn’t be read/)).not.toBeInTheDocument();
   });
 
   it('converts: sends the file as base64 with consent and the Turnstile token, then offers both downloads', async () => {

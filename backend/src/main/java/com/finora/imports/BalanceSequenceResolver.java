@@ -389,6 +389,15 @@ public final class BalanceSequenceResolver {
         return anyEvidence;
     }
 
+    /**
+     * A payment whose description took in the summary line printed under the table ("... CAFE Opening
+     * Balance 10,000.00"): text before the label and a figure straight after it. An opening-balance
+     * line prints its figure in the Balance column. Read as that line, the oldest payment of a
+     * newest-first statement gave its own balance as the opening one, and a correct statement was held.
+     */
+    private static final java.util.regex.Pattern SUMMARY_LINE_GLUED_ON = java.util.regex.Pattern.compile(
+            "(?<=[a-z][^a-z]{0,20})\\bopening balance ?:? ?(?:inr|rs\\.?|\u20b9)? ?[\\d,]*\\d\\.\\d{2}\\b");
+
     // "brought forward" alongside "opening balance": the same declaration in different words -- a
     // real HSBC savings statement opens its ledger with "BALANCE BROUGHT FORWARD", and
     // ProductEvidenceCollector already treats the phrase as OPENING_BALANCE_FIELD vocabulary.
@@ -398,12 +407,18 @@ public final class BalanceSequenceResolver {
         for (T obs : day) {
             if (obs.description() == null) continue;
             String description = obs.description().toLowerCase(Locale.ROOT);
-            if (description.contains("opening balance")
+            if ((description.contains("opening balance") && !isPaymentWithSummaryGluedOn(obs, description))
                     || (description.contains("brought forward") && !isPageCarryOver(obs, printed))) {
                 return obs;
             }
         }
         return null;
+    }
+
+    /** An opening-balance line moves nothing, or was given its own balance as its amount. */
+    private static boolean isPaymentWithSummaryGluedOn(DatedLink obs, String description) {
+        return !movedNothing(obs) && obs.signedAmount().abs().compareTo(obs.balanceAfter().abs()) != 0
+                && SUMMARY_LINE_GLUED_ON.matcher(description).find();
     }
 
     /** Whether payments are already listed before {@code broughtForward}: above it, or below it on a

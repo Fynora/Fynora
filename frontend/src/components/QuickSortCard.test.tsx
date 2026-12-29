@@ -570,7 +570,7 @@ describe('QuickSortCard on the Dashboard', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Groceries' }));
     }
     expect(await screen.findByText('6 people or businesses still to sort')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open Quick sort' })).toHaveAttribute('href', '/app/transactions');
+    expect(screen.getByRole('link', { name: 'Open Quick sort' })).toHaveAttribute('href', '/app/transactions?sort=1');
     expect(screen.queryByText('SHOP 4')).not.toBeInTheDocument();
     expect(transactionsApi.quickSortAnswer).toHaveBeenCalledTimes(3);
   });

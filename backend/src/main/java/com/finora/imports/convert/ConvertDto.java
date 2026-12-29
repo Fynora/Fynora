@@ -45,11 +45,13 @@ public final class ConvertDto {
      * @param accountType        SAVINGS, CREDIT_CARD... as detected
      * @param accountNumberMasked as printed on the statement, already masked by the parser, or null
      * @param checks             the checks that confirmed this section's amounts
+     * @param unreadLines        lines that look like a transaction and could not be read, so are not in
+     *                           {@code rows}: see {@link UnreadTransactionLines}
      */
     public record Section(String bankName, String accountType, String accountNumberMasked,
                           LocalDate periodStart, LocalDate periodEnd,
                           BigDecimal openingBalance, BigDecimal closingBalance,
-                          List<Row> rows, List<String> checks) {}
+                          List<Row> rows, List<String> checks, int unreadLines) {}
 
     /**
      * One transaction, in the statement's own order. Exactly one of {@code debit} and {@code credit}

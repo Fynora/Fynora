@@ -3,6 +3,8 @@ package com.finora.reader;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finora.exception.ApiException;
 import com.finora.exception.ErrorCode;
+import com.finora.imports.ParseDeadline;
+import com.finora.imports.pdf.PdfExpansionLimit;
 import com.finora.imports.pdf.PdfPageRenderer;
 import com.finora.imports.pdf.PdfTextExtractor;
 import com.finora.imports.pdf.acquisition.DocumentTextAcquirer;
@@ -334,7 +336,7 @@ public final class ReaderServer {
             }
             String lane = exchange.getRequestHeaders().getFirst(ReaderProtocol.LANE_HEADER);
             if (ReaderProtocol.LANE_CONVERTER.equals(lane)) {
-                status = run(exchange, read, converterPermits, settings.converterDeadline());
+                status = run(exchange, limitedForConverter(read), converterPermits, settings.converterDeadline());
             } else if (ReaderProtocol.LANE_CHECKS.equals(lane)) {
                 status = run(exchange, read, checksPermits, settings.checksDeadline());
             } else {
@@ -348,6 +350,16 @@ public final class ReaderServer {
             log.info("reader {} status={} bytes={} ms={}", path, status, size,
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
         }
+    }
+
+    /**
+     * A stranger's file: the converter's own size limits, and a read that stops itself at the lane's
+     * deadline. Without them one such file ran past the deadline and the grace, which halts this
+     * process, customers' imports in flight included.
+     */
+    private Callable<Object> limitedForConverter(Callable<Object> read) {
+        return () -> ParseDeadline.run(ParseDeadline.startingNow(settings.converterDeadline()),
+                () -> PdfExpansionLimit.forConverter(read));
     }
 
     private Callable<Object> readFor(String path, String query, byte[] pdf, String password) {
@@ -450,6 +462,9 @@ public final class ReaderServer {
         }
         try (PDDocument document = needsPassword ? Loader.loadPDF(pdf, password) : Loader.loadPDF(pdf)) {
             return new ReaderProtocol.Inspection(needsPassword, opens, document.getNumberOfPages(), false);
+        } catch (ApiException refused) {
+            // Over the converter's limits, or out of time: not the same as a file that will not open.
+            throw refused;
         } catch (IOException | RuntimeException e) {
             return new ReaderProtocol.Inspection(needsPassword, opens, null, true);
         }

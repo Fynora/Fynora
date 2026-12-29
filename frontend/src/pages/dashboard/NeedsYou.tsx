@@ -41,7 +41,7 @@ const ROWS: Record<NeedsYouKind, (a: NeedsYouAction) => Row> = {
   }),
   PAYMENTS_TO_SORT: (a) => ({
     title: a.count === 1 ? '1 payment needs a category' : `${a.count} payments need a category`,
-    action: a.count === 1 ? 'Sort it' : 'Sort them', to: '/app/transactions', destination: 'transactions',
+    action: a.count === 1 ? 'Sort it' : 'Sort them', to: '/app/transactions?sort=1', destination: 'transactions',
   }),
   DUPLICATES: (a) => ({
     title: a.count === 1 ? '1 possible duplicate' : `${a.count} possible duplicates`,

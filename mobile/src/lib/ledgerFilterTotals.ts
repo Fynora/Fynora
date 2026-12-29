@@ -54,8 +54,7 @@ export function addUpLedgerRows(rows: Transaction[]): LedgerRowSums {
  *
  * Reads on from the last row held rather than by page number (see LedgerPageParam): a transaction
  * added or deleted while this runs would otherwise shift the pages and count a row twice or not at
- * all. A continued answer's totalElements counts only the rows still to come. Mirrors
- * frontend/src/lib/ledgerStats.ts.
+ * all. A continued answer's totalElements counts only the rows still to come.
  */
 export async function fetchLedgerFilterTotals(
   filters: TransactionFilters,

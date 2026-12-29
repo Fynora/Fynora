@@ -103,6 +103,11 @@ describe('NeedsYou', () => {
     ]);
   });
 
+  it('opens Quick sort for payments to sort', () => {
+    show([action('PAYMENTS_TO_SORT')]);
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/app/transactions?sort=1');
+  });
+
   it('skips a kind a newer server added', () => {
     show([action('ADDED_LATER' as NeedsYouKind), action('PAYMENTS_TO_SORT')]);
     expect(rows()).toHaveLength(1);

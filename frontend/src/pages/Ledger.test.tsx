@@ -1,2470 +1,379 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Route, Routes, useLocation, useNavigate, MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { FynOn, fynAsk } from '../test/FynOn';
-import Ledger from './Ledger';
-import { inflowApi, peopleApi, transactionsApi, categoriesApi, accountsApi, budgetsApi, onboardingApi, dashboardApi } from '../api/endpoints';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  accountsApi, categoriesApi, onboardingApi, peopleApi, reportsApi, transactionsApi, type TransactionFilters, type TransactionSummary,
+} from '../api/endpoints';
+import { mockMatchMedia } from '../test/mockMatchMedia';
 import type { Transaction } from '../types';
+import Ledger from './Ledger';
 
-// Ledger has no prior test file -- this covers only what this change adds (the "Why this
-// category?" explanation panel, C6.1's Transaction Explanation panel), not the whole page.
+// The parts have tests of their own (components/transactions). Here: what the page asks for from each address,
+// and that the parts work together.
 vi.mock('../api/endpoints', () => ({
   transactionsApi: {
-    search: vi.fn(),
-    needsReview: vi.fn(),
-    explanation: vi.fn(),
-    remove: vi.fn(),
-    update: vi.fn(),
-    similar: vi.fn(),
-    markTransfer: vi.fn(),
-    unmarkTransfer: vi.fn(),
-    acknowledgeBankCorrection: vi.fn(),
-    correctionHistory: vi.fn(),
-    linkRefund: vi.fn(),
-    unlinkRefund: vi.fn(),
+    search: vi.fn(), summary: vi.fn(), quickSort: vi.fn(), explanation: vi.fn(), source: vi.fn(), update: vi.fn(), updateCategory: vi.fn(), undoCategory: vi.fn(),
+    remove: vi.fn(), similar: vi.fn(),
   },
-  categoriesApi: { list: vi.fn(), options: vi.fn(), create: vi.fn() },
-  // Redesign added the KPI row's account column and "This Month" budget card -- both fetch
-  // through these two, on top of the transactions/categories calls this file already mocked.
+  categoriesApi: { list: vi.fn(), options: vi.fn() },
   accountsApi: { list: vi.fn() },
-  budgetsApi: { list: vi.fn() },
-  // "This Month" is the month's spending from the same summary the dashboard shows.
-  dashboardApi: { summary: vi.fn() },
-  // Getting-started checklist dwell timer (D-onboarding) -- default to "no REVIEW_TRANSACTIONS
-  // item in the response" so it never fires in tests that don't care about it; the dwell-timer's
-  // own test overrides this.
-  onboardingApi: {
-    getChecklist: vi.fn().mockResolvedValue({ items: [], completedCount: 0, totalCount: 6 }),
-    completeChecklistItem: vi.fn().mockResolvedValue(undefined),
-  },
-  // Plan 2: the explanation panel shows "Counts as" for a credit.
-  inflowApi: {
-    countsAs: vi.fn().mockResolvedValue({
-      flowClass: 'UNRESOLVED', flowReason: 'PERSON_INFLOW', kind: null, appliedBy: null, choosable: true,
-      notChoosableReason: null, senderAvailable: true, senderLabel: 'ASHA VERMA', senderRowCount: 1,
-      summary: 'Not counted yet · from a person',
-    }),
-    kinds: vi.fn(), setChoice: vi.fn(), clearChoice: vi.fn(), createKind: vi.fn(),
-  },
-  // Shared payments: no shares and no person unless a test says so.
-  peopleApi: {
-    billShares: vi.fn().mockResolvedValue([]),
-    paymentPeople: vi.fn().mockRejectedValue(new Error('404')),
-    personOf: vi.fn(),
-    person: vi.fn(),
-    setRelationship: vi.fn(),
-    link: vi.fn(), suggestions: vi.fn().mockResolvedValue({ items: [], expected: [] }), addEntry: vi.fn(),
-    spendingAdjustments: vi.fn().mockResolvedValue({ notSpending: [], sharedByBill: {} }),
-  },
+  onboardingApi: { getChecklist: vi.fn(), completeChecklistItem: vi.fn() },
+  peopleApi: { personOf: vi.fn(), spendingAdjustments: vi.fn(), person: vi.fn(), suggestions: vi.fn() },
+  reportsApi: { forMonth: vi.fn() },
+  inflowApi: { countsAs: vi.fn(), kinds: vi.fn() },
   insightsApi: { acknowledge: vi.fn() },
 }));
+vi.mock('../components/QuickSortCard', () => ({ QuickSortCard: () => <div data-testid="quick-sort" /> }));
 
-// Safe defaults for every test in this file -- most tests care about transactions/categories
-// behavior and never override these two, so they'd otherwise resolve to `undefined` and throw
-// inside the KPI row's `(accounts ?? []).map(...)` / `(budgets ?? []).map(...)`.
-beforeEach(() => {
-  vi.mocked(accountsApi.list).mockReset().mockResolvedValue([]);
-  vi.mocked(budgetsApi.list).mockReset().mockResolvedValue([]);
-  vi.mocked(dashboardApi.summary).mockReset().mockResolvedValue({ monthlyExpense: 0, reportingMonthIsCurrent: true } as never);
-});
+const PAGE = '/app/transactions';
+const FOOD = '00000000-0000-4000-8000-000000000001';
+const TRAVEL = '00000000-0000-4000-8000-000000000003';
+const ROW = '00000000-0000-4000-8000-000000000002';
+const txn = (more: Partial<Transaction> = {}) => ({
+  id: 't1', accountId: 'a1', categoryId: FOOD, categoryName: 'Food & Dining', date: '2026-10-05', description: 'SAMPLE SHOP', merchant: 'sample shop', amount: 450, type: 'EXPENSE',
+  reconciliationStatus: 'OK', needsCategoryReview: false, pendingBankCorrection: false, recurring: false, counterpartyType: 'UNKNOWN', international: false, foreignCurrency: null,
+  foreignAmount: null, logoDomain: null, tags: [], notes: null, version: 1, ...more,
+}) as Transaction;
+const totals = (more: Partial<TransactionSummary> = {}): TransactionSummary => ({
+  spending: 450, received: 0, count: 1, friendBills: 0, notCounted: { count: 0, waiting: 0 }, categories: [{ categoryId: FOOD, spending: 450, count: 1 }],
+  buckets: [{ period: '2026-10', spending: 450, received: 0, count: 1, categories: [{ categoryId: FOOD, spending: 450, count: 1 }] }], ...more,
+}) as TransactionSummary;
+const pageOf = (content: Transaction[]) => ({ content, page: 0, size: 40, totalElements: content.length, totalPages: 1 });
+const asked = () => vi.mocked(transactionsApi.search).mock.calls.map((c) => c[0] as TransactionFilters);
+const last = () => asked()[asked().length - 1];
 
-// Real MerchantGroupReviewCard calls transactionsApi.groupsNeedsReview, which the mock above
-// doesn't define -- this file's tests are about the "Why this category?" panel, not the merchant-
-// group card, so it's stubbed to a static marker rather than pulled into the shared endpoints mock.
-vi.mock('../components/MerchantGroupReviewCard', () => ({
-  MerchantGroupReviewCard: () => <div data-testid="merchant-group-review-card" />,
-}));
-
-// Same reasoning as MerchantGroupReviewCard just above: the real component calls
-// transactionsApi.groupsNeedsReviewByCounterparty, undefined on the mock above.
-vi.mock('../components/CounterpartyGroupReviewCard', () => ({
-  CounterpartyGroupReviewCard: () => <div data-testid="counterparty-group-review-card" />,
-}));
-
-// Quick sort is tested in QuickSortCard.test.tsx; here only where the Ledger places it.
-vi.mock('../components/QuickSortCard', () => ({
-  QuickSortCard: () => <div data-testid="quick-sort-card" />,
-}));
-
-function txn(overrides: Partial<Transaction> = {}): Transaction {
-  return {
-    id: 'txn-1',
-    accountId: 'acc-1',
-    categoryId: 'cat-1',
-    categoryName: 'Shopping',
-    date: '2026-08-15',
-    description: 'AMAZON PAY',
-    merchant: 'Amazon',
-    paymentMethod: 'Card',
-    amount: 1299,
-    type: 'EXPENSE',
-    tags: [],
-    notes: null,
-    reconciliationStatus: 'OK',
-    recurring: false,
-    needsCategoryReview: false,
-    pendingBankCorrection: false,
-    categoryManuallySet: false,
-    // UNKNOWN by default so the counterparty badge renders nothing unless a test asks for it --
-    // every existing assertion in this file predates the badge and should stay unaffected by it.
-    counterpartyType: 'UNKNOWN',
-    international: false,
-    foreignCurrency: null,
-    foreignAmount: null,
-    ...overrides,
-  };
-}
-
-function renderLedger(
-  entry: string | { pathname: string; search?: string; state?: unknown } = '/',
-  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-) {
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[entry]}>
-        <Ledger />
-      </MemoryRouter>
-    </QueryClientProvider>
+function Around() {
+  const at = useLocation();
+  const navigate = useNavigate();
+  return (
+    <>
+      <p data-testid="at">{at.pathname + at.search}</p>
+      <button type="button" onClick={() => void navigate(-1)}>browser back</button>
+      <button type="button" onClick={() => void navigate(`${PAGE}?payee=${ROW}`, { state: { payee: 'SAMPLE NAME' } })}>see all</button>
+      <button type="button" onClick={() => void navigate(PAGE)}>sidebar</button>
+    </>
   );
 }
+type Entry = string | { pathname: string; search?: string; state?: unknown };
+function show(entry: Entry = PAGE) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[entry]}><Around /><Ledger /></MemoryRouter></QueryClientProvider>);
+  return { user: userEvent.setup(), client, ...view };
+}
+const press = (user: ReturnType<typeof userEvent.setup>, name: string | RegExp) => user.click(screen.getByRole('button', { name }));
+const title = () => screen.getByRole('heading', { level: 1 }).textContent;
+const row = () => screen.findByRole('button', { name: 'Sample Shop, ₹450 paid' });
 
-describe('Ledger — Why this category?', () => {
-  beforeEach(() => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn()], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(transactionsApi.explanation).mockReset();
-  });
+beforeEach(() => {
+  vi.resetAllMocks();
+  mockMatchMedia({ '(min-width: 1180px)': true });
+  vi.mocked(transactionsApi.search).mockResolvedValue(pageOf([txn()]));
+  vi.mocked(transactionsApi.summary).mockResolvedValue(totals());
+  vi.mocked(transactionsApi.quickSort).mockResolvedValue({ questions: [], waitingTotal: 0, rest: { questions: 0, payments: 0, amount: 0, transactionIds: [] } } as never);
+  vi.mocked(transactionsApi.explanation).mockResolvedValue({ decisionSource: 'RULE', summary: 'A rule.', evidence: [] });
+  vi.mocked(transactionsApi.source).mockResolvedValue({ available: false, statementDeleted: false, sourceLabel: 'MANUAL' });
+  vi.mocked(transactionsApi.similar).mockResolvedValue({ similar: 0, keptByUser: 0 });
+  vi.mocked(categoriesApi.list).mockResolvedValue([
+    { id: FOOD, name: 'Food & Dining', icon: 'utensils', color: 'orange', isSystem: true }, { id: TRAVEL, name: 'Travel', icon: 'plane', color: 'blue', isSystem: true }]);
+  vi.mocked(categoriesApi.options).mockResolvedValue({ icons: [], colors: [] });
+  vi.mocked(accountsApi.list).mockResolvedValue([{ id: 'a1', name: 'Sample Savings', bank: { shortName: 'B' }, lastStatementPeriodEnd: '2026-10-31' }] as never);
+  vi.mocked(onboardingApi.getChecklist).mockResolvedValue({ items: [], completedCount: 0, totalCount: 6 });
+  vi.mocked(onboardingApi.completeChecklistItem).mockResolvedValue(undefined as never);
+  vi.mocked(peopleApi.personOf).mockRejectedValue(new Error('404'));
+  vi.mocked(peopleApi.spendingAdjustments).mockResolvedValue({ notSpending: [], sharedByBill: {} } as never);
+  vi.mocked(peopleApi.suggestions).mockResolvedValue({ items: [], expected: [] } as never);
+  vi.mocked(reportsApi.forMonth).mockRejectedValue(new Error('404'));
+});
 
-  // en-IN writes September as "Sept"; the row's month under its day reads "Sep 2026".
-  it('writes a September row\'s month as Sep', async () => {
-    vi.mocked(transactionsApi.search).mockResolvedValue({
-      content: [txn({ date: '2026-09-30' })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-
-    expect(await screen.findByText('Sep 2026')).toBeInTheDocument();
-    expect(screen.queryByText(/Sept/)).not.toBeInTheDocument();
-  });
-
-  it('opens the explanation panel and shows the summary and evidence', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.explanation).mockResolvedValue({
-      decisionSource: 'USER_RULE',
-      summary: 'Matched a rule you created. Description contains "AMAZON" → Shopping.',
-      evidence: ['Rule condition: description contains "AMAZON"', 'Assigns category: Shopping'],
-    });
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Why this category?'));
-
-    // The server's exact wording (TransactionExplanationService), rendered as sent.
-    expect(await screen.findByText('Matched a rule you created. Description contains "AMAZON" → Shopping.')).toBeInTheDocument();
-    expect(screen.getByText(/rule condition: description contains "amazon"/i)).toBeInTheDocument();
-    expect(transactionsApi.explanation).toHaveBeenCalledWith('txn-1');
-  });
-
-  it('shows what a credit counts as in the explanation panel', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.search).mockResolvedValue({
-      content: [txn({ type: 'INCOME', description: 'UPI-ASHA VERMA' })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(transactionsApi.explanation).mockResolvedValue({ decisionSource: 'GLOBAL_RULE', summary: 'Matched a rule.', evidence: [] });
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Why this category?'));
-
-    expect(await screen.findByText('Not counted yet · from a person')).toBeInTheDocument();
-    expect(screen.getByText('Counts as')).toBeInTheDocument();
-  });
-
-  it('does not show "Counts as" for a debit', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.explanation).mockResolvedValue({ decisionSource: 'GLOBAL_RULE', summary: 'Matched a rule.', evidence: [] });
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Why this category?'));
-
-    expect(await screen.findByText('Matched a rule.')).toBeInTheDocument();
-    expect(screen.queryByText('Counts as')).toBeNull();
-  });
-
-  it('shows the confidence percentage when the explanation includes one', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.explanation).mockResolvedValue({
-      decisionSource: 'LEARNED_PATTERN',
-      summary: 'Categorized based on how you\'ve categorized "SWIGGY" before.',
-      evidence: ['Every time you confirm or correct a category, Fynora remembers it for that merchant.'],
-      confidence: 82,
-    });
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Why this category?'));
-
-    expect(await screen.findByText(/82% confidence/i)).toBeInTheDocument();
-  });
-
-  it('shows no confidence line when the explanation has none', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.explanation).mockResolvedValue({
-      decisionSource: 'MANUAL',
-      summary: 'You set this category yourself.',
-      evidence: [],
-    });
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Why this category?'));
-
-    await screen.findByText(/you set this category yourself/i);
-    expect(screen.queryByText(/% confidence/i)).not.toBeInTheDocument();
-  });
-
-  it('shows a plain error when the explanation fails to load', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.explanation).mockRejectedValue(new Error('network error'));
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Why this category?'));
-
-    expect(await screen.findByText(/couldn't load this explanation/i)).toBeInTheDocument();
-  });
-
-  it('renders no evidence list when there is none to show', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.explanation).mockResolvedValue({
-      decisionSource: 'MANUAL',
-      summary: 'You set this category yourself.',
-      evidence: [],
-    });
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Why this category?'));
-
-    await screen.findByText('You set this category yourself.');
-    expect(screen.queryByRole('list')).not.toBeInTheDocument();
-  });
-
-  it('closes the panel without leaving a stale fetch dangling', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.explanation).mockResolvedValue({
-      decisionSource: 'MANUAL', summary: 'You set this category yourself.', evidence: [],
-    });
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Why this category?'));
-    await screen.findByText('You set this category yourself.');
-    await user.click(screen.getByRole('button', { name: 'Close' }));
-
-    await waitFor(() => expect(screen.queryByText('Why this category?')).not.toBeInTheDocument());
+describe('a link that names a category, before the categories are known', () => {
+  it("does not show everyone's totals as that category's", async () => {
+    vi.mocked(categoriesApi.list).mockReturnValue(new Promise(() => {}));
+    vi.mocked(transactionsApi.summary).mockResolvedValue(totals({ spending: 98765 }));
+    show(`${PAGE}?category=Food%20%26%20Dining`);
+    // Asked for the list of months, and it is the same request as the totals of everything.
+    await waitFor(() => expect(transactionsApi.summary).toHaveBeenCalled());
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 20); }); });
+    expect(screen.queryByText('₹98,765')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Totals' })).toHaveAttribute('aria-busy', 'true');
   });
 });
 
-/**
- * `t.reconciliationStatus` used to render straight into the Status column unfiltered -- `OK`,
- * the status of nearly every ordinary transaction, looked exactly as prominent as `DUPLICATE`
- * and meant nothing to a person reading their ledger. Reported directly: "what is this OK
- * status?". These lock in both halves of the fix: OK disappears, and every other status becomes
- * a clickable, human-labelled badge that opens the SAME explanation panel the "Why this
- * category?" icon already uses -- transactionsApi.explanation was already computing the full
- * reconciliation reasoning server-side; it just had nowhere to go.
- */
-describe('Ledger — Status column', () => {
-  beforeEach(() => {
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(transactionsApi.explanation).mockReset();
-  });
-
-  it('shows no badge at all for an ordinary (OK) transaction', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ reconciliationStatus: 'OK' })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-
-    const description = await screen.findByText('AMAZON PAY');
-    const row = description.closest('tr')!;
-
-    // Exhaustive within the ROW, not a name-pattern guess: an OK row's only buttons are "Why
-    // this category?" (the category cell's icon), Mark as transfer (Phase 6 -- offered exactly
-    // for OK rows, see Ledger.tsx's own comment on why), money with people (any plain expense can be
-    // split), and the two row actions -- anything
-    // beyond that set IS a Status badge, whatever it happens to be labelled. A regex over the six
-    // known non-OK labels would pass even if OK itself grew a badge, since "OK"/"Ordinary"
-    // wouldn't match that pattern. Scoped to the row (not the whole page) since the redesign added
-    // page-level buttons (category chips, numbered pagination) this assertion isn't about.
-    const buttonNames = within(row).getAllByRole('button').map((b) => b.getAttribute('title') ?? b.getAttribute('aria-label'));
-    expect(buttonNames).toEqual([
-      'Why this category?', 'Mark as transfer', 'Shared with people, lent or paid back', 'Edit transaction', 'Delete transaction',
-    ]);
-  });
-
-  it('shows a human label, not the raw enum, for a flagged transaction', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ reconciliationStatus: 'DUPLICATE' })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-
-    expect(await screen.findByRole('button', { name: 'Duplicate' })).toBeInTheDocument();
-    expect(screen.queryByText('DUPLICATE')).not.toBeInTheDocument();
-  });
-
-  it('opens the explanation panel and shows the reconciliation reasoning when the badge is clicked', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ reconciliationStatus: 'DUPLICATE' })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(transactionsApi.explanation).mockResolvedValue({
-      decisionSource: 'MERCHANT_DEFAULT',
-      summary: 'No rule, learned pattern, or keyword matched, so this defaulted to "Shopping".',
-      evidence: [],
-      reconciliation: {
-        status: 'DUPLICATE',
-        matchedTransactionId: 'txn-0',
-        summary: 'Matched as a duplicate of an existing transaction — same account, date, amount, and description.',
-        evidence: ['Same account', 'Same date', 'Same amount'],
-      },
-    });
-    renderLedger();
-
-    await user.click(await screen.findByRole('button', { name: 'Duplicate' }));
-
-    expect(await screen.findByText(/matched as a duplicate of an existing transaction/i)).toBeInTheDocument();
-    expect(screen.getByText('Same account')).toBeInTheDocument();
-    // The category section (the icon's own original purpose) still renders underneath it.
-    expect(screen.getByText(/defaulted to "shopping"/i)).toBeInTheDocument();
-    expect(transactionsApi.explanation).toHaveBeenCalledWith('txn-1');
-  });
-
-  it('does not render a reconciliation section for an ordinary transaction opened via the category icon', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ reconciliationStatus: 'OK' })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(transactionsApi.explanation).mockResolvedValue({
-      decisionSource: 'MANUAL', summary: 'You set this category yourself.', evidence: [],
-      // No `reconciliation` field, matching what the real endpoint returns for status OK
-      // (TransactionExplanationService.reconciliationExplanationFor returns null for it).
-    });
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Why this category?'));
-
-    await screen.findByText('You set this category yourself.');
-    expect(screen.queryByText(/matched as a/i)).not.toBeInTheDocument();
-  });
-});
-
-describe('Ledger — refund details', () => {
-  const none = { purchase: null, refunds: [], youPaid: null, splitBill: false, reason: null, unlinkedByYou: false, lowersSpending: false };
-  const why = { decisionSource: 'MANUAL', summary: 'You set this category yourself.', evidence: [] };
-  const refund = txn({ id: 'r1', type: 'INCOME', reconciliationStatus: 'REFUND', description: 'REFUND EXAMPLETRIP', date: '2026-10-20', amount: 1205 });
-  const linked = {
-    ...why,
-    reconciliation: { status: 'REFUND' as const, matchedTransactionId: 'p1', summary: 'Matched as a refund of an earlier purchase.', evidence: ['Refund word'] },
-    refund: { ...none, purchase: { id: 'p1', label: 'Exampletrip', date: '2026-10-11', amount: 1346 }, reason: 'It came from the same shop.' },
-  };
-
-  beforeEach(() => {
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({ content: [refund], page: 0, size: 10, totalElements: 1, totalPages: 1 });
-    vi.mocked(transactionsApi.explanation).mockReset();
-    vi.mocked(transactionsApi.unlinkRefund).mockReset().mockResolvedValue({} as never);
-    vi.mocked(inflowApi.kinds).mockReset().mockResolvedValue([]);
-    vi.mocked(inflowApi.countsAs).mockClear();
-  });
-
-  it('opens the purchase in the same panel, though it is not on this page of the list', async () => {
-    vi.mocked(transactionsApi.explanation).mockImplementation(async (id) => id === 'p1'
-      ? { ...why, summary: 'Matched a rule.', refund: { ...none, refunds: [{ id: 'r1', date: '2026-10-20', amount: 1205 }], youPaid: 141 } }
-      : linked);
-    renderLedger();
-    await userEvent.click(await screen.findByRole('button', { name: 'Refund' }));
-
-    // The purchase and the plain reason take the place of the old line.
-    const open = await screen.findByRole('button', { name: 'Refund for Exampletrip, 11 Oct' });
-    expect(screen.queryByText(/Matched as a refund/)).not.toBeInTheDocument();
-    expect(screen.queryByText('Refund word')).not.toBeInTheDocument();
-    await userEvent.click(open);
-
-    expect(await screen.findByText('You paid: ₹141')).toBeInTheDocument();
-    expect(screen.getByText('Exampletrip · 11 Oct 2026 · ₹1,346')).toBeInTheDocument();
-    expect(screen.queryByText('Counts as')).not.toBeInTheDocument();
-    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
-    // The list keeps the amount the bank printed.
-    expect(screen.getByText('REFUND EXAMPLETRIP').closest('tr')).toHaveTextContent('1,205');
-  });
-
-  it('reads everything again after "Not this purchase", and More choices opens the picker below', async () => {
-    vi.mocked(transactionsApi.explanation).mockResolvedValueOnce(linked)
-      .mockResolvedValue({ ...why, refund: { ...none, unlinkedByYou: true } });
-    renderLedger();
-    await userEvent.click(await screen.findByRole('button', { name: 'Refund' }));
-    // The page's own totals read many more rows at once than one page of the list.
-    const totalsReads = () => vi.mocked(transactionsApi.search).mock.calls.filter(([f]) => Number(f.size) > 10).length;
-    const totalsBefore = totalsReads();
-    expect(totalsBefore).toBeGreaterThan(0);
-    await userEvent.click(await screen.findByRole('button', { name: 'Not this purchase' }));
-
-    expect(await screen.findByText('Not linked to a purchase')).toBeInTheDocument();
-    await waitFor(() => expect(inflowApi.countsAs).toHaveBeenCalledTimes(2));
-    expect(totalsReads()).toBeGreaterThan(totalsBefore);
-    await userEvent.click(await screen.findByRole('button', { name: 'More choices' }));
-    expect(await screen.findByRole('button', { name: 'Cancel' })).toBeInTheDocument();
-  });
-
-  it('keeps showing the purchase when a late answer about the refund arrives', async () => {
-    let answerLate: (value: never) => void = () => {};
-    vi.mocked(transactionsApi.explanation).mockResolvedValueOnce(linked)
-      .mockImplementation((id) => id === 'p1'
-        ? Promise.resolve({ ...why, refund: { ...none, refunds: [{ id: 'r1', date: '2026-10-20', amount: 1205 }], youPaid: 141 } })
-        : new Promise((resolve) => { answerLate = resolve as typeof answerLate; }));
-    renderLedger();
-    await userEvent.click(await screen.findByRole('button', { name: 'Refund' }));
-    const open = await screen.findByRole('button', { name: 'Refund for Exampletrip, 11 Oct' });
-    await userEvent.click(screen.getByRole('button', { name: 'Not this purchase' }));
-    await waitFor(() => expect(transactionsApi.explanation).toHaveBeenCalledTimes(2));
-    await userEvent.click(open);
-    expect(await screen.findByText('You paid: ₹141')).toBeInTheDocument();
-
-    await act(async () => answerLate({ ...why, refund: { ...none, unlinkedByYou: true } } as never));
-    expect(screen.getByText('You paid: ₹141')).toBeInTheDocument();
-    expect(screen.queryByText('Not linked to a purchase')).not.toBeInTheDocument();
-  });
-
-  it('keeps the old line for a refund whose purchase the server did not name', async () => {
-    vi.mocked(transactionsApi.explanation).mockResolvedValue({ ...linked, refund: undefined });
-    renderLedger();
-    await userEvent.click(await screen.findByRole('button', { name: 'Refund' }));
-    expect(await screen.findByText('Matched as a refund of an earlier purchase.')).toBeInTheDocument();
-  });
-});
-
-/**
- * Reported directly: "in this search bar add to search category as well" -- the placeholder is
- * the one visible promise about what the search box does, and it was missing category even
- * though every other matched field (description, merchant, bank, account, branch, IFSC) was
- * listed. The actual matching happens server-side (TransactionRepositoryIT); this only locks in
- * that the UI's own promise mentions it.
- */
-describe('Ledger — what the statement printed beside a row', () => {
-  beforeEach(() => {
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-  });
-
-  function showing(t: Transaction) {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [t], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-  }
-
-  it('shows the reference number and the running balance to the paisa, as printed', async () => {
-    showing(txn({ referenceNumber: 'REF000000001', balanceAfter: 24361.97 }));
-
-    expect(await screen.findByText('Ref REF000000001')).toBeInTheDocument();
-    // Exact, not rounded like the amount column: this is the figure a user checks against the
-    // statement, and "₹24,362" would not match what the bank printed.
-    expect(screen.getByText('Bal ₹24,361.97')).toBeInTheDocument();
-  });
-
-  it('keeps the sign of an overdrawn balance', async () => {
-    showing(txn({ balanceAfter: -250 }));
-
-    expect(await screen.findByText('Bal -₹250.00')).toBeInTheDocument();
-  });
-
-  it('shows a zero balance rather than hiding it', async () => {
-    showing(txn({ balanceAfter: 0 }));
-
-    expect(await screen.findByText('Bal ₹0.00')).toBeInTheDocument();
-  });
-
-  it('shows neither when the statement printed neither', async () => {
-    showing(txn({ referenceNumber: null, balanceAfter: null }));
-
-    expect(await screen.findByText('Amazon Pay')).toBeInTheDocument();
-    expect(screen.queryByText(/^Ref /)).not.toBeInTheDocument();
-    expect(screen.queryByText(/^Bal /)).not.toBeInTheDocument();
-  });
-});
-
-describe('Ledger — a very long narration', () => {
-  // A single unbroken run, the hard case: nothing in it gives the browser a place to break a line.
-  // Mixed case because rowTitle softens a word printed entirely in capitals.
-  const LONG = 'UpiPaymentExampleMerchant'.repeat(12);
-
+describe('every way in opens the right list, and asks for nothing else first', () => {
   it.each([
-    ['the narration', { description: LONG, merchant: 'Amazon' }],
-    ['the row title', { description: 'AMAZON PAY', merchant: LONG }],
-    ['the bank reference', { referenceNumber: LONG }],
-  ])('wraps %s in full, so it cannot widen the table or be cut off', async (_label, overrides) => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn(overrides)], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-
-    const text = await screen.findByText((content) => content.includes(LONG));
-
-    // Every character is on the page. `truncate` is what forced the column to the text's full
-    // width: a table cell that may not wrap cannot be narrower than its longest line.
-    expect(text.textContent).toContain(LONG);
-    expect(text).not.toHaveClass('truncate');
-    expect(text).toHaveClass('[overflow-wrap:anywhere]');
+    ['nothing: all dates', '', {}],
+    ['a search', '?q=swiggy', { keyword: 'swiggy' }],
+    ['dates', '?from=2026-09-01&to=2026-09-30', { dateFrom: '2026-09-01', dateTo: '2026-09-30' }],
+    ['one day', '?from=2026-09-14&to=2026-09-14', { dateFrom: '2026-09-14', dateTo: '2026-09-14' }],
+    ['a category by name, with dates', '?category=Food%20%26%20Dining&from=2026-09-01&to=2026-09-30', { categoryId: FOOD, dateFrom: '2026-09-01', dateTo: '2026-09-30' }],
+    ['a category by id, with dates', `?categoryId=${FOOD}&from=2026-11-01&to=2026-11-30`, { categoryId: FOOD, dateFrom: '2026-11-01', dateTo: '2026-11-30' }],
+    ['a payee', `?payee=${ROW}`, { payeeOf: ROW }],
+    ['a person', `?person=${ROW}`, { personOf: ROW }],
+    ['Quick sort', '?sort=1', {}],
+    ['a category name that matches none', '?category=Uncategorized&from=2026-09-01&to=2026-09-30', { dateFrom: '2026-09-01', dateTo: '2026-09-30' }],
+    ['dates and an id that are neither', '?from=2026-02-31&to=nonsense&categoryId=Food', {}],
+  ])('%s', async (_, search, filters) => {
+    show(PAGE + search);
+    await row();
+    const { page: _page, size: _size, sortField: _field, sortDir: _dir, after: _after, ...sent } = asked()[0];
+    expect(JSON.parse(JSON.stringify(sent))).toEqual(filters);
+    expect(asked()).toHaveLength(1);
+    // The totals are of the same payments.
+    expect(vi.mocked(transactionsApi.summary).mock.calls.map((c) => c[0])).toContainEqual(filters);
   });
 
-  it('keeps the description column readable when the table is squeezed', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ description: LONG })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-
-    const text = await screen.findByText(LONG);
-
-    // `anywhere` lets the column shrink to one character wide, so it needs a floor of its own.
-    expect(text.closest('td')!.firstElementChild).toHaveClass('min-w-56');
-  });
-});
-
-describe('Ledger — search bar', () => {
-  it('tells the user category is one of the things it searches', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [], page: 0, size: 10, totalElements: 0, totalPages: 0,
-    });
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    renderLedger();
-
-    expect(await screen.findByPlaceholderText(/category/i)).toBeInTheDocument();
+  it('waits for the categories when a link names one, and shows no payments meanwhile', async () => {
+    let arrive!: (v: never) => void;
+    vi.mocked(categoriesApi.list).mockReturnValue(new Promise((resolve) => { arrive = resolve; }));
+    show(`${PAGE}?category=Food%20%26%20Dining&from=2026-09-01&to=2026-09-30`);
+    await waitFor(() => expect(categoriesApi.list).toHaveBeenCalled());
+    expect(transactionsApi.search).not.toHaveBeenCalled();
+    expect(screen.getByRole('region', { name: 'Payments' })).toHaveAttribute('aria-busy', 'true');
+    await act(async () => arrive([{ id: FOOD, name: 'Food & Dining', icon: 'tag', color: 'blue' }] as never));
+    await row();
+    expect(asked().every((f) => f.categoryId === FOOD)).toBe(true);
   });
 });
 
-/**
- * Reported directly: "I need filter here" -- there was no way to find (or exclude) transactions
- * by status at all, even though the Status column now names exactly this vocabulary on every row.
- */
-describe('Ledger — Status filter', () => {
-  it('sends the chosen status to the search endpoint and resets to page 0', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [], page: 0, size: 10, totalElements: 0, totalPages: 0,
-    });
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    renderLedger();
-
-    await waitFor(() => expect(transactionsApi.search).toHaveBeenCalled());
-    vi.mocked(transactionsApi.search).mockClear();
-
-    await user.selectOptions(screen.getByDisplayValue('All Statuses'), 'DUPLICATE');
-
-    await waitFor(() =>
-      expect(transactionsApi.search).toHaveBeenCalledWith(expect.objectContaining({ status: 'DUPLICATE', page: 0 }))
-    );
-  });
-});
-
-describe('Ledger — domestic/international filter', () => {
-  it('sends true, false, or nothing for the chosen region, and counts it as an active filter', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [], page: 0, size: 10, totalElements: 0, totalPages: 0,
-    });
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    renderLedger();
-
-    await waitFor(() => expect(transactionsApi.search).toHaveBeenCalled());
-    const select = screen.getByLabelText('Domestic or international');
-    expect(screen.getByTitle('Clear all filters')).toBeDisabled();
-
-    vi.mocked(transactionsApi.search).mockClear();
-    await user.selectOptions(select, 'true');
-    await waitFor(() =>
-      expect(transactionsApi.search).toHaveBeenCalledWith(expect.objectContaining({ international: true, page: 0 }))
-    );
-    expect(screen.getByTitle('Clear all filters')).toBeEnabled();
-
-    vi.mocked(transactionsApi.search).mockClear();
-    await user.selectOptions(select, 'false');
-    await waitFor(() =>
-      expect(transactionsApi.search).toHaveBeenCalledWith(expect.objectContaining({ international: false }))
-    );
-
-    vi.mocked(transactionsApi.search).mockClear();
-    await user.click(screen.getByTitle('Clear all filters'));
-    await waitFor(() => expect(transactionsApi.search).toHaveBeenCalled());
-    const calls = vi.mocked(transactionsApi.search).mock.calls;
-    expect(calls[calls.length - 1][0].international).toBeUndefined();
-  });
-});
-
-// Custom in-app confirmation (ConfirmDialog) rather than the browser's own confirm(), which
-// rendered as unstyled OS/browser chrome instead of looking like part of the product.
-describe('Ledger — delete confirmation', () => {
-  beforeEach(() => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn()], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(transactionsApi.remove).mockReset().mockResolvedValue(undefined as never);
-  });
-
-  it('shows a confirmation naming the transaction before deleting it', async () => {
-    const user = userEvent.setup();
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Delete transaction'));
-
-    expect(await screen.findByText('Delete "AMAZON PAY"?')).toBeInTheDocument();
-    expect(transactionsApi.remove).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
-
-    await waitFor(() => expect(transactionsApi.remove).toHaveBeenCalledWith('txn-1'));
-  });
-
-  it('does not delete when the confirmation is cancelled', async () => {
-    const user = userEvent.setup();
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Delete transaction'));
-    await screen.findByText('Delete "AMAZON PAY"?');
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-
-    expect(transactionsApi.remove).not.toHaveBeenCalled();
-    expect(screen.queryByText('Delete "AMAZON PAY"?')).not.toBeInTheDocument();
-  });
-});
-
-// Task 11: the edit modal's category field is now CategoryCombobox (Task 8) plus the inline
-// CategoryCreateEditPanel (Task 9) for "+ Create", replacing the old plain <select>.
-describe('Ledger — edit transaction category picker', () => {
-  beforeEach(() => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn()], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(transactionsApi.update).mockReset().mockResolvedValue(txn());
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([
-      { id: 'cat-1', name: 'Shopping', isSystem: false, icon: 'tag', color: 'gray' },
-      { id: 'cat-2', name: 'Groceries', isSystem: false, icon: 'tag', color: 'gray' },
-    ]);
-    // No other row from the payee unless a test says so: then saving asks nothing.
-    vi.mocked(transactionsApi.similar).mockReset().mockResolvedValue({ similar: 0, keptByUser: 0 });
-    vi.mocked(categoriesApi.options).mockReset().mockResolvedValue({ icons: [], colors: [] });
-    vi.mocked(categoriesApi.create).mockReset();
-  });
-
-  it('does not save over a new category that is still being made', async () => {
-    const user = userEvent.setup();
-    renderLedger();
-    await user.click(await screen.findByTitle('Edit transaction'));
-    await user.click((await screen.findAllByRole('combobox')).find((el) => el.tagName === 'BUTTON')!);
-    await user.click(await screen.findByRole('button', { name: 'New category' }));
-
-    expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled();
-    expect(screen.getByText('Save or cancel the category first.')).toBeInTheDocument();
-  });
-
-  it('lets an existing category be picked from the combobox and saved', async () => {
-    const user = userEvent.setup();
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Edit transaction'));
-    const combobox = (await screen.findAllByRole('combobox')).find((el) => el.tagName === 'BUTTON')!;
-    expect(combobox).toHaveTextContent('Shopping');
-
-    await user.click(combobox);
-    await user.type(await screen.findByPlaceholderText('Search categories'), 'Groceries');
-    await user.click(await screen.findByText('Groceries'));
-    expect(combobox).toHaveTextContent('Groceries');
-
-    await user.click(screen.getByRole('button', { name: /save changes/i }));
-
-    await waitFor(() => expect(transactionsApi.update).toHaveBeenCalledWith(
-      'txn-1',
-      expect.objectContaining({ categoryName: 'Groceries' }),
-    ));
-  });
-
-  async function pickGroceries(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(await screen.findByTitle('Edit transaction'));
-    const combobox = (await screen.findAllByRole('combobox')).find((el) => el.tagName === 'BUTTON')!;
-    await user.click(combobox);
-    await user.type(await screen.findByPlaceholderText('Search categories'), 'Groceries');
-    await user.click(await screen.findByText('Groceries'));
-  }
-
-  it('asks whether to change the other transactions from the payee, and sends the answer', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.similar).mockResolvedValue({ similar: 3, keptByUser: 0 });
-    renderLedger();
-
-    await pickGroceries(user);
-    await user.click(screen.getByRole('button', { name: /save changes/i }));
-    await user.click(await screen.findByRole('button', { name: 'All 4' }));
-
-    await waitFor(() => expect(transactionsApi.update).toHaveBeenCalledWith(
-      'txn-1',
-      expect.objectContaining({ categoryName: 'Groceries', applyTo: 'SIMILAR' }),
-    ));
-  });
-
-  // Relationships spec §5.6 (Sid 2026-12-03): a payment a service tag filed asks about the tag.
-  it('asks whether a tagged person still is what the tag says, and No takes it off and changes all', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.similar).mockResolvedValue({ similar: 3, keptByUser: 0 });
-    vi.mocked(peopleApi.personOf).mockResolvedValue({ personKey: 'vpa:sample.cook', label: 'Sample Cook' });
-    vi.mocked(peopleApi.person).mockResolvedValue({
-      personKey: 'vpa:sample.cook', label: 'Sample Cook', owedToUser: 0, since: null, family: false,
-      timeline: [], rules: [], relationship: 'COOK',
-    });
-    vi.mocked(peopleApi.setRelationship).mockResolvedValue({ filed: 0, undoId: null });
-    renderLedger();
-
-    await pickGroceries(user);
-    await user.click(screen.getByRole('button', { name: /save changes/i }));
-    await user.click(await screen.findByRole('button', { name: 'No' }));
-
-    await waitFor(() => expect(transactionsApi.update).toHaveBeenCalledWith(
-      'txn-1',
-      expect.objectContaining({ categoryName: 'Groceries', applyTo: 'SIMILAR' }),
-    ));
-    expect(peopleApi.setRelationship).toHaveBeenCalledWith('vpa:sample.cook', null);
-    vi.mocked(peopleApi.personOf).mockReset();
-  });
-
-  it('does not save when the question is closed', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.similar).mockResolvedValue({ similar: 3, keptByUser: 0 });
-    renderLedger();
-
-    await pickGroceries(user);
-    await user.click(screen.getByRole('button', { name: /save changes/i }));
-    await screen.findByTestId('category-scope-dialog');
-    await user.keyboard('{Escape}');
-
-    await waitFor(() => expect(screen.queryByTestId('category-scope-dialog')).not.toBeInTheDocument());
-    expect(transactionsApi.update).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: /save changes/i })).toBeEnabled();
-  });
-
-  it('asks nothing when the description changes too, and sends no scope', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.similar).mockResolvedValue({ similar: 3, keptByUser: 0 });
-    renderLedger();
-
-    await pickGroceries(user);
-    await user.type(screen.getByLabelText('Description'), ' edited');
-    await user.click(screen.getByRole('button', { name: /save changes/i }));
-
-    await waitFor(() => expect(transactionsApi.update).toHaveBeenCalled());
-    expect(transactionsApi.similar).not.toHaveBeenCalled();
-    expect(vi.mocked(transactionsApi.update).mock.calls[0][1]).not.toHaveProperty('applyTo');
-  });
-
-  it('asks nothing when the category is unchanged', async () => {
-    const user = userEvent.setup();
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Edit transaction'));
-    await user.click(screen.getByRole('button', { name: /save changes/i }));
-
-    await waitFor(() => expect(transactionsApi.update).toHaveBeenCalled());
-    expect(transactionsApi.similar).not.toHaveBeenCalled();
-  });
-
-  it('opens the inline create panel for a brand-new category name and selects it once saved', async () => {
-    const user = userEvent.setup();
-    vi.mocked(categoriesApi.create).mockResolvedValue({
-      id: 'cat-3', name: 'Travel', isSystem: false, icon: 'tag', color: 'gray',
-    });
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Edit transaction'));
-    const combobox = (await screen.findAllByRole('combobox')).find((el) => el.tagName === 'BUTTON')!;
-
-    await user.click(combobox);
-    await user.type(await screen.findByPlaceholderText('Search categories'), 'Travel');
-    await user.click(await screen.findByText('Create "Travel"'));
-
-    // The combobox is replaced by the inline create panel -- confirm the category combobox
-    // trigger is gone and the panel's own name input (prefilled with the typed text) has taken
-    // its place.
-    expect(combobox).not.toBeInTheDocument();
-    const nameInput = screen.getByPlaceholderText('Category name');
-    expect(nameInput).toHaveValue('Travel');
-
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => {
-      const restoredCombobox = screen.getAllByRole('combobox').find((el) => el.tagName === 'BUTTON')!;
-      expect(restoredCombobox).toHaveTextContent('Travel');
-    });
-    expect(categoriesApi.create).toHaveBeenCalledWith('Travel', 'plane', 'blue');
-  });
-});
-
-describe('Ledger — merchant group review card', () => {
-  beforeEach(() => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [], totalElements: 0, page: 0, size: 20, totalPages: 0,
-    } as never);
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-  });
-
-  it('opens with Quick sort and keeps the full review lists behind "See all waiting payments"', async () => {
-    renderLedger();
-    expect(await screen.findByTestId('quick-sort-card')).toBeInTheDocument();
-    expect(screen.queryByTestId('merchant-group-review-card')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('counterparty-group-review-card')).not.toBeInTheDocument();
-  });
-
-  it('shows the merchant and counterparty review cards once the full list is opened', async () => {
-    renderLedger();
-    await userEvent.click(await screen.findByRole('button', { name: 'See all waiting payments' }));
-    expect(await screen.findByTestId('merchant-group-review-card')).toBeInTheDocument();
-    expect(screen.getByTestId('counterparty-group-review-card')).toBeInTheDocument();
-  });
-});
-
-// Animation-polish roadmap Phase 2 (§3 priority 2): the table body's plain "Loading…" text row
-// became a skeleton, and the row-action/pagination buttons became IconButton.
-describe('Ledger — Phase 2 table skeleton and IconButton migration', () => {
-  beforeEach(() => {
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-  });
-
-  it('marks the table body as a busy live region while the initial search is loading', () => {
-    // Never resolves during this test -- isLoading stays true for its whole duration.
-    vi.mocked(transactionsApi.search).mockReset().mockReturnValue(new Promise(() => {}));
-    const { container } = renderLedger();
-
-    const tbody = container.querySelector('tbody')!;
-    expect(tbody).toHaveAttribute('role', 'status');
-    expect(tbody).toHaveAttribute('aria-busy', 'true');
-    expect(tbody).toHaveAttribute('aria-live', 'polite');
-  });
-
-  // Regression test: the sr-only announcement row was originally nested inside the same
-  // useDelayedLoading-gated block as the visible skeleton rows, so the live region had zero
-  // children -- nothing to announce -- for the whole ~200ms delay window. It must render
-  // immediately, independent of that delay (that window exists to prevent a sighted-user flicker, which doesn't apply to a
-  // screen-reader announcement).
-  it('announces "Loading transactions" immediately, without waiting for the skeleton rows to appear', () => {
-    vi.mocked(transactionsApi.search).mockReset().mockReturnValue(new Promise(() => {}));
-    renderLedger();
-
-    expect(screen.getByText('Loading transactions')).toBeInTheDocument();
-  });
-
-  it('renders real rows once the search resolves, with no residual loading row left behind', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ id: 'txn-1', description: 'AMAZON PAY' })],
-      page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    const { container } = renderLedger();
-
-    expect(await screen.findByText('AMAZON PAY')).toBeInTheDocument();
-    const tbody = container.querySelector('tbody')!;
-    expect(tbody).not.toHaveAttribute('role', 'status');
-    expect(tbody.querySelectorAll('.animate-pulse').length).toBe(0);
-  });
-
-  it('labels a person-to-person row by direction, not by the stored type alone', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [
-        txn({ id: 'txn-out', description: 'PAID SUNIL', type: 'EXPENSE', counterpartyType: 'PERSON' }),
-        txn({ id: 'txn-in', description: 'GOT FROM SUNIL', type: 'INCOME', counterpartyType: 'PERSON' }),
-      ],
-      page: 0, size: 10, totalElements: 2, totalPages: 1,
-    });
-    renderLedger();
-
-    await screen.findByText('PAID SUNIL');
-    // Same stored counterparty type on both rows; the readable meaning differs because direction is
-    // composed in at render time. This is the assertion that stops anyone "simplifying" the label
-    // back into a stored string, which is the V123 mistake.
-    expect(screen.getByTitle('Sent to a person')).toBeInTheDocument();
-    expect(screen.getByTitle('Received from a person')).toBeInTheDocument();
-    expect(screen.getAllByText('Person')).toHaveLength(2);
-  });
-
-  it("shows a tagged person's tag on their row instead of Person (ideas 5)", async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [
-        txn({ id: 'txn-cook', description: 'PAID SAMPLE COOK', type: 'EXPENSE', counterpartyType: 'PERSON', relationship: 'COOK' }),
-        txn({ id: 'txn-plain', description: 'PAID SUNIL', type: 'EXPENSE', counterpartyType: 'PERSON' }),
-      ],
-      page: 0, size: 10, totalElements: 2, totalPages: 1,
-    });
-    renderLedger();
-
-    await screen.findByText('PAID SAMPLE COOK');
-    expect(screen.getByTitle('Sent to your cook')).toHaveTextContent('Cook');
-    expect(screen.getByTitle('Sent to a person')).toHaveTextContent('Person');
-  });
-
-  it('renders no counterparty badge at all when the counterparty is unknown', async () => {
-    // Roughly a fifth of real rows, plus everything the server backfill has not reached. A badge
-    // reading "unknown" on that many rows would be noise, so there must be no badge.
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ id: 'txn-1', description: 'AMAZON PAY', counterpartyType: 'UNKNOWN' })],
-      page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-
-    await screen.findByText('AMAZON PAY');
-    expect(screen.queryByText(/unknown/i)).not.toBeInTheDocument();
-    expect(screen.queryByText('Person')).not.toBeInTheDocument();
-    expect(screen.queryByText('Business')).not.toBeInTheDocument();
-  });
-
-  it('exposes the edit and delete row actions by their accessible names', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ id: 'txn-1', description: 'AMAZON PAY' })],
-      page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-
-    expect(await screen.findByRole('button', { name: 'Edit transaction' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Delete transaction' })).toBeInTheDocument();
-  });
-
-  it('shows the delete button in a loading state while the delete request is in flight', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ id: 'txn-1', description: 'AMAZON PAY' })],
-      page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    let resolveRemove!: () => void;
-    vi.mocked(transactionsApi.remove).mockReset().mockReturnValue(
-      new Promise((resolve) => {
-        resolveRemove = () => resolve(undefined as never);
-      })
-    );
-    renderLedger();
-
-    await user.click(await screen.findByRole('button', { name: 'Delete transaction' }));
-    await user.click(await screen.findByRole('button', { name: 'Delete' })); // ConfirmDialog
-
-    // IconButton suffixes its aria-label while loading -- that suffix IS the announcement of the
-    // pending state, since aria-label replaces content so an sr-only span would never be read.
-    const deleteButton = await screen.findByRole('button', { name: 'Delete transaction, loading' });
-    expect(deleteButton).toBeDisabled();
-
-    resolveRemove();
-    await waitFor(() => expect(deleteButton).not.toBeDisabled());
-    // ...and the suffix is gone once the request settles.
-    expect(screen.getByRole('button', { name: 'Delete transaction' })).toBe(deleteButton);
-  });
-
-  it('exposes Previous/Next pagination controls by their accessible names', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn()], page: 0, size: 1, totalElements: 2, totalPages: 2,
-    });
-    renderLedger();
-
-    expect(await screen.findByRole('button', { name: 'Previous page' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Next page' })).toBeInTheDocument();
-  });
-
-  /**
-   * A page number counts rows from the top. A transaction added or deleted elsewhere between two
-   * clicks shifted the next page by one row: it began with a row already seen, or stepped over one.
-   * Next now names the last row on screen, and the server continues from there.
-   */
-  describe('moving to the next page continues from the last row on screen', () => {
-    const firstPage = Array.from({ length: 10 }, (_, i) => txn({ id: `t-${i}`, description: `Row ${i}` }));
-    const eleventh = txn({ id: 't-10', description: 'Row 10' });
-    const listCalls = () => vi.mocked(transactionsApi.search).mock.calls
-      .map(([filters]) => filters)
-      .filter((filters) => filters.size === 10);
-    const lastListCall = () => {
-      const calls = listCalls();
-      return calls[calls.length - 1];
-    };
-
-    it('sends the last row as `after`, and shows what the server says is left as the next page', async () => {
-      vi.mocked(transactionsApi.search).mockReset().mockImplementation((filters) => Promise.resolve(
-        filters.after === 't-9'
-          // Continued from a row, the server describes what is left: page 0 of the remainder.
-          ? { content: [eleventh], page: 0, size: 10, totalElements: 1, totalPages: 1 }
-          : { content: firstPage, page: 0, size: 10, totalElements: 11, totalPages: 2 },
-      ));
-      renderLedger();
-      await screen.findByText('Row 9');
-
-      await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
-
-      expect(await screen.findByText('Row 10')).toBeInTheDocument();
-      expect(lastListCall()).toMatchObject({ page: 1, after: 't-9' });
-      expect(screen.getByRole('button', { name: 'Page 2' })).toHaveAttribute('aria-current', 'page');
-      expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
-      expect(screen.getByText(/Showing/).textContent).toBe('Showing 11–11 of 11 transactions');
-    });
-
-    it('goes back to the first page by number, with no row named', async () => {
-      vi.mocked(transactionsApi.search).mockReset().mockImplementation((filters) => Promise.resolve(
-        filters.after === 't-9'
-          ? { content: [eleventh], page: 0, size: 10, totalElements: 1, totalPages: 1 }
-          : { content: firstPage, page: 0, size: 10, totalElements: 11, totalPages: 2 },
-      ));
-      renderLedger();
-      await screen.findByText('Row 9');
-      await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
-      await screen.findByText('Row 10');
-
-      await userEvent.click(screen.getByRole('button', { name: 'Previous page' }));
-
-      expect(await screen.findByText('Row 0')).toBeInTheDocument();
-      expect(lastListCall()).toMatchObject({ page: 0 });
-      expect(lastListCall()).not.toHaveProperty('after');
-    });
-
-    it('works the same against a server that pages by number only', async () => {
-      vi.mocked(transactionsApi.search).mockReset().mockImplementation((filters) => Promise.resolve(
-        filters.page === 1
-          ? { content: [eleventh], page: 1, size: 10, totalElements: 11, totalPages: 2 }
-          : { content: firstPage, page: 0, size: 10, totalElements: 11, totalPages: 2 },
-      ));
-      renderLedger();
-      await screen.findByText('Row 9');
-
-      await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
-
-      expect(await screen.findByText('Row 10')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Page 2' })).toHaveAttribute('aria-current', 'page');
-      expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
-    });
-
-    it('does not carry a row from one search into another', async () => {
-      vi.mocked(transactionsApi.search).mockReset().mockImplementation((filters) => Promise.resolve(
-        { content: firstPage, page: filters.after ? 0 : (filters.page ?? 0), size: 10, totalElements: 30, totalPages: filters.after ? 2 : 3 },
-      ));
-      renderLedger();
-      await screen.findByText('Row 9');
-      await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
-      await waitFor(() => expect(lastListCall()).toMatchObject({ page: 1, after: 't-9' }));
-
-      await userEvent.selectOptions(screen.getByDisplayValue('All Types'), 'EXPENSE');
-      await waitFor(() => expect(lastListCall()).toMatchObject({ type: 'EXPENSE', page: 0 }));
-      expect(lastListCall()).not.toHaveProperty('after');
-    });
-  });
-});
-
-describe('Ledger — getting-started checklist dwell timer', () => {
-  beforeEach(() => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn()], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(onboardingApi.getChecklist).mockReset();
-    vi.mocked(onboardingApi.completeChecklistItem).mockReset();
-  });
-
-  it('marks REVIEW_TRANSACTIONS complete after a 1.5s dwell', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.mocked(onboardingApi.getChecklist).mockResolvedValue({
-      items: [{ key: 'REVIEW_TRANSACTIONS', completed: false }], completedCount: 0, totalCount: 6,
-    });
-    const completeSpy = vi.mocked(onboardingApi.completeChecklistItem).mockResolvedValue(undefined as any);
-
-    renderLedger();
-
-    await vi.waitFor(() => expect(onboardingApi.getChecklist).toHaveBeenCalled());
-    await vi.advanceTimersByTimeAsync(1500);
-
-    expect(completeSpy).toHaveBeenCalledWith('REVIEW_TRANSACTIONS');
-    vi.useRealTimers();
-  });
-
-  it('does not fire if the item is already complete', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.mocked(onboardingApi.getChecklist).mockResolvedValue({
-      items: [{ key: 'REVIEW_TRANSACTIONS', completed: true }], completedCount: 1, totalCount: 6,
-    });
-    const completeSpy = vi.mocked(onboardingApi.completeChecklistItem).mockResolvedValue(undefined as any);
-
-    renderLedger();
-
-    await vi.waitFor(() => expect(onboardingApi.getChecklist).toHaveBeenCalled());
-    await vi.advanceTimersByTimeAsync(1500);
-
-    expect(completeSpy).not.toHaveBeenCalled();
-    vi.useRealTimers();
-  });
-});
-
-// Redesign: KPI row (Total Spent / Transactions / Top Category / This Month) computed from a
-// bounded stats fetch, and category chips (with real counts) that filter the ledger by category.
-describe('Ledger — KPI row and category chips', () => {
-  beforeEach(() => {
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-  });
-
-  it('shows total spend across the filtered window and lets a category chip filter the ledger', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [
-        txn({ id: 't1', categoryId: 'cat-1', categoryName: 'Shopping', amount: 1000, type: 'EXPENSE' }),
-        txn({ id: 't2', categoryId: 'cat-1', categoryName: 'Shopping', amount: 500, type: 'EXPENSE' }),
-        txn({ id: 't3', categoryId: 'cat-2', categoryName: 'Travel', amount: 200, type: 'EXPENSE' }),
-      ],
-      page: 0, size: 10, totalElements: 3, totalPages: 1,
-    });
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([
-      { id: 'cat-1', name: 'Shopping', isSystem: false, icon: 'shopping-bag', color: 'blue' },
-      { id: 'cat-2', name: 'Travel', isSystem: false, icon: 'plane', color: 'green' },
-    ]);
-    const user = userEvent.setup();
-    renderLedger();
-
-    // Total Spent KPI: 1000 + 500 + 200.
-    expect(await screen.findByText('₹1,700')).toBeInTheDocument();
-
-    await waitFor(() => expect(transactionsApi.search).toHaveBeenCalled());
-    vi.mocked(transactionsApi.search).mockClear();
-
-    await user.click(await screen.findByRole('button', { name: /travel\s*1/i }));
-
-    await waitFor(() =>
-      expect(transactionsApi.search).toHaveBeenCalledWith(expect.objectContaining({ categoryId: 'cat-2', page: 0 }))
-    );
-  });
-
-  // Found testing the screens: a marked transfer stayed in Total Spent, ₹5,000 above the dashboard's
-  // spend for the same month. Only spending counts, as on the dashboard and in reports.
-  it('leaves transfers, investments, duplicates and replaced rows out of Total Spent', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [
-        txn({ id: 't1', amount: 1000, type: 'EXPENSE', reconciliationStatus: 'OK' }),
-        txn({ id: 't2', amount: 500, type: 'EXPENSE', reconciliationStatus: 'TRANSFER' }),
-        txn({ id: 't3', amount: 300, type: 'EXPENSE', reconciliationStatus: 'DUPLICATE' }),
-        txn({ id: 't4', amount: 200, type: 'EXPENSE', reconciliationStatus: 'INVESTMENT_TRANSFER' }),
-        txn({ id: 't5', amount: 100, type: 'EXPENSE', reconciliationStatus: 'SUPERSEDED' }),
-      ],
-      page: 0, size: 10, totalElements: 5, totalPages: 1,
-    });
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    renderLedger();
-
-    expect(await screen.findByText('₹1,000')).toBeInTheDocument();
-    expect(screen.queryByText('₹2,100')).not.toBeInTheDocument();
-  });
-
-  // Found in the People Part 3 tap-through: a payment marked "paid back to them" left This Month but
-  // stayed in Total Spent. Money with people counts as Reports count it: a lent or paid-back payment
-  // counts nothing, a bill others paid shares of counts only the user's part.
-  it('leaves money with people out of Total Spent, as Reports do', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [
-        txn({ id: 'lent', amount: 1000, type: 'EXPENSE', reconciliationStatus: 'OK' }),
-        txn({ id: 'shared', amount: 900, type: 'EXPENSE', reconciliationStatus: 'OK' }),
-        txn({ id: 'plain', amount: 450, type: 'EXPENSE', reconciliationStatus: 'OK' }),
-      ],
-      page: 0, size: 10, totalElements: 3, totalPages: 1,
-    });
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(peopleApi.spendingAdjustments).mockResolvedValueOnce({ notSpending: ['lent'], sharedByBill: { shared: 300 } });
-    renderLedger();
-
-    // 0 + (900 - 300) + 450.
-    expect(await screen.findByText('₹1,050')).toBeInTheDocument();
-    expect(screen.queryByText('₹2,350')).not.toBeInTheDocument();
-  });
-
-  // Found break-testing refund links: a 1,000 purchase with 400 back read 1,000 here and 600 beside it.
-  it('takes refunds off Total Spent, as Reports do', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [
-        txn({ id: 'bought', amount: 1000, type: 'EXPENSE', reconciliationStatus: 'OK', categoryId: 'shop', categoryName: 'Shopping' }),
-        txn({ id: 'linked', amount: 400, type: 'INCOME', reconciliationStatus: 'REFUND', categoryId: 'shop', categoryName: 'Shopping' }),
-        txn({ id: 'food', amount: 500, type: 'EXPENSE', reconciliationStatus: 'OK', categoryId: 'food', categoryName: 'Food' }),
-        txn({ id: 'foodBack', amount: 120, type: 'INCOME', reconciliationStatus: 'OK', categoryId: 'food', categoryName: 'Food' }),
-        txn({ id: 'travelBack', amount: 700, type: 'INCOME', reconciliationStatus: 'OK', categoryId: 'travel', categoryName: 'Travel' }),
-        txn({ id: 'over', amount: 50, type: 'EXPENSE', reconciliationStatus: 'OK', categoryId: 'shop', categoryName: 'Shopping' }),
-      ],
-      page: 0, size: 10, totalElements: 6, totalPages: 1,
-    });
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(peopleApi.spendingAdjustments).mockResolvedValueOnce({
-      notSpending: [], sharedByBill: { bought: 100, over: 30 }, refundedByPurchase: { bought: 400, over: 40 }, moneyBack: ['foodBack', 'travelBack'],
-    });
-    renderLedger();
-
-    // Shopping 1,000 - 100 - 400 (the 50 purchase never counts below nothing), Food 500 - 120, Travel nothing.
-    expect(await screen.findByText('₹880')).toBeInTheDocument();
-    expect(screen.getByText('₹500 (57%)')).toBeInTheDocument();
-  });
-
-  it('draws a day with more money back than spending as nothing, not as less than nothing', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [
-        txn({ id: 'back', date: '2026-08-14', amount: 300, type: 'INCOME', reconciliationStatus: 'OK' }),
-        txn({ id: 'none', date: '2026-08-15', amount: 40, type: 'INCOME', reconciliationStatus: 'OK' }),
-        txn({ id: 'spent', date: '2026-08-16', amount: 600, type: 'EXPENSE', reconciliationStatus: 'OK' }),
-      ],
-      page: 0, size: 10, totalElements: 3, totalPages: 1,
-    });
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(peopleApi.spendingAdjustments).mockResolvedValueOnce({ notSpending: [], sharedByBill: {}, moneyBack: ['back'] });
-    const { container } = renderLedger();
-    await screen.findByText('₹300');
-
-    // The 14th and the 15th sit at the same height: nothing.
-    const [first, second] = container.querySelector('polyline')!.getAttribute('points')!.trim().split(' ').map((p) => p.split(',')[1]);
-    expect(first).toBe(second);
-  });
-
-  it('reads the refunds again after a payment is deleted', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ id: 'bought', amount: 1000, type: 'EXPENSE', reconciliationStatus: 'OK' })],
-      page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(transactionsApi.remove).mockResolvedValueOnce(undefined as never);
-    vi.mocked(peopleApi.spendingAdjustments).mockClear();
-    renderLedger();
-    await screen.findAllByText('₹1,000');
-    const before = vi.mocked(peopleApi.spendingAdjustments).mock.calls.length;
-
-    await userEvent.click(await screen.findByTitle('Delete transaction'));
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
-
-    await waitFor(() => expect(vi.mocked(peopleApi.spendingAdjustments).mock.calls.length).toBeGreaterThan(before));
-  });
-
-  it('adds up the rows as before when the server has no people figures (an older server)', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [
-        txn({ id: 'lent', amount: 1000, type: 'EXPENSE', reconciliationStatus: 'OK' }),
-        txn({ id: 'plain', amount: 450, type: 'EXPENSE', reconciliationStatus: 'OK' }),
-      ],
-      page: 0, size: 10, totalElements: 2, totalPages: 1,
-    });
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(peopleApi.spendingAdjustments).mockRejectedValueOnce(new Error('404'));
-    renderLedger();
-
-    expect(await screen.findByText('₹1,450')).toBeInTheDocument();
-  });
-
-  // Found testing the screens: with no budget the card read "₹0 · 0% of budget" in a month with spending.
-  it("shows This Month as the month's spending, and says when there is no budget", async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 });
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(dashboardApi.summary).mockReset().mockResolvedValue({ monthlyExpense: 28445.5, reportingMonthIsCurrent: true } as never);
-    renderLedger();
-
-    expect(await screen.findByText('₹28,446')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'No budget set' })).toBeInTheDocument();
-    expect(screen.queryByText('0% of budget')).not.toBeInTheDocument();
-  });
-
-  it('shows ₹0 for This Month when the latest month with activity is not this one', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 });
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(dashboardApi.summary).mockReset().mockResolvedValue({ monthlyExpense: 9000, reportingMonthIsCurrent: false } as never);
-    renderLedger();
-
-    expect(await screen.findByRole('button', { name: 'No budget set' })).toBeInTheDocument();
-    expect(screen.queryByText('₹9,000')).not.toBeInTheDocument();
-  });
-
-  // KPI polish: Total Spent/Transactions get a real (not fabricated) daily-trend sparkline, and
-  // Top Category gets a real per-category bar chart -- both built from the same statsFilters
-  // window the cards' own big numbers already summarize, never a "vs last month" guess.
-  it('renders a real daily-trend sparkline and category bar chart, not just the raw numbers', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [
-        txn({ id: 't1', date: '2026-08-01', categoryId: 'cat-1', categoryName: 'Shopping', amount: 500, type: 'EXPENSE' }),
-        txn({ id: 't2', date: '2026-08-02', categoryId: 'cat-2', categoryName: 'Travel', amount: 200, type: 'EXPENSE' }),
-      ],
-      page: 0, size: 10, totalElements: 2, totalPages: 1,
-    });
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([
-      { id: 'cat-1', name: 'Shopping', isSystem: false, icon: 'shopping-bag', color: 'blue' },
-      { id: 'cat-2', name: 'Travel', isSystem: false, icon: 'plane', color: 'green' },
-    ]);
-    const { container } = renderLedger();
-
-    expect(await screen.findByText('Recent daily spend')).toBeInTheDocument();
-    expect(screen.getByText('Recent daily count')).toBeInTheDocument();
-    // One sparkline each for Total Spent/Transactions (a <polyline>), plus a multi-bar chart
-    // (<rect> per category) for Top Category -- two real distinct categories here, so two bars.
-    expect(container.querySelectorAll('polyline').length).toBe(2);
-    expect(container.querySelectorAll('svg rect').length).toBe(2);
-  });
-
-  // Bug fix: the KPI row's loading skeleton only checked the transactions-stats query, not the
-  // separate budgets query "This Month" reads -- so that card could render a real-looking
-  // "₹0 / 0% of budget" before /budgets had actually responded.
-  it('keeps showing the KPI skeleton until both the transactions stats AND budgets have loaded', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ amount: 500, type: 'EXPENSE' })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    // Never resolves -- budgets stays "loading" for the whole test.
-    vi.mocked(budgetsApi.list).mockReset().mockReturnValue(new Promise(() => {}));
-    renderLedger();
-
-    // The transactions side has already resolved (real content is visible below)...
-    await screen.findByText('AMAZON PAY');
-    // ...but the KPI row must still be the skeleton, not a "This Month" card claiming ₹0/0%.
-    expect(screen.queryByText('This Month')).not.toBeInTheDocument();
-    expect(screen.queryByText('0% of budget')).not.toBeInTheDocument();
-    expect(screen.getByText('Loading transaction summary')).toBeInTheDocument();
-  });
-
-  // Bug fix: the bar's width has to stay capped at 100% (nothing to gain from a fill wider than
-  // its own track), but the "X% of budget" TEXT next to it was reusing that same capped value --
-  // so spend past 100% of the combined budget displayed "100% of budget" forever, with no color
-  // change here (unlike Dashboard's own Budget Progress widget) to even hint anything was over.
-  it('shows the real combined budget percentage past 100%, not a capped "100% of budget"', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ amount: 500, type: 'EXPENSE' })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(budgetsApi.list).mockReset().mockResolvedValue([
-      { id: 'b1', categoryId: 'c1', categoryName: 'Dining', monthlyLimit: 8000, spentThisMonth: 12000 } as any,
-    ]);
-    renderLedger();
-
-    expect(await screen.findByText('150% of budget')).toBeInTheDocument();
-    expect(screen.queryByText('100% of budget')).not.toBeInTheDocument();
-  });
-
-  // Bug fix: selecting a category, then narrowing another filter until that category has zero
-  // matches, used to make its chip vanish entirely -- leaving neither "All" nor any chip
-  // highlighted even though `categoryId` was still silently applied to the table query.
-  it('keeps the selected category chip visible at zero count once another filter empties its matches', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockImplementation((filters: any) => {
-      const content = filters.dateFrom === '2026-01-01'
-        ? [txn({ id: 't1', categoryId: 'cat-1', categoryName: 'Shopping', amount: 500, type: 'EXPENSE' })]
-        : [
-            txn({ id: 't1', categoryId: 'cat-1', categoryName: 'Shopping', amount: 500, type: 'EXPENSE' }),
-            txn({ id: 't2', categoryId: 'cat-2', categoryName: 'Travel', amount: 200, type: 'EXPENSE' }),
-          ];
-      return Promise.resolve({ content, page: 0, size: 10, totalElements: content.length, totalPages: 1 });
-    });
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([
-      { id: 'cat-1', name: 'Shopping', isSystem: false, icon: 'shopping-bag', color: 'blue' },
-      { id: 'cat-2', name: 'Travel', isSystem: false, icon: 'plane', color: 'green' },
-    ]);
-    const user = userEvent.setup();
-    renderLedger();
-
-    await user.click(await screen.findByRole('button', { name: /travel\s*1/i }));
-    await waitFor(() => expect(screen.getByRole('button', { name: /travel\s*1/i })).toHaveAttribute('class', expect.stringContaining('bg-primary')));
-
-    // Narrow the date range to a window with no Travel transactions at all.
-    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-01-01' } });
-
-    // The Travel chip must still exist (now at zero count) and still read as selected -- not
-    // vanish, and not silently fall back to "All" looking selected instead.
-    const travelChip = await screen.findByRole('button', { name: /travel\s*0/i });
-    expect(travelChip).toHaveAttribute('class', expect.stringContaining('bg-primary'));
-    expect(screen.getByRole('button', { name: /^all/i })).not.toHaveAttribute('class', expect.stringContaining('bg-primary'));
-  });
-});
-
-// Redesign: the new Account column resolves each row's accountId against accountsApi.list(),
-// rendering the bank's own branding and its accountNumberMasked outright -- that field is
-// already CsvParser.maskAccountNumber's output ("••••" + only the last 4 real digits), so
-// there's no further-unmasked value left for a reveal-on-click control to ever uncover. A prior
-// version routed this through MaskedAccountNumber (Setup.tsx/Import.tsx's reveal toggle), which
-// just hid this already-safe string behind a second, pointless placeholder -- reported directly.
-describe('Ledger — account column', () => {
-  it("shows the row's bank name and masked account number once account data loads", async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ accountId: 'acc-1' })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(accountsApi.list).mockReset().mockResolvedValue([
-      {
-        id: 'acc-1', name: 'My HDFC', accountType: 'SAVINGS', balance: 1000,
-        accountNumberMasked: '••••4582',
-        bank: {
-          id: 'hdfc', officialName: 'HDFC Bank', shortName: 'HDFC Bank', colorHex: '#004C8F',
-          initials: 'HD', logoPath: '/assets/banks/hdfc.svg', category: 'PRIVATE',
-          websiteUrl: null, ifscPrefix: 'HDFC', supportedAccountTypes: ['SAVINGS'],
-        },
-        lastImportedAt: null, lastStatementPeriodStart: null, lastStatementPeriodEnd: null,
-        statementsCount: 0, transactionsCount: 1, status: 'ACTIVE', primarySource: 'MANUAL',
-        aaSyncStale: false,
-      },
-    ]);
-    renderLedger();
-
-    // The account's own name, not the bank's: "Bank" for every account with no bank set, and two
-    // accounts at one bank indistinguishable, were what the bank's short name alone showed.
-    expect(await screen.findByText('My HDFC')).toBeInTheDocument();
-    // Shown directly, no click needed -- see the describe block's own comment for why.
-    expect(screen.getByText('••••4582')).toBeInTheDocument();
-  });
-
-  it('wraps a very long account name and category instead of widening the table', async () => {
-    const longAccount = 'LongAccountName'.repeat(8);
-    const longCategory = 'LongCategoryName'.repeat(5);
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ accountId: 'acc-1', categoryName: longCategory })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(accountsApi.list).mockReset().mockResolvedValue([
-      {
-        id: 'acc-1', name: longAccount, accountType: 'SAVINGS', balance: 1000,
-        accountNumberMasked: '••••4582',
-        bank: {
-          id: 'hdfc', officialName: 'HDFC Bank', shortName: 'HDFC Bank', colorHex: '#004C8F',
-          initials: 'HD', logoPath: '/assets/banks/hdfc.svg', category: 'PRIVATE',
-          websiteUrl: null, ifscPrefix: 'HDFC', supportedAccountTypes: ['SAVINGS'],
-        },
-        lastImportedAt: null, lastStatementPeriodStart: null, lastStatementPeriodEnd: null,
-        statementsCount: 0, transactionsCount: 1, status: 'ACTIVE', primarySource: 'MANUAL',
-        aaSyncStale: false,
-      },
-    ]);
-    renderLedger();
-
-    const account = await screen.findByText(longAccount);
-    expect(account).not.toHaveClass('truncate');
-    expect(account).toHaveClass('[overflow-wrap:anywhere]');
-    // Scoped to the row: the category chips above the table carry the same name.
-    const category = within(account.closest('tr')!).getByText(longCategory);
-    expect(category).toHaveClass('[overflow-wrap:anywhere]');
-    // Only the name may break mid-word: the Auto/Manual label beside it stays whole.
-    expect(within(category.closest('td')!).getByText('Auto').closest('[class*="overflow-wrap"]')).toBeNull();
-  });
-});
-
-// Bug fix: needsCategoryReview and recurring are independent facts about a transaction --
-// previously only the highest-priority one rendered as a Status badge, so a recurring charge
-// that also needed a category review silently lost its "Recurring" tag the moment it needed
-// review. Both must show at once.
-describe('Ledger — Status column shows every applicable badge, not just the highest priority one', () => {
-  beforeEach(() => {
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-  });
-
-  it('shows both Needs Review and Recurring for a transaction that is both', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ needsCategoryReview: true, recurring: true })],
-      page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-
-    expect(await screen.findByText('Needs review')).toBeInTheDocument();
-    expect(screen.getByText('Recurring')).toBeInTheDocument();
-  });
-
-  it('falls back to Categorized/Reviewed only when neither needs-review nor recurring applies', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ needsCategoryReview: false, recurring: false, categoryManuallySet: true })],
-      page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-
-    expect(await screen.findByText('Reviewed')).toBeInTheDocument();
-    expect(screen.queryByText('Needs review')).not.toBeInTheDocument();
-    expect(screen.queryByText('Recurring')).not.toBeInTheDocument();
-  });
-});
-
-describe('Ledger — international transactions', () => {
-  beforeEach(() => {
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-  });
-
-  it('marks an international transaction and shows the foreign amount under the rupee amount', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ international: true, foreignCurrency: 'USD', foreignAmount: 12.5, amount: 1050 })],
-      page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-
-    const row = (await screen.findByText('AMAZON PAY')).closest('tr')!;
-    expect(within(row).getByText('International')).toBeInTheDocument();
-    expect(within(row).getByText('USD 12.50')).toBeInTheDocument();
-    // A fact beside the status, never a replacement for it.
-    expect(within(row).getByText('Categorized')).toBeInTheDocument();
-  });
-
-  it('marks an international GST/markup row even though it printed no foreign amount', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ international: true, foreignCurrency: null, foreignAmount: null })],
-      page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-
-    const row = (await screen.findByText('AMAZON PAY')).closest('tr')!;
-    expect(within(row).getByText('International')).toBeInTheDocument();
-    expect(within(row).queryByText(/^[A-Z]{3} \d/)).not.toBeInTheDocument();
-  });
-
-  it('shows neither for a domestic transaction', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn()], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-
-    const row = (await screen.findByText('AMAZON PAY')).closest('tr')!;
-    expect(within(row).queryByText('International')).not.toBeInTheDocument();
-    expect(within(row).queryByText(/^[A-Z]{3} \d/)).not.toBeInTheDocument();
-  });
-});
-
-// A card instalment repeats part of an earlier purchase, and spending totals count both when that
-// purchase was imported too. The row is marked so a total that looks too high can be explained.
-describe('Ledger — card instalment rows', () => {
-  const NOTE = /a monthly instalment on an earlier card purchase/i;
-
-  beforeEach(() => {
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(transactionsApi.explanation).mockReset();
-  });
-
-  it('marks an instalment row beside its status, with what the mark means as its tooltip', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ cardInstalment: true, description: 'FP EMI 02/06(EXCL TAX 49.40)', categoryName: 'Loan EMI' })],
-      page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-
-    const row = (await screen.findByText('FP EMI 02/06(EXCL TAX 49.40)')).closest('tr')!;
-    const mark = within(row).getByRole('button', { name: 'EMI instalment' });
-    expect(mark).toHaveAttribute('title', expect.stringMatching(NOTE));
-    // A fact beside the status, never a replacement for it.
-    expect(within(row).getByText('Categorized')).toBeInTheDocument();
-  });
-
-  it('opens the explanation panel from the mark, with the note shown before the explanation loads', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ cardInstalment: true })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    // Never resolves: the note comes from the row, not from this fetch.
-    vi.mocked(transactionsApi.explanation).mockReturnValue(new Promise(() => {}));
-    renderLedger();
-
-    await user.click(await screen.findByRole('button', { name: 'EMI instalment' }));
-
-    const panel = await screen.findByRole('dialog');
-    expect(within(panel).getByText(NOTE)).toBeInTheDocument();
-    expect(within(panel).getByText('Loading…')).toBeInTheDocument();
-  });
-
-  it('keeps the note when the explanation fails to load', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ cardInstalment: true })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(transactionsApi.explanation).mockRejectedValue(new Error('offline'));
-    renderLedger();
-
-    await user.click(await screen.findByRole('button', { name: 'EMI instalment' }));
-
-    const panel = await screen.findByRole('dialog');
-    expect(await within(panel).findByText(/couldn't load this explanation/i)).toBeInTheDocument();
-    expect(within(panel).getByText(NOTE)).toBeInTheDocument();
-  });
-
-  it('shows no mark and no note for an ordinary row, or one from a server that sends no flag', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ id: 'txn-1', cardInstalment: false }), txn({ id: 'txn-2', description: 'OLD SERVER ROW' })],
-      page: 0, size: 10, totalElements: 2, totalPages: 1,
-    });
-    vi.mocked(transactionsApi.explanation).mockResolvedValue({ decisionSource: 'GLOBAL_RULE', summary: 'Matched a rule.', evidence: [] });
-    renderLedger();
-
-    await screen.findByText('OLD SERVER ROW');
-    expect(screen.queryByText('EMI instalment')).not.toBeInTheDocument();
-
-    await user.click(screen.getAllByTitle('Why this category?')[0]);
-    const panel = await screen.findByRole('dialog');
-    expect(await within(panel).findByText('Matched a rule.')).toBeInTheDocument();
-    expect(within(panel).queryByText(NOTE)).not.toBeInTheDocument();
-  });
-});
-
-describe('Ledger — Bank Correction badge (Plan 6, Track B)', () => {
-  beforeEach(() => {
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(transactionsApi.correctionHistory).mockReset();
-    vi.mocked(transactionsApi.acknowledgeBankCorrection).mockReset();
-  });
-
-  it('shows the Bank Correction badge only when pendingBankCorrection is true', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ pendingBankCorrection: true })],
-      page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-
-    expect(await screen.findByText('Bank correction')).toBeInTheDocument();
-  });
-
-  it('does not show the badge for an ordinary transaction', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ pendingBankCorrection: false })],
-      page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-
-    await screen.findByText('AMAZON PAY');
-    expect(screen.queryByText('Bank correction')).not.toBeInTheDocument();
-  });
-
-  it('clicking the badge shows the old-vs-new detail and acknowledging clears it', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ id: 'txn-corrected', pendingBankCorrection: true, amount: 700 })],
-      page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(transactionsApi.correctionHistory).mockResolvedValue([
-      {
-        action: 'ACCOUNT_AGGREGATOR_TRANSACTION_CORRECTED',
-        metadata: { previousAmount: 500, newAmount: 700 },
-        createdAt: '2026-09-14T00:00:00Z',
-      },
-    ]);
-    vi.mocked(transactionsApi.acknowledgeBankCorrection).mockResolvedValue(
-      txn({ id: 'txn-corrected', pendingBankCorrection: false, amount: 700 }),
-    );
-    renderLedger();
-
-    await user.click(await screen.findByText('Bank correction'));
-
-    expect(await screen.findByText('Bank reported a different value')).toBeInTheDocument();
-    expect(screen.getByText(/500.*700/)).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Acknowledge' }));
-
-    await waitFor(() => expect(transactionsApi.acknowledgeBankCorrection).toHaveBeenCalledWith('txn-corrected'));
-  });
-});
-
-describe('Ledger — Mark/Unmark as transfer (Phase 6)', () => {
-  beforeEach(() => {
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(transactionsApi.markTransfer).mockReset();
-    vi.mocked(transactionsApi.unmarkTransfer).mockReset();
-  });
-
-  // mockImplementation keyed on whether a keyword was searched, not call order: the main Ledger
-  // list's own initial load carries no keyword (nothing typed into ITS OWN search box yet), while
-  // the picker's search always does (gated by `enabled: debouncedKeyword.length > 0`) -- a more
-  // robust discriminator than mockResolvedValueOnce chaining, which is fragile against however
-  // many times the page's own query happens to fire before the picker's.
-  function mockSearchByKeywordPresence(pickerResults: Transaction[]) {
-    vi.mocked(transactionsApi.search).mockReset().mockImplementation(async (filters) =>
-      filters?.keyword
-        ? { content: pickerResults, page: 0, size: 10, totalElements: pickerResults.length, totalPages: 1 }
-        : { content: [txn({ id: 'txn-1', reconciliationStatus: 'OK' })], page: 0, size: 10, totalElements: 1, totalPages: 1 });
-  }
-
-  it('offers Mark as transfer for an OK row, and finds+picks a candidate to pair it with', async () => {
-    const user = userEvent.setup();
-    mockSearchByKeywordPresence([
-      txn({ id: 'txn-2', accountId: 'acc-2', merchant: 'Savings Account', description: 'Own transfer', amount: 1299, type: 'INCOME' }),
-    ]);
-    vi.mocked(transactionsApi.markTransfer).mockResolvedValue(txn({ id: 'txn-1', reconciliationStatus: 'TRANSFER' }));
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Mark as transfer'));
-    await user.type(screen.getByPlaceholderText(/search by description/i), 'Savings');
-
-    await user.click(await screen.findByText('Savings Account'));
-
-    await waitFor(() => expect(transactionsApi.markTransfer).toHaveBeenCalledWith('txn-1', 'txn-2'));
-  });
-
-  it('excludes the transaction itself and any already-paired transfer from the picker results', async () => {
-    const user = userEvent.setup();
-    mockSearchByKeywordPresence([
-      txn({ id: 'txn-1', merchant: 'Self' }), // the transaction being marked -- must not offer itself
-      txn({ id: 'txn-2', accountId: 'acc-2', type: 'INCOME', merchant: 'Already Paired', reconciliationStatus: 'TRANSFER' }),
-      txn({ id: 'txn-3', accountId: 'acc-2', type: 'INCOME', merchant: 'Valid Candidate' }),
-    ]);
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Mark as transfer'));
-    await user.type(screen.getByPlaceholderText(/search by description/i), 'a');
-
-    expect(await screen.findByText('Valid Candidate')).toBeInTheDocument();
-    expect(screen.queryByText('Self')).not.toBeInTheDocument();
-    expect(screen.queryByText('Already Paired')).not.toBeInTheDocument();
-  });
-
-  // Found testing the screens: the picker offered expenses on the very account being marked, which
-  // the server always refuses (two different accounts, one income and one expense leg).
-  it('offers only rows on another account that go the other way', async () => {
-    const user = userEvent.setup();
-    mockSearchByKeywordPresence([
-      txn({ id: 'txn-2', accountId: 'acc-1', type: 'INCOME', merchant: 'Same Account' }),
-      txn({ id: 'txn-3', accountId: 'acc-2', type: 'EXPENSE', merchant: 'Same Direction' }),
-      txn({ id: 'txn-4', accountId: 'acc-2', type: 'INCOME', merchant: 'Other Side' }),
-    ]);
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Mark as transfer'));
-    await user.type(screen.getByPlaceholderText(/search by description/i), 'a');
-
-    expect(await screen.findByText('Other Side')).toBeInTheDocument();
-    expect(screen.queryByText('Same Account')).not.toBeInTheDocument();
-    expect(screen.queryByText('Same Direction')).not.toBeInTheDocument();
-  });
-
-  it('offers a one-sided transfer still awaiting its other leg as a picker candidate', async () => {
-    const user = userEvent.setup();
-    mockSearchByKeywordPresence([
-      txn({ id: 'txn-1', merchant: 'Self' }),
-      txn({ id: 'txn-2', accountId: 'acc-2', type: 'INCOME', merchant: 'Awaiting Partner', reconciliationStatus: 'TRANSFER', awaitingTransferPartner: true }),
-      txn({ id: 'txn-3', accountId: 'acc-2', type: 'INCOME', merchant: 'Already Paired', reconciliationStatus: 'TRANSFER', awaitingTransferPartner: false }),
-    ]);
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Mark as transfer'));
-    await user.type(screen.getByPlaceholderText(/search by description/i), 'a');
-
-    expect(await screen.findByText('Awaiting Partner')).toBeInTheDocument();
-    expect(screen.queryByText('Already Paired')).not.toBeInTheDocument();
-  });
-
-  it('offers Unmark as transfer, not Mark, for a row already at TRANSFER status', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ reconciliationStatus: 'TRANSFER' })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-
-    expect(await screen.findByTitle('Unmark as transfer')).toBeInTheDocument();
-    expect(screen.queryByTitle('Mark as transfer')).not.toBeInTheDocument();
-  });
-
-  it('calls unmarkTransfer when Unmark as transfer is clicked', async () => {
-    const user = userEvent.setup();
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ id: 'txn-1', reconciliationStatus: 'TRANSFER' })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(transactionsApi.unmarkTransfer).mockResolvedValue(txn({ id: 'txn-1', reconciliationStatus: 'OK' }));
-    renderLedger();
-
-    await user.click(await screen.findByTitle('Unmark as transfer'));
-
-    await waitFor(() => expect(transactionsApi.unmarkTransfer).toHaveBeenCalledWith('txn-1'));
-  });
-
-  it('offers neither Mark nor Unmark for a row already classified as something else, e.g. a duplicate', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn({ reconciliationStatus: 'DUPLICATE' })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderLedger();
-
-    await screen.findByText('Amazon Pay');
-    expect(screen.queryByTitle('Mark as transfer')).not.toBeInTheDocument();
-    expect(screen.queryByTitle('Unmark as transfer')).not.toBeInTheDocument();
-  });
-});
-
-describe("Ledger — Quick sort's See all (one payee)", () => {
-  const PAYEE_ROW = '5f0c1a2b-0000-4000-8000-000000000001';
-  const searched = () => vi.mocked(transactionsApi.search).mock.calls.map((c) => c[0]);
-
-  beforeEach(() => {
-    vi.mocked(peopleApi.personOf).mockReset().mockRejectedValue(new Error('404'));
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn()], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-  });
-
-  it('asks only for that payee, from the very first request, the totals included', async () => {
-    renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K' } });
-
-    await waitFor(() => expect(searched().length).toBeGreaterThan(1));
-    expect(searched().every((r) => r.payeeOf === PAYEE_ROW)).toBe(true);
-  });
-
-  it('says whose payments these are, and clearing shows every payment again', async () => {
-    renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K' } });
-
-    expect(await screen.findByText('Payments to RAVI K')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: "Show everyone's payments" }));
-
-    expect(screen.queryByText('Payments to RAVI K')).not.toBeInTheDocument();
-    await waitFor(() => expect(searched()[searched().length - 1]?.payeeOf).toBeUndefined());
-  });
-
-  // Quick sort sits on this page too, so its See all can be clicked with a search typed and filters
-  // set. The list must still be exactly that payee's payments, or "See all 14" shows fewer.
-  function LedgerWithSeeAll() {
-    const navigate = useNavigate();
-    return (
-      <>
-        <Ledger />
-        <button type="button" onClick={() => navigate(`/app/transactions?payee=${PAYEE_ROW}`, { state: { payee: 'RAVI K' } })}>
-          Test see all
-        </button>
-      </>
-    );
-  }
-  function renderWithSeeAll() {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/app/transactions']}>
-          <Routes>
-            <Route path="/app/transactions" element={<LedgerWithSeeAll />} />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>
-    );
-  }
-  const lastList = () => searched().filter((r) => r.size === 10).slice(-1)[0];
-
-  it('a See all clicked on this page drops the search and filters already set', async () => {
-    renderWithSeeAll();
-    await userEvent.type(await screen.findByPlaceholderText(/Search description/), 'swiggy');
-    await userEvent.selectOptions(screen.getByDisplayValue('All Types'), 'INCOME');
-    await waitFor(() => expect(lastList()).toMatchObject({ keyword: 'swiggy', type: 'INCOME' }));
-
-    await userEvent.click(screen.getByRole('button', { name: 'Test see all' }));
-
-    await waitFor(() => expect(lastList()?.payeeOf).toBe(PAYEE_ROW));
-    expect(lastList()?.keyword).toBeUndefined();
-    expect(lastList()?.type).toBeUndefined();
-    expect(searched().filter((r) => r.payeeOf === PAYEE_ROW).every((r) => !r.keyword && !r.type)).toBe(true);
-    expect(screen.getByPlaceholderText(/Search description/)).toHaveValue('');
-  });
-
-  it('the same See all clicked again after Show all payments narrows the list again', async () => {
-    renderWithSeeAll();
-    await userEvent.click(await screen.findByRole('button', { name: 'Test see all' }));
-    await userEvent.click(await screen.findByRole('button', { name: "Show everyone's payments" }));
-    await waitFor(() => expect(lastList()?.payeeOf).toBeUndefined());
-
-    await userEvent.click(screen.getByRole('button', { name: 'Test see all' }));
-
-    expect(await screen.findByText('Payments to RAVI K')).toBeInTheDocument();
-    await waitFor(() => expect(lastList()?.payeeOf).toBe(PAYEE_ROW));
-  });
-
-  it('says "from" for money that came in', async () => {
-    renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K', incoming: true } });
-
-    expect(await screen.findByText('Payments from RAVI K')).toBeInTheDocument();
-  });
-
-  // Back, or a reload, keeps the name the link was made with: from before a rename, or one taken back since.
-  it('shows what that person is called now, over the name in the link', async () => {
-    vi.mocked(peopleApi.personOf).mockResolvedValue({ personKey: 'vpa:ravi', label: 'Bablu' });
-    renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K' } });
-
-    expect(await screen.findByText('Payments to Bablu')).toBeInTheDocument();
-    expect(peopleApi.personOf).toHaveBeenCalledWith(PAYEE_ROW);
-  });
-
-  it('keeps that name while another page of the list loads', async () => {
-    vi.mocked(peopleApi.personOf).mockResolvedValue({ personKey: 'vpa:ravi', label: 'Bablu' });
-    vi.mocked(transactionsApi.search).mockImplementation((r) => (r.page ?? 0) > 0 || r.after !== undefined
-      ? new Promise(() => {})
-      : Promise.resolve({ content: [txn({ personName: 'Bablu' })], page: 0, size: 10, totalElements: 14, totalPages: 2 }));
-    renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K' } });
-    expect(await screen.findByText('Payments to Bablu')).toBeInTheDocument();
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Next page' }));
-
-    await waitFor(() => expect(searched().some((r) => (r.page ?? 0) > 0 || r.after !== undefined)).toBe(true));
-    expect(screen.getByText('Payments to Bablu')).toBeInTheDocument();
-  });
-
-  it('keeps the name in the link when the person cannot be read', async () => {
-    vi.mocked(peopleApi.personOf).mockRejectedValue(new Error('422'));
-    renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K' } });
-
-    await waitFor(() => expect(peopleApi.personOf).toHaveBeenCalledTimes(1));
-    expect(screen.getByText('Payments to RAVI K')).toBeInTheDocument();
-  });
-
-  it('does not ask when the link carried no name, or the list is everyone', async () => {
-    const first = renderLedger(`/app/transactions?payee=${PAYEE_ROW}`);
-    expect(await screen.findByText("One payee's payments")).toBeInTheDocument();
-    first.unmount();
-    renderLedger();
-    await waitFor(() => expect(searched()[searched().length - 1]?.payeeOf).toBeUndefined());
-
-    expect(peopleApi.personOf).not.toHaveBeenCalled();
-  });
-
-  it('still says it is one payee when the link carried no name (a reload, a pasted link)', async () => {
-    renderLedger(`/app/transactions?payee=${PAYEE_ROW}`);
-
-    expect(await screen.findByText("One payee's payments")).toBeInTheDocument();
-  });
-
-  it('the Clear button drops the payee too', async () => {
-    renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K' } });
-
-    await screen.findByText('Payments to RAVI K');
-    await userEvent.click(screen.getByTitle('Clear all filters'));
-
-    expect(screen.queryByText('Payments to RAVI K')).not.toBeInTheDocument();
-    await waitFor(() => expect(searched()[searched().length - 1]?.payeeOf).toBeUndefined());
-  });
-});
-
-describe('Ledger — everything with one person (the person page)', () => {
-  const ROW = '5f0c1a2b-0000-4000-8000-000000000002';
-  const searched = () => vi.mocked(transactionsApi.search).mock.calls.map((c) => c[0]);
-  const entry = { pathname: '/app/transactions', search: `?person=${ROW}`, state: { payee: 'RAVI K' } };
-
-  beforeEach(() => {
-    vi.mocked(peopleApi.personOf).mockReset().mockRejectedValue(new Error('404'));
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn()], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-  });
-
-  it('asks only for that person, from the very first request, the totals included', async () => {
-    renderLedger(entry);
-
-    expect(await screen.findByText('Payments with RAVI K')).toBeInTheDocument();
-    await waitFor(() => expect(searched().length).toBeGreaterThan(1));
-    expect(searched().every((r) => r.personOf === ROW && r.payeeOf === undefined)).toBe(true);
-  });
-
-  // Arriving from the person's page: their name was below the fold, under a question about someone else.
-  it('is the title of the page, with no question about anyone else above the list', async () => {
-    renderLedger(entry);
-
-    expect(await screen.findByRole('heading', { level: 1, name: 'Payments with RAVI K' })).toBeInTheDocument();
-    expect(screen.getAllByText('Payments with RAVI K')).toHaveLength(1);
-    expect(screen.queryByTestId('quick-sort-card')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'See all waiting payments' })).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('button', { name: "Show everyone's payments" }));
-    expect(await screen.findByTestId('quick-sort-card')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: /tells a story/ })).toBeInTheDocument();
-  });
-
-  it('is named by what the person is called now', async () => {
-    vi.mocked(peopleApi.personOf).mockResolvedValue({ personKey: 'vpa:ravi', label: 'Bablu' });
-    renderLedger(entry);
-
-    expect(await screen.findByText('Payments with Bablu')).toBeInTheDocument();
+describe('the title', () => {
+  const from = (kind: 'payee' | 'person', state?: unknown) => ({ pathname: PAGE, search: `?${kind}=${ROW}`, state });
+  it.each([
+    ['everything', PAGE, 'Transactions'],
+    ['a search', `${PAGE}?q=tea`, 'Search results for “tea”'],
+    ['a payee paid', from('payee', { payee: 'SAMPLE NAME' }), 'Payments to SAMPLE NAME'],
+    ['a payee paying', from('payee', { payee: 'SAMPLE NAME', incoming: true }), 'Payments from SAMPLE NAME'],
+    ['a person', from('person', { payee: 'SAMPLE NAME' }), 'Payments with SAMPLE NAME'],
+    ['a payee with no name in the link', from('payee'), "One payee's payments"],
+    ['a person with no name in the link', from('person'), "One person's payments"],
+  ])('for %s', async (_, entry, words) => {
+    show(entry);
+    await row();
+    expect(title()).toBe(words);
+  });
+
+  it('is what the person is called now, over the name in the link', async () => {
+    vi.mocked(peopleApi.personOf).mockResolvedValue({ personKey: 'k', label: 'New Name' });
+    show(from('person', { payee: 'SAMPLE NAME' }));
+    await waitFor(() => expect(title()).toBe('Payments with New Name'));
     expect(peopleApi.personOf).toHaveBeenCalledWith(ROW);
   });
 
-  it('says it is one person when the link carried no name', async () => {
-    renderLedger(`/app/transactions?person=${ROW}`);
-
-    expect(await screen.findByText("One person's payments")).toBeInTheDocument();
+  it('asks for no name when the link had none, or for everyone', async () => {
+    show(from('payee'));
+    await row();
+    show();
+    await waitFor(() => expect(asked()).toHaveLength(2));
+    expect(peopleApi.personOf).not.toHaveBeenCalled();
   });
 
-  it.each(["Show everyone's payments", 'Clear all filters'])('%s shows every payment again', async (name) => {
-    renderLedger(entry);
-    await screen.findByText('Payments with RAVI K');
-    await userEvent.click(name === 'Clear all filters' ? screen.getByTitle(name) : screen.getByRole('button', { name }));
-
-    expect(screen.queryByText('Payments with RAVI K')).not.toBeInTheDocument();
-    await waitFor(() => expect(searched()[searched().length - 1]?.personOf).toBeUndefined());
+  it.each(["Show everyone's payments", 'Clear filters', 'sidebar'])('%s leaves the person, and Back returns to them', async (name) => {
+    const { user } = show(from('person', { payee: 'SAMPLE NAME' }));
+    await row();
+    await press(user, name);
+    await waitFor(() => expect(title()).toBe('Transactions'));
+    expect(screen.getByTestId('at').textContent).toBe(PAGE);
+    expect(last().personOf).toBeUndefined();
+    await press(user, 'browser back');
+    await waitFor(() => expect(title()).toBe('Payments with SAMPLE NAME'));
   });
 
-  // Left in the address, the person came back on a reload, or on Back from someone's page.
-  it.each(["Show everyone's payments", 'Clear all filters'])('%s takes the person out of the address, and Back returns to them', async (name) => {
-    function Where() {
-      const l = useLocation();
-      const navigate = useNavigate();
-      return <button type="button" onClick={() => void navigate(-1)}>{`at ${l.pathname}${l.search}`}</button>;
+  it('a "See all" pressed on the page drops the search and filters that were on', async () => {
+    const { user } = show(`${PAGE}?q=tea&type=INCOME&person=${ROW}`);
+    await row();
+    await press(user, 'see all');
+    await waitFor(() => expect(title()).toBe('Payments to SAMPLE NAME'));
+    expect(JSON.parse(JSON.stringify(last()))).toMatchObject({ payeeOf: ROW });
+    for (const key of ['keyword', 'type', 'personOf'] as const) expect(last()[key]).toBeUndefined();
+  });
+});
+
+describe('where the page is scrolled to', () => {
+  const scrolled = vi.fn();
+  beforeEach(() => { vi.stubGlobal('scrollTo', scrolled); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it("goes to the top for a payee's payments, not for a filter or for Back", async () => {
+    const { user } = show();
+    await row();
+    await press(user, 'Money out');
+    await waitFor(() => expect(last().type).toBe('EXPENSE'));
+    expect(scrolled).not.toHaveBeenCalled();
+    await press(user, 'see all');
+    await waitFor(() => expect(title()).toBe('Payments to SAMPLE NAME'));
+    expect(scrolled).toHaveBeenCalledExactlyOnceWith(0, 0);
+    await press(user, 'browser back');
+    await waitFor(() => expect(title()).toBe('Transactions'));
+    expect(scrolled).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Quick sort', () => {
+  const waiting = (questions: number, rest = 0) => vi.mocked(transactionsApi.quickSort).mockResolvedValue({
+    questions: Array.from({ length: questions }, (_, i) => ({ id: `q${i}` })), waitingTotal: 10, rest: { questions: rest, payments: 0, amount: 0, transactionIds: [] } } as never);
+
+  it('counts every payee waiting without recording a batch shown, and opens by its button and by address', async () => {
+    waiting(2, 3);
+    const { user } = show();
+    await user.click(await screen.findByRole('button', { name: '5 payees to check, Quick sort' }));
+    expect(screen.getByTestId('quick-sort')).toBeInTheDocument();
+    expect(screen.getByTestId('at')).toHaveTextContent('?sort=1');
+    expect(transactionsApi.quickSort).toHaveBeenCalledWith(true);
+    await press(user, 'Close Quick sort');
+    expect(screen.queryByTestId('quick-sort')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Quick sort/ })).toHaveFocus();
+  });
+
+  it("asks about no one else on one person's payments", async () => {
+    waiting(2);
+    show(`${PAGE}?person=${ROW}&sort=1`);
+    await row();
+    expect(screen.queryByTestId('quick-sort')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Quick sort/ })).not.toBeInTheDocument();
+    expect(transactionsApi.quickSort).not.toHaveBeenCalled();
+  });
+});
+
+describe('the parts together', () => {
+  it('goes from a month to a day and back up, by the page and by the browser', async () => {
+    vi.mocked(transactionsApi.summary).mockImplementation(async (_f, by) => (by === 'day' ? totals({ buckets: [{ ...totals().buckets[0], period: '2026-10-05' }] }) : totals()));
+    const { user } = show();
+    await user.click(await screen.findByRole('button', { name: /^October 2026/ }));
+    expect(screen.getByTestId('at')).toHaveTextContent('?from=2026-10-01&to=2026-10-31');
+    await user.click(await screen.findByRole('button', { name: /^5 October/ }));
+    expect(screen.getByTestId('at')).toHaveTextContent('?from=2026-10-05&to=2026-10-05');
+    await press(user, 'Back to October 2026');
+    expect(screen.getByTestId('at')).toHaveTextContent('?from=2026-10-01&to=2026-10-31');
+    await press(user, 'Back to All dates');
+    expect(screen.getByTestId('at').textContent).toBe(PAGE);
+    for (const at of ['2026-10-31', '2026-10-05', '2026-10-31']) {
+      await press(user, 'browser back');
+      expect(screen.getByTestId('at')).toHaveTextContent(`to=${at}`);
     }
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={[entry]}><Where /><Ledger /></MemoryRouter>
-      </QueryClientProvider>,
-    );
-    await screen.findByText('Payments with RAVI K');
-    await userEvent.click(name === 'Clear all filters' ? screen.getByTitle(name) : screen.getByRole('button', { name }));
-
-    await userEvent.click(await screen.findByRole('button', { name: 'at /app/transactions' }));
-    expect(await screen.findByText('Payments with RAVI K')).toBeInTheDocument();
-    await waitFor(() => expect(searched()[searched().length - 1]).toMatchObject({ personOf: ROW }));
   });
 
-  it('says that This Month still counts everyone', async () => {
-    renderLedger(entry);
-    await screen.findByText('Payments with RAVI K');
-    expect(await screen.findByText('This Month (everyone)')).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('button', { name: "Show everyone's payments" }));
-    expect(await screen.findByText('This Month')).toBeInTheDocument();
+  it('offers categories counted without the category that is on', async () => {
+    vi.mocked(transactionsApi.summary).mockImplementation(async (f) => (f.categoryId ? totals() : totals({
+      categories: [{ categoryId: FOOD, spending: 450, count: 1 }, { categoryId: TRAVEL, spending: 20, count: 6 }] as never })));
+    const { user } = show(`${PAGE}?categoryId=${FOOD}&type=EXPENSE`);
+    await row();
+    await press(user, 'Category: Food & Dining');
+    await user.click(await screen.findByRole('button', { name: 'Travel, 6 payments' }));
+    await waitFor(() => expect(last()).toMatchObject({ categoryId: TRAVEL, type: 'EXPENSE' }));
   });
 
-  // The page stays mounted between its own links, so the list must follow the address: a search from
-  // the top bar that looked only inside one person would say a payment does not exist.
-  it.each([
-    ['a top-bar search', '/app/transactions?q=swiggy'],
-    ['the sidebar link', '/app/transactions'],
-  ])('%s leaves the person, and Back returns to them', async (_, to) => {
-    function Go() {
-      const navigate = useNavigate();
-      return (
-        <>
-          <button type="button" onClick={() => void navigate(to)}>go</button>
-          <button type="button" onClick={() => void navigate(-1)}>back</button>
-        </>
-      );
-    }
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={[entry]}><Go /><Ledger /></MemoryRouter>
-      </QueryClientProvider>,
-    );
-    await screen.findByText('Payments with RAVI K');
-    await userEvent.click(screen.getByRole('button', { name: 'go' }));
-
-    await waitFor(() => expect(screen.queryByRole('button', { name: "Show everyone's payments" })).not.toBeInTheDocument());
-    await waitFor(() => expect(searched()[searched().length - 1]?.personOf).toBeUndefined());
-    await userEvent.click(screen.getByRole('button', { name: 'back' }));
-    expect(await screen.findByText('Payments with RAVI K')).toBeInTheDocument();
-    await waitFor(() => expect(searched()[searched().length - 1]).toMatchObject({ personOf: ROW, keyword: undefined }));
+  it('keeps the list and says so when the totals cannot be had', async () => {
+    vi.mocked(transactionsApi.summary).mockRejectedValue(new Error('404'));
+    const { user } = show();
+    await row();
+    expect(await screen.findByText("Couldn't load the totals.", { exact: false })).toBeInTheDocument();
+    expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+    expect(screen.queryByText('₹0')).not.toBeInTheDocument();
+    vi.mocked(transactionsApi.summary).mockResolvedValue(totals());
+    await press(user, 'Try again.');
+    expect(await screen.findByText('₹450', { selector: 'dd' })).toBeInTheDocument();
   });
 
-  it("a Quick sort See all from here leaves the person's list for the payee's", async () => {
-    function Go() {
-      const navigate = useNavigate();
-      return <button type="button" onClick={() => void navigate(`/app/transactions?payee=${ROW}`, { state: { payee: 'ASHA' } })}>go</button>;
-    }
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={[entry]}><Go /><Ledger /></MemoryRouter>
-      </QueryClientProvider>,
-    );
-    await screen.findByText('Payments with RAVI K');
-    await userEvent.click(screen.getByRole('button', { name: 'go' }));
+  it("says what a category's month counts besides its payments: the person's part of bills friends paid", async () => {
+    vi.mocked(reportsApi.forMonth).mockResolvedValue({ withPeople: { friendBills: { items: [{ categoryId: FOOD, amount: 120.5 }, { categoryId: TRAVEL, amount: 9 }] } } } as never);
+    show(`${PAGE}?category=Food%20%26%20Dining&from=2026-09-01&to=2026-09-30`);
+    expect(await screen.findByText('Also counts ₹120.50, your part of bills friends paid.')).toBeInTheDocument();
+    expect(reportsApi.forMonth).toHaveBeenCalledWith('2026-09');
+  });
 
-    expect(await screen.findByText('Payments to ASHA')).toBeInTheDocument();
-    await waitFor(() => expect(searched()[searched().length - 1]).toMatchObject({ payeeOf: ROW }));
-    expect(searched()[searched().length - 1]?.personOf).toBeUndefined();
+  it('has no card and no filters for someone with no payments yet', async () => {
+    vi.mocked(transactionsApi.search).mockResolvedValue(pageOf([]));
+    vi.mocked(transactionsApi.summary).mockResolvedValue(totals({ spending: 0, count: 0, categories: [], buckets: [] }));
+    show();
+    expect(await screen.findByRole('heading', { name: 'No payments yet' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Totals' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Filters' })).not.toBeInTheDocument();
+  });
+
+  it('changes a category from the list, says so, and undoes it', async () => {
+    vi.mocked(transactionsApi.similar).mockResolvedValue({ similar: 2, keptByUser: 0 });
+    vi.mocked(transactionsApi.updateCategory).mockResolvedValue(txn());
+    vi.mocked(transactionsApi.undoCategory).mockResolvedValue(txn());
+    const { user } = show();
+    await user.click(await screen.findByRole('button', { name: 'Category: Food & Dining. Change' }));
+    await user.click(await screen.findByRole('option', { name: 'Travel' }));
+    await user.click(await screen.findByRole('button', { name: 'Only this one' }));
+    expect(await screen.findByText('Saved. Only this payment is now Travel.')).toBeInTheDocument();
+    const before = asked().length;
+    await press(user, 'Undo');
+    expect(await screen.findByText('Undone.')).toBeInTheDocument();
+    await waitFor(() => expect(asked().length).toBeGreaterThan(before));
+  });
+
+  it('confirms a category from the details, and takes the question away', async () => {
+    vi.mocked(transactionsApi.search).mockResolvedValue(pageOf([txn({ needsCategoryReview: true })]));
+    vi.mocked(transactionsApi.updateCategory).mockImplementation(async () => {
+      vi.mocked(transactionsApi.search).mockResolvedValue(pageOf([txn({ version: 2 })]));
+      return txn({ version: 2 });
+    });
+    const { user } = show();
+    await user.click(await row());
+    await user.click(screen.getByRole('button', { name: 'Yes' }));
+    await waitFor(() => expect(transactionsApi.updateCategory).toHaveBeenCalledWith('t1', 'Food & Dining', 'SIMILAR'));
+    await waitFor(() => expect(screen.queryByText(/right for this payment/)).not.toBeInTheDocument());
+    expect(screen.getByRole('region', { name: 'Payment details' })).toBeInTheDocument();
+  });
+
+  it('keeps an answered payment open, and right, after it has left the list', async () => {
+    vi.mocked(transactionsApi.search).mockImplementation(async (f) => (f.needsReview ? pageOf(vi.mocked(transactionsApi.updateCategory).mock.calls.length ? [] : [txn({ needsCategoryReview: true })])
+      : pageOf([txn({ version: 2 })])));
+    vi.mocked(transactionsApi.updateCategory).mockResolvedValue(txn({ version: 2 }));
+    const { user } = show(`${PAGE}?review=1`);
+    await user.click(await row());
+    await user.click(screen.getByRole('button', { name: 'Yes' }));
+    expect(await screen.findByText('No payments match these filters')).toBeInTheDocument();
+    const details = screen.getByRole('region', { name: 'Payment details' });
+    await waitFor(() => expect(within(details).queryByText(/right for this payment/)).not.toBeInTheDocument());
+    await waitFor(() => expect(within(details).getByRole('heading', { level: 2 })).toHaveFocus());
+  });
+
+  it('reads every figure again after a payment is deleted', async () => {
+    vi.mocked(transactionsApi.remove).mockResolvedValue({} as never);
+    const { user, client } = show();
+    const again = vi.spyOn(client, 'invalidateQueries');
+    await user.click(await row());
+    await press(user, 'Delete');
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(transactionsApi.remove).toHaveBeenCalledWith('t1'));
+    // Nothing more is asked about the one that is gone.
+    expect(transactionsApi.explanation).toHaveBeenCalledOnce();
+    expect(transactionsApi.source).toHaveBeenCalledOnce();
+    await waitFor(() => expect(again.mock.calls.map((c) => c[0]?.queryKey?.[0])).toEqual(expect.arrayContaining([
+      'transactions', 'dashboard-summary', 'accounts', 'recent-transactions', 'budgets', 'goals', 'insights', 'ai-insights', 'report', 'report-months', 'recurring', 'people'])));
+  });
+
+  it('opens the details over the list on a narrower screen', async () => {
+    mockMatchMedia({ '(min-width: 1180px)': false });
+    const { user } = show();
+    await user.click(await row());
+    expect(screen.getByRole('dialog', { name: 'Payment details' })).toBeInTheDocument();
+    await press(user, 'Close');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await row()).toHaveFocus();
   });
 });
 
-describe('Ledger — a category opened from the dashboard (by its id)', () => {
-  const ID = '00000000-0000-4000-8000-000000000002';
-  const NOTE = "Refunds are listed as their own rows. Duplicates and transfers aren't in the total.";
-  const LINK = `/app/transactions?categoryId=${ID}&from=2026-11-01&to=2026-11-30`;
-  const listRequests = () => vi.mocked(transactionsApi.search).mock.calls.map((c) => c[0]).filter((r) => r.size === 10);
+describe('"Review transactions" in getting started', () => {
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+  afterEach(() => { vi.useRealTimers(); });
+  const started = (completed: boolean) => vi.mocked(onboardingApi.getChecklist).mockResolvedValue({ items: [{ key: 'REVIEW_TRANSACTIONS', completed }], completedCount: 0, totalCount: 6 });
 
-  beforeEach(() => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({ content: [txn()], page: 0, size: 10, totalElements: 1, totalPages: 1 });
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([{ id: ID, name: 'Groceries' } as never]);
+  it('is done after a moment on the page, once', async () => {
+    started(false);
+    show();
+    await act(() => vi.advanceTimersByTimeAsync(1400));
+    expect(onboardingApi.completeChecklistItem).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(onboardingApi.completeChecklistItem).toHaveBeenCalledExactlyOnceWith('REVIEW_TRANSACTIONS');
   });
-
-  it('asks for that category from the first request, and says why the list can differ from the total', async () => {
-    renderLedger(LINK);
-    expect(await screen.findByText(NOTE)).toBeInTheDocument();
-    await waitFor(() => expect(listRequests().length).toBeGreaterThan(0));
-    expect(listRequests().every((r) => r.categoryId === ID && r.dateFrom === '2026-11-01' && r.dateTo === '2026-11-30')).toBe(true);
-  });
-
-  it('drops the line once the list is no longer that category and month', async () => {
-    renderLedger(LINK);
-    await screen.findByText(NOTE);
-    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
-    await waitFor(() => expect(screen.queryByText(NOTE)).toBeNull());
-  });
-
-  it('ignores an id that is not one', async () => {
-    renderLedger('/app/transactions?categoryId=Groceries&from=2026-11-01&to=2026-11-30');
-    await waitFor(() => expect(listRequests().length).toBeGreaterThan(0));
-    expect(listRequests().every((r) => r.categoryId === undefined)).toBe(true);
-    expect(screen.queryByText(NOTE)).toBeNull();
-  });
-});
-
-describe('Ledger — a link from Reports (category and date range)', () => {
-  const food = { id: 'cat-food', name: 'Food & Dining' } as never;
-  const searched = () => vi.mocked(transactionsApi.search).mock.calls.map((c) => c[0]);
-
-  beforeEach(() => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [txn()], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([food]);
-  });
-
-  it('filters the list to that category and month', async () => {
-    renderLedger('/app/transactions?category=Food%20%26%20Dining&from=2026-09-01&to=2026-09-30');
-
-    await waitFor(() => expect(searched()).toContainEqual(
-      expect.objectContaining({ categoryId: 'cat-food', dateFrom: '2026-09-01', dateTo: '2026-09-30' })));
-  });
-
-  it('drops the previous category when the next link names one that does not exist', async () => {
-    function NextLink() {
-      const navigate = useNavigate();
-      return <button type="button" onClick={() => void navigate('/app/transactions?category=Uncategorized&from=2026-10-01&to=2026-10-31')}>next link</button>;
-    }
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/app/transactions?category=Food%20%26%20Dining&from=2026-09-01&to=2026-09-30']}>
-          <NextLink />
-          <Ledger />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
-    await waitFor(() => expect(searched()).toContainEqual(expect.objectContaining({ categoryId: 'cat-food', size: 10 })));
-
-    await userEvent.setup().click(screen.getByRole('button', { name: 'next link' }));
-    await waitFor(() => expect(searched()).toContainEqual(expect.objectContaining({ dateFrom: '2026-10-01', size: 10 })));
-    expect(searched().filter((r) => r.dateFrom === '2026-10-01').every((r) => r.categoryId === undefined)).toBe(true);
-  });
-
-  it('asks for the date range on the very first request, not after an unfiltered one', async () => {
-    renderLedger('/app/transactions?category=Food%20%26%20Dining&from=2026-09-01&to=2026-09-30');
-
-    await waitFor(() => expect(transactionsApi.search).toHaveBeenCalled());
-    expect(searched()[0]).toMatchObject({ dateFrom: '2026-09-01', dateTo: '2026-09-30' });
-  });
-
-  // The list is the 10-row page; the KPI row and chips read in pages of 100.
-  const listRequests = () => searched().filter((r) => r.size === 10);
-
-  it('never asks for the month without its category, so the wrong list does not flash first', async () => {
-    renderLedger('/app/transactions?category=Food%20%26%20Dining&from=2026-09-01&to=2026-09-30');
-
-    await waitFor(() => expect(listRequests().length).toBeGreaterThan(0));
-    expect(listRequests().every((r) => r.categoryId === 'cat-food')).toBe(true);
-  });
-
-  it('holds the table in its loading state, with no rows, until the categories arrive', async () => {
-    let resolveCategories!: (v: never[]) => void;
-    vi.mocked(categoriesApi.list).mockReset().mockReturnValue(new Promise((res) => { resolveCategories = res as never; }));
-    const { container } = renderLedger('/app/transactions?category=Food%20%26%20Dining&from=2026-09-01&to=2026-09-30');
-
-    await waitFor(() => expect(categoriesApi.list).toHaveBeenCalled());
-    expect(listRequests()).toHaveLength(0);
-    expect(container.querySelector('tbody')).toHaveAttribute('aria-busy', 'true');
-    expect(screen.queryByText('Amazon Pay')).not.toBeInTheDocument();
-
-    resolveCategories([food] as never);
-    await waitFor(() => expect(listRequests()).toContainEqual(expect.objectContaining({ categoryId: 'cat-food' })));
-    expect(await screen.findByText('Amazon Pay')).toBeInTheDocument();
-  });
-
-  it('still loads the list, for the month, when the categories cannot be had', async () => {
-    vi.mocked(categoriesApi.list).mockReset().mockRejectedValue(new Error('down'));
-    renderLedger('/app/transactions?category=Food%20%26%20Dining&from=2026-09-01&to=2026-09-30');
-
-    expect(await screen.findByText('Amazon Pay')).toBeInTheDocument();
-    expect(listRequests().length).toBeGreaterThan(0);
-    expect(listRequests().every((r) => r.categoryId === undefined && r.dateFrom === '2026-09-01')).toBe(true);
-  });
-
-  it('does not hold a link that carries only dates', async () => {
-    let resolveCategories!: (v: never[]) => void;
-    vi.mocked(categoriesApi.list).mockReset().mockReturnValue(new Promise((res) => { resolveCategories = res as never; }));
-    renderLedger('/app/transactions?from=2026-09-14&to=2026-09-14');
-
-    expect(await screen.findByText('Amazon Pay')).toBeInTheDocument();
-    expect(listRequests()[0]).toMatchObject({ dateFrom: '2026-09-14', dateTo: '2026-09-14' });
-    resolveCategories([] as never);
-  });
-
-  it('keeps the dates but applies no category filter for a name with no category (Uncategorized)', async () => {
-    renderLedger('/app/transactions?category=Uncategorized&from=2026-09-01&to=2026-09-30');
-
-    await waitFor(() => expect(categoriesApi.list).toHaveBeenCalled());
-    await waitFor(() => expect(searched().length).toBeGreaterThan(0));
-    expect(searched().every((r) => r.categoryId === undefined)).toBe(true);
-    expect(searched()).toContainEqual(expect.objectContaining({ dateFrom: '2026-09-01', dateTo: '2026-09-30' }));
-  });
-
-  it('ignores a malformed date instead of sending it to the server', async () => {
-    renderLedger('/app/transactions?from=2026-02-31&to=nonsense');
-
-    await waitFor(() => expect(transactionsApi.search).toHaveBeenCalled());
-    expect(searched().every((r) => r.dateFrom === undefined && r.dateTo === undefined)).toBe(true);
-  });
-
-  it('leaves the plain search link alone: only the keyword, no category or dates', async () => {
-    renderLedger('/app/transactions?q=swiggy');
-
-    await waitFor(() => expect(searched()).toContainEqual(expect.objectContaining({ keyword: 'swiggy' })));
-    expect(searched().every((r) => r.categoryId === undefined && r.dateFrom === undefined)).toBe(true);
-  });
-});
-
-describe('Ledger — money with people', () => {
-  const credit = () => txn({
-    id: 'c-1', description: 'UPI FLATMATE A', merchant: 'Flatmate share', type: 'INCOME', amount: 9000, date: '2026-10-04',
-    counterpartyType: 'PERSON', categoryName: 'Rent',
-  });
-
-  function Where() {
-    const location = useLocation();
-    return <p data-testid="where">{location.pathname}</p>;
-  }
-
-  function renderWithWhere() {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/app/transactions']}>
-          <Routes><Route path="*" element={<><Ledger /><Where /></>} /></Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
-  }
-
-  beforeEach(() => {
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
-      content: [credit()], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-  });
-
-  it('"Share of a bill" closes the window and opens the bill picker on the bills around the credit', async () => {
-    const user = userEvent.setup();
-    renderWithWhere();
-    await user.click(await screen.findByRole('button', { name: 'Money with people: Flatmate share' }));
-    await user.click(await screen.findByRole('button', { name: 'Share of a bill' }));
-    expect(await screen.findByRole('heading', { name: 'Share of which bill?' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'With people' })).toBeNull();
-    await waitFor(() => expect(transactionsApi.search).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'EXPENSE', dateFrom: '2026-09-20', dateTo: '2026-10-18',
-    })));
-  });
-
-  it('"See <person>" opens their page', async () => {
-    const user = userEvent.setup();
-    vi.mocked(peopleApi.paymentPeople).mockResolvedValueOnce({
-      trackable: true, person: { personKey: 'vpa:flatmate.a', label: 'Flatmate A' }, answer: null,
-    });
-    renderWithWhere();
-    await user.click(await screen.findByRole('button', { name: 'Money with people: Flatmate share' }));
-    await user.click(await screen.findByRole('button', { name: 'See Flatmate A' }));
-    expect(screen.getByTestId('where')).toHaveTextContent('/app/people/vpa%3Aflatmate.a');
-  });
-
-  it('offers nothing about people on a transfer', async () => {
-    vi.mocked(transactionsApi.search).mockResolvedValue({
-      content: [txn({ reconciliationStatus: 'TRANSFER' })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    renderWithWhere();
-    await screen.findByText('Amazon Pay');
-    expect(screen.queryByRole('button', { name: /^Money with people/ })).toBeNull();
-  });
-});
-
-// Found 2026-11-17 following a Budgets "See transactions" link: the list showed the 3 rows of one
-// category for the month, while Total Spent and Transactions still showed the whole month (all 9
-// rows). The summary cards must describe the rows on screen, however the category was chosen.
-describe('Ledger — summary cards follow the category filter', () => {
-  const food = { id: 'cat-food', name: 'Food and dining', isSystem: false, icon: 'utensils', color: 'orange' } as never;
-  const travel = { id: 'cat-travel', name: 'Travel', isSystem: false, icon: 'plane', color: 'green' } as never;
-  const month = [
-    txn({ id: 'f1', date: '2026-11-03', categoryId: 'cat-food', categoryName: 'Food and dining', amount: 2000 }),
-    txn({ id: 'f2', date: '2026-11-05', categoryId: 'cat-food', categoryName: 'Food and dining', amount: 2500 }),
-    txn({ id: 'f3', date: '2026-11-09', categoryId: 'cat-food', categoryName: 'Food and dining', amount: 2700 }),
-    txn({ id: 'r1', date: '2026-11-02', categoryId: 'cat-travel', categoryName: 'Travel', amount: 4000 }),
-    txn({ id: 'r2', date: '2026-11-04', categoryId: 'cat-travel', categoryName: 'Travel', amount: 3000 }),
-    txn({ id: 'r3', date: '2026-11-06', categoryId: 'cat-travel', categoryName: 'Travel', amount: 2500 }),
-    txn({ id: 'r4', date: '2026-11-07', categoryId: 'cat-travel', categoryName: 'Travel', amount: 2000 }),
-    txn({ id: 'r5', date: '2026-11-08', categoryId: 'cat-travel', categoryName: 'Travel', amount: 2000 }),
-    txn({ id: 'r6', date: '2026-11-10', categoryId: 'cat-travel', categoryName: 'Travel', amount: 2000 }),
-  ];
-  // The big number on a KPI card: the label's header row is followed by the value. The selector
-  // keeps the page heading's "Transactions" eyebrow out of it.
-  const kpiValue = (label: string) =>
-    screen.getByText(label, { selector: 'p.text-sm.font-semibold' }).parentElement!.nextElementSibling!.textContent;
-
-  beforeEach(() => {
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([food, travel]);
-    // Answers like the server: a categoryId narrows the rows, and the count is the narrowed one.
-    vi.mocked(transactionsApi.search).mockReset().mockImplementation((filters: any) => {
-      const content = filters.categoryId ? month.filter((t) => t.categoryId === filters.categoryId) : month;
-      return Promise.resolve({ content, page: 0, size: filters.size ?? 10, totalElements: content.length, totalPages: 1 });
-    });
-  });
-
-  it('shows the linked category\'s spend and count, not the whole month\'s', async () => {
-    renderLedger('/app/transactions?category=Food%20and%20dining&from=2026-11-01&to=2026-11-30');
-
-    await waitFor(() => expect(kpiValue('Total Spent (filtered)')).toBe('₹7,200'));
-    expect(kpiValue('Transactions')).toBe('3');
-    expect(kpiValue('Top Category')).toBe('Food and dining');
-    // The chips still count every category, so the others stay one click away with their sizes.
-    expect(screen.getByRole('button', { name: /travel\s*6/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^all\s*9/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /food and dining\s*3/i })).toHaveAttribute('class', expect.stringContaining('bg-primary'));
-  });
-
-  it('does the same when the category chip is clicked by hand, and goes back to the whole list on All', async () => {
-    const user = userEvent.setup();
-    renderLedger();
-
-    await waitFor(() => expect(kpiValue('Total Spent')).toBe('₹22,700'));
-    expect(kpiValue('Transactions')).toBe('9');
-
-    await user.click(await screen.findByRole('button', { name: /food and dining\s*3/i }));
-    await waitFor(() => expect(kpiValue('Total Spent (filtered)')).toBe('₹7,200'));
-    expect(kpiValue('Transactions')).toBe('3');
-    expect(kpiValue('Top Category')).toBe('Food and dining');
-
-    await user.click(screen.getByRole('button', { name: /^all\s*9/i }));
-    await waitFor(() => expect(kpiValue('Total Spent')).toBe('₹22,700'));
-    expect(kpiValue('Transactions')).toBe('9');
-    expect(kpiValue('Top Category')).toBe('Travel');
-  });
-
-  it('shows a skeleton, not the previous figures, while a chosen category is being added up', async () => {
-    vi.mocked(transactionsApi.search).mockImplementation((filters: any) => (filters.categoryId
-      ? new Promise(() => {})
-      : Promise.resolve({ content: month, page: 0, size: filters.size ?? 10, totalElements: month.length, totalPages: 1 })));
-    const user = userEvent.setup();
-    renderLedger();
-
-    await user.click(await screen.findByRole('button', { name: /food and dining\s*3/i }));
-    expect(await screen.findByText('Loading transaction summary')).toBeInTheDocument();
-    expect(screen.queryByText('₹22,700')).not.toBeInTheDocument();
-  });
-
-  it('shows nothing spent and no transactions for a category with no rows in the range', async () => {
-    const empty = { id: 'cat-gifts', name: 'Gifts', isSystem: false, icon: 'gift', color: 'pink' } as never;
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([food, travel, empty]);
-    renderLedger('/app/transactions?category=Gifts&from=2026-11-01&to=2026-11-30');
-
-    await waitFor(() => expect(kpiValue('Total Spent (filtered)')).toBe('₹0'));
-    expect(kpiValue('Transactions')).toBe('0');
-    expect(kpiValue('Top Category')).toBe('—');
-    expect(screen.getByRole('button', { name: /gifts\s*0/i })).toHaveAttribute('class', expect.stringContaining('bg-primary'));
-  });
-
-  // The server returns at most 100 rows a request, newest first: a category last used long ago has
-  // no rows among the newest 100 of the range, and a busy month has more than 100.
-  it('totals a category whose rows are all older than the newest 100 rows', async () => {
-    const newest = Array.from({ length: 100 }, (_, i) => txn({ id: `n${i}`, date: '2026-11-20', categoryId: 'cat-travel', categoryName: 'Travel', amount: 10 }));
-    const old = txn({ id: 'o1', date: '2026-01-05', categoryId: 'cat-food', categoryName: 'Food and dining', amount: 4000 });
-    vi.mocked(transactionsApi.search).mockReset().mockImplementation((filters: any) => {
-      const all = [...newest, old];
-      const matching = filters.categoryId ? all.filter((t) => t.categoryId === filters.categoryId) : all;
-      const start = filters.after ? matching.findIndex((t) => t.id === filters.after) + 1 : 0;
-      const rest = matching.slice(start);
-      return Promise.resolve({ content: rest.slice(0, Math.min(filters.size, 100)), page: 0, size: 100, totalElements: rest.length, totalPages: 1 });
-    });
-    renderLedger('/app/transactions?category=Food%20and%20dining');
-
-    await waitFor(() => expect(kpiValue('Total Spent (filtered)')).toBe('₹4,000'));
-    expect(kpiValue('Transactions')).toBe('1');
-    expect(kpiValue('Top Category')).toBe('Food and dining');
-    expect(await screen.findByRole('button', { name: /food and dining\s*1/i })).toBeInTheDocument();
-  });
-
-  it('adds up every row of a range longer than one server page', async () => {
-    const rows = Array.from({ length: 250 }, (_, i) => txn({ id: `b${i}`, date: '2026-11-15', categoryId: 'cat-travel', categoryName: 'Travel', amount: 100 }));
-    vi.mocked(transactionsApi.search).mockReset().mockImplementation((filters: any) => {
-      const start = filters.after ? rows.findIndex((t) => t.id === filters.after) + 1 : 0;
-      const rest = rows.slice(start);
-      return Promise.resolve({ content: rest.slice(0, Math.min(filters.size, 100)), page: 0, size: 100, totalElements: rest.length, totalPages: 1 });
-    });
-    renderLedger();
-
-    await waitFor(() => expect(kpiValue('Total Spent')).toBe('₹25,000'));
-    expect(kpiValue('Transactions')).toBe('250');
-    expect(await screen.findByRole('button', { name: /travel\s*250/i })).toBeInTheDocument();
-  });
-
-  it('says the total covers only the newest rows when a history is too long to read in full', async () => {
-    const rows = Array.from({ length: 5100 }, (_, i) => txn({ id: `h${i}`, date: '2026-11-15', categoryId: 'cat-travel', categoryName: 'Travel', amount: 1 }));
-    vi.mocked(transactionsApi.search).mockReset().mockImplementation((filters: any) => {
-      const start = filters.after ? Number(filters.after.slice(1)) + 1 : 0;
-      return Promise.resolve({ content: rows.slice(start, start + Math.min(filters.size, 100)), page: 0, size: 100, totalElements: rows.length - start, totalPages: 1 });
-    });
-    renderLedger();
-
-    expect(await screen.findByText('Newest 5,000 of 5,100')).toBeInTheDocument();
-    expect(kpiValue('Transactions')).toBe('5,100');
-  });
-
-  it('says the summary could not load instead of showing nothing spent', async () => {
-    vi.mocked(transactionsApi.search).mockReset().mockImplementation((filters: any) => (filters.size === 100
-      ? Promise.reject(new Error('down'))
-      : Promise.resolve({ content: month.slice(0, 3), page: 0, size: 10, totalElements: 3, totalPages: 1 })));
-    renderLedger('/app/transactions?category=Food%20and%20dining');
-
-    expect(await screen.findByText("Couldn't load")).toBeInTheDocument();
-    expect(kpiValue('Total Spent (filtered)')).toBe('—');
-    expect(kpiValue('Transactions')).toBe('—');
-  });
-
-  it('keeps the summary as a loading skeleton while a linked category waits for the categories', async () => {
-    let resolveCategories!: (v: never[]) => void;
-    vi.mocked(categoriesApi.list).mockReset().mockReturnValue(new Promise((res) => { resolveCategories = res as never; }));
-    renderLedger('/app/transactions?category=Food%20and%20dining&from=2026-11-01&to=2026-11-30');
-
-    // The month's stats have arrived, but the category is not applied yet: showing them would be
-    // the whole month's totals flashing before the category's.
-    await waitFor(() => expect(transactionsApi.search).toHaveBeenCalledWith(expect.objectContaining({ size: 100 })));
-    expect(screen.getByText('Loading transaction summary')).toBeInTheDocument();
-    expect(screen.queryByText('₹22,700')).not.toBeInTheDocument();
-
-    resolveCategories([food, travel] as never);
-    await waitFor(() => expect(kpiValue('Total Spent (filtered)')).toBe('₹7,200'));
-  });
-});
-
-describe('Ledger — asking Fyn about a payment', () => {
-  const page = (over: Partial<Transaction>) => {
-    fynAsk.mockClear();
-    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({ content: [txn(over)], page: 0, size: 10, totalElements: 1, totalPages: 1 });
-    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
-    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
-    vi.mocked(transactionsApi.explanation).mockReset().mockResolvedValue({ decisionSource: 'USER_RULE', summary: 'A rule.', evidence: [] });
-    render(<FynOn><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter><Ledger /></MemoryRouter></QueryClientProvider></FynOn>);
-  };
-  it('asks about its category in its own month, and closes the details', async () => {
-    page({});
-    await userEvent.click(await screen.findByTitle('Why this category?'));
-    await userEvent.click(await screen.findByRole('button', { name: 'Ask Fyn about Shopping in August' }));
-    expect(fynAsk).toHaveBeenCalledExactlyOnceWith(
-      { text: 'How much went to Shopping in August 2026?', lookup: 'SPENDING', categories: ['Shopping'], from: '2026-08', to: '2026-08' });
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-  it.each([
-    ['money that came in', { type: 'INCOME' as const }],
-    ['a payment that is not counted as spending', { reconciliationStatus: 'TRANSFER' as const }],
-    ['a payment without a category', { categoryId: null as unknown as string, categoryName: 'Uncategorized' }],
-  ])('is not offered for %s', async (_, over) => {
-    page(over);
-    await userEvent.click(await screen.findByTitle('Why this category?'));
-    await screen.findByText('A rule.');
-    expect(screen.queryByRole('button', { name: /Ask Fyn/ })).toBeNull();
+  it('is left alone when it is done already', async () => {
+    started(true);
+    show();
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(onboardingApi.completeChecklistItem).not.toHaveBeenCalled();
   });
 });

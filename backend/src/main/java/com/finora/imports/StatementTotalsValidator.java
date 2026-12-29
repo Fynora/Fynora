@@ -101,6 +101,63 @@ public class StatementTotalsValidator {
         return new ImportDto.VerificationFinding(RULE, "FAILED", details);
     }
 
+    /**
+     * The same check, with the balances the statement itself prints beside the ones worked out from
+     * the rows. {@code openingBalance} and {@code closingBalance} usually come from the rows' own
+     * running balances, so a statement whose first or last transaction was never read still adds up
+     * from one to the other: both ends moved with the missing row. The printed figure did not. When
+     * the two differ the transactions are the suspect, and this fails whatever the sum says.
+     *
+     * @param printedOpening the opening balance the statement prints, or null when it prints none
+     *                       (or for a card, whose "opening balance" is the last bill)
+     * @param printedClosing the closing balance the statement prints, or null
+     */
+    public ImportDto.VerificationFinding check(List<StagedRow> rows, BigDecimal openingBalance,
+                                                BigDecimal closingBalance, BigDecimal printedOpening,
+                                                BigDecimal printedClosing) {
+        boolean openingDiffers = printedDiffers(printedOpening, openingBalance);
+        boolean closingDiffers = printedDiffers(printedClosing, closingBalance);
+        if (rows == null || rows.isEmpty() || (!openingDiffers && !closingDiffers)) {
+            return check(rows, openingBalance, closingBalance);
+        }
+        String explanation = openingDiffers && closingDiffers
+                ? "The opening and closing balances printed on the statement do not match the first and last "
+                  + "transactions, so some transactions may be missing."
+                : openingDiffers
+                ? "The opening balance printed on the statement does not match the first transaction, so an "
+                  + "earlier transaction may be missing."
+                : "The closing balance printed on the statement does not match the last transaction, so a "
+                  + "later transaction may be missing.";
+        BigDecimal opening = openingDiffers ? printedOpening : openingBalance;
+        BigDecimal closing = closingDiffers ? printedClosing : closingBalance;
+        Map<String, Object> details = new LinkedHashMap<>();
+        if (opening == null || closing == null) {
+            // Only one end is known, so there is no sum to show.
+            details.put("reason", explanation);
+        } else {
+            BigDecimal credits = sumOf(rows, true);
+            BigDecimal debits = sumOf(rows, false);
+            BigDecimal expectedClosing = opening.add(credits).subtract(debits);
+            details.put("openingBalance", opening);
+            details.put("closingBalance", closing);
+            details.put("totalCredits", credits);
+            details.put("totalDebits", debits);
+            details.put("expectedClosingBalance", expectedClosing);
+            details.put("difference", closing.subtract(expectedClosing));
+            details.put("explanation", explanation);
+        }
+        details.put("suspectedCause", "TRANSACTIONS");
+        return new ImportDto.VerificationFinding(RULE, "FAILED", details);
+    }
+
+    /**
+     * Whether a printed balance contradicts the one worked out from the rows. The sign is ignored:
+     * an overdrawn account's summary can print "500.00" where its ledger prints "500.00 Dr".
+     */
+    public static boolean printedDiffers(BigDecimal printed, BigDecimal fromRows) {
+        return printed != null && fromRows != null && printed.abs().compareTo(fromRows.abs()) != 0;
+    }
+
     /** Signed by the normalized type, not by the amount's sign -- StagedRow.amount is absolute by
      *  the time it reaches here, which is what makes this sensitive to direction errors. */
     private static BigDecimal sumOf(List<StagedRow> rows, boolean credits) {

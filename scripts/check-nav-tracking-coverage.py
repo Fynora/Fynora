@@ -107,6 +107,8 @@ EXCLUSIONS = [
     ("mobile/src/navigation/AppTabs.tsx", "onAddTransaction={"),
     ("mobile/src/navigation/useAppPathDeepLink.ts",
      "// A tab, not a More screen. Untracked: an emailed link enters from outside the app."),
+    ("mobile/src/navigation/useAppPathDeepLink.ts",
+     "// Every link here is about one upload, in a list that is closed until asked for. Untracked, as above."),
     ("frontend/src/App.tsx", "Untracked: an emailed link enters from outside the app. */}"),
     ("frontend/src/pages/Fyn.tsx",
      "// Not reported to navigation analytics: nobody chose to go Home, Ask Fyn is switched off."),
