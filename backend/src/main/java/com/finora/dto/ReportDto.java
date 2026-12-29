@@ -66,7 +66,11 @@ public record ReportDto(
          * Optional: an app that does not know it ignores it. */
         WithPeople withPeople,
         /* What the month comes to, the same answer the Dashboard gives for it. Added last and optional. */
-        MoneyFlowDto moneyFlow
+        MoneyFlowDto moneyFlow,
+        /* What changed most since the month before, at most three, by the Dashboard's own rule
+         * (CategoryMovers). Investments are left out, as they are from expense. Empty while
+         * comparison.expenseDeltaPct is null: there is no change shown to explain. */
+        List<DashboardSummaryDto.CategoryMover> expenseCategoryMovers
 ) {
     /** Older callers, built before the money flow. */
     public ReportDto(String month, BigDecimal income, BigDecimal expense, List<CategoryAmount> categories,
@@ -77,7 +81,7 @@ public record ReportDto(
                      WithPeople withPeople) {
         this(month, income, expense, categories, unresolvedInflow, incomeByKind, transactionCount, unresolvedInflowCount,
                 comparison, complete, savingsRatePct, savingsRateGateReason, biggestSpends, dailySpend, paymentMethods,
-                whoYouPaid, unknownPayees, withPeople, null);
+                whoYouPaid, unknownPayees, withPeople, null, List.of());
     }
 
     /** Older callers, built before Part 14: no "With people" section. */
@@ -88,7 +92,7 @@ public record ReportDto(
                      List<PaymentMethodAmount> paymentMethods, List<WhoAmount> whoYouPaid, int unknownPayees) {
         this(month, income, expense, categories, unresolvedInflow, incomeByKind, transactionCount, unresolvedInflowCount,
                 comparison, complete, savingsRatePct, savingsRateGateReason, biggestSpends, dailySpend, paymentMethods,
-                whoYouPaid, unknownPayees, null, null);
+                whoYouPaid, unknownPayees, null, null, List.of());
     }
 
     /**

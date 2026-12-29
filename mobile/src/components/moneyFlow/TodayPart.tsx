@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { accountsApi, budgetsApi, goalsApi } from '../../api/endpoints';
 import { isAmountOwedUnknown, unknownCardsNote } from '../../lib/amountOwed';
+import { closestToLimit } from '../../lib/budgetPace';
 import { budgetsQueryKey } from '../../lib/budgetsQueryKey';
 import { currentYearMonth, monthLabelLong } from '../../lib/format';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
@@ -121,7 +122,7 @@ function BudgetsAndGoals({ month }: { month: string }) {
   return (
     <DashboardCard style={styles.card}>
       <DashboardSectionHeader title={`${month}'s budgets, and goals`} />
-      <Rows query={{ ...budgets, data: budgets.data?.slice(0, 3) }} what="budgets" empty="No budgets yet.">
+      <Rows query={{ ...budgets, data: budgets.data && closestToLimit(budgets.data).slice(0, 3) }} what="budgets" empty="No budgets yet.">
         {(rows) => rows.map((b) => <Meter key={b.id} name={b.categoryName} now={b.spentThisMonth} target={b.monthlyLimit} limit />)}
       </Rows>
       <TextLink label={budgets.data?.length === 0 ? 'Set a budget' : 'See budgets'} onPress={go.budgets} />

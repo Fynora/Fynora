@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import {
+  closestToLimit,
   budgetPace,
   dayCount,
   describePace,
@@ -367,5 +368,18 @@ describe('limitProblem', () => {
 
   it.each(['', '0', 'abc', '1e99', '5000'])('has nothing specific to say about %j', (typed) => {
     expect(limitProblem(typed)).toBeNull();
+  });
+});
+
+describe('closestToLimit', () => {
+  const of = (name: string, spentThisMonth: number, monthlyLimit: number) => ({ name, spentThisMonth, monthlyLimit });
+  it('puts the budget with the least of its limit left first, by share and not by rupees', () => {
+    const budgets = [of('Rent', 20000, 40000), of('Fun', 0, 500), of('Dining', 950, 1000), of('Fuel', 1500, 1000)];
+    expect(closestToLimit(budgets).map((b) => b.name)).toEqual(['Fuel', 'Dining', 'Rent', 'Fun']);
+    expect(budgets.map((b) => b.name)).toEqual(['Rent', 'Fun', 'Dining', 'Fuel']);
+  });
+  it('keeps the given order for equal shares, and puts a budget with no limit last', () => {
+    expect(closestToLimit([of('None', 300, 0), of('B', 5, 10), of('A', 50, 100), of('Unspent', 0, 100)]).map((b) => b.name))
+      .toEqual(['B', 'A', 'Unspent', 'None']);
   });
 });

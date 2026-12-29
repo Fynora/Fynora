@@ -168,8 +168,18 @@ public class ReportService {
         // Fetched once and shared: the comparison needs these to decide whether it can be trusted,
         // and the month's own `complete` flag is the same question asked about the month itself.
         MonthCoverage coverage = liveAccountIds.isEmpty() ? null : coverageFor(userId, month, liveAccountIds);
+        // The month before, read with this month's own accounts, flow choices and refunds.
+        YearMonth prior = month.minusMonths(1);
+        RangeReader reader = new RangeReader(userId, liveAccountIds, flow, rows, refunds, categoriesById);
+        List<Transaction> priorTxns = coverage == null ? List.of() : reportableIn(reader, prior.atDay(1), prior.atEndOfMonth());
         ReportDto.MonthComparison comparison = coverage == null ? null
-                : comparisonFor(userId, month, income, expense, unresolvedInflow, txnsForTotals.size(), coverage);
+                : comparisonFor(month, income, expense, unresolvedInflow, txnsForTotals.size(), coverage,
+                        totalsOf(priorTxns, refunds, flow));
+        List<com.finora.dto.DashboardSummaryDto.CategoryMover> expenseCategoryMovers =
+                comparison == null || comparison.expenseDeltaPct() == null ? List.of()
+                : CategoryMovers.between(spendByCategory(txnsForTotals, spend, categoriesById),
+                        spendByCategory(RefundNetting.excludingInvestmentTransfers(priorTxns),
+                                refunds.withUnlinkedOffsets(priorTxns, flow), categoriesById));
 
         SavingsRate.Reading savings = SavingsRate.of(income, expense, unresolvedInflow);
 
@@ -183,7 +193,8 @@ public class ReportService {
                 rows.withPeople(monthTxns, month, givenNames,
                         keys -> transactionRepository.findByUserIdAndCounterpartyKeyIn(userId, keys)),
                 moneyFlow == null ? null
-                        : moneyFlow.forMonth(moneyFlow.contextFor(userId), month, txns, refunds, flow, categoriesById));
+                        : moneyFlow.forMonth(moneyFlow.contextFor(userId), month, txns, refunds, flow, categoriesById),
+                expenseCategoryMovers);
     }
 
     /** The month's money flow, shared with the Dashboard; setter-injected like ReportRows, so unit tests
@@ -324,16 +335,15 @@ public class ReportService {
 
     /**
      * This month against the calendar month before it. The prior month's figures come from
-     * {@link #forRange}, the same refund-netted, deleted-account-safe computation the selected
-     * month's own totals use, so the two sides of the comparison are built identically. Whether the
-     * comparison is trustworthy is decided by {@link MonthComparisonGate}, the same rule the
-     * Dashboard applies -- this method only gathers its inputs and does the arithmetic. Income and net are
-     * left out while either month has money not counted yet: counting it could turn "less" into "more".
+     * {@link #totalsOf}, the same refund-netted, deleted-account-safe computation {@link #forRange} gives,
+     * so the two sides of the comparison are built identically. Whether the comparison is trustworthy is
+     * decided by {@link MonthComparisonGate}, the same rule the Dashboard applies -- this method only
+     * gathers its inputs and does the arithmetic. Income and net are left out while either month has money not counted yet: counting it could turn "less" into "more".
      */
-    private ReportDto.MonthComparison comparisonFor(UUID userId, YearMonth month, BigDecimal income, BigDecimal expense,
-                                               BigDecimal unresolvedInflow, int transactionCount, MonthCoverage coverage) {
+    private ReportDto.MonthComparison comparisonFor(YearMonth month, BigDecimal income, BigDecimal expense,
+                                               BigDecimal unresolvedInflow, int transactionCount, MonthCoverage coverage,
+                                               RangeTotals previous) {
         YearMonth prior = month.minusMonths(1);
-        RangeTotals previous = forRange(userId, prior.atDay(1), prior.atEndOfMonth());
         String reason = MonthComparisonGate.reason(month, prior, coverage.earliest(), coverage.latest(),
                 coverage.gaps(), coverage.accountBehind(),
                 transactionCount, previous.transactionCount());

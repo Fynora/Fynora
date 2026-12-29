@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
-import { FinoraCard, Skeleton } from '../design-system';
+import { Skeleton } from '../design-system';
 import { dashboardApi } from '../api/endpoints';
+import { SectionCard } from '../pages/dashboard/SectionCard';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
 import type { TimelineEvent } from '../types';
 
@@ -25,14 +25,10 @@ export function JourneyWidget() {
 
   if (isLoading) {
     return showSkeleton ? (
-      <Skeleton.Region label="Loading your journey" className="mb-6">
-        <FinoraCard padding="lg">
-          <div className="flex items-center gap-2 mb-2">
-            <Skeleton.Circle size={32} />
-            <Skeleton.Text width="w-24" className="h-4" />
-          </div>
-          <Skeleton.Text width="w-48" className="mt-1" />
-        </FinoraCard>
+      <Skeleton.Region label="Loading your journey">
+        <SectionCard title="Your journey">
+          <Skeleton.Text width="w-48" className="my-4" />
+        </SectionCard>
       </Skeleton.Region>
     ) : null;
   }
@@ -40,22 +36,13 @@ export function JourneyWidget() {
   if (!highlight) return null;
 
   return (
-    <FinoraCard padding="lg" className="mb-6">
-      <div className="flex items-center gap-2 mb-2">
-        <div className="w-8 h-8 rounded-full bg-primary-light flex items-center justify-center">
-          <Sparkles size={15} className="text-primary" />
-        </div>
-        <h2 className="font-semibold text-ink">Your journey</h2>
-      </div>
-      <p className="text-sm text-ink">{highlight.title}</p>
+    <SectionCard title="Your journey" aside={<Link to="/app/journey" className="dash-link">View your journey</Link>}>
+      <p className="pt-3 text-sm font-medium text-ink">{highlight.title}</p>
       {momentum && momentum.activeMonths > 0 && (
-        <p className="text-xs text-muted mt-1">
+        <p className="mt-0.5 text-sm text-muted">
           Active {momentum.activeMonths} of the last {momentum.windowMonths} months
         </p>
       )}
-      <Link to="/app/journey" className="inline-block mt-2 text-2xs font-medium text-primary">
-        View your journey
-      </Link>
-    </FinoraCard>
+    </SectionCard>
   );
 }

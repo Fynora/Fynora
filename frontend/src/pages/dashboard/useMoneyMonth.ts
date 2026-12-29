@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { dashboardApi, reportsApi, transactionsApi } from '../../api/endpoints';
-import type { MoneyFlow, Transaction } from '../../types';
+import type { CategoryMover, MoneyFlow, Transaction } from '../../types';
 import { lastDayOf } from '../reportSections/reportFormat';
 
 /** `stale` is older figures with a refresh that failed; `failed` is nothing to show at all. */
@@ -27,6 +27,8 @@ export interface MoneyMonth {
   flow: MoneyFlow | null;
   /** Income and expenses from a server too old to send a money flow. Null when there is one. */
   plain: { income: number; expense: number } | null;
+  /** What changed most since the month before. Undefined from a server that only explains the newest month. */
+  movers: CategoryMover[] | undefined;
   status: LoadStatus;
   /** When the figures on screen were loaded. */
   savedAt: number | null;
@@ -82,6 +84,7 @@ export function useMoneyMonth(start?: string | null): MoneyMonth {
   return {
     months: [...new Set(month ? [...known, month] : known)].sort(),
     month, setMonth, reportingMonth, flow, plain,
+    movers: isReporting ? summary.data?.expenseCategoryMovers : report.data?.expenseCategoryMovers,
     status: statusOf(figures),
     savedAt: figures.dataUpdatedAt || null,
     firstLoad: !hadFigures && !changed,

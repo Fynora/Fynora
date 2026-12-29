@@ -136,7 +136,7 @@ describe('the dashboard', () => {
     expect(screen.getByRole('region', { name: 'Where you stand today' })).toHaveFocus();
   });
 
-  it('explains a change in spending only for the month it was measured in', async () => {
+  it('explains each month with its own changes, and says nothing where the server gives none', async () => {
     vi.mocked(dashboardApi.summary).mockResolvedValue(summary({
       expenseCategoryMovers: [{ category: 'Dining', currentAmount: 9640, priorAmount: 5000, pctChange: 92.8 }] as never,
     }));
@@ -145,6 +145,19 @@ describe('the dashboard', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^October 2026/ }));
     await waitFor(async () => expect(await sentence()).toHaveTextContent('₹10,000'));
     expect(screen.queryByRole('button', { name: 'Why expenses changed' })).toBeNull();
+  });
+
+  it('explains an earlier month too', async () => {
+    vi.mocked(reportsApi.forMonth).mockResolvedValue({
+      income: 100000, expense: 110000, moneyFlow: october,
+      expenseCategoryMovers: [{ category: 'Travel', currentAmount: 21000, priorAmount: 3500, pctChange: 500 }],
+    } as never);
+    show();
+    await sentence();
+    expect(screen.queryByRole('button', { name: 'Why expenses changed' })).toBeNull();
+    await userEvent.click(await screen.findByRole('button', { name: /^October 2026/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Why expenses changed' }));
+    expect(screen.getByText('Compared with September: Travel ₹17,500 more.')).toBeInTheDocument();
   });
 
   it('gives plain income and expenses, with no sentence, when the server sends no money flow', async () => {

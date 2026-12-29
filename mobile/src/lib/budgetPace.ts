@@ -224,6 +224,13 @@ export function groupBudgets<T extends SpendAndLimit>(
   })).filter((g) => g.items.length > 0);
 }
 
+/** The budgets with the least of their limit left first, for a card that shows only a few. One with no limit
+ *  has no share, so it goes last. A copy: the list given is left as it was. */
+export function closestToLimit<T extends SpendAndLimit>(budgets: T[]): T[] {
+  const share = (b: T) => (b.monthlyLimit > 0 ? b.spentThisMonth / b.monthlyLimit : -1);
+  return [...budgets].sort((a, b) => share(b) - share(a));
+}
+
 export function describePace(p: BudgetPace, clock: MonthClock, money: Money): PaceCopy {
   if (p.group === 'over') {
     return { main: atLimit(p) ? 'Limit reached' : `${money(p.overBy)} over`, sub: `${money(0)} left to spend` };

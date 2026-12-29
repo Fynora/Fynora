@@ -636,7 +636,7 @@ input, textarea, select {
 .dash-today { margin-top: 44px; }
 .dash-page section[tabindex]:focus { outline: 0; }
 .dash-page section[tabindex]:focus-visible { outline: 2px solid rgb(var(--color-ink) / 0.5); outline-offset: 6px; border-radius: 20px; }
-.dash-journey > * { margin: 18px 0 0; border-radius: 20px; background: var(--glass-fill); border-color: var(--glass-edge); }
+.dash-journey > * { margin-top: 18px; }
 .dash-fill { transform-origin: left; animation: flowFill 0.5s cubic-bezier(0.22, 0.8, 0.2, 1) backwards; }
 .is-leaving { overflow: hidden; animation: dashLeave 0.3s ease forwards; }
 @keyframes dashLeave { from { max-height: 6rem; } to { max-height: 0; padding-block: 0; border-color: transparent; opacity: 0; } }
@@ -879,8 +879,8 @@ input, textarea, select {
 
 @media (max-width: 759px) { .glass-panel { padding: 18px 16px 14px; } }
 @media (pointer: coarse) {
-  .dash-link, .dash-button, .month-row, .dash-page header button, .dash-page [role='option'], .notice-body button, .notice-body a, .dash-journey a { min-height: 44px; }
-  .dash-page [role='option'], .dash-journey a { display: flex; align-items: center; }
+  .dash-link, .dash-button, .month-row, .dash-page header button, .dash-page [role='option'], .notice-body button, .notice-body a { min-height: 44px; }
+  .dash-page [role='option'] { display: flex; align-items: center; }
   .dash-page [aria-label='How many months'] button { min-height: 44px; min-width: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -45,7 +45,7 @@ interface Props {
   onRetry: () => void;
   /** Payments waiting for a category. */
   toSort: number;
-  /** What moved since the month before. Only the reporting month has it. */
+  /** What moved since the month before. Empty or missing: no "Why?". */
   movers?: CategoryMover[];
 }
 

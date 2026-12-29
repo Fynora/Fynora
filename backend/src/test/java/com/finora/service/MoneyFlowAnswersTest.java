@@ -175,6 +175,44 @@ class MoneyFlowAnswersTest {
     }
 
     @Test
+    void anEarlierMonthSaysWhyExpensesChanged_theWayTheDashboardDid() {
+        // October and November are whole months either way, so both pages compare them.
+        for (int day : List.of(1, 10, 31)) row(LocalDate.of(2026, 10, day), "1000.00", groceries, ReconciliationStatus.OK);
+        row(LocalDate.of(2026, 10, 5), "5000.00", investments, ReconciliationStatus.INVESTMENT_TRANSFER);
+        for (int day : List.of(2, 10, 30)) row(LocalDate.of(2026, 11, day), "2000.00", groceries, ReconciliationStatus.OK);
+        row(LocalDate.of(2026, 11, 5), "25000.00", investments, ReconciliationStatus.INVESTMENT_TRANSFER);
+        row(LocalDate.of(2026, 11, 12), "700.00", null, ReconciliationStatus.OK);
+
+        List<DashboardSummaryDto.CategoryMover> onReport = reports.forMonth(userId, "2026-11").expenseCategoryMovers();
+
+        assertThat(onReport).extracting(DashboardSummaryDto.CategoryMover::category).containsExactly("Groceries", "Uncategorized");
+        assertThat(onReport.get(0).currentAmount()).isEqualByComparingTo("6000");
+        assertThat(onReport.get(0).priorAmount()).isEqualByComparingTo("3000");
+        assertThat(onReport).isEqualTo(dashboard.summarize(userId).expenseCategoryMovers());
+    }
+
+    @Test
+    void noReasonIsGivenForAMonthThatCannotBeCompared() {
+        threeMonths();
+
+        // Nothing before September, and each month has a single expense payment and one of income: too thin to compare with.
+        for (String month : List.of("2026-08", "2026-09", "2026-10", "2026-11")) {
+            assertThat(reports.forMonth(userId, month).expenseCategoryMovers()).as(month).isEmpty();
+        }
+        when(accounts.findByUserId(userId)).thenReturn(List.of());
+        assertThat(reports.forMonth(userId, "2026-11").expenseCategoryMovers()).isEmpty();
+    }
+
+    @Test
+    void changesOfTheSameSizeKeepOneOrder() {
+        Map<String, BigDecimal> before = Map.of("Fuel", new BigDecimal("100"), "Dining", new BigDecimal("300"));
+        Map<String, BigDecimal> now = Map.of("Fuel", new BigDecimal("300"), "Dining", new BigDecimal("100"), "Bills", new BigDecimal("200"));
+
+        assertThat(CategoryMovers.between(now, before)).extracting(DashboardSummaryDto.CategoryMover::category)
+                .containsExactly("Bills", "Dining", "Fuel");
+    }
+
+    @Test
     void whatNeedsYouIsAddedBesideTheOldNotifications_whichStayAsTheyWere() {
         threeMonths();
         bank.setBalance(new BigDecimal("150.00"));

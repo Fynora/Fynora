@@ -171,6 +171,21 @@ describe('the money flow dashboard', () => {
     expect(accounts).toHaveBeenCalledTimes(1);
   });
 
+  it('explains why expenses changed in the newest month and in an earlier one, each with its own changes', async () => {
+    summaryApi.mockResolvedValue(summary({ expenseCategoryMovers: [{ category: 'Dining', currentAmount: 9640, priorAmount: 5000, pctChange: 92.8 }] }));
+    forMonth.mockResolvedValue({
+      month: '2026-10', income: 100000, expense: 90000, moneyFlow: october,
+      expenseCategoryMovers: [{ category: 'Travel', currentAmount: 21000, priorAmount: 3500, pctChange: 500 }],
+    });
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Why expenses changed' }));
+    expect(screen.getByText('Compared with October: Dining ₹4,640 more.')).toBeOnTheScreen();
+    await pick('October 2026');
+    await kept(/₹10,000/);
+    fireEvent.press(screen.getByRole('button', { name: 'Why expenses changed' }));
+    expect(screen.getByText('Compared with September: Travel ₹17,500 more.')).toBeOnTheScreen();
+  });
+
   it('opens a month from the chart too, and lets go of the chosen part', async () => {
     show();
     fireEvent.press(await screen.findByRole('button', { name: /^Rent, ₹32,000/ }));
