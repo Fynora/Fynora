@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { accountsApi, importJobsApi, statementImportsApi, statementRefreshApi, type ImportJobProgress } from '../api/endpoints';
 import { AppAlert } from '../lib/appAlert';
 import { usePreventScreenCapture } from '../lib/screenCapture';
+import { primeReduceTransparency } from '../lib/useReduceTransparency';
 import { expectSkeletonNotSpinner, never } from '../test/loadingStates';
 import { aCoverage, aGroup, aStatement } from '../test/statementData';
 import type { AccountStatementGroup } from '../types';
@@ -48,6 +49,8 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const cards = () => screen.queryAllByTestId(/^account-/).map((x) => x.props.testID);
 const typeIn = (text: string) => fireEvent.changeText(screen.getByLabelText('Search statements'), text);
 
+// The app asks this once at launch. Answered mid-test, it swaps every panel for glass, and an element already found is gone.
+beforeAll(() => act(async () => primeReduceTransparency()));
 beforeEach(() => {
   jest.clearAllMocks();
   mockParams = undefined;

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen as view, waitFor } from '@testing-librar
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { importJobsApi, type ImportJobProgress } from '../../api/endpoints';
 import { detail, HELD_LABEL, label } from '../../lib/importJob';
+import { primeReduceTransparency } from '../../lib/useReduceTransparency';
 import { expectHaptics } from '../../test/haptics';
 import { UnfinishedUploads } from './UnfinishedUploads';
 
@@ -25,6 +26,8 @@ function show(openedBy?: number) {
   return (at?: number) => rerender(ui(at));
 }
 const settle = () => act(async () => {});
+// The app asks this once at launch. Answered mid-test, it swaps every panel for glass, and an element already found is gone.
+beforeAll(() => act(async () => primeReduceTransparency()));
 beforeEach(() => { jest.clearAllMocks(); jobs.recent.mockReset(); jobs.dismiss.mockReset(); jobs.addHeldPassword.mockReset(); });
 
 describe('the closed card', () => {
