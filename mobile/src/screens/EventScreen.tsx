@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -24,6 +24,7 @@ import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import type { MoreStackParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 import { radius, spacing, typography, useTheme } from '../theme';
 
 const STATUS_WORD = { ACTIVE: 'Active', FINISHED: 'Finished', ARCHIVED: 'Archived' } as const;
@@ -292,14 +293,14 @@ function EventPage({ eventId }: { eventId: string }) {
 
   return (
     <GlassScreen style={styles.screen}>
-      <ScrollView
+      <TabScrollView
         contentContainerStyle={padForTabBar(styles.content, tabBar)}
         scrollIndicatorInsets={{ bottom: tabBar }}
         keyboardShouldPersistTaps="handled"
         refreshControl={<AppRefreshControl refreshing={eventQ.isRefetching} onRefresh={() => void eventQ.refetch()} tintColor={c.primary} />}
       >
         {content}
-      </ScrollView>
+      </TabScrollView>
       {splitting ? (
         <SplitBillSheet
           transaction={{ id: splitting.txnId, amount: splitting.paymentAmount, date: splitting.date,

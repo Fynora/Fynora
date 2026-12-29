@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 import { AppTabs, MoreNavigator, Tabs } from './AppTabs';
-import { TourTargetProvider, useTourTarget } from '../onboarding/TourTargetRegistry';
+import { TourTargetProvider, useOnTourTargetMoved, useTourTarget } from '../onboarding/TourTargetRegistry';
 import { expectHaptics } from '../test/haptics';
 
 // AppTabs calls useNavigation() directly (for the floating "+" button's QuickActionSheet) -- in
@@ -11,6 +11,8 @@ import { expectHaptics } from '../test/haptics';
 // mocked below), so useNavigation() would otherwise throw. mockNavigate is asserted against by
 // the new "floating + button" test further down.
 const mockNavigate = jest.fn();
+// Tabs brings the bar back when it is returned to from Ask Fyn.
+const mockAddListener = jest.fn((_event: string, _run: () => void) => () => undefined);
 // The Insights tab's dot reads this count (lib/useInsightsLookAtCount has its own tests); a fixed
 // value here keeps the tab bar free of a query client.
 let mockLookAtCount = 0;
@@ -18,8 +20,10 @@ jest.mock('../lib/useInsightsLookAtCount', () => ({ useInsightsLookAtCount: () =
 const mockFyn = { on: false };
 const mockOpenFyn = jest.fn();
 jest.mock('../components/fyn/useFyn', () => ({ useFynOn: () => ({ on: mockFyn.on, known: true }), useOpenFyn: () => mockOpenFyn }));
+// One object, as the real hook gives: a new one each render would subscribe again each time.
+const mockNavigation = { navigate: (...a: unknown[]) => mockNavigate(...a), addListener: (e: string, run: () => void) => mockAddListener(e, run) };
 jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: mockNavigate }),
+  useNavigation: () => mockNavigation,
   // The floating pill builds its navigate action with this, same as the library's own bar.
   CommonActions: { navigate: (name: string, params?: object) => ({ type: 'NAVIGATE', payload: { name, params } }) },
 }));
@@ -53,9 +57,13 @@ jest.mock('@react-navigation/bottom-tabs', () => {
 
 /** Every screen on the More stack, with the title it was given. */
 const mockStackTitles = new Map<string, string | undefined>();
+let mockStackOptions: { headerBackButtonDisplayMode?: string } | undefined;
 jest.mock('@react-navigation/native-stack', () => ({
   createNativeStackNavigator: () => ({
-    Navigator: ({ children }: { children: ReactNode }) => children,
+    Navigator: ({ children, screenOptions }: { children: ReactNode; screenOptions?: object }) => {
+      mockStackOptions = screenOptions;
+      return children;
+    },
     // Only its title is recorded: the screens themselves have their own tests.
     Screen: ({ name, options }: { name: string; options?: { title?: string } }) => {
       mockStackTitles.set(name, options?.title);
@@ -73,7 +81,7 @@ jest.mock('../theme', () => ({
   radius: { md: 8, lg: 12, xl: 16 },
   spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
   // The floating pill reads these.
-  typography: { caption: {}, labelS: {} },
+  typography: { caption: {}, labelS: {}, labelM: {}, cardTitle: {}, bodyS: {} },
   shadows: { card: [] },
 }));
 
@@ -154,11 +162,26 @@ describe('AppTabs tour target registration', () => {
   });
 });
 
-// iOS labels the next screen's back button with the title of the screen under it, even one whose own
+it('tells the tour when the open tab changes size, and only the open one', () => {
+  const moved = jest.fn();
+  const Listener = () => {
+    const listen = useOnTourTargetMoved();
+    useEffect(() => listen(moved), [listen]);
+    return null;
+  };
+  render(<TourTargetProvider><Tabs /><Listener /></TourTargetProvider>);
+  const layout = { nativeEvent: { layout: { x: 0, y: 0, width: 80, height: 48 } } };
+  fireEvent(screen.getByTestId('tab-Home'), 'layout', layout);
+  expect(moved).toHaveBeenCalledTimes(1);
+  fireEvent(screen.getByTestId('tab-More'), 'layout', layout);
+  expect(moved).toHaveBeenCalledTimes(1);
+});
+
+// iOS names the next screen in the back button's hold-down list with the title of the screen under it, even one whose own
 // header is hidden, and falls back to the route name: a person opened over Category review read
 // "CategoryReview".
 describe('More stack titles', () => {
-  it('gives no back button a route name run together', () => {
+  it('gives no page a route name run together', () => {
     render(<MoreNavigator />);
     expect(mockStackTitles.size).toBeGreaterThan(20);
     const runTogether = [...mockStackTitles].filter(([name, title]) => title === undefined && /[a-z][A-Z]/.test(name));
@@ -176,8 +199,13 @@ it('puts Ask Fyn over the tabs, not in More', () => {
   expect([...mockStackTitles.keys()]).toEqual(['Tabs', 'Fyn']);
 });
 
+it('shows only an arrow as the back button, not a second "More" above the bar', () => {
+  render(<MoreNavigator />);
+  expect(mockStackOptions?.headerBackButtonDisplayMode).toBe('minimal');
+});
+
 describe('AppTabs floating tab pill', () => {
-  it('draws the tabs in the floating glass pill, "+" in the middle', () => {
+  it('draws the tabs in the floating glass pill, "+" beside it', () => {
     render(
       <TourTargetProvider>
         <Tabs />
@@ -185,8 +213,15 @@ describe('AppTabs floating tab pill', () => {
     );
     expect(screen.getByTestId('tab-pill-glass')).toBeTruthy();
     const order = screen.getAllByRole('button').map((b) => b.props.accessibilityLabel);
-    expect(order).toEqual(['Home', 'Transactions', 'Quick actions', 'Insights', 'More']);
+    expect(order).toEqual(['Home', 'Transactions', 'Insights', 'More', 'Quick actions']);
   });
+});
+
+it('listens for the tabs coming back to the front, once, so a bar sent away before Ask Fyn opened is there again', () => {
+  mockAddListener.mockClear();
+  const { rerender } = render(<TourTargetProvider><Tabs /></TourTargetProvider>);
+  rerender(<TourTargetProvider><Tabs /></TourTargetProvider>);
+  expect(mockAddListener.mock.calls.map(([event]) => event)).toEqual(['focus']);
 });
 
 describe('AppTabs floating + button', () => {
@@ -212,7 +247,7 @@ describe('AppTabs floating + button', () => {
     expect(mockNavigate).toHaveBeenCalledWith('Home', { openAddTransaction: true, nonce: expect.any(Number) });
 
     fireEvent.press(screen.getByLabelText('Quick actions'));
-    fireEvent.press(screen.getByText('Add Goal'));
+    fireEvent.press(screen.getByText('Add goal'));
     expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Goals', initial: false });
   });
 

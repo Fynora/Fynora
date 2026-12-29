@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AccessibilityInfo, BackHandler, Platform, View } from 'react-native';
 import { TourOverlay } from './TourOverlay';
-import { TourTargetProvider, useRegisterTourTarget } from './TourTargetRegistry';
+import { TourTargetProvider, useRegisterTourTarget, useReportTourTargetMoved } from './TourTargetRegistry';
 import { TOUR_STEPS } from './tourSteps';
 import { expectHaptics } from '../test/haptics';
 import MockNativeMethods from '@react-native/jest-preset/jest/MockNativeMethods';
@@ -271,6 +271,31 @@ describe('TourOverlay', () => {
       await act(async () => {});
       expect(screen.getByTestId('tour-spotlight')).toBeTruthy();
       expect(lastRing).toEqual({ x: 166, y: 737, width: 58, height: 58 });
+    });
+
+    // The open tab starts to grow only when its page is ready, which took 2.7 s for Insights on a busy Mac.
+    it('follows the open tab as it grows, however late that is, and stops with the tour', async () => {
+      let at: [number, number] = [160, 44];
+      const measure = jest.fn<void, Parameters<Measure>>((cb) => cb(at[0], 800, at[1], 40));
+      let grew = () => undefined as void;
+      const Tab = () => {
+        grew = useReportTourTargetMoved()!;
+        return <Target tourKey="home" measure={measure} />;
+      };
+      renderTour({}, <Tab />);
+      await act(async () => {});
+      expect(ringFrame()).toEqual({ x: 154, y: 747, width: 56, height: 52 });
+      at = [130, 74];
+      await act(async () => grew());
+      expect(ringFrame()).toEqual({ x: 124, y: 747, width: 86, height: 52 });
+      at = [100, 104];
+      await act(async () => grew());
+      expect(ringFrame()).toEqual({ x: 94, y: 747, width: 116, height: 52 });
+
+      screen.unmount();
+      measure.mockClear();
+      grew();
+      expect(measure).not.toHaveBeenCalled();
     });
 
     it('shows the card without a ring when the target is missing', async () => {

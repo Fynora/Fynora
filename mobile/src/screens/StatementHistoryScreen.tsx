@@ -18,6 +18,7 @@ import { usePreventScreenCapture } from '../lib/screenCapture';
 import { matches } from '../lib/statementRows';
 import { entriesInYear, type Entry } from '../lib/statementScreen';
 import type { MoreStackParamList } from '../navigation/types';
+import { TabScrollView } from '../navigation/TabScroll';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
 import { radius, spacing, typography, useTheme } from '../theme';
 import { AccountCard, type RowRef } from './statementHistory/AccountCard';
@@ -187,7 +188,7 @@ export function StatementHistoryScreen() {
 
   return (
     <GlassScreen style={styles.grow}>
-      <ScrollView
+      <TabScrollView
         ref={scroller} testID="statement-history-scroll"
         contentContainerStyle={padForTabBar(styles.content, tabBar)}
         scrollIndicatorInsets={{ bottom: tabBar }}
@@ -205,7 +206,7 @@ export function StatementHistoryScreen() {
         {/* The banner has its own space below it, and is often not there at all. */}
         <View style={styles.banner}><StatementRefreshBanner /></View>
         {body}
-      </ScrollView>
+      </TabScrollView>
       <StatementSheet screen={screen} actions={actions} onClosed={backToRow} />
     </GlassScreen>
   );

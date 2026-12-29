@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  Pressable, ScrollView, StyleSheet, Text, View,
+  Pressable, StyleSheet, Text, View,
 } from 'react-native';
 import { AppRefreshControl } from '../components/AppRefreshControl';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -25,6 +25,7 @@ import { LoadFailed } from '../components/LoadFailed';
 import { ProfileSkeleton } from '../components/skeletons/ScreenSkeletons';
 import { GlassSurface } from '../components/GlassSurface';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 type Props = NativeStackScreenProps<MoreStackParamList, 'Profile'>;
 
@@ -98,9 +99,9 @@ export function ProfileScreen({ navigation }: Props) {
   if (isLoading) {
     return (
       <GlassScreen style={styles.glassRoot}>
-        <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+        <TabScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
           <ProfileSkeleton />
-        </ScrollView>
+        </TabScrollView>
       </GlassScreen>
     );
   }
@@ -119,7 +120,7 @@ export function ProfileScreen({ navigation }: Props) {
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView
+    <TabScrollView
       contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}
       keyboardShouldPersistTaps="handled"
       refreshControl={
@@ -213,7 +214,7 @@ export function ProfileScreen({ navigation }: Props) {
           <Text style={[styles.manageLinkText, { color: c.primary }]}>Manage Security →</Text>
         </Pressable>
       </SectionCard>
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }

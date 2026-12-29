@@ -8,7 +8,7 @@ import { spacing } from '../theme';
 import { TourCard } from './TourCard';
 import { TourSpotlight } from './TourSpotlight';
 import { measureRect, ringRect, type Rect } from './tourGeometry';
-import { useTourTarget } from './TourTargetRegistry';
+import { useOnTourTargetMoved, useTourTarget } from './TourTargetRegistry';
 import type { TourStep } from './tourSteps';
 
 interface Props {
@@ -126,15 +126,22 @@ export function TourOverlay({ steps, navigateToTab, onFinish, onSkip, onAddState
   // changes; a result that comes back after something newer was asked for is dropped.
   const rootRef = useRef<ViewInstance>(null);
   const target = useTourTarget(step.key);
+  const onTargetMoved = useOnTourTargetMoved();
   const [ring, setRing] = useState<Rect | null>(null);
   const [layoutTick, setLayoutTick] = useState(0);
   const latest = useRef(0);
   useLayoutEffect(() => {
-    const ask = ++latest.current;
-    void Promise.all([measureRect(target), measureRect(rootRef.current)]).then(([t, o]) => {
-      if (ask === latest.current) setRing(ringRect(t, o));
-    });
-  }, [target, layoutTick, window.width, window.height]);
+    const measure = () => {
+      const ask = ++latest.current;
+      void Promise.all([measureRect(target), measureRect(rootRef.current)]).then(([t, o]) => {
+        if (ask === latest.current) setRing(ringRect(t, o));
+      });
+    };
+    measure();
+    // The step opens its tab, which then grows to fit its name. When it starts depends on how long
+    // its page takes to open, so the ring follows the tab's own reports, not a clock.
+    return onTargetMoved(measure);
+  }, [target, layoutTick, window.width, window.height, onTargetMoved]);
 
   const bottom = pillCoverHeight(insets.bottom) + CARD_GAP;
   const maxHeight = Math.max(0, window.height - insets.top - bottom - CARD_GAP);

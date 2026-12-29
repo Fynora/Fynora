@@ -1,19 +1,20 @@
-import { ScrollView, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { SectionCard } from '../components/AccountUI';
 import { GmailConnectionSection } from './settings/GmailConnectionSection';
 import { spacing } from '../theme';
 import { GlassScreen } from '../components/GlassScreen';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 export function SettingsConnectedAppsScreen() {
   const tabBar = useTabBarSpace();
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+    <TabScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
       <SectionCard title="Connected Apps" subtitle="Connect apps Fynora can find transactions in">
         <GmailConnectionSection />
       </SectionCard>
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RouteProp } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,6 +17,7 @@ import type { ChoiceScope } from '../types';
 import { spacing, useTheme } from '../theme';
 import { GlassScreen } from '../components/GlassScreen';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 /** First and last day of the current calendar month, as YYYY-MM-DD. */
 function monthBounds(today = new Date()): { start: string; end: string } {
@@ -81,7 +82,7 @@ export function MoneyReviewScreen({ route }: { route: RouteProp<MoreStackParamLi
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView
+    <TabScrollView
       contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md, paddingBottom: spacing.lg }], tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
       <SectionHeading title="Money not counted yet" />
       <Text style={[styles.small, { color: c.muted }]}>
@@ -110,7 +111,7 @@ export function MoneyReviewScreen({ route }: { route: RouteProp<MoreStackParamLi
           }}
         />
       ) : null}
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }

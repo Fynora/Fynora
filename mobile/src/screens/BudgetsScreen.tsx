@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  Pressable, ScrollView, StyleSheet, Text, View,
+  Pressable, StyleSheet, Text, View,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { AppRefreshControl } from '../components/AppRefreshControl';
@@ -35,6 +35,7 @@ import { useFynOn, useOpenFyn } from '../components/fyn/useFyn';
 import { TextLink } from '../components/moneyFlow/Section';
 import { BUDGETS_QUESTION } from '../lib/fyn';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 /** This month's transactions in one category -- what a budget card is already showing a total of. */
 function openTransactions(navigation: NavigationProp<ParamListBase>, b: Budget) {
@@ -154,7 +155,7 @@ export function BudgetsScreen() {
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView
+    <TabScrollView
       contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}
       keyboardShouldPersistTaps="handled"
       refreshControl={
@@ -272,7 +273,7 @@ export function BudgetsScreen() {
           }}
         />
       ) : null}
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }

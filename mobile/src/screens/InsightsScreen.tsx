@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useNavigation, useRoute, useScrollToTop, type RouteProp } from '@react-navigation/native';
@@ -34,6 +34,7 @@ import { useFynOn, useOpenFyn } from '../components/fyn/useFyn';
 import type { AppTabParamList } from '../navigation/types';
 import { useOnTabLeft } from '../navigation/useOnTabLeft';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 import { spacing, typography, useTheme } from '../theme';
 
 /** How long a visit lasts before it counts as one: opening the tab by mistake is not using it. */
@@ -209,7 +210,7 @@ export function InsightsScreen() {
   return (
     <>
       <GlassScreen style={styles.glassRoot}>
-        <ScrollView
+        <TabScrollView
           ref={scrollRef}
           contentContainerStyle={padForTabBar(styles.content, tabBar)}
           scrollIndicatorInsets={{ bottom: tabBar }}
@@ -258,7 +259,7 @@ export function InsightsScreen() {
           />
           <WithPeopleSection onOpenPerson={(p) => openPerson(p.personKey)} />
           {page?.state === 'FIRST' && page.month ? <AddAnotherMonth month={page.month} today={today} onImport={openImport} /> : null}
-        </ScrollView>
+        </TabScrollView>
       </GlassScreen>
       <OptionPickerModal
         visible={monthPickerOpen}

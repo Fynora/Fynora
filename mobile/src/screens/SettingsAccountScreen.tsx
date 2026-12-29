@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Button } from '../components/Button';
@@ -13,6 +13,7 @@ import { GlassScreen } from '../components/GlassScreen';
 import { LoadFailed } from '../components/LoadFailed';
 import { SettingsAccountSkeleton } from '../components/skeletons/ScreenSkeletons';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 type Props = NativeStackScreenProps<MoreStackParamList, 'SettingsAccount'>;
 
@@ -38,9 +39,9 @@ export function SettingsAccountScreen(_props: Props) {
   if (userQ.isLoading) {
     return (
       <GlassScreen style={styles.glassRoot}>
-        <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+        <TabScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
           <SettingsAccountSkeleton />
-        </ScrollView>
+        </TabScrollView>
       </GlassScreen>
     );
   }
@@ -62,7 +63,7 @@ export function SettingsAccountScreen(_props: Props) {
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+    <TabScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
       <View style={[styles.dangerRow, { borderBottomColor: c.border }]}>
         <Text style={[styles.fieldLabel, { color: c.ink, marginTop: 0 }]}>Deactivate Account</Text>
         <Text style={[styles.hint, { color: c.mutedInk }]}>
@@ -95,7 +96,7 @@ export function SettingsAccountScreen(_props: Props) {
           signInMethod={signInMethod}
         />
       ) : null}
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }

@@ -1,4 +1,4 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { dashboardApi } from '../api/endpoints';
 import { usePreventScreenCapture } from '../lib/screenCapture';
@@ -7,6 +7,7 @@ import { GlassScreen } from '../components/GlassScreen';
 import { LoadFailed } from '../components/LoadFailed';
 import { WrappedSkeleton } from '../components/skeletons/ScreenSkeletons';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 /** Port of frontend/src/pages/Wrapped.tsx, which renders a blank page (`return null`) until its
  *  query resolves and on a failure alike -- a phone user needs the loading and failure states to
@@ -24,16 +25,16 @@ export function WrappedScreen() {
   if (isLoading) {
     return (
       <GlassScreen style={styles.glassRoot}>
-        <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+        <TabScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
           <WrappedSkeleton />
-        </ScrollView>
+        </TabScrollView>
       </GlassScreen>
     );
   }
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+    <TabScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
       {/* No data is the only failure worth reporting: React Query keeps the previous data when a
           refetch fails, and a failed refetch must not replace a year in review that is already here. */}
       {!data ? (
@@ -55,7 +56,7 @@ export function WrappedScreen() {
           )}
         </View>
       )}
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }

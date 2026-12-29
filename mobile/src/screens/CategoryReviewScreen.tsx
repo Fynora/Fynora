@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View,
+  ActivityIndicator, Pressable, StyleSheet, Text, View,
 } from 'react-native';
 import { AppRefreshControl } from '../components/AppRefreshControl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,6 +30,7 @@ import type { CounterpartyGroup, MerchantGroup, MerchantGroupTransaction, QuickS
 import { seeAllFilters } from '../lib/payeePattern';
 import { GlassScreen } from '../components/GlassScreen';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 /**
  * The categorization correction loop — the mobile half of "Ask Once, Learn Forever".
@@ -355,7 +356,7 @@ export function CategoryReviewScreen() {
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView
+    <TabScrollView
       contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md }], tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}
       refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.primary} />}
     >
@@ -573,7 +574,7 @@ export function CategoryReviewScreen() {
           <ActivityIndicator size="small" color={c.muted} />
         </View>
       ) : null}
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }

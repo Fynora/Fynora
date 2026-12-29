@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useNavigation, type NavigationProp, type ParamListBase } from '@react-navigation/native';
@@ -28,6 +28,7 @@ import { trackNavigation } from '../lib/trackNavigation';
 import { useSingleFlight } from '../lib/useSingleFlight';
 import type { AppTabParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 import { radius, spacing, typography, useTheme } from '../theme';
 import type { Account } from '../types';
 
@@ -153,11 +154,11 @@ export function InvestmentsScreen() {
   if (loading) {
     return (
       <GlassScreen style={styles.glassRoot}>
-        <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+        <TabScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
           {/* The accounts list is cached across launches, so it often already knows how many
               holdings there are while net worth is still loading. */}
           <InvestmentsSkeleton holdingsCount={accountsQ.data ? holdings.length : undefined} />
-        </ScrollView>
+        </TabScrollView>
       </GlassScreen>
     );
   }
@@ -169,7 +170,7 @@ export function InvestmentsScreen() {
 
   return (
     <GlassScreen style={styles.glassRoot}>
-      <ScrollView
+      <TabScrollView
         contentContainerStyle={padForTabBar(styles.content, tabBar)}
         scrollIndicatorInsets={{ bottom: tabBar }}
         keyboardShouldPersistTaps="handled"
@@ -241,7 +242,7 @@ export function InvestmentsScreen() {
           />
         ) : null}
         {addOpen ? <AddHoldingSheet onClose={() => setAddOpen(false)} onSave={addHolding} /> : null}
-      </ScrollView>
+      </TabScrollView>
     </GlassScreen>
   );
 }

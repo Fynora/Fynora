@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, type ScrollViewInstance } from 'react-native';
+import { Pressable, StyleSheet, Text, type ScrollViewInstance } from 'react-native';
 import { useScrollToTop, type NavigationProp, type ParamListBase } from '@react-navigation/native';
 import { AppAlert } from '../lib/appAlert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import { NAV_TAXONOMY, type NavGroupId } from '../navigation/taxonomy';
 import type { AppTabParamList, MoreStackParamList } from '../navigation/types';
 import { GlassScreen } from '../components/GlassScreen';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 type Props = NativeStackScreenProps<MoreStackParamList, 'MoreHome'>;
 
@@ -121,7 +122,7 @@ export function MoreScreen({ navigation }: Props) {
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView
+    <TabScrollView
       ref={scrollRef}
       contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md }], tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}
     >
@@ -150,7 +151,7 @@ export function MoreScreen({ navigation }: Props) {
       <Pressable onPress={confirmSignOut} style={styles.signOutRow} hitSlop={12} accessibilityRole="button">
         <Text style={[styles.signOut, { color: c.dangerInk }]}>Sign out</Text>
       </Pressable>
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }

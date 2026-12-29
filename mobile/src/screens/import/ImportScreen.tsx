@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo, ActivityIndicator, AppState, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable,
-  ScrollView, StyleSheet, Text, useWindowDimensions, View,
+  StyleSheet, Text, useWindowDimensions, View,
   type AppStateStatus, type ScrollViewInstance, type TextInstance, type ViewInstance,
 } from 'react-native';
 import { AppSwitch } from '../../components/AppSwitch';
@@ -98,6 +98,7 @@ import { DiscardImportSheet } from '../../components/DiscardImportSheet';
 import { TextInput } from '../../components/TextInput';
 import type { DiscardReason } from '../../lib/discardReasons';
 import { padForTabBar, useTabBarSpace } from '../../navigation/useTabBarSpace';
+import { TabScrollView } from '../../navigation/TabScroll';
 
 type Step = 'upload' | 'review' | 'summary';
 type AccountChoice = 'existing' | 'new';
@@ -1696,7 +1697,7 @@ export function ImportScreen() {
       return (
         <GlassScreen key="statement-file" style={[styles.flex, { paddingTop: insets.top + spacing.md }]}>
           <KeyboardAvoidingView style={styles.flex} behavior="padding">
-          <ScrollView
+          <TabScrollView
             ref={fileScroll}
             testID="statement-file"
             contentContainerStyle={padForTabBar(styles.padded, tabBar)}
@@ -1850,7 +1851,7 @@ export function ImportScreen() {
             {panelState === 'idle' && <StatementHandlingPanel />}
           </Card>
           </View>
-          </ScrollView>
+          </TabScrollView>
           </KeyboardAvoidingView>
         </GlassScreen>
       );
@@ -1860,7 +1861,7 @@ export function ImportScreen() {
         {/* ScrollView, not the plain View this used to be: the unfinished-import list below is
             variable-length, and on a small screen a couple of entries pushed "Choose a file" off
             the bottom with no way to reach it. */}
-        <ScrollView contentContainerStyle={padForTabBar(styles.padded, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }} keyboardShouldPersistTaps="handled">
+        <TabScrollView contentContainerStyle={padForTabBar(styles.padded, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }} keyboardShouldPersistTaps="handled">
           {header}
 
           {/* Statements read and waiting for the user's review. First on the screen, not under the
@@ -2110,7 +2111,7 @@ export function ImportScreen() {
               ))}
             </Card>
           ) : null}
-        </ScrollView>
+        </TabScrollView>
         {sendFromComputerOpen && (
           <SendFromComputerSheet
             onClose={(stillWaiting) => {
@@ -2147,7 +2148,7 @@ export function ImportScreen() {
       <GlassScreen style={[styles.flex, {paddingTop: insets.top + spacing.md }]}>
         {/* Scrolls: the warnings list has no fixed length, and the screen runs under the floating
             tab pill, so a long list (or large text) would otherwise leave the last buttons under it. */}
-        <ScrollView
+        <TabScrollView
           testID="import-summary"
           contentContainerStyle={padForTabBar(styles.padded, tabBar)}
           scrollIndicatorInsets={{ bottom: tabBar }}
@@ -2258,7 +2259,7 @@ export function ImportScreen() {
               }}
             />
           </View>
-        </ScrollView>
+        </TabScrollView>
       </GlassScreen>
       </AnswerFirst>
     );

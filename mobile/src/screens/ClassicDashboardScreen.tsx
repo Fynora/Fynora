@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance,
+  Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance,
 } from 'react-native';
 import { AppRefreshControl } from '../components/AppRefreshControl';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -69,6 +69,7 @@ import { StatementRefreshBanner } from '../components/StatementRefreshBanner';
 import { SubscriptionExitCard } from '../components/SubscriptionExitCard';
 import { RecurringQuestion } from '../components/RecurringQuestion';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 import { useMarkInteractive } from '../lib/observe';
 
 type CashFlowRange = '3M' | '6M' | '12M';
@@ -463,7 +464,7 @@ export function ClassicDashboardScreen() {
     {/* GlassScreen wraps the ScrollView rather than living inside it: the mesh backdrop must stay
         put while the content scrolls over it. */}
     <GlassScreen style={styles.flex}>
-    <ScrollView
+    <TabScrollView
       ref={scrollRef}
       contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md }], tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}
       refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.primary} />}
@@ -1180,7 +1181,7 @@ export function ClassicDashboardScreen() {
       {/* Gate 2a spec §4.1: "What stopped you?", only when the server has a question for this user. */}
       <ActivationQuestionCard />
       <ChecklistWidget />
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
     {addingTransaction ? (
       <AddTransactionSheet

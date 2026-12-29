@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -58,6 +58,7 @@ import { useInsightsLookAtCount } from '../lib/useInsightsLookAtCount';
 import type { AppTabParamList, FynPlace, MoreStackParamList, OverTabsParamList } from './types';
 import { FloatingTabBar } from './FloatingTabBar';
 import { TabBarSpaceContext } from './useTabBarSpace';
+import { showTabBar, TabBarScrollContext, useTabBarScrollState } from './useTabBarScroll';
 import { tabIn } from './useOnTabLeft';
 import { PLUS_SIZE, pillCoverHeight } from './tabBarLayout';
 
@@ -79,12 +80,14 @@ export function MoreNavigator() {
         headerStyle: { backgroundColor: c.bg /* glass-exempt: native-stack header; the mesh starts below it and its flat edge band meets this colour seamlessly */ },
         headerTintColor: c.ink,
         headerShadowVisible: false,
+        // The arrow alone, as on Android: with its name, Back read "More" above the bar's own "More".
+        headerBackButtonDisplayMode: 'minimal',
       }}
     >
       {/* Header hidden on the menu itself (it renders its own title), shown on pushed screens so
-          there's a native back affordance. The title is still set: iOS labels the next screen's
-          back button with it, and without one that button reads the route name, "MoreHome". The same
-          goes for every header-hidden screen below: a person's page can open over any of them. */}
+          there's a native back affordance. The title is still set: holding the
+          next screen's back button lists it by title, and without one by route name, "MoreHome". The
+          same goes for every header-hidden screen below: a person's page can open over any of them. */}
       <MoreStack.Screen name="MoreHome" component={MoreScreen} options={{ headerShown: false, title: 'More' }} />
       <MoreStack.Screen name="Accounts" component={AccountsScreen} options={{ headerShown: false }} />
       {/* Header hidden: the screen renders its own title, same as MoreHome/Accounts above. */}
@@ -173,7 +176,7 @@ function ImportFabButton({ onPress, register }: { onPress: () => void; register:
           accessibilityRole="button"
           accessibilityLabel="Quick actions"
         >
-          <Ionicons name="add" size={24} color={c.onPrimary} />
+          <Ionicons name="add" size={28} color={c.onPrimary} />
         </Pressable>
       </View>
     </View>
@@ -208,21 +211,26 @@ export function Tabs() {
   // has a custom tabBarButton (see ImportFabButton's own comment), so this is attached directly
   // inside ImportFabButton.
   const registerImport = useRegisterTourTarget('import');
-
+  // Where the pages' scroll has moved the bar. It is back up on every return from Ask Fyn, which
+  // opens over the tabs; FloatingTabBar does the same for a change of page inside them.
+  const scroll = useTabBarScrollState(insets.bottom);
+  useEffect(() => navigation.addListener('focus', () => showTabBar(scroll)), [navigation, scroll]);
 
   return (
     // GlassScreen, not a plain View: the mesh backdrop sits behind every tab. The tab bar is the
     // floating glass pill (FloatingTabBar); screens scroll under it and take their bottom room from
     // TabBarSpaceContext (useTabBarSpace), provided here because React context reaches screens
-    // inside both navigators. Design: docs/superpowers/specs/2026-10-15-mobile-floating-tab-pill-design.md.
+    // inside both navigators. Design: docs/superpowers/specs/2026-12-29-phone-bottom-bar-design.md.
     <GlassScreen style={styles.flexFill}>
       <TabBarSpaceContext.Provider value={pillCoverHeight(insets.bottom)}>
+      <TabBarScrollContext.Provider value={scroll}>
       <Tab.Navigator
         tabBar={(props) => <FloatingTabBar {...props} />}
         screenListeners={{ state: (e) => { openTab.current = tabIn(e.data.state); } }}
         screenOptions={({ route }) => ({
           headerShown: false,
-          tabBarActiveTintColor: c.primary,
+          // On the open tab's filled shape (FloatingTabBar).
+          tabBarActiveTintColor: c.onPrimary,
           tabBarInactiveTintColor: c.muted,
           tabBarIcon: ({ focused, color, size }) => {
             const icons = TAB_ICON[route.name];
@@ -230,7 +238,7 @@ export function Tabs() {
               <View>
                 <Ionicons name={(focused ? icons.active : icons.inactive) as any} size={size} color={color} />
                 {route.name === 'Insights' && insightsToLookAt > 0 ? (
-                  <View testID="insights-tab-dot" style={[styles.dot, { backgroundColor: c.danger, borderColor: c.bg }]} />
+                  <View testID="insights-tab-dot" style={[styles.dot, { backgroundColor: c.danger, borderColor: focused ? c.primary : c.bg }]} />
                 ) : null}
               </View>
             );
@@ -269,6 +277,7 @@ export function Tabs() {
         />
         <Tab.Screen name="More" component={MoreNavigator} />
       </Tab.Navigator>
+      </TabBarScrollContext.Provider>
       </TabBarSpaceContext.Provider>
       <QuickActionSheet
         visible={sheetVisible}
@@ -290,6 +299,6 @@ const styles = StyleSheet.create({
   fabWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   // Top-right of the icon, ringed in the page colour so it reads on the glass pill.
   dot: { position: 'absolute', top: -1, right: -3, width: 9, height: 9, borderRadius: 4.5, borderWidth: 1.5 },
-  // A filled circle inside the pill, no longer raised above the bar, so it needs no shadow of its own.
+  // A filled circle beside the pill; its shadow is on the view around it (FloatingTabBar).
   fab: { width: PLUS_SIZE, height: PLUS_SIZE, borderRadius: PLUS_SIZE / 2, alignItems: 'center', justifyContent: 'center' },
 });

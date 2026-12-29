@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,6 +17,7 @@ import { SkeletonGroup, SkeletonListRow } from '../components/skeletons/Skeleton
 import type { MoreStackParamList } from '../navigation/types';
 import { GlassScreen } from '../components/GlassScreen';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 const AA_FI_TYPE_LABELS: Record<string, string> = { DEPOSIT: 'Bank Account', CREDIT_CARD: 'Credit Card' };
 function aaFiTypeLabel(fiType: string): string { return AA_FI_TYPE_LABELS[fiType] ?? fiType; }
@@ -99,7 +100,7 @@ export function SettingsBankSyncScreen() {
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+    <TabScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
       {linksQ.isLoading ? (
         <SkeletonGroup>
           {[0, 1].map((i) => <SkeletonListRow key={i} amount={false} />)}
@@ -147,7 +148,7 @@ export function SettingsBankSyncScreen() {
           )}
         </View>
       )}
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }

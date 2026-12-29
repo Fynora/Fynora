@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance, type TextInstance,
+  AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, type ScrollViewInstance, type TextInstance,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { StatusBar } from 'expo-status-bar';
@@ -44,6 +44,7 @@ import { useLargeFontScale } from '../lib/useLargeFontScale';
 import { useMoneyMonth } from '../lib/useMoneyMonth';
 import type { AppTabParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 import { fonts, shadows, spacing, typography, useTheme } from '../theme';
 import type { QuickSortQuestion } from '../types';
 import { AddTransactionSheet } from './AddTransactionSheet';
@@ -163,7 +164,7 @@ export function MoneyFlowScreen() {
       {/* The backdrop stays put while the page scrolls over it. */}
       <GlassScreen style={styles.screen}>
         {/* The keyboard is for the exit question's comment, the one field on this page: leave room to scroll it clear (iOS), and let "Send feedback" take the first tap. */}
-        <ScrollView ref={scroll} testID="dashboard-scroll" automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
+        <TabScrollView ref={scroll} testID="dashboard-scroll" automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
           contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.sm }], tabBar)}
           scrollIndicatorInsets={{ bottom: tabBar }}
           onScroll={(e) => { scrolled.current = e.nativeEvent.contentOffset.y; placeClock(); }} scrollEventThrottle={16}
@@ -256,7 +257,7 @@ export function MoneyFlowScreen() {
             </View>
           ) : null}
           <JourneyWidget onViewJourney={() => navigation.navigate('More', { screen: 'Journey', initial: false })} />
-        </ScrollView>
+        </TabScrollView>
       </GlassScreen>
 
       {month ? (

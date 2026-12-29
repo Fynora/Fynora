@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { AccessibilityInfo, ScrollView, StyleSheet, Text, View, type TextInstance } from 'react-native';
+import { AccessibilityInfo, StyleSheet, Text, View, type TextInstance } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,6 +11,7 @@ import { fmtCurrency } from '../lib/format';
 import { trackNavigation } from '../lib/trackNavigation';
 import type { AppTabParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 import { fonts } from '../theme/fonts';
 import { spacing, typography, useTheme } from '../theme';
 import { Ivory, PAPER_INK, PAPER_MUTED } from './PassCard';
@@ -83,7 +84,7 @@ export function PassAnswerView({ data, details }: { data: PassAnswer; details?: 
 
   return (
     <GlassScreen style={styles.flex}>
-      <ScrollView testID="pass-answer" scrollIndicatorInsets={{ bottom: tabBar }}
+      <TabScrollView testID="pass-answer" scrollIndicatorInsets={{ bottom: tabBar }}
         contentContainerStyle={padForTabBar([styles.content, details !== undefined && { paddingTop: insets.top + spacing.md }], tabBar)}>
         <View>
           <Text ref={heading} accessibilityRole="header" style={[typography.screenTitle, { color: c.ink }]}>
@@ -129,7 +130,7 @@ export function PassAnswerView({ data, details }: { data: PassAnswer; details?: 
             navigation.navigate('More', { screen: 'Referrals', initial: false });
           }} />
         </View>
-      </ScrollView>
+      </TabScrollView>
     </GlassScreen>
   );
 }

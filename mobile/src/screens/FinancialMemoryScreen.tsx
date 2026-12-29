@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { AppRefreshControl } from '../components/AppRefreshControl';
 import { useQuery } from '@tanstack/react-query';
 import { Card, EmptyState, SectionHeading } from '../components/Card';
@@ -15,6 +15,7 @@ import { spacing, useTheme } from '../theme';
 import { GlassScreen } from '../components/GlassScreen';
 import { GlassSurface } from '../components/GlassSurface';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 const DASH = '—';
 
@@ -51,9 +52,9 @@ export function FinancialMemoryScreen() {
   if (summaryQ.isLoading) {
     return (
       <GlassScreen style={styles.glassRoot}>
-        <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+        <TabScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
           <FinancialMemorySkeleton />
-        </ScrollView>
+        </TabScrollView>
       </GlassScreen>
     );
   }
@@ -92,7 +93,7 @@ export function FinancialMemoryScreen() {
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView
+    <TabScrollView
       contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}
       refreshControl={
         <AppRefreshControl
@@ -159,7 +160,7 @@ export function FinancialMemoryScreen() {
           ))
         )}
       </Card>
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }

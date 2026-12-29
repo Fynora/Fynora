@@ -16,7 +16,8 @@ import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { patternLine } from '../lib/payeePattern';
 import { quickSortSkipsSaved, saveWhoSkip } from '../lib/quickSortSkips';
 import type { MoreStackParamList } from '../navigation/types';
-import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { padForTabBar } from '../navigation/useTabBarSpace';
 import { spacing, useTheme } from '../theme';
 import type { CounterpartyWho, QuickSortQuestion, WhoQuestion } from '../types';
 
@@ -51,7 +52,8 @@ export function WhoIsThisScreen({ route, navigation }: {
   navigation: { goBack: () => void };
 }) {
   const c = useTheme();
-  const tabBar = useTabBarSpace();
+  // No bottom bar here (openPage.ts), so only the phone's own edge needs room.
+  const { bottom } = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const { month } = route.params;
   // Which fetch of the list this visit is on: the next page, or the list after "Ask the skipped ones
@@ -147,8 +149,8 @@ export function WhoIsThisScreen({ route, navigation }: {
   return (
     <GlassScreen style={styles.glassRoot}>
       <ScrollView
-        contentContainerStyle={padForTabBar([styles.content, { paddingTop: spacing.md, paddingBottom: spacing.lg }], tabBar)}
-        scrollIndicatorInsets={{ bottom: tabBar }}>
+        contentContainerStyle={padForTabBar([styles.content, { paddingTop: spacing.md, paddingBottom: spacing.lg }], bottom)}
+        scrollIndicatorInsets={{ bottom }}>
         {whoQ.isPending ? <SkeletonGroup><SkeletonCard lines={4} /></SkeletonGroup> : null}
         {(whoQ.isError && !batch) || stuck ? (
           <EmptyState

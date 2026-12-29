@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { trackNavigation } from '../lib/trackNavigation';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -19,6 +19,7 @@ import { GlassScreen } from '../components/GlassScreen';
 import { LoadFailed } from '../components/LoadFailed';
 import { SettingsCategorizationSkeleton } from '../components/skeletons/ScreenSkeletons';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { TabScrollView } from '../navigation/TabScroll';
 
 /** Threshold moves in 5% steps -- fine-grained enough for a confidence cutoff, and it avoids
  *  pulling in a native slider dependency for one control. */
@@ -70,9 +71,9 @@ export function SettingsCategorizationScreen() {
   if (workspaceQ.isLoading) {
     return (
       <GlassScreen style={styles.glassRoot}>
-        <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+        <TabScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
           <SettingsCategorizationSkeleton />
-        </ScrollView>
+        </TabScrollView>
       </GlassScreen>
     );
   }
@@ -93,7 +94,7 @@ export function SettingsCategorizationScreen() {
 
   return (
     <GlassScreen style={styles.glassRoot}>
-    <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+    <TabScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
       {/* eslint-disable-next-line react-native-a11y/no-nested-touchables -- redundant reachability
           is the intended design: a screen reader user can swipe on the container (adjustable
           role) or navigate directly to either Pressable and activate it, same as a sighted user
@@ -161,7 +162,7 @@ export function SettingsCategorizationScreen() {
       />
       {/* Plan 2: money kinds and remembered senders. */}
       <InflowKindsSettings />
-    </ScrollView>
+    </TabScrollView>
     </GlassScreen>
   );
 }
