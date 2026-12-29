@@ -188,8 +188,8 @@ class FixJobStarterIT extends AbstractIntegrationTest {
         assertThat(row.getAttempt()).isEqualTo(1);
         assertThat(row.getSentCommitSha()).isEqualTo("sha-2");
         assertThat(PUT_PATHS).containsExactly(
-                "/repos/Fynora/finora-statement-traces/contents/incoming/" + job.getId() + "-a1.trace",
-                "/repos/Fynora/finora-statement-traces/contents/incoming/" + job.getId() + "-a1.json");
+                "/repos/Fynora/Fynora-statement-traces/contents/incoming/" + job.getId() + "-a1.trace",
+                "/repos/Fynora/Fynora-statement-traces/contents/incoming/" + job.getId() + "-a1.json");
         String sent = decoded(PUT_BODIES.get(0)) + decoded(PUT_BODIES.get(1)) + String.join("", PUT_BODIES);
         assertThat(sent).doesNotContain(PdfFixtureBuilder.PLANTED_NAME, PdfFixtureBuilder.PLANTED_PHONE,
                 PdfFixtureBuilder.PLANTED_EMAIL, PdfFixtureBuilder.PLANTED_ACCOUNT_NUMBER,

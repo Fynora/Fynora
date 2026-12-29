@@ -18,8 +18,8 @@ public class ClaudeFixProperties {
     private int monthlyCap = 50;
     private String githubToken = "";
     private String publicReadToken = "";
-    private String privateRepo = "Fynora/finora-statement-traces";
-    private String publicRepo = "Fynora/finora";
+    private String privateRepo = "Fynora/Fynora-statement-traces";
+    private String publicRepo = "Fynora/Fynora";
     private String incomingBranch = "incoming";
     private String apiBase = "https://api.github.com";
 

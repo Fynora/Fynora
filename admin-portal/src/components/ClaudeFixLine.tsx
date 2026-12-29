@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import type { HeldClaudeFix } from '../types';
 
-const FINORA_PR = 'https://github.com/Fynora/finora/pull/';
-const PRIVATE_PR = 'https://github.com/Fynora/finora-statement-traces/pull/';
+const FINORA_PR = 'https://github.com/Fynora/Fynora/pull/';
+const PRIVATE_PR = 'https://github.com/Fynora/Fynora-statement-traces/pull/';
 
 const NOT_TRIED: Partial<Record<NonNullable<HeldClaudeFix['reason']>, string>> = {
   DIFFERS: 'Needs a person: the blanked copy does not match',
