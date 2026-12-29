@@ -662,6 +662,17 @@ describe('Ledger — edit transaction category picker', () => {
     vi.mocked(categoriesApi.create).mockReset();
   });
 
+  it('does not save over a new category that is still being made', async () => {
+    const user = userEvent.setup();
+    renderLedger();
+    await user.click(await screen.findByTitle('Edit transaction'));
+    await user.click((await screen.findAllByRole('combobox')).find((el) => el.tagName === 'BUTTON')!);
+    await user.click(await screen.findByRole('button', { name: 'New category' }));
+
+    expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled();
+    expect(screen.getByText('Save or cancel the category first.')).toBeInTheDocument();
+  });
+
   it('lets an existing category be picked from the combobox and saved', async () => {
     const user = userEvent.setup();
     renderLedger();

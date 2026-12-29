@@ -201,3 +201,20 @@ describe('MerchantGroupReviewCard — expand to preview', () => {
     expect(amount).toHaveClass('text-success');
   });
 });
+
+describe('MerchantGroupReviewCard — while a new category is being made', () => {
+  it('does not use the category picked before', async () => {
+    vi.mocked(categoriesApi.list).mockResolvedValue([{ id: 'cat-1', name: 'Food', isSystem: false, icon: 'tag', color: 'gray' }] as any);
+    vi.mocked(categoriesApi.options).mockResolvedValue({ icons: [], colors: [] } as any);
+    vi.mocked(transactionsApi.groupsNeedsReview).mockResolvedValue([group('SWIGGY', 2)]);
+    const user = userEvent.setup();
+    renderCard();
+    await user.click(await screen.findByRole('combobox'));
+    await user.click(await screen.findByText('Food'));
+    expect(screen.getByRole('button', { name: /apply to 2/i })).toBeEnabled();
+
+    await user.click(screen.getByRole('combobox'));
+    await user.click(await screen.findByRole('button', { name: 'New category' }));
+    expect(screen.getByRole('button', { name: /apply to 2/i })).toBeDisabled();
+  });
+});

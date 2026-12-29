@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Sparkles } from 'lucide-react';
 import { peopleApi, transactionsApi } from '../api/endpoints';
@@ -101,6 +101,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
   const [error, setError] = useState<string | null>(null);
   const [showMore, setShowMore] = useState(false);
   const [creating, setCreating] = useState<string | null>(null);
+  const answering = useRef(false);
   // "Stop asking about these" taken for this batch's rest: that money left the queue unsorted, and
   // the rest is no longer offered. Questions skipped earlier are still waiting.
   const [restStopped, setRestStopped] = useState(false);
@@ -248,6 +249,10 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
   }
 
   async function answer(q: QuickSortQuestion, category: string) {
+    // The new-category box can be pressed again while its answer is on the way. A second answer would move two
+    // questions on, and the one between would never be seen.
+    if (answering.current) return;
+    answering.current = true;
     setSaving(true);
     setError(null);
     setTagUndo(null);
@@ -269,6 +274,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
     } catch {
       setError("We couldn't save that answer. Please try again.");
     } finally {
+      answering.current = false;
       setSaving(false);
     }
   }
@@ -281,6 +287,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
     setIndex((i) => i + 1);
     setWho(undefined);
     setShowMore(false);
+    setCreating(null);
     setError(null);
   }
 

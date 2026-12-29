@@ -154,6 +154,22 @@ describe('CategoryCreateEditPanel', () => {
       expect(chosen()).toEqual(['gray', 'Tag']);
     });
 
+    it('shows the icons from the top while there is nothing to suggest', async () => {
+      const user = userEvent.setup();
+      renderWithClient(<CategoryCreateEditPanel mode="create" onSaved={vi.fn()} onCancel={vi.fn()} />);
+      const icons = (await screen.findByRole('group', { name: 'Money and work' })).parentElement!;
+      // The plain tag is in the last group: bringing it into sight would open the list at its end.
+      const at = (top: number, bottom: number) => () => ({ top, bottom }) as DOMRect;
+      icons.getBoundingClientRect = at(0, 200);
+      screen.getByRole('button', { name: 'Tag' }).getBoundingClientRect = at(900, 940);
+      screen.getByRole('button', { name: 'Cat' }).getBoundingClientRect = at(500, 540);
+
+      await user.type(nameField(), 'Cat');
+      expect(icons.scrollTop).toBe(468);
+      await user.clear(nameField());
+      expect(icons.scrollTop).toBe(0);
+    });
+
     it('leaves an icon the person picked alone, and goes on suggesting the colour', async () => {
       const user = userEvent.setup();
       renderWithClient(<CategoryCreateEditPanel mode="create" onSaved={vi.fn()} onCancel={vi.fn()} />);
@@ -323,3 +339,20 @@ const nameField = () => screen.getByPlaceholderText('Category name');
 const saveButton = () => screen.getByRole('button', { name: 'Save' });
 /** The chosen colour, then the chosen icon. */
 const chosen = () => screen.getAllByRole('button', { pressed: true }).map((b) => b.getAttribute('aria-label'));
+
+describe('CategoryCreateEditPanel — closed while saving', () => {
+  const FOOD = { id: 'c-9', name: 'Food', isSystem: false, icon: 'utensils', color: 'orange' };
+
+  it('still passes on a new name, which the screen would otherwise go on using the old one for', async () => {
+    let finish = () => {};
+    vi.mocked(categoriesApi.update).mockImplementation(() => new Promise((r) => { finish = () => r({ ...FOOD, name: 'Meals' }); }));
+    const onSaved = vi.fn();
+    const { unmount } = renderWithClient(
+      <CategoryCreateEditPanel mode="edit" categoryId="c-9" initialName="Food" initialIcon="utensils" initialColor="orange" onSaved={onSaved} onCancel={vi.fn()} />);
+    await userEvent.type(screen.getByDisplayValue('Food'), 's');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    unmount();
+    finish();
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ ...FOOD, name: 'Meals' }));
+  });
+});

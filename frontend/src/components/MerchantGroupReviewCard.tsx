@@ -138,7 +138,7 @@ export function MerchantGroupReviewCard() {
                     <motion.button
                       whileTap={{ scale: 0.96 }}
                       onClick={() => apply(g)}
-                      disabled={!picks[g.merchantId] || applying === g.merchantId}
+                      disabled={creatingFor === g.merchantId || !picks[g.merchantId] || applying === g.merchantId}
                       className="bg-primary text-on-primary text-xs font-medium rounded-lg px-3 py-1.5 flex items-center gap-1 flex-shrink-0 disabled:opacity-40"
                     >
                       <Check size={13} />

@@ -366,6 +366,25 @@ describe('Budgets', () => {
       expect(budgetsApi.upsert).not.toHaveBeenCalled();
     });
 
+    it('waits for a new category to be saved, and does not use the one picked before', async () => {
+      vi.mocked(budgetsApi.list).mockResolvedValue([]);
+      vi.mocked(categoriesApi.list).mockResolvedValue([category({ id: 'c9', name: 'Travel' })]);
+      vi.mocked(budgetsApi.upsert).mockClear();
+      renderPage();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'New budget' }));
+      const dialog = screen.getByRole('dialog', { name: 'New budget' });
+      await userEvent.click(within(dialog).getByRole('combobox'));
+      await userEvent.click(await screen.findByRole('option', { name: /Travel/ }));
+      await userEvent.click(within(dialog).getByRole('combobox'));
+      await userEvent.click(await screen.findByRole('button', { name: 'New category' }));
+      await userEvent.type(within(dialog).getByLabelText('Monthly limit'), '3000{Enter}');
+
+      expect(budgetsApi.upsert).not.toHaveBeenCalled();
+      expect(within(dialog).getByRole('button', { name: 'Save budget' })).toBeDisabled();
+      expect(within(dialog).getByText('Save or cancel the category first.')).toBeInTheDocument();
+    });
+
     it('Cancel closes the dialog without saving', async () => {
       vi.mocked(budgetsApi.list).mockResolvedValue([]);
       renderPage();

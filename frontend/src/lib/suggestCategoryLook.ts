@@ -12,22 +12,22 @@ const WORDS: [color: string, icons: Record<string, string>][] = [
   }],
   ['yellow', {
     home: 'home house rent', zap: 'electricity power bill utility utilities', droplets: 'water', flame: 'gas cylinder',
-    wifi: 'wifi internet broadband', smartphone: 'phone mobile recharge', tv: 'tv television subscription streaming ott',
+    wifi: 'wifi wi internet broadband', smartphone: 'phone mobile recharge', tv: 'tv television subscription streaming ott',
     sofa: 'furniture furnishing sofa', 'washing-machine': 'laundry dhobi ironing', wrench: 'repair plumber electrician maintenance',
     'spray-can': 'cleaning cleaner maid', key: 'key deposit', lightbulb: 'light lighting idea',
   }],
   ['blue', {
-    'car-front': 'car cab taxi', bike: 'bike scooter bicycle cycle', bus: 'bus', 'train-front': 'train metro railway',
+    'car-front': 'car cab taxi auto rickshaw', bike: 'bike scooter bicycle cycle', bus: 'bus', 'train-front': 'train metro railway',
     fuel: 'fuel petrol diesel cng', 'square-parking': 'parking toll fastag', plane: 'plane flight travel airport', hotel: 'hotel stay',
     luggage: 'trip holiday vacation luggage', 'tree-palm': 'beach goa', 'map-pin': 'outing place',
   }],
   ['pink', {
     'shopping-bag': 'shopping', shirt: 'clothes clothing fashion shirt', footprints: 'shoes footwear', watch: 'watch watches',
     gem: 'jewellery jewelry gold', glasses: 'glasses spectacles', laptop: 'electronics laptop computer gadget',
-    headphones: 'headphones audio', gift: 'gift present', scissors: 'hair salon haircut parlour', sparkles: 'beauty makeup skincare',
+    headphones: 'headphones audio', gift: 'gift present', scissors: 'hair salon haircut parlour spa', sparkles: 'beauty makeup skincare',
   }],
   ['red', {
-    'heart-pulse': 'health hospital', pill: 'medicine pharmacy pill', stethoscope: 'doctor clinic dentist', dumbbell: 'gym fitness yoga',
+    'heart-pulse': 'health hospital medical', pill: 'medicine pharmacy pill', stethoscope: 'doctor clinic dentist', dumbbell: 'gym fitness yoga',
     baby: 'baby babies child children kids diaper', users: 'people friends', 'heart-handshake': 'family families parents mum mom dad',
     dog: 'dog', cat: 'cat', 'paw-print': 'pet vet', 'flower-2': 'garden gardening flowers plants',
   }],
