@@ -376,7 +376,7 @@ function Source({ id }: { id: string }) {
   return (
     <p className="mt-2 text-sm text-muted">
       <span className="block break-words">{source.displayTitle || source.fileName}</span>
-      <Link to={`/app/statements?statement=${encodeURIComponent(source.statementImportId)}`} className="dash-link">Open statement</Link>
+      <Link to={`/app/statements?statement=${encodeURIComponent(source.statementImportId)}`} onClick={() => trackNavigation('statement-history', 'contextual')} className="dash-link">Open statement</Link>
     </p>
   );
 }

@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { categoriesApi, inflowApi, peopleApi, transactionsApi, type CategoryOption, type RefundView, type TransactionExplanation } from '../../api/endpoints';
+import { trackNavigation } from '../../lib/trackNavigation';
 import { FynOn, fynAsk } from '../../test/FynOn';
 import type { Account, Transaction } from '../../types';
 import { ChangeNote, type Change } from './ChangeNote';
@@ -22,6 +23,7 @@ vi.mock('../../api/endpoints', () => ({
   peopleApi: { billShares: vi.fn(), paymentPeople: vi.fn(), personOf: vi.fn(), person: vi.fn(), suggestions: vi.fn(), link: vi.fn(), addEntry: vi.fn() },
   insightsApi: { acknowledge: vi.fn() },
 }));
+vi.mock('../../lib/trackNavigation', () => ({ trackNavigation: vi.fn() }));
 
 const txn = (more: Partial<Transaction> = {}) => ({
   id: 't1', accountId: 'a1', categoryId: 'c1', categoryName: 'Food', date: '2026-08-15', description: 'UPI/SAMPLE SHOP/TEA AND SNACKS', merchant: 'sample shop',
@@ -175,9 +177,12 @@ describe('what it shows', () => {
 describe('where it came from', () => {
   it('links to the statement', async () => {
     vi.mocked(transactionsApi.source).mockResolvedValue({ available: true, statementDeleted: false, statementImportId: 's1', fileName: 'x.pdf', displayTitle: 'Sample Savings, August 2026' });
-    await show();
+    const user = await show();
     expect(await screen.findByText('Sample Savings, August 2026')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open statement' })).toHaveAttribute('href', '/app/statements?statement=s1');
+    const link = screen.getByRole('link', { name: 'Open statement' });
+    expect(link).toHaveAttribute('href', '/app/statements?statement=s1');
+    await user.click(link);
+    expect(trackNavigation).toHaveBeenCalledExactlyOnceWith('statement-history', 'contextual');
   });
   it.each([
     [{ statementDeleted: true, sourceLabel: 'CSV_IMPORT' }, 'The statement this came from was deleted.'],

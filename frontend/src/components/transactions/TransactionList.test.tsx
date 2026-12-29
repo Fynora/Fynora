@@ -5,11 +5,13 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { peopleApi, transactionsApi, type CategoryOption, type SummaryBucket, type TransactionFilters, type TransactionSummary } from '../../api/endpoints';
 import { filtersOf, type LedgerView } from '../../lib/ledgerAddress';
+import { trackNavigation } from '../../lib/trackNavigation';
 import type { Account, Transaction } from '../../types';
 import { TransactionList } from './TransactionList';
 import { useTransactionPages } from './useTransactionPages';
 
 vi.mock('../../api/endpoints', () => ({ transactionsApi: { search: vi.fn(), summary: vi.fn() }, peopleApi: { spendingAdjustments: vi.fn() } }));
+vi.mock('../../lib/trackNavigation', () => ({ trackNavigation: vi.fn() }));
 
 let all: Transaction[] = [];
 const row = (id: string, more: Partial<Transaction> = {}): Transaction => ({
@@ -234,7 +236,10 @@ describe('other states', () => {
     all = [];
     show(ALL, { hasAny: false });
     expect(await screen.findByText('No payments yet')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Import a statement' })).toHaveAttribute('href', '/app/import');
+    const link = screen.getByRole('link', { name: 'Import a statement' });
+    expect(link).toHaveAttribute('href', '/app/import');
+    fireEvent.click(link);
+    expect(trackNavigation).toHaveBeenCalledExactlyOnceWith('import-statement', 'contextual');
   });
 
   it('says what was searched and where, and clears it', async () => {

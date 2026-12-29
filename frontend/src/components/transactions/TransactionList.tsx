@@ -6,6 +6,7 @@ import { Skeleton } from '../../design-system';
 import { useDelayedLoading } from '../../hooks/useDelayedLoading';
 import { barsDates, datesOf, narrows, periodName, type LedgerView } from '../../lib/ledgerAddress';
 import { dayHeading } from '../../lib/ledgerRow';
+import { trackNavigation } from '../../lib/trackNavigation';
 import { rupees, signedRupees } from '../../pages/dashboard/rupees';
 import type { Account, Transaction } from '../../types';
 import { formatDate } from '../../utils/date';
@@ -139,7 +140,7 @@ function Said({ title, words, alert, children }: { title: string; words?: string
 function Nothing({ view, accounts, hasAny, onClearSearch, onShowEverything }: {
   view: LedgerView; accounts: Account[]; hasAny: boolean; onClearSearch: () => void; onShowEverything: () => void;
 }) {
-  const toImport = <Link to="/app/import" className="dash-button">Import a statement</Link>;
+  const toImport = <Link to="/app/import" onClick={() => trackNavigation('import-statement', 'contextual')} className="dash-button">Import a statement</Link>;
   if (!hasAny) return <Said title="No payments yet" words="Import a bank or card statement and your payments appear here.">{toImport}</Said>;
 
   const dates = periodName(view.period);
