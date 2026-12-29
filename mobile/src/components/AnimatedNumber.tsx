@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+// eslint-disable-next-line no-restricted-imports -- draws a number; nobody types in it, and it needs its own line height
 import { StyleSheet, TextInput, type StyleProp, type TextStyle } from 'react-native';
 import Animated, { Easing, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
 import { fmtCurrency } from '../lib/format';

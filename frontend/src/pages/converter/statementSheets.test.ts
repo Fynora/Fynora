@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { csvOf, fileBaseName, indianDate, rowCount, sectionLabel, xlsxOf, type ConvertedSection, type ConvertedStatement } from './statementSheets';
+import { csvOf, fileBaseName, indianDate, rowCount, sectionLabel, unreadNote, xlsxOf, type ConvertedSection, type ConvertedStatement } from './statementSheets';
 
 // Synthetic values only.
 const savings: ConvertedSection = {
@@ -81,5 +81,20 @@ describe('names and counts', () => {
   it('counts every row and prints Indian dates', () => {
     expect(rowCount(statement)).toBe(3);
     expect(indianDate('2026-09-03')).toBe('03-09-2026');
+  });
+});
+
+describe('unreadNote', () => {
+  it('says nothing when every line was read, or the server does not say', () => {
+    expect(unreadNote({ pageCount: 1, sections: [savings, { ...card, unreadLines: 0 }] })).toBeNull();
+  });
+
+  it('counts across accounts, and goes into the Excel file', () => {
+    const one: ConvertedStatement = { pageCount: 1, sections: [{ ...savings, unreadLines: 1 }] };
+    expect(unreadNote(one)).toMatch(/^1 line that looks like a transaction couldn’t be read, so it isn’t in this file/);
+    expect(unreadNote({ pageCount: 1, sections: [{ ...savings, unreadLines: 1 }, { ...card, unreadLines: 2 }] }))
+      .toMatch(/^3 lines that look like transactions couldn’t be read, so they aren’t in this file/);
+    expect(new TextDecoder().decode(xlsxOf(one, 'checked'))).toContain('1 line that looks like a transaction');
+    expect(new TextDecoder().decode(xlsxOf({ pageCount: 1, sections: [savings] }, 'checked'))).not.toContain('couldn’t be read');
   });
 });

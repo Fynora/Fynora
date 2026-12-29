@@ -1,13 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronDown } from 'lucide-react';
 import { categoriesApi, type CategoryOption } from '../api/endpoints';
-import { similarityRatio } from '../lib/similarity';
 import { CategoryCreateEditPanel } from './CategoryCreateEditPanel';
 import { CategoryDeleteDialog } from './CategoryDeleteDialog';
-
-const FUZZY_THRESHOLD = 0.6;
-const FUZZY_MAX_SUGGESTIONS = 3;
+import { CategoryList } from './CategoryList';
 
 interface CategoryComboboxProps {
   value: string;
@@ -57,18 +54,12 @@ export function CategoryCombobox({
   // "+ Create" for a name that already existed and 409ed. One query key fixes both halves.
   const categoriesQ = useQuery({ queryKey: ['categories'], queryFn: () => categoriesApi.list(), retry: false });
   const categories = useMemo(() => categoriesQ.data ?? [], [categoriesQ.data]);
-  const queryClient = useQueryClient();
 
-  // `query` is the popover's own search text now, not a mirror of `value` — the trigger button
-  // shows the selection, so there is no field for typed-but-unselected text to strand itself in
-  // (the bug the old click-outside reset below used to guard against).
-  const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   const boxOpen = panel !== null;
   useEffect(() => { onBoxOpen?.(boxOpen); }, [boxOpen, onBoxOpen]);
   const containerRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   // A plain <input> never lost focus when its dropdown closed -- the field was the thing that
@@ -78,7 +69,6 @@ export function CategoryCombobox({
   // a close caused by clicking elsewhere is left alone since the user's focus already moved there.
   const closeAndRefocus = () => {
     setOpen(false);
-    setQuery('');
     triggerRef.current?.focus();
   };
 
@@ -86,7 +76,6 @@ export function CategoryCombobox({
     const onClickOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
-        setQuery('');
       }
     };
     document.addEventListener('mousedown', onClickOutside);
@@ -95,7 +84,6 @@ export function CategoryCombobox({
 
   useEffect(() => {
     if (!open) return;
-    if (searchRef.current) searchRef.current.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -105,19 +93,6 @@ export function CategoryCombobox({
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [open]);
-
-  // Warms the icon/color palette the moment the popover opens, which is well before the user can
-  // actually reach "+ New category" -- by the time they click it, categoriesApi.options() has
-  // already resolved, so CategoryCreateEditPanel's own ['category-options'] query serves from
-  // cache instead of the panel showing a blank grid for a network round trip.
-  useEffect(() => {
-    if (!open) return;
-    void queryClient.prefetchQuery({
-      queryKey: ['category-options'],
-      queryFn: categoriesApi.options,
-      staleTime: Infinity,
-    });
-  }, [open, queryClient]);
 
   // Unlike closeAndRefocus, calling triggerRef.current?.focus() at the point `panel` is cleared
   // is too early -- the trigger button doesn't exist in the DOM yet while an edit/create/delete
@@ -130,49 +105,16 @@ export function CategoryCombobox({
     prevPanelRef.current = panel;
   }, [panel]);
 
-  const pool = useMemo(
-    () => categories.filter((c) => c.id !== excludeCategoryId),
-    [categories, excludeCategoryId],
-  );
-
-  const trimmedQuery = query.trim();
-  const exactMatches = useMemo(
-    () => pool.filter((c) => c.name.toLowerCase().includes(trimmedQuery.toLowerCase())),
-    [pool, trimmedQuery],
-  );
-  // Against the UNFILTERED list, unlike everything else here, which reads `pool`. `pool` drops
-  // excludeCategoryId, and inside CategoryDeleteDialog's reassignment picker that is the very
-  // category being deleted -- so typing its exact name found no match, offered "+ Create" for a
-  // name that plainly already exists, and 409ed on click. Only this existence check crosses the
-  // exclusion; the rows offered for selection still must not include the excluded category.
-  const exactNameMatch = categories.some((c) => c.name.toLowerCase() === trimmedQuery.toLowerCase());
-
-  const fuzzySuggestions = useMemo(() => {
-    if (!trimmedQuery || exactMatches.length > 0) return [];
-    return pool
-      .map((c) => ({ category: c, score: similarityRatio(c.name, trimmedQuery) }))
-      .filter((s) => s.score >= FUZZY_THRESHOLD)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, FUZZY_MAX_SUGGESTIONS)
-      .map((s) => s.category);
-  }, [pool, trimmedQuery, exactMatches.length]);
-
-  // Always offered (unless it'd duplicate an exact match) rather than only once the user has
-  // typed something new-worthy — a persistent "+ New category" row is the whole point of the
-  // popover redesign: creating a category should be discoverable without knowing to type first.
-  const showCreateRow = !exactNameMatch;
-
   const select = (category: CategoryOption) => {
     onChange(category.name);
     onSelect?.(category);
     closeAndRefocus();
   };
 
-  const create = () => {
+  const create = (typed: string) => {
     setOpen(false);
-    if (onCreateNew) onCreateNew(trimmedQuery);
-    else setPanel({ kind: 'create', name: trimmedQuery });
-    setQuery('');
+    if (onCreateNew) onCreateNew(typed);
+    else setPanel({ kind: 'create', name: typed });
   };
 
   const openPanel = (next: Panel) => {
@@ -248,93 +190,10 @@ export function CategoryCombobox({
           aria-label="Categories"
           className="absolute z-10 mt-1 w-full bg-card border border-border rounded-lg shadow-soft max-h-72 overflow-y-auto"
         >
-          <div className="p-2 border-b border-border sticky top-0 bg-card">
-            <input
-              ref={searchRef}
-              aria-label="Search categories"
-              placeholder="Search categories"
-              className="bg-card text-ink border border-border rounded-lg px-2.5 py-1.5 text-sm w-full max-sm:text-base"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
-          {exactMatches.map((c) => {
-            const isSelected = c.name === value;
-            return (
-            <div
-              key={c.id}
-              className={`group flex items-center transition-colors ${isSelected ? 'bg-primary-light' : 'hover:bg-primary-light/50'}`}
-            >
-              <button
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                className={`flex-1 min-w-0 flex items-center justify-between gap-2 text-left px-3 py-2 text-sm truncate ${isSelected ? 'text-primary font-medium' : 'text-ink'}`}
-                onClick={() => select(c)}
-              >
-                <span className="truncate">{c.name}</span>
-                {c.aiCreationReason && (
-                  <span
-                    aria-label={`Created by Fynora: ${c.aiCreationReason}`}
-                    title={c.aiCreationReason}
-                    className="flex-shrink-0 text-primary"
-                  >
-                    <Sparkles size={12} />
-                  </span>
-                )}
-                {isSelected && <Check size={14} className="flex-shrink-0" />}
-              </button>
-              {/* System categories are immutable by design (see the design spec's system-vs-user
-                  split), so they get neither control. opacity-0 + group-hover keeps the row clean
-                  until pointed at; focus-within keeps them reachable by keyboard. */}
-              {!c.isSystem && (
-                <span className="flex items-center gap-1 pr-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-                  <button
-                    type="button"
-                    aria-label={`Edit ${c.name}`}
-                    className="p-1 rounded text-muted hover:text-ink"
-                    onClick={() => openPanel({ kind: 'edit', category: c })}
-                  >
-                    <Pencil size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Delete ${c.name}`}
-                    className="p-1 rounded text-muted hover:text-danger"
-                    onClick={() => openPanel({ kind: 'delete', category: c })}
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </span>
-              )}
-            </div>
-            );
-          })}
-          {fuzzySuggestions.length > 0 && (
-            <div className="px-3 py-1 text-2xs uppercase text-muted">
-              Did you mean:
-              {fuzzySuggestions.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className="ml-2 underline"
-                  onClick={() => select(c)}
-                >
-                  {c.name}
-                </button>
-              ))}
-            </div>
-          )}
-          {showCreateRow && (
-            <button
-              type="button"
-              className="w-full flex items-center gap-1.5 text-left px-3 py-2 text-sm font-medium text-primary bg-primary-light hover:bg-primary-light/70 border-t border-border sticky bottom-0"
-              onClick={create}
-            >
-              <Plus size={14} />
-              {trimmedQuery ? `Create "${trimmedQuery}"` : 'New category'}
-            </button>
-          )}
+          <CategoryList
+            categories={categories} value={value} excludeCategoryId={excludeCategoryId} onSelect={select} onCreate={create}
+            onEdit={(category) => openPanel({ kind: 'edit', category })} onDelete={(category) => openPanel({ kind: 'delete', category })}
+          />
         </div>
       )}
     </div>

@@ -328,4 +328,39 @@ class PrintedBalanceExtractorTest {
         assertThat(PrintedBalanceExtractor.fromLedgerRows(List.of())).isEqualTo(PrintedBalanceExtractor.PrintedBalances.NONE);
         assertThat(PrintedBalanceExtractor.fromLedgerRows(null)).isEqualTo(PrintedBalanceExtractor.PrintedBalances.NONE);
     }
+
+    @Test
+    void aLabelAndItsFigureInOnePieceOfText_isRead() {
+        PrintedBalanceExtractor.PrintedBalances apart = PrintedBalanceExtractor.extract(List.of(
+                run("Opening Balance: 10,000.00", 40f, 100f), run("Closing Balance : INR 19,000.00", 40f, 116f)), null);
+        assertThat(apart.opening()).isEqualByComparingTo("10000.00");
+        assertThat(apart.closing()).isEqualByComparingTo("19000.00");
+
+        PrintedBalanceExtractor.PrintedBalances together = PrintedBalanceExtractor.extract(List.of(
+                run("Opening Balance: 10,000.00   Closing Balance: 500.00 Dr", 40f, 100f)), null);
+        assertThat(together.opening()).isEqualByComparingTo("10000.00");
+        assertThat(together.closing()).isEqualByComparingTo("-500.00");
+    }
+
+    @Test
+    void aFigurePrintedWithTheLabelsColon_isRead() {
+        assertThat(PrintedBalanceExtractor.extract(List.of(
+                run("Opening Balance", 40f, 100f), run(": 10,000.00", 180f, 100f)), null).opening())
+                .isEqualByComparingTo("10000.00");
+    }
+
+    @Test
+    void aSentenceThatMentionsABalance_isNotOne() {
+        for (String text : List.of("Your opening balance 10,000.00 was carried over", "Opening Balance 10,000.00 as on 1 April",
+                "Opening Balance 000000001234", "Opening Balance 10,000.00 Reward 5")) {
+            assertThat(PrintedBalanceExtractor.extract(List.of(run(text, 40f, 100f)), null).isEmpty()).as(text).isTrue();
+        }
+    }
+
+    @Test
+    void aLongRunOfSpacesAfterTheLabel_isReadQuickly() {
+        String hostile = "Opening Balance" + " ".repeat(200_000) + "x";
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5),
+                () -> PrintedBalanceExtractor.extract(List.of(run(hostile, 40f, 100f)), null));
+    }
 }

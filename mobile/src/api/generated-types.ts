@@ -11487,6 +11487,8 @@ export interface components {
             closingBalance?: number;
             rows?: components["schemas"]["Row"][];
             checks?: string[];
+            /** Format: int32 */
+            unreadLines?: number;
         };
         CreateCategoryRequest: {
             name?: string;

@@ -82,7 +82,9 @@ import java.util.Set;
  *   <li><b>The transactions do not reach the closing balance.</b> See
  *       {@link #statementTotalsDisagree}: opening balance plus transactions misses the printed
  *       closing balance, unless the opening figure is the suspect AND the balance chain verifies
- *       every row.</li>
+ *       every row. Also a PDF ledger whose printed opening or closing balance is not the one its
+ *       first or last transaction gives: a transaction at that end was never read (Sid's decision,
+ *       2026-12-29). Measured before it shipped: it fired on none of the local real statements.</li>
  *   <li><b>Nothing confirmed the amounts.</b> See {@link #amountsNotConfirmed}: a section has
  *       transactions, and no check that reads their amounts passed. Sid's rule (2026-10-11): a
  *       statement imports only once its amounts are confirmed; this is where it is enforced
@@ -383,7 +385,7 @@ public final class TrustPredicate {
         if (!"FAILED".equals(finding.outcome())) return Optional.empty();
         Object cause = finding.details() == null ? null : finding.details().get(SUSPECTED_CAUSE);
         if ("OPENING_BALANCE".equals(cause) && chainVerified) return Optional.empty();
-        return Optional.of("The transactions do not reach the statement's closing balance");
+        return Optional.of("The transactions do not carry the statement's opening balance to its closing balance");
     }
 
     /**

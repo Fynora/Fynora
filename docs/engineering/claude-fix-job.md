@@ -18,7 +18,7 @@ what to do when something goes wrong. Design:
 3. **Claude works in the private repository.** `fix.yml` runs Claude Code on the owner's Max plan,
    with no GitHub credential in its environment. If its change passes every test, the "Fynora Fix
    Bot" App opens two linked PRs: in the private repository, the copy as a trace with its test
-   class and the before and after reading; in Fynora/finora, the reader change, with counts and
+   class and the before and after reading; in Fynora/Fynora, the reader change, with counts and
    field names only. A guard refuses the public PR if its diff or body holds any amount or date
    from the copy, or any trace file. The incoming pair is deleted at the end, whatever happened.
 4. **Production follows up every 10 minutes** (`FixJobFollowUp`): PRs opened, or a second and last
@@ -39,35 +39,35 @@ Do these in order. The switch stays off until every step before it is done.
    - Webhook: off. Homepage URL: the Finora repository.
    - Repository permissions: Contents **read and write**, Pull requests **read and write**,
      Metadata read (forced), Actions read. Nothing else: no Administration, no Workflows.
-   - Install it on the Fynora organisation, **only** on `finora` and `finora-statement-traces`.
-   - In `finora-statement-traces`, Settings, Secrets and variables, Actions, add the secrets
+   - Install it on the Fynora organisation, **only** on `Fynora` and `Fynora-statement-traces`.
+   - In `Fynora-statement-traces`, Settings, Secrets and variables, Actions, add the secrets
      `FIX_BOT_APP_ID` (the App's ID) and `FIX_BOT_PRIVATE_KEY` (a private key generated on the
      App's page, the whole `.pem` file).
-   - From then on the private repository's `traces.yml` and `privacy-scan.yml` reach Fynora/finora
+   - From then on the private repository's `traces.yml` and `privacy-scan.yml` reach Fynora/Fynora
      with this App's token, so they keep working if Finora goes private. Until then they stay
      anonymous.
 2. **Run `claude setup-token` on your Mac**, and add its output as the private repository's secret
    `CLAUDE_CODE_OAUTH_TOKEN`.
 3. **Create a fine-grained personal access token for production.** GitHub, Settings, Developer
    settings, Fine-grained tokens, Generate new token.
-   - Resource owner: Fynora. Repository access: only `finora-statement-traces`.
+   - Resource owner: Fynora. Repository access: only `Fynora-statement-traces`.
    - Permissions: Contents **read and write**, Actions **read**, Pull requests **read**. No
      Workflows.
    - Expiry: 90 days. Add a calendar reminder to rotate it.
    - Put it in Railway, production backend, as `APP_CLAUDE_FIX_GITHUB_TOKEN`.
 4. **Create a second, read-only token for Finora itself.** Same place. Repository access: only
-   `finora`. Permissions: Contents **read**, Pull requests **read**. Nothing else. Expiry 90 days.
+   `Fynora`. Permissions: Contents **read**, Pull requests **read**. Nothing else. Expiry 90 days.
    Put it in Railway as `APP_CLAUDE_FIX_PUBLIC_READ_TOKEN`. While Finora is public the follow-up
    works without it; once Finora is private, it cannot see the fix PR or the deployed commit
    without it.
-5. **Create the `incoming` branch** in `finora-statement-traces`, from `main`. Leave it
+5. **Create the `incoming` branch** in `Fynora-statement-traces`, from `main`. Leave it
    unprotected: production writes there and nowhere else.
 6. **Rulesets.**
    - Finora's `main branch protection` ruleset: required approvals **1**, and add yourself to the
      bypass list (role Admin, "pull requests only"). The bot can never approve its own PR.
-   - `finora-statement-traces`: a new ruleset on `main` requiring a pull request, 0 approvals, no
+   - `Fynora-statement-traces`: a new ruleset on `main` requiring a pull request, 0 approvals, no
      bypass for the App.
-   - `finora-statement-traces`, Settings, General: turn on "Automatically delete head branches".
+   - `Fynora-statement-traces`, Settings, General: turn on "Automatically delete head branches".
 7. **Confirm the Max plan's terms allow unattended, automated use.** Nothing here establishes it.
 8. **One supervised run.** Either a synthetic test hold in production with the switch on for that
    one hold, or the dry run: push a synthetic copy pair to `incoming` yourself (see "Dry run"

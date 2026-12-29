@@ -34,7 +34,7 @@ public class TraceRetentionCheckIn {
     static final BackgroundJobCatalog.JobInfo INFO = new BackgroundJobCatalog.JobInfo("Statement copy deletion check-in",
             "GitHub's daily job asks Fynora which stored statement copies belong to deleted accounts, then deletes them.");
     static final String RUNS_URL =
-            "https://github.com/Fynora/finora-statement-traces/actions/workflows/retention.yml";
+            "https://github.com/Fynora/Fynora-statement-traces/actions/workflows/retention.yml";
     /** A shorter key leaves the endpoint off ({@code TraceRetentionController}), so nothing can report in. */
     public static final int MIN_KEY_LENGTH = 32;
 

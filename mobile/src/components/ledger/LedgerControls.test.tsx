@@ -106,7 +106,8 @@ describe('LedgerControls', () => {
     // the field, cut off.
     show();
     const style = StyleSheet.flatten(screen.getByLabelText('Search transactions').props.style);
-    expect(style.lineHeight).toBeUndefined();
+    // 0 is iOS's "no fixed line" (components/TextInput).
+    expect(style.lineHeight).toBe(0);
     expect(style.fontSize).toBe(14);
   });
 

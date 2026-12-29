@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { importJobsApi, type ImportJobProgress } from '../api/endpoints';
 import { PDF_PASSWORD_INVALID } from '../api/errorCodes';
 import { PDF_PASSWORD_HINT } from '../api/importFailureMessages';
 import { LOCKED_CLOSED_DETAIL, canAddHeldPassword, isWaitingForPassword } from '../lib/importJob';
 import { Button } from './Button';
+import { TextInput } from './TextInput';
 import { radius, spacing, useTheme } from '../theme';
 
 /**

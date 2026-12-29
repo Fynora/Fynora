@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, SectionList, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, SectionList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -10,6 +10,7 @@ import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { GlassScreen } from '../components/GlassScreen';
 import { useGlassSurfaceStyle } from '../components/GlassSurface';
+import { TextInput } from '../components/TextInput';
 import { HeroText } from '../components/moneyFlow/HeroText';
 import { HeroPanel } from '../components/moneyFlow/MoneyFlowHero';
 import { SkeletonCard } from '../components/skeletons/Skeletons';

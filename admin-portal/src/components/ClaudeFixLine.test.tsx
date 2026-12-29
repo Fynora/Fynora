@@ -48,9 +48,9 @@ describe('ClaudeFixLine', () => {
   it('links both PRs once Claude opened them', () => {
     render(<ClaudeFixLine fix={fix({ state: 'PR_OPEN', attempt: 1, publicPr: 41, privatePr: 7 })} />);
     expect(line()).toBe('Claude fixClaude opened a fix: PR #41 (Fynora), #7 (private)');
-    expect(screen.getByRole('link', { name: 'PR #41' })).toHaveAttribute('href', 'https://github.com/Fynora/finora/pull/41');
+    expect(screen.getByRole('link', { name: 'PR #41' })).toHaveAttribute('href', 'https://github.com/Fynora/Fynora/pull/41');
     expect(screen.getByRole('link', { name: '#7' }))
-      .toHaveAttribute('href', 'https://github.com/Fynora/finora-statement-traces/pull/7');
+      .toHaveAttribute('href', 'https://github.com/Fynora/Fynora-statement-traces/pull/7');
   });
 
   it('says the deployed fix is re-reading the statement', () => {
@@ -61,7 +61,7 @@ describe('ClaudeFixLine', () => {
   it("says which of Claude's PRs fixed it", () => {
     render(<ClaudeFixLine fix={fix({ state: 'FIXED', publicPr: 41, privatePr: 7, attempt: 1 })} />);
     expect(line()).toBe("Claude fixFixed by Claude's PR #41");
-    expect(screen.getByRole('link', { name: 'PR #41' })).toHaveAttribute('href', 'https://github.com/Fynora/finora/pull/41');
+    expect(screen.getByRole('link', { name: 'PR #41' })).toHaveAttribute('href', 'https://github.com/Fynora/Fynora/pull/41');
   });
 
   it.each(['RUN_FAILED', 'NO_PR'] as const)('says Claude gave up after 2 attempts: %s', (reason) => {

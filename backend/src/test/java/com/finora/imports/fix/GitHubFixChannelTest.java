@@ -76,8 +76,8 @@ class GitHubFixChannelTest {
         answers.put(prefix, new Object[] {status, body});
     }
 
-    private static final String PRIVATE = "/repos/Fynora/finora-statement-traces";
-    private static final String PUBLIC = "/repos/Fynora/finora";
+    private static final String PRIVATE = "/repos/Fynora/Fynora-statement-traces";
+    private static final String PUBLIC = "/repos/Fynora/Fynora";
 
     @Test
     void sendPutsTheTraceThenTheMetaOnTheIncomingBranchAndReturnsTheSecondSha() {

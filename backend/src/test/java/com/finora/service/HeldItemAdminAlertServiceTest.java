@@ -499,9 +499,9 @@ class HeldItemAdminAlertServiceTest {
         job.prOpened(41, 7, Instant.now());
 
         assertThat(overdueImportEmailWith(com.finora.imports.fix.ClaudeFixStatus.of(job, 50)))
-                .contains("<li><strong>Claude:</strong> PR #41 opened (<a href=\"https://github.com/Fynora/finora/pull/41\">"
+                .contains("<li><strong>Claude:</strong> PR #41 opened (<a href=\"https://github.com/Fynora/Fynora/pull/41\">"
                         + "Fynora PR #41</a>)</li>")
-                .doesNotContain("finora-statement-traces");
+                .doesNotContain("statement-traces");
     }
 
     @Test

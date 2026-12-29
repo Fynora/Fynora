@@ -242,6 +242,28 @@ describe('api response interceptor', () => {
     expect(getAccessToken()).toBeNull();
   });
 
+  it.each([
+    ['cut off by the page being left', true, new Error('Network Error'), true],
+    ['refused while the page is being left', true, { response: { status: 401, data: {} } }, false],
+    ['lost with nobody leaving', false, new Error('Network Error'), false],
+  ])('a refresh %s', async (_what, leaving, reason, kept) => {
+    setAccessToken('an-expired-session-access-token');
+    localStorage.setItem('finora_email', 'jane@example.com');
+    refreshMock.mockImplementation(() => {
+      if (leaving) window.dispatchEvent(new Event('beforeunload'));
+      return Promise.reject(reason);
+    });
+
+    await expect(rejectedHandler()({
+      response: { status: 401, data: { message: 'Unauthorized', errorCode: null } },
+      config: { url: '/users/me', _retried: false, headers: {} },
+    })).rejects.toMatchObject({ response: { status: 401 } });
+
+    expect(getAccessToken() !== null).toBe(kept);
+    expect(localStorage.getItem('finora_email') !== null).toBe(kept);
+    expect(localStorage.getItem('finora_session_ended_reason') === null).toBe(kept);
+  });
+
   it('leaves the email address nowhere when the session is ended for someone', async () => {
     setAccessToken('an-expired-session-access-token');
     localStorage.setItem('finora_email', 'jane@example.com');

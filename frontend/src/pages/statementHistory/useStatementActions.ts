@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { entitlementsApi, statementImportsApi } from '../../api/endpoints';
-import { ENTITLEMENT_REQUIRED, PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED, RATE_LIMITED, STATEMENT_SUMMARY_TOO_LARGE } from '../../api/errorCodes';
+import { ENTITLEMENT_REQUIRED, NOT_FOUND, PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED, RATE_LIMITED, STATEMENT_SUMMARY_TOO_LARGE } from '../../api/errorCodes';
 import { navigateToReimport } from '../../lib/importNavState';
 import { trackNavigation } from '../../lib/trackNavigation';
 import type { StatementSummary } from '../../types';
@@ -15,7 +15,16 @@ const CHANGED_BY_A_DELETE = [
 const GONE = 'This statement is no longer here. It may have been deleted in another tab.';
 
 type Failure = { response?: { status?: number; data?: { errorCode?: string; message?: string } } };
-const answer = (e: unknown) => (e as Failure | undefined)?.response;
+/**
+ * What Fynora answered. A 404 only means "deleted" with Fynora's own code: while the server
+ * restarts, its host can answer 404 for every address. Words that came without a code are the
+ * host's too, so they are not shown.
+ */
+function answer(e: unknown) {
+  const res = (e as Failure | undefined)?.response;
+  const code = res?.data?.errorCode;
+  return { isGone: res?.status === 404 && code === NOT_FOUND, code, message: code ? res?.data?.message : undefined };
+}
 
 export type OpenWindow =
   | { kind: 'again'; statement: StatementSummary; needsPassword: boolean; wrong: boolean }
@@ -63,9 +72,9 @@ export function useStatementActions(onRemoved: (id: string, openNext: boolean) =
     try {
       await work();
     } catch (e) {
-      const res = answer(e);
-      if (res?.status === 404) gone(statement.id);
-      else otherwise(res?.data?.errorCode, res?.data?.message);
+      const { isGone, code, message } = answer(e);
+      if (isGone) gone(statement.id);
+      else otherwise(code, message);
     } finally {
       working.current = false;
       setBusy(false);
@@ -98,9 +107,9 @@ export function useStatementActions(onRemoved: (id: string, openNext: boolean) =
     try {
       await statementImportsApi.downloadFile(statement.id, statement.downloadFileName ?? statement.fileName);
     } catch (e) {
-      const res = answer(e);
-      if (res?.status === 404) { gone(statement.id); return; }
-      setDownloadError({ statementId: statement.id, message: res?.data?.message ?? "We couldn't download the original file. Please try again." });
+      const { isGone, message } = answer(e);
+      if (isGone) { gone(statement.id); return; }
+      setDownloadError({ statementId: statement.id, message: message ?? "We couldn't download the original file. Please try again." });
     }
   }
 
@@ -118,9 +127,8 @@ export function useStatementActions(onRemoved: (id: string, openNext: boolean) =
       // The server names every statement it can; one it cannot still gets a safe file name.
       await statementImportsApi.downloadSummary(statement.id, statement.summaryFileName ?? 'Fynora_Summary.pdf');
     } catch (e) {
-      const res = answer(e);
-      const { errorCode: code, message } = res?.data ?? {};
-      if (res?.status === 404) gone(statement.id);
+      const { isGone, code, message } = answer(e);
+      if (isGone) gone(statement.id);
       else if (code === ENTITLEMENT_REQUIRED) {
         // The plan changed since the page loaded, or was not known yet.
         void queryClient.invalidateQueries({ queryKey: ['entitlements'] });

@@ -28245,6 +28245,10 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "unreadLines": {
+                        "type": "integer",
+                        "format": "int32"
                     }
                 }
             },

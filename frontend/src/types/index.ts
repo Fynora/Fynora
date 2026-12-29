@@ -156,6 +156,8 @@ export interface Transaction {
   /** Ideas 5 (2026-12-06): who the person on the other side is to the user ("COOK"), RELATIVE for the
    *  old family switch; null or absent with no tag, and from an older server. */
   relationship?: import('../lib/relationships').Relationship | null;
+  /** Goes up with every change. Sent back with an edit so that a stale one is refused. */
+  version?: number;
 }
 
 // One AuditLog row behind a pendingBankCorrection badge -- see

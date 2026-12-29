@@ -111,7 +111,9 @@ public class PdfTextExtractor {
                 java.util.Iterator<org.apache.pdfbox.pdmodel.common.PDStream> streams =
                         document.getPage(i).getContentStreams();
                 while (streams != null && streams.hasNext()) {
-                    if (isFlateContentStreamCorrupt(streams.next())) {
+                    org.apache.pdfbox.pdmodel.common.PDStream content = streams.next();
+                    PdfExpansionLimit.countContent(content.getCOSObject());
+                    if (isFlateContentStreamCorrupt(content)) {
                         corruptStreams[0]++;
                         damagedPages.add(i + 1);
                     }
@@ -123,6 +125,28 @@ public class PdfTextExtractor {
                 protected void startPage(org.apache.pdfbox.pdmodel.PDPage page) throws IOException {
                     com.finora.imports.ParseDeadline.check();
                     super.startPage(page);
+                }
+
+                /** And inside a page: one page can hold minutes of drawing instructions. */
+                @Override
+                protected void processOperator(org.apache.pdfbox.contentstream.operator.Operator operator,
+                                               List<org.apache.pdfbox.cos.COSBase> operands) throws IOException {
+                    com.finora.imports.ParseDeadline.check();
+                    super.processOperator(operator, operands);
+                }
+
+                /** A form is content too, and one drawn many times is read as many times. */
+                @Override
+                public void showForm(org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject form) throws IOException {
+                    PdfExpansionLimit.countContent(form.getCOSObject());
+                    super.showForm(form);
+                }
+
+                @Override
+                public void showTransparencyGroup(org.apache.pdfbox.pdmodel.graphics.form.PDTransparencyGroup form)
+                        throws IOException {
+                    PdfExpansionLimit.countContent(form.getCOSObject());
+                    super.showTransparencyGroup(form);
                 }
 
                 /**
