@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { transactionsApi } from '../../api/endpoints';
 import { Button, useDialogA11y } from '../../design-system';
-import { rupees } from '../../pages/dashboard/rupees';
+import { exactPaise } from '../../pages/dashboard/rupees';
 import type { Transaction } from '../../types';
 
 /**
@@ -58,7 +58,7 @@ export function BankCorrectionModal({
           </div>
 
           <p className="text-xs text-muted mb-3">
-            {transaction.description || transaction.merchant} · currently {rupees(transaction.amount)} in Fynora
+            {transaction.description || transaction.merchant} · currently {exactPaise(transaction.amount)} in Fynora
           </p>
 
           {isLoading ? (
@@ -72,11 +72,11 @@ export function BankCorrectionModal({
                   <p className="text-ink font-medium">{actionLabel(entry.action)}</p>
                   {typeof entry.metadata.previousAmount !== 'undefined' && (
                     <p className="text-muted">
-                      {rupees(Number(entry.metadata.previousAmount))} → {rupees(Number(entry.metadata.newAmount))}
+                      {exactPaise(Number(entry.metadata.previousAmount))} → {exactPaise(Number(entry.metadata.newAmount))}
                     </p>
                   )}
                   {typeof entry.metadata.amount !== 'undefined' && (
-                    <p className="text-muted">{rupees(Number(entry.metadata.amount))} on {String(entry.metadata.txnDate ?? '')}</p>
+                    <p className="text-muted">{exactPaise(Number(entry.metadata.amount))} on {String(entry.metadata.txnDate ?? '')}</p>
                   )}
                   <p className="text-2xs text-muted">{new Date(entry.createdAt).toLocaleString()}</p>
                 </li>

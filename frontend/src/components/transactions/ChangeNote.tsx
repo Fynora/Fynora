@@ -10,10 +10,13 @@ const STAYS_MS = 10_000;
 /** A line at the bottom that says what was saved, with Undo where there is one. It goes by itself after ten
  *  seconds, but not while the pointer or the keyboard is on it. */
 export function ChangeNote({ change, onUndone, onClose }: { change: Change | null; onUndone: () => void; onClose: () => void }) {
+  // Counted, not told apart by its words: the same choice again after Undo is a new note, not the one that says "Undone."
+  const [shown, setShown] = useState({ change, count: 0 });
+  if (shown.change !== change) setShown({ change, count: shown.count + 1 });
   return (
     // The region is always there: one that arrives with its words in it is not read out.
     <div role="status" className="pointer-events-none fixed inset-x-4 bottom-6 z-40 flex justify-center">
-      {change && <Note key={change.text + (change.undo ?? '')} change={change} onUndone={onUndone} onClose={onClose} />}
+      {change && <Note key={shown.count} change={change} onUndone={onUndone} onClose={onClose} />}
     </div>
   );
 }

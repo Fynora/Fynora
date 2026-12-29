@@ -30,8 +30,9 @@ export function MarkTransferModal({
   const [error, setError] = useState<string | null>(null);
 
   const { data: results, isLoading } = useQuery({
-    queryKey: ['transfer-candidates', debouncedKeyword],
-    queryFn: () => transactionsApi.search({ keyword: debouncedKeyword || undefined, size: 10, sortField: 'date', sortDir: 'desc' }),
+    queryKey: ['transfer-candidates', transaction.type, debouncedKeyword],
+    // Only ten come back, so the wrong direction is left out by the server and not after.
+    queryFn: () => transactionsApi.search({ keyword: debouncedKeyword || undefined, type: transaction.type === 'INCOME' ? 'EXPENSE' : 'INCOME', size: 10, sortField: 'date', sortDir: 'desc' }),
     enabled: debouncedKeyword.length > 0,
   });
 

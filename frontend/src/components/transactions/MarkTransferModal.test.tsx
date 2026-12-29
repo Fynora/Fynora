@@ -29,6 +29,8 @@ it('offers only the other side: another account, the other direction, not alread
   await user.type(screen.getByPlaceholderText(/search by description/i), 'a');
   expect(await screen.findByText('Other Side')).toBeInTheDocument();
   expect(screen.getByText('Awaiting Partner')).toBeInTheDocument();
+  // Asked of the server, or ten payments the same way would leave no room for the right one.
+  expect(transactionsApi.search).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'INCOME' }));
   for (const name of ['Already Paired', 'Same Account', 'Same Direction']) expect(screen.queryByText(name)).not.toBeInTheDocument();
   await user.click(screen.getByText('Other Side'));
   expect(transactionsApi.markTransfer).toHaveBeenCalledExactlyOnceWith('t1', 't6');

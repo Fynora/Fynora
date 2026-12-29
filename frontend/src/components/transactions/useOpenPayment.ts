@@ -13,6 +13,8 @@ export function useOpenPayment(rows: Transaction[]) {
   const payment = row && (row.version ?? 0) >= (kept.version ?? 0) ? row : kept;
   const goTo = useRef<string | null>(null);
   const goIn = useRef(false);
+  const latest = useRef<string | null>(null);
+  useEffect(() => { latest.current = kept?.id ?? null; }, [kept]);
 
   useEffect(() => {
     if (goIn.current) document.querySelector<HTMLElement>('[data-payment-details] h2')?.focus({ preventScroll: true });
@@ -50,6 +52,7 @@ export function useOpenPayment(rows: Transaction[]) {
     },
     /** It was deleted: close, and on to the row that takes its place. */
     removed: (id: string) => {
+      if (latest.current !== id) return; // closed, or on to another, while it was being deleted
       const i = rows.findIndex((t) => t.id === id);
       goTo.current = (rows[i + 1] ?? rows[i - 1])?.id ?? null;
       setKept(null);

@@ -87,6 +87,19 @@ beforeEach(() => {
   vi.mocked(reportsApi.forMonth).mockRejectedValue(new Error('404'));
 });
 
+describe('a link that names a category, before the categories are known', () => {
+  it("does not show everyone's totals as that category's", async () => {
+    vi.mocked(categoriesApi.list).mockReturnValue(new Promise(() => {}));
+    vi.mocked(transactionsApi.summary).mockResolvedValue(totals({ spending: 98765 }));
+    show(`${PAGE}?category=Food%20%26%20Dining`);
+    // Asked for the list of months, and it is the same request as the totals of everything.
+    await waitFor(() => expect(transactionsApi.summary).toHaveBeenCalled());
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 20); }); });
+    expect(screen.queryByText('₹98,765')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Totals' })).toHaveAttribute('aria-busy', 'true');
+  });
+});
+
 describe('every way in opens the right list, and asks for nothing else first', () => {
   it.each([
     ['nothing: all dates', '', {}],

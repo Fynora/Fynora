@@ -53,6 +53,9 @@ interface Props {
   onDeleted: (t: Transaction) => void;
 }
 
+/** Deleted already, in another tab or on the phone, is what was asked for. */
+const removeOnce = (id: string) => transactionsApi.remove(id).catch((e: { response?: { status?: number } }) => { if (e.response?.status !== 404) throw e; });
+
 /** One payment's details, the windows its actions open, and the keys that move through payments. */
 export function TransactionPanel(props: Props) {
   const { transaction: t, wide, onClose, onStep } = props;
@@ -84,7 +87,7 @@ export function TransactionPanel(props: Props) {
 
 function Details({ transaction: t, wide, accounts, categories, share, onClose, onStep, canStep, onOpen, onCategory, onChanged, onDeleted }: Props & { transaction: Transaction }) {
   const [window, setWindow] = useState<Window | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ id: string; words: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
   const fyn = useFyn();
@@ -95,12 +98,12 @@ function Details({ transaction: t, wide, accounts, categories, share, onClose, o
   const month = t.date.slice(0, 7);
   const close = () => setWindow(null);
 
-  // What was said about one payment is not about the next.
-  const [saidOf, setSaidOf] = useState(t.id);
-  if (saidOf !== t.id) {
-    setSaidOf(t.id);
-    setFailed(null);
-  }
+  // An answer can come after the person has moved on to another payment, or closed this one.
+  const shown = useRef<string | null>(null);
+  useEffect(() => {
+    shown.current = t.id;
+    return () => { shown.current = null; };
+  }, [t.id]);
 
   // Its question was answered, and the button that was pressed went with it.
   const asked = useRef(t.needsCategoryReview);
@@ -117,7 +120,7 @@ function Details({ transaction: t, wide, accounts, categories, share, onClose, o
     try {
       await action();
     } catch {
-      setFailed(words);
+      setFailed({ id: t.id, words });
     } finally {
       setBusy(false);
     }
@@ -125,7 +128,7 @@ function Details({ transaction: t, wide, accounts, categories, share, onClose, o
   const openPurchase = (purchase: RefundPurchase) => void run(async () => {
     const found = await readPayment(purchase.id, purchase.date);
     if (!found) throw new Error('not in its day');
-    onOpen(found, true); // the link that was pressed is gone
+    if (shown.current === t.id) onOpen(found, true); // the link that was pressed is gone
   }, "Couldn't open that payment.");
 
   const payment = { txnId: t.id, label: title, amount: Math.abs(t.amount), date: t.date };
@@ -138,7 +141,7 @@ function Details({ transaction: t, wide, accounts, categories, share, onClose, o
   return (
     <>
       <DetailsFrame name="Payment details" wide={wide} open shownId={t.id} onClose={onClose}>
-        <div data-payment-details className="tx-details">
+        <div data-payment-details>
           <div className="-mr-2 -mt-1 flex justify-end">
             {step(-1, 'Previous payment', ChevronUp)}
             {step(1, 'Next payment', ChevronDown)}
@@ -154,19 +157,20 @@ function Details({ transaction: t, wide, accounts, categories, share, onClose, o
           <p className={`mt-3 font-display text-[1.75rem] font-semibold leading-tight tabular-nums ${received ? 'text-success' : 'text-danger'}`}>{received ? '+' : '-'}{exactPaise(t.amount)}</p>
           {foreign && <p className="text-sm text-muted">{foreign}</p>}
           <p className="mt-1 text-sm text-muted">{formatDate(t.date, { weekday: 'long' })}, {formatDate(t.date, { day: 'numeric', month: 'long', year: 'numeric' })}</p>
-          {failed && <p role="alert" className="mt-3 text-sm text-danger">{failed}</p>}
+          {failed?.id === t.id && <p role="alert" className="mt-3 text-sm text-danger">{failed.words}</p>}
 
           {t.needsCategoryReview && (
-            <Part className="tx-ask">
-              <p className="text-sm font-medium text-ink">Is {t.categoryName} right for this payment?</p>
+            <Part>
+              {/* With no category the server still sends a name for it, "Uncategorized": saying Yes to that would make a category of it. */}
+              <p className="text-sm font-medium text-ink">{t.categoryId ? `Is ${t.categoryName} right for this payment?` : 'Which category is this payment?'}</p>
               <div className="mt-2.5 flex flex-wrap gap-2">
-                <button type="button" onClick={(e) => onCategory(t, e.currentTarget, true)} className="dash-button">Yes</button>
-                <button type="button" onClick={(e) => onCategory(t, e.currentTarget)} className="dash-button">Choose another</button>
+                {t.categoryId && <button type="button" onClick={(e) => onCategory(t, e.currentTarget, true)} className="dash-button">Yes</button>}
+                <button type="button" onClick={(e) => onCategory(t, e.currentTarget)} className="dash-button">{t.categoryId ? 'Choose another' : 'Choose a category'}</button>
               </div>
             </Part>
           )}
           {t.pendingBankCorrection && (
-            <Part className="tx-ask">
+            <Part>
               <p className="text-sm font-medium text-ink">The bank reported a different value for this payment.</p>
               <button type="button" onClick={() => setWindow('correction')} className="dash-button mt-2.5">See what changed</button>
             </Part>
@@ -240,7 +244,7 @@ function Details({ transaction: t, wide, accounts, categories, share, onClose, o
         <ConfirmDialog
           title="Delete this payment from Fynora?" confirmLabel="Delete" danger onCancel={close}
           message={`Your ${accountName ? `${accountName} ` : ''}balance in Fynora may change. Nothing changes at your bank. This can't be undone.`}
-          onConfirm={() => { close(); void run(async () => { await transactionsApi.remove(t.id); onDeleted(t); }, "Couldn't delete this payment. Try again."); }}
+          onConfirm={() => { close(); void run(async () => { await removeOnce(t.id); onDeleted(t); }, "Couldn't delete this payment. Try again."); }}
         />
       )}
     </>

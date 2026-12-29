@@ -68,7 +68,7 @@ export function FilterBar({ view, categories, counts, accounts, waiting, payeeNa
           {(close) => <More view={view} onFilter={onFilter} close={close} />}
         </Popover>
         {!onePayee && (waiting > 0 || view.sortOpen) && (
-          <button type="button" aria-expanded={view.sortOpen} onClick={() => onFilter({ sortOpen: !view.sortOpen })} className="tx-button tx-sort-button">
+          <button type="button" aria-expanded={view.sortOpen} onClick={() => onFilter({ sortOpen: !view.sortOpen })} data-quick-sort className="tx-button">
             <Sparkles size={16} aria-hidden="true" className="text-primary" />
             {waiting > 0 ? `${waiting} ${waiting === 1 ? 'payee' : 'payees'} to check, Quick sort` : 'Quick sort'}
           </button>

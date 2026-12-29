@@ -62,6 +62,23 @@ describe('confirming the category it has', () => {
   });
 });
 
+describe('the same choice again after Undo', () => {
+  it('says it was saved, with Undo, and not "Undone."', async () => {
+    await open();
+    const choose = async () => {
+      await pick('Shopping');
+      await userEvent.click(await screen.findByRole('button', { name: 'Only this one' }));
+    };
+    await choose();
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Undone.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Category: Food. Change' }));
+    await choose();
+    expect(await screen.findByText('Saved. Only this payment is now Shopping.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+  });
+});
+
 describe('which payments', () => {
   it('asks inside the menu, and sends nothing before the answer', async () => {
     await open();

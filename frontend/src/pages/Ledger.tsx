@@ -48,6 +48,8 @@ export default function Ledger() {
   const { categoryId: _category, ...others } = filters ?? {};
   const counts = useQuery({ ...totalsQuery(by, others), ...known });
   const everything = useQuery(totalsQuery('month', {}));
+  // Not asked for yet, they could still be read from another request's answer: with no dates, everyone's totals.
+  const ready = <T,>(q: { data: T | undefined }) => (filters ? q.data : undefined);
   const months = useMemo(() => (everything.data?.buckets ?? []).map((b) => b.period).sort().reverse(), [everything.data]);
   // No payments at all: every payment is asked for, and there is none. An empty list under a filter is not that.
   const none = everything.data ? everything.data.count === 0 : !narrows(view) && view.period.kind === 'all' && !view.q;
@@ -94,7 +96,7 @@ export default function Ledger() {
         <>
           <StatementReach period={view.period} accounts={accounts} accountId={view.accountId} />
           <SummaryCard
-            view={view} figures={figures.data} bars={bars.data} categories={categories} payeeName={payee?.name}
+            view={view} figures={ready(figures)} bars={ready(bars)} categories={categories} payeeName={payee?.name}
             accountName={accounts.filter((a) => a.id === view.accountId).map((a) => a.name || a.bank.shortName)[0]}
             onPeriod={setPeriod} onCategory={(categoryId) => setFilter({ categoryId })} onClearFilters={clearFilters}
             failed={(figures.isError && !figures.data) || (bars.isError && !bars.data)}
@@ -103,7 +105,7 @@ export default function Ledger() {
           {filters && <FriendBillsNote categoryId={view.categoryId} from={dateFrom} to={dateTo} />}
           <div className="my-4">
             <FilterBar
-              view={view} categories={categories} counts={counts.data?.categories ?? NONE} accounts={accounts} waiting={waiting ?? 0} payeeName={payee?.name}
+              view={view} categories={categories} counts={ready(counts)?.categories ?? NONE} accounts={accounts} waiting={waiting ?? 0} payeeName={payee?.name}
               onFilter={setFilter} onClear={clearFilters}
             />
           </div>
@@ -113,7 +115,7 @@ export default function Ledger() {
                 waiting={waiting}
                 onClose={() => {
                   setFilter({ sortOpen: false });
-                  (document.querySelector<HTMLElement>('.tx-sort-button') ?? document.querySelector<HTMLElement>('[aria-label="Filters"]'))?.focus();
+                  (document.querySelector<HTMLElement>('[data-quick-sort]') ?? document.querySelector<HTMLElement>('[aria-label="Filters"]'))?.focus();
                 }}
               />
             </div>

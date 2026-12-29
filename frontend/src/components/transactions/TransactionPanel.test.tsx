@@ -105,6 +105,15 @@ describe('what it shows', () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
+  it('asks for a category when there is none, and never whether "Uncategorized" is right', async () => {
+    const t = txn({ needsCategoryReview: true, categoryId: null as never, categoryName: 'Uncategorized' });
+    const user = await show([t]);
+    expect(screen.getByText('Which category is this payment?')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Choose a category' }));
+    expect(onCategory).toHaveBeenCalledExactlyOnceWith(t, screen.getByRole('button', { name: 'Choose a category' }));
+  });
+
   it('leaves out the facts a payment does not have', async () => {
     await show();
     const panel = beside();
@@ -258,6 +267,50 @@ describe('actions', () => {
     expect(changed).toHaveBeenCalledWith(after);
   });
 
+  it('takes one that was already deleted elsewhere off the list as well', async () => {
+    vi.mocked(transactionsApi.remove).mockRejectedValue({ response: { status: 404 } });
+    const user = await show();
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Payment details' })).not.toBeInTheDocument());
+    expect(changed).toHaveBeenCalledOnce();
+  });
+
+  it('does not say under the next payment that the last one was not deleted', async () => {
+    let fail!: (e: Error) => void;
+    vi.mocked(transactionsApi.remove).mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    const user = await show([txn(), txn({ id: 't2', merchant: 'next shop' })]);
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    await user.click(screen.getByRole('button', { name: 'Next payment' }));
+    await act(async () => fail(new Error('offline')));
+    expect(within(beside()).getByRole('heading', { name: 'Next Shop' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Previous payment' }));
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't delete this payment. Try again.");
+  });
+
+  it('leaves the next payment open when the last one is deleted meanwhile', async () => {
+    let done!: (v: never) => void;
+    vi.mocked(transactionsApi.remove).mockReturnValue(new Promise((resolve) => { done = resolve; }));
+    const user = await show([txn(), txn({ id: 't2', merchant: 'next shop' })]);
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    await user.click(screen.getByRole('button', { name: 'Next payment' }));
+    await act(async () => done({} as never));
+    expect(changed).toHaveBeenCalled();
+    expect(within(beside()).getByRole('heading', { name: 'Next Shop' })).toBeInTheDocument();
+  });
+
+  it('shows a correction of a few paise as two different amounts', async () => {
+    vi.mocked(transactionsApi.correctionHistory).mockResolvedValue([
+      { action: 'ACCOUNT_AGGREGATOR_TRANSACTION_CORRECTED', metadata: { previousAmount: 500.1, newAmount: 500.4 }, createdAt: '2026-09-14T00:00:00Z' }]);
+    const user = await show([txn({ pendingBankCorrection: true })]);
+    await user.click(screen.getByRole('button', { name: 'See what changed' }));
+    expect(await screen.findByText('₹500.10 → ₹500.40')).toBeInTheDocument();
+    expect(screen.getByText(/currently ₹1,299\.50 in Fynora/)).toBeInTheDocument();
+  });
+
   it('opens the transfer picker, the correction and the people window', async () => {
     vi.mocked(transactionsApi.correctionHistory).mockResolvedValue([
       { action: 'ACCOUNT_AGGREGATOR_TRANSACTION_CORRECTED', metadata: { previousAmount: 500, newAmount: 700 }, createdAt: '2026-09-14T00:00:00Z' }]);
@@ -320,6 +373,17 @@ describe('refunds', () => {
     expect(within(beside()).getByRole('heading', { level: 2, name: 'Exampletrip' })).toHaveFocus();
     expect(transactionsApi.search).toHaveBeenCalledWith(expect.objectContaining({ dateFrom: '2026-10-11', dateTo: '2026-10-11' }));
     expect(screen.queryByText('Refund word')).not.toBeInTheDocument();
+  });
+
+  it('does not open the purchase once the details are closed', async () => {
+    vi.mocked(transactionsApi.explanation).mockResolvedValue(linked);
+    let arrive!: (v: never) => void;
+    vi.mocked(transactionsApi.search).mockReturnValue(new Promise((resolve) => { arrive = resolve; }));
+    const user = await show([refund]);
+    await user.click(await screen.findByRole('button', { name: 'Refund for Exampletrip, 11 Oct' }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await act(async () => arrive({ content: [purchase], page: 0, size: 100, totalElements: 1, totalPages: 1 } as never));
+    expect(screen.queryByRole('region', { name: 'Payment details' })).not.toBeInTheDocument();
   });
 
   it('says so when the purchase cannot be opened', async () => {
