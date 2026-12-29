@@ -13,8 +13,24 @@ import type { ViewInstance } from 'react-native';
 const RegisterContext = createContext<((key: string, node: ViewInstance | null) => void) | null>(null);
 const TargetsContext = createContext<Record<string, ViewInstance | null> | null>(null);
 
+/** Tells the tour that a target changed place. Plain listeners, not state: with no tour open a move renders nothing. */
+interface Moves { report: () => void; listen: (run: () => void) => () => void }
+const MovesContext = createContext<Moves | null>(null);
+
+function createMoves(): Moves {
+  const listeners = new Set<() => void>();
+  return {
+    report: () => listeners.forEach((run) => run()),
+    listen: (run) => {
+      listeners.add(run);
+      return () => { listeners.delete(run); };
+    },
+  };
+}
+
 export function TourTargetProvider({ children }: { children: ReactNode }) {
   const [targets, setTargets] = useState<Record<string, ViewInstance | null>>({});
+  const [moves] = useState(createMoves);
   const register = useCallback((key: string, node: ViewInstance | null) => {
     setTargets((prev) => (prev[key] === node ? prev : { ...prev, [key]: node }));
   }, []);
@@ -22,7 +38,7 @@ export function TourTargetProvider({ children }: { children: ReactNode }) {
   return (
     <RegisterContext.Provider value={register}>
       <TargetsContext.Provider value={targets}>
-        {children}
+        <MovesContext.Provider value={moves}>{children}</MovesContext.Provider>
       </TargetsContext.Provider>
     </RegisterContext.Provider>
   );
@@ -41,6 +57,18 @@ export function useRegisterTourTarget(key: string) {
  */
 export function useTourRegister(): ((key: string, node: ViewInstance | null) => void) | null {
   return useContext(RegisterContext);
+}
+
+/** For a target that changes size or place while on screen: call it each time. Undefined outside a provider. */
+export function useReportTourTargetMoved(): (() => void) | undefined {
+  return useContext(MovesContext)?.report;
+}
+
+/** Listens for those reports; the returned function stops it. Stable for the provider's lifetime. */
+export function useOnTourTargetMoved(): (run: () => void) => () => void {
+  const moves = useContext(MovesContext);
+  if (!moves) throw new Error('useOnTourTargetMoved must be used within TourTargetProvider');
+  return moves.listen;
 }
 
 export function useTourTarget(key: string): ViewInstance | null {

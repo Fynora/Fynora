@@ -19,6 +19,9 @@ tab differs from the others only by a filled icon and slightly bolder 10 pt text
 4. **Four places have no bar:** Ask Fyn and the step where a statement is checked (both already so), "Tell us who",
    and "Confirm your bank account". Each is one job with its own way out.
 
+5. **The back button on pages under More is an arrow only.** iPhone wrote the last page's name beside it, so "More"
+   showed twice: at the top and on the open tab. Holding the arrow still lists the pages by name.
+
 Where the tabs and the quick menu lead, the red dot on Insights and the More menu do not change.
 
 ## How the bar moves

@@ -3,12 +3,12 @@ import { BackHandler, StyleSheet, View, useWindowDimensions, type ViewInstance }
 import Animated, { useReducedMotion, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hapticSelection, hapticSuccess } from '../lib/haptics';
-import { pillCoverHeight, TAB_OPEN_MS } from '../navigation/tabBarLayout';
+import { pillCoverHeight } from '../navigation/tabBarLayout';
 import { spacing } from '../theme';
 import { TourCard } from './TourCard';
 import { TourSpotlight } from './TourSpotlight';
 import { measureRect, ringRect, type Rect } from './tourGeometry';
-import { useTourTarget } from './TourTargetRegistry';
+import { useOnTourTargetMoved, useTourTarget } from './TourTargetRegistry';
 import type { TourStep } from './tourSteps';
 
 interface Props {
@@ -126,6 +126,7 @@ export function TourOverlay({ steps, navigateToTab, onFinish, onSkip, onAddState
   // changes; a result that comes back after something newer was asked for is dropped.
   const rootRef = useRef<ViewInstance>(null);
   const target = useTourTarget(step.key);
+  const onTargetMoved = useOnTourTargetMoved();
   const [ring, setRing] = useState<Rect | null>(null);
   const [layoutTick, setLayoutTick] = useState(0);
   const latest = useRef(0);
@@ -137,11 +138,10 @@ export function TourOverlay({ steps, navigateToTab, onFinish, onSkip, onAddState
       });
     };
     measure();
-    // The step opens its tab, which then grows to fit its name and moves the others: once more when
-    // the bar has settled.
-    const settled = setTimeout(measure, TAB_OPEN_MS + 60);
-    return () => clearTimeout(settled);
-  }, [target, layoutTick, window.width, window.height]);
+    // The step opens its tab, which then grows to fit its name. When it starts depends on how long
+    // its page takes to open, so the ring follows the tab's own reports, not a clock.
+    return onTargetMoved(measure);
+  }, [target, layoutTick, window.width, window.height, onTargetMoved]);
 
   const bottom = pillCoverHeight(insets.bottom) + CARD_GAP;
   const maxHeight = Math.max(0, window.height - insets.top - bottom - CARD_GAP);

@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 import { AppTabs, MoreNavigator, Tabs } from './AppTabs';
-import { TourTargetProvider, useTourTarget } from '../onboarding/TourTargetRegistry';
+import { TourTargetProvider, useOnTourTargetMoved, useTourTarget } from '../onboarding/TourTargetRegistry';
 import { expectHaptics } from '../test/haptics';
 
 // AppTabs calls useNavigation() directly (for the floating "+" button's QuickActionSheet) -- in
@@ -162,11 +162,26 @@ describe('AppTabs tour target registration', () => {
   });
 });
 
-// iOS labels the next screen's back button with the title of the screen under it, even one whose own
+it('tells the tour when the open tab changes size, and only the open one', () => {
+  const moved = jest.fn();
+  const Listener = () => {
+    const listen = useOnTourTargetMoved();
+    useEffect(() => listen(moved), [listen]);
+    return null;
+  };
+  render(<TourTargetProvider><Tabs /><Listener /></TourTargetProvider>);
+  const layout = { nativeEvent: { layout: { x: 0, y: 0, width: 80, height: 48 } } };
+  fireEvent(screen.getByTestId('tab-Home'), 'layout', layout);
+  expect(moved).toHaveBeenCalledTimes(1);
+  fireEvent(screen.getByTestId('tab-More'), 'layout', layout);
+  expect(moved).toHaveBeenCalledTimes(1);
+});
+
+// iOS names the next screen in the back button's hold-down list with the title of the screen under it, even one whose own
 // header is hidden, and falls back to the route name: a person opened over Category review read
 // "CategoryReview".
 describe('More stack titles', () => {
-  it('gives no back button a route name run together', () => {
+  it('gives no page a route name run together', () => {
     render(<MoreNavigator />);
     expect(mockStackTitles.size).toBeGreaterThan(20);
     const runTogether = [...mockStackTitles].filter(([name, title]) => title === undefined && /[a-z][A-Z]/.test(name));

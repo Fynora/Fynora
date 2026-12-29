@@ -8,7 +8,7 @@ import {
   type BottomTabBarProps,
 } from '@react-navigation/bottom-tabs';
 import { GlassSurface } from '../components/GlassSurface';
-import { useTourRegister } from '../onboarding/TourTargetRegistry';
+import { useReportTourTargetMoved, useTourRegister } from '../onboarding/TourTargetRegistry';
 import type { TourTargetKey } from '../onboarding/tourSteps';
 import { hapticSelection } from '../lib/haptics';
 import { useKeyboardVisible } from '../lib/useKeyboardVisible';
@@ -50,6 +50,7 @@ export function FloatingTabBar({ state, descriptors, navigation, insets }: Botto
   // once: a new callback each render makes React detach and re-attach the ref on every commit,
   // which re-registers, which re-renders (see TourTargetRegistry's own comment).
   const register = useTourRegister();
+  const reportMoved = useReportTourTargetMoved();
   const tourRefs = useMemo(() => {
     const refs: Record<string, (node: ViewInstance | null) => void> = {};
     for (const [tab, key] of Object.entries(TOUR_TARGET_BY_TAB)) {
@@ -145,6 +146,8 @@ export function FloatingTabBar({ state, descriptors, navigation, insets }: Botto
                 key={route.key}
                 ref={tourRefs[route.name]}
                 testID={`tab-${route.name}`}
+                // Called on every frame it grows: the tour's ring follows it.
+                onLayout={focused ? reportMoved : undefined}
                 onPress={onPress}
                 onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
                 // Same as the library's own bar: iOS does not announce role "tab" as expected.
