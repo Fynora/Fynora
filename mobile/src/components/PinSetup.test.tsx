@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { PinSetup } from './PinSetup';
@@ -84,6 +84,23 @@ describe('PinSetup', () => {
 
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
     expect(await appLock.isEnabled()).toBe(true);
+  });
+
+  it('keeps the offer readable and both its buttons reachable at the largest text size', async () => {
+    mocked.isEnrolledAsync.mockResolvedValue(true);
+    renderSetup();
+
+    await type('4821');
+    await screen.findByText('Enter it again');
+    await type('4821');
+    const title = await screen.findByText('Unlock with Face ID or fingerprint?');
+
+    // The page scrolls: the wording can outgrow a small phone, and there is no other way past the offer.
+    const scroll = within(screen.getByTestId('biometric-offer-scroll'));
+    expect(scroll.getByText('Turn on')).toBeTruthy();
+    expect(scroll.getByText('Not now')).toBeTruthy();
+    // "fingerprint?" is 111 points wide at the default size; a 320-point screen leaves it 256.
+    expect(111 * (title.props.maxFontSizeMultiplier ?? Infinity)).toBeLessThanOrEqual(256);
   });
 
   it('leaves biometrics off with Not now', async () => {

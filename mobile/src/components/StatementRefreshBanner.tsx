@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { StatementName } from './StatementName';
 import { spokenStatementTitle, statementTitle } from '../lib/statementName';
 import {
-  KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View,
 } from 'react-native';
 import { AppSwitch } from './AppSwitch';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,6 +19,7 @@ import { fmtDate } from '../lib/format';
 import { hapticError, hapticSuccess } from '../lib/haptics';
 import { radius, spacing, useTheme } from '../theme';
 import { GlassSurface } from './GlassSurface';
+import { TextInput } from './TextInput';
 
 export const REFRESH_OVERVIEW_KEY = ['statement-refresh-overview'];
 

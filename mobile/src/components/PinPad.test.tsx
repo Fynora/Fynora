@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { StyleSheet, Text } from 'react-native';
 import { PinPad } from './PinPad';
 import { ThemeProvider } from '../theme';
 
@@ -75,5 +76,31 @@ describe('PinPad', () => {
     const { onComplete } = renderPad({ busy: true });
     press('1', '2', '3', '4');
     expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  describe('at the largest text size', () => {
+    // Android's own line height for the system font, padding included; iOS's is shorter (about 1.2).
+    const TALLEST_LINE = 1.33;
+
+    it.each(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'])('keeps %s inside its key', (d) => {
+      renderPad();
+      const digit = screen.getByText(d);
+      const { fontSize } = StyleSheet.flatten(digit.props.style);
+      const { height } = StyleSheet.flatten(screen.getByLabelText(d).props.style);
+
+      // No limit means the digit keeps growing while its key does not.
+      const limit = digit.props.maxFontSizeMultiplier ?? Infinity;
+      expect(fontSize * limit * TALLEST_LINE).toBeLessThanOrEqual(height);
+    });
+
+    it('scrolls, so a heading, error and footer that outgrow the screen can still be reached', () => {
+      renderPad({ error: 'Wrong PIN. 2 tries left.', footer: <Text>Forgot PIN?</Text> });
+
+      const scroll = within(screen.getByTestId('pin-pad-scroll'));
+      for (const text of ['Enter your Fynora PIN', 'Wrong PIN. 2 tries left.', 'Forgot PIN?']) {
+        expect(scroll.getByText(text)).toBeTruthy();
+      }
+      expect(scroll.getByLabelText('Delete')).toBeTruthy();
+    });
   });
 });

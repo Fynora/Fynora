@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { TextInput } from './TextInput';
 import { useQuery } from '@tanstack/react-query';
 import { banksApi } from '../api/endpoints';
 import { bankOptionsFrom, filterBankOptions, matchingBanks, type BankOption } from '../lib/bankChoice';

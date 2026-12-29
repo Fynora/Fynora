@@ -1,9 +1,17 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLargeFontScale } from '../lib/useLargeFontScale';
 import { spacing, useTheme } from '../theme';
 
 export const PIN_LENGTH = 4;
+
+/**
+ * How far the digits, heading and messages grow with the phone's text size. A digit any bigger is cut
+ * off by its round key, and wording any bigger pushes the bottom row of keys off a small phone.
+ */
+const TEXT_MAX_SCALE = 1.8;
 
 const ROWS = [
   ['1', '2', '3'],
@@ -15,6 +23,9 @@ const ROWS = [
  * A 4-digit PIN entry pad: dots that show how many digits are in (never which), a 3x4 keypad, and
  * an optional Face ID / fingerprint key in the bottom-left. Hands the PIN to `onComplete` the
  * moment the fourth digit lands and starts empty again, so a wrong PIN can be retyped at once.
+ *
+ * At large text sizes the lock picture makes way for the wording, and whatever still does not fit
+ * scrolls: every key has to be reachable, or the phone cannot be unlocked.
  *
  * Purely presentational: checking, counting tries and signing out belong to the caller.
  */
@@ -36,6 +47,10 @@ export function PinPad({
   footer?: ReactNode;
 }) {
   const c = useTheme();
+  const insets = useSafeAreaInsets();
+  const largeText = useLargeFontScale();
+  // The same above and below, so the pad stays centred on the screen.
+  const paddingVertical = Math.max(spacing.xl, insets.top, insets.bottom);
   const [digits, setDigits] = useState('');
 
   function pressDigit(d: string) {
@@ -66,13 +81,18 @@ export function PinPad({
     </Pressable>
   );
   const digitKey = (d: string) =>
-    key(d, () => pressDigit(d), <Text style={[styles.keyText, { color: c.ink }]}>{d}</Text>);
+    key(d, () => pressDigit(d), <Text maxFontSizeMultiplier={TEXT_MAX_SCALE} style={[styles.keyText, { color: c.ink }]}>{d}</Text>);
 
   return (
-    <View style={styles.container}>
-      <Ionicons name="lock-closed" size={40} color={c.primary} />
-      <Text style={[styles.title, { color: c.ink }]} accessibilityRole="header">{title}</Text>
-      {subtitle ? <Text style={[styles.subtitle, { color: c.muted }]}>{subtitle}</Text> : null}
+    <ScrollView
+      testID="pin-pad-scroll"
+      style={styles.scroll}
+      contentContainerStyle={[styles.container, { paddingVertical }]}
+      alwaysBounceVertical={false}
+    >
+      {largeText ? null : <Ionicons name="lock-closed" size={40} color={c.primary} />}
+      <Text maxFontSizeMultiplier={TEXT_MAX_SCALE} style={[styles.title, { color: c.ink }]} accessibilityRole="header">{title}</Text>
+      {subtitle ? <Text maxFontSizeMultiplier={TEXT_MAX_SCALE} style={[styles.subtitle, { color: c.muted }]}>{subtitle}</Text> : null}
       <View
         style={styles.dots}
         accessible
@@ -88,7 +108,11 @@ export function PinPad({
           />
         ))}
       </View>
-      <Text style={[styles.error, { color: c.dangerInk }]} accessibilityLiveRegion="polite">
+      <Text
+        maxFontSizeMultiplier={TEXT_MAX_SCALE}
+        style={[styles.error, { color: c.dangerInk }]}
+        accessibilityLiveRegion="polite"
+      >
         {error ?? ' '}
       </Text>
       <View style={styles.pad}>
@@ -105,14 +129,21 @@ export function PinPad({
         </View>
       </View>
       {footer}
-    </View>
+    </ScrollView>
   );
 }
 
 const KEY_SIZE = 72;
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.sm },
+  scroll: { flex: 1, width: '100%' },
+  container: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xl,
+    gap: spacing.sm,
+  },
   title: { fontSize: 20, fontWeight: '700', marginTop: spacing.md, textAlign: 'center' },
   subtitle: { fontSize: 14, textAlign: 'center' },
   dots: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg },

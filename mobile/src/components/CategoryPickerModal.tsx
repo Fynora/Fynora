@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View
+  FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, View
 } from 'react-native';
 import { AppModal } from './AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import { useLargeFontScale } from '../lib/useLargeFontScale';
 import { radius, spacing, useTheme } from '../theme';
 import { CategoryDeleteSheet } from './CategoryDeleteSheet';
 import { CategoryEditSheet } from './CategoryEditSheet';
+import { TextInput } from './TextInput';
 import { GlassSurface } from '../components/GlassSurface';
 
 interface Props {

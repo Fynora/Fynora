@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from './Button';
 import { PinPad } from './PinPad';
 import * as appLock from '../lib/appLock';
@@ -9,6 +10,9 @@ import { reportHandledError } from '../lib/monitoring';
 import { spacing, useTheme } from '../theme';
 
 type Step = { kind: 'enter'; error: string | null } | { kind: 'confirm'; first: string } | { kind: 'offer' };
+
+/** How far the offer's wording grows with the phone's text size: any bigger and "fingerprint?" breaks in the middle on a small phone. */
+const OFFER_TEXT_MAX_SCALE = 1.8;
 
 /**
  * Required PIN setup: shown before the app on any signed-in phone that has no PIN yet (right after
@@ -21,6 +25,7 @@ type Step = { kind: 'enter'; error: string | null } | { kind: 'confirm'; first: 
  */
 export function PinSetup({ onDone, offerBiometrics = true }: { onDone: () => void; offerBiometrics?: boolean }) {
   const c = useTheme();
+  const insets = useSafeAreaInsets();
   const [step, setStep] = useState<Step>({ kind: 'enter', error: null });
   const [busy, setBusy] = useState(false);
 
@@ -67,19 +72,26 @@ export function PinSetup({ onDone, offerBiometrics = true }: { onDone: () => voi
 
   if (step.kind === 'offer') {
     return (
-      <View style={styles.offer}>
+      // Scrolls, because Turn on and Not now are the only ways past this page. The padding is the same
+      // above and below, so the offer stays centred when it does fit.
+      <ScrollView
+        testID="biometric-offer-scroll"
+        style={styles.scroll}
+        contentContainerStyle={[styles.offer, { paddingVertical: Math.max(spacing.xl, insets.top, insets.bottom) }]}
+        alwaysBounceVertical={false}
+      >
         <Ionicons name="finger-print" size={48} color={c.primary} />
-        <Text style={[styles.title, { color: c.ink }]} accessibilityRole="header">
+        <Text maxFontSizeMultiplier={OFFER_TEXT_MAX_SCALE} style={[styles.title, { color: c.ink }]} accessibilityRole="header">
           Unlock with Face ID or fingerprint?
         </Text>
-        <Text style={[styles.subtitle, { color: c.muted }]}>
+        <Text maxFontSizeMultiplier={OFFER_TEXT_MAX_SCALE} style={[styles.subtitle, { color: c.muted }]}>
           You can also unlock with your PIN, and change this in Settings.
         </Text>
         <View style={styles.actions}>
           <Button label="Turn on" onPress={() => void turnOnBiometrics()} loading={busy} />
           <Button label="Not now" onPress={onDone} variant="link" disabled={busy} />
         </View>
-      </View>
+      </ScrollView>
     );
   }
 
@@ -114,7 +126,14 @@ export function PinSetup({ onDone, offerBiometrics = true }: { onDone: () => voi
 }
 
 const styles = StyleSheet.create({
-  offer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.sm },
+  scroll: { flex: 1 },
+  offer: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xl,
+    gap: spacing.sm,
+  },
   title: { fontSize: 20, fontWeight: '700', marginTop: spacing.md, textAlign: 'center' },
   subtitle: { fontSize: 14, textAlign: 'center', marginBottom: spacing.lg },
   actions: { width: '100%', gap: spacing.sm, marginTop: spacing.md },

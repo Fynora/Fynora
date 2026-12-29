@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type TextInputInstance } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { GlassSurface, useGlassSurfaceStyle } from '../GlassSurface';
+import { TextInput } from '../TextInput';
 import { hapticSelectionIfChanged } from '../../lib/haptics';
 import { spacing, typography, useTheme } from '../../theme';
 

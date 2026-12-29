@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo, ActivityIndicator, AppState, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable,
-  StyleSheet, Text, TextInput, useWindowDimensions, View,
+  StyleSheet, Text, useWindowDimensions, View,
   type AppStateStatus, type ScrollViewInstance, type TextInstance, type ViewInstance,
 } from 'react-native';
 import { AppSwitch } from '../../components/AppSwitch';
@@ -95,6 +95,7 @@ import { trackFunnel, type FunnelEvent } from '../../lib/trackFunnel';
 import { WhatStoppedYou } from '../../components/activation/WhatStoppedYou';
 import { GlassScreen } from '../../components/GlassScreen';
 import { DiscardImportSheet } from '../../components/DiscardImportSheet';
+import { TextInput } from '../../components/TextInput';
 import type { DiscardReason } from '../../lib/discardReasons';
 import { padForTabBar, useTabBarSpace } from '../../navigation/useTabBarSpace';
 import { TabScrollView } from '../../navigation/TabScroll';

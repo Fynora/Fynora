@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type TextInputProps } from 'react-native';
+import { TextInput } from './TextInput';
 import { radius, spacing, useTheme } from '../theme';
 
 interface Props extends Omit<TextInputProps, 'style' | 'secureTextEntry'> {

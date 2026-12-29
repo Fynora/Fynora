@@ -15,6 +15,12 @@ import { useTabBarSpace } from '../navigation/useTabBarSpace';
 import { TabScrollView } from '../navigation/TabScroll';
 
 /**
+ * How far the heading grows with the phone's text size. Past it, the widest heading word
+ * ("Confirmation") is wider than the card on a 320-point screen and breaks in the middle.
+ */
+const TITLE_MAX_SCALE = 1.6;
+
+/**
  * Shared chrome for the four auth screens: brand mark, title/subtitle, an inline error banner,
  * and the card the form sits in.
  *
@@ -71,7 +77,7 @@ export function AuthScreenLayout({ title, subtitle, error, banner, children, foo
             background still carries the screen's motion. #1523 removed an 80ms delay here for the
             same reason -- the start frame is fully invisible. */}
         <GlassSurface style={styles.card}>
-          <Text style={[styles.title, { color: c.ink }]}>{title}</Text>
+          <Text maxFontSizeMultiplier={TITLE_MAX_SCALE} style={[styles.title, { color: c.ink }]}>{title}</Text>
           {subtitle ? <Text style={[styles.subtitle, { color: c.muted }]}>{subtitle}</Text> : null}
 
           {banner ? (

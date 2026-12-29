@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View
+  FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, View
 } from 'react-native';
 import { AppModal } from './AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ import { useDebouncedValue } from '../lib/useDebouncedValue';
 import { useLargeFontScale } from '../lib/useLargeFontScale';
 import { radius, spacing, useTheme } from '../theme';
 import { LoadFailed } from './LoadFailed';
+import { TextInput } from './TextInput';
 import { SkeletonGroup, SkeletonListRow } from './skeletons/Skeletons';
 import { GlassSurface } from '../components/GlassSurface';
 
