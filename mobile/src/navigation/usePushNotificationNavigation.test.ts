@@ -234,7 +234,7 @@ describe('usePushNotificationNavigation', () => {
 
     messaging.__emitOpened(readyMessage('IMPORT_STATEMENT_HELD'));
 
-    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', params: { openUploads: expect.any(Number) }, initial: false });
   });
 
   it('navigates to Statements for IMPORT_STATEMENT_RESOLVED', async () => {
@@ -256,7 +256,7 @@ describe('usePushNotificationNavigation', () => {
 
     messaging.__emitOpened(readyMessage('IMPORT_STATEMENT_REJECTED'));
 
-    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', params: { openUploads: expect.any(Number) }, initial: false });
   });
 
   // V381: a locked statement's password is added on the Statements screen.
@@ -273,7 +273,7 @@ describe('usePushNotificationNavigation', () => {
 
     messaging.__emitOpened(readyMessage(type));
 
-    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', params: { openUploads: expect.any(Number) }, initial: false });
   });
 
   it('navigates to the Import tab for IMPORT_STATEMENT_CONFIRM_REMINDER, where unfinished imports are confirmed', async () => {

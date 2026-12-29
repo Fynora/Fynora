@@ -67,7 +67,14 @@ type PushRoute = 'Settings' | 'Statements' | 'Import' | 'Subscription' | 'Referr
 interface PendingTap {
   route: PushRoute;
   ref?: string;
+  /** The push is about an upload that never became a statement, so the closed list of those has to open. */
+  uploads?: true;
 }
+
+const ABOUT_AN_UPLOAD = new Set([
+  'IMPORT_STATEMENT_HELD', 'IMPORT_STATEMENT_REJECTED', 'IMPORT_STATEMENT_PASSWORD_NEEDED', 'IMPORT_STATEMENT_PASSWORD_REMINDER',
+  'IMPORT_STATEMENT_PASSWORD_RESUMED', 'IMPORT_STATEMENT_CLOSED_NO_PASSWORD',
+]);
 
 const TYPE_ROUTE: Record<string, PushRoute> = {
   PASSWORD_CHANGED: 'Settings',
@@ -120,6 +127,7 @@ const TYPE_ROUTE: Record<string, PushRoute> = {
 function tapFor(data: { type?: unknown; ref?: unknown } | undefined): PendingTap | null {
   const route = routeForType(data?.type);
   if (!route) return null;
+  if (ABOUT_AN_UPLOAD.has(data?.type as string)) return { route, uploads: true };
   const ref = data?.ref;
   return typeof ref === 'string' && ref.length > 0 ? { route, ref } : { route };
 }
@@ -180,7 +188,7 @@ export function usePushNotificationNavigation(
     else if (route === 'Referrals') navigationRef.navigate('More', { screen: 'Referrals', initial: false });
     else if (route === 'Import') navigationRef.navigate('Import');
     else if (route === 'Insights') navigationRef.navigate('Insights');
-    else navigationRef.navigate('More', { screen: 'Statements', initial: false });
+    else navigationRef.navigate('More', { screen: 'Statements', params: tap.uploads ? { openUploads: Date.now() } : undefined, initial: false });
   }, [navigationRef, openPerson]);
 
   useEffect(() => {

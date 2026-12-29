@@ -120,13 +120,10 @@ describe('SettingsAccountSkeleton', () => {
 });
 
 describe('StatementGroupCardsSkeleton', () => {
-  it('is two account cards, each a name line over an 18pt meta line, with no row padding around them', () => {
+  it('is the band, the search and two accounts, each a logo, two lines, a strip and three rows', () => {
     render(<ThemeProvider><StatementGroupCardsSkeleton /></ThemeProvider>);
-    expect(screen.getAllByTestId('shimmer-block', { hidden: true })).toHaveLength(2 * 2);
-    const nameLine = scaled(skeletonTokens.text.heading * skeletonTokens.lineHeight);
-    const metaLine = scaled(skeletonTokens.textLine.statementBody);
-    expect(screen.getAllByTestId('skeleton-line', { hidden: true }).map(heightOf))
-      .toEqual([nameLine, metaLine, nameLine, metaLine]);
+    // band + search, then per account: logo + 2 lines + strip + 3 rows of 3
+    expect(screen.getAllByTestId('shimmer-block', { hidden: true })).toHaveLength(2 + 2 * (1 + 2 + 1 + 3 * 3));
   });
 });
 

@@ -30,8 +30,6 @@ export const skeletonTokens = {
     /** The settings screens' hints (General, Categorization, Account, the Active Sessions blurb):
      *  11pt on a 16pt line. */
     hint: 16,
-    /** StatementHistoryScreen's body text: 13pt on an 18pt line. */
-    statementBody: 18,
   },
   text: {
     axis: 9, tiny: 10, caption: 11, meta: 12, label: 13, body: 14, heading: 15, subheading: 16,
@@ -48,6 +46,8 @@ export const skeletonTokens = {
     segments: 46,
     /** InvestmentsScreen's Delete link under a holding's value (minHeight 32). */
     rowAction: 32,
+    /** Statement History: the dark band, and the year strip with the letters under it. */
+    coverBand: 104, yearStrip: 32,
     switchHeight: 31, chip: 18, badge: 20, bar: 8, barTrack: 6,
   },
   /** Widths that are fixed in the real layout, not a share of the row. */

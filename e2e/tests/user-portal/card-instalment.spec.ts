@@ -24,15 +24,16 @@ test.describe('Card instalment rows', () => {
     await userPage.goto('/app/transactions');
 
     // One mark, on the instalment row only: its interest is new cost, and a purchase is a purchase.
-    const marks = userPage.getByRole('button', { name: 'EMI instalment' });
+    const list = userPage.getByRole('region', { name: 'Payments' });
+    const marks = list.getByText('EMI instalment', { exact: true });
     await expect(marks).toHaveCount(1);
-    const instalmentRow = userPage.getByRole('row').filter({ has: marks });
-    await expect(instalmentRow).toContainText('FP EMI 02/06');
     await expect(marks).toHaveAttribute('title', NOTE);
+    const row = list.getByRole('listitem').filter({ hasText: 'EMI instalment' }).getByRole('button', { expanded: false });
 
-    await marks.click();
+    await row.click();
 
-    const panel = userPage.getByRole('dialog');
-    await expect(panel.getByText(NOTE)).toBeVisible();
+    const details = userPage.getByLabel('Payment details');
+    await expect(details.getByText('FP EMI 02/06(EXCL TAX 49.40)')).toBeVisible();
+    await expect(details.getByText(NOTE)).toBeVisible();
   });
 });
