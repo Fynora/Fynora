@@ -162,7 +162,7 @@ export function BudgetsScreen() {
       }
     >
       <View style={styles.actions}>
-        {fyn.on && budgets.length > 0 ? <TextLink label="Ask Fyn about my budgets" onPress={() => openFyn(BUDGETS_QUESTION)} /> : null}
+        {fyn.on && budgets.length > 0 ? <TextLink label="Ask Fyn about my budgets" onPress={() => openFyn({ ask: BUDGETS_QUESTION })} /> : null}
         <Pressable
           onPress={() => setNewOpen(true)}
           style={[styles.newButton, { backgroundColor: c.primary }]}

@@ -127,12 +127,6 @@ export type MoreStackParamList = {
   // question, from Refer and earn. The code is the pass itself: listed in lib/observe.ts.
   Pass: { passCode: string };
   PassAnswer: undefined;
-  // Fyn Phase 5 (mobile chat UI) -- web's counterpart is frontend/src/pages/Fyn.tsx, reached from
-  // the sidebar there. Mobile has no equivalent top-level tab slot free, so this lives in the More
-  // menu like every other FYN_CHAT-adjacent screen (AdvancedReports, Budgets) already does.
-  // `ask` is a question with a ready answer, asked in a new chat as the screen opens. The screen can be open
-  // already, so each opening has its own nonce (components/fyn/useFyn.ts sends both).
-  Fyn: { ask?: FynQuestion; nonce: number } | undefined;
 };
 
 /**
@@ -264,6 +258,20 @@ export type AppTabParamList = {
   // with MoreStackParamList's own routes -- RootNavigator's `linking` config needs this to type
   // its VerifyEmailChange deep-link path against the nested stack, not just this tab itself.
   More: NavigatorScreenParams<MoreStackParamList> | undefined;
+};
+
+/** Where Ask Fyn was opened, so its first question can fit. `month` is the one on that page, as "2026-11". */
+export interface FynPlace { screen: 'home' | 'transactions' | 'insights'; month?: string }
+
+/**
+ * The tabs, and what opens over them. Closing Ask Fyn shows the tab under it as it was.
+ *
+ * `ask` is a question with a ready answer, asked in a new chat as the screen opens. The screen can be open
+ * already, so each opening has its own nonce (components/fyn/useFyn.ts sends them).
+ */
+export type OverTabsParamList = {
+  Tabs: undefined;
+  Fyn: { ask?: FynQuestion; place?: FynPlace; nonce: number } | undefined;
 };
 
 /**

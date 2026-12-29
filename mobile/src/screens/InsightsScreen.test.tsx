@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { ScrollView } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -7,9 +6,10 @@ import { trackFunnel } from '../lib/trackFunnel';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import { trackNavigation } from '../lib/trackNavigation';
 import { InsightsScreen } from './InsightsScreen';
+import { fynPlan } from '../test/fynOn';
 import { expectHaptics, resetHapticCalls } from '../test/haptics';
 import {
-  accountsApi, aiInsightsApi, dashboardApi, inflowApi, insightsApi, onboardingApi, peopleApi, recurringApi, reportsApi, usageApi,
+  accountsApi, aiInsightsApi, dashboardApi, entitlementsApi, inflowApi, insightsApi, onboardingApi, peopleApi, recurringApi, reportsApi, usageApi,
   type InsightsPage, type LookAtServerRow, type RecurringItem,
 } from '../api/endpoints';
 
@@ -24,6 +24,7 @@ jest.mock('../api/endpoints', () => ({
   reportsApi: { availableMonths: jest.fn() },
   accountsApi: { list: jest.fn() },
   dashboardApi: { summary: jest.fn() },
+  entitlementsApi: { mine: jest.fn().mockResolvedValue({ planCode: 'FREE', planName: 'Free', features: {} }) },
   categoriesApi: { list: jest.fn().mockResolvedValue([]) },
   usageApi: { recordView: jest.fn().mockResolvedValue(undefined) },
   peopleApi: { suggestions: jest.fn(), list: jest.fn(), uploadNews: jest.fn() },
@@ -93,6 +94,25 @@ beforeEach(() => {
   people.suggestions.mockReset().mockResolvedValue({ items: [], expected: [] });
   people.list.mockReset().mockResolvedValue([]);
   people.uploadNews.mockReset().mockResolvedValue(null);
+});
+
+describe('Ask Fyn', () => {
+  const plan = (on: boolean) => jest.mocked(entitlementsApi.mine).mockResolvedValue(fynPlan(on));
+  it('opens in one tap, on the month that is showing', async () => {
+    plan(true);
+    renderScreen();
+    await pick('September 2026', 'August 2026');
+    await screen.findByText(AUGUST.headline);
+    fireEvent.press(screen.getByRole('button', { name: 'Ask Fyn' }));
+    expect(navigate).toHaveBeenLastCalledWith('Fyn', { ask: undefined, place: { screen: 'insights', month: '2026-08' }, nonce: expect.any(Number) });
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeOnTheScreen();
+  });
+  it('is not there while it is off', async () => {
+    plan(false);
+    renderScreen();
+    await screen.findByText(HEAD);
+    expect(screen.queryByRole('button', { name: 'Ask Fyn' })).toBeNull();
+  });
 });
 
 describe('the sections', () => {
@@ -341,36 +361,30 @@ describe('the screen itself', () => {
 // Import's Done step opens Insights on the statement's month. That month is for that visit: once the person
 // leaves, the screen goes back to the newest month, unless they picked a month themselves while here.
 describe('leaving the tab', () => {
-  type Nav = {
-    useRoute: () => unknown;
-    useFocusEffect: (effect: () => void | (() => void)) => void;
-    useNavigation: () => Record<string, unknown>;
-  };
+  type Nav = { useRoute: () => unknown; useNavigation: () => Record<string, unknown> };
   const navModule = jest.requireMock('@react-navigation/native') as Nav;
-  let blurs: Set<() => void>;
+  const at = (name: string) => ({ index: 0, routes: [{ name }] });
+  let moved: Set<(e: unknown) => void>;
   let setParams: jest.Mock;
-  let restore: (() => void)[] = [];
+  let restore: () => void = () => {};
 
   beforeEach(() => {
-    blurs = new Set();
+    moved = new Set();
     setParams = jest.fn();
     const stub = navModule.useNavigation();
-    stub.setParams = setParams;
-    const useRoute = jest.spyOn(navModule, 'useRoute').mockReturnValue({ params: { month: '2026-08', nonce: 1 } });
-    // Focus effects run on mount as before; their clean-ups are kept so a test can "leave" the tab.
-    const useFocusEffect = jest.spyOn(navModule, 'useFocusEffect').mockImplementation((effect) => {
-      useEffect(() => {
-        const cleanup = effect();
-        if (typeof cleanup !== 'function') return undefined;
-        blurs.add(cleanup);
-        return () => { blurs.delete(cleanup); };
-      }, [effect]);
+    const before = { ...stub };
+    Object.assign(stub, {
+      setParams,
+      getState: () => at('Insights'),
+      addListener: (_: string, listener: (e: unknown) => void) => { moved.add(listener); return () => { moved.delete(listener); }; },
     });
-    restore = [() => useRoute.mockRestore(), () => useFocusEffect.mockRestore(), () => { delete stub.setParams; }];
+    const useRoute = jest.spyOn(navModule, 'useRoute').mockReturnValue({ params: { month: '2026-08', nonce: 1 } });
+    restore = () => { useRoute.mockRestore(); delete stub.setParams; Object.assign(stub, before); };
   });
-  afterEach(() => restore.forEach((r) => r()));
+  afterEach(() => restore());
 
-  const leave = () => act(() => { [...blurs].forEach((b) => b()); });
+  // fynOverTabs.integration.test.tsx has the real tabs, and that Ask Fyn opening over them is not leaving.
+  const leave = () => act(() => { [...moved].forEach((listener) => listener({ data: { state: at('Home') } })); });
 
   it('shows the month it was opened with, and the newest once the person leaves', async () => {
     renderScreen();

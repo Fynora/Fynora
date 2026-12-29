@@ -481,12 +481,12 @@ describe('Ask Fyn on Home', () => {
     fynOn();
     show();
     fireEvent.press(await screen.findByRole('button', { name: /^Ask Fyn\. / }));
-    expect(navigate).toHaveBeenLastCalledWith('More', { screen: 'Fyn', params: { ask: undefined, nonce: expect.any(Number) }, initial: false });
+    expect(navigate).toHaveBeenLastCalledWith('Fyn', { ask: undefined, place: { screen: 'home', month: '2026-11' }, nonce: expect.any(Number) });
     expect(trackNavigation).toHaveBeenLastCalledWith('ask-fyn', 'contextual');
     await sentence();
     fireEvent.press(screen.getByRole('button', { name: 'Ask Fyn about November' }));
-    expect(navigate).toHaveBeenLastCalledWith('More',
-      { screen: 'Fyn', params: { ask: expect.objectContaining({ from: '2026-11', categories: [] }), nonce: expect.any(Number) }, initial: false });
+    expect(navigate).toHaveBeenLastCalledWith('Fyn',
+      { ask: expect.objectContaining({ from: '2026-11', categories: [] }), nonce: expect.any(Number) });
   });
   it('is not there while it is off', async () => {
     plan.mockResolvedValue({ planCode: 'FREE', planName: 'Free', features: { FYN_CHAT: true } });

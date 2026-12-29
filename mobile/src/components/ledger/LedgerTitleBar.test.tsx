@@ -37,6 +37,21 @@ describe('LedgerTitleBlock', () => {
   });
 });
 
+describe('Ask Fyn', () => {
+  it('is beside the add button, at rest and once the list has moved, and only when there is something to open', () => {
+    const onAskFyn = jest.fn();
+    const props = { countLabel: '1', onAdd: jest.fn() };
+    const pinned = { shown: true, topInset: 59, onSearch: jest.fn(), onAdd: jest.fn() };
+    const { rerender } = render(<ThemeProvider><LedgerTitleBlock {...props} onAskFyn={onAskFyn} /></ThemeProvider>);
+    fireEvent.press(screen.getByRole('button', { name: 'Ask Fyn' }));
+    rerender(<ThemeProvider><LedgerPinnedBar {...pinned} onAskFyn={onAskFyn} /></ThemeProvider>);
+    fireEvent.press(screen.getByRole('button', { name: 'Ask Fyn' }));
+    expect(onAskFyn).toHaveBeenCalledTimes(2);
+    rerender(<ThemeProvider><LedgerTitleBlock {...props} /><LedgerPinnedBar {...pinned} /></ThemeProvider>);
+    expect(screen.queryByRole('button', { name: 'Ask Fyn' })).toBeNull();
+  });
+});
+
 describe('LedgerTitleBlock at large text', () => {
   it('keeps the title on one line and shrinks it to fit, never breaking the word', () => {
     // Seen at accessibility-large on an iPhone 17 Pro simulator: "Transactio" / "ns".

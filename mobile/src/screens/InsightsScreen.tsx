@@ -29,7 +29,10 @@ import { deriveRefreshing } from '../lib/refreshingIndicator';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import { trackNavigation } from '../lib/trackNavigation';
 import { useDismissRecurring } from '../lib/useDismissRecurring';
+import { RoundButton } from '../components/RoundButton';
+import { useFynOn, useOpenFyn } from '../components/fyn/useFyn';
 import type { AppTabParamList } from '../navigation/types';
+import { useOnTabLeft } from '../navigation/useOnTabLeft';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
 import { spacing, typography, useTheme } from '../theme';
 
@@ -99,26 +102,21 @@ export function InsightsScreen() {
       setSentMonth(params.month);
     }
   }
-  // Read on leaving, so the focus callback below can stay the same function for the whole visit.
-  const sentMonthRef = useRef(sentMonth);
-  useEffect(() => {
-    sentMonthRef.current = sentMonth;
-  }, [sentMonth]);
-  // Leaving after a sent visit: back to the newest month, and the params cleared so nothing
-  // re-applies them later.
-  useFocusEffect(
-    useCallback(() => () => {
-      if (sentMonthRef.current === undefined) return;
-      setMonth(null);
-      setSentMonth(undefined);
-      navigation.setParams({ month: undefined, nonce: undefined });
-    }, [navigation]),
-  );
   // One visit: what was marked done on it keeps its Undo, and each thing used is counted once. The tab stays
   // mounted, so leaving it is what ends a visit.
   const [visit, setVisit] = useState<{ number: number; rows: VisitMemory }>(() => ({ number: 0, rows: new Map() }));
-  useFocusEffect(useCallback(() => () => setVisit((v) => ({ number: v.number + 1, rows: new Map() })), []));
+  // Not when Ask Fyn opens over this tab: that is the same visit.
+  useOnTabLeft(navigation, 'Insights', () => {
+    setVisit((v) => ({ number: v.number + 1, rows: new Map() }));
+    // After a sent visit: back to the newest month, and the params cleared so nothing re-applies them later.
+    if (sentMonth === undefined) return;
+    setMonth(null);
+    setSentMonth(undefined);
+    navigation.setParams({ month: undefined, nonce: undefined });
+  });
   const track = useInsightsEvents(visit);
+  const fyn = useFynOn();
+  const openFyn = useOpenFyn();
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
 
   const pageQ = useQuery({ queryKey: pageKey(month), queryFn: () => insightsApi.page(month ?? undefined), retry: false });
@@ -233,14 +231,14 @@ export function InsightsScreen() {
                 </Pressable>
               ) : null}
             </View>
-            <Pressable
-              onPress={() => { trackNavigation('settings', 'contextual'); navigation.navigate('More', { screen: 'Settings', initial: false }); }}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel="Settings"
-            >
-              <Ionicons name="settings-outline" size={22} color={c.ink} />
-            </Pressable>
+            <View style={styles.headerButtons}>
+              {fyn.on ? (
+                <RoundButton icon="chatbubble-outline" label="Ask Fyn"
+                  onPress={() => openFyn({ place: { screen: 'insights', month: shownMonth ?? undefined }, entry: 'header' })} />
+              ) : null}
+              <RoundButton icon="settings-outline" label="Settings"
+                onPress={() => { trackNavigation('settings', 'contextual'); navigation.navigate('More', { screen: 'Settings', initial: false }); }} />
+            </View>
           </View>
 
           {page ? <Covered page={page} /> : null}
@@ -283,6 +281,7 @@ const styles = StyleSheet.create({
   // A section with nothing to say draws nothing, so the gap between cards belongs to the page.
   content: { padding: spacing.md, paddingBottom: spacing.xl, gap: 14 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  headerButtons: { flexDirection: 'row', gap: spacing.sm },
   headerText: { flex: 1, marginRight: spacing.sm },
   monthButton: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2, alignSelf: 'flex-start', minHeight: 28 },
   covered: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },

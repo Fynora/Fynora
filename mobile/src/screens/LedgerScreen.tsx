@@ -161,6 +161,7 @@ export function LedgerScreen() {
   const navigation = useNavigation<BottomTabNavigationProp<AppTabParamList>>();
   const fyn = useFynOn();
   const openFyn = useOpenFyn();
+  const askFyn = fyn.on ? () => openFyn({ place: { screen: 'transactions' }, entry: 'header' }) : undefined;
   // A change is confirmed, and a failed one reported, in a toast: it shows wherever the list is
   // scrolled. The error used to be a line in the list's header, out of sight by the time a row far
   // down the list was changed, and a change that worked said nothing.
@@ -688,7 +689,7 @@ export function LedgerScreen() {
         contentContainerStyle={padForTabBar(styles.listContent, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}
         ListHeaderComponent={
           <View style={styles.header}>
-            <LedgerTitleBlock countLabel={countLabel} onAdd={() => setAddingTransaction(true)} />
+            <LedgerTitleBlock countLabel={countLabel} onAskFyn={askFyn} onAdd={() => setAddingTransaction(true)} />
             {listNarrowed ? (
               <LedgerFilteredCard
                 // While a linked category resolves, anything cached under these filters is the
@@ -808,6 +809,7 @@ export function LedgerScreen() {
         shown={barShown}
         topInset={insets.top}
         onSearch={focusSearch}
+        onAskFyn={askFyn}
         onAdd={() => setAddingTransaction(true)}
       />
 
@@ -936,7 +938,7 @@ export function LedgerScreen() {
             navigation.navigate('More', { screen: 'Event', params: { eventId }, initial: false });
           }}
           onOpenPurchase={(purchase) => openPurchase(viewingDetail, purchase)}
-          onAskFyn={fyn.on ? (question) => { setViewingDetail(null); openFyn(question); } : undefined}
+          onAskFyn={fyn.on ? (ask) => { setViewingDetail(null); openFyn({ ask }); } : undefined}
           // Only what a link changes: the server's answer to a write carries less than a list row does.
           onTransactionChanged={(t) => setViewingDetail((now) => (
             now?.id === t.id ? { ...now, reconciliationStatus: t.reconciliationStatus } : now))}

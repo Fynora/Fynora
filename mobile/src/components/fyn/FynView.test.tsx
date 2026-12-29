@@ -293,7 +293,7 @@ describe('a typed question', () => {
     expect(screen.queryByLabelText('Ask about your money')).toBeNull();
     if (link) {
       await tap(link);
-      expect(navigate).toHaveBeenCalledWith(to);
+      expect(navigate).toHaveBeenCalledWith('More', { screen: to, initial: false });
     }
     await tap(NOVEMBER.text);
     expect(await heading('Spending in November 2026')).toBeOnTheScreen();
@@ -306,7 +306,7 @@ describe('a typed question', () => {
     expect(await screen.findByText('AI features are off.')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     await tap('Open Settings');
-    expect(navigate).toHaveBeenCalledWith('SettingsData');
+    expect(navigate).toHaveBeenCalledWith('More', { screen: 'SettingsData', initial: false });
   });
 
   it('carries a screenshot, and says when it is too large', async () => {
