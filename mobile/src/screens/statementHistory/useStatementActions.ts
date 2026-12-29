@@ -18,7 +18,8 @@ import type { AccountStatementGroup, StatementSummary } from '../../types';
 type Failure = { statementId: string; of: 'delete' | 'file'; message: string };
 type Again = { statementId: string; needsPassword: boolean; wrong: boolean; error: string | null };
 
-const isGone = (e: unknown) => (e as { response?: { status?: number } } | undefined)?.response?.status === 404;
+/** Only Fynora's own answer counts: while it restarts, its host sends a 404 for everything. */
+const isGone = (e: unknown) => (e as { response?: { status?: number } } | undefined)?.response?.status === 404 && apiErrorCode(e) === 'NOT_FOUND';
 
 /** Importing a statement again, deleting it, and its two files. */
 export function useStatementActions({ openId, onClose, onGone }: {

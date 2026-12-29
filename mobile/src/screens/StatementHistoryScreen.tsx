@@ -44,6 +44,18 @@ export function StatementHistoryScreen() {
     onGone: () => screen.setGone(true),
   });
 
+  // Over another screen, or over the uploads a push is about, an open sheet would hide what was asked for.
+  const { closeAll } = actions;
+  const closeSheet = useRef(closeAll);
+  useEffect(() => { closeSheet.current = closeAll; }, [closeAll]);
+  useEffect(() => navigation.addListener('blur', () => closeSheet.current()), [navigation]);
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (openUploads === undefined) return;
+    closeSheet.current();
+    scroller.current?.scrollTo({ y: 0, animated: false });
+  }, [openUploads]);
+
   const { importStatement } = actions;
   const goImport = useRef(importStatement);
   useEffect(() => { goImport.current = importStatement; }, [importStatement]);
@@ -78,7 +90,6 @@ export function StatementHistoryScreen() {
   }, [navigation]);
 
   // On a small phone the keyboard would cover every result, so the search box goes to the top once it is up.
-  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const searchBox = useRef({ y: 0, focused: false });
   useEffect(() => {
     const shown = Keyboard.addListener('keyboardDidShow', () => {
@@ -159,11 +170,12 @@ export function StatementHistoryScreen() {
         {cards.length === 0 && screen.groups.length > 0 ? (
           <Card style={styles.none}>
             <Text style={[typography.labelM, { color: c.ink }]}>
-              {searching ? `Nothing matches "${search}"` : chosen ? `${chosen} has no statements in ${year}` : `Nothing to show for ${year}`}
+              {searching ? `${chosen ? `Nothing in ${chosen} matches` : 'Nothing matches'} "${search}"` : chosen ? `${chosen} has no statements in ${year}` : `Nothing to show for ${year}`}
             </Text>
             <Text style={[typography.bodyS, { color: c.mutedInk }]}>
               {searching ? 'Search looks at the month, bank, account and file name.' : 'The arrows above go to another year.'}
             </Text>
+            {searching && chosen ? <Button label="Search every account" variant="secondary" onPress={() => screen.setAccount(null)} /> : null}
             {searching ? <Button label="Clear search" variant="secondary" onPress={screen.clear} /> : null}
           </Card>
         ) : null}
@@ -186,6 +198,7 @@ export function StatementHistoryScreen() {
       >
         <Text accessibilityRole="header" maxFontSizeMultiplier={BIG_TEXT_MAX_SCALE} style={[typography.screenTitle, { color: c.ink }]}>Statement History</Text>
         {screen.gone ? <Text accessibilityLiveRegion="polite" style={[typography.bodyM, { color: c.mutedInk }]}>{GONE}</Text> : null}
+        {screen.stale ? <Text accessibilityLiveRegion="polite" style={[typography.bodyM, { color: c.mutedInk }]}>We couldn&apos;t refresh. Showing what was last loaded.</Text> : null}
         {error ? <Card><Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>{error}</Text></Card> : null}
         {/* The banner has its own space below it, and is often not there at all. */}
         <View style={styles.banner}><StatementRefreshBanner /></View>

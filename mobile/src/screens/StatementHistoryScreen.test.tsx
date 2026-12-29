@@ -21,7 +21,7 @@ jest.mock('../api/endpoints', () => ({
 }));
 jest.mock('../lib/screenCapture', () => ({ usePreventScreenCapture: jest.fn() }));
 const mockTabs = jest.fn();
-const mockNavigation = { getParent: () => ({ navigate: mockTabs }), navigate: jest.fn(), setOptions: jest.fn(), isFocused: () => true };
+const mockNavigation = { getParent: () => ({ navigate: mockTabs }), navigate: jest.fn(), setOptions: jest.fn(), isFocused: () => true, addListener: jest.fn() };
 let mockParams: { openUploads?: number } | undefined;
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => mockNavigation, useRoute: () => ({ params: mockParams }) }));
 
@@ -37,13 +37,15 @@ const held: ImportJobProgress = {
   createdAt: '2026-12-15T00:00:00Z', startedAt: null, finishedAt: null, importSessionId: null, error: null, correlationId: null,
 };
 
+let tree: () => ReactElement;
 function show(groups?: AccountStatementGroup[], gaps: Record<string, [string, string][]> = {}) {
   if (groups) {
     api.listGroupedByAccount.mockResolvedValue(groups);
     coverage.mockImplementation((id) => Promise.resolve(aCoverage(groups.find((g) => g.accountId === id)!, gaps[id])));
   }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  return render(<QueryClientProvider client={client}><StatementHistoryScreen /></QueryClientProvider>);
+  tree = () => <QueryClientProvider client={client}><StatementHistoryScreen /></QueryClientProvider>;
+  return render(tree());
 }
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const cards = () => screen.queryAllByTestId(/^account-/).map((x) => x.props.testID);
@@ -54,6 +56,7 @@ beforeAll(() => act(async () => primeReduceTransparency()));
 beforeEach(() => {
   jest.clearAllMocks();
   mockParams = undefined;
+  mockNavigation.addListener.mockReturnValue(() => {});
   jobs.recent.mockResolvedValue([]);
   jest.mocked(statementRefreshApi.overview).mockResolvedValue({ enabled: false, savePasswordAvailable: false, updatable: [], needsPassword: [] });
   api.transactions.mockResolvedValue([]);
@@ -108,6 +111,20 @@ describe('loading', () => {
     await act(async () => control.props.onRefresh());
     await waitFor(() => [api.listGroupedByAccount, coverage, jobs.recent].forEach((f, i) => expect(f.mock.calls.length).toBeGreaterThan(before[i])));
   });
+  it('says so when a refresh fails, and keeps what it had', async () => {
+    show([sbi]);
+    await screen.findByText('5 statements in 2026');
+    const note = "We couldn't refresh. Showing what was last loaded.";
+    expect(screen.queryByText(note)).toBeNull();
+    api.listGroupedByAccount.mockRejectedValue(new Error('down'));
+    const pull = () => act(async () => (screen.getByTestId('statement-history-scroll').props.refreshControl as ReactElement<{ onRefresh: () => void }>).props.onRefresh());
+    await pull();
+    expect(await screen.findByText(note)).toBeOnTheScreen();
+    expect(screen.getByText('5 statements in 2026')).toBeOnTheScreen();
+    api.listGroupedByAccount.mockResolvedValue([sbi]);
+    await pull();
+    await waitFor(() => expect(screen.queryByText(note)).toBeNull());
+  });
   it('explains itself with no statements, and keeps an upload being checked', async () => {
     jobs.recent.mockResolvedValue([held]);
     show([]);
@@ -141,6 +158,16 @@ describe('what is listed', () => {
     fireEvent.press(button('Clear search'));
     await waitFor(() => expect(cards()).toEqual(['account-sbi']));
     expect(screen.getByLabelText('Search statements').props.value).toBe('');
+  });
+  it('says a search with no match looked in the chosen account only', async () => {
+    show([sbi, hdfc]);
+    await screen.findByText('5 statements in 2026');
+    fireEvent.press(button('SBI Savings'));
+    typeIn('june-hdfc');
+    expect(await screen.findByText('Nothing in SBI Savings matches "june-hdfc"')).toBeOnTheScreen();
+    fireEvent.press(button('Search every account'));
+    await waitFor(() => expect(cards()).toEqual(['account-hdfc']));
+    expect(screen.getByLabelText('Search statements').props.value).toBe('june-hdfc');
   });
   it('is one account once it is chosen, and says so when that has nothing in the year', async () => {
     show([sbi, hdfc]);
@@ -257,6 +284,26 @@ describe('getting here', () => {
     jobs.recent.mockResolvedValue([held]);
     show([sbi]);
     expect(await screen.findByText('held.pdf')).toBeOnTheScreen();
+  });
+  it('closes an open statement and goes to the top for a push that arrives over it', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype as unknown as { scrollTo: () => void }, 'scrollTo').mockImplementation(() => {});
+    jobs.recent.mockResolvedValue([held]);
+    const { rerender } = show([sbi]);
+    fireEvent.press(await screen.findByTestId('statement-2026-03'));
+    expect(screen.getByTestId('statement-sheet')).toBeOnTheScreen();
+    mockParams = { openUploads: 5 };
+    rerender(tree());
+    expect(await screen.findByText('held.pdf')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+    expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false });
+    scrollTo.mockRestore();
+  });
+  it('closes an open statement when the app goes to another screen, which it would cover', async () => {
+    show([sbi]);
+    fireEvent.press(await screen.findByTestId('statement-2026-03'));
+    expect(button('Close')).toBeOnTheScreen();
+    act(() => mockNavigation.addListener.mock.calls.filter(([name]) => name === 'blur').forEach(([, leave]) => leave()));
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
   });
   it('has Import in the header', async () => {
     show([sbi]);

@@ -220,6 +220,20 @@ describe('a statement the server no longer has', () => {
     expect(hook.result.current.again).toBeNull();
     expect(hook.ids()).toEqual(['old', 'oct']);
   });
+  it.each(['importAgain', 'original', 'summary', 'delete'] as const)('is not meant by a 404 Fynora did not send, as while it restarts: %s', async (action) => {
+    const restarting = Object.assign(new Error('Request failed'), { isAxiosError: true, response: { status: 404, data: {} } });
+    for (const call of [api.reimport, api.remove, api.downloadFile, api.downloadSummary]) call.mockRejectedValue(restarting);
+    const hook = await start();
+    if (action === 'delete') {
+      const alert = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
+      act(() => hook.result.current.askDelete(nov, group, 1, null));
+      await act(async () => { alert.mock.calls[0][2]![1].onPress!(); });
+      alert.mockRestore();
+    } else await act(() => hook.result.current[action](nov));
+    expect(hook.onGone).not.toHaveBeenCalled();
+    expect(hook.result.current.failure ?? hook.result.current.again?.error).toBeTruthy();
+    expect(hook.ids()).toEqual(['nov', 'old', 'oct']);
+  });
 });
 
 it('opens Import for a new statement', async () => {

@@ -96,6 +96,8 @@ export function useStatementScreen() {
   return {
     // With no connection the first load waits instead of failing, and would show its shape for ever.
     status: list.data ? 'ready' as const : list.isError || list.fetchStatus === 'paused' ? 'failed' as const : 'loading' as const,
+    /** What is shown is older than the last try to read it. */
+    stale: list.isError && list.data !== undefined,
     refreshing,
     refresh,
     groups,
