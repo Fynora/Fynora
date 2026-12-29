@@ -250,6 +250,59 @@ export interface TransactionFilters {
   // A transaction id: every payment with that row's person, sent and received (the person page's
   // "Show all payments").
   personOf?: string;
+  // Only the payments whose category is still to be checked. There is no "only the checked ones".
+  needsReview?: true;
+}
+
+/** The part of a filtered list that decides which payments are in it, not how they are paged. */
+export type SummaryFilters = Omit<TransactionFilters, 'page' | 'size' | 'sortField' | 'sortDir' | 'after'>;
+
+/** What was spent in one category. No id (absent or null): the payments that have no category. */
+export interface CategoryTotal {
+  categoryId?: string | null;
+  spending: number;
+  count: number;
+}
+
+/** One month ("2026-10") or day ("2026-10-05") with something in it. */
+export interface SummaryBucket {
+  period: string;
+  spending: number;
+  received: number;
+  count: number;
+  categories: CategoryTotal[];
+}
+
+/** Mirrors the backend's TransactionSummaryDto: the totals of a filtered list, by the rules Reports uses. */
+export interface TransactionSummary {
+  /** Payments in the list. Some are in no figure: see notCounted. */
+  count: number;
+  spending: number;
+  received: number;
+  /** Largest spending first; a listed category with nothing spent is here at zero. */
+  categories: CategoryTotal[];
+  /** Oldest first; empty months and days are left out. */
+  buckets: SummaryBucket[];
+  /** `waiting`: money in that nobody has said is income yet. `count` leaves those payments out. */
+  notCounted: { count: number; waiting: number; waitingCount: number };
+  /** The person's part of bills friends paid: in `spending`, with no payment in the list to show for it. */
+  friendBills: number;
+}
+
+/** Mirrors the backend's TransactionSourceDto: which statement a payment was read from. */
+export interface TransactionSource {
+  available: boolean;
+  /** There was a statement and it has since been deleted; false when there never was one. */
+  statementDeleted: boolean;
+  sourceLabel?: string | null;
+  statementImportId?: string | null;
+  fileName?: string | null;
+  accountName?: string | null;
+  statementPeriodStart?: string | null;
+  statementPeriodEnd?: string | null;
+  /** Fynora's name for the statement, shown in place of the uploaded file's name. */
+  displayTitle?: string | null;
+  displaySubtitle?: string | null;
 }
 
 // Mirrors the backend's com.finora.dto.PagedResponse<T> -- a real total, not just "however many
@@ -299,6 +352,9 @@ export interface UpdateTransactionPayload {
   tags?: string[] | null;
   // Which rows a categoryName reaches; ignored without one. See CategoryScope.
   applyTo?: CategoryScope;
+  // The version that was open: the save is refused (409, TXN_037) when the payment changed since.
+  // Left out, it saves whatever happened in between.
+  version?: number;
 }
 
 // Mirrors TransactionDto.CategoryScope: which rows a category picked for one transaction reaches.
@@ -362,6 +418,9 @@ export interface TransactionReconciliationExplanation {
 export const transactionsApi = {
   search: (filters: TransactionFilters) =>
     api.get<PagedResponse<Transaction>>('/transactions', { params: filters }).then((r) => r.data),
+  /** The totals of the list `search` gives for the same filters. */
+  summary: (filters: SummaryFilters, by: 'month' | 'day') =>
+    api.get<TransactionSummary>('/transactions/summary', { params: { ...filters, by } }).then((r) => r.data),
   // withoutPersonGroups leaves out the payments the by-counterparty groups already offer, so a
   // screen showing those groups beside this list asks about each payment once. Off by default:
   // the server keeps the full list for app builds already installed.
@@ -383,6 +442,11 @@ export const transactionsApi = {
   updateCategory: (id: string, category: string, applyTo?: CategoryScope) =>
     api.patch<Transaction>(`/transactions/${id}/category`, applyTo ? { category, applyTo } : { category })
       .then((r) => r.data),
+  /** Puts back the category the last ONLY_THIS change replaced. For ten minutes, and only while that change still stands. */
+  undoCategory: (id: string) =>
+    api.post<Transaction>(`/transactions/${id}/category/undo`).then((r) => r.data),
+  source: (id: string) =>
+    api.get<TransactionSource>(`/transactions/${id}/source`).then((r) => r.data),
   /** "Yes": this money came back for that purchase. */
   linkRefund: (id: string, purchaseTransactionId: string) =>
     api.post<Transaction>(`/transactions/${id}/link-refund`, { purchaseTransactionId }).then((r) => r.data),
