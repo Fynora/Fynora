@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { COLOR_HEX } from './categoryIcons';
+import { onDark } from './summaryBars';
 
 /**
  * Text on the dashboard's glass, measured from the colours in index.css themselves. Glass lets some of what is
@@ -134,6 +135,18 @@ describe('the statement timeline', () => {
     });
 });
 
+/** The Transactions summary card's own parts. Its words are the hero's, measured above. */
+describe('the summary card', () => {
+  it.each([['the grey part of a bar', '.sum-bar b', 'background', 3], ['money received', '.sum-bar .is-in', 'background', 3], ['the green dot', '.sum-bar em', 'background', 3], ['the small words', '.sum-bar', 'color', 4.5]] as const)(
+    '%s reads on it, plain and pressed', (_name, selector, name, least) => {
+      for (const [hero, root] of [['.flow-hero', ':root'], ['.dark .flow-hero', '.dark']]) {
+        const plain = over(value(hero, 'background'), hex(value(root, '--color-bg')).rgb);
+        const pressed = over(value('.sum-bar:hover:not(:disabled)', 'background'), plain);
+        for (const ground of [plain, pressed]) expect(contrast(hex(value(selector, name)).rgb, ground)).toBeGreaterThanOrEqual(least);
+      }
+    });
+});
+
 /** A category's own colour, mixed as the browser mixes it (`color-mix(in oklab, ...)`), read from the rules themselves. */
 describe('category colours', () => {
   const linear = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
@@ -170,6 +183,16 @@ describe('category colours', () => {
     const [, share, other] = new RegExp(`[{ ]${property}: color-mix\\(in oklab, var\\(--category\\) (\\d+)%, ([^)]+\\)?)\\);`).exec(line)!;
     return mix(category, Number(share) / 100, other.startsWith('#') ? hex(other).rgb : card);
   };
+
+  it.each(Object.entries(COLOR_HEX))('%s can be told from the dark summary card, in a bar and in a tile', (_token, value_) => {
+    for (const [hero, root] of [['.flow-hero', ':root'], ['.dark .flow-hero', '.dark']]) {
+      const ground = over(value(hero, 'background'), hex(value(root, '--color-bg')).rgb);
+      expect(contrast(hex(onDark(value_)).rgb, ground), `${root} bar`).toBeGreaterThanOrEqual(3);
+      // The card is dark in both themes, so its tiles take the dark mixes in both.
+      const tile = drawn('.flow-hero .category-tile', 'background', hex(value_).rgb, ground);
+      expect(contrast(drawn('.flow-hero .category-ink', 'color', hex(value_).rgb, ground), tile), `${root} icon`).toBeGreaterThanOrEqual(3);
+    }
+  });
 
   it('mixes as a browser does', () => {
     // Half red, half blue in oklab, as Chrome draws it.
