@@ -73,6 +73,7 @@ public class AccountService {
         this.userRepository = userRepository;
         this.amountOwedRule = new AmountOwedRule(statementImportRepository);
         this.typedBalance = new TypedBalance(userRepository, transactionRepository);
+        this.balanceFacts = new BalanceFacts(accountRepository, userRepository);
     }
 
     /** Same reasoning as {@link #amountOwedRule}. */
@@ -81,6 +82,9 @@ public class AccountService {
     /** Stateless over the repository this service already holds, so built here rather than
      *  widening the constructor every caller and test passes. */
     private final AmountOwedRule amountOwedRule;
+
+    /** Same reasoning as {@link #amountOwedRule}. */
+    private final BalanceFacts balanceFacts;
 
     @Transactional(readOnly = true)
     public List<AccountDto> listForUser(UUID userId) {
@@ -119,8 +123,9 @@ public class AccountService {
                                 com.finora.integrations.setu.AccountAggregatorLink::getAccountId,
                                 java.util.function.Function.identity()));
 
-        // One query at most -- and none when no card could qualify.
+        // One query at most -- and none when no account could qualify.
         java.util.Set<UUID> unknownAmountOwed = amountOwedRule.unknownBalanceIds(userId, accounts);
+        Map<UUID, BalanceFacts.Facts> facts = balanceFacts.of(userId, accounts, unknownAmountOwed);
 
         return accounts.stream()
                 .map(a -> {
@@ -135,7 +140,7 @@ public class AccountService {
                             statementsCountByAccount.getOrDefault(a.getId(), 0),
                             transactionsCountByAccount.getOrDefault(a.getId(), 0L),
                             aaSyncStale,
-                            !unknownAmountOwed.contains(a.getId()));
+                            !unknownAmountOwed.contains(a.getId()), facts.get(a.getId()));
                 })
                 .toList();
     }
@@ -251,11 +256,11 @@ public class AccountService {
         auditService.record(userId, "ACCOUNT_CREATED", "Account", saved.getId(),
                 Map.of("name", saved.getName(), "type", saved.getAccountType().name(),
                         "actorId", actingAdminId.toString()));
-        // aaSyncStale defaults to false via this 2-arg overload -- correctly, not a simplification
+        // aaSyncStale is false -- correctly, not a simplification
         // here: an account is always MANUAL the instant create() runs.
         // AccountAggregatorIdentityResolutionService.createAccount calls this same method BEFORE
         // its own separate attach() step ever flips primarySource to ACCOUNT_AGGREGATOR.
-        return AccountDto.from(saved, bankManagementService.resolve(saved.getBankId()));
+        return answerFor(saved);
     }
 
     /** Only the last four digits of a typed account number are kept, as {@code ••••1234}: the form
@@ -324,7 +329,7 @@ public class AccountService {
         auditService.record(userId, "ACCOUNT_UPDATED", "Account", accountId,
                 Map.of("previousBalance", previousBalance, "newBalance", saved.getBalance(),
                         "actorId", actingAdminId.toString()));
-        // aaSyncStale defaults to false via this 2-arg overload -- a deliberate simplification,
+        // aaSyncStale is false -- a deliberate simplification,
         // not an oversight: an AA-linked account CAN reach update() (e.g. a rename), so this
         // response's aaSyncStale can be stale-in-the-other-sense (wrong) immediately after such an
         // edit. Accepted because nothing consumes update()'s response for that signal -- the
@@ -332,8 +337,17 @@ public class AccountService {
         // accurately. See AccountDto.aaSyncStale's own doc comment.
         // amountOwedKnown is resolved: the "Add it" sheet reads this response, and a rename of a
         // card with no known amount owed must not report it known.
+        return answerFor(saved);
+    }
+
+    /** One account as {@link #create} and {@link #update} answer it. Flushed first, so the version
+     *  sent is the stored one and the balance's own query sees this save. */
+    private AccountDto answerFor(Account saved) {
+        accountRepository.flush();
+        java.util.Set<UUID> unknown = amountOwedRule.unknownBalanceIds(saved.getUserId(), List.of(saved));
+        BalanceFacts.Facts facts = balanceFacts.of(saved.getUserId(), List.of(saved), unknown).get(saved.getId());
         return AccountDto.from(saved, bankManagementService.resolve(saved.getBankId()),
-                null, null, null, 0, 0L, false, !amountOwedRule.isUnknown(saved));
+                null, null, null, 0, 0L, false, !unknown.contains(saved.getId()), facts);
     }
 
     /** Bug fix: same atomicity gap as {@link #create} between the account (soft-)delete and the

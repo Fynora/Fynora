@@ -9070,6 +9070,15 @@ export interface components {
             installmentsTotal?: number;
             amountOwedKnown?: boolean;
             balanceStated?: boolean;
+            balanceSource?: string;
+            /** Format: date */
+            balanceAsOf?: string;
+            /** Format: int32 */
+            paymentsAfterBalance?: number;
+            /** Format: int32 */
+            handTypedPayments?: number;
+            /** Format: int64 */
+            version?: number;
         };
         ApiResponseAccountDto: {
             success?: boolean;

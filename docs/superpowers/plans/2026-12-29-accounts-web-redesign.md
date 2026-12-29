@@ -98,7 +98,7 @@ One known side effect, kept: a saved net worth can step up when an account with 
 - Consumes: `unknownBalanceIds` (Task 1).
 - Produces on `AccountDto`: `String balanceSource` (`STATEMENT`, `TYPED`, `ADDED_UP`, `NOT_KNOWN`; null for investments), `LocalDate balanceAsOf`, `Integer paymentsAfterBalance`, `Integer handTypedPayments`, `Long version`. `create` and `update` also fill `balanceSource`, `balanceAsOf` and `version`.
 
-- [ ] **Step 1: Write failing tests**, one account each:
+- [x] **Step 1: Write failing tests**, one account each:
   - Statement ending 2026-11-30 set the balance, then one payment on 2 Dec and one transfer on 3 Dec: `STATEMENT`, `2026-11-30`, 2. A transfer moves the balance, so it counts.
   - The same, plus a row marked `DUPLICATE` and one `SUPERSEDED`: still 2.
   - A statement with no printed dates whose last row is 28 Nov: `2026-11-28`.
@@ -108,9 +108,16 @@ One known side effect, kept: a saved net worth can step up when an account with 
   - Nothing stated: `NOT_KNOWN`, null, null.
   - `handTypedPayments` counts `source = MANUAL` rows only, not Gmail or Bank Sync rows.
   - `listingTenAccountsRunsTheSameQueriesAsListingOne`, counted with Hibernate statistics.
-- [ ] **Step 2: Implement** with one native query per user returning, per account: the setting statement's day (`COALESCE` of its period end and its last row's date), payments after that day, payments dated after `balance_baseline_date` and created after `balance_typed_at`, and hand-typed payments. Rows that are deleted, `DUPLICATE` or `SUPERSEDED` are not counted.
+- [x] **Step 2: Implement** with one native query per user returning, per account: the setting statement's day (`COALESCE` of its period end and its last row's date), payments after that day, payments dated after `balance_baseline_date` and created after `balance_typed_at`, and hand-typed payments. Rows that are deleted, `DUPLICATE` or `SUPERSEDED` are not counted.
   - The source follows `BalanceCoverage.knownThrough`: the statement when its day is on or after the baseline date, or when there is no baseline; otherwise typed when `balance_typed_at` is set; otherwise added up.
-- [ ] **Step 3:** Run `BalanceFactsIT`, regenerate the API files, commit: `feat(backend): send where each balance comes from`.
+- [x] **Step 3:** Run `BalanceFactsIT`, regenerate the API files, commit: `feat(backend): send where each balance comes from`.
+
+**Decided while building:**
+- "Payments after" counts only payments that moved the balance on top of the figure. A payment already on the account when the statement or typed figure replaced the balance is left out, and so are Bank Sync rows, which never move a balance.
+- `paymentsAfterBalance` is null for `ADDED_UP` and `NOT_KNOWN`: there is no stated figure to be after.
+- The five fields are null in the import result and the data export, which do not look them up.
+- `create` now answers `amountOwedKnown=false` for an account made without a balance. It always said true before.
+- `create` and `update` flush before answering, so the version sent is the stored one. Task 3 relies on this.
 
 ### Task 3: Saving safely
 

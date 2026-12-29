@@ -21496,6 +21496,25 @@
                     },
                     "balanceStated": {
                         "type": "boolean"
+                    },
+                    "balanceSource": {
+                        "type": "string"
+                    },
+                    "balanceAsOf": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "paymentsAfterBalance": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "handTypedPayments": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "format": "int64"
                     }
                 }
             },

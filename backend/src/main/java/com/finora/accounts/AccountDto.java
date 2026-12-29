@@ -86,7 +86,29 @@ public record AccountDto(
         // import. Read straight off the account (see AmountOwedRule.balanceStated). The review
         // screen asks "How much do you owe on this card today?" for a card where this is false and
         // the statement gives no closing balance -- including a card made by hand with no balance.
-        boolean balanceStated
+        boolean balanceStated,
+
+        // The five below are filled by AccountService (list, create and update); any other caller
+        // leaves them null, which means "not looked up".
+
+        // Where the balance comes from: STATEMENT, TYPED, ADDED_UP or NOT_KNOWN (see BalanceFacts).
+        // Null for an investment, which has its own page.
+        String balanceSource,
+
+        // The day the balance was right: the statement's last day, or the day it was typed in the
+        // person's own time zone. Null when it is not known.
+        LocalDate balanceAsOf,
+
+        // How many payments moved the balance after the statement or the typed figure. Null when
+        // there is no such figure to be after.
+        Integer paymentsAfterBalance,
+
+        // Payments the person typed into this account. They are in no statement file, so deleting
+        // the account loses them.
+        Integer handTypedPayments,
+
+        // Changes with every save of the account.
+        Long version
 ) {
     /** Pre-existing arity, from before {@code amountOwedKnown} and {@code balanceStated}: both default
      *  to true, so nothing built this way is asked about. */
@@ -102,7 +124,7 @@ public record AccountDto(
                 accountNumberMasked, branchName, ifscCode, bank, lastImportedAt, lastStatementPeriodStart,
                 lastStatementPeriodEnd, statementsCount, transactionsCount, status, primarySource, aaSyncStale,
                 principalAmount, interestRate, maturityDate, maturityAmount, installmentAmount,
-                installmentsPaid, installmentsTotal, true, true);
+                installmentsPaid, installmentsTotal, true, true, null, null, null, null, null);
     }
 
     /** Everything BankLogo and the bank picker need to render/search a bank, resolved
@@ -200,6 +222,15 @@ public record AccountDto(
                                    LocalDate lastStatementPeriodStart, LocalDate lastStatementPeriodEnd,
                                    int statementsCount, long transactionsCount, boolean aaSyncStale,
                                    boolean amountOwedKnown) {
+        return from(a, bank, lastImportedAt, lastStatementPeriodStart, lastStatementPeriodEnd,
+                statementsCount, transactionsCount, aaSyncStale, amountOwedKnown, null);
+    }
+
+    /** As above, with where the balance comes from. {@code facts} is null when it was not looked up. */
+    public static AccountDto from(Account a, BankDto bank, Instant lastImportedAt,
+                                   LocalDate lastStatementPeriodStart, LocalDate lastStatementPeriodEnd,
+                                   int statementsCount, long transactionsCount, boolean aaSyncStale,
+                                   boolean amountOwedKnown, BalanceFacts.Facts facts) {
         return new AccountDto(a.getId(), a.getName(), a.getAccountType().name(),
                 a.getBalance(), a.getCreditLimit(), a.getDueDate(), a.getInvestmentKind(),
                 a.getAccountHolderName(), a.getAccountNumberMasked(),
@@ -212,7 +243,12 @@ public record AccountDto(
                 aaSyncStale,
                 a.getPrincipalAmount(), a.getInterestRate(), a.getMaturityDate(), a.getMaturityAmount(),
                 a.getInstallmentAmount(), a.getInstallmentsPaid(), a.getInstallmentsTotal(),
-                amountOwedKnown, AmountOwedRule.balanceStated(a));
+                amountOwedKnown, AmountOwedRule.balanceStated(a),
+                facts == null || facts.source() == null ? null : facts.source().name(),
+                facts == null ? null : facts.asOf(),
+                facts == null ? null : facts.paymentsAfter(),
+                facts == null ? null : facts.handTyped(),
+                facts == null ? null : a.getVersion());
     }
 
     // Bug fix: this record had zero Bean Validation, and neither AccountController.create() nor
