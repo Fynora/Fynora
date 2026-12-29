@@ -13,10 +13,10 @@ import { money } from './statementRows';
 
 /** A monthly statement usually arrives within this many days. */
 const OLD_AFTER_DAYS = 45;
-const NOT_KNOWN = 'Balance not known';
 
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 const isCard = (a: Account) => a.accountType === 'CREDIT_CARD';
+const notKnown = (a: Account) => (isCard(a) ? 'Amount owed not known' : 'Balance not known');
 const yearOf = (date: string) => date.slice(0, 4);
 
 /** The day the balance was right, or null for one that is not known and for an investment. */
@@ -38,9 +38,16 @@ function recordedText(a: Account, today: string): string {
   return '';
 }
 
+/** Under the account's name. `asked`: the page is asking which bank it is from. */
+export function bankLine(a: Account, asked: boolean): string {
+  const last4 = (a.accountNumberMasked ?? '').replace(/\D/g, '').slice(-4);
+  const unnamed = a.accountType === 'WALLET' ? 'Wallet' : asked ? 'Bank not known' : 'Other bank';
+  return `${a.bank?.officialName || unnamed}${last4 && ` ••${last4}`}`;
+}
+
 /** The short line under a balance in the list. `old` turns a date amber, so it is never set for a due date. */
 export function rowLine(a: Account, today: string): { text: string; old: boolean } {
-  if (isBalanceUnknown(a)) return { text: NOT_KNOWN, old: false };
+  if (isBalanceUnknown(a)) return { text: notKnown(a), old: false };
   if (isCard(a) && a.dueDate && a.dueDate >= today) {
     // 4 January is plain in December; a due date a year or more away needs its year.
     const far = daysBetween(today, a.dueDate) >= 365;
@@ -51,7 +58,7 @@ export function rowLine(a: Account, today: string): { text: string; old: boolean
 
 /** Where the balance comes from, in full. Empty when an older server doesn't say. */
 export function sourceLine(a: Account): string {
-  if (isBalanceUnknown(a)) return NOT_KNOWN;
+  if (isBalanceUnknown(a)) return notKnown(a);
   if (a.balanceSource === 'ADDED_UP') return 'Worked out from your statements';
   const day = formatDate(a.balanceAsOf);
   if (!day) return '';

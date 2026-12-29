@@ -63,6 +63,22 @@ describe('the data', () => {
     await ready(result);
   });
 
+  it('counts the investments it leaves out', async () => {
+    const { result } = open();
+    await ready(result);
+    expect(result.current.page.holdings).toBe(1);
+  });
+
+  it('says a net worth may be old when only that could not be refreshed, and reads both again', async () => {
+    const { result } = open();
+    await waitFor(() => expect(result.current.page.summary?.netWorth).toBe(7));
+    vi.mocked(dashboardApi.summary).mockRejectedValueOnce(new Error('offline'));
+    act(() => result.current.page.refreshAll());
+    await waitFor(() => expect(result.current.page.stale).toBe(true));
+    act(() => result.current.page.retry());
+    await waitFor(() => expect(result.current.page.stale).toBe(false));
+  });
+
   it('keeps what it had when a refresh fails, and says it may be old', async () => {
     const { result } = open();
     await ready(result);

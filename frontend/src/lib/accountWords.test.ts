@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Account } from '../types';
-import { datesLine, deleteLines, incompleteLabel, isOld, rowLine, sourceLine } from './accountWords';
+import { bankLine, datesLine, deleteLines, incompleteLabel, isOld, rowLine, sourceLine } from './accountWords';
 
 const TODAY = '2026-12-29';
 const account = (over: Partial<Account> = {}): Account => ({
@@ -43,7 +43,7 @@ describe('rowLine', () => {
   });
 
   it('a card with nothing stated is not known, whatever its due date', () => {
-    expect(rowLine(account({ ...card, ...notKnown, dueDate: '2027-01-04' }), TODAY).text).toBe('Balance not known');
+    expect(rowLine(account({ ...card, ...notKnown, dueDate: '2027-01-04' }), TODAY).text).toBe('Amount owed not known');
   });
 
   it('is old after 45 days, not on the 45th', () => {
@@ -55,6 +55,19 @@ describe('rowLine', () => {
   });
 });
 
+describe('bankLine', () => {
+  const bank = (officialName: string | null) => ({ id: officialName ? 'SAMPLE' : 'OTHER', officialName }) as Account['bank'];
+  it.each<[Partial<Account>, boolean, string]>([
+    [{ bank: bank('Sample Bank'), accountNumberMasked: 'XXXX XXXX 4821' }, false, 'Sample Bank ••4821'],
+    [{ bank: bank('Sample Bank'), accountNumberMasked: '00000000004821' }, false, 'Sample Bank ••4821'],
+    [{ bank: bank('Sample Bank'), accountNumberMasked: 'XXXX' }, false, 'Sample Bank'],
+    [{ bank: bank('Sample Bank'), accountNumberMasked: null }, false, 'Sample Bank'],
+    [{ bank: bank(null) }, true, 'Bank not known'],
+    [{ bank: bank(null), accountNumberMasked: 'XX2207' }, false, 'Other bank ••2207'],
+    [{ bank: bank(null), accountType: 'WALLET' }, false, 'Wallet'],
+  ])('%#', (over, asked, text) => expect(bankLine(account(over), asked)).toBe(text));
+});
+
 describe('sourceLine', () => {
   it.each<[Partial<Account>, string]>([
     [{}, 'From your statement of 30 Nov 2026'],
@@ -64,6 +77,7 @@ describe('sourceLine', () => {
     [{ ...typed, paymentsAfterBalance: 2 }, 'You entered this on 12 Dec 2026, plus 2 transactions after it'],
     [addedUp, 'Worked out from your statements'],
     [notKnown, 'Balance not known'],
+    [{ ...card, ...notKnown }, 'Amount owed not known'],
     [{ balanceSource: undefined, balanceAsOf: undefined }, ''],
   ])('%j', (over, text) => expect(sourceLine(account(over))).toBe(text));
 });

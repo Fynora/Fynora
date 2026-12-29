@@ -221,8 +221,18 @@ Decided while building:
 
 **Files:** `NetWorthPanel.tsx`, `AccountList.tsx`, `FirstAccount.tsx`, `pages/Accounts.tsx`, `App.tsx`, with tests.
 
-- [ ] **Step 1: Write failing tests.** The figure equals `summary.netWorth` even when the listed balances add up to something else. Lanes use `currentBalance`, `totalAssets - currentBalance` and `totalLiabilities`. A card in credit or an overdrawn account has no bar and keeps its sign. "Incomplete" opens the first account that is not known. All not known: Review Focus 1. "Which bank is this?" can be answered or dismissed and stays dismissed. A failed account list shows "Try again", never the first-time screen. A failed summary leaves the list working and shows no total.
-- [ ] **Step 2: Implement.** Point `/app/accounts` at the new page, add `accounts` to the `glass` check in `App.tsx`, and keep the tour's `accounts` target. Commit: `feat(frontend): the new accounts page`.
+- [x] **Step 1: Write failing tests.** The figure equals `summary.netWorth` even when the listed balances add up to something else. Lanes use `currentBalance`, `totalAssets - currentBalance` and `totalLiabilities`. A card in credit or an overdrawn account has no bar and keeps its sign. "Incomplete" opens the first account that is not known. All not known: Review Focus 1. "Which bank is this?" can be answered or dismissed and stays dismissed. A failed account list shows "Try again", never the first-time screen. A failed summary leaves the list working and shows no total.
+- [x] **Step 2: Implement.** Point `/app/accounts` at the new page, add `accounts` to the `glass` check in `App.tsx`, and keep the tour's `accounts` target. Commit: `feat(frontend): the new accounts page`.
+
+Decided while building:
+
+- "Add account" and "Add an account by hand" are not on the page yet. Task 9 adds both with their window, so no button does nothing. Choosing an account marks its row; its details come in Task 8.
+- An account that is not known says "Amount owed not known" on a card, as the mock-up does, not "Balance not known".
+- A card in credit says "₹50 in credit", in its row and its lane. A minus would read as money owed, which is how the lane writes what is owed.
+- When every balance is not known and there are no investments, net worth says "Not known" (Review Focus 1). A lane with nothing known says the same.
+- The "showing what was last loaded" line also covers a net worth that could not be refreshed.
+- Bars are kept out of the reach of a finger below 768 px, so the Investments link is only in the menu there.
+- The month bars end with the newest statement (Task 5), so an old account has no dashed bars after it. Its amber date says it is old.
 
 ### Task 8: Details and chart
 

@@ -65,10 +65,12 @@ export function useAccountsPage() {
   const planCode = entitlements?.planCode;
   return {
     status: list.data ? 'ready' as const : list.isError ? 'failed' as const : 'loading' as const,
-    /** The last refresh failed, so what is on screen may be out of date. */
-    stale: list.isError && list.data !== undefined,
-    retry: () => { void list.refetch(); },
+    /** The last refresh of the accounts or the figures failed, so what is on screen may be out of date. */
+    stale: (list.isError && list.data !== undefined) || (summary.isError && summary.data !== undefined),
+    retry: () => { [list, summary].filter((q) => q.isError).forEach((q) => { void q.refetch(); }); },
     accounts, wide,
+    /** How many investments there are. They are in the net worth, not in `accounts`. */
+    holdings: (list.data ?? []).filter((a) => a.accountType === 'INVESTMENT').length,
     summary: summary.data,
     summaryFailed: summary.isError && !summary.data,
     retrySummary: () => { void summary.refetch(); },

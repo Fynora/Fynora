@@ -157,6 +157,22 @@ describe('the summary card', () => {
     });
 });
 
+/** The net worth card on Accounts: words on the card itself, and names inside its bars. */
+describe('the net worth card', () => {
+  const cards = [['.flow-hero', ':root'], ['.dark .flow-hero', '.dark']].map(([hero, root]) => over(value(hero, 'background'), hex(value(root, '--color-bg')).rgb));
+  it.each(['.worth h2', '.worth-dates', '.worth-owed', '.worth-left', '.first-steps span'])('%s reads on it', (selector) => {
+    for (const card of cards) expect(contrast(hex(value(selector, 'color')).rgb, card)).toBeGreaterThanOrEqual(4.5);
+  });
+  it.each([
+    ['.worth-incomplete', '.worth-incomplete'], ['.worth-incomplete', 'button.worth-incomplete:hover'], ['.worth-bar', '.worth-bar'], ['.worth-bar', 'button.worth-bar:hover'],
+    [".worth-bar[aria-pressed='true']", ".worth-bar[aria-pressed='true']"], ['.worth-bar.is-owed', '.worth-bar.is-owed'], ['.worth-bar.is-owed', 'button.worth-bar.is-owed:hover'],
+    [".worth-bar.is-owed[aria-pressed='true']", ".worth-bar.is-owed[aria-pressed='true']"],
+  ])('the words of %s read on %s', (words, ground) => {
+    const colour = /[^-]color: (#\w+)/.exec(rule(words))![1];
+    for (const card of cards) expect(contrast(hex(colour).rgb, over(value(ground, 'background'), card))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 /** A category's own colour, mixed as the browser mixes it (`color-mix(in oklab, ...)`), read from the rules themselves. */
 describe('category colours', () => {
   const linear = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
