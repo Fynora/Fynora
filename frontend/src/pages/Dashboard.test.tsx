@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Dashboard from './Dashboard';
 import {
   accountsApi, budgetsApi, dashboardApi, goalsApi, importApi, importJobsApi, reportsApi, transactionsApi,
@@ -53,8 +53,8 @@ function Elsewhere() {
 }
 
 let client: QueryClient;
-function show(state?: unknown) {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function show(state?: unknown, withClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+  client = withClient;
   return render(
     <QueryClientProvider client={client}><ThemeProvider>
       <MemoryRouter initialEntries={[{ pathname: '/app', state }]}>
@@ -202,7 +202,7 @@ describe('the dashboard', () => {
 
 describe('a new account', () => {
   const empty = summary({
-    reportingMonth: null, reportingMonthIsCurrent: true, moneyFlow: null, netWorth: 0, monthlyIncome: 0, monthlyExpense: 0, limitedHistory: true, historyMonthCount: 0,
+    reportingMonth: null, statementCount: 0, reportingMonthIsCurrent: true, moneyFlow: null, netWorth: 0, monthlyIncome: 0, monthlyExpense: 0, limitedHistory: true, historyMonthCount: 0,
   });
   beforeEach(() => {
     vi.mocked(dashboardApi.summary).mockResolvedValue(empty);
@@ -306,6 +306,57 @@ describe('a new account', () => {
     expect(await screen.findByText('Loading your first statement')).toBeInTheDocument();
     expect(screen.queryByText('No statements yet')).toBeNull();
     expect(screen.queryByText('See where your money went last month')).toBeNull();
+  });
+
+  it('asks for a statement when the connection is gone, instead of loading for ever', async () => {
+    onlineManager.setOnline(false);
+    try {
+      client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      client.setQueryData(['dashboard-summary'], await dashboardApi.summary());
+      show(undefined, client);
+      expect(await screen.findByRole('link', { name: 'Import statement' })).toBeInTheDocument();
+      expect(screen.queryByText('Loading your first statement')).toBeNull();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it('asks again by itself after a list did not load', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(importJobsApi.recent).mockRejectedValue(new Error('down'));
+      vi.mocked(importApi.listSessions).mockRejectedValue(new Error('down'));
+      show();
+      await screen.findByText('See where your money went last month');
+      // The card stays while the lists are on their way again.
+      let answer: (list: ImportJobProgress[]) => void = () => {};
+      vi.mocked(importJobsApi.recent).mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      vi.mocked(importApi.listSessions).mockResolvedValue([]);
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_100); });
+      expect(screen.getByText('See where your money went last month')).toBeInTheDocument();
+      await act(async () => { answer([job({ status: 'HELD_FOR_REVIEW' })]); });
+      expect(await screen.findByText("We're checking your statement by hand")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sees an upload made since another page listed them', async () => {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    client.setQueryData(['import-jobs-recent'], []);
+    client.setQueryData(['import-sessions'], []);
+    vi.mocked(importJobsApi.recent).mockResolvedValue([job({})]);
+    show(undefined, client);
+    expect(await screen.findByText("We're reading your statement")).toBeInTheDocument();
+  });
+
+  it('knows a statement was added even when it holds nothing to count', async () => {
+    const now = await dashboardApi.summary();
+    vi.mocked(dashboardApi.summary).mockResolvedValue({ ...now, statementCount: 1 });
+    show();
+    expect(await screen.findByText('No income or spending to show yet')).toBeInTheDocument();
+    expect(screen.getByText('1 statement added')).toBeInTheDocument();
+    expect(screen.queryByText('No statements yet')).toBeNull();
   });
 
   it('asks for a statement when neither list loads, and still knows what the other one says', async () => {

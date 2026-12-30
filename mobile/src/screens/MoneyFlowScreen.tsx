@@ -35,6 +35,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { withBypass } from '../lib/changeSync';
 import { monthLabelLong, withSep } from '../lib/format';
+import { addedSoFar } from '../lib/firstStatement';
 import { headline, reachLine } from '../lib/moneyFlow';
 import { useMarkInteractive } from '../lib/observe';
 import { seeAllFilters } from '../lib/payeePattern';
@@ -91,7 +92,7 @@ export function MoneyFlowScreen() {
   const needsYou = useNeedsYou(summary?.actions);
   const focused = useIsFocused();
   const isNew = !!summary && reportingMonth === null;
-  const first = useFirstStatement(isNew, focused);
+  const first = useFirstStatement(isNew, focused, summary?.statementCount ?? 0);
   useMarkInteractive(status !== 'loading' && (isNew ? first !== null : month === null || money.transactions.status !== 'loading'));
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -207,7 +208,7 @@ export function MoneyFlowScreen() {
             )}
             {showToday ? <TextLink label="Today" spokenLabel="Today's position" onPress={() => jump(todayAt, today.current)} /> : null}
           </View>
-          <Text style={[typography.bodyM, styles.reach, { color: c.mutedInk }]}>{!isNew ? reach : first ? (first.kind === 'none' ? 'No statements yet' : 'No statements added yet') : ''}</Text>
+          <Text style={[typography.bodyM, styles.reach, { color: c.mutedInk }]}>{!isNew ? reach : first ? addedSoFar(first, summary?.statementCount ?? 0) : ''}</Text>
 
           {status === 'stale' && money.savedAt ? (
             <View style={[styles.stale, { borderColor: c.border }]}>

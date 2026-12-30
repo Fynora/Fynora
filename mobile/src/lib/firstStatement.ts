@@ -6,7 +6,7 @@ import {
 } from './importJob';
 import { spanText } from './statementTimeline';
 
-// What the dashboard says before any statement has been added: where the customer's own upload is, or how to
+// What the dashboard says while there is no month to show, as before the first statement: where the customer's own upload is, or how to
 // begin. One upload is shown, the one that needs the customer most; the rest are in Statement History. The phone
 // app keeps this same file in mobile/src/lib/firstStatement.ts; firstStatement.test.ts holds the two together.
 
@@ -37,6 +37,7 @@ const STEPS = ['Uploaded', 'Read', 'Checked by you', 'On your dashboard'];
 const TEAM_STEPS = ['Uploaded', 'Checked by our team', 'Checked by you', 'On your dashboard'];
 const READY = 'Your statement is ready to check';
 const AHEAD = "Example of what you'll see";
+const EXAMPLE = 'Example month, not your money';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const day = (at: string) => `${new Date(at).getDate()} ${MONTHS[new Date(at).getMonth()].slice(0, 3)}`;
@@ -106,17 +107,22 @@ function heldCard(job: ImportJobProgress): FirstStatementCard {
     { link: add(job.holdOverdue ? 'Upload a different statement' : 'Add another statement'), steps: TEAM_STEPS, example: AHEAD });
 }
 
-/** The card for a customer with no statement added. A list that did not load is given as an empty one. */
-export function firstStatement({ jobs, sessions, now, place }: {
-  jobs: ImportJobProgress[]; sessions: ImportSessionSummary[]; now: Date; place: 'web' | 'phone';
+/**
+ * The card for a customer with no month to show. A list that did not load is given as an empty one. `added` counts
+ * the statements already added: one with no payments, or only transfers, leaves nothing to show either.
+ */
+export function firstStatement({ jobs, sessions, now, place, added }: {
+  jobs: ImportJobProgress[]; sessions: ImportSessionSummary[]; now: Date; place: 'web' | 'phone'; added: number;
 }): FirstStatementCard {
   const uploads = [...jobs].sort(newestFirst);
   const reviews = sessions.filter((s) => Date.parse(s.expiresAt) > now.getTime()).sort(newestFirst);
   const ready = (place === 'phone' && reviews.find((s) => !s.multiAccount)) || reviews[0];
   if (ready) return readyCard(ready, now, place);
 
-  // Its review is not in the list yet, or the list did not load.
-  const read = uploads.find(isReviewable);
+  // Its review is not in the list yet, or the list did not load. One that is in the list has run out since: the
+  // ones still open were answered above.
+  const ranOut = (j: ImportJobProgress) => isReviewable(j) && sessions.some((s) => s.id === j.importSessionId);
+  const read = uploads.find((j) => isReviewable(j) && !ranOut(j));
   if (read && isReviewable(read)) {
     const count = read.rowsTotal ? `, ${read.rowsTotal.toLocaleString('en-IN')} payment${read.rowsTotal === 1 ? '' : 's'}` : '';
     return card('ready', read.importSessionId, READY, `${read.fileName}${count}. Nothing is added until you finish.`,
@@ -141,12 +147,23 @@ export function firstStatement({ jobs, sessions, now, place }: {
     return card('failed', last.jobId, "We couldn't import your statement", `${last.fileName}. ${failureReason(last)}`,
       { button: add('Choose another file'), link: { does: 'upload', label: 'See what happened' } });
   }
-  if (last && isReviewExpired(last)) {
+  if (last && (isReviewExpired(last) || ranOut(last))) {
     return card('expired', last.jobId, "Your statement wasn't imported", `${last.fileName}. ${REVIEW_EXPIRED_DETAIL}`, { button: add('Upload it again') });
+  }
+  if (added > 0) {
+    return card('none', null, 'No income or spending to show yet',
+      `The ${added === 1 ? 'statement you added has' : 'statements you added have'} none we can count. Add another one to see where your money goes.`,
+      { button: add('Add another statement'), example: EXAMPLE });
   }
   return card('none', null, 'See where your money went last month',
     "Add last month's bank or card statement, PDF or CSV. You check everything before any of it is added.",
-    { button: add('Import statement'), example: 'Example month, not your money' });
+    { button: add('Import statement'), example: EXAMPLE });
+}
+
+/** What stands under the page's name while there is no month to show. */
+export function addedSoFar({ kind }: FirstStatementCard, added: number): string {
+  if (added > 0) return `${added} statement${added === 1 ? '' : 's'} added`;
+  return kind === 'none' ? 'No statements yet' : 'No statements added yet';
 }
 
 const spent = (name: string, shown: number) => ({ id: `example-${name}`, name, amount: shown, shown, givenBack: 0, givenBackShown: 0 });

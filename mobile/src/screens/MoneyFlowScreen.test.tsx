@@ -340,7 +340,7 @@ describe('the money flow dashboard', () => {
 describe('a new account', () => {
   beforeEach(() => {
     summaryApi.mockResolvedValue(summary({
-      reportingMonth: null, reportingMonthIsCurrent: true, moneyFlow: null, netWorth: 0, monthlyIncome: 0, monthlyExpense: 0, limitedHistory: true, historyMonthCount: 0,
+      reportingMonth: null, statementCount: 0, reportingMonthIsCurrent: true, moneyFlow: null, netWorth: 0, monthlyIncome: 0, monthlyExpense: 0, limitedHistory: true, historyMonthCount: 0,
     }));
     (reportsApi.availableMonths as jest.Mock).mockResolvedValue([]);
   });
@@ -442,6 +442,34 @@ describe('a new account', () => {
     sessions.mockRejectedValue(new Error('down'));
     show();
     expect(await screen.findByRole('button', { name: 'Import statement' })).toBeOnTheScreen();
+  });
+
+  it('asks again by itself after a list did not load', async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    try {
+      jobs.mockRejectedValue(new Error('down'));
+      sessions.mockRejectedValue(new Error('down'));
+      show();
+      await screen.findByText('See where your money went last month');
+      // The card stays while the lists are on their way again.
+      let answer: (list: ImportJobProgress[]) => void = () => {};
+      jobs.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      sessions.mockResolvedValue([]);
+      await act(async () => { await jest.advanceTimersByTimeAsync(15_100); });
+      expect(screen.getByText('See where your money went last month')).toBeOnTheScreen();
+      await act(async () => { answer([job({ status: 'HELD_FOR_REVIEW' })]); });
+      expect(await screen.findByText("We're checking your statement by hand")).toBeOnTheScreen();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('knows a statement was added even when it holds nothing to count', async () => {
+    summaryApi.mockResolvedValue({ ...await summaryApi(), statementCount: 1 });
+    show();
+    expect(await screen.findByText('No income or spending to show yet')).toBeOnTheScreen();
+    expect(screen.getByText('1 statement added')).toBeOnTheScreen();
+    expect(screen.queryByText('No statements yet')).toBeNull();
   });
 
   it('waits for both lists before it says anything', async () => {
@@ -614,7 +642,7 @@ describe('Ask Fyn on Home', () => {
   });
   it('is not there for someone with no payments yet', async () => {
     fynOn();
-    summaryApi.mockResolvedValue(summary({ reportingMonth: null, moneyFlow: null }));
+    summaryApi.mockResolvedValue(summary({ reportingMonth: null, statementCount: 0, moneyFlow: null }));
     show();
     await screen.findByText('No statements yet');
     expect(screen.queryByRole('button', { name: /Ask Fyn/ })).toBeNull();

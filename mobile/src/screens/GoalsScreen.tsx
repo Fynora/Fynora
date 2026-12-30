@@ -14,6 +14,7 @@ import { DateField } from '../components/DateField';
 import { ProgressBar } from '../components/ProgressBar';
 import { TextField } from '../components/TextField';
 import { goalsApi } from '../api/endpoints';
+import { wholePercent } from '../lib/budgetPace';
 import { toUserMessage } from '../lib/apiError';
 import { hapticError, hapticSuccess, hapticWarning } from '../lib/haptics';
 import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
@@ -267,7 +268,7 @@ export function GoalsScreen() {
                   accessible
                   accessibilityLabel={`${g.name}: ${fmtCurrency(g.currentAmount)} of ${fmtCurrency(
                     g.targetAmount
-                  )}, ${pct.toFixed(0)} percent complete${due ? `, target ${due}` : ''}`}
+                  )}, ${wholePercent(pct / 100)} percent complete${due ? `, target ${due}` : ''}`}
                 >
                   <View style={styles.goalHeader}>
                     <Text style={[styles.goalName, { color: c.ink }]} numberOfLines={largeText ? 2 : 1}>
@@ -279,7 +280,7 @@ export function GoalsScreen() {
                   </View>
                   <ProgressBar pct={pct} color={c.success} />
                   <Text style={[styles.goalMeta, { color: c.mutedInk }]}>
-                    {pct.toFixed(0)}% complete{due ? ` · target ${due}` : ''}
+                    {wholePercent(pct / 100)}% complete{due ? ` · target ${due}` : ''}
                   </Text>
                 </View>
 

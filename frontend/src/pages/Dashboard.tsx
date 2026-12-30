@@ -5,6 +5,7 @@ import { accountsApi, categoriesApi, dashboardApi } from '../api/endpoints';
 import { JourneyWidget } from '../components/JourneyWidget';
 import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '../design-system';
+import { addedSoFar } from '../lib/firstStatement';
 import { reachLine } from '../lib/moneyFlow';
 import { trackNavigation } from '../lib/trackNavigation';
 import { withSep } from '../utils/date';
@@ -54,7 +55,7 @@ export default function Dashboard() {
   }
 
   const isNew = !!summary && reportingMonth === null;
-  const first = useFirstStatement(isNew);
+  const first = useFirstStatement(isNew, summary?.statementCount ?? 0);
   // A new customer with nothing to stand on sees no empty "today". One whose accounts did not load is told so.
   const showToday = !isNew || (accounts.data ? accounts.data.length > 0 : accounts.isError);
   const isNewest = month === reportingMonth;
@@ -73,7 +74,7 @@ export default function Dashboard() {
           ) : (
             <>
               <h1 className="font-display text-[1.65rem] font-semibold leading-tight tracking-[-0.025em] text-ink">Your money</h1>
-              <p className="mt-0.5 min-h-[1.25rem] text-sm text-muted">{first && (first.kind === 'none' ? 'No statements yet' : 'No statements added yet')}</p>
+              <p className="mt-0.5 min-h-[1.25rem] text-sm text-muted">{first && addedSoFar(first, summary?.statementCount ?? 0)}</p>
             </>
           )}
         </div>

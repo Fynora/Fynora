@@ -6,7 +6,7 @@ import { AddAmountOwedDialog, BalanceNotKnown } from '../../components/AddAmount
 import { BankLogo } from '../../components/BankLogo';
 import { Skeleton } from '../../design-system';
 import { isBalanceUnknown, leftOutNote } from '../../lib/amountOwed';
-import { closestToLimit } from '../../lib/budgetPace';
+import { closestToLimit, wholePercent } from '../../lib/budgetPace';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { trackNavigation } from '../../lib/trackNavigation';
 import type { Account, DashboardSummary } from '../../types';
@@ -142,7 +142,7 @@ function Meter({ name, now, target, fill, limit = false }: { name: string; now: 
     <li className="py-3">
       <div className="flex items-baseline justify-between gap-3 text-sm">
         <span className="min-w-0 truncate font-medium text-ink">{name}</span>
-        <span className={`flex-shrink-0 text-xs tabular-nums ${over ? 'font-medium text-danger' : 'text-muted'}`}>{share.toFixed(0)}%</span>
+        <span className={`flex-shrink-0 text-xs tabular-nums ${over ? 'font-medium text-danger' : 'text-muted'}`}>{wholePercent(share / 100)}%</span>
       </div>
       <div className="my-1.5 h-1.5 overflow-hidden rounded-full bg-ink/10" aria-hidden="true">
         <div className={`h-full rounded-full ${fill ? 'dash-fill' : ''} ${over ? 'bg-danger' : 'bg-ink/70'}`} style={{ width: `${Math.max(0, Math.min(100, share))}%` }} />

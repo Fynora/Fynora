@@ -105,9 +105,15 @@ export function limitProblem(text: string): string | null {
   return Number(trimmed.replace(/,/g, '')) > MAX_LIMIT ? 'Enter a smaller monthly limit.' : null;
 }
 
+/** 78. Never 100 before it is: a goal ₹300 short is not reached, and a budget with ₹30 left is not spent. */
+export function wholePercent(fraction: number): number {
+  const pct = Math.round(fraction * 100);
+  return pct === 100 && fraction < 1 ? 99 : pct;
+}
+
 /** "78%". Capped, because a tiny limit against a large spend would otherwise overflow the ring. */
 export function spentPercent(spentFrac: number): string {
-  const pct = Math.round(spentFrac * 100);
+  const pct = wholePercent(spentFrac);
   return pct > 999 ? '999%+' : `${pct}%`;
 }
 

@@ -1,6 +1,7 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { DashboardCard } from './DashboardCard';
+import { wholePercent } from '../../lib/budgetPace';
 import { fmtCurrency } from '../../lib/format';
 import { useLargeFontScale } from '../../lib/useLargeFontScale';
 import { cardShadowRoom, spacing, typography, useTheme } from '../../theme';
@@ -55,7 +56,7 @@ export function GoalsRow({ goals }: { goals: Goal[] }) {
                 />
               </Svg>
               <View style={styles.ringCenter} pointerEvents="none">
-                <Text style={[typography.labelS, { color: c.ink }]}>{rawPct.toFixed(0)}%</Text>
+                <Text style={[typography.labelS, { color: c.ink }]}>{wholePercent(rawPct / 100)}%</Text>
               </View>
             </View>
             <Text style={[typography.labelM, styles.name, { color: c.ink }]} numberOfLines={largeText ? 2 : 1}>

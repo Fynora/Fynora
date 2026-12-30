@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { ImportJobProgress, ImportSessionSummary } from '../api/endpoints';
-import { EXAMPLE_MONTH, firstStatement } from './firstStatement';
+import { addedSoFar, EXAMPLE_MONTH, firstStatement } from './firstStatement';
 import { barParts } from '../pages/dashboard/flowLayout';
 import { headline, parts } from './moneyFlow';
 
@@ -21,7 +21,8 @@ const session = (over: Partial<ImportSessionSummary> = {}): ImportSessionSummary
   bankName: 'HDFC Bank', periodStart: '2026-11-01', periodEnd: '2026-11-30', ...over,
 });
 const locked = (over = {}) => ({ lockedWithoutPassword: true, canAddPassword: true, passwordNeededBy: new Date(2027, 0, 5, 10).toISOString(), reviewDueAt: null, ...over });
-const card = (jobs: ImportJobProgress[], sessions: ImportSessionSummary[] = [], place: 'web' | 'phone' = 'web') => firstStatement({ jobs, sessions, now: NOW, place });
+const card = (jobs: ImportJobProgress[], sessions: ImportSessionSummary[] = [], place: 'web' | 'phone' = 'web', added = 0) =>
+  firstStatement({ jobs, sessions, now: NOW, place, added });
 
 describe('nothing uploaded', () => {
   it('asks for a statement and shows the example', () => {
@@ -33,6 +34,21 @@ describe('nothing uploaded', () => {
   it('is also what a cancelled upload, or one already added, leaves behind', () => {
     expect(card([job({ status: 'CANCELLED' })]).kind).toBe('none');
     expect(card([job({ status: 'COMPLETED', reviewState: 'IMPORTED', importSessionId: 's9' })]).kind).toBe('none');
+  });
+  it('does not ask for a first statement when one was added with nothing in it to count', () => {
+    expect(card([], [], 'web', 1)).toMatchObject({
+      kind: 'none', title: 'No income or spending to show yet',
+      line: 'The statement you added has none we can count. Add another one to see where your money goes.',
+      button: { does: 'import', label: 'Add another statement' }, example: 'Example month, not your money',
+    });
+    expect(card([], [], 'web', 2).line).toBe('The statements you added have none we can count. Add another one to see where your money goes.');
+    expect(card([job()], [], 'web', 1).kind).toBe('reading');
+  });
+  it('says how many statements are added, never "none" to someone who has uploaded one', () => {
+    expect(addedSoFar(card([]), 0)).toBe('No statements yet');
+    expect(addedSoFar(card([job()]), 0)).toBe('No statements added yet');
+    expect(addedSoFar(card([], [], 'web', 1), 1)).toBe('1 statement added');
+    expect(addedSoFar(card([job()], [], 'web', 2), 2)).toBe('2 statements added');
   });
 });
 
@@ -145,6 +161,12 @@ describe('ended without being added', () => {
     expect(card([job({ status: 'COMPLETED', reviewState: 'EXPIRED', importSessionId: 's1' })])).toMatchObject({
       kind: 'expired', title: "Your statement wasn't imported", button: { does: 'import', label: 'Upload it again' },
     });
+  });
+  it('is over once its time is up, though the uploads were listed before that', () => {
+    const read = job({ status: 'COMPLETED', reviewState: 'OPEN', importSessionId: 's1' });
+    expect(card([read], [session({ expiresAt: at(30, 11) })])).toMatchObject({ kind: 'expired', button: { does: 'import', label: 'Upload it again' } });
+    // Another one that can still be checked comes first.
+    expect(card([read], [session({ expiresAt: at(30, 11) }), session({ id: 's2' })])).toMatchObject({ kind: 'ready', id: 's2' });
   });
   it('is only news while it is the last thing that happened', () => {
     const failed = job({ jobId: 'f', status: 'FAILED', createdAt: at(20) });
