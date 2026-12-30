@@ -7,6 +7,7 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useNavigation, useRoute, useScrollToTop, type RouteProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { wholePercent } from '../lib/budgetPace';
 import { budgetsQueryKey } from '../lib/budgetsQueryKey';
 import { useDismissRecurring } from '../lib/useDismissRecurring';
 import { hapticSelectionIfChanged } from '../lib/haptics';
@@ -1148,7 +1149,7 @@ export function ClassicDashboardScreen() {
                       {b.categoryName}
                     </Text>
                     <Text style={[typography.labelS, { color: over ? c.dangerInk : c.mutedInk }]}>
-                      {rawPct.toFixed(0)}%
+                      {wholePercent(rawPct / 100)}%
                     </Text>
                   </View>
                   <ProgressBar testID={`budget-bar-${i}`} percent={rawPct} color={over ? c.danger : c.primary} />

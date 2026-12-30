@@ -138,7 +138,7 @@ jest.mock('react-native-safe-area-context', () => ({
 // screen didn't. mockNavigate (Track C/C6) is a plain jest.fn(): this screen only ever calls
 // navigate() to leave, never asserts on the result of being navigated TO, so nothing here needs
 // the shared-getParent()-stub shape the More-stack screens' own test files use.
-let mockRouteParams: { reimport?: unknown; sharedFile?: unknown; sharedFileError?: unknown } | undefined;
+let mockRouteParams: { resume?: unknown; reimport?: unknown; sharedFile?: unknown; sharedFileError?: unknown } | undefined;
 const mockNavigate = jest.fn();
 // The screen subscribes to 'focus' (to re-check the Free plan limit on returning to the tab); the
 // listeners are kept so a test can fire that return. One stable object, as the real hook returns.
@@ -1937,6 +1937,108 @@ describe('ImportScreen — a file shared while another is uploading', () => {
     expect(signal?.aborted).toBe(false);
     expect(getCurrentAppAlert()?.message).toBe('Not a statement file.');
     act(() => dismissCurrentAppAlert());
+  });
+});
+
+describe('ImportScreen — sent here to finish a check', () => {
+  const resume = (sessionId: string, nonce: number) => ({ resume: { sessionId, nonce } });
+  const staged = (id: string) => ({
+    sessionId: id, staging: { rows: [stagedRow(`row of ${id}`)], unparseableRows: [], detectedAccount: detected, totalParsed: 1, flaggedDuplicates: 0 },
+  });
+  beforeEach(() => {
+    mockRouteParams = undefined;
+    api.accounts.list.mockReset().mockResolvedValue([]);
+    api.categories.list.mockReset().mockResolvedValue([]);
+    api.import.listSessions.mockReset().mockResolvedValue([]);
+    api.import.stageCsv.mockReset();
+    api.import.getSession.mockReset().mockImplementation((id) => Promise.resolve(staged(id)) as never);
+  });
+  // One client for the whole test, as in the app: a second one would load everything again.
+  function open() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = () => <QueryClientProvider client={client}><ImportScreen /></QueryClientProvider>;
+    const { rerender } = render(view());
+    return async (params: typeof mockRouteParams) => {
+      mockRouteParams = params;
+      rerender(view());
+      await settle();
+    };
+  }
+
+  it('opens it, and only once for each ask', async () => {
+    const arrive = open();
+    await arrive(resume('s1', 1));
+    expect(await screen.findByText('Check your statement')).toBeOnTheScreen();
+    expect(screen.getByText('row of s1')).toBeOnTheScreen();
+    fireEvent.press(screen.getByText('Finish later'));
+    await settle();
+    await arrive(mockRouteParams);
+    expect(screen.queryByText('Check your statement')).toBeNull();
+    expect(api.import.getSession).toHaveBeenCalledTimes(1);
+    await arrive(resume('s1', 2));
+    expect(await screen.findByText('Check your statement')).toBeOnTheScreen();
+  });
+
+  it('waits for the accounts, which decide where the statement goes', async () => {
+    let answer: (accounts: never[]) => void = () => {};
+    api.accounts.list.mockImplementation(() => new Promise((resolve) => { answer = resolve as never; }));
+    mockRouteParams = resume('s1', 1);
+    open();
+    await settle();
+    expect(screen.getByText('Opening your statement')).toBeOnTheScreen();
+    expect(screen.queryByText('Import a statement')).toBeNull();
+    expect(api.import.getSession).not.toHaveBeenCalled();
+    await act(async () => { answer([]); });
+    expect(await screen.findByText('Check your statement')).toBeOnTheScreen();
+  });
+
+  it('leaves the same check as it is when it is already open', async () => {
+    const arrive = open();
+    await arrive(resume('s1', 1));
+    await screen.findByText('Check your statement');
+    await arrive(resume('s1', 2));
+    expect(screen.getByText('row of s1')).toBeOnTheScreen();
+    expect(api.import.getSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes the place of another check', async () => {
+    const arrive = open();
+    await arrive(resume('s1', 1));
+    await screen.findByText('row of s1');
+    await arrive(resume('s2', 2));
+    expect(await screen.findByText('row of s2')).toBeOnTheScreen();
+    expect(screen.queryByText('row of s1')).toBeNull();
+  });
+
+  it('does not stop a statement that is being uploaded', async () => {
+    let signal: AbortSignal | undefined;
+    api.import.stageCsv.mockImplementation((_file, _onProgress, s) => { signal = s; return new Promise(() => {}); });
+    const arrive = open();
+    await arrive({ sharedFile: { file: { uri: 'file:///cache/first.csv', name: 'first.csv', type: 'text/csv' }, format: 'CSV', nonce: 1 } });
+    await arrive(resume('s1', 2));
+    expect(signal?.aborted).toBe(false);
+    expect(api.import.getSession).not.toHaveBeenCalled();
+    expect(getCurrentAppAlert()?.message).toBe("Fynora is still working on another statement. When it's done, open this one again.");
+    act(() => dismissCurrentAppAlert());
+  });
+
+  it('keeps a file that was waiting to be uploaded for after it', async () => {
+    const arrive = open();
+    await arrive({ sharedFile: { file: { uri: 'file:///cache/next.pdf', name: 'next.pdf', type: 'application/pdf' }, format: 'PDF', nonce: 1 } });
+    expect(await screen.findByText('next.pdf')).toBeOnTheScreen();
+    await arrive(resume('s1', 2));
+    expect(await screen.findByText('row of s1')).toBeOnTheScreen();
+    fireEvent.press(screen.getByText('Finish later'));
+    await settle();
+    expect(screen.getByText('next.pdf')).toBeOnTheScreen();
+  });
+
+  it('says so when it can no longer be opened', async () => {
+    api.import.getSession.mockRejectedValue(new Error('gone'));
+    const arrive = open();
+    await arrive(resume('s1', 1));
+    expect(await screen.findByText(/^We couldn't reopen that import/)).toBeOnTheScreen();
+    expect(screen.queryByText('Opening your statement')).toBeNull();
   });
 });
 

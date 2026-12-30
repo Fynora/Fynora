@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { accountsApi, budgetsApi, goalsApi } from '../../api/endpoints';
 import { notKnown } from '../../lib/accountWords';
 import { isBalanceUnknown, leftOutNote } from '../../lib/amountOwed';
-import { closestToLimit } from '../../lib/budgetPace';
+import { closestToLimit, wholePercent } from '../../lib/budgetPace';
 import { budgetsQueryKey } from '../../lib/budgetsQueryKey';
 import { currentYearMonth, monthLabelLong } from '../../lib/format';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
@@ -154,7 +154,7 @@ function Meter({ name, now, target, limit = false }: { name: string; now: number
     <View style={styles.meter}>
       <View style={styles.meterWords}>
         <Text numberOfLines={largeText ? 2 : 1} style={[typography.labelM, styles.meterName, { color: c.ink }]}>{name}</Text>
-        <Text style={[typography.labelS, { color: over ? c.dangerInk : c.mutedInk }]}>{share.toFixed(0)}%</Text>
+        <Text style={[typography.labelS, { color: over ? c.dangerInk : c.mutedInk }]}>{wholePercent(share / 100)}%</Text>
       </View>
       <View style={[styles.track, { backgroundColor: c.border }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Animated.View style={[styles.fill, { backgroundColor: over ? c.danger : c.primary }, fill]} />

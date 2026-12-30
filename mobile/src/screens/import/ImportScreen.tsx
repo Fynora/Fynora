@@ -49,7 +49,7 @@ import {
   categoryGuessCount, checkDuplicatesLabel, fileIntoCollapsed, importBarMessage, reviewLists, skipAllLabel,
 } from '../../lib/importQuestions';
 import { doneCountsLine, statementMonthOf } from '../../lib/importDone';
-import { SkeletonBox, SkeletonGroup } from '../../components/skeletons/Skeletons';
+import { SkeletonBox, SkeletonGroup, SkeletonListRow } from '../../components/skeletons/Skeletons';
 import { DoneChanges } from './DoneChanges';
 import { FoldLine } from './FoldLine';
 import { ImportBar } from './ImportBar';
@@ -217,6 +217,7 @@ export function ImportScreen() {
   const queryClient = useQueryClient();
   const route = useRoute<RouteProp<AppTabParamList, 'Import'>>();
   const navigation = useNavigation<BottomTabNavigationProp<AppTabParamList>>();
+  const resumeParam = route.params?.resume;
   const reimportParam = route.params?.reimport;
   const sharedFileParam = route.params?.sharedFile;
   const sharedFileErrorParam = route.params?.sharedFileError;
@@ -565,6 +566,7 @@ export function ImportScreen() {
   // during render instead) -- a ref is also simply the more accurate tool here, the same way
   // attemptKey/ownershipAcknowledged just above are refs rather than state for the same reason.
   const consumedSharedFileNonceRef = useRef<number | null>(null);
+  const consumedResumeNonceRef = useRef<number | null>(null);
   // The followed job that failed or was cancelled, so nothing promises it will still be ready.
   const endedJob = useRef<string | null>(null);
 
@@ -792,6 +794,30 @@ export function ImportScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharedFileParam, sharedFileErrorParam]);
 
+  /**
+   * Sent here to finish a check (the dashboard's first-statement card), as "Review" in "Ready to review"
+   * does. Once for each arrival, and only once the accounts are known or cannot be: they decide which
+   * account the statement is offered to.
+   */
+  const accountsAnswered = !accountsQ.isPending || accountsUnavailable;
+  useEffect(() => {
+    if (!resumeParam || !accountsAnswered || resumeParam.nonce === consumedResumeNonceRef.current) return;
+    consumedResumeNonceRef.current = resumeParam.nonce;
+    const id = resumeParam.sessionId;
+    // This very statement is open, about to open, or just imported: what was answered in it stays.
+    if (id === resumingId || (id === sessionId && (step !== 'upload' || uploadCompleted))) return;
+    if (busyWithStatement) {
+      AppAlert.alert("That statement wasn't opened", "Fynora is still working on another statement. When it's done, open this one again.");
+      return;
+    }
+    if (step !== 'upload') resetToUpload();
+    // A followed upload that finishes now must not open over this one.
+    resets.current += 1;
+    void resumeSession(id);
+    // Keyed on the arrival alone, as the shared file above is, and for the same reason.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumeParam, accountsAnswered]);
+
   // A re-import opened from History while an upload was running, or a review was being opened: the
   // answer must not put that statement's rows into the re-import, which would import them there.
   useEffect(() => {
@@ -861,8 +887,8 @@ export function ImportScreen() {
    *  of. `message`: what to tell the person on the cleared screen. */
   function resetToUpload(arrival?: { note?: string | null; message?: string | null }) {
     keepUnfinishedReview();
-    // A file left waiting while a re-import was reviewed is still wanted when that review is over.
-    const stillWaiting = !arrival && reimport !== null && pendingPdf !== null;
+    // A file left waiting while another statement was reviewed is still wanted when that review is over.
+    const stillWaiting = !arrival && step !== 'upload' && pendingPdf !== null;
     // A review left behind is offered again in "Ready to review".
     void unfinishedQ.refetch();
     // A file shared in while one of the upload step's sheets is open must not land underneath it.
@@ -1689,6 +1715,23 @@ export function ImportScreen() {
   // ---- upload ----
   if (step === 'upload') {
     const uploading = uploadProgress !== null;
+    if (resumeParam && (resumingId === resumeParam.sessionId || !accountsAnswered)) {
+      return (
+        <GlassScreen key="statement-opening" style={[styles.flex, { paddingTop: insets.top + spacing.md }]}>
+          <View style={styles.padded}>
+            {header}
+            <Card>
+              <Text accessibilityRole="header" style={[styles.body, { color: c.ink }]}>Opening your statement</Text>
+              <SkeletonGroup testID="statement-opening">
+                <SkeletonListRow />
+                <SkeletonListRow />
+                <SkeletonListRow divider={false} />
+              </SkeletonGroup>
+            </Card>
+          </View>
+        </GlassScreen>
+      );
+    }
     // A file waiting or uploading takes the whole screen (spec 2026-12-23): shared in from an email,
     // it used to sit below the lists and tips with nothing saying it had arrived. An in-flight (or
     // just-finished) upload comes before the password card, which only reappears once neither is true

@@ -33,10 +33,12 @@ interface Props {
   selectedKey: string | null;
   /** A part was tapped, on the bar or in the list. */
   onPress: (part: FlowPart) => void;
+  /** A made-up month: every part is read out as an example, and none has payments to open. */
+  example?: boolean;
 }
 
 /** One month's money as a bar, with its parts named in a list under it, three to a row. */
-export function FlowBar({ flow, drawn, fill, selectedKey, onPress }: Props) {
+export function FlowBar({ flow, drawn, fill, selectedKey, onPress, example = false }: Props) {
   const [width, setWidth] = useState(0);
   const largeText = useLargeFontScale();
   const filled = useSharedValue(fill ? 0 : 1);
@@ -79,8 +81,8 @@ export function FlowBar({ flow, drawn, fill, selectedKey, onPress }: Props) {
           const name = partName(flow, part);
           return (
             <Pressable key={part.key} onPress={() => onPress(part)} accessibilityRole="button" accessibilityState={{ selected }}
-              accessibilityLabel={[name, fmtCurrency(part.shown), describePart(flow, part).share].filter(Boolean).join(', ')}
-              accessibilityHint={selected && part.id ? 'Opens its payments' : undefined}
+              accessibilityLabel={[example ? `Example: ${name}` : name, fmtCurrency(part.shown), describePart(flow, part).share].filter(Boolean).join(', ')}
+              accessibilityHint={selected && part.id && !example ? 'Opens its payments' : undefined}
               style={[styles.item, { width: largeText ? '100%' : '33.33%' }, selected && styles.itemChosen]}>
               <View style={[styles.swatch, { backgroundColor: FLOW_TONES.parts[slotOf(part, i)] }]} />
               <HeroText type="labelS" tone="soft" numberOfLines={largeText ? 2 : 1}>{name}</HeroText>

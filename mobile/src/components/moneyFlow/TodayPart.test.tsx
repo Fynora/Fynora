@@ -101,6 +101,13 @@ describe('TodayPart', () => {
     expect(await screen.findByText('120%')).toBeOnTheScreen();
   });
 
+  it('does not call a goal full before it is', async () => {
+    goals.mockResolvedValue([{ id: 'g', name: 'Trip', targetAmount: 100000, currentAmount: 99700 }]);
+    await show();
+    expect(await screen.findByText('99%')).toBeOnTheScreen();
+    expect(screen.queryByText('100%')).toBeNull();
+  });
+
   it('shows the three budgets closest to their limit, the closest first', async () => {
     budgets.mockResolvedValue([
       { id: '1', categoryName: 'Rent', monthlyLimit: 40000, spentThisMonth: 20000 }, { id: '2', categoryName: 'Fuel', monthlyLimit: 3000, spentThisMonth: 900 },

@@ -80,6 +80,13 @@ describe('Goals', () => {
     expect(await screen.findByText('Completed')).toBeInTheDocument();
   });
 
+  it('is not 100% complete before the target is reached', async () => {
+    vi.mocked(goalsApi.list).mockResolvedValue([goal({ id: 'g1', name: 'New Laptop', targetAmount: 100000, currentAmount: 99700 })]);
+    renderPage();
+    expect(await screen.findByText('99% complete')).toBeInTheDocument();
+    expect(screen.queryByText('Completed')).not.toBeInTheDocument();
+  });
+
   // Bug fix: the bar's width has to stay capped at 100% (nothing to gain from a fill wider than
   // its own track), but the "X% complete" TEXT next to it was reusing that same capped value --
   // so a goal funded past its target displayed a stuck "100% complete" forever.

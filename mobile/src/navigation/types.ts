@@ -248,10 +248,11 @@ export type AppTabParamList = {
   // Transactions tab carries none and the screen shows everything, as always.
   // `everything` (a per-arrival nonce): every payment, whatever an earlier visit narrowed the tab to.
   Transactions: { filters?: LedgerDrillThroughFilters; everything?: number } | undefined;
-  // Params only ever set when arriving from "Re-import" on the Statement History screen; a normal
+  // `resume` opens the check of a statement that has been read, from the dashboard's first-statement card.
+  // The others are set when arriving from "Re-import" on the Statement History screen or a shared file; a normal
   // tap on the Import tab carries none and the screen starts at its upload step as always.
   Import:
-    | { reimport?: ReimportParams; sharedFile?: SharedStatementFile; sharedFileError?: SharedStatementError }
+    | { resume?: { sessionId: string; nonce: number }; reimport?: ReimportParams; sharedFile?: SharedStatementFile; sharedFileError?: SharedStatementError }
     | undefined;
   // Set only when Import's Done step sends the person to one month; nonce re-applies a repeat visit.
   Insights: { month?: string; nonce?: number } | undefined;

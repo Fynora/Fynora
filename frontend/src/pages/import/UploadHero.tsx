@@ -10,33 +10,17 @@ import { ImportProgress } from '../../components/ImportProgress';
 import { PasswordInput } from '../../components/PasswordInput';
 import { ConfirmDialog, Skeleton } from '../../design-system';
 import type { DiscardReason } from '../../lib/discardReasons';
-import { longMonth } from '../../lib/statementMonths';
-import { spanText } from '../../lib/statementTimeline';
+import { readyStatement } from '../../lib/firstStatement';
 import { trackNavigation } from '../../lib/trackNavigation';
-import { toLocalDateString } from '../../utils/date';
-import { dayAndTime, payments } from './importText';
+import { dayAndTime } from './importText';
 import type { useStatementUpload } from './useStatementUpload';
 
 type Upload = ReturnType<typeof useStatementUpload>;
 
-/** "November", "November 2025" in another year, "16 Jul to 15 Aug", or null when the file prints no dates. */
-function periodName(s: ImportSessionSummary, today: string): string | null {
-  if (!s.periodStart || !s.periodEnd) return null;
-  const thisYear = s.periodEnd.slice(0, 4) === today.slice(0, 4);
-  const month = s.periodStart.slice(0, 7);
-  return month === s.periodEnd.slice(0, 7) ? longMonth(month, !thisYear) : spanText(s.periodStart, s.periodEnd, !thisYear);
-}
-
 /** What an unfinished import is called, and one line about it. */
-function describe(s: ImportSessionSummary, today = toLocalDateString(new Date())): { title: string; line: string } {
-  const period = periodName(s, today);
-  const named = period !== null && !!s.bankName;
-  const parts = [named ? s.bankName! : null, payments(s.rowCount)];
-  if (s.openQuestions) parts.push(`${s.openQuestions} ${s.openQuestions === 1 ? 'needs' : 'need'} an answer`);
-  return {
-    title: named ? `Your ${period} statement is ready to check` : `${s.fileName} is ready to check`,
-    line: `${parts.filter(Boolean).join(', ')}. Removed on ${dayAndTime(s.expiresAt)}.`,
-  };
+function describe(s: ImportSessionSummary): { title: string; line: string } {
+  const { title, about } = readyStatement(s, new Date());
+  return { title, line: `${about}. Removed on ${dayAndTime(s.expiresAt)}.` };
 }
 
 const PAPER = [

@@ -3,7 +3,8 @@ import { AccessibilityInfo, Dimensions, Keyboard, RefreshControl, StyleSheet } f
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useNavigation, useScrollToTop } from '@react-navigation/native';
 import {
-  accountsApi, budgetsApi, dashboardApi, entitlementsApi, exitSurveyApi, goalsApi, reportsApi, transactionsApi,
+  accountsApi, budgetsApi, dashboardApi, entitlementsApi, exitSurveyApi, goalsApi, importApi, importJobsApi, reportsApi, transactionsApi,
+  type ImportJobProgress, type ImportSessionSummary,
 } from '../api/endpoints';
 import { ToastProvider } from '../context/ToastContext';
 import { withBypass } from '../lib/changeSync';
@@ -45,6 +46,8 @@ jest.mock('../api/endpoints', () => ({
   accountsApi: { list: jest.fn(), update: jest.fn() },
   budgetsApi: { list: jest.fn() },
   goalsApi: { list: jest.fn() },
+  importApi: { listSessions: jest.fn() },
+  importJobsApi: { recent: jest.fn() },
   entitlementsApi: { mine: jest.fn() },
   categoriesApi: { list: jest.fn().mockResolvedValue([]) },
   peopleApi: {},
@@ -122,6 +125,9 @@ beforeEach(() => {
   (budgetsApi.list as jest.Mock).mockReset().mockResolvedValue([{ id: 'b', categoryName: 'Groceries', monthlyLimit: 5000, spentThisMonth: 5200 }]);
   (goalsApi.list as jest.Mock).mockReset().mockResolvedValue([]);
   (reportsApi.availableMonths as jest.Mock).mockReset().mockResolvedValue(['2026-10', '2026-11']);
+  (importApi.listSessions as jest.Mock).mockReset().mockResolvedValue([]);
+  (importJobsApi.recent as jest.Mock).mockReset().mockResolvedValue([]);
+  mockFocus.focused = true;
   forMonth.mockReset().mockResolvedValue({ month: '2026-10', income: 100000, expense: 90000, moneyFlow: october });
   (reportsApi.trend as jest.Mock).mockReset().mockResolvedValue([trendPoint('2026-10', october), trendPoint('2026-11', november)]);
   (transactionsApi.search as jest.Mock).mockReset().mockResolvedValue({ content: [], totalElements: 0 });
@@ -334,19 +340,29 @@ describe('the money flow dashboard', () => {
 describe('a new account', () => {
   beforeEach(() => {
     summaryApi.mockResolvedValue(summary({
-      reportingMonth: null, reportingMonthIsCurrent: true, moneyFlow: null, netWorth: 0, monthlyIncome: 0, monthlyExpense: 0, limitedHistory: true, historyMonthCount: 0,
+      reportingMonth: null, statementCount: 0, reportingMonthIsCurrent: true, moneyFlow: null, netWorth: 0, monthlyIncome: 0, monthlyExpense: 0, limitedHistory: true, historyMonthCount: 0,
     }));
     (reportsApi.availableMonths as jest.Mock).mockResolvedValue([]);
   });
 
-  it('is asked for a statement, with no figures and no today part', async () => {
+  const jobs = importJobsApi.recent as jest.Mock;
+  const sessions = importApi.listSessions as jest.Mock;
+  const job = (over: Partial<ImportJobProgress>): ImportJobProgress => ({
+    jobId: 'j1', fileName: 'november.pdf', status: 'PARSING', userStatus: 'PROCESSING', rowsTotal: null, rowsProcessed: 0,
+    createdAt: new Date().toISOString(), startedAt: null, finishedAt: null, importSessionId: null, error: null, correlationId: null, ...over,
+  });
+  const review = (over: Partial<ImportSessionSummary> = {}): ImportSessionSummary => ({
+    id: 's1', fileName: 'november.pdf', rowCount: 48, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 86_400_000).toISOString(), ...over,
+  });
+
+  it('is asked for a statement, and shown an example that says it is one', async () => {
     accounts.mockResolvedValue([]);
     show();
-    expect(await screen.findByText('Import a statement to see where your money goes.')).toBeOnTheScreen();
+    expect(await screen.findByText('See where your money went last month')).toBeOnTheScreen();
     expect(screen.getByRole('header', { name: 'Your money' })).toBeOnTheScreen();
     expect(screen.getByText('No statements yet')).toBeOnTheScreen();
-    expect(screen.getByText('A PDF or CSV from your bank. One month is enough to start.')).toBeOnTheScreen();
-    expect(words()).not.toContain('₹');
+    expect(screen.getByText('Example month, not your money')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Example: You kept ₹28,100 of the ₹85,000 that came in.')).toBeOnTheScreen();
     expect(screen.queryByText('Where you stand today')).toBeNull();
     expect(screen.queryByRole('button', { name: "Today's position" })).toBeNull();
     expect(screen.queryByText('Based on a short history')).toBeNull();
@@ -357,12 +373,127 @@ describe('a new account', () => {
     expect((useMarkInteractive as jest.Mock).mock.calls.at(-1)).toEqual([true]);
   });
 
+  it('tells the share of a part of the example, and never opens payments from it', async () => {
+    show();
+    const rent = await screen.findByRole('button', { name: 'Example: Rent, ₹22,000, 26% of what came in' });
+    fireEvent.press(rent);
+    expect(screen.getByTestId('example-detail')).toHaveTextContent('Rent ₹22,000, 26% of what came in.');
+    expect(rent.props.accessibilityHint).toBeUndefined();
+    fireEvent.press(rent);
+    expect(screen.getByTestId('example-detail')).toHaveTextContent('Tap a part to see its share.');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('still sees where it stands once there is an account, without a score', async () => {
     show();
     expect(await screen.findByText('Sample Savings')).toBeOnTheScreen();
-    expect(screen.getByText('Import a statement to see where your money goes.')).toBeOnTheScreen();
+    expect(await screen.findByText('See where your money went last month')).toBeOnTheScreen();
     expect(screen.queryByText('Financial health')).toBeNull();
   });
+
+  it('goes straight into checking a statement that is ready', async () => {
+    sessions.mockResolvedValue([review()]);
+    show();
+    expect(await screen.findByText('Your statement is ready to check')).toBeOnTheScreen();
+    expect(screen.getByText('No statements added yet')).toBeOnTheScreen();
+    expect(screen.queryByText(/^Example/)).toBeNull();
+    expect(screen.getByLabelText('Step 3 of 4: Checked by you')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Finish checking' }));
+    expect(navigate).toHaveBeenCalledWith('Import', { resume: { sessionId: 's1', nonce: expect.any(Number) } });
+  });
+
+  it('sends a statement of several accounts to the website', async () => {
+    sessions.mockResolvedValue([review({ multiAccount: true })]);
+    show();
+    expect(await screen.findByText(/finish it on the Fynora website/)).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Finish checking' })).toBeNull();
+  });
+
+  it.each([
+    ['Add password', { status: 'HELD_FOR_REVIEW', lockedHold: { lockedWithoutPassword: true, canAddPassword: true, passwordNeededBy: null, reviewDueAt: null } }],
+    ['See progress', { status: 'PARSING' }],
+    ['See what happened', { status: 'FAILED', error: 'This PDF is a scan.' }],
+  ] as const)('%s opens the uploads that are not finished', async (name, over) => {
+    jobs.mockResolvedValue([job(over as Partial<ImportJobProgress>)]);
+    show();
+    fireEvent.press(await screen.findByRole('button', { name }));
+    expect(navigate).toHaveBeenCalledWith('More', { screen: 'Statements', params: { openUploads: expect.any(Number) }, initial: false });
+  });
+
+  it('asks again on coming back to the tab, and says what changed', async () => {
+    const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
+    jobs.mockResolvedValue([job({})]);
+    const { rerender } = show();
+    await screen.findByText("We're reading your statement");
+    expect(say).not.toHaveBeenCalled();
+    mockFocus.focused = false;
+    rerender(tree());
+    jobs.mockResolvedValue([job({ status: 'COMPLETED', reviewState: 'OPEN', importSessionId: 's1' })]);
+    sessions.mockResolvedValue([review()]);
+    mockFocus.focused = true;
+    rerender(tree());
+    expect(await screen.findByText('Your statement is ready to check')).toBeOnTheScreen();
+    expect(say).toHaveBeenCalledWith('Your statement is ready to check', { queue: true });
+    say.mockRestore();
+  });
+
+  it('asks for a statement when neither list loads', async () => {
+    jobs.mockRejectedValue(new Error('down'));
+    sessions.mockRejectedValue(new Error('down'));
+    show();
+    expect(await screen.findByRole('button', { name: 'Import statement' })).toBeOnTheScreen();
+  });
+
+  it('asks again by itself after a list did not load', async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    try {
+      jobs.mockRejectedValue(new Error('down'));
+      sessions.mockRejectedValue(new Error('down'));
+      show();
+      await screen.findByText('See where your money went last month');
+      // The card stays while the lists are on their way again.
+      let answer: (list: ImportJobProgress[]) => void = () => {};
+      jobs.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      sessions.mockResolvedValue([]);
+      await act(async () => { await jest.advanceTimersByTimeAsync(15_100); });
+      expect(screen.getByText('See where your money went last month')).toBeOnTheScreen();
+      await act(async () => { answer([job({ status: 'HELD_FOR_REVIEW' })]); });
+      expect(await screen.findByText("We're checking your statement by hand")).toBeOnTheScreen();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('knows a statement was added even when it holds nothing to count', async () => {
+    summaryApi.mockResolvedValue({ ...await summaryApi(), statementCount: 1 });
+    show();
+    expect(await screen.findByText('No income or spending to show yet')).toBeOnTheScreen();
+    expect(screen.getByText('1 statement added')).toBeOnTheScreen();
+    expect(screen.queryByText('No statements yet')).toBeNull();
+  });
+
+  it('waits for both lists before it says anything', async () => {
+    jobs.mockReturnValue(new Promise(() => {}));
+    show();
+    expect(await screen.findByLabelText('Loading your first statement')).toBeOnTheScreen();
+    expect(screen.queryByText('No statements yet')).toBeNull();
+    expect((useMarkInteractive as jest.Mock).mock.calls.at(-1)).toEqual([false]);
+  });
+
+  it('a pull asks for the uploads again', async () => {
+    show();
+    await screen.findByText('No statements yet');
+    const before = [jobs.mock.calls.length, sessions.mock.calls.length];
+    await act(async () => { screen.UNSAFE_getByType(RefreshControl).props.onRefresh(); });
+    expect([jobs.mock.calls.length, sessions.mock.calls.length]).toEqual(before.map((n) => n + 1));
+  });
+});
+
+it('asks nothing about uploads for a customer with a statement', async () => {
+  show();
+  await sentence();
+  expect(importJobsApi.recent).not.toHaveBeenCalled();
+  expect(importApi.listSessions).not.toHaveBeenCalled();
 });
 
 describe('when something cannot be loaded', () => {
@@ -511,7 +642,7 @@ describe('Ask Fyn on Home', () => {
   });
   it('is not there for someone with no payments yet', async () => {
     fynOn();
-    summaryApi.mockResolvedValue(summary({ reportingMonth: null, moneyFlow: null }));
+    summaryApi.mockResolvedValue(summary({ reportingMonth: null, statementCount: 0, moneyFlow: null }));
     show();
     await screen.findByText('No statements yet');
     expect(screen.queryByRole('button', { name: /Ask Fyn/ })).toBeNull();

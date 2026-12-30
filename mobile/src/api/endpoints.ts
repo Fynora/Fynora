@@ -584,6 +584,14 @@ export interface ImportSessionSummary {
   expiresAt: string;
   /** Covers more than one account: the phone lists it to finish on the web, which reviews it. */
   multiAccount?: boolean;
+  // What the statement says about itself. Null when not known, or when its accounts differ. All optional:
+  // a server deployed before them omits the fields.
+  bankName?: string | null;
+  accountType?: string | null;
+  periodStart?: string | null;
+  periodEnd?: string | null;
+  /** Possible duplicates still without an answer, counting the answers saved so far. */
+  openQuestions?: number;
 }
 
 export interface StagingResult {
@@ -825,6 +833,8 @@ export interface ImportJobProgress {
   // clock. Optional because a server deployed before it omits the field -- which must read as
   // "within the promise", never as overdue.
   holdOverdue?: boolean;
+  /** When the promised 48 hours of a team check end. Null for any other job, and for a locked one still waiting for its password. */
+  holdDueAt?: string | null;
   // Where a COMPLETED job's review stands (ImportJobReviewStates on the server): OPEN, IMPORTED,
   // or EXPIRED -- read, never confirmed, and past its expiry, so nothing was imported. Null for any
   // other status. Optional because a server deployed before it omits the field, which reads as OPEN.

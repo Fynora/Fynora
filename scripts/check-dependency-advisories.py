@@ -212,7 +212,14 @@ ACCEPTED = [
     # breaks a declared range, so re-check on every Expo SDK update: run
     # `grep -rn minimatch node_modules/@expo/fingerprint/build --include=*.js` in mobile/, and if it
     # uses more than those four members, compare the fingerprint under both versions again. Once
-    # @expo/fingerprint declares minimatch ^11.0.8 or later itself, delete the override.
+    # @expo/fingerprint declares minimatch ^11.0.25 or later itself, delete the override.
+    #
+    # Surfaced 2026-12-30, fixed rather than accepted: GHSA-p9q2-3w37-w9wr (minimatch: slow
+    # compiling of a crafted pattern) in mobile, reached as @expo/fingerprint and as
+    # @sentry/react-native -> @sentry/bundler-plugins -> glob 14. Patched in 11.0.25, inside every
+    # parent's range, so `npm update minimatch --package-lock-only` moved every 11.x copy, and the
+    # two overrides above now ask for ^11.0.25. createFingerprintAsync on the mobile app gave the
+    # same hash and the same sources under the old and the new version, with package.json unchanged.
     #
     # Surfaced 2026-12-10 (published that day), fixed rather than accepted: GHSA-2xp8-p559-r942,
     # GHSA-4x64-245j-54h4 and GHSA-9j36-46c5-8qff (css-what: stack overflow on deeply nested
