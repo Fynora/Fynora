@@ -80,14 +80,14 @@ The design and this plan go in PR 1. Before each push, check the repository's vi
 
 **Interfaces, produces:** every export of the three web files, unchanged.
 
-- [ ] **Step 1: Bring the tests over**, dropping only the `vitest` import. `accountForm.ts` has no test of its own on the web: write one, for both apps, covering `onlyLastFour` (a full pasted number), `maskedNumber`, `digitsProblem`, `ifscProblem`, `mayHaveGoneThrough` (no reply, 503, 409) and `afterFailedSave` (changed, gone, list also fails). Run. Expected on the phone: FAIL, module not found.
-- [ ] **Step 2: Add the fields**, with the web's comments.
+- [x] **Step 1: Bring the tests over**, dropping only the `vitest` import. `accountForm.ts` has no test of its own on the web: write one, for both apps, covering `onlyLastFour` (a full pasted number), `maskedNumber`, `digitsProblem`, `ifscProblem`, `mayHaveGoneThrough` (no reply, 503, 409) and `afterFailedSave` (changed, gone, list also fails). Run. Expected on the phone: FAIL, module not found.
+- [x] **Step 2: Add the fields**, with the web's comments.
   - `Account`: `aaSyncStale?: boolean`, `balanceSource?`, `balanceAsOf?`, `paymentsAfterBalance?`, `handTypedPayments?`, `version?`.
   - `DashboardSummary` and `NetWorthData`: `accountsWithUnknownBalance?: number`.
   - `AccountRequest`: `balanceTyped?`, `version?`, `idempotencyKey?`, `clearCreditLimit?`, `clearDueDate?`.
   - `errorCodes.ts`: `NOT_FOUND`, `CONFLICT`, `ACCOUNT_CHANGED_SINCE`, `ACCOUNT_KEY_REUSED`.
-- [ ] **Step 3: Point the web files at `./calendar`, then copy them with `cp`.** Add all three to `SHARED`. Expected: PASS in both apps, type checks clean, 8 files the same. A trial on 2026-12-30 did this: all four rule files compiled on the phone, and the 67 tests for words, months and amounts passed there.
-- [ ] **Step 4: Commit** `feat(mobile): bring over the web's account rules`.
+- [x] **Step 3: Point the web files at `./calendar`, then copy them with `cp`.** Add all three to `SHARED`. Expected: PASS in both apps, type checks clean, 8 files the same. A trial on 2026-12-30 did this: all four rule files compiled on the phone, and the 67 tests for words, months and amounts passed there.
+- [x] **Step 4: Commit** `feat(mobile): bring over the web's account rules`.
 
 ### Task 3: "Not known" on every phone screen (section 7)
 

@@ -168,6 +168,8 @@ export interface AccountRequest {
   name: string;
   accountType: string;
   balance?: number;
+  /** Adding only: the person entered the balance, so a 0 is a real one and not "nothing yet". */
+  balanceTyped?: boolean;
   creditLimit?: number;
   dueDate?: string;
   investmentKind?: string;
@@ -176,6 +178,13 @@ export interface AccountRequest {
   bankId?: string;
   branchName?: string;
   ifscCode?: string;
+  /** Editing only: Account.version as it was when the form opened. A newer change is then refused (ACC_004). */
+  version?: number;
+  /** Adding only: one key per opening of the form, sent again on a retry (lib/idempotencyKey). */
+  idempotencyKey?: string;
+  /** Editing only: true empties the field; leaving the field out keeps it. */
+  clearCreditLimit?: boolean;
+  clearDueDate?: boolean;
 }
 
 // Every bank a person can pick: the built-in registry plus admin-added banks, never OTHER (the
@@ -1225,6 +1234,8 @@ export interface NetWorthData {
   // Cards left out of totalLiabilities and netWorth because their amount owed is not known
   // (lib/amountOwed.ts). Optional: an older server does not send it.
   cardsWithUnknownAmountOwed?: number;
+  // Bank accounts and wallets left out the same way. Optional for the same reason.
+  accountsWithUnknownBalance?: number;
 }
 export const networthApi = {
   current: () => api.get<NetWorthData>('/networth').then((r) => r.data),

@@ -1,13 +1,11 @@
 import type { Account } from '../types';
-import { formatDate } from '../utils/date';
 import { isBalanceUnknown } from './amountOwed';
-import { dayMonth, daysBetween } from './people';
-import { longMonth } from './statementMonths';
+import { dayMonth, daysBetween, formatDate, longMonth } from './calendar';
 import { money } from './statementRows';
 
 /**
  * What the Accounts page says about a balance: where it comes from, how old it is, and what deleting
- * the account does. No screen code, so the phone app can take the same words. Dates are YYYY-MM-DD.
+ * the account does. No screen code: the phone app has this same file. Dates are YYYY-MM-DD.
  * Design: docs/superpowers/specs/2026-12-29-accounts-web-redesign-design.md, sections 4 and 6.5.
  */
 

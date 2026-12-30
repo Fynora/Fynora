@@ -72,8 +72,25 @@ export interface Account {
   // Ported from frontend/src/types/index.ts's Account -- see accountMatch.ts's own comment on
   // why the two clients' copies of this logic have to stay in lockstep.
   primarySource: 'MANUAL' | 'ACCOUNT_AGGREGATOR';
-  // False only for a credit card whose balance was summed from zero off statements with no closing
-  // balance (AmountOwedRule on the backend): show "Amount owed not known", never the figure.
+  // Meaningful only when primarySource is ACCOUNT_AGGREGATOR -- true once that account's ACTIVE
+  // link has gone unsynced past the outage threshold (AccountAggregatorLinkStalenessService on
+  // the backend). The web's import account picker re-enables the option when this is true, instead of
+  // leaving a stale-linked account permanently unselectable.
+  aaSyncStale?: boolean;
+  // Where the balance comes from (BalanceFacts on the backend). NOT_KNOWN: nothing ever stated it, so
+  // show no figure (lib/amountOwed.ts isBalanceUnknown). Null for an investment; missing from an older
+  // server.
+  balanceSource?: 'STATEMENT' | 'TYPED' | 'ADDED_UP' | 'NOT_KNOWN' | null;
+  // The day the balance was right (YYYY-MM-DD): the statement's last day, or the day it was typed.
+  balanceAsOf?: string | null;
+  // How many payments moved the balance after that. Null when no stated figure is there to be after.
+  paymentsAfterBalance?: number | null;
+  // Payments the person typed in. They are in no statement, so deleting the account loses them.
+  handTypedPayments?: number | null;
+  // Changes with every save. Sent back on an edit, so an old tab can't save over a newer change.
+  version?: number | null;
+  // False when nothing ever stated the balance (AmountOwedRule on the backend; an older server says
+  // so for credit cards only). isBalanceUnknown reads it with balanceSource.
   // Optional so an older server's response still type-checks; missing means known.
   amountOwedKnown?: boolean;
   // Whether anything ever stated this account's figure. The import review asks "How much do you
@@ -429,6 +446,8 @@ export interface DashboardSummary {
   figuresFrom?: string | null;
   /** Cards left out of netWorth because nothing ever stated what is owed on them. Optional: an older server omits it. */
   cardsWithUnknownAmountOwed?: number;
+  /** Bank accounts and wallets left out the same way. Optional for the same reason. */
+  accountsWithUnknownBalance?: number;
   /** The reporting month's money flow. Optional, like the two below: an older server omits it. */
   moneyFlow?: MoneyFlow | null;
   /** What is waiting on the customer, in the order to show it. */

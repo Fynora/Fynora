@@ -18,7 +18,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "frontend/src/lib"
 MOBILE = ROOT / "mobile/src/lib"
-SHARED = ["amountOwed.ts", "calendar.ts", "statementName.ts", "statementRows.ts", "statementTimeline.ts"]
+SHARED = [
+    "accountForm.ts", "accountMonths.ts", "accountWords.ts", "amountOwed.ts", "calendar.ts",
+    "statementName.ts", "statementRows.ts", "statementTimeline.ts",
+]
 
 
 def first_difference(web, mobile):
