@@ -254,7 +254,7 @@ describe('adding', () => {
 });
 
 function watchFocus() {
-  const find = jest.spyOn(jest.requireActual<typeof import('react-native')>('react-native'), 'findNodeHandle').mockImplementation((view) => (view ? 7 : null));
+  const find = jest.spyOn(jest.requireActual<typeof import('react-native')>('react-native'), 'findNodeHandle').mockImplementation((view) => (view ? 7 : null) as never);
   return { find, focus: jest.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation(() => {}) };
 }
 const focusedOn = (find: jest.SpyInstance) => (find.mock.calls.at(-1)![0] as { props: { testID: string } } | null)?.props.testID;

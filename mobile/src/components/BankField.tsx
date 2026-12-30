@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { textFieldLabel } from './TextField';
 import { TextInput } from './TextInput';
 import { useQuery } from '@tanstack/react-query';
 import { banksApi } from '../api/endpoints';
@@ -24,6 +25,8 @@ interface Props {
   /** Keep the list closed until it is asked for, even with no bank set: in a long form it would push the rest away. */
   startClosed?: boolean;
   label?: string;
+  /** Drawn like the `TextField`s above and below it. */
+  amongTextFields?: boolean;
   /** Prefix for testIDs, so two fields on one screen never collide. */
   testID?: string;
 }
@@ -43,7 +46,7 @@ interface Props {
  * A failed bank list never blocks: "Other bank" is still offered, so nobody is stopped from
  * finishing an import because their bank is missing or the list did not load.
  */
-export function BankField({ value, onChange, hint, hintIsWarning, startOpen, startClosed, label = 'Bank', testID = 'bank-field' }: Props) {
+export function BankField({ value, onChange, hint, hintIsWarning, startOpen, startClosed, label = 'Bank', amongTextFields, testID = 'bank-field' }: Props) {
   const c = useTheme();
   const [open, setOpen] = useState(!startClosed && (value === null || !!startOpen));
   const [query, setQuery] = useState('');
@@ -67,9 +70,9 @@ export function BankField({ value, onChange, hint, hintIsWarning, startOpen, sta
   }
 
   return (
-    <View style={styles.wrap}>
-      <Text style={[styles.label, { color: c.muted }]}>{label}</Text>
-      <View style={[styles.valueRow, { borderColor: c.border, backgroundColor: c.inputBg }]}>
+    <View style={amongTextFields ? styles.boxedWrap : styles.wrap}>
+      <Text style={[amongTextFields ? textFieldLabel : styles.label, { color: c.muted }]}>{label}</Text>
+      <View style={[styles.valueRow, amongTextFields && styles.boxed, { borderColor: c.border, backgroundColor: c.inputBg }]}>
         <Text
           style={[styles.value, { color: value ? c.ink : c.muted }]}
           numberOfLines={2}
@@ -109,7 +112,7 @@ export function BankField({ value, onChange, hint, hintIsWarning, startOpen, sta
             autoCapitalize="none"
             accessibilityLabel="Search banks"
             testID={`${testID}-search`}
-            style={[styles.input, { color: c.ink, borderColor: c.border, backgroundColor: c.inputBg }]}
+            style={[styles.input, amongTextFields && styles.boxed, { color: c.ink, borderColor: c.border, backgroundColor: c.inputBg }]}
           />
           {banksQ.isLoading ? (
             <Text style={[styles.hint, { color: c.muted }]}>Loading banks…</Text>
@@ -138,7 +141,7 @@ export function BankField({ value, onChange, hint, hintIsWarning, startOpen, sta
                 accessibilityLabel={bank.name}
                 testID={`${testID}-option-${bank.id}`}
                 style={[
-                  styles.option,
+                  styles.option, amongTextFields && styles.boxed,
                   { borderColor: selected ? c.primary : c.border, backgroundColor: selected ? c.primaryLight : 'transparent' },
                 ]}
               >
@@ -184,6 +187,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     minHeight: 44,
   },
+  // As much room under it as a `TextField` keeps for its error.
+  boxedWrap: { marginBottom: spacing.xs + 18 },
+  boxed: { paddingHorizontal: 12, minHeight: 48 },
   value: { flex: 1, fontSize: 15 },
   change: { fontSize: 13, fontWeight: '600' },
   keep: { marginTop: spacing.xs },

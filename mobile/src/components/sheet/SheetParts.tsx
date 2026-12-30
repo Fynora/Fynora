@@ -1,6 +1,8 @@
 import { useEffect, type ReactNode } from 'react';
 import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useKeyboardVisible } from '../../lib/useKeyboardVisible';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import { withAlpha } from '../../theme/glass';
 
@@ -97,9 +99,24 @@ export function Said({ tone, bold, text }: { tone: 'warning' | 'danger'; bold?: 
   );
 }
 
+/** The room a sheet keeps under what it holds. The keyboard covers the home bar, so its strip would only clip the box being typed in. */
+export function useSheetBottom(): number {
+  const { bottom } = useSafeAreaInsets();
+  return (useKeyboardVisible() ? 0 : bottom) + spacing.sm;
+}
+
 /** What a face shows under the header, when it has no list of its own. */
 export function FaceBody({ children }: { children: ReactNode }) {
-  return <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={styles.body}>{children}</ScrollView>;
+  const bottom = useSheetBottom();
+  // It scrolls under the home bar: stopping above it can hide a whole row and look like the end.
+  return (
+    <ScrollView
+      keyboardShouldPersistTaps="handled" style={[styles.scroll, { marginBottom: -bottom }]}
+      contentContainerStyle={[styles.body, { paddingBottom: bottom + spacing.sm }]}
+    >
+      {children}
+    </ScrollView>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -120,5 +137,5 @@ const styles = StyleSheet.create({
   said: { borderRadius: radius.lg, paddingHorizontal: spacing.ms, paddingVertical: spacing.ms },
   // Out to the sheet's edge, so the scroll bar is not drawn over the amounts.
   scroll: { flexGrow: 0, flexShrink: 1, marginHorizontal: -spacing.md },
-  body: { gap: spacing.ms, paddingBottom: spacing.sm, paddingHorizontal: spacing.md },
+  body: { gap: spacing.ms, paddingHorizontal: spacing.md },
 });

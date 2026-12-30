@@ -4,6 +4,7 @@ import { TextLink } from '../../components/sheet/SheetParts';
 import { LEAST_MONTHS, type MonthBar } from '../../lib/accountMonths';
 import { longMonth } from '../../lib/calendar';
 import { hapticSelectionIfChanged } from '../../lib/haptics';
+import { AMOUNT_MAX_SCALE } from '../../lib/useLargeFontScale';
 import { money } from '../../lib/statementRows';
 import { spacing, typography, useTheme } from '../../theme';
 import { withAlpha } from '../../theme/glass';
@@ -46,7 +47,7 @@ export function BalanceChart({ bars, card, onImport }: {
       <Text accessibilityRole="header" style={[typography.labelM, { color: c.ink }]}>{title}, {first === last ? first : `${first} to ${last}`}</Text>
       <View style={styles.said}>
         <Text testID="chart-said" style={[typography.bodyM, styles.shrink, { color: missing ? c.warningInk : c.mutedInk }]}>
-          {chosen.value !== null ? <>Statement ending in {name} <Text style={[typography.numberS, { color: c.ink }]}>{money(chosen.value)}</Text></>
+          {chosen.value !== null ? <>Statement ending in {name} <Text maxFontSizeMultiplier={AMOUNT_MAX_SCALE} style={[typography.numberS, { color: c.ink }]}>{money(chosen.value)}</Text></>
             : chosen.statement ? `The statement ending in ${name} didn't show this.`
               : chosen.inside ? `${name} is inside a longer statement.` : `No statement ends in ${name}.`}
         </Text>

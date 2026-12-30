@@ -71,15 +71,14 @@ export function TextField({ label, value, onChangeText, secure = false, error, p
   );
 }
 
+/** The words above a box, for a field that is not a `TextField` and stands among them. */
+export const textFieldLabel = { fontSize: 12, fontWeight: '500', marginBottom: 6 } as const;
+
 const styles = StyleSheet.create({
   wrap: {
     marginBottom: spacing.xs,
   },
-  label: {
-    fontSize: 12,
-    fontWeight: '500',
-    marginBottom: 6,
-  },
+  label: textFieldLabel,
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',

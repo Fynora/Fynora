@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { AccessibilityInfo, findNodeHandle, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import { AppModal } from '../AppModal';
 import { GlassSurface } from '../GlassSurface';
 import { BIG_TEXT_MAX_SCALE } from '../moneyFlow/HeroText';
-import { IconButton, useStacked } from './SheetParts';
+import { IconButton, useSheetBottom, useStacked } from './SheetParts';
 
 /** How long the sheet takes to slide away. */
 export const SHEET_CLOSE_MS = 350;
@@ -40,7 +39,7 @@ export function FaceSheet({ open, leading, heading, spokenHeading, sub, spokenSu
   children: ReactNode;
 }) {
   const c = useTheme();
-  const insets = useSafeAreaInsets();
+  const bottom = useSheetBottom();
   const stacked = useStacked();
 
   const title = useRef<React.ComponentRef<typeof Text>>(null);
@@ -71,7 +70,7 @@ export function FaceSheet({ open, leading, heading, spokenHeading, sub, spokenSu
     <AppModal visible={open} transparent animationType="slide" onShow={focusTitle} onRequestClose={() => { if (!busy) (back ?? onClose)(); }}>
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <Pressable style={styles.backdrop} onPress={close} accessible={false} testID="sheet-backdrop" />
-        <GlassSurface testID={testID} accessibilityViewIsModal style={[styles.sheet, { paddingBottom: insets.bottom + spacing.sm }]}>
+        <GlassSurface testID={testID} accessibilityViewIsModal style={[styles.sheet, { paddingBottom: bottom }]}>
           <View testID="sheet-header" style={[styles.header, stacked && styles.stacked]}>
             {stacked ? null : <>{backButton}{picture}</>}
             <View style={stacked ? null : styles.flex}>

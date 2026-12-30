@@ -80,7 +80,7 @@ export function BalanceFace({ account, today, form, onSaved }: {
         {switchLabel ? (
           <View style={styles.switch}>
             <Text style={[typography.bodyM, styles.grow, { color: c.ink }]} accessibilityElementsHidden importantForAccessibility="no">{switchLabel}</Text>
-            <AppSwitch value={below} onValueChange={(on) => change({ below: on })} accessibilityLabel={switchLabel} />
+            <AppSwitch style={styles.middle} value={below} onValueChange={(on) => change({ below: on })} accessibilityLabel={switchLabel} />
           </View>
         ) : null}
       </View>
@@ -97,6 +97,8 @@ export function BalanceFace({ account, today, form, onSaved }: {
 
 const styles = StyleSheet.create({
   switch: { flexDirection: 'row', alignItems: 'center', gap: spacing.ms, minHeight: 48 },
+  // An iPhone switch keeps to the top of its row by itself.
+  middle: { alignSelf: 'center' },
   grow: { flex: 1 },
   note: { borderRadius: radius.lg, paddingHorizontal: spacing.ms, paddingVertical: spacing.ms },
 });

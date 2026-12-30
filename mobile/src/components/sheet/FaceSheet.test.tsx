@@ -1,7 +1,10 @@
 import type { ComponentProps } from 'react';
-import { AccessibilityInfo, Dimensions, Modal, StyleSheet, Text } from 'react-native';
+import { AccessibilityInfo, Dimensions, Keyboard, Modal, ScrollView, StyleSheet, Text } from 'react-native';
 import { act, fireEvent, render, screen as view, within } from '@testing-library/react-native';
 import { FaceSheet, SHEET_CLOSE_MS } from './FaceSheet';
+import { FaceBody } from './SheetParts';
+
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, left: 0, right: 0, bottom: 34 }) }));
 
 type Props = ComponentProps<typeof FaceSheet>;
 const onClose = jest.fn();
@@ -9,7 +12,7 @@ const onClosed = jest.fn();
 const goBack = jest.fn();
 const sheet = (over: Partial<Props> = {}) => (
   <FaceSheet open heading="Savings" faceKey="details" busy={false} back={null} onClose={onClose} onClosed={onClosed} testID="a-sheet" {...over}>
-    <Text>What it holds</Text>
+    {over.children ?? <Text>What it holds</Text>}
   </FaceSheet>
 );
 // The glass reads a phone setting after it is drawn.
@@ -50,6 +53,30 @@ it('shows a picture beside its title, which a screen reader skips, at any text s
     expect(inHeader.queryByText('Logo')).toBeNull();
     view.unmount();
   }
+});
+
+it('leaves no empty strip for the home bar while the keyboard covers it', async () => {
+  const heard: Record<string, () => void> = {};
+  jest.spyOn(Keyboard, 'addListener').mockImplementation(((event: string, then: () => void) => {
+    heard[event] = then;
+    return { remove: jest.fn() };
+  }) as never);
+  await show();
+  const under = () => StyleSheet.flatten(view.getByTestId('a-sheet').props.style).paddingBottom;
+  const before = under();
+  act(() => heard.keyboardWillShow());
+  expect(under()).toBe(before - 34);
+  act(() => heard.keyboardWillHide());
+  expect(under()).toBe(before);
+});
+
+it('scrolls under the home bar, so a row cut there shows that more follows', async () => {
+  await show({ children: <FaceBody><Text>Rows</Text></FaceBody> });
+  const { style, contentContainerStyle } = view.UNSAFE_getByType(ScrollView).props;
+  const under = StyleSheet.flatten(view.getByTestId('a-sheet').props.style).paddingBottom;
+  expect(StyleSheet.flatten(style).marginBottom).toBe(-under);
+  // The last row still stops above it.
+  expect(StyleSheet.flatten(contentContainerStyle).paddingBottom).toBeGreaterThanOrEqual(under);
 });
 
 describe('leaving', () => {

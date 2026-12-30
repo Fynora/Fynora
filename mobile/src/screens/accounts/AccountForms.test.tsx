@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Modal, Platform } from 'react-native';
+import { AccessibilityInfo, Modal, Platform, StyleSheet } from 'react-native';
+import type { ReactTestInstance } from 'react-test-renderer';
 import { act, fireEvent, render, screen as view, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
@@ -396,6 +397,13 @@ describe('correcting the balance', () => {
     expect(saved).toHaveBeenCalledTimes(1);
   });
 
+  it('draws the bank like the boxes around it', async () => {
+    await show(salary, 'edit');
+    const own = (node: ReactTestInstance) => StyleSheet.flatten(node.props.style);
+    const [bank, digits] = [own(view.getByText('Bank')), own(view.getByText('Last 4 digits'))];
+    expect(bank).toEqual(digits);
+  });
+
   it('sends a figure for a balance that is not known, even the one the server had worked out', async () => {
     await show({ ...salary, ...notKnown, balance: 4321 }, 'balance');
     expect(field('Balance').props.value).toBe('');
@@ -415,6 +423,11 @@ describe('correcting the balance', () => {
     expect(update).not.toHaveBeenCalled();
     type('Balance', '5');
     expect(view.queryByText(words)).toBeNull();
+  });
+
+  it('keeps the switch level with its words', async () => {
+    await show(salary, 'balance');
+    expect(overdrawn()).toHaveStyle({ alignSelf: 'center' });
   });
 
   it('sends a minus with the switch on, and never a minus zero', async () => {

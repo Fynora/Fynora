@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 import { act, fireEvent, render, screen as view, within } from '@testing-library/react-native';
 import { aCard, anAccount, aSummary, notKnown, TODAY } from '../../test/accountData';
+import { AMOUNT_MAX_SCALE } from '../../lib/useLargeFontScale';
 import type { Account, DashboardSummary } from '../../types';
 import { NetWorthCard } from './NetWorthCard';
 
@@ -40,6 +41,11 @@ describe('the figures', () => {
     // The total and both lanes.
     expect(view.getAllByText('₹0')).toHaveLength(3);
     expect(lane('Owed on cards, ₹0')).toBeOnTheScreen();
+  });
+
+  it('never break in the middle of an amount at big text', async () => {
+    await show([salary, card], aSummary({ currentBalance: 12e7 }));
+    expect(view.getByText('₹12,00,00,000').props).toMatchObject({ numberOfLines: 1, adjustsFontSizeToFit: true, maxFontSizeMultiplier: AMOUNT_MAX_SCALE });
   });
 
   it('have no lane for what the person does not have', async () => {

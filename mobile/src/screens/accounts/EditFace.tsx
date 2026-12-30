@@ -139,7 +139,7 @@ export function EditFace({ account, form, bankOnly = false, onSaved }: {
   const chosen = picked?.id === fields.bank ? picked : bankOnly ? null : stored;
   const bank = locked ? <Line label={LABELS.bank} value={stored.name} /> : (
     <BankField
-      testID="edit-bank" value={chosen}
+      testID="edit-bank" amongTextFields={!bankOnly} value={chosen}
       onChange={(next) => change({ fields: { ...fields, bank: next.id }, picked: next })}
     />
   );
@@ -160,7 +160,7 @@ export function EditFace({ account, form, bankOnly = false, onSaved }: {
               </View>
             ) : null}
             <View style={[styles.part, { borderTopColor: withAlpha(c.ink, 0.1) }]}>
-              <Text accessibilityRole="header" style={[typography.labelM, { color: c.ink }]}>How we recognise its statements</Text>
+              <Text accessibilityRole="header" style={[typography.labelM, styles.partTitle, { color: c.ink }]}>How we recognise its statements</Text>
               {bank}
               {locked ? (
                 <>
@@ -195,4 +195,5 @@ export function EditFace({ account, form, bankOnly = false, onSaved }: {
 const styles = StyleSheet.create({
   fields: { gap: spacing.ms },
   part: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: spacing.ms, gap: spacing.xs },
+  partTitle: { marginBottom: spacing.xs },
 });

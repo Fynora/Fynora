@@ -1,6 +1,7 @@
 import { Dimensions, StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen as view } from '@testing-library/react-native';
 import * as Haptics from 'expo-haptics';
+import { AMOUNT_MAX_SCALE } from '../../lib/useLargeFontScale';
 import type { MonthBar } from '../../lib/accountMonths';
 import { BalanceChart } from './BalanceChart';
 
@@ -35,6 +36,11 @@ it('starts on the newest known month, and gives the figure of the one pressed', 
   expect(said()).toHaveTextContent('Statement ending in October ₹300.50');
   press('2026-10');
   expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+});
+
+it('keeps an amount whole at big text', () => {
+  show(four);
+  expect(view.getByText('₹200.00').props.maxFontSizeMultiplier).toBe(AMOUNT_MAX_SCALE);
 });
 
 it('names the years when there are two', () => {

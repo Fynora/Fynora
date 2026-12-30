@@ -6,6 +6,7 @@ import { HeroLink, HeroPanel } from '../../components/moneyFlow/MoneyFlowHero';
 import { rupees } from '../../components/moneyFlow/rupees';
 import { datesLine, incompleteLabel } from '../../lib/accountWords';
 import { isBalanceUnknown } from '../../lib/amountOwed';
+import { WHOLE_AMOUNT } from '../../lib/useLargeFontScale';
 import { FLOW_TONES } from '../../lib/heroTones';
 import { spacing } from '../../theme';
 import type { Account, DashboardSummary } from '../../types';
@@ -114,7 +115,7 @@ function Lane({ name, amount, left = 0, owed = false, children }: { name: string
     <View accessible accessibilityLabel={`${name}, ${amount}${left > 0 ? `, ${left} not known` : ''}`} style={styles.lane}>
       <View style={styles.laneWords}>
         <HeroText style={styles.shrink}>{name}{left > 0 ? <HeroText tone="warn">{`  ${left} not known`}</HeroText> : null}</HeroText>
-        <HeroText type="labelM" tone={owed ? 'over' : 'text'}>{amount}</HeroText>
+        <HeroText type="labelM" tone={owed ? 'over' : 'text'} {...WHOLE_AMOUNT}>{amount}</HeroText>
       </View>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.track}>{children}</View>
     </View>

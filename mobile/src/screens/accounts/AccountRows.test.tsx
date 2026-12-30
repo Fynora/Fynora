@@ -5,6 +5,7 @@ import { useWhichBankPrompt } from '../../lib/useWhichBankPrompt';
 import { light } from '../../theme/palette';
 import { aBank, aCard, anAccount, notKnown, TODAY } from '../../test/accountData';
 import type { Account } from '../../types';
+import { AMOUNT_MAX_SCALE } from '../../lib/useLargeFontScale';
 import { AccountRows } from './AccountRows';
 
 jest.mock('../../lib/safeStorage', () => {
@@ -77,6 +78,11 @@ describe('a row', () => {
     expect(row('Old savings, Sample Bank, Balance not known')).toBeOnTheScreen();
     expect(row('Travel card, Sample Bank, Amount owed not known')).toBeOnTheScreen();
     expect(view.queryByText(/₹/)).toBeNull();
+  });
+
+  it('never breaks an amount in the middle', async () => {
+    await show([anAccount('a1', 'Salary')]);
+    expect(view.getByText('₹5,000.00').props).toMatchObject({ numberOfLines: 1, adjustsFontSizeToFit: true, maxFontSizeMultiplier: AMOUNT_MAX_SCALE });
   });
 
   it('counts a typed 0 as a balance', async () => {

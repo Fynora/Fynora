@@ -128,6 +128,8 @@ describe('the balance and where it comes from', () => {
   it('says what a card owes, and how much of its limit that is', async () => {
     await show(aCard('c1', 'Card', { balance: 15000, creditLimit: 150000 }));
     expect(view.getByTestId('balance')).toHaveTextContent('₹15,000.00 owed');
+    // Never broken in the middle of the amount.
+    expect(view.getByTestId('balance').props).toMatchObject({ numberOfLines: 1, adjustsFontSizeToFit: true });
     expect(view.getByText('10% of the ₹1,50,000 limit')).toBeOnTheScreen();
     expect(StyleSheet.flatten(view.getByTestId('limit-used', { includeHiddenElements: true }).props.style).width).toBe('10%');
     expect(view.queryByTestId('limit-used')).toBeNull();

@@ -6,7 +6,7 @@ import { TextLink, useStacked } from '../../components/sheet/SheetParts';
 import { amountText, bankLine, rowLine } from '../../lib/accountWords';
 import { isBalanceUnknown } from '../../lib/amountOwed';
 import { spokenStatementTitle } from '../../lib/statementName';
-import { AMOUNT_MAX_SCALE } from '../../lib/useLargeFontScale';
+import { WHOLE_AMOUNT } from '../../lib/useLargeFontScale';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import { withAlpha } from '../../theme/glass';
 import type { Account } from '../../types';
@@ -79,7 +79,7 @@ function AccountRow({ account: a, today, asks, onOpen, onChooseBank, onDontAsk }
             <Text style={[typography.bodyS, { color: c.mutedInk }]}>{bank}</Text>
           </View>
           <View testID="row-figure" style={stacked ? styles.figureBelow : [styles.figure, { maxWidth: FIGURE_WIDTH * fontScale }]}>
-            {amount ? <Text maxFontSizeMultiplier={AMOUNT_MAX_SCALE} style={[typography.numberS, !stacked && styles.right, { color: c.ink }]}>{amount}</Text> : null}
+            {amount ? <Text {...WHOLE_AMOUNT} style={[typography.numberS, !stacked && styles.right, { color: c.ink }]}>{amount}</Text> : null}
             {text ? <Text style={[typography.bodyS, !stacked && styles.right, { color: old ? c.warningInk : c.mutedInk }]}>{text}</Text> : null}
           </View>
         </View>

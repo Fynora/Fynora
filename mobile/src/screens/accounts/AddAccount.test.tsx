@@ -148,6 +148,11 @@ describe('by hand', () => {
     expect(view.queryByLabelText('Search banks')).toBeNull();
   });
 
+  it('keeps the overdrawn switch level with its words', async () => {
+    await show();
+    expect(overdrawn()).toHaveStyle({ alignSelf: 'center' });
+  });
+
   it('ticks only when the type changes', async () => {
     await show();
     await act(async () => { fireEvent.press(view.getByRole('radio', { name: 'Bank account' })); });

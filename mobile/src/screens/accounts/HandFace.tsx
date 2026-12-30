@@ -169,7 +169,7 @@ export function HandFace({ accounts, form, onAdded, onLimit, onUnlisted }: {
         <Kinds kind={kind} onKind={(next) => edit({ kind: next, errors: {} })} />
         {field('name', 'Account name', { maxLength: 120, placeholder: 'Such as Salary account' })}
         <BankField
-          startClosed testID="add-bank" label={kind === 'WALLET' ? 'Company, if you want its logo' : 'Bank'} value={bank}
+          startClosed amongTextFields testID="add-bank" label={kind === 'WALLET' ? 'Company, if you want its logo' : 'Bank'} value={bank}
           hint={errors.bank} hintIsWarning onChange={(next) => edit({ bank: next, errors: { ...errors, bank: undefined } })}
         />
         <View>
@@ -178,7 +178,7 @@ export function HandFace({ accounts, form, onAdded, onLimit, onUnlisted }: {
           {savings ? (
             <View style={styles.switch}>
               <Text style={[typography.bodyM, styles.grow, { color: c.ink }]} accessibilityElementsHidden importantForAccessibility="no">This account is overdrawn</Text>
-              <AppSwitch value={below} onValueChange={(on) => edit({ below: on })} accessibilityLabel="This account is overdrawn" />
+              <AppSwitch style={styles.middle} value={below} onValueChange={(on) => edit({ below: on })} accessibilityLabel="This account is overdrawn" />
             </View>
           ) : null}
         </View>
@@ -241,6 +241,8 @@ const styles = StyleSheet.create({
   fields: { gap: spacing.ms },
   help: { marginTop: -spacing.sm },
   switch: { flexDirection: 'row', alignItems: 'center', gap: spacing.ms, minHeight: 48 },
+  // An iPhone switch keeps to the top of its row by itself.
+  middle: { alignSelf: 'center' },
   grow: { flex: 1 },
   more: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 44, alignSelf: 'flex-start' },
   kinds: { flexDirection: 'row', gap: spacing.xs },

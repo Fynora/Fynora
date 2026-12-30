@@ -10,7 +10,7 @@ import { isBalanceUnknown } from '../../lib/amountOwed';
 import { formatDate, longMonth } from '../../lib/calendar';
 import { transactionCount } from '../../lib/statementRows';
 import { datesOf, isLive } from '../../lib/statementTimeline';
-import { AMOUNT_MAX_SCALE } from '../../lib/useLargeFontScale';
+import { WHOLE_AMOUNT } from '../../lib/useLargeFontScale';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import { withAlpha } from '../../theme/glass';
 import type { Account, StatementSummary } from '../../types';
@@ -65,7 +65,7 @@ export function DetailsFace({ account, today, live, deleting, problem, onImport,
         </>
       ) : (
         <View>
-          <Text testID="balance" maxFontSizeMultiplier={AMOUNT_MAX_SCALE} style={[typography.numberL, { color: c.ink }]}>
+          <Text testID="balance" {...WHOLE_AMOUNT} style={[typography.numberL, { color: c.ink }]}>
             {amountText(account)}{card && account.balance >= 0 ? <Text style={small}> owed</Text> : null}
           </Text>
           {source ? <Text testID="balance-source" style={small}>{source}</Text> : null}
