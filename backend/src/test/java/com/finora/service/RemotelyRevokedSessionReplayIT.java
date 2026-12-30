@@ -152,16 +152,21 @@ class RemotelyRevokedSessionReplayIT extends AbstractIntegrationTest {
     }
 
     /**
-     * A device that signed itself out discarded its token. Presenting it again means someone else
-     * kept a copy, so the strict rule stays.
+     * A device that signed itself out discarded its token. Presenting it again later means someone
+     * else kept a copy, so the strict rule stays -- once the sign-out is no longer moments old.
      */
     @Test
-    void aLoggedOutTokenPresentedAgainStillEndsEverySession() {
+    void aLoggedOutTokenPresentedAgainLaterStillEndsEverySession() {
         User user = createUser();
         RefreshTokenService.IssuedToken phone = refreshTokenService.issue(user.getId());
         RefreshTokenService.IssuedToken laptop = refreshTokenService.issue(user.getId());
 
         refreshTokenService.revoke(phone.rawToken());
+        RefreshToken signedOut = refreshTokenRepository.findByTokenHash(
+                TokenHasher.sha256(phone.rawToken())).orElseThrow();
+        // Push the sign-out well past app.jwt.refresh-reuse-grace-ms rather than sleeping.
+        signedOut.setRevokedAt(Instant.now().minusSeconds(3600));
+        refreshTokenRepository.save(signedOut);
 
         ApiException rejected = catchThrowableOfType(ApiException.class,
                 () -> refreshTokenService.rotate(phone.rawToken()));
@@ -169,6 +174,81 @@ class RemotelyRevokedSessionReplayIT extends AbstractIntegrationTest {
         assertThat(rejected).isNotNull();
         assertThat(rejected.getCode()).isEqualTo(ErrorCode.AUTH_SESSION_REVOKED);
         assertThat(isLive(laptop.sessionId())).isFalse();
+    }
+
+    /**
+     * The browser signs out and, before the answer that clears its cookie has arrived, a page load
+     * in the same browser asks for a refresh with that cookie. Seen in production: the sign-out
+     * and the refresh reached the server in the same second, the refresh was read as theft, and the
+     * owner's phone was signed out with it. The same device asking twice is not a second holder.
+     */
+    @Test
+    void aRefreshMomentsAfterTheSameDevicesSignOutEndsNoOtherSession() {
+        User user = createUser();
+        RefreshTokenService.IssuedToken phone = refreshTokenService.issue(user.getId());
+        RefreshTokenService.IssuedToken laptop = refreshTokenService.issue(user.getId());
+
+        refreshTokenService.revoke(laptop.rawToken());
+
+        ApiException rejected = catchThrowableOfType(ApiException.class,
+                () -> refreshTokenService.rotate(laptop.rawToken()));
+
+        assertThat(rejected).as("a signed-out session must not get a new token").isNotNull();
+        assertThat(rejected.getCode()).isEqualTo(ErrorCode.AUTH_TOKEN_EXPIRED);
+        assertThat(isLive(laptop.sessionId())).isFalse();
+        assertThat(isLive(phone.sessionId()))
+                .as("the phone must stay signed in when the laptop's own sign-out and refresh cross")
+                .isTrue();
+    }
+
+    /**
+     * The same crossing, one step earlier: a refresh was already under way when the device signed
+     * out, so the cookie it presents next names the row that refresh retired a moment ago.
+     */
+    @Test
+    void aRetryOfATokenRotatedJustBeforeTheSameDevicesSignOutEndsNoOtherSession() {
+        User user = createUser();
+        RefreshTokenService.IssuedToken phone = refreshTokenService.issue(user.getId());
+        RefreshTokenService.IssuedToken laptop = refreshTokenService.issue(user.getId());
+
+        refreshTokenService.rotate(laptop.rawToken());
+        // Logout ends the whole session whichever of its tokens it is handed.
+        refreshTokenService.revoke(laptop.rawToken());
+
+        ApiException rejected = catchThrowableOfType(ApiException.class,
+                () -> refreshTokenService.rotate(laptop.rawToken()));
+
+        assertThat(rejected).as("a signed-out session must never mint a token through the grace window")
+                .isNotNull();
+        assertThat(rejected.getCode()).isEqualTo(ErrorCode.AUTH_TOKEN_EXPIRED);
+        assertThat(isLive(laptop.sessionId())).isFalse();
+        assertThat(isLive(phone.sessionId())).isTrue();
+    }
+
+    /**
+     * What the two tests above must not weaken: a token rotation retired long ago is a copy nobody
+     * should still hold, whether or not its session was signed out a moment ago.
+     */
+    @Test
+    void aLongRotatedTokenPresentedMomentsAfterASignOutStillEndsEverySession() {
+        User user = createUser();
+        RefreshTokenService.IssuedToken phone = refreshTokenService.issue(user.getId());
+        RefreshTokenService.IssuedToken laptop = refreshTokenService.issue(user.getId());
+
+        refreshTokenService.rotate(laptop.rawToken());
+        RefreshToken retired = refreshTokenRepository.findByTokenHash(
+                TokenHasher.sha256(laptop.rawToken())).orElseThrow();
+        retired.setRotatedAt(Instant.now().minusSeconds(3600));
+        retired.setRevokedAt(retired.getRotatedAt());
+        refreshTokenRepository.save(retired);
+        refreshTokenService.revoke(laptop.rawToken());
+
+        ApiException rejected = catchThrowableOfType(ApiException.class,
+                () -> refreshTokenService.rotate(laptop.rawToken()));
+
+        assertThat(rejected).isNotNull();
+        assertThat(rejected.getCode()).isEqualTo(ErrorCode.AUTH_SESSION_REVOKED);
+        assertThat(isLive(phone.sessionId())).isFalse();
     }
 
     /**

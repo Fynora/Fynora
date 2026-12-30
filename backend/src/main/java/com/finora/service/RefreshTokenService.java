@@ -64,6 +64,11 @@ import java.util.function.IntSupplier;
  * after a password reset. Logout and the idle and absolute limits keep the strict rule: in each
  * of those the holder itself presented the token and was told the session is over, so a later
  * replay means someone else kept a copy.
+ *
+ * <p>A third, narrower one: "later" starts once the reuse window has passed. A token presented
+ * inside the window of its own session being ended by logout or a limit is refused for that
+ * session only. The holder may not have had the answer yet: a browser reloading while its sign-out
+ * is still out sends the cookie once more. Nothing is issued; see {@code rotate}.
  */
 @Service
 public class RefreshTokenService {
@@ -326,6 +331,22 @@ public class RefreshTokenService {
                 throw new ApiException(ErrorCode.AUTH_TOKEN_EXPIRED,
                         "This device was signed out. Please sign in again.");
             }
+            // Signed out by this very device a moment ago, and asked for once more before that
+            // device had the answer. A browser does this on its own: the page reloads while the
+            // sign-out is still out (a stale page recovering after a release, or the person
+            // pressing reload), the cookie has not been cleared yet, and the new page's first act
+            // is a refresh with it. Until 2026-12-30 that was read as theft: every other session
+            // of the owner ended and every known browser was forgotten, so their phone was signed
+            // out and their next sign-in on the same browser was announced as a new one. The
+            // session is over either way and nothing is issued; what the window decides is only
+            // whether the rest of the account is signed out too. Past it the strict rule stands:
+            // the device that signed out threw its token away, so a copy turning up later is
+            // someone else's.
+            if (endedByItsOwnDeviceMomentsAgo(rt, recentRotation, now)) {
+                authMetrics.refreshAfterSignOut();
+                throw new ApiException(ErrorCode.AUTH_TOKEN_EXPIRED,
+                        "You were signed out. Please sign in again.");
+            }
             revokeAllForUser(rt.getUserId());
             authMetrics.refreshReused();
             throw new ApiException(ErrorCode.AUTH_SESSION_REVOKED,
@@ -400,8 +421,9 @@ public class RefreshTokenService {
 
         rt.setRevokedAt(now);
         // rotatedAt is what marks this revocation as an ORDINARY rotation. The idle and absolute
-        // branches above and logout write revokedAt alone, so a replay of any of those is still
-        // read as theft regardless of how recent it was.
+        // branches above and logout write revokedAt alone, so a replay of any of those never gets
+        // a new token: it is refused for its own session inside the reuse window and read as
+        // theft after it.
         rt.setRotatedAt(now);
         refreshTokenRepository.save(rt);
 
@@ -460,6 +482,32 @@ public class RefreshTokenService {
     }
 
     /**
+     * Whether a revoked token's session was ended, inside the reuse window, by its own device
+     * signing out or by the idle or absolute limit. Those write {@code revokedAt} alone; a row
+     * ended from elsewhere carries {@code revokedRemotelyAt} and is answered before this is asked.
+     *
+     * <p>Two tokens qualify. The one that was live when the session ended, by its own
+     * {@code revokedAt}. And one retired by rotation inside the window, whose session then ended
+     * that way: a refresh was under way when the device signed out, and the device still holds the
+     * token that refresh replaced. A token rotated longer ago than the window never qualifies,
+     * whatever happened to its session since.
+     *
+     * <p>The same window as {@link #isRecentRotation}, and off with it at 0: both exist for one
+     * device asking twice within seconds, and neither excuses anything later than that.
+     */
+    private boolean endedByItsOwnDeviceMomentsAgo(RefreshToken rt, boolean recentRotation, Instant now) {
+        long graceMs = jwtProperties.getRefreshReuseGraceMs();
+        if (graceMs <= 0) return false;
+        Instant since = now.minusMillis(graceMs);
+        if (rt.getRotatedAt() == null) {
+            return !rt.getRevokedAt().isBefore(since);
+        }
+        return recentRotation && refreshTokenRepository
+                .existsBySessionIdAndRotatedAtIsNullAndRevokedRemotelyAtIsNullAndRevokedAtGreaterThanEqual(
+                        rt.getSessionId(), since);
+    }
+
+    /**
      * Logout: ends the whole session the presented token belongs to, not just that one row.
      *
      * <p>Revoking only the presented row missed a real sequence (seen on a phone on 2026-10-05): a
@@ -470,7 +518,9 @@ public class RefreshTokenService {
      * ends all of it, including a second live row left by the reuse-grace path. The rows ended here
      * keep a null {@code rotatedAt} and {@code revokedRemotelyAt}, so presenting one of them later
      * is treated as theft, exactly as a logged-out token was before: this device itself asked to
-     * sign out and was told it had.
+     * sign out and was told it had. "Later" is past the reuse window. Inside it the device may not
+     * have had that answer yet, and {@link #rotate} refuses the token without ending the owner's
+     * other sessions.
      *
      * <p>Scoped to the token's own user as well as its session, so nothing outside that user's
      * rows can be touched. An unknown token still does nothing: logout stays idempotent.

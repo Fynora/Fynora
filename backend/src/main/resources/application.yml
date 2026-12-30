@@ -302,7 +302,17 @@ app:
     # refreshing at once, a duplicated delivery of one request, and the phone app's single retry
     # of a refresh with no clear answer, sent only while it can still land inside this window --
     # see mobile/src/api/client.ts) -- with margin for a slow network. The web apps never retry a
-    # refresh. 0 restores the strict behaviour.
+    # refresh.
+    #
+    # The same window covers one more crossing, since 2026-12-30: a token presented within it of
+    # its own session being signed out by its device (or ended by the idle or absolute limit) is
+    # refused for that session only, not answered as theft. A browser does this by itself when a
+    # page reloads while its sign-out is still out: the cookie is not cleared yet and the new
+    # page's first request is a refresh with it. Nothing is issued either way; what is given up
+    # is the theft response to a copy replayed within seconds of the owner signing out, whose
+    # session is already over. Counted as finora.auth.refresh_after_sign_out.
+    #
+    # 0 restores the strict behaviour for both.
     refresh-reuse-grace-ms: ${JWT_REFRESH_REUSE_GRACE_MS:30000}    # 30 seconds
   auth:
     google-login:

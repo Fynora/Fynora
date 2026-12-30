@@ -243,6 +243,46 @@ class SignInAlertKnownBrowserIT extends AbstractIntegrationTest {
         assertThat(alertsFor(user.getId())).hasSize(4);
     }
 
+    /**
+     * The owner signs out, and the same browser asks for a refresh with the cookie that sign-out
+     * has not cleared yet (a page reloading while the sign-out is still out). That is one browser
+     * asking twice, not a theft, so nothing is forgotten: signing in again on that browser is not
+     * announced. Read as theft until 2026-12-30, which forgot every browser and sent the owner a
+     * "new sign-in" email for the browser they had used that morning.
+     */
+    @Test
+    void aRefreshCrossingTheBrowsersOwnSignOut_doesNotMakeItsNextSignInANewOne() throws Exception {
+        User user = newUser();
+        MvcResult first = signIn(user, FIRST_ADDRESS, null);
+        String token = knownBrowserToken(first);
+        String refreshCookie = cookieValue(first, RefreshTokenCookie.NAME);
+        assertThat(refreshCookie).isNotNull();
+        assertThat(alertsFor(user.getId())).hasSize(2);
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .with(r -> { r.setRemoteAddr(FIRST_ADDRESS); return r; })
+                        .cookie(new Cookie(RefreshTokenCookie.NAME, refreshCookie)))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .with(r -> { r.setRemoteAddr(FIRST_ADDRESS); return r; })
+                        .cookie(new Cookie(RefreshTokenCookie.NAME, refreshCookie)))
+                .andExpect(status().isUnauthorized());
+
+        signIn(user, FIRST_ADDRESS, token);
+
+        assertThat(alertsFor(user.getId()))
+                .as("still only the first sign-in's email and push")
+                .hasSize(2);
+    }
+
+    private static String cookieValue(MvcResult result, String name) {
+        String prefix = name + "=";
+        return result.getResponse().getHeaders(HttpHeaders.SET_COOKIE).stream()
+                .filter(header -> header.startsWith(prefix))
+                .map(header -> header.substring(prefix.length(), header.indexOf(';')))
+                .findFirst().orElse(null);
+    }
+
     /** The cookie travels alongside the refresh cookie, not instead of it, and holds only a token. */
     @Test
     void theResponseCarriesBothCookies_andTheServerKeepsOnlyAHash() throws Exception {
