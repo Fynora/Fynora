@@ -84,6 +84,8 @@ describe('TodayPart', () => {
     expect(screen.getByText("Leaves out 2 accounts and 1 card whose balance isn't known.")).toBeOnTheScreen();
     expect(screen.getByText('₹0')).toBeOnTheScreen();
     expect(screen.queryByText(/4,321/)).toBeNull();
+    // Beside each other, the words and "Add it" cut the card's own name to "Re...".
+    expect(screen.getByTestId('amount-owed-not-known')).toHaveStyle({ flexDirection: 'column', alignItems: 'flex-end' });
   });
 
   it('keeps the real share of a budget or goal past 100%', async () => {

@@ -99,8 +99,8 @@ function NetWorth({ summary, failed, onSheet }: { summary: DashboardSummary | nu
           <Row key={a.id} first={i === 0}>
             {largeText ? null : <BankLogo bank={a.bank} size={40} />}
             <RowWords title={a.name} detail={a.accountNumberMasked || a.accountType.replace('_', ' ')} oneLine />
-            {isBalanceUnknown(a) ? (a.accountType === 'CREDIT_CARD' ? <AmountOwedNotKnown cardName={a.name} onAdd={() => ask(a)} />
-              : <Text style={[typography.bodyM, { color: c.mutedInk }]}>{notKnown(a)}</Text>
+            {isBalanceUnknown(a) ? (a.accountType === 'CREDIT_CARD' ? <AmountOwedNotKnown stacked={!largeText} cardName={a.name} onAdd={() => ask(a)} />
+              : <Text style={[typography.bodyS, { color: c.mutedInk }]}>{notKnown(a)}</Text>
             ) : (
               <Text style={[typography.numberS, { color: c.ink }]}>
                 {rupees(a.balance)}{a.accountType === 'CREDIT_CARD' && a.balance > 0 ? <Text style={[typography.bodyS, { color: c.mutedInk }]}> owed</Text> : null}

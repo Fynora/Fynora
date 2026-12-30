@@ -11,7 +11,7 @@ import { toUserMessage } from '../lib/apiError';
 import { hapticError, hapticSuccess } from '../lib/haptics';
 import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
 import { useSingleFlight } from '../lib/useSingleFlight';
-import { radius, spacing, useTheme } from '../theme';
+import { radius, spacing, typography, useTheme } from '../theme';
 import type { Account } from '../types';
 
 /**
@@ -19,11 +19,15 @@ import type { Account } from '../types';
  * balance was summed from zero off statements with no closing balance, so no figure is shown.
  * docs/superpowers/specs/2026-10-26-card-amount-owed-prompt-design.md.
  */
-export function AmountOwedNotKnown({ cardName, onAdd }: { cardName: string; onAdd: () => void }) {
+export function AmountOwedNotKnown({ cardName, onAdd, stacked = false }: {
+  cardName: string; onAdd: () => void;
+  /** "Add it" under the words, both smaller: beside a name, one line left the name no room. */
+  stacked?: boolean;
+}) {
   const c = useTheme();
   return (
-    <View style={styles.notKnownRow}>
-      <Text style={[styles.notKnown, { color: c.muted }]}>Amount owed not known</Text>
+    <View testID="amount-owed-not-known" style={[styles.notKnownRow, stacked && styles.stacked]}>
+      <Text style={[stacked ? typography.bodyS : styles.notKnown, { color: c.muted }]}>Amount owed not known</Text>
       <Pressable
         onPress={onAdd}
         accessibilityRole="button"
@@ -32,7 +36,7 @@ export function AmountOwedNotKnown({ cardName, onAdd }: { cardName: string; onAd
         // Makes the one line of text a 44 point target.
         hitSlop={14}
       >
-        <Text style={[styles.addIt, { color: c.primary }]}>Add it</Text>
+        <Text style={[stacked ? typography.labelS : styles.addIt, { color: c.primary }]}>Add it</Text>
       </Pressable>
     </View>
   );
@@ -141,6 +145,7 @@ const styles = StyleSheet.create({
   error: { fontSize: 13, marginTop: spacing.xs },
   action: { marginTop: spacing.sm, gap: spacing.xs, marginBottom: spacing.sm },
   notKnownRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
+  stacked: { flexDirection: 'column', alignItems: 'flex-end', flexWrap: 'nowrap', gap: spacing.xs, flexShrink: 1 },
   notKnown: { fontSize: 15 },
   addIt: { fontSize: 15, fontWeight: '700' },
 });
