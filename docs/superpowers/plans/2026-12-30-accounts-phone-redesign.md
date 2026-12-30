@@ -258,13 +258,20 @@ Query keys are the ones in use: `accounts`, `dashboard-summary`, `statement-impo
 
 **Files:** Rewrite `screens/AccountsScreen.tsx` and its test. Modify `navigation/AppTabs.tsx` (`Accounts` gets `{ title: '' }`, with "Add account" on the right). Delete `AccountFormSheet.tsx`, `AddAmountOwedSheet.tsx` and their tests. Update the comments that name them (`BankField.tsx`, `AddTransactionSheet.tsx`).
 
-- [ ] **Step 1: Write the failing tests** for the whole screen: order of parts; loading; `We couldn't load your accounts.` with `Try again` and never the first-time screen; total failed with the list working; `stale`; pull to refresh; no accounts; only investments shows net worth over the first-time screen; `This account is no longer here.`; focus returns to the row; screenshots stay blocked; one modal at most.
-- [ ] **Step 2: FAIL. Step 3: Implement. Step 4: PASS.**
-- [ ] **Step 5: Go through the old tests one by one:** `AccountsScreen.test.tsx`, `AccountFormSheet.test.tsx`, `AddAmountOwedSheet.test.tsx`. List each as kept, moved (where) or removed (why) in the pull request.
-- [ ] **Step 6: Full checks:** type check, lint, the full phone suite, every `scripts/check-*` that CI runs. Expected: all clean.
-- [ ] **Step 7: Compare with the web.** The same made-up accounts in both apps, on a local server: net worth, dates, row lines, delete lines read the same.
-- [ ] **Step 8: Look at it** on an iPhone simulator and an Android emulator: smallest and largest phone, both themes, largest text, keyboard open in every form, less motion, less transparency, screen reader order, 1 and 12 accounts, no connection. Fix what is found, each with a test. One device at a time on this Mac.
-- [ ] **Step 9: Commit and open PR 2** with pictures of both themes, the list from step 5, and what was not checked: a real phone with a store build.
+- [x] **Step 1: Write the failing tests** for the whole screen: order of parts; loading; `We couldn't load your accounts.` with `Try again` and never the first-time screen; total failed with the list working; `stale`; pull to refresh; no accounts; only investments shows net worth over the first-time screen; `This account is no longer here.`; focus returns to the row; screenshots stay blocked; one modal at most.
+- [x] **Step 2: FAIL. Step 3: Implement. Step 4: PASS.**
+- [x] **Step 5: Go through the old tests one by one:** `AccountsScreen.test.tsx`, `AccountFormSheet.test.tsx`, `AddAmountOwedSheet.test.tsx`. List each as kept, moved (where) or removed (why) in the pull request.
+- [x] **Step 6: Full checks:** type check, lint, the full phone suite, every `scripts/check-*` that CI runs. Expected: all clean.
+- [x] **Step 7: Compare with the web.** The same made-up accounts in both apps, on a local server: net worth, dates, row lines, delete lines read the same.
+- [x] **Step 8: Look at it** on an iPhone simulator and an Android emulator: smallest and largest phone, both themes, largest text, keyboard open in every form, less motion, less transparency, screen reader order, 1 and 12 accounts, no connection. Fix what is found, each with a test. One device at a time on this Mac.
+- [x] **Step 9: Commit and open PR 2** with pictures of both themes, the list from step 5, and what was not checked: a real phone with a store build.
+
+**Decided while building:**
+- A long amount shrinks to stay on one line (`WHOLE_AMOUNT` in `useLargeFontScale.ts`), because at the largest text it broke in the middle.
+- What scrolls in the sheet runs under the home bar, so a row cut there shows that more follows. "Delete account" could look like the end was missing.
+- `BankField` has `amongTextFields`, so that the bank box has the label, height and room of the boxes around it. Other screens keep the old look.
+- `FaceSheet` draws a floor under the sheet while a keyboard is up. On Android a hardware keyboard shows only a toolbar, and the page showed through below the sheet.
+- Android was checked with the development variant (`com.fynora.android.dev`), next to the store app, against a local server.
 
 ## After merging
 

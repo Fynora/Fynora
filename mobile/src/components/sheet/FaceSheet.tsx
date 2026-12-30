@@ -75,7 +75,7 @@ export function FaceSheet({ open, leading, heading, spokenHeading, sub, spokenSu
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <Pressable style={styles.backdrop} onPress={close} accessible={false} testID="sheet-backdrop" />
         {/* A hardware keyboard shows only a toolbar, yet the sheet is still lifted off the bottom. */}
-        {keyboard ? <View testID="sheet-floor" style={[styles.floor, { height: insets.bottom, backgroundColor: c.card }]} /> : null}
+        {keyboard ? <View testID="sheet-floor" style={[styles.floor, { height: insets.bottom, backgroundColor: c.card /* glass-exempt: it hides the page, so it can't be see-through */ }]} /> : null}
         <GlassSurface testID={testID} accessibilityViewIsModal style={[styles.sheet, { paddingBottom: bottom }]}>
           <View testID="sheet-header" style={[styles.header, stacked && styles.stacked]}>
             {stacked ? null : <>{backButton}{picture}</>}

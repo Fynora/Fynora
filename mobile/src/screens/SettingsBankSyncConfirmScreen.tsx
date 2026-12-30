@@ -78,8 +78,8 @@ export function SettingsBankSyncConfirmScreen({ route, navigation }: Props) {
       // it showing the pre-confirmation "PENDING_ACCOUNT_CONFIRMATION" status and a still-live
       // "Confirm Account" button for the link the user just confirmed. And attaching an AA link
       // to this account is exactly the kind of account write invalidateFinancialData exists to
-      // catch up elsewhere (AccountsScreen/DashboardScreen) -- same as AccountsScreen's own
-      // create/delete handlers, which invalidate it for the same class of change.
+      // catch up elsewhere (AccountsScreen/DashboardScreen) -- same as adding or deleting an
+      // account there, which invalidates it for the same class of change.
       void queryClient.invalidateQueries({ queryKey: ['aa-links'] });
       invalidateFinancialData(queryClient);
       navigation.goBack();
