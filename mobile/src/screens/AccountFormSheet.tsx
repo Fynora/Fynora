@@ -15,7 +15,7 @@ import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
 import { useSingleFlight } from '../lib/useSingleFlight';
 import { radius, spacing, useTheme } from '../theme';
 import { GlassSurface } from '../components/GlassSurface';
-import { isAmountOwedUnknown } from '../lib/amountOwed';
+import { isBalanceUnknown } from '../lib/amountOwed';
 import { BankField } from '../components/BankField';
 import { OTHER_BANK_ID, OTHER_BANK_OPTION, toBankOption, type BankOption } from '../lib/bankChoice';
 
@@ -71,10 +71,10 @@ export function AccountFormSheet({ account, focusBank, onClose, onSaved }: Props
   const [accountType, setAccountType] = useState<AccountType>(
     (account?.accountType as AccountType | undefined) ?? 'SAVINGS'
   );
-  // A card whose amount owed is not known starts blank: its balance was summed from zero and is
+  // An account whose balance is not known starts blank: the figure was summed from zero and is
   // never shown (lib/amountOwed.ts). Left blank, a save sends no balance and changes nothing.
-  const amountOwedUnknown = !!account && isAmountOwedUnknown(account);
-  const [balance, setBalance] = useState(account && !amountOwedUnknown ? String(account.balance) : '');
+  const balanceUnknown = !!account && isBalanceUnknown(account);
+  const [balance, setBalance] = useState(account && !balanceUnknown ? String(account.balance) : '');
   const [creditLimit, setCreditLimit] = useState(
     account?.creditLimit != null ? String(account.creditLimit) : ''
   );
@@ -125,16 +125,17 @@ export function AccountFormSheet({ account, focusBank, onClose, onSaved }: Props
           // account's statement-reconciliation lineage (see that method's own doc comment on
           // lastAbsoluteSetStatementId) -- resending the unchanged value on every plain rename
           // would silently break reconciliation for something the user never touched.
-          // A card whose amount owed is not known sends whatever was typed, even the summed figure
+          // An account whose balance is not known sends whatever was typed, even the summed figure
           // itself: typing it is the user stating it, which is what makes it known.
-          if (balanceNum !== undefined && (amountOwedUnknown || balanceNum !== account.balance)) {
+          if (balanceNum !== undefined && (balanceUnknown || balanceNum !== account.balance)) {
             body.balance = balanceNum;
           }
           // Only a real change is sent, and never for an AA account (see this component's doc).
           if (!syncedByAa && bank.id !== originalBankId) body.bankId = bank.id;
           await accountsApi.update(account.id, body);
         } else {
-          body.balance = balanceNum;
+          // The flag makes a typed 0 a real balance; the server reads a bare 0 as "nothing yet".
+          if (balanceNum !== undefined) Object.assign(body, { balance: balanceNum, balanceTyped: true });
           await accountsApi.create(body);
         }
         hapticSuccess();
@@ -224,7 +225,7 @@ export function AccountFormSheet({ account, focusBank, onClose, onSaved }: Props
               label={isEdit ? 'Balance' : 'Opening balance'}
               value={balance}
               onChangeText={setBalance}
-              placeholder={amountOwedUnknown ? 'Not known' : '0.00'}
+              placeholder={balanceUnknown ? 'Not known' : '0.00'}
               keyboardType="decimal-pad"
               error={!balanceValid ? 'Enter a valid amount.' : null}
             />

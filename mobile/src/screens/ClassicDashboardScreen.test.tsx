@@ -271,6 +271,12 @@ describe('when /dashboard/summary fails', () => {
     expect(await screen.findByText('Total balance')).toBeTruthy();
   });
 
+  it('says what the total balance leaves out', async () => {
+    dashboard.summary.mockResolvedValue(emptySummary({ currentBalance: 4200, accountsWithUnknownBalance: 2, cardsWithUnknownAmountOwed: 1 }));
+    renderScreen();
+    expect(await screen.findByText("Leaves out 2 accounts and 1 card whose balance isn't known.")).toBeTruthy();
+  });
+
   it('does not render a zero balance while the request is failing', async () => {
     // The specific misreading this guards: Rs 0 shown as fact when the number is simply unknown.
     dashboard.summary.mockRejectedValue(new Error('500'));

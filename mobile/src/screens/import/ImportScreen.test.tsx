@@ -917,6 +917,16 @@ describe('ImportScreen — new-account credit limit and due date fields', () => 
       expect(screen.getByText('Amount owed not known')).toBeOnTheScreen();
       expect(screen.queryByText(/1,00,396/)).not.toBeOnTheScreen();
     });
+
+    it('lists a bank account whose balance is not known without a figure', async () => {
+      api.accounts.list.mockReset().mockResolvedValue([card({ name: 'Salary', accountType: 'SAVINGS', balance: 4321, balanceSource: 'NOT_KNOWN' })]);
+      stagePlainCard();
+      await reachReview();
+
+      fireEvent.press(screen.getByText('An existing account'));
+      expect(screen.getByText('Balance not known')).toBeOnTheScreen();
+      expect(screen.queryByText(/4,321/)).not.toBeOnTheScreen();
+    });
   });
 });
 

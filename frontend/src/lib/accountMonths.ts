@@ -1,11 +1,11 @@
 import type { AccountCoverage } from '../api/endpoints';
 import type { StatementSummary } from '../types';
-import { monthsBetween } from './ledgerAddress';
+import { monthsBetween } from './calendar';
 import { datesOf, isLive } from './statementTimeline';
 
 /**
- * One account's month bars, from the balances its statements printed. No screen code, so the phone app
- * can take the same rule. Design: docs/superpowers/specs/2026-12-29-accounts-web-redesign-design.md, 4.3.
+ * One account's month bars, from the balances its statements printed. No screen code: the phone app has
+ * this same file. Design: docs/superpowers/specs/2026-12-29-accounts-web-redesign-design.md, 4.3.
  */
 export interface MonthBar {
   /** YYYY-MM */

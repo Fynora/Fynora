@@ -93,7 +93,7 @@ describe('AccountFormSheet -- add mode', () => {
     fireEvent.press(screen.getByRole('button', { name: /Add Account/ }));
     await settle();
 
-    expect(api.create).toHaveBeenCalledWith({ name: 'New Wallet', accountType: 'WALLET', balance: 1500 });
+    expect(api.create).toHaveBeenCalledWith({ name: 'New Wallet', accountType: 'WALLET', balance: 1500, balanceTyped: true });
     expect(onSaved).toHaveBeenCalled();
     // The type chip ticked; the save gives one success after the server confirms.
     expectHaptics({ selection: 1, success: 1 });
@@ -105,6 +105,15 @@ describe('AccountFormSheet -- add mode', () => {
     expectHaptics({});
     fireEvent.press(screen.getByRole('button', { name: 'Wallet' }));
     expectHaptics({ selection: 1 });
+  });
+
+  it('says a 0 was typed, so the server does not read it as "nothing yet"', async () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('Account name'), 'Empty account');
+    fireEvent.changeText(screen.getByLabelText('Opening balance'), '0');
+    fireEvent.press(screen.getByRole('button', { name: /Add Account/ }));
+    await settle();
+    expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ balance: 0, balanceTyped: true }));
   });
 
   it('sends no opening balance at all when left blank, rather than coercing it to zero', async () => {
@@ -252,6 +261,28 @@ describe('AccountFormSheet -- a card whose amount owed is not known', () => {
     await settle();
 
     expect(api.update).toHaveBeenCalledWith('card-1', expect.objectContaining({ balance: -500 }));
+  });
+});
+
+describe.each(['SAVINGS', 'WALLET'] as const)('AccountFormSheet -- a %s account whose balance is not known', (accountType) => {
+  const unknown = () => account({ accountType, balance: 4321, balanceSource: 'NOT_KNOWN' });
+
+  it('starts with no figure, and a rename sends none', async () => {
+    renderSheet(unknown());
+    expect(screen.getByLabelText('Balance').props.value).toBe('');
+    expect(screen.getByLabelText('Balance').props.placeholder).toBe('Not known');
+    fireEvent.changeText(screen.getByLabelText('Account name'), 'Renamed');
+    fireEvent.press(screen.getByRole('button', { name: /Save Changes/ }));
+    await settle();
+    expect(api.update).toHaveBeenCalledWith('a-1', expect.not.objectContaining({ balance: expect.anything() }));
+  });
+
+  it.each([['4321', 4321], ['0', 0]])('sends a typed %s', async (typed, balance) => {
+    renderSheet(unknown());
+    fireEvent.changeText(screen.getByLabelText('Balance'), typed);
+    fireEvent.press(screen.getByRole('button', { name: /Save Changes/ }));
+    await settle();
+    expect(api.update).toHaveBeenCalledWith('a-1', expect.objectContaining({ balance }));
   });
 });
 

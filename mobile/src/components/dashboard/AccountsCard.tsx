@@ -17,10 +17,12 @@ const MAX_AVATARS = 4;
  * The arrow is still a button named "View Accounts".
  */
 export function AccountsCard({
-  accounts, totalBalance, caption, onViewAll,
+  accounts, totalBalance, note, caption, onViewAll,
 }: {
   accounts: Account[];
   totalBalance: number;
+  /** Which accounts the total leaves out (leftOutNote); null when none. */
+  note?: string | null;
   caption: string;
   onViewAll: () => void;
 }) {
@@ -43,7 +45,7 @@ export function AccountsCard({
         <View
           style={styles.balance}
           accessible
-          accessibilityLabel={[`Total balance: ${fmtCurrency(totalBalance)}`, caption, ...counts].filter(Boolean).join(', ')}
+          accessibilityLabel={[`Total balance: ${fmtCurrency(totalBalance)}`, caption, ...counts, note].filter(Boolean).join(', ')}
         >
           <Text style={[typography.eyebrow, { color: c.mutedInk }]}>Total balance</Text>
           <Text style={[typography.numberL, { color: c.ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
@@ -57,6 +59,7 @@ export function AccountsCard({
                 "... 3" / "banks" on a simulator. */}
             <Text>{`${caption ? ' · ' : ''}${counts.map((count) => count.replace(' ', ' ')).join(' · ')}`}</Text>
           </Text>
+          {note ? <Text style={[typography.caption, { color: c.mutedInk }]}>{note}</Text> : null}
         </View>
         <View style={styles.avatarRow}>
           {shown.map((a) => (

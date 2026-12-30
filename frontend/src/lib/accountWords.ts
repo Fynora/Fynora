@@ -1,13 +1,11 @@
 import type { Account } from '../types';
-import { formatDate } from '../utils/date';
 import { isBalanceUnknown } from './amountOwed';
-import { dayMonth, daysBetween } from './people';
-import { longMonth } from './statementMonths';
+import { dayMonth, daysBetween, formatDate, longMonth } from './calendar';
 import { money } from './statementRows';
 
 /**
  * What the Accounts page says about a balance: where it comes from, how old it is, and what deleting
- * the account does. No screen code, so the phone app can take the same words. Dates are YYYY-MM-DD.
+ * the account does. No screen code: the phone app has this same file. Dates are YYYY-MM-DD.
  * Design: docs/superpowers/specs/2026-12-29-accounts-web-redesign-design.md, sections 4 and 6.5.
  */
 
@@ -16,7 +14,8 @@ const OLD_AFTER_DAYS = 45;
 
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 const isCard = (a: Account) => a.accountType === 'CREDIT_CARD';
-const notKnown = (a: Account) => (isCard(a) ? 'Amount owed not known' : 'Balance not known');
+/** Said in place of a balance nothing ever stated. */
+export const notKnown = (a: Account) => (isCard(a) ? 'Amount owed not known' : 'Balance not known');
 const yearOf = (date: string) => date.slice(0, 4);
 
 /** The day the balance was right, or null for one that is not known and for an investment. */

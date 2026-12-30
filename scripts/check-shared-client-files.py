@@ -2,9 +2,9 @@
 """Fails when a file the web and phone apps share is not the same in both.
 
 There is no shared package between frontend and mobile, so these rule files exist twice. They decide
-what a customer is told about their statements: which days none covers, and what a delete will do. A
-fix made in one copy only would have the two apps say different things about the same account, and
-each app's own tests would still pass.
+what a customer is told about their money and statements: which balances are not known, which days no
+statement covers, and what a delete will do. A fix made in one copy only would have the two apps say
+different things about the same account, and each app's own tests would still pass.
 
 To change a shared file, change it in one app and copy it to the other. Add a file here only when it
 has no screen code and compiles unchanged in both.
@@ -18,7 +18,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "frontend/src/lib"
 MOBILE = ROOT / "mobile/src/lib"
-SHARED = ["statementName.ts", "statementRows.ts", "statementTimeline.ts"]
+SHARED = [
+    "accountForm.ts", "accountMonths.ts", "accountWords.ts", "amountOwed.ts", "calendar.ts",
+    "statementName.ts", "statementRows.ts", "statementTimeline.ts",
+]
 
 
 def first_difference(web, mobile):

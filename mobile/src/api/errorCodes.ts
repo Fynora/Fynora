@@ -106,3 +106,14 @@ export const STATEMENT_SUMMARY_TOO_LARGE = 'STATEMENT_SUMMARY_001';
 export const PEOPLE_EVENT_BILL_TAKEN = 'TXN_030';
 /** People Part 16: only the user's own plain payments can go in an event. */
 export const PEOPLE_EVENT_NOT_A_BILL = 'TXN_033';
+
+// Fynora's own "there is no such record" (a 404 from OwnershipGuard). A 404 WITHOUT it may come from
+// the hosting service, which can answer 404 for every address while the server restarts, so a screen
+// must check for this code before it tells anyone their record is gone.
+export const NOT_FOUND = 'NOT_FOUND';
+// An account changed since the form that edits it was opened: read it again and keep what was typed.
+export const ACCOUNT_CHANGED_SINCE = 'ACC_004';
+// An account was already added with this key, and its details are not the ones sent now.
+export const ACCOUNT_KEY_REUSED = 'ACC_005';
+// Two changes to one record at the same moment: the later one is refused. Not only payments answer with it.
+export const CONFLICT = 'CONFLICT';

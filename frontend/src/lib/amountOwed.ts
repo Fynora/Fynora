@@ -4,7 +4,7 @@
  * is summed from zero off the statement's rows, which is almost never what is owed.
  * Design: docs/superpowers/specs/2026-10-26-card-amount-owed-prompt-design.md.
  *
- * The same rules live in mobile/src/lib/amountOwed.ts; keep the two in step.
+ * The web and phone apps each hold this file: scripts/check-shared-client-files.py fails when they differ.
  */
 
 export interface AmountOwedTarget {
@@ -45,7 +45,7 @@ export function readAmountOwed(raw: string): AmountOwedAnswer {
   const typed = raw.trim();
   if (!typed) return { state: 'blank' };
   // Commas only as digit grouping -- Indian (1,00,396.53) or international (100,396.53) -- never
-  // as a decimal mark: a keyboard that types "," for the point would otherwise turn 12,50 into 1,250.
+  // as a decimal mark: a keyboard or keypad that types "," for the point would otherwise turn 12,50 into 1,250.
   if (!PLAIN.test(typed) && !INDIAN_GROUPING.test(typed) && !INTERNATIONAL_GROUPING.test(typed)) {
     return { state: 'invalid' };
   }

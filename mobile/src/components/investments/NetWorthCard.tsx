@@ -2,7 +2,7 @@ import { StyleSheet, Text, useWindowDimensions } from 'react-native';
 import type { NetWorthData } from '../../api/endpoints';
 import { Card } from '../Card';
 import { TrendChart } from '../charts/TrendChart';
-import { unknownCardsNote } from '../../lib/amountOwed';
+import { leftOutNote } from '../../lib/amountOwed';
 import { spacing, typography, useTheme } from '../../theme';
 
 /** Net worth in one small card: the screen is about investments, but this is the trend's only home. */
@@ -17,7 +17,7 @@ export function NetWorthCard({ netWorth, failed, money }: { netWorth: NetWorthDa
       </Card>
     );
   }
-  const note = unknownCardsNote(netWorth.cardsWithUnknownAmountOwed);
+  const note = leftOutNote(netWorth.accountsWithUnknownBalance, netWorth.cardsWithUnknownAmountOwed);
   return (
     <Card testID="net-worth-card" style={styles.card}>
       <Text style={[typography.labelS, { color: c.mutedInk }]}>Net worth</Text>

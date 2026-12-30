@@ -52,6 +52,15 @@ describe('AccountsCard', () => {
     expect(screen.queryByText('View accounts')).toBeNull();
   });
 
+  it('says what the total leaves out, and a screen reader hears it with the total', () => {
+    const note = "Leaves out 1 account whose balance isn't known.";
+    const { rerender } = render(<ThemeProvider><AccountsCard accounts={twoAccounts} totalBalance={500} note={note} caption="As of today" onViewAll={jest.fn()} /></ThemeProvider>);
+    expect(screen.getByText(note)).toBeTruthy();
+    expect(screen.getByLabelText(`Total balance: ₹500, As of today, 2 accounts, 2 banks, ${note}`)).toBeTruthy();
+    rerender(<ThemeProvider><AccountsCard accounts={twoAccounts} totalBalance={500} note={null} caption="As of today" onViewAll={jest.fn()} /></ThemeProvider>);
+    expect(screen.queryByText(/Leaves out/)).toBeNull();
+  });
+
   // A count and its noun stay together when the line wraps (a no-break space between them):
   // on an iPhone 17 Pro simulator the line broke as "... 3" / "banks".
   it('counts one account at one bank in the singular', () => {

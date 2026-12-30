@@ -4,7 +4,7 @@
  * is summed from zero off the statement's rows, which is almost never what is owed.
  * Design: docs/superpowers/specs/2026-10-26-card-amount-owed-prompt-design.md.
  *
- * The same rules live in frontend/src/lib/amountOwed.ts; keep the two in step.
+ * The web and phone apps each hold this file: scripts/check-shared-client-files.py fails when they differ.
  */
 
 export interface AmountOwedTarget {
@@ -45,7 +45,7 @@ export function readAmountOwed(raw: string): AmountOwedAnswer {
   const typed = raw.trim();
   if (!typed) return { state: 'blank' };
   // Commas only as digit grouping -- Indian (1,00,396.53) or international (100,396.53) -- never
-  // as a decimal mark: a keypad that types "," for the point would otherwise turn 12,50 into 1,250.
+  // as a decimal mark: a keyboard or keypad that types "," for the point would otherwise turn 12,50 into 1,250.
   if (!PLAIN.test(typed) && !INDIAN_GROUPING.test(typed) && !INTERNATIONAL_GROUPING.test(typed)) {
     return { state: 'invalid' };
   }
@@ -61,13 +61,33 @@ export function amountOwedToSend(asked: boolean, raw: string, skipped: boolean):
   return answer.state === 'valid' ? answer.value : undefined;
 }
 
-/** A card whose balance was summed from zero (the server's AmountOwedRule): show no figure for it. */
-export function isAmountOwedUnknown(account: { accountType: string; amountOwedKnown?: boolean }): boolean {
-  return account.accountType === 'CREDIT_CARD' && account.amountOwedKnown === false;
+/** What was typed for a bank account or wallet. As readAmountOwed, but an overdrawn one has a minus in front. */
+export function readBalance(raw: string): AmountOwedAnswer {
+  const typed = raw.trim();
+  // Phones also type the longer minus sign.
+  const minus = /^[-\u2212]\s*/.exec(typed);
+  if (!minus) return readAmountOwed(typed);
+  const answer = readAmountOwed(typed.slice(minus[0].length));
+  if (answer.state === 'blank') return { state: 'invalid' };
+  // Not a plain "-value": that turns 0 into -0.
+  return answer.state === 'valid' ? { state: 'valid', value: 0 - answer.value } : answer;
 }
 
-/** Said under a total that leaves such cards out; null when it leaves none out. */
-export function unknownCardsNote(count: number | null | undefined): string | null {
-  if (!count || count <= 0) return null;
-  return `Leaves out ${count} card${count === 1 ? '' : 's'} whose amount owed isn't known.`;
+/**
+ * An account nothing ever stated a balance for (the server's AmountOwedRule): show no figure for it,
+ * as every total leaves it out. amountOwedKnown is what a server older than balanceSource sends.
+ */
+export function isBalanceUnknown(
+  account: { accountType: string; balanceSource?: string | null; amountOwedKnown?: boolean },
+): boolean {
+  return account.accountType !== 'INVESTMENT' && (account.balanceSource === 'NOT_KNOWN' || account.amountOwedKnown === false);
+}
+
+/** Said under a total that leaves such accounts or cards out; null when it leaves none out. */
+export function leftOutNote(accounts?: number | null, cards?: number | null): string | null {
+  const count = (n: number | null | undefined, what: string) => (n && n > 0 ? `${n} ${what}${n === 1 ? '' : 's'}` : null);
+  const both = [count(accounts, 'account'), count(cards, 'card')].filter(Boolean);
+  if (both.length === 0) return null;
+  const what = accounts && accounts > 0 ? 'balance' : 'amount owed';
+  return `Leaves out ${both.join(' and ')} whose ${what} isn't known.`;
 }

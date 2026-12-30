@@ -239,6 +239,19 @@ describe('AccountsScreen -- a card whose amount owed is not known', () => {
     expect(screen.queryByLabelText('Amount owed today (₹)')).not.toBeOnTheScreen();
   });
 
+  it('shows no figure for a bank account or wallet nothing stated, and a typed 0 as a real one', async () => {
+    api.list.mockResolvedValue([
+      account({ id: 'a', balance: 4321, balanceSource: 'NOT_KNOWN' }),
+      account({ id: 'b', accountType: 'WALLET', balance: 4321, balanceSource: 'NOT_KNOWN' }),
+      account({ id: 'c', balance: 0, balanceSource: 'TYPED' }),
+    ]);
+    renderScreen();
+    expect(await screen.findAllByText('Balance not known')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Add it' })).not.toBeOnTheScreen();
+    expect(screen.queryByText(/4,321/)).not.toBeOnTheScreen();
+    expect(screen.getByText(/^₹0/)).toBeOnTheScreen();
+  });
+
   it('shows a card with a known amount as before', async () => {
     api.list.mockResolvedValue([account({ name: 'HDFC Card', accountType: 'CREDIT_CARD', balance: 4200, amountOwedKnown: true })]);
     renderScreen();
