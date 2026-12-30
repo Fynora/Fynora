@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { statementImportsApi } from '../../api/endpoints';
 import { LoadFailed } from '../../components/LoadFailed';
@@ -14,7 +13,7 @@ import { AMOUNT_MAX_SCALE } from '../../lib/useLargeFontScale';
 import type { Transaction } from '../../types';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import { withAlpha } from '../../theme/glass';
-import { Line, SheetButton, TextLink, useStacked } from '../../components/sheet/SheetParts';
+import { Line, QuietButton, SheetButton, TextLink, useStacked } from '../../components/sheet/SheetParts';
 import type { StatementActions } from './useStatementActions';
 
 const FIRST = 5;
@@ -151,25 +150,19 @@ export function StatementFace({ entry: { statement: s, group }, dates, actions, 
     </View>
   );
 
-  const quiet = (label: string, icon: React.ComponentProps<typeof Ionicons>['name'], onPress: () => void, off: boolean, color: string, why?: string) => (
-    <Pressable
-      onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={why} accessibilityState={{ disabled: off }}
-      style={({ pressed }) => [styles.quiet, (pressed || off) && styles.off]}
-    >
-      <Ionicons name={icon} size={18} color={color} />
-      <Text style={[typography.labelM, styles.shrink, { color }]}>{label}</Text>
-    </Pressable>
-  );
   const bottom = (
     <View>
       {newest.length > FIRST ? <TextLink label={showAll ? 'Show fewer' : `Show all ${newest.length}`} onPress={() => setShowAll(!showAll)} /> : null}
       <Text style={[small, styles.imported]}>Imported {fmtDate(s.importedAt)}. Uploaded as {s.fileName}</Text>
       <View style={[styles.last, { borderTopColor: withAlpha(c.ink, 0.1) }]}>
-        {quiet('Import this file again', 'refresh-outline', () => actions.startAgain(s), busy || blocked !== null, c.ink, blocked ?? undefined)}
+        <QuietButton icon="refresh-outline" label="Import this file again" onPress={() => actions.startAgain(s)} disabled={busy || blocked !== null} hint={blocked ?? undefined} />
         {blocked ? <Text style={[small, styles.why]}>{blocked}</Text> : null}
         {/* Above Delete: under it, it could be out of sight. */}
         {problem('delete')}
-        {quiet('Delete statement', 'trash-outline', () => actions.askDelete(s, group, transactions?.length ?? null, comingBack), busy, c.dangerInk)}
+        <QuietButton
+          icon="trash-outline" label="Delete statement" color={c.dangerInk} disabled={busy}
+          onPress={() => actions.askDelete(s, group, transactions?.length ?? null, comingBack)}
+        />
       </View>
     </View>
   );
@@ -217,10 +210,7 @@ const styles = StyleSheet.create({
   heading: { gap: 2, marginTop: spacing.sm, marginBottom: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.ms, paddingVertical: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth },
   grow: { flex: 1 },
-  shrink: { flexShrink: 1 },
   imported: { marginTop: spacing.ms },
   last: { marginTop: spacing.ms, borderTopWidth: StyleSheet.hairlineWidth },
-  quiet: { flexDirection: 'row', alignItems: 'center', gap: spacing.ms, minHeight: 48 },
-  off: { opacity: 0.45 },
   why: { paddingLeft: 30, paddingBottom: spacing.sm },
 });

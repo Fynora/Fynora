@@ -56,6 +56,24 @@ export function TextLink({ label, onPress, spoken, disabled = false }: { label: 
   );
 }
 
+/** A plain row that is a button: what can be done here, or with an arrow at its end, where it leads. */
+export function QuietButton({ label, icon, onPress, color, hint, disabled = false, leads = false }: {
+  label: string; icon: IconName; onPress: () => void; color?: string; hint?: string; disabled?: boolean; leads?: boolean;
+}) {
+  const c = useTheme();
+  const ink = color ?? c.ink;
+  return (
+    <Pressable
+      onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled }}
+      style={({ pressed }) => [styles.quiet, (pressed || disabled) && styles.quietOff]}
+    >
+      <Ionicons name={icon} size={18} color={ink} />
+      <Text style={[typography.labelM, styles.grow, { color: ink }]}>{label}</Text>
+      {leads ? <Ionicons name="chevron-forward" size={16} color={c.mutedInk} /> : null}
+    </Pressable>
+  );
+}
+
 /** A name and its value. The value goes under the name when both do not fit. */
 export function Line({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   const c = useTheme();
@@ -82,6 +100,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
   },
   tag: { borderRadius: 999, borderWidth: 1, paddingHorizontal: spacing.sm, paddingVertical: 1 },
+  quiet: { flexDirection: 'row', alignItems: 'center', gap: spacing.ms, minHeight: 48 },
+  quietOff: { opacity: 0.45 },
+  grow: { flex: 1 },
   link: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   line: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: spacing.md, paddingVertical: 6 },
   // Out to the sheet's edge, so the scroll bar is not drawn over the amounts.

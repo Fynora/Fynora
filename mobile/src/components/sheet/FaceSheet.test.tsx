@@ -41,6 +41,16 @@ it('has no empty line when there are no words under the title', async () => {
   await show();
   expect(within(view.getByTestId('sheet-header')).UNSAFE_getAllByType(Text).filter((x) => x.props.children === undefined)).toHaveLength(0);
 });
+it('shows a picture beside its title, which a screen reader skips, at any text size', async () => {
+  for (const scale of [1, 2]) {
+    textSize(scale);
+    await show({ leading: <Text>Logo</Text> });
+    const inHeader = within(view.getByTestId('sheet-header'));
+    expect(inHeader.getByText('Logo', { includeHiddenElements: true })).toBeTruthy();
+    expect(inHeader.queryByText('Logo')).toBeNull();
+    view.unmount();
+  }
+});
 
 describe('leaving', () => {
   it("goes back first with Android's back button, then closes", async () => {

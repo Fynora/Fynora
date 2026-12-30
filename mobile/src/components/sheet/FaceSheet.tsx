@@ -17,8 +17,10 @@ export const SHEET_CLOSE_MS = 350;
  * It keeps drawing what it is given while it slides away, so give it the last content until then, or it
  * empties on the way out.
  */
-export function FaceSheet({ open, heading, spokenHeading, sub, spokenSub, faceKey, busy, back, onClose, onClosed, actions, testID, children }: {
+export function FaceSheet({ open, leading, heading, spokenHeading, sub, spokenSub, faceKey, busy, back, onClose, onClosed, actions, testID, children }: {
   open: boolean;
+  /** A picture beside the title. A screen reader skips it. */
+  leading?: ReactNode;
   heading: string;
   spokenHeading?: string;
   sub?: string;
@@ -60,6 +62,9 @@ export function FaceSheet({ open, heading, spokenHeading, sub, spokenSub, faceKe
   }, [open]);
 
   const close = () => { if (!busy) onClose(); };
+  const picture = leading ? (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={stacked ? styles.pictureAbove : styles.picture}>{leading}</View>
+  ) : null;
   const backButton = back ? <IconButton icon="chevron-back" label="Back" onPress={back} disabled={busy} /> : null;
 
   return (
@@ -68,7 +73,7 @@ export function FaceSheet({ open, heading, spokenHeading, sub, spokenSub, faceKe
         <Pressable style={styles.backdrop} onPress={close} accessible={false} testID="sheet-backdrop" />
         <GlassSurface testID={testID} accessibilityViewIsModal style={[styles.sheet, { paddingBottom: insets.bottom + spacing.sm }]}>
           <View testID="sheet-header" style={[styles.header, stacked && styles.stacked]}>
-            {stacked ? null : backButton}
+            {stacked ? null : <>{backButton}{picture}</>}
             <View style={stacked ? null : styles.flex}>
               <Text
                 ref={title} accessibilityRole="header" accessibilityLiveRegion="polite" accessibilityLabel={spokenHeading ?? heading}
@@ -81,7 +86,7 @@ export function FaceSheet({ open, heading, spokenHeading, sub, spokenSub, faceKe
               ) : null}
             </View>
             <View style={[styles.buttons, stacked && styles.buttonsAbove]}>
-              {stacked ? backButton : null}
+              {stacked ? <>{picture}{backButton}</> : null}
               {actions}
               <IconButton icon="close" label="Close" onPress={close} disabled={busy} />
             </View>
@@ -103,6 +108,8 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', marginRight: -spacing.sm, marginBottom: spacing.sm },
   // At big text the heading is fixed above what scrolls, so it gets the full width and the buttons go over it.
   stacked: { flexDirection: 'column-reverse', alignItems: 'stretch' },
+  picture: { marginRight: spacing.ms },
+  pictureAbove: { marginRight: 'auto' },
   buttons: { flexDirection: 'row' },
   buttonsAbove: { justifyContent: 'flex-end' },
 });

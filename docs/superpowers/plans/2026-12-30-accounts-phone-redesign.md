@@ -159,11 +159,20 @@ Query keys are the ones in use: `accounts`, `dashboard-summary`, `statement-impo
 
 **Interfaces:** `type Face = 'details' | 'bank' | 'edit' | 'balance' | 'add' | 'hand' | 'plus'`. `AccountSheet({ screen, face, onFace, onClosed })`, where faces from `add` on need no open account.
 
-- [ ] **Step 1: Write the failing tests** against the web's `AccountDetails` and `BalanceChart` cases.
+- [x] **Step 1: Write the failing tests** against the web's `AccountDetails` and `BalanceChart` cases.
   - The order of section 5; not known puts what to do first; old balance note; limit bar; facts only when known, IFSC with Copy; a Bank Sync account has no import button unless `aaSyncStale`; "386 transactions" passes `accountId`, `label` and a new `nonce`; "Statements" passes `accountId`; both use `trackNavigation`.
   - Chart: none under three known months; the newest known month is chosen; pressing a dashed month says no statement ends in it; an overdrawn month. For a screen reader it is one adjustable item, stepping month by month and stopping at the ends.
   - Statements failing: `We couldn't load your statements, so there's no chart.` with `Try again`. One with no printed dates asks for coverage; the chart waits for it.
-- [ ] **Step 2: FAIL. Step 3: Implement.** Each column's whole height is pressable. **Step 4: PASS. Step 5: Commit** `feat(mobile): open an account in one sheet`.
+- [x] **Step 2: FAIL. Step 3: Implement.** Each column's whole height is pressable. **Step 4: PASS. Step 5: Commit** `feat(mobile): open an account in one sheet`.
+
+**Decided while building:**
+- `AccountSheet` also takes `asks`, `today` and `onDelete`. Task 10 fills in what `onDelete` does.
+- The faces of tasks 8 and 9 have a way back to the details but nothing in them yet.
+- `Statements` in `navigation/types.ts` and `accountId` in `observe.ts` came here from task 10, because the "Statements" button needs them. Statement History does not read `accountId` until task 10.
+- "Copy" beside the IFSC changes to "Copied" in place. An empty line kept for that word would leave a gap.
+- With no connection, a chart that needs coverage says it could not load. It would otherwise wait for ever.
+- `FaceSheet` gained `leading` for the bank's logo, and Statement History's plain rows moved to `QuietButton`, which both screens use.
+- The layout was not seen on a device; task 11 checks it.
 
 ### Task 8: Edit, which bank, and correct the balance
 

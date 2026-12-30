@@ -74,8 +74,8 @@ export type MoreStackParamList = {
   Events: undefined;
   Event: { eventId: string };
   // `openUploads` opens the unfinished uploads: what a push or an email about one is for. It is the time
-  // of the tap, so a second tap counts too.
-  Statements: { openUploads?: number } | undefined;
+  // of the tap, so a second tap counts too. `accountId` is the one account to show, and its nonce does the same.
+  Statements: { openUploads?: number; accountId?: string; nonce?: number } | undefined;
   Budgets: undefined;
   // Insights' "See {month} in Reports" opens the month it is showing. The nonce makes each tap count, also
   // for a month already asked for.
