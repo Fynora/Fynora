@@ -60,6 +60,13 @@ class AuthMetricsExportIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void refreshAfterSignOutAppearsInTheScrape() {
+        authMetrics.refreshAfterSignOut();
+
+        assertThat(scrape()).contains("finora_auth_refresh_after_sign_out_total");
+    }
+
+    @Test
     void refreshExpiredIdleAppearsInTheScrape() {
         authMetrics.refreshExpiredIdle();
 

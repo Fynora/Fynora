@@ -816,6 +816,8 @@ for the both-copies case. A burst that began with an app or web release points a
 **Metrics.** `finora_auth_refresh_reused_total` (reuse outside the window) and
 `finora_auth_refresh_both_copies_used_total` (both copies used inside it).
 `finora_auth_refresh_replayed_within_grace_total` is the harmless retry and does not alert.
+`finora_auth_refresh_after_sign_out_total` is a device's own sign-out crossing its refresh, also
+harmless, and does not alert.
 
 **Logs.** `Refresh token copies from one replayed refresh were both used: user ... session ...` from
 `RefreshTokenService`. Reuse outside the window writes no log line of its own; the customer sees
@@ -1075,6 +1077,7 @@ with no queue, no retry and no dead-letter concept.
 | `finora.auth.refresh_expired_idle` | counter | A refresh refused for exceeding `idle-timeout-ms` (`ErrorCode.AUTH_SESSION_IDLE`). |
 | `finora.auth.refresh_expired_absolute` | counter | A refresh refused for exceeding `absolute-session-ms` (`ErrorCode.AUTH_SESSION_MAX_AGE`). |
 | `finora.auth.refresh_replayed_within_grace` | counter | A just-rotated refresh token presented again inside `refresh-reuse-grace-ms` and answered with another token pair for the same session instead of the theft response (audit F-11, 2026-09-24). Bursty and rare is normal (a retry storm on a bad network); a sustained rate from one account is what a thief inside the window would also produce. |
+| `finora.auth.refresh_after_sign_out` | counter | A token presented inside `refresh-reuse-grace-ms` of its own session being signed out by its device, or ended by the idle or absolute limit, and refused for that session only (`AUTH_002`) instead of the theft response (2026-12-30). This is a page reload crossing a sign-out in the same browser. Rare is normal; a sustained rate means a client that keeps asking for a refresh after it signs out. |
 | `finora.auth.refresh_both_copies_used` | counter | Both tokens issued for one refresh replayed inside the grace window were used, which a client that was only retrying never does. Read as theft: the second is refused with `AUTH_004` and every session of the user is ended (audit F-05, 2026-11-20). Should stay at zero. Anything else is a stolen token, or a client that has started keeping two copies and needs fixing. |
 
 **No tags.** Unlike `ReconciliationMetrics`, none of these four events has a safe, bounded dimension

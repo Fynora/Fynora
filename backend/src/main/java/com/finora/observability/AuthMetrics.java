@@ -98,6 +98,18 @@ public class AuthMetrics {
                 .register(registry);
     }
 
+    /** A token was presented inside {@code refresh-reuse-grace-ms} of its own session being signed
+     *  out by its device (or ended by a limit), and refused without ending the user's other
+     *  sessions. This is a sign-out crossing a refresh from the same device: a page load that asks
+     *  for a refresh before the answer clearing the cookie has arrived. Expected to be rare; a
+     *  sustained rate means a client that keeps asking after it signs out and needs fixing. */
+    public void refreshAfterSignOut() {
+        Counter.builder("finora.auth.refresh_after_sign_out")
+                .description("A token was presented moments after its own session was signed out and refused for that session only")
+                .register(registry)
+                .increment();
+    }
+
     /** A refresh was refused because the token sat unused longer than {@code idle-timeout-ms} --
      *  {@code ErrorCode.AUTH_SESSION_IDLE}. */
     public void refreshExpiredIdle() {
