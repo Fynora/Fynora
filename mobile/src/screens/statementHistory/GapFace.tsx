@@ -2,7 +2,7 @@ import { Text, View } from 'react-native';
 import { money } from '../../lib/statementRows';
 import type { GapEntry } from '../../lib/statementScreen';
 import { typography, useTheme } from '../../theme';
-import { FaceBody, Line, SheetButton } from './SheetParts';
+import { FaceBody, Line, SheetButton } from '../../components/sheet/SheetParts';
 
 /** Days no statement covers. It never says one is missing: there may have been nothing to import. */
 export function GapFace({ entry: { gap, group }, onImport }: { entry: GapEntry; onImport: () => void }) {

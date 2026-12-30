@@ -1,0 +1,108 @@
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { AccessibilityInfo, findNodeHandle, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { radius, spacing, typography, useTheme } from '../../theme';
+import { AppModal } from '../AppModal';
+import { GlassSurface } from '../GlassSurface';
+import { BIG_TEXT_MAX_SCALE } from '../moneyFlow/HeroText';
+import { IconButton, useStacked } from './SheetParts';
+
+/** How long the sheet takes to slide away. */
+export const SHEET_CLOSE_MS = 350;
+
+/**
+ * A sheet from the bottom of the screen whose content is replaced, one face at a time: a second sheet on
+ * top of this one has failed on iPhones before.
+ *
+ * It keeps drawing what it is given while it slides away, so give it the last content until then, or it
+ * empties on the way out.
+ */
+export function FaceSheet({ open, heading, spokenHeading, sub, spokenSub, faceKey, busy, back, onClose, onClosed, actions, testID, children }: {
+  open: boolean;
+  heading: string;
+  spokenHeading?: string;
+  sub?: string;
+  spokenSub?: string;
+  /** Which face it shows. When it changes, a screen reader goes to the title. */
+  faceKey: string;
+  /** It cannot be left while this is true. */
+  busy: boolean;
+  /** To the face before this one, or null on the first. */
+  back: (() => void) | null;
+  onClose: () => void;
+  /** The sheet has gone from the screen. */
+  onClosed: () => void;
+  /** Buttons to the left of Close. */
+  actions?: ReactNode;
+  testID: string;
+  children: ReactNode;
+}) {
+  const c = useTheme();
+  const insets = useSafeAreaInsets();
+  const stacked = useStacked();
+
+  const title = useRef<React.ComponentRef<typeof Text>>(null);
+  const focusTitle = useCallback(() => {
+    const node = findNodeHandle(title.current);
+    if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
+  }, []);
+  useEffect(() => { if (open) focusTitle(); }, [open, faceKey, focusTitle]);
+
+  const closed = useRef(onClosed);
+  useEffect(() => { closed.current = onClosed; }, [onClosed]);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open) { wasOpen.current = true; return; }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    const timer = setTimeout(() => closed.current(), SHEET_CLOSE_MS);
+    return () => clearTimeout(timer);
+  }, [open]);
+
+  const close = () => { if (!busy) onClose(); };
+  const backButton = back ? <IconButton icon="chevron-back" label="Back" onPress={back} disabled={busy} /> : null;
+
+  return (
+    <AppModal visible={open} transparent animationType="slide" onShow={focusTitle} onRequestClose={() => { if (!busy) (back ?? onClose)(); }}>
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
+        <Pressable style={styles.backdrop} onPress={close} accessible={false} testID="sheet-backdrop" />
+        <GlassSurface testID={testID} accessibilityViewIsModal style={[styles.sheet, { paddingBottom: insets.bottom + spacing.sm }]}>
+          <View testID="sheet-header" style={[styles.header, stacked && styles.stacked]}>
+            {stacked ? null : backButton}
+            <View style={stacked ? null : styles.flex}>
+              <Text
+                ref={title} accessibilityRole="header" accessibilityLiveRegion="polite" accessibilityLabel={spokenHeading ?? heading}
+                maxFontSizeMultiplier={BIG_TEXT_MAX_SCALE} style={[typography.cardTitle, { color: c.ink }]}
+              >
+                {heading}
+              </Text>
+              {sub ? (
+                <Text accessibilityLabel={spokenSub ?? sub} maxFontSizeMultiplier={BIG_TEXT_MAX_SCALE} style={[typography.bodyS, { color: c.mutedInk }]}>{sub}</Text>
+              ) : null}
+            </View>
+            <View style={[styles.buttons, stacked && styles.buttonsAbove]}>
+              {stacked ? backButton : null}
+              {actions}
+              <IconButton icon="close" label="Close" onPress={close} disabled={busy} />
+            </View>
+          </View>
+          {children}
+        </GlassSurface>
+      </KeyboardAvoidingView>
+    </AppModal>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
+  sheet: {
+    maxHeight: '90%', borderTopLeftRadius: radius.hero, borderTopRightRadius: radius.hero,
+    paddingHorizontal: spacing.md, paddingTop: spacing.ms,
+  },
+  header: { flexDirection: 'row', alignItems: 'center', marginRight: -spacing.sm, marginBottom: spacing.sm },
+  // At big text the heading is fixed above what scrolls, so it gets the full width and the buttons go over it.
+  stacked: { flexDirection: 'column-reverse', alignItems: 'stretch' },
+  buttons: { flexDirection: 'row' },
+  buttonsAbove: { justifyContent: 'flex-end' },
+});

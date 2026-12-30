@@ -6,7 +6,7 @@ import { FLOW_TONES } from '../../lib/heroTones';
 import { bandLine } from '../../lib/statementScreen';
 import { countInYear, type GapBar } from '../../lib/statementTimeline';
 import { radius, spacing } from '../../theme';
-import { useStacked } from './SheetParts';
+import { useStacked } from '../../components/sheet/SheetParts';
 import type { StatementScreen } from './useStatementScreen';
 import { StripPicture } from './YearStrip';
 

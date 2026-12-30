@@ -1,7 +1,7 @@
 import { Text } from 'react-native';
 import { Button } from '../../components/Button';
 import { typography, useTheme } from '../../theme';
-import { FaceBody } from './SheetParts';
+import { FaceBody } from '../../components/sheet/SheetParts';
 
 /** The summary is part of Plus. The original file never is. */
 export function PlusFace({ onPlans }: { onPlans: () => void }) {

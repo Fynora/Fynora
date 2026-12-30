@@ -9,7 +9,7 @@ import { primeReduceTransparency } from '../lib/useReduceTransparency';
 import { expectSkeletonNotSpinner, never } from '../test/loadingStates';
 import { aCoverage, aGroup, aStatement } from '../test/statementData';
 import type { AccountStatementGroup } from '../types';
-import { SHEET_CLOSE_MS } from './statementHistory/StatementSheet';
+import { SHEET_CLOSE_MS } from '../components/sheet/FaceSheet';
 import { StatementHistoryScreen } from './StatementHistoryScreen';
 
 jest.mock('../api/endpoints', () => ({

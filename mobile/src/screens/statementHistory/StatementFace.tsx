@@ -14,7 +14,7 @@ import { AMOUNT_MAX_SCALE } from '../../lib/useLargeFontScale';
 import type { Transaction } from '../../types';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import { withAlpha } from '../../theme/glass';
-import { Line, SheetButton, TextLink, useStacked } from './SheetParts';
+import { Line, SheetButton, TextLink, useStacked } from '../../components/sheet/SheetParts';
 import type { StatementActions } from './useStatementActions';
 
 const FIRST = 5;

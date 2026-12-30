@@ -110,10 +110,12 @@ The design and this plan go in PR 1. Before each push, check the repository's vi
 
 **Files:** Create `components/sheet/FaceSheet.tsx` and its test. Move `screens/statementHistory/SheetParts.tsx` to `components/sheet/`. Modify `StatementSheet.tsx` and the files that import the parts.
 
-**Interfaces, produces:** `FaceSheet({ open, heading, spokenHeading?, sub?, faceKey, busy, back, onClose, onClosed, actions?, testID, children })`. `back: (() => void) | null`. `faceKey` changing moves focus to the title. `actions` is what stands left of Close (Statement History's two arrows).
+**Interfaces, produces:** `FaceSheet({ open, heading, spokenHeading?, sub?, spokenSub?, faceKey, busy, back, onClose, onClosed, actions?, testID, children })`. `back: (() => void) | null`. `faceKey` changing moves focus to the title. `actions` is what stands left of Close (Statement History's two arrows).
 
-- [ ] **Step 1: Write the failing tests:** one modal; Android's back uses `back`, then `onClose`; backdrop and Close do nothing while `busy`; what was shown stays until it has slid away; `onClosed` comes once, after `SHEET_CLOSE_MS`; at font scale 1.6 the buttons are over the title.
-- [ ] **Step 2: FAIL. Step 3: Implement** by moving the frame out of `StatementSheet`. **Step 4: PASS**, with every existing Statement History test unchanged except import paths. **Step 5: Commit** `refactor(mobile): share the sheet's frame`.
+- [x] **Step 1: Write the failing tests:** one modal; Android's back uses `back`, then `onClose`; backdrop and Close do nothing while `busy`; the sheet stays up until it has slid away; `onClosed` comes once, after `SHEET_CLOSE_MS`; at font scale 1.6 the buttons are over the title.
+- [x] **Step 2: FAIL. Step 3: Implement** by moving the frame out of `StatementSheet`. **Step 4: PASS**, with every existing Statement History test unchanged except import paths. **Step 5: Commit** `refactor(mobile): share the sheet's frame`.
+
+**Decided while building:** `FaceSheet` draws what it is given while it slides away; the screen keeps the last content, as `StatementSheet` does. A frozen copy would not hear that the sheet is closing, and would go on loading a statement that was just deleted. The Accounts sheet (tasks 6 to 9) has to keep its own.
 
 ### Task 5: The data and what is open
 
