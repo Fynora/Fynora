@@ -119,7 +119,7 @@ it('locks what Bank Sync set, says why, and still saves the name', async () => {
   show({ ...salary, primarySource: 'ACCOUNT_AGGREGATOR' });
   for (const label of ['Bank', 'Last 4 digits', 'IFSC']) {
     expect(screen.getByLabelText(label)).toBeDisabled();
-    expect(screen.getByLabelText(label)).toHaveAccessibleDescription("Set by Bank Sync, so it can't be changed here.");
+    expect(screen.getByLabelText(label)).toHaveAccessibleDescription("Set by Bank Sync, so it can’t be changed here.");
   }
   set('Account name', 'Pay');
   save();

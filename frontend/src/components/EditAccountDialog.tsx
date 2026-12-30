@@ -152,7 +152,7 @@ export function EditAccountDialog({ account, onClose, onSaved, answeringWhichBan
       />
     </Labelled>
   );
-  const lockedNote = locked && <p id="edit-account-locked" className="text-[13px] text-muted">Set by Bank Sync, so it can't be changed here.</p>;
+  const lockedNote = locked && <p id="edit-account-locked" className="text-[13px] text-muted">Set by Bank Sync, so it can’t be changed here.</p>;
 
   return (
     <AccountWindow title={answeringWhichBank ? 'Which bank is this?' : `Edit ${account.name}`} busy={saving} onClose={close}>
