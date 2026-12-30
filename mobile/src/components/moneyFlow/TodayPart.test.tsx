@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { StyleSheet, Text } from 'react-native';
+import { Dimensions, StyleSheet, Text } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useNavigation } from '@react-navigation/native';
 import { accountsApi, budgetsApi, goalsApi } from '../../api/endpoints';
@@ -84,8 +84,15 @@ describe('TodayPart', () => {
     expect(screen.getByText("Leaves out 2 accounts and 1 card whose balance isn't known.")).toBeOnTheScreen();
     expect(screen.getByText('₹0')).toBeOnTheScreen();
     expect(screen.queryByText(/4,321/)).toBeNull();
-    // Beside each other, the words and "Add it" cut the card's own name to "Re...".
-    expect(screen.getByTestId('amount-owed-not-known')).toHaveStyle({ flexDirection: 'column', alignItems: 'flex-end' });
+  });
+
+  // On one line, the words and "Add it" cut the card's own name to "Re...". At large text the row stacks by itself.
+  it.each([[1, 'column'], [2, 'row']] as const)('at text size %s puts "Add it" in a %s with the words', async (fontScale, flexDirection) => {
+    const size = jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 390, height: 844, scale: 2, fontScale });
+    accounts.mockResolvedValue([account('3', { accountType: 'CREDIT_CARD', balanceSource: 'NOT_KNOWN' })]);
+    await show();
+    expect(await screen.findByTestId('amount-owed-not-known')).toHaveStyle({ flexDirection });
+    size.mockRestore();
   });
 
   it('keeps the real share of a budget or goal past 100%', async () => {
