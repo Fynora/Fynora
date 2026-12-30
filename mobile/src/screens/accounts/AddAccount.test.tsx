@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Modal, Platform } from 'react-native';
+import { AccessibilityInfo, Modal, Platform, StyleSheet } from 'react-native';
+import type { ReactTestInstance } from 'react-test-renderer';
 import { act, fireEvent, render, screen as view, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
@@ -139,6 +140,20 @@ describe('the choice', () => {
 });
 
 describe('by hand', () => {
+  it('draws the bank and its list like the boxes around them', async () => {
+    await show();
+    const own = (node: ReactTestInstance) => StyleSheet.flatten(node.props.style);
+    fireEvent.press(view.getByTestId('add-bank-change'));
+    const option = await view.findByTestId('add-bank-option-SAMPLE');
+    expect(own(view.getByText('Bank'))).toEqual(own(view.getByText('Account name')));
+    const box = { paddingHorizontal: 12, minHeight: 48 };
+    expect(own(view.getByTestId('add-bank-value').parent!.parent!)).toMatchObject(box);
+    expect(own(view.getByTestId('add-bank-search'))).toMatchObject(box);
+    expect(own(option)).toMatchObject(box);
+    // As much room under it as under a box that can show what is wrong.
+    expect(own(view.getByTestId('add-bank-value').parent!.parent!.parent!.parent!)).toMatchObject({ marginBottom: 22 });
+  });
+
   it('offers the three types and never an investment, with no bank chosen beforehand', async () => {
     await show();
     expect(view.getAllByRole('radio').map((r) => r.props.accessibilityLabel)).toEqual(['Bank account', 'Card', 'Wallet']);
@@ -229,6 +244,8 @@ describe('by hand', () => {
     for (const gone of ['IFSC', 'Branch']) expect(view.queryByLabelText(gone)).toBeNull();
     expect(view.queryByLabelText('This account is overdrawn')).toBeNull();
     type('Credit limit', '1,50,000');
+    // As far from the next box as the other boxes are.
+    expect(view.getByTestId('pay-by')).toHaveStyle({ marginBottom: 18 });
     await press(/^Pay by: /);
     await add();
     await waitFor(() => expect(create).toHaveBeenCalled());

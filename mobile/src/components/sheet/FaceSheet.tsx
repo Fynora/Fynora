@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { AccessibilityInfo, findNodeHandle, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardVisible } from '../../lib/useKeyboardVisible';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import { AppModal } from '../AppModal';
 import { GlassSurface } from '../GlassSurface';
@@ -40,6 +42,8 @@ export function FaceSheet({ open, leading, heading, spokenHeading, sub, spokenSu
 }) {
   const c = useTheme();
   const bottom = useSheetBottom();
+  const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardVisible();
   const stacked = useStacked();
 
   const title = useRef<React.ComponentRef<typeof Text>>(null);
@@ -70,6 +74,8 @@ export function FaceSheet({ open, leading, heading, spokenHeading, sub, spokenSu
     <AppModal visible={open} transparent animationType="slide" onShow={focusTitle} onRequestClose={() => { if (!busy) (back ?? onClose)(); }}>
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <Pressable style={styles.backdrop} onPress={close} accessible={false} testID="sheet-backdrop" />
+        {/* A hardware keyboard shows only a toolbar, yet the sheet is still lifted off the bottom. */}
+        {keyboard ? <View testID="sheet-floor" style={[styles.floor, { height: insets.bottom, backgroundColor: c.card }]} /> : null}
         <GlassSurface testID={testID} accessibilityViewIsModal style={[styles.sheet, { paddingBottom: bottom }]}>
           <View testID="sheet-header" style={[styles.header, stacked && styles.stacked]}>
             {stacked ? null : <>{backButton}{picture}</>}
@@ -100,6 +106,7 @@ export function FaceSheet({ open, leading, heading, spokenHeading, sub, spokenSu
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
+  floor: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   sheet: {
     maxHeight: '90%', borderTopLeftRadius: radius.hero, borderTopRightRadius: radius.hero,
     paddingHorizontal: spacing.md, paddingTop: spacing.ms,

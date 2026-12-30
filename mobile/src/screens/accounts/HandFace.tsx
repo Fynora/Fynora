@@ -196,7 +196,7 @@ export function HandFace({ accounts, form, onAdded, onLimit, onUnlisted }: {
         {more ? (
           <View style={styles.fields}>
             {card ? field('limit', 'Credit limit', { keyboardType: 'decimal-pad', placeholder: '₹' }) : null}
-            {card ? <DateField label="Pay by" value={fields.due || null} onChange={(date) => set('due', date ?? '')} /> : null}
+            {card ? <View testID="pay-by" style={styles.date}><DateField label="Pay by" value={fields.due || null} onChange={(date) => set('due', date ?? '')} /></View> : null}
             {savings ? field('ifsc', 'IFSC', { maxLength: 20, autoCapitalize: 'characters', autoCorrect: false }) : null}
             {savings ? field('branch', 'Branch', { maxLength: 120 }) : null}
             {field('holder', 'Account holder', { maxLength: 255, autoCorrect: false })}
@@ -244,6 +244,8 @@ const styles = StyleSheet.create({
   // An iPhone switch keeps to the top of its row by itself.
   middle: { alignSelf: 'center' },
   grow: { flex: 1 },
+  // As much room under it as a `TextField` keeps for its error.
+  date: { marginBottom: 18 },
   more: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 44, alignSelf: 'flex-start' },
   kinds: { flexDirection: 'row', gap: spacing.xs },
   stacked: { flexDirection: 'column' },

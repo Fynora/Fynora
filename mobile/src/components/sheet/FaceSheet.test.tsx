@@ -56,18 +56,21 @@ it('shows a picture beside its title, which a screen reader skips, at any text s
 });
 
 it('leaves no empty strip for the home bar while the keyboard covers it', async () => {
-  const heard: Record<string, () => void> = {};
+  const heard: Record<string, (() => void)[]> = {};
   jest.spyOn(Keyboard, 'addListener').mockImplementation(((event: string, then: () => void) => {
-    heard[event] = then;
+    (heard[event] ??= []).push(then);
     return { remove: jest.fn() };
   }) as never);
   await show();
   const under = () => StyleSheet.flatten(view.getByTestId('a-sheet').props.style).paddingBottom;
   const before = under();
-  act(() => heard.keyboardWillShow());
+  act(() => heard.keyboardWillShow.forEach((tell) => tell()));
   expect(under()).toBe(before - 34);
-  act(() => heard.keyboardWillHide());
+  // A keyboard that is only a toolbar covers nothing, so the page must not show under the sheet.
+  expect(view.getByTestId('sheet-floor', { includeHiddenElements: true })).toHaveStyle({ position: 'absolute', bottom: 0, height: 34 });
+  act(() => heard.keyboardWillHide.forEach((tell) => tell()));
   expect(under()).toBe(before);
+  expect(view.queryByTestId('sheet-floor', { includeHiddenElements: true })).toBeNull();
 });
 
 it('scrolls under the home bar, so a row cut there shows that more follows', async () => {
