@@ -125,12 +125,14 @@ The design and this plan go in PR 1. Before each push, check the repository's vi
 
 Query keys are the ones in use: `accounts`, `dashboard-summary`, `statement-imports`, `entitlements`. `refreshAll` is `invalidateFinancialData`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - Order and `holdings`. No connection and nothing saved gives `failed`, not loading for ever. A refresh that fails keeps the list and sets `stale`.
   - The open account disappears from a refreshed list: `open` is null and `gone` is true. After `removed`, `gone` stays false and nothing else opens.
   - `choose` for an id not yet in the list opens once the list has it; if the loaded list lacks it, `gone` is true.
   - `full` only when the plan is known to be Free and there are two or more. A failed plan is `loading`.
-- [ ] **Step 2: FAIL. Step 3: Implement**, storing the id and not the account. **Step 4: PASS. Step 5: Commit** `feat(mobile): load accounts with their net worth`.
+- [x] **Step 2: FAIL. Step 3: Implement**, storing the id and not the account. **Step 4: PASS. Step 5: Commit** `feat(mobile): load accounts with their net worth`.
+
+**Decided while building:** `added` and `removed` also refresh everything, so callers do not call `refreshAll` after them. They drop a read of the accounts that is already on its way, which would bring a deleted account back or close a new one as gone. An account that was asked for but never seen is called gone only by a list that is up to date, not by a saved or failed one.
 
 ### Task 6: Net worth and the rows
 
