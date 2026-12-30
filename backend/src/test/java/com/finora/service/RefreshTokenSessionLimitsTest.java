@@ -287,11 +287,97 @@ class RefreshTokenSessionLimitsTest {
     }
 
     @Test
-    void aTokenRotatedInsideTheWindowIsStillTheftOnceItsSessionHasBeenEnded() {
-        // Ended by logout or a limit (no remote stamp anywhere in the session): no live row is
-        // left, and the window must not let a token from an ended session mint a fresh pair.
+    void aTokenRotatedInsideTheWindowIsStillTheftWhenNothingExplainsWhyItsSessionEnded() {
+        // No live row, no remote stamp, and no sign-out or limit inside the window either: nothing
+        // says this is the same device asking again, and the window must not let a token from an
+        // ended session mint a fresh pair.
         rotatedToken(Duration.ofSeconds(5), false);
         assertTheftResponse();
+    }
+
+    /** A token whose own device (or a session limit) ended it {@code sinceSignOut} ago: revokedAt
+     *  alone, which is what logout and the idle and absolute limits write. */
+    private RefreshToken signedOutToken(Duration sinceSignOut) {
+        RefreshToken rt = rotatedToken(sinceSignOut, false);
+        rt.setRotatedAt(null);
+        return rt;
+    }
+
+    private void sessionWasSignedOutMomentsAgo(RefreshToken rt) {
+        when(repository.existsBySessionIdAndRotatedAtIsNullAndRevokedRemotelyAtIsNullAndRevokedAtGreaterThanEqual(
+                eq(rt.getSessionId()), any(Instant.class))).thenReturn(true);
+    }
+
+    private void assertRejectedForItsOwnSessionOnly() {
+        assertThatThrownBy(() -> service.rotate(RAW_TOKEN))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getCode())
+                .isEqualTo(ErrorCode.AUTH_TOKEN_EXPIRED);
+        verify(repository, never()).endLiveRowsOfUserRemotely(any(), any());
+        verify(repository, never()).save(any());
+        verify(authMetrics).refreshAfterSignOut();
+        verify(authMetrics, never()).refreshReused();
+    }
+
+    @Test
+    void aTokenItsOwnDeviceSignedOutMomentsAgoIsRejectedWithoutSigningOutTheRest() {
+        // A sign-out and a page load's refresh crossing: the cookie is presented once more before
+        // the answer that clears it has arrived. The same device asking twice, not a second holder.
+        signedOutToken(Duration.ofSeconds(1));
+        assertRejectedForItsOwnSessionOnly();
+    }
+
+    @Test
+    void aTokenTheIdleLimitEndedAMomentAgoIsRejectedWithoutSigningOutTheRest() {
+        // The limit's own refusal clears the cookie, and a second request from the same browser
+        // can already be on its way with it. Same crossing as the sign-out, same answer.
+        existingToken(Duration.ofMinutes(31), Duration.ofHours(1));
+        assertThatThrownBy(() -> service.rotate(RAW_TOKEN))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getCode())
+                .isEqualTo(ErrorCode.AUTH_SESSION_IDLE);
+
+        assertThatThrownBy(() -> service.rotate(RAW_TOKEN))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getCode())
+                .isEqualTo(ErrorCode.AUTH_TOKEN_EXPIRED);
+        verify(repository, never()).endLiveRowsOfUserRemotely(any(), any());
+        verify(authMetrics).refreshAfterSignOut();
+        verify(authMetrics, never()).refreshReused();
+    }
+
+    @Test
+    void aSignedOutTokenIsStillExcusedJustInsideTheWindow() {
+        signedOutToken(GRACE.minusSeconds(2));
+        assertRejectedForItsOwnSessionOnly();
+    }
+
+    @Test
+    void aSignedOutTokenPresentedAfterTheWindowIsStillTheft() {
+        // The device that signed out threw its token away. A copy turning up later is someone
+        // else's.
+        signedOutToken(GRACE.plusSeconds(1));
+        assertTheftResponse();
+        verify(authMetrics, never()).refreshAfterSignOut();
+    }
+
+    @Test
+    void aRetryInsideTheWindowAfterItsOwnDeviceSignedOutIsRejectedWithoutSigningOutTheRest() {
+        // A refresh was under way when the device signed out, so the token it holds is the one
+        // that refresh retired a moment ago.
+        RefreshToken rotated = rotatedToken(Duration.ofSeconds(5), false);
+        sessionWasSignedOutMomentsAgo(rotated);
+        assertRejectedForItsOwnSessionOnly();
+    }
+
+    @Test
+    void aRotatedTokenOutsideTheWindowIsTheftEvenIfItsSessionWasSignedOutMomentsAgo() {
+        // Only a retry inside the window is excused by a sign-out. A token rotated long ago is a
+        // copy nobody should still hold, whatever happened to its session since.
+        RefreshToken rotated = rotatedToken(GRACE.plusSeconds(1), false);
+        sessionWasSignedOutMomentsAgo(rotated);
+        assertTheftResponse();
+        verify(authMetrics, never()).refreshAfterSignOut();
     }
 
     @Test
@@ -330,14 +416,14 @@ class RefreshTokenSessionLimitsTest {
     }
 
     @Test
-    void aTokenRevokedByAnythingOtherThanRotationGetsNoGrace() {
+    void aTokenRevokedByAnythingOtherThanRotationNeverGetsANewToken() {
         // Logout and the idle/absolute limits write revokedAt alone (no rotatedAt, no remote
-        // stamp). This
-        // is the pre-existing refreshTokenReuseStillSignsOutEverything case, restated against
-        // the new field: a one-second-old revocation with no rotatedAt is theft.
+        // stamp). Even with a live row left in the session, a one-second-old revocation of that
+        // kind is refused: the window only decides whether the rest of the account is signed out.
         RefreshToken revoked = rotatedToken(Duration.ofSeconds(1), true);
         revoked.setRotatedAt(null);
-        assertTheftResponse();
+        assertRejectedForItsOwnSessionOnly();
+        verify(authMetrics, never()).refreshReplayedWithinGrace();
     }
 
     @Test
@@ -346,6 +432,16 @@ class RefreshTokenSessionLimitsTest {
         rotatedToken(Duration.ofSeconds(1), true);
         assertTheftResponse();
         verify(repository, never()).existsBySessionIdAndRevokedAtIsNullAndExpiresAtAfter(any(), any());
+    }
+
+    @Test
+    void aZeroGraceWindowRestoresTheStrictRuleForASignedOutTokenToo() {
+        props.setRefreshReuseGraceMs(0);
+        signedOutToken(Duration.ofSeconds(1));
+        assertTheftResponse();
+        verify(authMetrics, never()).refreshAfterSignOut();
+        verify(repository, never())
+                .existsBySessionIdAndRotatedAtIsNullAndRevokedRemotelyAtIsNullAndRevokedAtGreaterThanEqual(any(), any());
     }
 
     @Test

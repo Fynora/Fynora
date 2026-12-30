@@ -68,6 +68,12 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
      *  {@link RefreshToken#getRevokedRemotelyAt()}. */
     boolean existsBySessionIdAndRevokedRemotelyAtIsNotNull(UUID sessionId);
 
+    /** Whether this session was ended at or after {@code since} by its own device signing out or
+     *  by an idle or absolute limit: a row with {@code revokedAt} alone, neither retired by
+     *  rotation nor ended from elsewhere. A live row has no {@code revokedAt} and never matches. */
+    boolean existsBySessionIdAndRotatedAtIsNullAndRevokedRemotelyAtIsNullAndRevokedAtGreaterThanEqual(
+            UUID sessionId, Instant since);
+
     // The four bulk revocations below replace a read of the live rows followed by saveAll(). That
     // form lost to any refresh of one of those rows already in progress: its save failed @Version,
     // and the sign-out (or the password change or reset it belonged to) failed with it. A bulk

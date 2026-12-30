@@ -434,6 +434,10 @@ class RefreshTokenTransportIT extends AbstractIntegrationTest {
         User admin = adminScopeUser();
         String adminToken = refreshTokenService.issue(admin.getId()).rawToken();
         refreshTokenService.revoke(adminToken);
+        // Past app.jwt.refresh-reuse-grace-ms: inside it a signed-out token is refused as AUTH_002.
+        RefreshToken signedOut = refreshTokenRepository.findByTokenHash(TokenHasher.sha256(adminToken)).orElseThrow();
+        signedOut.setRevokedAt(Instant.now().minusSeconds(3600));
+        refreshTokenRepository.save(signedOut);
 
         MvcResult result = mockMvc.perform(post("/api/v1/auth/refresh")
                         .with(fromIp("10.0.10.1"))
@@ -612,6 +616,36 @@ class RefreshTokenTransportIT extends AbstractIntegrationTest {
         String setCookie = result.getResponse().getHeader("Set-Cookie");
         assertThat(setCookie).contains(RefreshTokenCookie.NAME).contains("Max-Age=0");
         assertSecurityAttributes(setCookie);
+    }
+
+    /**
+     * The browser signs out and, before the answer clearing its cookie arrives, a page load asks
+     * for a refresh with that cookie. Both requests are the owner's own browser. The refresh is
+     * refused as AUTH_002 and its answer clears the cookie; the owner's other device stays signed
+     * in. Answered as theft (AUTH_004) until 2026-12-30, which signed that other device out.
+     */
+    @Test
+    void aRefreshCrossingTheSameBrowsersSignOutIsRefusedWithoutEndingTheOtherDevice() throws Exception {
+        UUID otherDevice = refreshTokenService.issue(userId).sessionId();
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .with(fromIp("10.0.12.1"))
+                        .cookie(new Cookie(RefreshTokenCookie.NAME, rawToken)))
+                .andExpect(status().isOk());
+
+        MvcResult result = mockMvc.perform(post("/api/v1/auth/refresh")
+                        .with(fromIp("10.0.12.1"))
+                        .cookie(new Cookie(RefreshTokenCookie.NAME, rawToken)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("AUTH_002"))
+                .andReturn();
+
+        String setCookie = result.getResponse().getHeader("Set-Cookie");
+        assertThat(setCookie).contains(RefreshTokenCookie.NAME).contains("Max-Age=0");
+        assertSecurityAttributes(setCookie);
+        assertThat(refreshTokenRepository.existsBySessionIdAndRevokedAtIsNullAndExpiresAtAfter(otherDevice, Instant.now()))
+                .as("the owner's other device must stay signed in")
+                .isTrue();
     }
 
     /** Same gap, a browser signed out from another device: rejected as AUTH_002, not as theft,

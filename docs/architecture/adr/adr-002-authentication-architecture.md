@@ -318,7 +318,8 @@ of the loser tripping `@Version` into a 409, and a token retired by ordinary rot
 (`refresh_tokens.rotated_at`, V227) and presented again within `app.jwt.refresh-reuse-grace-ms`
 (30 s) while its session is still live is answered with another token pair for that session. The
 strict rule is unchanged past the window and for every other kind of revocation: logout, the idle
-and absolute limits, and the theft response itself leave `rotated_at` null. The trade-off is stated
+and absolute limits, and the theft response itself leave `rotated_at` null (one narrowing since
+2026-12-30, for a sign-out crossing a refresh from the same device, is described below). The trade-off is stated
 in `application.yml` and is real: a thief who replays inside the window gets a token pair of their
 own, and the replay itself cannot be told from a retry. Since 2026-11-12 each token records the
 token it replaced (`parent_token_id`, V314), and the device list hides a retry leftover -- a live
@@ -341,6 +342,18 @@ or whose stolen token the owner has not yet rotated, is caught exactly as before
 `finora.auth.refresh_replayed_within_grace` counts the grace path, and
 `finora.auth.refresh_both_copies_used` counts the theft response described here; the second should
 stay at zero.
+
+Since 2026-12-30 the same window also covers a sign-out crossing a refresh from the same device.
+Logout and the idle and absolute limits still leave `rotated_at` null, and a token they ended is
+still the theft signal when it is presented later. Presented within the window of that ending, it
+is refused for its own session only (`AUTH_002`, cookie cleared) and the owner's other sessions
+stay. The same holds for a token rotated within the window whose session was then ended that way.
+The case this was found on: a browser reloads the page while its sign-out request is still out, so
+the cookie has not been cleared and the new page's start-up refresh presents it. Read as theft,
+that signed the owner's phone out and forgot every known browser, so their next sign-in on the
+same browser was announced as a new one. Nothing is issued in either reading; what is given up is
+the theft response to a copy replayed within seconds of the owner's own sign-out.
+`finora.auth.refresh_after_sign_out` counts it.
 
 **One refresh cookie per portal.** The user app and the admin portal share the API host, and a
 cookie is keyed by host and name, so signing in to one overwrote the other's refresh cookie and
@@ -370,8 +383,10 @@ These paths now also stamp `revoked_remotely_at` (V260), and a replay of such a 
 for its own session with `AUTH_002`, writing nothing. The strict rule is unchanged for a token
 retired by rotation and replayed outside the grace window, for a logged-out token, and for the idle
 and absolute limits: in each, the holder presented the token itself and was given a successor or
-told the session ended, so a later replay means someone else kept a copy. Rows revoked before V260
-carry no stamp and keep the old behaviour until they expire.
+told the session ended, so a later replay means someone else kept a copy. "Later" means past the
+grace window: since 2026-12-30 a logged-out or limit-ended token presented within the window of
+that ending is refused for its own session only (see the paragraph on the sign-out crossing above).
+Rows revoked before V260 carry no stamp and keep the old behaviour until they expire.
 
 "Sign out this device" also now ends the whole session, not the one token row the list showed: the
 listed device refreshing between the list loading and the tap left the session alive in its
