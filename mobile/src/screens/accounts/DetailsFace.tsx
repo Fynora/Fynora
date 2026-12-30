@@ -3,7 +3,7 @@ import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { accountsApi } from '../../api/endpoints';
-import { FaceBody, Line, QuietButton, SheetButton, TextLink } from '../../components/sheet/SheetParts';
+import { FaceBody, Line, QuietButton, Said, SheetButton, TextLink } from '../../components/sheet/SheetParts';
 import { monthBars } from '../../lib/accountMonths';
 import { amountText, isOld, lastFour, limitUsed, sourceLine, unknownHelp } from '../../lib/accountWords';
 import { isBalanceUnknown } from '../../lib/amountOwed';
@@ -30,6 +30,9 @@ interface Props extends Statements {
   today: string;
   /** False while the sheet slides away, when the account may already be deleted. */
   live: boolean;
+  deleting: boolean;
+  /** Why it was not deleted. */
+  problem: string | null;
   onImport: () => void;
   onTransactions: () => void;
   onStatements: () => void;
@@ -39,7 +42,7 @@ interface Props extends Statements {
 }
 
 /** One account in full: its balance and where that comes from, its months, and what it leads to. */
-export function DetailsFace({ account, today, live, onImport, onTransactions, onStatements, onEnterBalance, onEdit, onDelete, ...statements }: Props) {
+export function DetailsFace({ account, today, live, deleting, problem, onImport, onTransactions, onStatements, onEnterBalance, onEdit, onDelete, ...statements }: Props) {
   const c = useTheme();
   const card = account.accountType === 'CREDIT_CARD';
   const unknown = isBalanceUnknown(account);
@@ -103,9 +106,11 @@ export function DetailsFace({ account, today, live, onImport, onTransactions, on
       <Facts key={`facts-${account.id}`} account={account} today={today} onEdit={onEdit} />
 
       <View style={[styles.last, { borderTopColor: withAlpha(c.ink, 0.1) }]}>
+        {/* Above the buttons: under the last one it would be out of sight. */}
+        {problem ? <Said tone="danger" text={problem} /> : null}
         <QuietButton icon="create-outline" label="Edit details" onPress={onEdit} />
         {unknown ? null : <QuietButton icon="refresh-outline" label={card ? 'Correct the amount owed' : 'Correct the balance'} onPress={onEnterBalance} />}
-        <QuietButton icon="trash-outline" label="Delete account" onPress={onDelete} color={c.dangerInk} />
+        <QuietButton icon="trash-outline" label={deleting ? 'Deleting…' : 'Delete account'} disabled={deleting} onPress={onDelete} color={c.dangerInk} />
       </View>
     </FaceBody>
   );

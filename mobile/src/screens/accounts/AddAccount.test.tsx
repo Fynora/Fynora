@@ -60,7 +60,7 @@ function Screen() {
     <AppCoveredProvider value={covered}>
       <PlusOffer screen={data} onPlans={jest.fn()} />
       <AccountSheet
-        screen={data} face={face} onFace={setFace} asks={() => false} onAnswered={jest.fn()} today={TODAY} onDelete={jest.fn()} onClosed={jest.fn()}
+        screen={data} face={face} onFace={setFace} asks={() => false} onAnswered={jest.fn()} today={TODAY} onClosed={jest.fn()}
       />
     </AppCoveredProvider>
   );

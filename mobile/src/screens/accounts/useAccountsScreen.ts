@@ -27,6 +27,7 @@ export function useAccountsScreen() {
   /** By id: the list can be read again under it. `seen` once the list has had it. */
   const [opened, setOpened] = useState<{ id: string; seen: boolean } | null>(null);
   const [gone, setGone] = useState(false);
+  const [deleted, setDeleted] = useState<string | null>(null);
   const open = opened ? accounts.find((a) => a.id === opened.id) ?? null : null;
   if (opened && open && !opened.seen) setOpened({ id: opened.id, seen: true });
   // One the list never had may be newer than a saved list, so a list that is up to date decides.
@@ -36,7 +37,7 @@ export function useAccountsScreen() {
     setGone(!list.data.some((a) => a.id === opened.id));
   }
 
-  const choose = useCallback((id: string) => { setGone(false); setOpened({ id, seen: false }); }, []);
+  const choose = useCallback((id: string) => { setGone(false); setDeleted(null); setOpened({ id, seen: false }); }, []);
   const close = useCallback(() => setOpened(null), []);
   /** Every list and figure an account can move. */
   const refreshAll = useCallback(() => invalidateFinancialData(queryClient), [queryClient]);
@@ -62,8 +63,9 @@ export function useAccountsScreen() {
     })));
   }
   /** An account deleted here. If it was open it closes, and no other opens in its place. */
-  function removed(id: string) {
+  function removed({ id, name }: Pick<Account, 'id' | 'name'>) {
     setGone(false);
+    setDeleted(name);
     setOpened((now) => (now?.id === id ? null : now));
     changeList((now) => now.filter((a) => a.id !== id));
   }
@@ -109,6 +111,8 @@ export function useAccountsScreen() {
     close,
     /** The account that was open, or asked for, is no longer there, and was not deleted here. */
     gone,
+    /** The name of the account that was deleted here last, until another is opened. */
+    deleted,
     added,
     saved,
     removed,

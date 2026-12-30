@@ -35,9 +35,9 @@ function Screen({ first, start }: { first: Account; start: Face }) {
   return (
     <AppCoveredProvider value={covered}>
       <AccountSheet
-        screen={{ open, close: () => { closed(); setOpen(null); }, retry: jest.fn(), statementsFor: () => [], statementsFailed: false, saved, refreshAll, accounts: [], full: false, readPlanAgain: jest.fn(), added: jest.fn() }}
+        screen={{ open, close: () => { closed(); setOpen(null); }, retry: jest.fn(), statementsFor: () => [], statementsFailed: false, saved, refreshAll, accounts: [], full: false, readPlanAgain: jest.fn(), added: jest.fn(), removed: jest.fn() }}
         face={face} onFace={(next) => { faces(next); setFace(next); }} asks={() => false} onAnswered={onAnswered}
-        today={TODAY} onDelete={jest.fn()} onClosed={jest.fn()}
+        today={TODAY} onClosed={jest.fn()}
       />
     </AppCoveredProvider>
   );

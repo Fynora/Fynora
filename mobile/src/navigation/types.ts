@@ -56,7 +56,8 @@ export type AppStackParamList = {
 
 export type MoreStackParamList = {
   MoreHome: undefined;
-  Accounts: undefined;
+  /** `accountId` is the one account to open; the nonce is the time of the tap, so a second tap counts too. */
+  Accounts: { accountId?: string; nonce?: number } | undefined;
   // The categorization review queue. Reached from the More menu, from Settings' Categorization
   // section (which promises it), and from the Dashboard nudge when the backlog is non-empty.
   CategoryReview: undefined;

@@ -39,25 +39,27 @@ export function StatementHistoryScreen() {
   const tabBar = useTabBarSpace();
   const glass = useGlassSurfaceStyle();
   const navigation = useNavigation<NativeStackNavigationProp<MoreStackParamList>>();
-  const openUploads = useRoute<RouteProp<MoreStackParamList, 'Statements'>>().params?.openUploads;
-  const screen = useStatementScreen();
+  const params = useRoute<RouteProp<MoreStackParamList, 'Statements'>>().params;
+  const openUploads = params?.openUploads;
+  const screen = useStatementScreen(params);
   const actions = useStatementActions({
     openId: screen.open?.kind === 'statement' ? screen.open.statement.id : null,
     onClose: screen.close,
     onGone: () => screen.setGone(true),
   });
 
-  // Over another screen, or over the uploads a push is about, an open sheet would hide what was asked for.
+  // Over another screen, or over the uploads or the account it was opened for, an open sheet would hide what was asked for.
   const { closeAll } = actions;
   const closeSheet = useRef(closeAll);
   useEffect(() => { closeSheet.current = closeAll; }, [closeAll]);
   useEffect(() => navigation.addListener('blur', () => closeSheet.current()), [navigation]);
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const asked = openUploads ?? params?.nonce;
   useEffect(() => {
-    if (openUploads === undefined) return;
+    if (asked === undefined) return;
     closeSheet.current();
     scroller.current?.scrollTo({ y: 0, animated: false });
-  }, [openUploads]);
+  }, [asked]);
 
   const { importStatement } = actions;
   const goImport = useRef(importStatement);

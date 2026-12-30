@@ -284,18 +284,18 @@ describe('a change made here', () => {
     const { result } = await started();
     act(() => result.current.choose('wallet'));
     listApi.mockResolvedValue([card, salary, shares]);
-    act(() => result.current.removed('wallet'));
+    act(() => result.current.removed(wallet));
     expect(result.current).toMatchObject({ open: null, gone: false });
     await waitFor(() => expect(ids(result)).toEqual(['salary', 'card']));
     await settle();
-    expect(result.current).toMatchObject({ open: null, gone: false, holdings: 1 });
+    expect(result.current).toMatchObject({ open: null, gone: false, holdings: 1, deleted: 'Wallet' });
   });
 
   it('deleting one account leaves another open', async () => {
     const { result } = await started();
     act(() => result.current.choose('salary'));
     listApi.mockResolvedValue([card, salary]);
-    act(() => result.current.removed('wallet'));
+    act(() => result.current.removed(wallet));
     await settle();
     expect(openId(result)).toBe('salary');
   });
@@ -322,7 +322,7 @@ describe('a change made here', () => {
     // In the app the read that follows a change waits a moment first (changeSync.ts), and the old answer can come in then.
     jest.spyOn(client, 'invalidateQueries').mockReturnValue(new Promise(() => {}));
     const cash = anAccount('cash', 'Cash');
-    act(() => { if (what === 'added') result.current.added(cash); else result.current.removed('wallet'); });
+    act(() => { if (what === 'added') result.current.added(cash); else result.current.removed(wallet); });
     await act(async () => { old.answer(all); });
     await settle();
     expect(ids(result)).toEqual(what === 'added' ? ['salary', 'wallet', 'cash', 'card'] : ['salary', 'card']);

@@ -16,7 +16,7 @@ interface State {
 const fresh = (key: string): State => ({ key, busy: false, problem: null, draft: null });
 
 /**
- * What the sheet's forms share: one request at a time, and no way out that loses what was typed
+ * What the sheet's forms, and deleting, share: one request at a time, and no way out that loses what was typed
  * without asking. It is held by the sheet and not by the form in it, because a sheet is emptied
  * while the app is locked, and people do leave to read a figure in their bank app.
  *
@@ -37,6 +37,17 @@ export function useAccountForm(key: string, onUnsure: () => void) {
   useEffect(() => { dirty.current = false; asking.current = false; unsure.current = false; }, [key]);
   const setDirty = useCallback((is: boolean) => { dirty.current = is; }, []);
 
+  /** One question at a time, and none while something is on its way. */
+  function ask(title: string, message: string | undefined, stay: string, act: string, then: () => void) {
+    if (working.current === key || asking.current) return;
+    asking.current = true;
+    Keyboard.dismiss();
+    AppAlert.alert(title, message, [
+      { text: stay, style: 'cancel', onPress: () => { asking.current = false; } },
+      { text: act, style: 'destructive', onPress: then },
+    ]);
+  }
+
   /** Out of the form, by any way there is. */
   function leave(then: () => void) {
     if (working.current === key || asking.current) return;
@@ -44,19 +55,15 @@ export function useAccountForm(key: string, onUnsure: () => void) {
       if (unsure.current) { unsure.current = false; onUnsure(); }
       then();
     };
-    if (!dirty.current) { go(); return; }
-    asking.current = true;
-    Keyboard.dismiss();
-    AppAlert.alert('Leave without saving?', undefined, [
-      { text: 'Keep editing', style: 'cancel', onPress: () => { asking.current = false; } },
-      { text: 'Leave', style: 'destructive', onPress: go },
-    ]);
+    if (dirty.current) ask('Leave without saving?', undefined, 'Keep editing', 'Leave', go);
+    else go();
   }
 
   /** `failed` turns a refusal into the words to show, or null when it was saved after all. */
   async function run(context: string, send: () => Promise<void>, failed: (e: unknown) => Promise<string | null>): Promise<void> {
     if (working.current === key) return;
     working.current = key;
+    asking.current = false;
     Keyboard.dismiss();
     put(() => ({ busy: true, problem: null }));
     const startedAt = requestStartedAt();
@@ -81,6 +88,7 @@ export function useAccountForm(key: string, onUnsure: () => void) {
     /** Something was typed, so an old problem is no longer about what is there. */
     change: (next: (draft: object | null) => object) => put((now) => ({ draft: next(now.draft), problem: null })),
     setDirty,
+    ask,
     leave,
     run,
   };

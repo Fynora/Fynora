@@ -21,10 +21,11 @@ const hdfc = aGroup('hdfc', 'HDFC Savings', [aStatement('h1', '2024-05-01', '202
 const closed = aGroup('closed', 'Axis', [aStatement('x1', '2026-02-01', '2026-02-28')], { deleted: true });
 const synced = aGroup('aa', 'Synced', [aStatement('y1', '2026-02-01', '2026-02-28')], { primarySource: 'ACCOUNT_AGGREGATOR' });
 
-function start() {
+type Asked = { accountId?: string; nonce?: number } | undefined;
+function start(asked?: Asked) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  return { client, ...renderHook(() => useStatementScreen(), { wrapper }) };
+  return { client, ...renderHook((now: Asked) => useStatementScreen(now), { wrapper, initialProps: asked }) };
 }
 type Hook = ReturnType<typeof start>['result'];
 const openId = (r: Hook) => {
@@ -32,8 +33,8 @@ const openId = (r: Hook) => {
   return e?.kind === 'statement' ? e.statement.id : e ? `gap ${e.gap.start}` : null;
 };
 const ready = (r: Hook) => waitFor(() => { expect(r.current.status).toBe('ready'); expect(r.current.checkingGaps).toBe(false); });
-async function started() {
-  const all = start();
+async function started(asked?: Asked) {
+  const all = start(asked);
   await ready(all.result);
   return all;
 }
@@ -107,6 +108,40 @@ it('has a sentence for one account with a few statements, without a word on gaps
   await act(async () => answer());
   await ready(result);
   expect(result.current.short).toEqual({ title: 'HDFC Savings is covered from 1 to 31 May 2024', line: '1 statement.' });
+});
+
+describe('asked for one account', () => {
+  it('shows it at its newest year, and keeps that year for all of them', async () => {
+    const { result } = await started({ accountId: 'hdfc', nonce: 1 });
+    expect(result.current).toMatchObject({ account: 'hdfc', year: 2024 });
+    act(() => result.current.setAccount(null));
+    expect(result.current).toMatchObject({ account: null, year: 2024 });
+  });
+  it('shows everything for one it does not have', async () => {
+    const { result } = await started({ accountId: 'other', nonce: 1 });
+    expect(result.current).toMatchObject({ account: null, year: 2026 });
+  });
+  it('is answered once for each time it is asked', async () => {
+    const asked = { accountId: 'hdfc', nonce: 1 };
+    const { result, rerender } = await started(asked);
+    act(() => { result.current.setAccount('sbi'); result.current.setYear(2025); result.current.setSearch('aug'); });
+    rerender({ ...asked });
+    expect(result.current).toMatchObject({ account: 'sbi', year: 2025, search: 'aug' });
+    rerender({ ...asked, nonce: 2 });
+    expect(result.current).toMatchObject({ account: 'hdfc', year: 2024, search: '' });
+    rerender(undefined);
+    expect(result.current.account).toBe('hdfc');
+  });
+  it('goes by the dates of its transactions once they are known, for statements that printed none', async () => {
+    const undated = aGroup('old', 'Old', [aStatement('u1', null, null, { importedAt: '2026-12-01T00:00:00Z' })]);
+    listApi.mockResolvedValue([sbi, undated]);
+    let answer: (c: ReturnType<typeof aCoverage>) => void = () => {};
+    coverageApi.mockImplementation((id) => (id === 'sbi' ? Promise.resolve(aCoverage(sbi)) : new Promise((done) => { answer = done; })));
+    const { result } = start({ accountId: 'old', nonce: 1 });
+    await waitFor(() => expect(result.current).toMatchObject({ status: 'ready', account: 'old', year: 2026 }));
+    await act(async () => answer({ ...aCoverage(sbi), accountId: 'old', segments: [{ ...aCoverage(sbi).segments[0], statementImportId: 'u1', periodStart: '2025-03-01', periodEnd: '2025-03-31', approximate: true }] }));
+    await waitFor(() => expect(result.current.year).toBe(2025));
+  });
 });
 
 describe('the account and the search', () => {

@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigation, type NavigationProp, type ParamListBase } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { accountsApi } from '../../api/endpoints';
+import { NOT_FOUND } from '../../api/errorCodes';
 import { BankLogo } from '../../components/BankLogo';
 import { FaceSheet } from '../../components/sheet/FaceSheet';
-import { bankLine } from '../../lib/accountWords';
+import { mayHaveGoneThrough, refusalCode, refusalText } from '../../lib/accountForm';
+import { bankLine, deleteLines } from '../../lib/accountWords';
 import { spokenStatementTitle } from '../../lib/statementName';
 import { trackNavigation } from '../../lib/trackNavigation';
 import type { AppTabParamList, MoreStackParamList } from '../../navigation/types';
@@ -35,9 +38,9 @@ function titleOf(face: Face, account: Account): string {
  * It is open while an account is, or while `face` is one of the three for adding. Those end by asking
  * for `details`, with no account open.
  */
-export function AccountSheet({ screen, face, onFace, asks, onAnswered, today, onDelete, onClosed }: {
+export function AccountSheet({ screen, face, onFace, asks, onAnswered, today, onClosed }: {
   screen: Pick<AccountsScreenState, 'open' | 'close' | 'retry' | 'statementsFor' | 'statementsFailed' | 'saved' | 'refreshAll'
-    | 'accounts' | 'full' | 'readPlanAgain' | 'added'>;
+    | 'accounts' | 'full' | 'readPlanAgain' | 'added' | 'removed'>;
   face: Face;
   onFace: (face: Face) => void;
   /** Whether the screen is asking which bank an account is from. */
@@ -45,7 +48,6 @@ export function AccountSheet({ screen, face, onFace, asks, onAnswered, today, on
   /** The person said which bank it is, "Other bank" included. */
   onAnswered: (accountId: string) => void;
   today: string;
-  onDelete: (account: Account) => void;
   /** The sheet has gone from the screen. */
   onClosed: () => void;
 }) {
@@ -80,6 +82,7 @@ export function AccountSheet({ screen, face, onFace, asks, onAnswered, today, on
   const more = navigation as unknown as NavigationProp<MoreStackParamList>;
   /** To another screen. It is never under an open sheet. */
   function leave(destination: 'import-statement' | 'subscription' | 'transactions' | 'statement-history', go: () => void) {
+    if (form.busy) return;
     shut();
     trackNavigation(destination, 'contextual');
     go();
@@ -115,6 +118,27 @@ export function AccountSheet({ screen, face, onFace, asks, onAnswered, today, on
     if (openId.current === account.id) onFace('details');
   };
 
+  function remove(gone: Account) {
+    const done = () => screen.removed(gone);
+    void form.run('accounts:delete', async () => { await accountsApi.remove(gone.id); done(); }, async (e) => {
+      // Already gone: deleted on the web, or by a first try whose reply was lost.
+      if (refusalCode(e) === NOT_FOUND) { done(); return null; }
+      if (mayHaveGoneThrough(e)) screen.refreshAll();
+      return refusalText(e, "We couldn't delete this account. Please try again.");
+    });
+  }
+  function askToDelete() {
+    // Its buttons are still there while the sheet slides away.
+    if (!open) return;
+    form.ask(
+      `Delete ${open.name} from Fynora?`,
+      ['Nothing changes at your bank.', ...deleteLines(open, screen.accounts.length > 1), "This can't be undone."].join('\n\n'),
+      'Keep it', 'Delete account', () => remove(open),
+    );
+  }
+  /** To a form. Not while the account is being deleted. */
+  const toFace = (next: Face) => { if (!form.busy) onFace(next); };
+
   const details = shown.face === 'details';
   return (
     <FaceSheet
@@ -125,12 +149,12 @@ export function AccountSheet({ screen, face, onFace, asks, onAnswered, today, on
     >
       {details ? (
         <DetailsFace
-          account={account} today={today} live={open !== null}
+          account={account} today={today} live={open !== null} deleting={form.busy} problem={form.problem}
           statements={screen.statementsFor(account.id)} statementsFailed={screen.statementsFailed} onRetryStatements={screen.retry}
           onImport={toImport}
           onTransactions={() => leave('transactions', () => tabs()?.navigate('Transactions', { filters: { accountId: account.id, label: account.name, nonce: Date.now() } }))}
           onStatements={() => leave('statement-history', () => more.navigate('Statements', { accountId: account.id, nonce: Date.now() }))}
-          onEnterBalance={() => onFace('balance')} onEdit={() => onFace('edit')} onDelete={() => onDelete(account)}
+          onEnterBalance={() => toFace('balance')} onEdit={() => toFace('edit')} onDelete={askToDelete}
         />
       ) : null}
       {shown.face === 'edit' || shown.face === 'bank' ? (

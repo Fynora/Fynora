@@ -76,7 +76,6 @@ const plan = entitlementsApi.mine as jest.Mock;
 
 const bank = { id: 'x', officialName: 'X Bank', shortName: 'X', colorHex: '#123456', initials: 'XB', websiteUrl: null };
 const ACCOUNT = { id: 'a1', name: 'Sample Savings', accountType: 'SAVINGS', balance: 284650, bank, accountNumberMasked: 'XX1234' };
-const CARD = { ...ACCOUNT, id: 'a2', name: 'Sample Card', accountType: 'CREDIT_CARD', balance: 0, amountOwedKnown: false };
 const summary = (over: Partial<DashboardSummary> = {}) => ({
   netWorth: 358790, cardsWithUnknownAmountOwed: 0, monthlyIncome: 145000, monthlyExpense: 78554,
   reportingMonth: '2026-11', reportingMonthIsCurrent: false, moneyFlow: november, actions: [], notifications: [],
@@ -608,7 +607,6 @@ describe('what the Home tab has always done', () => {
   });
 
   it('holds the offer back while a sheet of its own is open', async () => {
-    accounts.mockResolvedValue([CARD]);
     show();
     await sentence();
     expect(screen.getByText('offer allowed')).toBeOnTheScreen();
@@ -616,8 +614,6 @@ describe('what the Home tab has always done', () => {
     expect(screen.getByText('offer held back', { includeHiddenElements: true })).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Done' }));
     expect(screen.getByText('offer allowed')).toBeOnTheScreen();
-    fireEvent.press(await screen.findByRole('button', { name: 'Add it' }));
-    expect(screen.getByText('offer held back', { includeHiddenElements: true })).toBeTruthy();
   });
 });
 

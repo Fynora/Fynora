@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen as view, waitFor, within } from '@testin
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { accountsApi } from '../../api/endpoints';
+import { __resetAppAlertForTests } from '../../lib/appAlert';
 import { trackNavigation } from '../../lib/trackNavigation';
 import { aBank, aCard, anAccount, notKnown, TODAY } from '../../test/accountData';
 import { aCoverage, aGroup, aStatement } from '../../test/statementData';
@@ -22,12 +23,12 @@ jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ getParent
 const coverage = jest.mocked(accountsApi.coverage);
 const copy = jest.mocked(Clipboard.setStringAsync);
 
-const close = jest.fn(), retry = jest.fn(), onFace = jest.fn(), onDelete = jest.fn(), onClosed = jest.fn(), saved = jest.fn(), refreshAll = jest.fn();
+const close = jest.fn(), retry = jest.fn(), onFace = jest.fn(), onClosed = jest.fn(), saved = jest.fn(), refreshAll = jest.fn();
 interface Over { statements?: StatementSummary[] | null; failed?: boolean; asked?: boolean; face?: Face }
 const sheet = (account: Account | null, { statements = [], failed = false, asked = false, face = 'details' }: Over = {}) => (
   <AccountSheet
-    screen={{ open: account, close, retry, statementsFor: () => statements, statementsFailed: failed, saved, refreshAll, accounts: [], full: false, readPlanAgain: jest.fn(), added: jest.fn() }}
-    face={face} onFace={onFace} asks={() => asked} onAnswered={jest.fn()} today={TODAY} onDelete={onDelete} onClosed={onClosed}
+    screen={{ open: account, close, retry, statementsFor: () => statements, statementsFailed: failed, saved, refreshAll, accounts: [], full: false, readPlanAgain: jest.fn(), added: jest.fn(), removed: jest.fn() }}
+    face={face} onFace={onFace} asks={() => asked} onAnswered={jest.fn()} today={TODAY} onClosed={onClosed}
   />
 );
 async function show(account: Account | null, over?: Over) {
@@ -42,7 +43,7 @@ const buttons = () => within(view.getByTestId('account-sheet')).getAllByRole('bu
 const month = (m: string, closingBalance: number) => aStatement(m, `${m}-01`, `${m}-28`, { closingBalance });
 const months = [month('2026-09', 10), month('2026-10', 20), month('2026-11', 30)];
 
-beforeEach(() => { jest.clearAllMocks(); copy.mockResolvedValue(true); });
+beforeEach(() => { jest.clearAllMocks(); __resetAppAlertForTests(); copy.mockResolvedValue(true); });
 afterEach(() => jest.restoreAllMocks());
 
 describe('the sheet', () => {
@@ -235,7 +236,7 @@ describe('the chart', () => {
     render(
       <QueryClientProvider client={client}>
         <DetailsFace
-          account={account} today={TODAY} live={false} statements={undated} statementsFailed={false} onRetryStatements={nothing} onImport={nothing}
+          account={account} today={TODAY} live={false} deleting={false} problem={null} statements={undated} statementsFailed={false} onRetryStatements={nothing} onImport={nothing}
           onTransactions={nothing} onStatements={nothing} onEnterBalance={nothing} onEdit={nothing} onDelete={nothing}
         />
       </QueryClientProvider>,
@@ -303,14 +304,14 @@ describe('what can be done', () => {
     fireEvent.press(button(name));
     expect(onFace).toHaveBeenCalledWith('balance');
   });
-  it('edits and deletes', async () => {
+  it('edits, and asks before it deletes', async () => {
     const account = anAccount('a1', 'Salary');
     await show(account);
     fireEvent.press(button('Edit details'));
     expect(onFace).toHaveBeenCalledWith('edit');
     expect(StyleSheet.flatten(view.getByText('Delete account').props.style).color).toBe(light.dangerInk);
     fireEvent.press(button('Delete account'));
-    expect(onDelete).toHaveBeenCalledWith(account);
+    expect(view.getByText('Delete Salary from Fynora?')).toBeOnTheScreen();
   });
 });
 

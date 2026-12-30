@@ -236,12 +236,23 @@ Query keys are the ones in use: `accounts`, `dashboard-summary`, `statement-impo
 
 **Interfaces:** `Accounts: { accountId?: string; nonce?: number } | undefined`. `Statements: { openUploads?: number; accountId?: string; nonce?: number } | undefined`. The nonce is `Date.now()`, so a second tap counts.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - Delete: `Delete Salary account from Fynora?`, `Nothing changes at your bank.`, the true lines from `deleteLines`, `This can't be undone.`, `Keep it`, `Delete account`. One request for two presses. Success closes the sheet, removes the row at once, says `Salary account was deleted from Fynora.` and opens nothing. Already gone counts as deleted. A failure shows in the sheet and keeps the account.
   - Home: `Add it` on any unknown account or card opens Accounts on it, twice in a row too.
   - Statement History with an `accountId` shows that account and its newest year; one it does not have shows everything. `openUploads` works as before.
   - `accountId` is in `observe.ts`'s list of parameter names that are never recorded (`nonce` already is).
-- [ ] **Step 2: FAIL. Step 3: Implement. Step 4: PASS. Step 5: Commit** `feat(mobile): say what deleting an account does, and link to one account`.
+- [x] **Step 2: FAIL. Step 3: Implement. Step 4: PASS. Step 5: Commit** `feat(mobile): say what deleting an account does, and link to one account`.
+
+**Decided while building:**
+- `AccountSheet` asks and deletes by itself, so its `onDelete` is gone and `screen` also needs `removed`. The question is `AppAlert`, drawn over the sheet, with each true line as a paragraph.
+- `useAccountForm` gained `ask`, which "Leave without saving?" uses too. While an account is being deleted the button says "Deleting…", and no other button, Close or Android's back does anything.
+- `removed` takes the account, not only its id. `useAccountsScreen` has `deleted`, the name to say, until another account is opened.
+- `ScreenNote` shows `deleted` and `gone`. Task 11 puts it on the screen. VoiceOver is told once the sheet has slid away.
+- After a delete that got no answer the list is read at once. If the account went after all, the sheet closes and the screen says it is no longer here.
+- The reason for a failure stands above the last buttons, as under them it would be out of sight.
+- Home no longer has a sheet of its own there, so `onSheet` is gone from `TodayPart` and `MoneyFlowScreen`.
+- Statement History works the year out from the account until a year is picked, because the list, or the dates of a statement that printed none, may come later.
+- **For task 11:** `AccountsScreen` must read `accountId` and `nonce`. Until then "Add it" on Home opens Accounts without opening the account.
 
 ### Task 11: The screen, checked on devices
 

@@ -22,7 +22,7 @@ jest.mock('../api/endpoints', () => ({
 jest.mock('../lib/screenCapture', () => ({ usePreventScreenCapture: jest.fn() }));
 const mockTabs = jest.fn();
 const mockNavigation = { getParent: () => ({ navigate: mockTabs }), navigate: jest.fn(), setOptions: jest.fn(), isFocused: () => true, addListener: jest.fn() };
-let mockParams: { openUploads?: number } | undefined;
+let mockParams: { openUploads?: number; accountId?: string; nonce?: number } | undefined;
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => mockNavigation, useRoute: () => ({ params: mockParams }) }));
 
 const api = jest.mocked(statementImportsApi);
@@ -304,6 +304,36 @@ describe('getting here', () => {
     expect(button('Close')).toBeOnTheScreen();
     act(() => mockNavigation.addListener.mock.calls.filter(([name]) => name === 'blur').forEach(([, leave]) => leave()));
     expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+  });
+  it('opens on the account it was asked for, at its newest year', async () => {
+    mockParams = { accountId: 'hdfc', nonce: 1 };
+    show([sbi, hdfc]);
+    await waitFor(() => expect(cards()).toEqual(['account-hdfc']));
+    expect(button('HDFC Savings')).toBeSelected();
+    expect(screen.getByTestId('statement-2025-06')).toBeOnTheScreen();
+  });
+  it('shows everything when it does not have that account', async () => {
+    mockParams = { accountId: 'other', nonce: 1 };
+    show([sbi, hdfc]);
+    await waitFor(() => expect(cards()).toContain('account-sbi'));
+    expect(button('All accounts')).toBeSelected();
+  });
+  it('goes to it again when asked again, over a search, another account and an open statement', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype as unknown as { scrollTo: () => void }, 'scrollTo').mockImplementation(() => {});
+    mockParams = { accountId: 'hdfc', nonce: 1 };
+    const { rerender } = show([sbi, hdfc]);
+    await screen.findByTestId('statement-2025-06');
+    fireEvent.press(button('SBI Savings'));
+    typeIn('march');
+    fireEvent.press(await screen.findByTestId('statement-2026-03'));
+    scrollTo.mockClear();
+    mockParams = { accountId: 'hdfc', nonce: 2 };
+    rerender(tree());
+    await waitFor(() => expect(cards()).toEqual(['account-hdfc']));
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+    expect(screen.getByLabelText('Search statements').props.value).toBe('');
+    expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false });
+    scrollTo.mockRestore();
   });
   it('has Import in the header', async () => {
     show([sbi]);
