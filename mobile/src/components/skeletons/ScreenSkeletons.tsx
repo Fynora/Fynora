@@ -17,14 +17,10 @@ import {
  * copied; two stand in for "some".
  */
 
-/** AccountsScreen: the net worth card, then two groups of rows. */
+/** AccountsScreen under its title: the net worth card, then two groups of rows. */
 export function AccountsSkeleton() {
   return (
     <SkeletonGroup testID="accounts-skeleton" style={styles.columnMd}>
-      <View style={styles.headerRow}>
-        <SkeletonText size="title" width="35%" />
-        <SkeletonText size="body" width="25%" />
-      </View>
       <NetWorthWaiting />
       {[0, 1].map((i) => (
         <Card key={i}>

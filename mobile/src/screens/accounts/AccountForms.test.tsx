@@ -396,6 +396,14 @@ describe('correcting the balance', () => {
     expect(saved).toHaveBeenCalledTimes(1);
   });
 
+  it('sends a figure for a balance that is not known, even the one the server had worked out', async () => {
+    await show({ ...salary, ...notKnown, balance: 4321 }, 'balance');
+    expect(field('Balance').props.value).toBe('');
+    type('Balance', '4321');
+    await save();
+    expect(update).toHaveBeenCalledWith('a1', { ...same, balance: 4321 });
+  });
+
   it.each(['12,50', 'abc', '', '-500'])('keeps the form open for "%s"', async (text) => {
     await show(salary, 'balance');
     type('Balance', text);

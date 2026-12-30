@@ -33,7 +33,7 @@ interface Props {
  * with "Other bank" always last (spec 2026-10-22-bank-from-profile-and-required-bank-design.md,
  * sections 3 and 4).
  *
- * Inline rather than a picker sheet on purpose. AccountFormSheet is itself a native Modal, and a
+ * Inline rather than a picker sheet on purpose. It is used inside sheets, and a sheet is itself a native Modal, and a
  * Modal opened inside another one, then closed with it in the same commit, leaves an invisible layer
  * that swallows every touch on iOS until the app is killed (seen 2026-10-16, fixed for the category
  * picker in #2226). An inline list has no second Modal to get wrong, and it works the same inside

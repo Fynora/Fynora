@@ -79,6 +79,11 @@ describe('a row', () => {
     expect(view.queryByText(/₹/)).toBeNull();
   });
 
+  it('counts a typed 0 as a balance', async () => {
+    await show([anAccount('a1', 'Empty', { balance: 0, balanceSource: 'TYPED', balanceAsOf: '2026-12-12' })]);
+    expect(row('Empty, Sample Bank, ₹0.00, You entered, 12 Dec')).toBeOnTheScreen();
+  });
+
   it('says a card in credit is in credit, and keeps the minus of an overdrawn account', async () => {
     await show([anAccount('a1', 'Overdrawn', { balance: -20.5 }), aCard('c1', 'Paid too much', { balance: -50, dueDate: '2027-01-04' })]);
     expect(row(/^Overdrawn/)).toHaveTextContent(/-₹20\.50/);
@@ -115,7 +120,7 @@ describe('"Which bank is this?"', () => {
     expect(within(asked).getByText("The statement didn't say.")).toBeOnTheScreen();
     expect(view.queryByTestId('which-bank-a2')).toBeNull();
     fireEvent.press(within(asked).getByRole('button', { name: 'Choose bank for Travel savings' }));
-    expect(onChooseBank).toHaveBeenCalledWith(imported);
+    expect(onChooseBank).toHaveBeenCalledWith(imported, expect.anything());
     expect(onOpen).not.toHaveBeenCalled();
   });
 

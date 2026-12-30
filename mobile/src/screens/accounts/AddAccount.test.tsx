@@ -148,6 +148,14 @@ describe('by hand', () => {
     expect(view.queryByLabelText('Search banks')).toBeNull();
   });
 
+  it('ticks only when the type changes', async () => {
+    await show();
+    await act(async () => { fireEvent.press(view.getByRole('radio', { name: 'Bank account' })); });
+    expect(Haptics.selectionAsync).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.press(view.getByRole('radio', { name: 'Wallet' })); });
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+  });
+
   it('asks for a name, then for the bank, beside the button as well', async () => {
     await show();
     await add();

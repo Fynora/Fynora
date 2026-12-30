@@ -81,15 +81,15 @@ export function AccountSheet({ screen, face, onFace, asks, onAnswered, today, on
 
   const more = navigation as unknown as NavigationProp<MoreStackParamList>;
   /** To another screen. It is never under an open sheet. */
-  function leave(destination: 'import-statement' | 'subscription' | 'transactions' | 'statement-history', go: () => void) {
+  /** `go` says where to with `trackNavigation` itself: scripts/check-nav-tracking-coverage.py looks for it beside each link. */
+  function leave(go: () => void) {
     if (form.busy) return;
     shut();
-    trackNavigation(destination, 'contextual');
     go();
   }
   // This screen is in the More stack, so the way to another tab is its parent.
   const tabs = () => navigation.getParent<BottomTabNavigationProp<AppTabParamList>>();
-  const toImport = () => leave('import-statement', () => tabs()?.navigate('Import'));
+  const toImport = () => leave(() => { trackNavigation('import-statement', 'contextual'); tabs()?.navigate('Import'); });
 
   if (!account) {
     const back = shown.face === 'hand' && visit.first === 'add' ? () => form.leave(() => onFace('add')) : null;
@@ -105,7 +105,7 @@ export function AccountSheet({ screen, face, onFace, asks, onAnswered, today, on
             onAdded={(added) => { screen.added(added); onFace('details'); }}
           />
         ) : null}
-        {shown.face === 'plus' ? <PlusFace accounts={screen.accounts} onPlans={() => leave('subscription', () => more.navigate('Subscription'))} onClose={shut} /> : null}
+        {shown.face === 'plus' ? <PlusFace accounts={screen.accounts} onPlans={() => leave(() => { trackNavigation('subscription', 'contextual'); more.navigate('Subscription'); })} onClose={shut} /> : null}
       </FaceSheet>
     );
   }
@@ -152,8 +152,14 @@ export function AccountSheet({ screen, face, onFace, asks, onAnswered, today, on
           account={account} today={today} live={open !== null} deleting={form.busy} problem={form.problem}
           statements={screen.statementsFor(account.id)} statementsFailed={screen.statementsFailed} onRetryStatements={screen.retry}
           onImport={toImport}
-          onTransactions={() => leave('transactions', () => tabs()?.navigate('Transactions', { filters: { accountId: account.id, label: account.name, nonce: Date.now() } }))}
-          onStatements={() => leave('statement-history', () => more.navigate('Statements', { accountId: account.id, nonce: Date.now() }))}
+          onTransactions={() => leave(() => {
+            trackNavigation('transactions', 'contextual');
+            tabs()?.navigate('Transactions', { filters: { accountId: account.id, label: account.name, nonce: Date.now() } });
+          })}
+          onStatements={() => leave(() => {
+            trackNavigation('statement-history', 'contextual');
+            more.navigate('Statements', { accountId: account.id, nonce: Date.now() });
+          })}
           onEnterBalance={() => toFace('balance')} onEdit={() => toFace('edit')} onDelete={askToDelete}
         />
       ) : null}

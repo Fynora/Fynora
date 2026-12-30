@@ -21,8 +21,8 @@ describe('AccountsSkeleton', () => {
     render(<ThemeProvider><AccountsSkeleton /></ThemeProvider>);
     await act(async () => {});
     expect(screen.getAllByTestId('flow-hero', { hidden: true })).toHaveLength(1);
-    // title and "Add account" + per group: heading + 3 rows of logo, 2 lines and an amount
-    expect(screen.getAllByTestId('shimmer-block', { hidden: true })).toHaveLength(2 + 2 * (1 + 3 * 4));
+    // per group: heading + 3 rows of logo, 2 lines and an amount
+    expect(screen.getAllByTestId('shimmer-block', { hidden: true })).toHaveLength(2 * (1 + 3 * 4));
   });
 });
 

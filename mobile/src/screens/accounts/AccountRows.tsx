@@ -22,7 +22,7 @@ interface Props {
   /** Whether to ask which bank an account is from. */
   asks: (account: Account) => boolean;
   onOpen: (id: string, from: PressedRow) => void;
-  onChooseBank: (account: Account) => void;
+  onChooseBank: (account: Account, from: PressedRow) => void;
   onDontAsk: (account: Account) => void;
 }
 
@@ -89,7 +89,7 @@ function AccountRow({ account: a, today, asks, onOpen, onChooseBank, onDontAsk }
           <Text style={[typography.labelM, { color: c.ink }]}>Which bank is this?</Text>
           <Text style={[typography.bodyS, { color: c.mutedInk }]}>{"The statement didn't say."}</Text>
           <View style={styles.answers}>
-            <TextLink label="Choose bank" spoken={`Choose bank for ${a.name}`} onPress={() => onChooseBank(a)} />
+            <TextLink label="Choose bank" spoken={`Choose bank for ${a.name}`} onPress={() => onChooseBank(a, ref.current)} />
             <TextLink label="Don't ask again" spoken={`Don't ask again about ${a.name}`} onPress={stopAsking} />
           </View>
         </View>
