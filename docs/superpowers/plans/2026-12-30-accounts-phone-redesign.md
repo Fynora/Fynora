@@ -140,12 +140,18 @@ Query keys are the ones in use: `accounts`, `dashboard-summary`, `statement-impo
 
 **Interfaces:** `NetWorthCard({ accounts, summary, holdings, failed, today, onChoose, onRetry })`. `AccountRows({ accounts, today, asks(a), onOpen(id, from: View | null), onChooseBank(a), onDontAsk(a) })`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - Net worth, against the web's `NetWorthPanel` cases: the total, three lanes, no lane for a kind the person does not have, `Incomplete: 1 account and 1 card not known` opening the first unknown, the dates line and its link, `Not known` with nothing known, an overdrawn total, and a failed total saying `We couldn't load your net worth.` with no sum in its place. Bars are hidden from a screen reader.
   - Rows, against the web's `AccountList` cases: two groups with counts, the line and amber date from `rowLine`, `in credit`, no figure when not known. Each row is one button that says `ending 4821` and no `••`. At font scale 1.6 the balance is under the name.
   - "Which bank is this?" under its row; `Don't ask again` stays answered after reopening, through `useWhichBankPrompt`.
   - `FirstAccount`: the web's words, `Import a statement`, `Add an account by hand`.
-- [ ] **Step 2: FAIL. Step 3: Implement** with `HeroPanel`, `Card`, `BankLogo`. **Step 4: PASS. Step 5: Commit** `feat(mobile): list accounts with where each balance comes from`.
+- [x] **Step 2: FAIL. Step 3: Implement** with `HeroPanel`, `Card`, `BankLogo`. **Step 4: PASS. Step 5: Commit** `feat(mobile): list accounts with where each balance comes from`.
+
+**Decided while building:**
+- The oldest account's name is a button on a line of its own ("Joint is the oldest."). A link inside a sentence is too small to press and a screen reader cannot reach it.
+- "Which bank is this?" has the approved mock-up's words. Its buttons are spoken with the account's name, as on the web.
+- Below font scale 1.6 a balance with no room beside the name also goes under it. This wrapping was not seen on a device; task 11 checks it.
+- The loading shape uses `NetWorthWaiting` from `NetWorthCard.tsx`, so the card and its placeholder have one shape.
 
 ### Task 7: The details and the chart
 

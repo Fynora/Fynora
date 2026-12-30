@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { radius, spacing, useTheme } from '../../theme';
 import { skeletonTokens } from '../../theme/skeleton';
+import { NetWorthWaiting } from '../../screens/accounts/NetWorthCard';
 import { Card } from '../Card';
 import {
   SkeletonBox, SkeletonChart, SkeletonEmptyState, SkeletonFormField, SkeletonGroup, SkeletonHero, SkeletonIcon,
@@ -16,29 +17,19 @@ import {
  * copied; two stand in for "some".
  */
 
+/** AccountsScreen: the net worth card, then two groups of rows. */
 export function AccountsSkeleton() {
-  const c = useTheme();
   return (
-    <SkeletonGroup testID="accounts-skeleton">
+    <SkeletonGroup testID="accounts-skeleton" style={styles.columnMd}>
       <View style={styles.headerRow}>
         <SkeletonText size="title" width="35%" />
         <SkeletonText size="body" width="25%" />
       </View>
+      <NetWorthWaiting />
       {[0, 1].map((i) => (
-        <Card key={i} style={styles.stackSm}>
-          <View style={styles.rowCenter}>
-            <SkeletonIcon size="md" />
-            <View style={styles.fill}>
-              <SkeletonText size="heading" width="55%" />
-              <SkeletonText size="caption" width="35%" style={styles.tight} />
-            </View>
-          </View>
-          <SkeletonText size="title" width="45%" style={styles.gapSm} />
-          <SkeletonText size="meta" width="30%" style={styles.tight} />
-          <View style={[styles.dividedRow, { borderTopColor: c.border }]}>
-            <SkeletonText size="caption" width="30%" />
-            <SkeletonText size="caption" width="30%" />
-          </View>
+        <Card key={i}>
+          <SkeletonText size="subheading" width="50%" />
+          {[0, 1, 2].map((r) => <SkeletonListRow key={r} icon="md" divider={r < 2} />)}
         </Card>
       ))}
     </SkeletonGroup>
