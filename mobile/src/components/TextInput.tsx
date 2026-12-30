@@ -1,6 +1,9 @@
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ComponentRef } from 'react';
 // eslint-disable-next-line no-restricted-imports -- the one place that wraps it
 import { Platform, StyleSheet, TextInput as NativeTextInput } from 'react-native';
+
+/** What a ref to a text box holds. */
+export type TextBox = ComponentRef<typeof NativeTextInput>;
 
 /**
  * React Native's TextInput, for every box a person types in. Use this one, never React Native's own:

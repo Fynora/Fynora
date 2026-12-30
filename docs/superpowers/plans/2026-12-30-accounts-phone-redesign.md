@@ -180,14 +180,28 @@ Query keys are the ones in use: `accounts`, `dashboard-summary`, `statement-impo
 
 **Interfaces, produces:** `useAccountForm({ dirty, onUnsure })` returning `busy`, `problem`, `setProblem`, `run(send): Promise<void>`, `leave(then)`. `run` allows one request at a time, gives the haptics and calls `reportTransportFailure`. `leave` asks `Leave without saving?` with `Keep editing` and `Leave` when `dirty`. After a try with no answer, leaving calls `onUnsure`, which refreshes.
 
-- [ ] **Step 1: Write the failing tests** against the web's `EditAccountDialog` and `CorrectBalanceDialog` cases.
+- [x] **Step 1: Write the failing tests** against the web's `EditAccountDialog` and `CorrectBalanceDialog` cases.
   - Edit: only changed fields and the version are sent; `Clear` on limit and due date sends `clearCreditLimit` and `clearDueDate`; the warning appears once a matching detail changes; Bank Sync locks bank, digits and IFSC; the type is not offered; the first field with a problem gets the focus.
   - Which bank: only the bank; "Other bank" chosen again is an answer and sends nothing; closing without choosing keeps asking.
   - Correct: starts with the present figure, or empty when not known; `1,00,396.53`, `0`, a comma as a decimal mark refused; the overdrawn switch sends a minus and starts on for an overdrawn account; a card's switch reads `The bank owes me`; 0 with the switch on sends 0, never -0; the line about older and newer statements.
   - Changed elsewhere (`ACC_004`): nothing saved, the web's message, typed text kept, next save sends the new version. The same change already made counts as saved. Account gone: says so.
   - A refresh finds the account gone while a form is open: the sheet closes and `This account is no longer here.` shows.
   - Back, Close, backdrop and Android's back all go through `leave`; all are off while busy; two quick presses send one request.
-- [ ] **Step 2: FAIL. Step 3: Implement** with `TextField`, `DateField`, `BankField` and `afterFailedSave`. **Step 4: PASS. Step 5: Commit** `feat(mobile): edit accounts and correct balances safely`.
+- [x] **Step 2: FAIL. Step 3: Implement** with `TextField`, `DateField`, `BankField` and `afterFailedSave`. **Step 4: PASS. Step 5: Commit** `feat(mobile): edit accounts and correct balances safely`.
+
+**Decided while building:**
+- The form's state is held by the sheet, not by the form in it: `useAccountForm(key, onUnsure)`, with `setDirty` and `useDraft`. A locked app empties an open sheet, and people leave this one to read the figure in their bank app.
+- `run(context, send, failed)`: `failed` turns a refusal into words, or into null when it was saved after all. Task 9 gives it its own.
+- `EditFace` with `bankOnly` is the "Which bank is this?" form, as on the web. No bank is chosen beforehand, so `Save` is off until one is.
+- `useAccountsScreen` gained `saved(account)`. The details show the new figures at once, and a second edit has the new version. The answer to a save does not hold the import counts, so those stay as they were.
+- `AccountSheet` also takes `onAnswered(accountId)`. The screen (task 11) gives it `markDone`.
+- An unreadable balance says `turn on the switch below` where the web says to put a minus in front. A typed minus is refused.
+- A wallet has no overdrawn switch, unless Fynora has it below zero. It would lose its minus otherwise.
+- Titles are the approved look's, with the account's name under them. A wallet's fields are the web's (`Bank`, last 4 digits, holder), not the mock-up's `Company`.
+- What Bank Sync set is shown as text, not as a field that is off.
+- Nothing can be typed while it saves: it would be lost.
+- An account that is gone closes the sheet without a question. `This account is no longer here.` is the screen's own line, so it comes in task 11.
+- `TextField` gained `onClear` and `ref`, and its error is no longer cut at two lines. `BankField`'s links are 44 pt to press.
 
 ### Task 9: Add an account, and Plus
 

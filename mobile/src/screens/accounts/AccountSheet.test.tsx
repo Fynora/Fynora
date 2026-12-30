@@ -12,7 +12,7 @@ import type { Account, StatementSummary } from '../../types';
 import { AccountSheet, type Face } from './AccountSheet';
 import { DetailsFace } from './DetailsFace';
 
-jest.mock('../../api/endpoints', () => ({ accountsApi: { coverage: jest.fn() } }));
+jest.mock('../../api/endpoints', () => ({ accountsApi: { coverage: jest.fn() }, banksApi: { list: () => Promise.resolve([]) } }));
 jest.mock('../../lib/trackNavigation', () => ({ trackNavigation: jest.fn() }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
 const mockTabs = jest.fn();
@@ -21,12 +21,12 @@ jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ getParent
 const coverage = jest.mocked(accountsApi.coverage);
 const copy = jest.mocked(Clipboard.setStringAsync);
 
-const close = jest.fn(), retry = jest.fn(), onFace = jest.fn(), onDelete = jest.fn(), onClosed = jest.fn();
+const close = jest.fn(), retry = jest.fn(), onFace = jest.fn(), onDelete = jest.fn(), onClosed = jest.fn(), saved = jest.fn(), refreshAll = jest.fn();
 interface Over { statements?: StatementSummary[] | null; failed?: boolean; asked?: boolean; face?: Face }
 const sheet = (account: Account | null, { statements = [], failed = false, asked = false, face = 'details' }: Over = {}) => (
   <AccountSheet
-    screen={{ open: account, close, retry, statementsFor: () => statements, statementsFailed: failed }}
-    face={face} onFace={onFace} asks={() => asked} today={TODAY} onDelete={onDelete} onClosed={onClosed}
+    screen={{ open: account, close, retry, statementsFor: () => statements, statementsFailed: failed, saved, refreshAll }}
+    face={face} onFace={onFace} asks={() => asked} onAnswered={jest.fn()} today={TODAY} onDelete={onDelete} onClosed={onClosed}
   />
 );
 async function show(account: Account | null, over?: Over) {

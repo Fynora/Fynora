@@ -330,6 +330,28 @@ describe('a change made here', () => {
     expect(result.current.gone).toBe(false);
   });
 
+  it('a save shows at once, and keeps what the answer to it leaves empty', async () => {
+    listApi.mockResolvedValue([card, { ...salary, statementsCount: 4, transactionsCount: 386, lastImportedAt: '2026-12-01T00:00:00Z', aaSyncStale: true }, wallet]);
+    const { result } = await started();
+    act(() => result.current.choose('salary'));
+    listApi.mockReturnValue(held<Account[]>().promise);
+    act(() => result.current.saved(anAccount('salary', 'Pay', { balance: 750, balanceSource: 'TYPED', version: 2 })));
+    await settle();
+    expect(result.current.open).toMatchObject({
+      name: 'Pay', balance: 750, balanceSource: 'TYPED', version: 2, statementsCount: 4, transactionsCount: 386, lastImportedAt: '2026-12-01T00:00:00Z', aaSyncStale: true,
+    });
+    expect(ids(result)).toEqual(['salary', 'wallet', 'card']);
+    await waitFor(() => expect(summaryApi).toHaveBeenCalledTimes(2));
+  });
+
+  it('a save of an account that has gone does not bring it back', async () => {
+    const { result } = await started();
+    listApi.mockReturnValue(held<Account[]>().promise);
+    act(() => result.current.saved(anAccount('other', 'Other')));
+    await settle();
+    expect(ids(result)).toEqual(['salary', 'wallet', 'card']);
+  });
+
   it('an account added while the list could not be loaded never becomes the whole list', async () => {
     listApi.mockImplementationOnce(down);
     const { result } = start();

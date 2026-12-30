@@ -1,0 +1,93 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Keyboard } from 'react-native';
+import { mayHaveGoneThrough } from '../../lib/accountForm';
+import { AppAlert } from '../../lib/appAlert';
+import { hapticError, hapticSuccess } from '../../lib/haptics';
+import { reportTransportFailure, requestStartedAt } from '../../lib/monitoring';
+
+interface State {
+  key: string;
+  busy: boolean;
+  /** Why nothing was saved. */
+  problem: string | null;
+  /** What was typed, or null while nothing was. */
+  draft: object | null;
+}
+const fresh = (key: string): State => ({ key, busy: false, problem: null, draft: null });
+
+/**
+ * What the sheet's forms share: one request at a time, and no way out that loses what was typed
+ * without asking. It is held by the sheet and not by the form in it, because a sheet is emptied
+ * while the app is locked, and people do leave to read a figure in their bank app.
+ *
+ * `key` names one opening of one form. A new one starts afresh, and a late answer to an old one
+ * changes nothing in it.
+ */
+export function useAccountForm(key: string, onUnsure: () => void) {
+  const [state, setState] = useState(() => fresh(key));
+  if (state.key !== key) setState(fresh(key));
+  const put = (change: (now: State) => Partial<State>) => setState((now) => (now.key === key ? { ...now, ...change(now) } : now));
+
+  // State is one render late, so a fast second press is stopped here.
+  const working = useRef<string | null>(null);
+  const dirty = useRef(false);
+  const asking = useRef(false);
+  /** A try got no answer, so what it was to change may have changed. */
+  const unsure = useRef(false);
+  useEffect(() => { dirty.current = false; asking.current = false; unsure.current = false; }, [key]);
+  const setDirty = useCallback((is: boolean) => { dirty.current = is; }, []);
+
+  /** Out of the form, by any way there is. */
+  function leave(then: () => void) {
+    if (working.current === key || asking.current) return;
+    const go = () => {
+      if (unsure.current) { unsure.current = false; onUnsure(); }
+      then();
+    };
+    if (!dirty.current) { go(); return; }
+    asking.current = true;
+    Keyboard.dismiss();
+    AppAlert.alert('Leave without saving?', undefined, [
+      { text: 'Keep editing', style: 'cancel', onPress: () => { asking.current = false; } },
+      { text: 'Leave', style: 'destructive', onPress: go },
+    ]);
+  }
+
+  /** `failed` turns a refusal into the words to show, or null when it was saved after all. */
+  async function run(context: string, send: () => Promise<void>, failed: (e: unknown) => Promise<string | null>): Promise<void> {
+    if (working.current === key) return;
+    working.current = key;
+    Keyboard.dismiss();
+    put(() => ({ busy: true, problem: null }));
+    const startedAt = requestStartedAt();
+    let problem: string | null = null;
+    try {
+      await send();
+    } catch (e) {
+      reportTransportFailure(e, context, startedAt);
+      if (working.current === key && mayHaveGoneThrough(e)) unsure.current = true;
+      problem = await failed(e);
+    } finally {
+      if (working.current === key) working.current = null;
+    }
+    if (problem) hapticError(); else hapticSuccess();
+    put(() => ({ busy: false, problem }));
+  }
+
+  return {
+    busy: state.busy,
+    problem: state.problem,
+    draft: state.draft,
+    /** Something was typed, so an old problem is no longer about what is there. */
+    change: (next: (draft: object | null) => object) => put((now) => ({ draft: next(now.draft), problem: null })),
+    setDirty,
+    leave,
+    run,
+  };
+}
+export type AccountForm = ReturnType<typeof useAccountForm>;
+
+/** A form's fields: as the account has them until something is typed, then as they were from that moment on. */
+export function useDraft<T extends object>(form: AccountForm, start: () => T): [T, (change: Partial<T>) => void] {
+  return [(form.draft as T | null) ?? start(), (change) => form.change((draft) => ({ ...(draft ?? start()), ...change }))];
+}

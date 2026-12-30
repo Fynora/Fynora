@@ -77,7 +77,7 @@ export function BankField({ value, onChange, hint, hintIsWarning, startOpen, tes
         {!open ? (
           <Pressable
             onPress={() => setOpen(true)}
-            hitSlop={8}
+            hitSlop={14}
             accessibilityRole="button"
             accessibilityLabel="Change bank"
             testID={`${testID}-change`}
@@ -115,7 +115,7 @@ export function BankField({ value, onChange, hint, hintIsWarning, startOpen, tes
               <Text style={[styles.hint, { color: c.dangerInk }]}>
                 We couldn&apos;t load the bank list. You can still choose Other bank.
               </Text>
-              <Pressable onPress={() => void banksQ.refetch()} hitSlop={8} accessibilityRole="button">
+              <Pressable onPress={() => void banksQ.refetch()} hitSlop={14} accessibilityRole="button">
                 <Text style={[styles.change, { color: c.primary }]}>Retry</Text>
               </Pressable>
             </View>
@@ -155,7 +155,7 @@ export function BankField({ value, onChange, hint, hintIsWarning, startOpen, tes
           {value ? (
             <Pressable
               onPress={() => { setOpen(false); setQuery(''); }}
-              hitSlop={8}
+              hitSlop={14}
               accessibilityRole="button"
               testID={`${testID}-keep`}
             >

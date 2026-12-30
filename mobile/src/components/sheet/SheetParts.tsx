@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useEffect, type ReactNode } from 'react';
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import { withAlpha } from '../../theme/glass';
@@ -85,6 +85,18 @@ export function Line({ label, value, strong = false }: { label: string; value: s
   );
 }
 
+/** Words that appear while a form is used: a warning, or why it was not saved. A screen reader reads them out. */
+export function Said({ tone, bold, text }: { tone: 'warning' | 'danger'; bold?: string; text: string }) {
+  const c = useTheme();
+  const all = bold ? `${bold} ${text}` : text;
+  useEffect(() => { AccessibilityInfo.announceForAccessibility(all); }, [all]);
+  return (
+    <View style={[styles.said, { backgroundColor: tone === 'warning' ? c.warningBg : c.dangerBg }]}>
+      <Text style={[typography.bodyM, { color: c.ink }]}>{bold ? <Text style={typography.labelM}>{bold} </Text> : null}{text}</Text>
+    </View>
+  );
+}
+
 /** What a face shows under the header, when it has no list of its own. */
 export function FaceBody({ children }: { children: ReactNode }) {
   return <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={styles.body}>{children}</ScrollView>;
@@ -105,6 +117,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   link: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   line: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: spacing.md, paddingVertical: 6 },
+  said: { borderRadius: radius.lg, paddingHorizontal: spacing.ms, paddingVertical: spacing.ms },
   // Out to the sheet's edge, so the scroll bar is not drawn over the amounts.
   scroll: { flexGrow: 0, flexShrink: 1, marginHorizontal: -spacing.md },
   body: { gap: spacing.ms, paddingBottom: spacing.sm, paddingHorizontal: spacing.md },

@@ -53,6 +53,14 @@ export function useAccountsScreen() {
     changeList((now) => (now.some((a) => a.id === account.id) ? now : [...now, account]));
     choose(account.id);
   }
+  /** An account changed here. The answer to a save does not say how much was imported into it, so that stays as it was. */
+  function saved(account: Account) {
+    changeList((now) => now.map((a) => (a.id !== account.id ? a : {
+      ...a, ...account,
+      statementsCount: a.statementsCount, transactionsCount: a.transactionsCount, aaSyncStale: a.aaSyncStale,
+      lastImportedAt: a.lastImportedAt, lastStatementPeriodStart: a.lastStatementPeriodStart, lastStatementPeriodEnd: a.lastStatementPeriodEnd,
+    })));
+  }
   /** An account deleted here. If it was open it closes, and no other opens in its place. */
   function removed(id: string) {
     setGone(false);
@@ -102,6 +110,7 @@ export function useAccountsScreen() {
     /** The account that was open, or asked for, is no longer there, and was not deleted here. */
     gone,
     added,
+    saved,
     removed,
     refreshAll,
   };
