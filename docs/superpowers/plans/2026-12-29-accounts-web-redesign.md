@@ -176,69 +176,149 @@ Decided while building:
   - `rowLine(a: Account, today: string): { text: string; old: boolean }`
   - `sourceLine(a: Account): string`
   - `incompleteLabel(accounts: number, cards: number): string | null`
-  - `datesLine(accounts: Account[], today: string): string | null`
+  - `datesLine(accounts: Account[], today: string): { recorded: string; oldest: Account | null; ending: string } | null`; `isOld(a: Account, today: string): boolean`
   - `deleteLines(a: Account, matchedElsewhere: boolean): string[]`
-  - `monthBars(statements: StatementSummary[], accountType: string, today: string): MonthBar[]`, with `MonthBar = { month: string; value: number | null; statement: boolean }`
+  - `monthBars(statements: StatementSummary[], accountType: string, today: string, coverage?: AccountCoverage): MonthBar[]`, with `MonthBar = { month: string; value: number | null; statement: boolean }`
 
-- [ ] **Step 1: Write failing tests** with the exact words of 4.1 to 4.3 and 6.5:
+- [x] **Step 1: Write failing tests** with the exact words of 4.1 to 4.3 and 6.5:
   - Rows: "On 30 Nov", "30 Nov + 2 after", "You entered, 12 Dec", "Balance not known", "Pay by 4 Jan". A due date of yesterday is not shown. Another year is written "30 Nov 2025".
   - 45 days is not old; 46 is.
   - `incompleteLabel(1, 1)` is "Incomplete: 1 account and 1 card not known".
   - Months: twelve at most, ending with the newest statement's month; a gap is `{ value: null, statement: false }`; a statement with no balance is `{ value: null, statement: true }`; two in one month use the later; replaced ones are left out; a card uses its total due.
   - `readBalance`: `1,00,396.53` and `-500` are read; `12,50` is invalid.
   - `deleteLines` leaves out each line that is not true: no payments, no statements, none typed by hand.
-- [ ] **Step 2:** Implement, run, commit: `feat(frontend): words and months for the accounts page`.
+- [x] **Step 2:** Implement, run, commit: `feat(frontend): words and months for the accounts page`.
+
+Decided while building:
+
+- `datesLine` gives its parts, not one sentence: the approved look makes the oldest account's name a link.
+- A balance that was worked out had no row wording. It says "Worked out, 30 Nov".
+- "Pay by" is never amber. An old card balance is still named in the net worth line and in its details (`isOld`).
+- A statement that printed no dates is placed only when `monthBars` is given the account's coverage (`accountsApi.coverage`). Task 8 passes it for the chart. Without it that month would wrongly look as if it had no statement, so Task 7's small bars have the same limit.
+- `deleteLines` holds only the lines that depend on the account. "Nothing changes at your bank." and "This can't be undone." are always shown, so Task 10's window says them itself.
 
 ### Task 6: Data and the chosen account
 
-**Files:** `pages/accounts/useAccountsPage.ts` (new) with test; `pages/statementHistory/StatementList.tsx` and its test.
+**Files:** `pages/accounts/useAccountsPage.ts` (new) with test; `hooks/useChosenInAddress.ts` (new); `pages/statementHistory/StatementList.tsx` and its test.
 
 **Interfaces:**
 - Produces: `useAccountsPage()` returning `{ accounts, summary, statementsFor(id), chosen, choose(id), close(), openedByPerson, refreshAll(), plan }`, where `plan` is `'loading' | 'free' | 'plus'`. Address: `?account=<id>`.
 
-- [ ] **Step 1: Write failing tests.** Refresh keeps the account; Back closes a drawer; an unknown id is ignored; a wide screen opens the first account and a narrow one opens none; an account that disappears closes with the message in Review Focus 3; `refreshAll` refreshes accounts, statements and every money figure. Investments are not in `accounts`. A failed plan check counts as `loading`, so no offer is shown.
-- [ ] **Step 2: Implement**, following `useStatementPage.ts` for the address. Use the query keys `['accounts']`, `['statement-imports']`, `['entitlements']` and the Dashboard's own summary key.
-- [ ] **Step 3:** Statement History starts its account filter from `?account=<id>`, ignoring an id it does not have. Commit: `feat(frontend): accounts page data`.
+- [x] **Step 1: Write failing tests.** Refresh keeps the account; Back closes a drawer; an unknown id is ignored; a wide screen opens the first account and a narrow one opens none; an account that disappears closes with the message in Review Focus 3; `refreshAll` refreshes accounts, statements and every money figure. Investments are not in `accounts`. A failed plan check counts as `loading`, so no offer is shown.
+- [x] **Step 2: Implement**, following `useStatementPage.ts` for the address. Use the query keys `['accounts']`, `['statement-imports']`, `['entitlements']` and the Dashboard's own summary key.
+- [x] **Step 3:** Statement History starts its account filter from `?account=<id>`, ignoring an id it does not have. Commit: `feat(frontend): accounts page data`.
+
+Decided while building:
+
+- The address handling is one hook, `useChosenInAddress`, used by Statement History and this page, instead of a second copy.
+- `useAccountsPage` also returns what the later tasks need: `status`, `stale`, `retry`, `summaryFailed`, `retrySummary`, `statementsFailed`, `retryStatements`, `wide`, `gone` (Review Focus 3; the page shows the message) and `removed(id)` (Task 10 calls it, then `refreshAll`).
+- `statementsFor` answers null until the statements have loaded, and when they could not be.
+- On a wide screen, when the open account is gone the first account takes its place and the message stays until another is chosen.
+- An account deleted in another tab is noticed on the next refresh: the app does not read lists again when a tab is returned to. So a save or delete that is answered "not found" must call `refreshAll` (Tasks 9 and 10).
+- On a wide screen Statement History opens a statement by itself. With `?account=<id>` it now opens that account's newest, or the filter would be cleared at once.
 
 ### Task 7: Net worth and the list
 
 **Files:** `NetWorthPanel.tsx`, `AccountList.tsx`, `FirstAccount.tsx`, `pages/Accounts.tsx`, `App.tsx`, with tests.
 
-- [ ] **Step 1: Write failing tests.** The figure equals `summary.netWorth` even when the listed balances add up to something else. Lanes use `currentBalance`, `totalAssets - currentBalance` and `totalLiabilities`. A card in credit or an overdrawn account has no bar and keeps its sign. "Incomplete" opens the first account that is not known. All not known: Review Focus 1. "Which bank is this?" can be answered or dismissed and stays dismissed. A failed account list shows "Try again", never the first-time screen. A failed summary leaves the list working and shows no total.
-- [ ] **Step 2: Implement.** Point `/app/accounts` at the new page, add `accounts` to the `glass` check in `App.tsx`, and keep the tour's `accounts` target. Commit: `feat(frontend): the new accounts page`.
+- [x] **Step 1: Write failing tests.** The figure equals `summary.netWorth` even when the listed balances add up to something else. Lanes use `currentBalance`, `totalAssets - currentBalance` and `totalLiabilities`. A card in credit or an overdrawn account has no bar and keeps its sign. "Incomplete" opens the first account that is not known. All not known: Review Focus 1. "Which bank is this?" can be answered or dismissed and stays dismissed. A failed account list shows "Try again", never the first-time screen. A failed summary leaves the list working and shows no total.
+- [x] **Step 2: Implement.** Point `/app/accounts` at the new page, add `accounts` to the `glass` check in `App.tsx`, and keep the tour's `accounts` target. Commit: `feat(frontend): the new accounts page`.
+
+Decided while building:
+
+- "Add account" and "Add an account by hand" are not on the page yet. Task 9 adds both with their window, so no button does nothing. Choosing an account marks its row; its details come in Task 8.
+- An account that is not known says "Amount owed not known" on a card, as the mock-up does, not "Balance not known".
+- A card in credit says "₹50 in credit", in its row and its lane. A minus would read as money owed, which is how the lane writes what is owed.
+- When every balance is not known and there are no investments, net worth says "Not known" (Review Focus 1). A lane with nothing known says the same.
+- The "showing what was last loaded" line also covers a net worth that could not be refreshed.
+- Bars are kept out of the reach of a finger below 768 px, so the Investments link is only in the menu there.
+- The month bars end with the newest statement (Task 5), so an old account has no dashed bars after it. Its amber date says it is old.
 
 ### Task 8: Details and chart
 
 **Files:** `AccountDetails.tsx`, `BalanceChart.tsx`, with tests; `pages/statementHistory/DetailsFrame.tsx` (takes its label as a prop, default unchanged).
 
-- [ ] **Step 1: Write failing tests.** The five source sentences of 4.3. No chart under three known months. Each bar's month and amount can be read by a screen reader. Statements failing to load removes the chart and says so. "Statements" links to `/app/statements?account=<id>`; "Import a statement" links to `/app/import`. Focus returns to the row on close.
-- [ ] **Step 2: Implement.** "Transactions" links to `/app/transactions?account=<id>` only if `lib/ledgerAddress.ts` is on `main` by then; otherwise the button is left out and added by a small PR after that work merges. Commit: `feat(frontend): account details`.
+- [x] **Step 1: Write failing tests.** The five source sentences of 4.3. No chart under three known months. Each bar's month and amount can be read by a screen reader. Statements failing to load removes the chart and says so. "Statements" links to `/app/statements?account=<id>`; "Import a statement" links to `/app/import`. Focus returns to the row on close.
+- [x] **Step 2: Implement.** "Transactions" links to `/app/transactions?account=<id>` only if `lib/ledgerAddress.ts` is on `main` by then; otherwise the button is left out and added by a small PR after that work merges. Commit: `feat(frontend): account details`.
+
+Decided while building:
+
+- `lib/ledgerAddress.ts` is on `main`, so "Transactions" opens that account's payments. A link with nothing behind it is left out: no "Transactions" at 0 and no "Statements" at 0.
+- "Edit details" opens today's window (name and bank) and "Enter the balance" today's window for a balance that is not known. Task 9 replaces both, adds "Correct the balance" and makes the credit limit editable. "Delete account" comes in Task 10.
+- The mock-up says "the limit you entered". An import can also read the limit from the statement, so the page says only "10% of the ₹1,50,000 limit".
+- The note on an old balance gives the balance's own date. The mock-up says "Your newest statement here ends on", which is wrong when a later statement printed no balance or the balance was typed.
+- An account whose statements don't show its balance is told so, and is not asked for another statement.
+- A month covered whole by a longer statement says that, and does not offer the import (`MonthBar.inside`).
+- When a statement printed no dates, the chart waits for the coverage report. If that fails, the chart gives way to the "couldn't load" line, so no month is wrongly called missing.
+- Bank Sync accounts are not offered the import, which refuses them, unless their sync has stopped working.
+- The two windows moved up a layer (`z-40`): they opened behind the drawer.
 
 ### Task 9: Add, edit, correct
 
 **Files:** `AddAccountDialog.tsx`, `CorrectBalanceDialog.tsx`, `components/EditAccountDialog.tsx`, with tests.
 
-- [ ] **Step 1: Write failing tests.**
+- [x] **Step 1: Write failing tests.**
   - Add: no bank is chosen beforehand; changing the type keeps the text; an unreadable amount keeps the window open; an empty balance sends none; a typed 0 sends `balanceTyped: true`; same bank, type and last four digits asks first and can still add; every try from one opening sends the same key; two quick presses send one request.
   - Edit: the warning appears only when the bank, number, IFSC or holder changed; emptying the limit sends `clearCreditLimit: true`; Bank Sync fields are locked with the reason; the version is sent.
   - Correct: starts with the present figure, or empty when not known. On `ACC_004` all three keep what was typed, show the present figures and ask to try again.
-- [ ] **Step 2:** Implement with the approved words, delete `AddAmountOwedDialog` only if nothing else uses it, and commit: `feat(frontend): add, edit and correct an account`.
+- [x] **Step 2:** Implement with the approved words, delete `AddAmountOwedDialog` only if nothing else uses it, and commit: `feat(frontend): add, edit and correct an account`.
+
+Decided while building:
+
+- `AddAmountOwedDialog` stays: the Dashboard still opens it. The new Accounts page uses `CorrectBalanceDialog` for a balance that is not known too.
+- The three windows share `components/AccountWindow.tsx` (frame, fields, buttons, messages) and `lib/accountForm.ts` (reading what was typed, and what a refused save means).
+- Edit sends only what changed. After a change made somewhere else it takes the rest from the account as it is now, so saving undoes nothing, and names each field that both sides changed.
+- A key refused with `ACC_005` means the first try did add the account. The window says so and reads the accounts again; it never sends a new key by itself, which could add a second account.
+- A window closed after a try that got no answer also reads the accounts again.
+- Save with an empty name is no longer switched off: it says "Enter a name."
+- The mock-up said the "Pay by" date goes away once it has passed. The details show it as "Payment was due", so the line now says "Statements don't update these two, so change them here."
+- A card's balance may be typed with a minus, for one in credit, and the window says what that means.
+- "Add account" on Free with both places used shows the server's refusal for now. The Plus window is Task 10.
 
 ### Task 10: Delete and Plus
 
 **Files:** `DeleteAccountDialog.tsx`, `PlusOffer.tsx`, with tests; `pages/dashboard/NeedsYou.tsx`.
 
-- [ ] **Step 1: Write failing tests.**
+- [x] **Step 1: Write failing tests.**
   - Delete shows only true lines, plus the transfer line if Task 4 found it is needed. After deleting, the next account opens and every figure refreshes. Two quick presses send one request.
   - Plus: hidden for `plus` and `loading`, on the first-time screen, and for Free with one account. Shown at 2 of 2 below the list and in "Add account". Five accounts on Free say "5 accounts. Free adds up to 2." The server's `ENTITLEMENT_002` opens the same window. The price is read from `plans.ts`, and a running offer replaces it.
   - "Open card" and "Open account" on the Dashboard open that account when there is one.
-- [ ] **Step 2: Implement.** The Dashboard row already carries the id (`NeedsYouAction.targetId`); link to `/app/accounts?account=<targetId>` when `count` is 1 and it is set. Commit: `feat(frontend): delete an account and the Plus offer`.
+- [x] **Step 2: Implement.** The Dashboard row already carries the id (`NeedsYouAction.targetId`); link to `/app/accounts?account=<targetId>` when `count` is 1 and it is set. Commit: `feat(frontend): delete an account and the Plus offer`.
+
+Decided while building:
+
+- The server does not say whether anything in an account is matched with another one. The line reads "Any refunds or card payments matched with your other accounts lose that match.", which is true either way. It shows when the account has transactions and there is another account.
+- A delete answered "not found" counts as done: another tab did it, or a first try whose reply was lost.
+- After a delete the page says "<name> was deleted from Fynora." until something else is opened. It takes the focus on a wide screen; on a narrow one the drawer of the next account keeps it.
+- "2 of 2 accounts on the Free plan" is left out for someone with more than two. Their window is titled "Add another account with Plus", since theirs is not a third.
+- An offer is shown with `offerHeadline`, the public site's own words for it, so its terms read the same everywhere.
+- While the plan is not known "Add account" opens as usual, and the server's refusal opens the Plus window.
+- The number of places on Free is Billing's `FREE_ACCOUNT_LIMIT` in `billingStatus.ts`, so the web has it once.
+- `useAccountsPage` opens the next account at once after a delete. The list loses the deleted one a moment before the address names the next, and the drawer closed and opened again in between.
+
+### Review of Tasks 5 to 10 (2026-12-29)
+
+Each fault below was shown by a failing test first, then fixed.
+
+- After "This account changed while the window was open", the accounts were taken from a copy up to 30 seconds old, so saving again was refused again. They are now always read from the server.
+- A save, a correction, an add or a delete that got no answer (or a 5xx answer) may have gone through. Closing its window now reads the page again. Before, only adding tried to, from the same old copy.
+- A correction whose first answer was lost, saved again, counts as saved when the account already has that figure as typed today.
+- On a narrow screen "… was deleted from Fynora." was on the page behind the next account's drawer. It is now said in the drawer.
+- Someone who got Plus elsewhere since the page was opened was still offered Plus. "Add account" now asks for the plan again, and the window turns into the one for adding.
+- A change to an account also refreshes the timeline, the year's summary, the import page's history, transfer choices, joined payees and the two learning reports.
 
 ### Task 11: Remove the old page and check it for real
 
-- [ ] **Step 1:** Delete `pages/Setup.tsx`. Move each check in `Setup.test.tsx` that still applies to the new tests, and list in the PR any that was dropped and why.
-- [ ] **Step 2:** Run the full web suite, type check, lint and build.
-- [ ] **Step 3:** Run the app against a local server with made-up accounts. Look at it at 1440, 1024, 768 and 390 px, light and dark. Go through it by keyboard. Compare with the mock-up. Check Review Focus 5.
-- [ ] **Step 4:** Check net worth is the same on Accounts and the Dashboard for the same data, before and after an edit.
-- [ ] **Step 5:** Check it in Safari. A real phone browser and a screen reader stay on the list for Sid if they cannot be done here.
-- [ ] **Step 6:** Open PR 2 with pictures.
+- [x] **Step 1:** Delete `pages/Setup.tsx`. Move each check in `Setup.test.tsx` that still applies to the new tests, and list in the PR any that was dropped and why.
+- [x] **Step 2:** Run the full web suite, type check, lint and build.
+- [x] **Step 3:** Run the app against a local server with made-up accounts. Look at it at 1440, 1024, 768 and 390 px, light and dark. Go through it by keyboard. Compare with the mock-up. Check Review Focus 5.
+- [x] **Step 4:** Check net worth is the same on Accounts and the Dashboard for the same data, before and after an edit.
+- [x] **Step 5:** Check it in Safari. A real phone browser and a screen reader stay on the list for Sid if they cannot be done here.
+- [x] **Step 6:** Open PR 2 with pictures.
+
+Found while checking on a real server (2026-12-29 and 30):
+
+- The server gave the accounts in no order of its own, and Postgres moves an edited row, so the account just edited jumped down the list and a wide screen could then open another one. `AccountService.listForUser` now keeps the order they were made in.
+- Every old test's rule is in a new test. Three had none until this task and got one: narrowing the bank list, a refused save in the edit window, and not asking "Which bank?" of a Bank Sync account. The account number is no longer hidden behind a toggle: the page shows the last four digits only.
+- The page was opened in Chrome's and Safari's engines. The Safari app, a real phone and a screen reader were not used.
+- With only accounts that are not known left, the Dashboard says ₹0 with a note and this page gives no figure, as designed in Task 7.

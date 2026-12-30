@@ -127,3 +127,13 @@ it('downloads the original, and says in that row when it failed', async () => {
   rerender(ui([sbi, card], { downloadError: { statementId: 'due', message: 'No file.' } }));
   expect(within(rowsIn('Gold Card')[0]).getByRole('alert')).toHaveTextContent('No file.');
 });
+
+it('starts on one account, and ignores one it does not have', () => {
+  const { unmount } = render(ui([sbi, card], { startAccount: 'card' }));
+  expect(screen.getByRole('combobox', { name: 'Account' })).toHaveValue('card');
+  expect(screen.queryByRole('region', { name: 'SBI Savings' })).not.toBeInTheDocument();
+  unmount();
+  render(ui([sbi, card], { startAccount: 'nope' }));
+  expect(screen.getByRole('combobox', { name: 'Account' })).toHaveValue('');
+  expect(screen.getByRole('region', { name: 'SBI Savings' })).toBeInTheDocument();
+});

@@ -82,7 +82,7 @@ replacement-required · **P3** deferred / decision-gated.
 
 | Capability | Web | Impl | Pri | Evidence / note |
 |---|---|---|---|---|
-| View accounts & balances | `Setup.tsx` | ✅ | — | |
+| View accounts & balances | `Accounts.tsx` | ✅ | — | |
 | **Create account** (bank search, type, opening balance, credit limit, due date) | ✅ | ❌ | **P1** | `AccountsScreen.tsx:176` documents the omission as deliberate; `banksApi` absent from mobile entirely |
 | Edit account | ✅ | ❌ | P1 | |
 | Delete a bank/investment account | ✅ | 🟡 | P1 | investment accounts only, via `InvestmentsScreen` |

@@ -1479,6 +1479,7 @@ button.pass { cursor: pointer; border-radius: 1.375rem; }
 }
 .cover-action:hover:not(:disabled) { border-color: rgb(var(--color-ink) / 0.4); }
 .cover-action.is-main { border-color: transparent; background: rgb(var(--color-primary)); color: var(--color-on-primary); }
+.cover-action.is-danger { border-color: transparent; background: var(--color-danger); color: var(--color-on-danger); }
 .cover-action:disabled { opacity: 0.6; }
 .cover-action small { margin-left: auto; font-size: 13px; font-weight: 500; }
 .cover-quiet { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 44px; padding: 6px 0; border-radius: 10px; font-size: 0.875rem; font-weight: 500; text-align: left; }
@@ -1493,7 +1494,127 @@ button.pass { cursor: pointer; border-radius: 1.375rem; }
 @media (prefers-reduced-motion: reduce) { .cover-over { animation: none; } }
 .cover-empty { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: center; min-height: 340px; padding: 44px 52px; }
 .cover-empty .cover-title { font-size: 2rem; text-wrap: balance; }
+.cover-empty .flow-button { min-height: 44px; }
 .cover-empty .cover-line { max-width: 44ch; margin-top: 12px; }
 .cover-boxes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px 5px; }
 .cover-boxes i { height: 34px; border: 1.5px solid #ffffff3d; border-radius: 8px; }
 @media (max-width: 767.98px) { .cover-empty { grid-template-columns: minmax(0, 1fr); min-height: 0; padding: 30px 24px; } .cover-empty .cover-title { font-size: 1.6rem; } }
+
+/* ------------------------------------------------------------------ */
+/*  Accounts (pages/Accounts.tsx): the net worth card and the list.    */
+/*  Contrast is held by lib/glassContrast.test.ts.                     */
+/* ------------------------------------------------------------------ */
+.worth { padding: 24px 28px 20px; font-variant-numeric: tabular-nums; }
+.worth h2 { font: 500 0.875rem/1.4 Inter, sans-serif; color: #B5B2A9; }
+.worth header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 6px 40px; margin-bottom: 20px; }
+.worth-figure { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 4px; }
+.worth-figure p { font: 600 2.375rem/1.1 Manrope, Inter, sans-serif; letter-spacing: -0.03em; overflow-wrap: anywhere; }
+.worth-incomplete { min-height: 32px; padding: 5px 12px; border: 1px solid #f0b13c80; border-radius: 16px; background: #f0b13c26; color: #fbd38a; font-size: 13px; font-weight: 600; text-align: left; }
+button.worth-incomplete:hover { background: #f0b13c45; }
+.worth-dates { max-width: 44ch; font-size: 0.875rem; color: #B5B2A9; overflow-wrap: anywhere; }
+/* The part that can be pressed goes above and below the words, so a finger finds it. */
+.worth-dates button::after { content: ''; position: absolute; inset: -12px 0; }
+.worth-dates button { position: relative; display: inline; border-radius: 4px; color: #F4F1EC; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.worth-lane { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(136px, auto); align-items: center; gap: 16px; padding: 5px 0; font-size: 0.875rem; }
+.worth-lane > b { font-size: 1rem; font-weight: 600; text-align: right; white-space: nowrap; }
+.worth-owed { color: #fca5a5; }
+.worth-left { display: block; font-size: 13px; color: #fbd38a; }
+.worth-bars { display: flex; gap: 3px; height: 36px; }
+.worth-bar {
+  flex: 0 1 auto; min-width: 14px; height: 100%; padding: 0 10px; border-radius: 8px; background: #F4F1EC30; color: #F4F1EC; font-size: 13px; font-weight: 500; line-height: 36px;
+  text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background-color 0.15s;
+}
+.worth-bar:empty { padding: 0; }
+button.worth-bar:hover { background: #F4F1EC59; }
+.worth-bar[aria-pressed='true'] { background: #F4F1EC; color: #161513; font-weight: 600; }
+.worth-bar.is-owed { background: #f8717138; color: #fecaca; }
+button.worth-bar.is-owed:hover { background: #f8717159; }
+.worth-bar.is-owed[aria-pressed='true'] { background: #fca5a5; color: #161513; }
+.worth-bar.is-invested { background: none; box-shadow: inset 0 0 0 1.5px #F4F1EC73; }
+a.worth-bar.is-invested:hover { background: #F4F1EC1f; }
+
+.acct-group { padding: 16px 12px 8px; }
+.acct-group > h2 { display: flex; justify-content: space-between; gap: 12px; padding: 0 12px 10px; font: 600 1rem/1.5 Manrope, Inter, sans-serif; color: rgb(var(--color-ink)); }
+.acct-group > h2 span { font: 500 0.875rem/1.7 Inter, sans-serif; color: var(--color-muted); }
+.acct-row {
+  position: relative; display: grid; grid-template-columns: 38px minmax(0, 1fr) 124px minmax(118px, auto); align-items: center; gap: 4px 14px;
+  width: 100%; min-height: 68px; padding: 12px; border-radius: 12px; text-align: left; color: rgb(var(--color-ink));
+}
+.acct-row::before { content: ''; position: absolute; inset: 0 12px auto; border-top: 1px solid rgb(var(--color-ink) / 0.08); }
+.acct-row:hover { background: rgb(var(--color-ink) / 0.04); }
+.acct-row[aria-current] { background: rgb(var(--color-ink) / 0.06); outline: 1.5px solid rgb(var(--color-ink) / 0.55); outline-offset: -1.5px; }
+.acct-row:focus-visible { outline: 2px solid rgb(var(--color-ink)); outline-offset: 2px; }
+.acct-row strong { display: block; font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
+.acct-figure { justify-self: end; text-align: right; font-variant-numeric: tabular-nums; }
+.acct-figure b { display: block; font-size: 15px; font-weight: 600; }
+.acct-months { display: flex; align-items: flex-end; gap: 3px; height: 30px; }
+.acct-months i { flex: 1; max-width: 14px; min-height: 3px; border-radius: 2px 2px 0 0; background: rgb(var(--color-ink) / 0.3); }
+.acct-months .is-newest { background: rgb(var(--color-ink) / 0.75); }
+.acct-months .is-missing { height: 100%; border: 1px dashed var(--color-warning); border-bottom: 0; background: none; opacity: 0.6; }
+.acct-limit { display: block; height: 6px; margin-top: 5px; border-radius: 9px; background: rgb(var(--color-ink) / 0.12); overflow: hidden; }
+.acct-limit i { display: block; height: 100%; border-radius: 9px; background: rgb(var(--color-ink) / 0.7); }
+.acct-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin: 0 12px 10px; padding: 8px 14px; border-radius: 12px; background: var(--color-warning-bg); font-size: 13px; color: rgb(var(--color-ink)); }
+.acct-ask p { flex: 1 1 240px; overflow-wrap: anywhere; }
+
+.acct-amount { margin-top: 16px; font: 600 2rem/1.15 Manrope, Inter, sans-serif; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; color: rgb(var(--color-ink)); overflow-wrap: anywhere; }
+.acct-amount span { margin-left: 4px; font: 500 0.875rem/1 Inter, sans-serif; letter-spacing: 0; color: var(--color-muted); }
+.acct-amount.is-unknown { font-size: 1.375rem; }
+/* As tall with the link as without, so the bars stay under the finger. */
+.acct-said { display: flex; flex-wrap: wrap; align-items: center; gap: 0 5px; min-height: 32px; font-size: 0.875rem; color: var(--color-muted); }
+.acct-said .dash-link { position: relative; min-height: 32px !important; }
+.acct-said .dash-link::after { content: ''; position: absolute; inset: -6px 0; }
+.acct-chart { display: flex; align-items: flex-end; gap: 4px; height: 112px; margin-top: 10px; }
+.acct-chart button { flex: 1; max-width: 48px; display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; height: 100%; border-radius: 6px; }
+.acct-chart i { display: block; min-height: 4px; border-radius: 5px 5px 2px 2px; background: rgb(var(--color-ink) / 0.3); }
+.acct-chart button:hover i { background: rgb(var(--color-ink) / 0.45); }
+.acct-chart [aria-pressed='true'] i { background: rgb(var(--color-ink) / 0.82); }
+.acct-chart i.is-missing { border: 1.5px dashed var(--color-warning); background: none; opacity: 0.75; }
+.acct-chart button:hover i.is-missing, .acct-chart [aria-pressed='true'] i.is-missing { background: none; opacity: 1; }
+.acct-chart [aria-pressed='true'] i.is-missing { border-style: solid; }
+.acct-chart small { font-size: 12px; line-height: 1.3; text-align: center; color: var(--color-muted); }
+.acct-chart [aria-pressed='true'] small { font-weight: 600; color: rgb(var(--color-ink)); }
+.acct-facts { margin-top: 16px; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.acct-facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 6px 0; }
+.acct-facts dt { flex: none; color: var(--color-muted); }
+.acct-facts dd { min-width: 0; font-weight: 500; text-align: right; color: rgb(var(--color-ink)); overflow-wrap: anywhere; }
+
+.acct-places { display: flex; flex-wrap: wrap; gap: 8px; }
+.acct-places i { display: grid; place-items: center; width: 34px; height: 34px; border: 1.5px dashed rgb(var(--color-ink) / 0.32); border-radius: 10px; color: var(--color-muted); }
+.acct-places i:nth-last-child(2) { opacity: 0.65; }
+.acct-places i:last-child { opacity: 0.35; }
+
+.acct-pick {
+  display: grid; grid-template-columns: 24px minmax(0, 1fr) 18px; gap: 14px; align-items: center; padding: 15px 16px; border-radius: 14px; text-align: left;
+  border: 1px solid rgb(var(--color-ink) / 0.16); background: var(--color-card); color: rgb(var(--color-ink));
+}
+.acct-pick:hover { border-color: rgb(var(--color-ink) / 0.5); }
+.acct-pick.is-main { border: 1.5px solid rgb(var(--color-primary)); padding: 14.5px 15.5px; }
+.acct-pick b { display: block; font-size: 0.9375rem; font-weight: 600; }
+.acct-pick small { display: block; font-size: 0.8125rem; color: var(--color-muted); }
+
+.first-steps { display: grid; gap: 22px; counter-reset: step; font-size: 0.875rem; }
+.first-steps li { position: relative; padding-left: 46px; counter-increment: step; }
+.first-steps li::before { content: counter(step); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #F4F1EC1f; font-weight: 600; }
+.first-steps b { display: block; font-weight: 600; }
+.first-steps span { color: #B5B2A9; }
+
+@media (max-width: 767.98px) {
+  .worth { padding: 20px 18px 16px; }
+  .worth header { margin-bottom: 10px; }
+  .worth-figure p { font-size: 2rem; }
+  .worth-dates { font-size: 13px; }
+  .worth-lane { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; padding: 6px 0; }
+  .worth-bars { grid-area: 2 / 1 / auto / 3; height: 12px; }
+  .worth-bar { min-width: 6px; padding: 0; border-radius: 4px; }
+  .worth-left { display: inline; }
+  .worth-left::before { content: ' · '; }
+  .worth-incomplete, .acct-ask .dash-link { min-height: 44px; }
+  .worth-incomplete { border-radius: 22px; }
+  .cover-over .dash-link { min-height: 44px; }
+  .acct-group { padding: 14px 4px 6px; }
+  .acct-row { grid-template-columns: 38px minmax(0, 1fr) auto; }
+  .acct-middle { display: none; }
+}
+/* Beside the details there is little room, and names need it more than the bars do. */
+@media (min-width: 1240px) and (max-width: 1399.98px) { .has-details .acct-row { grid-template-columns: 38px minmax(0, 1fr) 92px minmax(104px, auto); } }
+@media (prefers-reduced-motion: reduce) { .worth-bar { transition: none; } }

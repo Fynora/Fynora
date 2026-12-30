@@ -127,5 +127,9 @@ export const AUTH_PHONE_ALREADY_REGISTERED = 'AUTH_011';
 export const NOT_FOUND = 'NOT_FOUND';
 // An edit sent with the version that was open, after the payment changed: read it again and keep what was typed.
 export const TXN_CHANGED_SINCE = 'TXN_037';
+// The same for an account: it changed since the window that edits it was opened.
+export const ACCOUNT_CHANGED_SINCE = 'ACC_004';
+// An account was already added with this key, and its details are not the ones sent now.
+export const ACCOUNT_KEY_REUSED = 'ACC_005';
 // Two changes to one record at the same moment: the later one is refused. Not only payments answer with it.
 export const CONFLICT = 'CONFLICT';

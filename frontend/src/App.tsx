@@ -85,14 +85,14 @@ const SupportTickets = lazy(() => import('./pages/SupportTickets'));
 const SupportTicketDetail = lazy(() => import('./pages/SupportTicketDetail'));
 const GmailReview = lazy(() => import('./pages/GmailReview'));
 const AccountAggregatorConfirm = lazy(() => import('./pages/AccountAggregatorConfirm'));
-const Setup = lazy(() => import('./pages/Setup'));
+const Accounts = lazy(() => import('./pages/Accounts'));
 
 export function AppShell({ children }: { children: ReactNode }) {
   // The tab shows the product's name inside the app, not index.html's search-result title.
   useDocumentTitle('Fynora');
   const { pathname } = useLocation();
-  // The dashboard, Insights, Ask Fyn, Statement History, Import and Transactions. Routes match in any letter case, with or without the last slash.
-  const glass = /^\/app(\/insights|\/fyn|\/statements|\/import|\/transactions)?\/?$/i.test(pathname);
+  // The dashboard, Insights, Ask Fyn, Statement History, Import, Transactions and Accounts. Routes match in any letter case, with or without the last slash.
+  const glass = /^\/app(\/insights|\/fyn|\/statements|\/import|\/transactions|\/accounts)?\/?$/i.test(pathname);
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   // Any route change closes the phone menu, the browser's back button included.
@@ -223,7 +223,7 @@ export default function App() {
           {/* App (authenticated) */}
           <Route path="/app" element={<Protected><Dashboard /></Protected>} />
           <Route path="/app/financial-memory" element={<Protected><FinancialMemory /></Protected>} />
-          <Route path="/app/accounts" element={<Protected><Setup /></Protected>} />
+          <Route path="/app/accounts" element={<Protected><Accounts /></Protected>} />
           <Route path="/app/transactions" element={<Protected><Ledger /></Protected>} />
           <Route path="/app/import" element={<Protected><Import /></Protected>} />
           {/* Premium Import Reliability v1, §3.2 -- the first :id-param route in this app.
