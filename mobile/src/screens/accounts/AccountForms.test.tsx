@@ -14,6 +14,7 @@ import type { Account } from '../../types';
 import { AccountSheet, type Face } from './AccountSheet';
 
 jest.mock('../../api/endpoints', () => ({ accountsApi: { list: jest.fn(), update: jest.fn(), coverage: jest.fn() }, banksApi: { list: jest.fn() } }));
+jest.mock('../../lib/revenueCat', () => ({ playIntroOffer: jest.fn() }));
 jest.mock('../../lib/trackNavigation', () => ({ trackNavigation: jest.fn() }));
 jest.mock('../../lib/monitoring', () => ({ ...jest.requireActual('../../lib/monitoring'), reportTransportFailure: jest.fn() }));
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ getParent: () => null, navigate: jest.fn() }) }));
@@ -34,7 +35,7 @@ function Screen({ first, start }: { first: Account; start: Face }) {
   return (
     <AppCoveredProvider value={covered}>
       <AccountSheet
-        screen={{ open, close: () => { closed(); setOpen(null); }, retry: jest.fn(), statementsFor: () => [], statementsFailed: false, saved, refreshAll }}
+        screen={{ open, close: () => { closed(); setOpen(null); }, retry: jest.fn(), statementsFor: () => [], statementsFailed: false, saved, refreshAll, accounts: [], full: false, readPlanAgain: jest.fn(), added: jest.fn() }}
         face={face} onFace={(next) => { faces(next); setFace(next); }} asks={() => false} onAnswered={onAnswered}
         today={TODAY} onDelete={jest.fn()} onClosed={jest.fn()}
       />

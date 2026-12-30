@@ -17,9 +17,9 @@ import { toUserMessage } from '../lib/apiError';
 import { AppAlert } from '../lib/appAlert';
 import { billingStatus, isAhead, isStore, longDay } from '../lib/billingStatus';
 import { hapticError, hapticSuccess } from '../lib/haptics';
-import { IOS_PURCHASES_ENABLED } from '../lib/iosPurchases';
 import { reportHandledError, reportTransportFailure, requestStartedAt } from '../lib/monitoring';
 import { visiblePlanName } from '../lib/planDisplay';
+import { sellsPlus as canSellPlus } from '../lib/plusPrice';
 import { restorePurchases } from '../lib/revenueCat';
 import { trackNavigation } from '../lib/trackNavigation';
 import { usePlanPurchase } from '../lib/usePlanPurchase';
@@ -137,7 +137,7 @@ export function SubscriptionScreen() {
   }
 
   const { waiting, activatingPlanCode, buying } = purchase;
-  const sellsPlus = Platform.OS !== 'ios' || IOS_PURCHASES_ENABLED;
+  const sellsPlus = canSellPlus();
   const status = billingStatus({
     subscription, payments: historyQ.data ?? [], paymentsKnown: !!historyQ.data, sellsPlus, activatingPlanCode,
     slowActivation: waiting?.why === 'slow', waitingForStore: waiting?.why === 'store',

@@ -8,14 +8,19 @@ import { spokenStatementTitle } from '../../lib/statementName';
 import { trackNavigation } from '../../lib/trackNavigation';
 import type { AppTabParamList, MoreStackParamList } from '../../navigation/types';
 import type { Account } from '../../types';
+import { AddFace } from './AddFace';
 import { BalanceFace } from './BalanceFace';
 import { DetailsFace } from './DetailsFace';
 import { EditFace } from './EditFace';
+import { HandFace } from './HandFace';
+import { PlusFace, plusTitle } from './PlusOffer';
 import { useAccountForm } from './useAccountForm';
 import type { AccountsScreenState } from './useAccountsScreen';
 
 /** What the sheet can show. From `add` on, no account is open. */
 export type Face = 'details' | 'bank' | 'edit' | 'balance' | 'add' | 'hand' | 'plus';
+
+const isAdding = (face: Face) => face === 'add' || face === 'hand' || face === 'plus';
 
 /** The title of each form. The account's name goes under it. */
 function titleOf(face: Face, account: Account): string {
@@ -24,9 +29,15 @@ function titleOf(face: Face, account: Account): string {
   return account.accountType === 'CREDIT_CARD' ? 'How much do you owe today?' : 'What is in it today?';
 }
 
-/** An account, from the bottom of the screen. Each form takes the place of what is in it. */
+/**
+ * An account, or adding one, from the bottom of the screen. Each form takes the place of what is in it.
+ *
+ * It is open while an account is, or while `face` is one of the three for adding. Those end by asking
+ * for `details`, with no account open.
+ */
 export function AccountSheet({ screen, face, onFace, asks, onAnswered, today, onDelete, onClosed }: {
-  screen: Pick<AccountsScreenState, 'open' | 'close' | 'retry' | 'statementsFor' | 'statementsFailed' | 'saved' | 'refreshAll'>;
+  screen: Pick<AccountsScreenState, 'open' | 'close' | 'retry' | 'statementsFor' | 'statementsFailed' | 'saved' | 'refreshAll'
+    | 'accounts' | 'full' | 'readPlanAgain' | 'added'>;
   face: Face;
   onFace: (face: Face) => void;
   /** Whether the screen is asking which bank an account is from. */
@@ -41,38 +52,68 @@ export function AccountSheet({ screen, face, onFace, asks, onAnswered, today, on
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
   const { open } = screen;
 
-  // Kept while it slides away, so it does not empty on the way out.
-  const [shown, setShown] = useState<{ account: Account; face: Face } | null>(null);
-  if (open && (shown?.account !== open || shown.face !== face)) setShown({ account: open, face });
+  const adding = isAdding(face);
+  const isOpen = adding || open !== null;
   // Counts the openings, so a form opened again before it has slid away starts afresh.
-  const [visit, setVisit] = useState({ open: false, count: 0 });
-  if (visit.open !== (open !== null)) setVisit({ open: open !== null, count: visit.count + (open ? 1 : 0) });
-  const faceKey = shown ? `${shown.face}-${shown.account.id}-${visit.count}` : '';
+  // `full` is decided once, on opening: a place taken somewhere else must not remove a half-filled form.
+  const [visit, setVisit] = useState({ open: false, count: 0, first: face, full: false });
+  if (visit.open !== isOpen) setVisit({ open: isOpen, count: visit.count + (isOpen ? 1 : 0), first: face, full: adding && screen.full });
+  // Plus was bought since, or a place came free. The offer then turns into what was asked for.
+  else if (visit.full && !screen.full) setVisit({ ...visit, full: false });
+
+  // Kept while it slides away, so it does not empty on the way out.
+  const [shown, setShown] = useState<{ account: Account | null; face: Face } | null>(null);
+  const nowShown = adding ? { account: null, face: visit.full ? 'plus' as const : face } : open ? { account: open, face } : null;
+  if (nowShown && (shown?.account !== nowShown.account || shown.face !== nowShown.face)) setShown(nowShown);
+  const faceKey = shown ? `${shown.face}-${shown.account?.id ?? 'new'}-${visit.count}` : '';
   const form = useAccountForm(faceKey, screen.refreshAll);
+  const { readPlanAgain } = screen;
+  const offering = isOpen && shown?.face === 'plus';
+  useEffect(() => { if (offering) readPlanAgain(); }, [offering, readPlanAgain]);
   const openId = useRef<string | null>(null);
   useEffect(() => { openId.current = open?.id ?? null; }, [open]);
 
   if (!shown) return null;
   const { account } = shown;
+  const shut = () => (adding ? onFace('details') : screen.close());
+
+  const more = navigation as unknown as NavigationProp<MoreStackParamList>;
+  /** To another screen. It is never under an open sheet. */
+  function leave(destination: 'import-statement' | 'subscription' | 'transactions' | 'statement-history', go: () => void) {
+    shut();
+    trackNavigation(destination, 'contextual');
+    go();
+  }
+  // This screen is in the More stack, so the way to another tab is its parent.
+  const tabs = () => navigation.getParent<BottomTabNavigationProp<AppTabParamList>>();
+  const toImport = () => leave('import-statement', () => tabs()?.navigate('Import'));
+
+  if (!account) {
+    const back = shown.face === 'hand' && visit.first === 'add' ? () => form.leave(() => onFace('add')) : null;
+    return (
+      <FaceSheet
+        open={isOpen} faceKey={faceKey} busy={form.busy} back={back} onClose={() => form.leave(shut)} onClosed={onClosed} testID="account-sheet"
+        heading={shown.face === 'add' ? 'Add an account' : shown.face === 'hand' ? 'Add an account by hand' : plusTitle(screen.accounts)}
+      >
+        {shown.face === 'add' ? <AddFace onImport={toImport} onByHand={() => onFace('hand')} /> : null}
+        {shown.face === 'hand' ? (
+          <HandFace
+            key={faceKey} accounts={screen.accounts} form={form} onUnlisted={screen.refreshAll} onLimit={() => onFace('plus')}
+            onAdded={(added) => { screen.added(added); onFace('details'); }}
+          />
+        ) : null}
+        {shown.face === 'plus' ? <PlusFace accounts={screen.accounts} onPlans={() => leave('subscription', () => more.navigate('Subscription'))} onClose={shut} /> : null}
+      </FaceSheet>
+    );
+  }
   const bank = bankLine(account, asks(account));
 
-  /** To another screen. The import, the transactions and the statements are never under an open sheet. */
-  function leave(destination: 'import-statement' | 'transactions' | 'statement-history') {
-    screen.close();
-    trackNavigation(destination, 'contextual');
-    // This screen is in the More stack, so the way to another tab is its parent.
-    const tabs = navigation.getParent<BottomTabNavigationProp<AppTabParamList>>();
-    if (destination === 'import-statement') tabs?.navigate('Import');
-    else if (destination === 'transactions') tabs?.navigate('Transactions', { filters: { accountId: account.id, label: account.name, nonce: Date.now() } });
-    else (navigation as unknown as NavigationProp<MoreStackParamList>).navigate('Statements', { accountId: account.id, nonce: Date.now() });
-  }
-
-  function saved(updated: Account) {
+  const saved = (updated: Account) => {
     if (shown?.face === 'bank') onAnswered(account.id);
     screen.saved(updated);
     // The answer may come after another account was opened.
     if (openId.current === account.id) onFace('details');
-  }
+  };
 
   const details = shown.face === 'details';
   return (
@@ -86,7 +127,9 @@ export function AccountSheet({ screen, face, onFace, asks, onAnswered, today, on
         <DetailsFace
           account={account} today={today} live={open !== null}
           statements={screen.statementsFor(account.id)} statementsFailed={screen.statementsFailed} onRetryStatements={screen.retry}
-          onImport={() => leave('import-statement')} onTransactions={() => leave('transactions')} onStatements={() => leave('statement-history')}
+          onImport={toImport}
+          onTransactions={() => leave('transactions', () => tabs()?.navigate('Transactions', { filters: { accountId: account.id, label: account.name, nonce: Date.now() } }))}
+          onStatements={() => leave('statement-history', () => more.navigate('Statements', { accountId: account.id, nonce: Date.now() }))}
           onEnterBalance={() => onFace('balance')} onEdit={() => onFace('edit')} onDelete={() => onDelete(account)}
         />
       ) : null}

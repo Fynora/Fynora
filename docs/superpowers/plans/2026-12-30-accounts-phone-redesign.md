@@ -209,14 +209,26 @@ Query keys are the ones in use: `accounts`, `dashboard-summary`, `statement-impo
 
 **Interfaces, produces:** `SELLS_PLUS: boolean` (Android, or iPhone with purchases on). `usePlusPrice(): { amount: string; text: string; label: string | null }`, the Plan screen's own list price or first-month offer.
 
-- [ ] **Step 1: Write the failing tests** against the web's `AddAccountDialog` and `PlusOffer` cases.
+- [x] **Step 1: Write the failing tests** against the web's `AddAccountDialog` and `PlusOffer` cases.
   - The choice; by hand; changing type keeps what was typed and sends only what the type has; an empty balance sends none; a typed 0 sends `balance: 0, balanceTyped: true`; bank needed except for a wallet; a hidden problem opens "More details"; the "already have" question and `Add a second one`; no Investment type.
   - One `idempotencyKey` per opening, the same on a retry, a new one next time. `ACC_005` gives the web's message and reads the list again.
   - After adding, the new account opens.
   - `ENTITLEMENT_002` opens the Plus face. Free with two used opens it from "Add account" straight away, and the plan is read again; if Plus was bought meanwhile, the choice shows instead.
   - Android: price and `See Plus`. iPhone with purchases off: `Free holds two accounts`, that statements can still go into those two, no `₹` and no `See Plus` anywhere on the screen. No yearly price on either.
   - `PlusOffer` shows only when `full` and `SELLS_PLUS`. Five accounts: `5 accounts. Free adds up to 2.`
-- [ ] **Step 2: FAIL. Step 3: Implement. Step 4: PASS**, with the Plan screen's tests unchanged. **Step 5: Commit** `feat(mobile): add accounts by hand with their bank, and offer Plus`.
+- [x] **Step 2: FAIL. Step 3: Implement. Step 4: PASS**, with the Plan screen's tests unchanged. **Step 5: Commit** `feat(mobile): add accounts by hand with their bank, and offer Plus`.
+
+**Decided while building:**
+- Files: the choice is `AddFace.tsx`, the form `HandFace.tsx`, and the card and the face for Plus share `PlusOffer.tsx`, as on the web. All tests are in `AddAccount.test.tsx`, on the real `useAccountsScreen`.
+- `sellsPlus()` is a function, not a constant, so the Plan screen's tests stay as they are. `usePlusPrice()` also gives `then`, the price after a first-month offer.
+- `AccountSheet` is open while an account is, or while `face` is `add`, `hand` or `plus`. Those end with `onFace('details')`. To start adding, the screen (task 11) only sets `face`: the sheet decides about Plus itself.
+- Whether Free is full is decided once, when the sheet opens. A second place taken somewhere else must not remove a half-filled form.
+- The last 4 digits are on the form itself (design, section 6), not under "More details" as on the web, with the web's sentence about matching below them.
+- `Back` from the form goes to the choice, unless the form was opened by itself.
+- The bank list starts closed (`BankField` gained `startClosed` and `label`). A missing bank is also said beside the button, as a list takes no focus.
+- The key is made inside the guarded request. Made before it, a fast second press replaced the key that had been sent, and a retry could have added the account twice.
+- On an iPhone that sells nothing there is no list of what Plus adds and no "Not now": only how many Free holds, and that statements can still go in.
+- After `ACC_005` nothing is lost by closing, so it does not ask.
 
 ### Task 10: Delete, and the ways in and out
 

@@ -13,6 +13,7 @@ import { AccountSheet, type Face } from './AccountSheet';
 import { DetailsFace } from './DetailsFace';
 
 jest.mock('../../api/endpoints', () => ({ accountsApi: { coverage: jest.fn() }, banksApi: { list: () => Promise.resolve([]) } }));
+jest.mock('../../lib/revenueCat', () => ({ playIntroOffer: jest.fn() }));
 jest.mock('../../lib/trackNavigation', () => ({ trackNavigation: jest.fn() }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
 const mockTabs = jest.fn();
@@ -25,7 +26,7 @@ const close = jest.fn(), retry = jest.fn(), onFace = jest.fn(), onDelete = jest.
 interface Over { statements?: StatementSummary[] | null; failed?: boolean; asked?: boolean; face?: Face }
 const sheet = (account: Account | null, { statements = [], failed = false, asked = false, face = 'details' }: Over = {}) => (
   <AccountSheet
-    screen={{ open: account, close, retry, statementsFor: () => statements, statementsFailed: failed, saved, refreshAll }}
+    screen={{ open: account, close, retry, statementsFor: () => statements, statementsFailed: failed, saved, refreshAll, accounts: [], full: false, readPlanAgain: jest.fn(), added: jest.fn() }}
     face={face} onFace={onFace} asks={() => asked} onAnswered={jest.fn()} today={TODAY} onDelete={onDelete} onClosed={onClosed}
   />
 );

@@ -21,6 +21,9 @@ interface Props {
   /** Open the search list on mount even though a bank is set (the "Which bank is this?" prompt).
    *  With no bank set the list always starts open. */
   startOpen?: boolean;
+  /** Keep the list closed until it is asked for, even with no bank set: in a long form it would push the rest away. */
+  startClosed?: boolean;
+  label?: string;
   /** Prefix for testIDs, so two fields on one screen never collide. */
   testID?: string;
 }
@@ -40,9 +43,9 @@ interface Props {
  * A failed bank list never blocks: "Other bank" is still offered, so nobody is stopped from
  * finishing an import because their bank is missing or the list did not load.
  */
-export function BankField({ value, onChange, hint, hintIsWarning, startOpen, testID = 'bank-field' }: Props) {
+export function BankField({ value, onChange, hint, hintIsWarning, startOpen, startClosed, label = 'Bank', testID = 'bank-field' }: Props) {
   const c = useTheme();
-  const [open, setOpen] = useState(value === null || !!startOpen);
+  const [open, setOpen] = useState(!startClosed && (value === null || !!startOpen));
   const [query, setQuery] = useState('');
 
   const banksQ = useQuery({
@@ -65,7 +68,7 @@ export function BankField({ value, onChange, hint, hintIsWarning, startOpen, tes
 
   return (
     <View style={styles.wrap}>
-      <Text style={[styles.label, { color: c.muted }]}>Bank</Text>
+      <Text style={[styles.label, { color: c.muted }]}>{label}</Text>
       <View style={[styles.valueRow, { borderColor: c.border, backgroundColor: c.inputBg }]}>
         <Text
           style={[styles.value, { color: value ? c.ink : c.muted }]}
@@ -79,10 +82,10 @@ export function BankField({ value, onChange, hint, hintIsWarning, startOpen, tes
             onPress={() => setOpen(true)}
             hitSlop={14}
             accessibilityRole="button"
-            accessibilityLabel="Change bank"
+            accessibilityLabel={value ? 'Change bank' : 'Choose bank'}
             testID={`${testID}-change`}
           >
-            <Text style={[styles.change, { color: c.primary }]}>Change</Text>
+            <Text style={[styles.change, { color: c.primary }]}>{value ? 'Change' : 'Choose'}</Text>
           </Pressable>
         ) : null}
       </View>

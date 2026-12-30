@@ -1,7 +1,7 @@
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { LIST_PRICES, money, planNameOf, PLUS_ADDS } from '../../lib/billingStatus';
 import { isPlanVisible } from '../../lib/planDisplay';
-import { usePlusOffer } from '../../lib/planOffer';
+import { usePlusPrice, type PlusPrice } from '../../lib/plusPrice';
 import { useLargeFontScale } from '../../lib/useLargeFontScale';
 import { spacing, typography, useTheme } from '../../theme';
 import { Button } from '../Button';
@@ -55,26 +55,24 @@ export function PlusOffer({ buying, disabled, onBuy }: {
 
 function Buy({ plan, busy, disabled, onBuy }: { plan: PlanForSale; busy: boolean; disabled: boolean; onBuy: (plan: PlanForSale) => void }) {
   const c = useTheme();
-  // Play's own first-month price, only when Play would charge it to this customer (usePlusOffer). The
-  // button buys that same option, so the price shown is the one paid.
-  const plusOffer = usePlusOffer();
-  const offer = plan === 'PLUS' ? plusOffer : null;
-  const amount = offer?.offerPrice ?? money(LIST_PRICES[plan].MONTHLY);
+  const plusPrice = usePlusPrice();
+  const { amount, text, label, then }: PlusPrice = plan === 'PLUS' ? plusPrice
+    : { amount: money(LIST_PRICES[plan].MONTHLY), text: 'a month', label: null, then: null };
   const id = plan.toLowerCase();
   return (
     <View style={[styles.buy, styles.divided, { borderTopColor: c.border }]}>
       {plan === 'PLUS' ? null : <Text style={[typography.labelM, { color: c.ink }]}>{planNameOf(plan)}</Text>}
-      {offer?.label ? (
+      {label ? (
         <Text testID={`plan-offer-${id}`} style={[typography.labelS, styles.badge, { color: c.warningInk, backgroundColor: c.warningBg }]}>
-          {offer.lastDay ? `${offer.label} · ends ${offer.lastDay}` : offer.label}
+          {label}
         </Text>
       ) : null}
       <Text testID={`plan-price-${id}`} style={[typography.bodyM, { color: c.muted }]}>
         <Text style={[typography.numberL, { color: c.ink }]}>{amount}</Text>
-        {offer ? ' for your first month' : ' a month'}
+        {` ${text}`}
       </Text>
       <Text style={[typography.bodyS, { color: c.muted }]}>
-        {offer ? `Then ${offer.regularPrice} a month, until you cancel.` : 'Renews every month until you cancel.'}
+        {then ? `Then ${then} a month, until you cancel.` : 'Renews every month until you cancel.'}
         {Platform.OS === 'ios' ? ' You pay through the App Store.' : ' You pay through Google Play.'}
       </Text>
       <View style={styles.button}>
