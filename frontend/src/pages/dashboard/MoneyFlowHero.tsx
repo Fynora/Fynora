@@ -242,7 +242,7 @@ function Detail({ flow, part, month, toSort, onOpenCategory, onOpenAll }: {
 }
 
 /** The line over the bar: where the income ends, or what was kept. */
-function AboveBar({ flow, drawn }: { flow: MoneyFlow; drawn: BarPart[] }) {
+export function AboveBar({ flow, drawn }: { flow: MoneyFlow; drawn: BarPart[] }) {
   const total = barTotal(flow)!;
   const at = (amount: number) => ({ '--at': `${(amount / total) * 100}%` }) as CSSProperties;
   const over = parts(flow, 0).find((p) => p.kind === 'over');

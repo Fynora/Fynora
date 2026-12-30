@@ -479,7 +479,29 @@ input, textarea, select {
 .flow-part:focus-visible .flow-colour { outline: 2px solid #fff; outline-offset: 2px; }
 .flow-bar.is-filling .flow-colour { transform-origin: left; animation: flowFill 0.8s cubic-bezier(0.22, 0.8, 0.2, 1) backwards; }
 @keyframes flowFill { from { transform: scaleX(0); } }
-.flow-outline { height: 60px; margin-top: 34px; border: 1px dashed #ffffff59; border-radius: 6px; }
+/* Before the first statement (pages/dashboard/FirstStatement.tsx): the way from file to dashboard, and a made-up month. */
+.flow-way-room { container-type: inline-size; }
+.flow-way { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 32px; font-size: 0.8125rem; line-height: 1.4; color: #B5B2A9; }
+.flow-way li::before { content: ''; display: block; height: 10px; margin-bottom: 9px; border-radius: 4px; background: #ffffff1f; }
+.flow-way .is-done { color: #D3CEC4; }
+.flow-way .is-done::before { background: #D3CEC4; }
+.flow-way [aria-current] { color: #F4F1EC; font-weight: 600; }
+.flow-way .is-now::before { background: linear-gradient(90deg, #F4F1EC 45%, #ffffff33 45%); }
+.flow-way .is-moving::before { background: linear-gradient(90deg, #ffffff33 30%, #F4F1EC 50%, #ffffff33 70%) 0 0 / 300% 100%; animation: flowWay 1.8s linear infinite; }
+.flow-way .is-you { color: #fbbf24; }
+.flow-way .is-you::before { background: #fbbf24; }
+/* Too narrow for four names side by side, or text too large: one under the other. */
+@container (max-width: 18rem) {
+  .flow-way { grid-template-columns: 1fr; gap: 8px; }
+  .flow-way li { display: flex; align-items: center; gap: 12px; }
+  .flow-way li::before { flex: 0 0 36px; margin-bottom: 0; }
+}
+@keyframes flowWay { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.flow-example { margin-top: 44px; padding: 0 24px 10px; border: 1px dashed #ffffff66; border-radius: 12px; }
+.flow-example-name {
+  width: fit-content; margin: -14px 0 16px -6px; padding: 3px 12px; border-radius: 14px;
+  background: #F4F1EC; color: #161513; font-size: 0.8125rem; font-weight: 600;
+}
 .flow-label { display: block; margin-top: 10px; font-size: 0.8rem; line-height: 1.45; }
 
 .flow-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); gap: 4px 0; margin: 12px -5px 0; }
@@ -495,14 +517,16 @@ input, textarea, select {
 
 @media (max-width: 759px) {
   .flow-hero { padding: 24px 20px 18px; }
-  .flow-sentence { font-size: 1.7rem; }
+  .flow-sentence { font-size: min(1.7rem, 12vw); }
   .flow-above { margin-top: 14px; }
   .flow-detail { min-height: 3.5rem; margin-top: 6px; align-content: center; }
+  .flow-example { margin-inline: -6px; padding-inline: 14px; }
 }
 @media (pointer: coarse) { .flow-link { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) {
   .flow-bar.is-reshaping .flow-part, .flow-colour, .flow-above i { transition: none; }
   .flow-bar.is-filling .flow-colour, .flow-wait { animation: none; }
+  .flow-way .is-moving::before { animation: none; background: linear-gradient(90deg, #F4F1EC 45%, #ffffff33 45%); }
 }
 
 /* People: the totals band (pages/People.tsx) is the money flow hero's surface, smaller. Its words

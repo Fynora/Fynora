@@ -16,8 +16,9 @@ import { BrandMark } from '../components/BrandMark';
 import { JourneyWidget } from '../components/dashboard/JourneyWidget';
 import { GlassScreen } from '../components/GlassScreen';
 import { GlassSurface } from '../components/GlassSurface';
-import { HeroButton, HeroPanel, MoneyFlowHero } from '../components/moneyFlow/MoneyFlowHero';
-import { BIG_TEXT_MAX_SCALE, HeroText } from '../components/moneyFlow/HeroText';
+import { FirstStatement } from '../components/moneyFlow/FirstStatement';
+import { MoneyFlowHero } from '../components/moneyFlow/MoneyFlowHero';
+import { BIG_TEXT_MAX_SCALE } from '../components/moneyFlow/HeroText';
 import { MonthTransactions } from '../components/moneyFlow/MonthTransactions';
 import { NeedsYou, NeedsYouButton, useNeedsYou } from '../components/moneyFlow/NeedsYou';
 import { NoticeSlot } from '../components/moneyFlow/NoticeSlot';
@@ -25,6 +26,7 @@ import { TextLink } from '../components/moneyFlow/Section';
 import { SixMonths } from '../components/moneyFlow/SixMonths';
 import { TodayPart } from '../components/moneyFlow/TodayPart';
 import { useDashboardLinks } from '../components/moneyFlow/useDashboardLinks';
+import { useFirstStatement } from '../components/moneyFlow/useFirstStatement';
 import { GiftLetter } from '../components/GiftLetter';
 import { OfferPopup } from '../components/OfferPopup';
 import { OptionPickerModal } from '../components/OptionPickerModal';
@@ -51,7 +53,8 @@ import { AddTransactionSheet } from './AddTransactionSheet';
 
 const NEWEST = 'Your newest month with payments';
 /** Everything on the page that a pull asks for again. ['report'] covers each month and the chart. */
-const ON_THE_PAGE = [['dashboard-summary'], ['report-months'], ['report'], ['transactions', 'month'], ['accounts'], ['budgets'], ['goals']];
+const ON_THE_PAGE = [['dashboard-summary'], ['report-months'], ['report'], ['transactions', 'month'], ['accounts'], ['budgets'], ['goals'],
+  ['import-jobs-recent'], ['import-sessions']];
 
 /** "10:42", with the day when it was not today. */
 function clock(at: number): string {
@@ -86,7 +89,10 @@ export function MoneyFlowScreen() {
   const { data: summary } = useQuery({ queryKey: ['dashboard-summary'], queryFn: () => dashboardApi.summary() });
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list() });
   const needsYou = useNeedsYou(summary?.actions);
-  useMarkInteractive(status !== 'loading' && (month === null || money.transactions.status !== 'loading'));
+  const focused = useIsFocused();
+  const isNew = !!summary && reportingMonth === null;
+  const first = useFirstStatement(isNew, focused);
+  useMarkInteractive(status !== 'loading' && (isNew ? first !== null : month === null || money.transactions.status !== 'loading'));
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [choosingMonth, setChoosingMonth] = useState(false);
@@ -114,7 +120,6 @@ export function MoneyFlowScreen() {
   }
 
   // The panel is dark in both themes, so the phone's clock turns light while the panel is behind it.
-  const focused = useIsFocused();
   const scrolled = useRef(0);
   const panel = useRef({ y: 0, height: 0 });
   const [clockOnPanel, setClockOnPanel] = useState(false);
@@ -151,7 +156,6 @@ export function MoneyFlowScreen() {
     navigation.navigate('Transactions', { filters: seeAllFilters(question, Date.now()) });
   }
 
-  const isNew = !!summary && reportingMonth === null;
   // A new customer with nothing to stand on sees no empty "today". One whose accounts did not load is told so.
   const showToday = !isNew || (accounts.data ? accounts.data.length > 0 : accounts.isError);
   const reach = (flow && reachLine(flow.reach)) || (month !== null && month === reportingMonth && !summary?.reportingMonthIsCurrent ? NEWEST : '');
@@ -203,7 +207,7 @@ export function MoneyFlowScreen() {
             )}
             {showToday ? <TextLink label="Today" spokenLabel="Today's position" onPress={() => jump(todayAt, today.current)} /> : null}
           </View>
-          <Text style={[typography.bodyM, styles.reach, { color: c.mutedInk }]}>{isNew ? 'No statements yet' : reach}</Text>
+          <Text style={[typography.bodyM, styles.reach, { color: c.mutedInk }]}>{!isNew ? reach : first ? (first.kind === 'none' ? 'No statements yet' : 'No statements added yet') : ''}</Text>
 
           {status === 'stale' && money.savedAt ? (
             <View style={[styles.stale, { borderColor: c.border }]}>
@@ -216,12 +220,7 @@ export function MoneyFlowScreen() {
 
           <View testID="dashboard-hero-place" onLayout={(e) => { panel.current = e.nativeEvent.layout; placeClock(); }}>
             {isNew ? (
-              <HeroPanel>
-                <HeroText type="numberL" tone="text">Import a statement to see where your money goes.</HeroText>
-                <View style={styles.outline} />
-                <HeroButton label="Import statement" onPress={go.importStatement} />
-                <HeroText type="bodyS" tone="soft" style={styles.enough}>A PDF or CSV from your bank. One month is enough to start.</HeroText>
-              </HeroPanel>
+              <FirstStatement card={first} />
             ) : (
               <MoneyFlowHero month={month} flow={flow} plain={money.plain} movers={money.movers} status={status} offline={money.offline} firstLoad={money.firstLoad}
                 selectedKey={selectedKey} onSelect={setSelectedKey} onRetry={money.retry} toSort={summary?.categoryReviewTransactionCount ?? 0}
@@ -314,7 +313,5 @@ const styles = StyleSheet.create({
   monthName: { flexShrink: 1 },
   reach: { marginBottom: spacing.ms },
   stale: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, paddingHorizontal: spacing.md, paddingTop: spacing.ms, marginBottom: spacing.ms },
-  outline: { height: 46, marginTop: spacing.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: '#ffffff59', borderRadius: 6 },
-  enough: { marginTop: spacing.ms },
   waiting: { marginTop: spacing.md },
 });

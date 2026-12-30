@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Dashboard from './Dashboard';
 import {
-  accountsApi, budgetsApi, dashboardApi, goalsApi, reportsApi, transactionsApi,
+  accountsApi, budgetsApi, dashboardApi, goalsApi, importApi, importJobsApi, reportsApi, transactionsApi,
+  type ImportJobProgress, type ImportSessionSummary,
 } from '../api/endpoints';
 import { ThemeProvider } from '../context/ThemeContext';
 import { mockMatchMedia } from '../test/mockMatchMedia';
@@ -19,6 +20,8 @@ vi.mock('../api/endpoints', () => ({
   accountsApi: { list: vi.fn(), update: vi.fn() },
   budgetsApi: { list: vi.fn() },
   goalsApi: { list: vi.fn() },
+  importApi: { listSessions: vi.fn() },
+  importJobsApi: { recent: vi.fn() },
   categoriesApi: { list: vi.fn().mockResolvedValue([]) },
   reportsApi: { availableMonths: vi.fn(), forMonth: vi.fn(), trend: vi.fn() },
   transactionsApi: {
@@ -43,12 +46,20 @@ const trendPoint = (month: string, flow: MoneyFlow) => ({
   month, income: flow.income, expense: flow.expense, complete: true, result: flow.result, reach: flow.reach.code, shown: flow.shown,
 });
 
+/** Where a click led, and with what. */
+function Elsewhere() {
+  const { pathname, state } = useLocation();
+  return <p data-testid="elsewhere">{pathname} {JSON.stringify(state)}</p>;
+}
+
 let client: QueryClient;
 function show(state?: unknown) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}><ThemeProvider>
-      <MemoryRouter initialEntries={[{ pathname: '/app', state }]}><Dashboard /></MemoryRouter>
+      <MemoryRouter initialEntries={[{ pathname: '/app', state }]}>
+        <Routes><Route path="/app" element={<Dashboard />} /><Route path="*" element={<Elsewhere />} /></Routes>
+      </MemoryRouter>
     </ThemeProvider></QueryClientProvider>);
 }
 const sentence = () => screen.findByTestId('flow-sentence');
@@ -61,6 +72,8 @@ beforeEach(() => {
   vi.mocked(accountsApi.list).mockReset().mockResolvedValue([ACCOUNT] as never);
   vi.mocked(budgetsApi.list).mockReset().mockResolvedValue([{ id: 'b', categoryName: 'Groceries', monthlyLimit: 5000, spentThisMonth: 5200 }] as never);
   vi.mocked(goalsApi.list).mockReset().mockResolvedValue([]);
+  vi.mocked(importApi.listSessions).mockReset().mockResolvedValue([]);
+  vi.mocked(importJobsApi.recent).mockReset().mockResolvedValue([]);
   vi.mocked(reportsApi.availableMonths).mockReset().mockResolvedValue(['2026-10', '2026-11']);
   vi.mocked(reportsApi.forMonth).mockReset().mockResolvedValue({ month: '2026-10', income: 100000, expense: 90000, moneyFlow: october } as never);
   vi.mocked(reportsApi.trend).mockReset().mockResolvedValue([trendPoint('2026-10', october), trendPoint('2026-11', november)] as never);
@@ -196,15 +209,28 @@ describe('a new account', () => {
     vi.mocked(reportsApi.availableMonths).mockResolvedValue([]);
   });
 
-  it('is asked for a statement, with no figures and no today part', async () => {
+  const job = (over: Partial<ImportJobProgress>): ImportJobProgress => ({
+    jobId: 'j1', fileName: 'november.pdf', status: 'PARSING', userStatus: 'PROCESSING', rowsTotal: null, rowsProcessed: 0,
+    createdAt: new Date().toISOString(), startedAt: null, finishedAt: null, importSessionId: null, error: null, correlationId: null, ...over,
+  });
+  const review = (over: Partial<ImportSessionSummary> = {}): ImportSessionSummary => ({
+    id: 's1', fileName: 'november.pdf', rowCount: 48, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 86_400_000).toISOString(), ...over,
+  });
+
+  it('is asked for a statement, and shown an example that says it is one', async () => {
     vi.mocked(accountsApi.list).mockResolvedValue([]);
     show();
-    expect(await screen.findByText('Import a statement to see where your money goes.')).toBeInTheDocument();
+    expect(await screen.findByText('See where your money went last month')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Your money' })).toBeInTheDocument();
     expect(screen.getByText('No statements yet')).toBeInTheDocument();
-    expect(screen.getByText('A PDF or CSV from your bank. One month is enough to start.')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Import statement' })).toHaveLength(1);
-    expect(document.body.textContent).not.toContain('₹');
+    const example = screen.getByRole('group', { name: 'Example month, not your money' });
+    expect(within(example).getByText('Example month, not your money')).toBeVisible();
+    expect(within(example).getByText('You kept ₹28,100 of the ₹85,000 that came in.')).toBeInTheDocument();
+    expect(within(example).getByText('Kept ₹28,100')).toBeInTheDocument();
+    // Every figure on the page is the example's, and none of them opens anything.
+    expect(document.body.textContent!.split('₹').length).toBe(example.textContent!.split('₹').length);
+    expect(within(example).queryByRole('link')).toBeNull();
     expect(screen.queryByText('Where you stand today')).toBeNull();
     expect(screen.queryByRole('button', { name: "Today's position" })).toBeNull();
     expect(screen.queryByText('Based on a short history')).toBeNull();
@@ -212,12 +238,93 @@ describe('a new account', () => {
     expect(reportsApi.trend).not.toHaveBeenCalled();
   });
 
+  it('tells the share of a part of the example, and lets go of it', async () => {
+    show();
+    const rent = await screen.findByRole('button', { name: 'Rent, ₹22,000, 26% of what came in' });
+    await userEvent.click(rent);
+    expect(screen.getByText('Rent ₹22,000', { selector: 'b' }).parentElement).toHaveTextContent('Rent ₹22,000, 26% of what came in.');
+    expect(rent).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('link', { name: 'See payments' })).toBeNull();
+    await userEvent.click(rent);
+    expect(rent).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('still sees where it stands once there is an account, without a score', async () => {
     show();
     expect(await screen.findByText('HDFC Savings')).toBeInTheDocument();
-    expect(screen.getByText('Import a statement to see where your money goes.')).toBeInTheDocument();
+    expect(await screen.findByText('See where your money went last month')).toBeInTheDocument();
     expect(screen.queryByText('Financial health')).toBeNull();
   });
+
+  it('goes straight into checking a statement that is ready', async () => {
+    vi.mocked(importApi.listSessions).mockResolvedValue([review()]);
+    show();
+    expect(await screen.findByText('Your statement is ready to check')).toBeInTheDocument();
+    expect(screen.getByText('No statements added yet')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /^Example/ })).toBeNull();
+    const way = screen.getByRole('list', { name: 'Where your statement is' });
+    expect(within(way).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Uploaded, done', 'Read, done', 'Checked by you', 'On your dashboard']);
+    expect(within(way).getByText('Checked by you')).toHaveAttribute('aria-current', 'step');
+    await userEvent.click(screen.getByRole('button', { name: 'Finish checking' }));
+    expect(screen.getByTestId('elsewhere')).toHaveTextContent('/app/import {"kind":"resume","resumeSessionId":"s1"}');
+  });
+
+  it('opens the upload itself to add its password', async () => {
+    vi.mocked(importJobsApi.recent).mockResolvedValue([job({
+      status: 'HELD_FOR_REVIEW', lockedHold: { lockedWithoutPassword: true, canAddPassword: true, passwordNeededBy: null, reviewDueAt: null },
+    })]);
+    show();
+    await userEvent.click(await screen.findByRole('link', { name: 'Add password' }));
+    expect(screen.getByTestId('elsewhere')).toHaveTextContent('/app/imports/j1');
+  });
+
+  it('follows a statement being read until it is ready, and reads that out', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(importJobsApi.recent).mockResolvedValue([job({})]);
+      show();
+      const title = await screen.findByText("We're reading your statement");
+      expect(screen.getByRole('group', { name: "Example of what you'll see" })).toBeInTheDocument();
+      const live = title.closest('[role="status"]')!;
+      vi.mocked(importJobsApi.recent).mockResolvedValue([job({ status: 'COMPLETED', reviewState: 'OPEN', importSessionId: 's1', rowsTotal: 48 })]);
+      vi.mocked(importApi.listSessions).mockResolvedValue([review({ bankName: 'HDFC Bank', periodStart: '2026-11-01', periodEnd: '2026-11-30' })]);
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_100); });
+      await waitFor(() => expect(live).toHaveTextContent(/^Your November (2026 )?statement is ready to check/));
+      expect(importApi.listSessions).toHaveBeenCalledTimes(2);
+      // Settled: nothing more is asked.
+      const asked = vi.mocked(importJobsApi.recent).mock.calls.length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(importJobsApi.recent).toHaveBeenCalledTimes(asked);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits for both lists before it says anything', async () => {
+    vi.mocked(importJobsApi.recent).mockReturnValue(new Promise(() => {}));
+    show();
+    expect(await screen.findByText('Loading your first statement')).toBeInTheDocument();
+    expect(screen.queryByText('No statements yet')).toBeNull();
+    expect(screen.queryByText('See where your money went last month')).toBeNull();
+  });
+
+  it('asks for a statement when neither list loads, and still knows what the other one says', async () => {
+    vi.mocked(importJobsApi.recent).mockRejectedValue(new Error('down'));
+    vi.mocked(importApi.listSessions).mockRejectedValue(new Error('down'));
+    const { unmount } = show();
+    expect(await screen.findByRole('link', { name: 'Import statement' })).toBeInTheDocument();
+    unmount();
+    vi.mocked(importApi.listSessions).mockResolvedValue([review()]);
+    show();
+    expect(await screen.findByRole('button', { name: 'Finish checking' })).toBeInTheDocument();
+  });
+});
+
+it('asks nothing about uploads for a customer with a statement', async () => {
+  show();
+  await sentence();
+  expect(importJobsApi.recent).not.toHaveBeenCalled();
+  expect(importApi.listSessions).not.toHaveBeenCalled();
 });
 
 describe('when something cannot be loaded', () => {
