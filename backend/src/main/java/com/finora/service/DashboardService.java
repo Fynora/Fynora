@@ -238,10 +238,14 @@ public class DashboardService {
         // (activeForTotals, so a larger SIP is never named as why expenses rose), not
         // InsightsService's rolling 3-month average (a different prior-period definition) -- a
         // category breakdown computed on a different comparison than the number it's explaining would
-        // be a fresh instance of the class of bug Comparison Gating exists to prevent. Empty whenever expenseDeltaPct itself is null: there's nothing to explain about a
-        // number that isn't being shown, and #490's "Why?" disclosure already covers that case.
+        // be a fresh instance of the class of bug Comparison Gating exists to prevent. Empty whenever
+        // expenseDeltaPct itself is null: there's nothing to explain about a number that isn't being
+        // shown, and #490's "Why?" disclosure already covers that case. Empty too until both months are
+        // held in full, as Reports has it: eight days of November against all of October would name every
+        // category as spending "less".
         List<DashboardSummaryDto.CategoryMover> expenseCategoryMovers = expenseDeltaPct != null
-                ? categoryMovers(categorySpendForMonth(activeForTotals, currentMonth, categoriesById, spend),
+                && statementReach.holdsMonthAndTheOneBefore(userId, liveAccountIds, reportRows.latestDate(userId), YearMonth.parse(currentMonth))
+                ? CategoryMovers.between(categorySpendForMonth(activeForTotals, currentMonth, categoriesById, spend),
                         categorySpendForMonth(activeForTotals, priorMonth, categoriesById, spend))
                 : List.of();
 
@@ -565,33 +569,6 @@ public class DashboardService {
                         t -> categoriesById.getOrDefault(t.getCategoryId(), unknownCategory()).getName(),
                         Collectors.reducing(BigDecimal.ZERO, refunds::spendAmount, BigDecimal::add)),
                         RefundNetting::withSpendLeft));
-    }
-
-    /** The categories behind an expense delta, ranked by rupee contribution rather than percentage:
-     *  a category going from ₹50 to ₹500 is a 900% swing but a smaller real contributor to
-     *  expenseDeltaPct than one going from ₹5,000 to ₹8,000 (60%), and rupees are what
-     *  expenseDeltaPct's own numerator is made of. Unchanged categories are dropped rather than
-     *  shown at 0% -- nothing to explain there. */
-    private List<DashboardSummaryDto.CategoryMover> categoryMovers(Map<String, BigDecimal> currentByCat,
-                                                                     Map<String, BigDecimal> priorByCat) {
-        Set<String> categories = new HashSet<>(currentByCat.keySet());
-        categories.addAll(priorByCat.keySet());
-        return categories.stream()
-                .map(cat -> {
-                    BigDecimal current = currentByCat.getOrDefault(cat, BigDecimal.ZERO);
-                    BigDecimal prior = priorByCat.getOrDefault(cat, BigDecimal.ZERO);
-                    Double pctChange = prior.compareTo(BigDecimal.ZERO) > 0
-                            ? current.subtract(prior).divide(prior, 6, RoundingMode.HALF_UP)
-                                    .multiply(BigDecimal.valueOf(100)).doubleValue()
-                            : null;
-                    return new DashboardSummaryDto.CategoryMover(cat, current, prior, pctChange);
-                })
-                .filter(m -> m.currentAmount().compareTo(m.priorAmount()) != 0)
-                .sorted(Comparator.comparing(
-                        (DashboardSummaryDto.CategoryMover m) -> m.currentAmount().subtract(m.priorAmount()).abs())
-                        .reversed())
-                .limit(3)
-                .toList();
     }
 
     // A calendar month at least MIN_TRANSACTIONS_FOR_DELTA_COMPARISON transactions is required to

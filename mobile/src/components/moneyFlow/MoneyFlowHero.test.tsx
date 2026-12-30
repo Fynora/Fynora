@@ -65,6 +65,33 @@ describe('MoneyFlowHero', () => {
     expect(amounts.reduce((a, b) => a + b, 0)).toBe(total);
   });
 
+  it('says why expenses changed, once asked, and only when it is given what changed', () => {
+    const { unmount } = show({ movers: [
+      { category: 'Medical', currentAmount: 4300, priorAmount: 25800, pctChange: -83 },
+      { category: 'Shopping', currentAmount: 8215, priorAmount: 6200, pctChange: 33 },
+      { category: 'Rent', currentAmount: 32000, priorAmount: 32000.2, pctChange: 0 },
+    ] });
+    const why = () => screen.getByRole('button', { name: 'Why expenses changed' });
+    const answer = 'Compared with October: Medical ₹21,500 less, Shopping ₹2,015 more.';
+    expect(why()).toBeCollapsed();
+    expect(StyleSheet.flatten(why().props.style).minHeight).toBeGreaterThanOrEqual(44);
+    expect(screen.queryByText(answer)).toBeNull();
+    fireEvent.press(why());
+    expect(why()).toBeExpanded();
+    expect(screen.getByText(answer)).toBeOnTheScreen();
+    fireEvent.press(why());
+    expect(screen.queryByText(answer)).toBeNull();
+    unmount();
+    show({ movers: [] });
+    expect(screen.queryByRole('button', { name: 'Why expenses changed' })).toBeNull();
+  });
+
+  it('compares January with December', () => {
+    show({ month: '2026-01', movers: [{ category: 'Travel', currentAmount: 900, priorAmount: 0, pctChange: null }] });
+    fireEvent.press(screen.getByRole('button', { name: 'Why expenses changed' }));
+    expect(screen.getByText('Compared with December: Travel ₹900 more.')).toBeOnTheScreen();
+  });
+
   it('names three categories and puts the others in "The rest"', () => {
     show();
     expect(partsShown().map((b) => b.props.accessibilityLabel)).toEqual([

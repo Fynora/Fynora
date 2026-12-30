@@ -94,7 +94,7 @@ export default function Dashboard() {
       {isNew ? <NoStatements /> : (
         <MoneyFlowHero month={month} flow={flow} plain={money.plain} status={status} firstLoad={money.firstLoad}
           selectedKey={selectedKey} onSelect={setSelectedKey} onOpenCategory={(part) => remember({ month, part })} onRetry={money.retry}
-          toSort={summary?.categoryReviewTransactionCount ?? 0} movers={isNewest ? summary?.expenseCategoryMovers : undefined} />
+          toSort={summary?.categoryReviewTransactionCount ?? 0} movers={money.movers} />
       )}
 
       <NoticeSlot accountEmail={email} limitedHistory={summary?.limitedHistory && !isNew ? summary : null} />

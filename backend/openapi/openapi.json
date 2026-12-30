@@ -34476,6 +34476,24 @@
                     }
                 }
             },
+            "DashboardSummaryCategoryMover": {
+                "type": "object",
+                "properties": {
+                    "category": {
+                        "type": "string"
+                    },
+                    "currentAmount": {
+                        "type": "number"
+                    },
+                    "priorAmount": {
+                        "type": "number"
+                    },
+                    "pctChange": {
+                        "type": "number",
+                        "format": "double"
+                    }
+                }
+            },
             "IncomeLine": {
                 "type": "object",
                 "properties": {
@@ -34817,6 +34835,12 @@
                     },
                     "moneyFlow": {
                         "$ref": "#/components/schemas/MoneyFlowDto"
+                    },
+                    "expenseCategoryMovers": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DashboardSummaryCategoryMover"
+                        }
                     }
                 }
             },
@@ -38568,24 +38592,6 @@
                     "details": {
                         "type": "object",
                         "additionalProperties": {}
-                    }
-                }
-            },
-            "DashboardSummaryCategoryMover": {
-                "type": "object",
-                "properties": {
-                    "category": {
-                        "type": "string"
-                    },
-                    "currentAmount": {
-                        "type": "number"
-                    },
-                    "priorAmount": {
-                        "type": "number"
-                    },
-                    "pctChange": {
-                        "type": "number",
-                        "format": "double"
                     }
                 }
             },

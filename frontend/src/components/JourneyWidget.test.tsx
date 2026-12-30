@@ -30,6 +30,21 @@ describe('JourneyWidget', () => {
     expect(await screen.findByText('Completed Emergency Fund')).toBeInTheDocument();
   });
 
+  it('has the look of the dashboard sections around it, with no picture', async () => {
+    vi.mocked(dashboardApi.timeline).mockResolvedValue([
+      { eventType: 'GOAL_COMPLETED', bucket: 'TRANSFORMATION', importance: 'LANDMARK', permanent: true,
+        title: 'Completed Emergency Fund', detail: null, occurredAt: '2026-03-01T00:00:00Z' },
+    ]);
+
+    const { container } = renderWithClient(<JourneyWidget />);
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Your journey' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View your journey' })).toHaveAttribute('href', '/app/journey');
+    expect(screen.getByRole('link', { name: 'View your journey' })).toHaveClass('dash-link');
+    expect(container.querySelector('.glass-panel')).not.toBeNull();
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
   it('falls back to the most recent Major event when there is no Landmark event yet', async () => {
     vi.mocked(dashboardApi.timeline).mockResolvedValue([
       { eventType: 'FIRST_BUDGET_CREATED', bucket: 'STARTING', importance: 'MAJOR', permanent: true,

@@ -13837,6 +13837,13 @@ export interface components {
             date?: string;
             amount?: number;
         };
+        DashboardSummaryCategoryMover: {
+            category?: string;
+            currentAmount?: number;
+            priorAmount?: number;
+            /** Format: double */
+            pctChange?: number;
+        };
         IncomeLine: {
             label?: string;
             amount?: number;
@@ -13956,6 +13963,7 @@ export interface components {
             unknownPayees?: number;
             withPeople?: components["schemas"]["WithPeople"];
             moneyFlow?: components["schemas"]["MoneyFlowDto"];
+            expenseCategoryMovers?: components["schemas"]["DashboardSummaryCategoryMover"][];
         };
         WhoAmount: {
             type?: string;
@@ -15377,13 +15385,6 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
-        };
-        DashboardSummaryCategoryMover: {
-            category?: string;
-            currentAmount?: number;
-            priorAmount?: number;
-            /** Format: double */
-            pctChange?: number;
         };
         DashboardSummaryDto: {
             currentBalance?: number;

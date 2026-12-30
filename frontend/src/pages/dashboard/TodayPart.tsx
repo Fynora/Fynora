@@ -6,6 +6,7 @@ import { AddAmountOwedDialog, BalanceNotKnown } from '../../components/AddAmount
 import { BankLogo } from '../../components/BankLogo';
 import { Skeleton } from '../../design-system';
 import { isBalanceUnknown, leftOutNote } from '../../lib/amountOwed';
+import { closestToLimit } from '../../lib/budgetPace';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { trackNavigation } from '../../lib/trackNavigation';
 import type { Account, DashboardSummary } from '../../types';
@@ -115,7 +116,7 @@ function BudgetsAndGoals({ month }: { month: string }) {
   const [fill] = useState(budgets.data === undefined);
   return (
     <SectionCard title={`${month}'s budgets, and goals`}>
-      <Rows query={{ ...budgets, data: budgets.data?.slice(0, 3) }} what="budgets" empty={<p className="pt-3 text-sm text-muted">No budgets yet.</p>}>
+      <Rows query={{ ...budgets, data: budgets.data && closestToLimit(budgets.data).slice(0, 3) }} what="budgets" empty={<p className="pt-3 text-sm text-muted">No budgets yet.</p>}>
         {(rows) => <ul>{rows.map((b) => <Meter key={b.id} name={b.categoryName} now={b.spentThisMonth} target={b.monthlyLimit} limit fill={fill} />)}</ul>}
       </Rows>
       <Link to="/app/budgets" onClick={() => trackNavigation('budgets', 'contextual')} className="dash-link">

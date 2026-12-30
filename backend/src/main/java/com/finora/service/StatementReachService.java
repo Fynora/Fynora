@@ -150,6 +150,26 @@ public class StatementReachService {
                 accountCoverageService.latestCoverageEnds(userId));
     }
 
+    /**
+     * Whether {@code month} and the month before it are both held in full, so what changed between them is
+     * a change in spending and not days that are missing. The statement tests of
+     * {@link MonthComparisonGate#reason}, asked by the Dashboard about its newest month: that month is
+     * often still filling up, and Reports refuses to compare it for the same reasons.
+     *
+     * @param through the latest date the caller's figures count ({@code ReportRows.latestDate})
+     */
+    @Transactional(readOnly = true)
+    public boolean holdsMonthAndTheOneBefore(UUID userId, java.util.Collection<UUID> accountIds, LocalDate through,
+                                             YearMonth month) {
+        WholeMonths whole = wholeMonths(userId, accountIds, through);
+        HistoryEdges edges = whole.edges();
+        if (edges.earliest() == null || edges.latest() == null) return false;
+        YearMonth prior = month.minusMonths(1);
+        return whole.isWhole(month)
+                && !MonthComparisonGate.isPartialBoundaryMonth(prior.toString(), edges.earliest(), edges.latest())
+                && !MonthComparisonGate.overlapsGap(prior, whole.gaps);
+    }
+
     /** The first and last day of a month its figures cover: the dashboard's "20–30 Nov". */
     public record CoveredDays(LocalDate from, LocalDate through) {}
 

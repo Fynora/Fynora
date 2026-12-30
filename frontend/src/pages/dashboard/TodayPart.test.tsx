@@ -76,6 +76,16 @@ describe('TodayPart', () => {
     expect(await screen.findByText('120%')).toBeInTheDocument();
   });
 
+  it('shows the three budgets closest to their limit, the closest first', async () => {
+    vi.mocked(budgetsApi.list).mockResolvedValue([
+      { id: '1', categoryName: 'Rent', monthlyLimit: 40000, spentThisMonth: 20000 }, { id: '2', categoryName: 'Fuel', monthlyLimit: 3000, spentThisMonth: 900 },
+      { id: '3', categoryName: 'Gifts', monthlyLimit: 1000, spentThisMonth: 0 }, { id: '4', categoryName: 'Dining', monthlyLimit: 1000, spentThisMonth: 990 },
+    ] as never);
+    show();
+    await screen.findByText('Dining');
+    expect(screen.getAllByText(/^(Rent|Fuel|Gifts|Dining)$/).map((e) => e.textContent)).toEqual(['Dining', 'Rent', 'Fuel']);
+  });
+
   it('one section failing leaves the others, with its own Try again', async () => {
     vi.mocked(budgetsApi.list).mockRejectedValueOnce(new Error('down'));
     show();

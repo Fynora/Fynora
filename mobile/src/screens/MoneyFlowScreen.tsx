@@ -223,7 +223,7 @@ export function MoneyFlowScreen() {
                 <HeroText type="bodyS" tone="soft" style={styles.enough}>A PDF or CSV from your bank. One month is enough to start.</HeroText>
               </HeroPanel>
             ) : (
-              <MoneyFlowHero month={month} flow={flow} plain={money.plain} status={status} offline={money.offline} firstLoad={money.firstLoad}
+              <MoneyFlowHero month={month} flow={flow} plain={money.plain} movers={money.movers} status={status} offline={money.offline} firstLoad={money.firstLoad}
                 selectedKey={selectedKey} onSelect={setSelectedKey} onRetry={money.retry} toSort={summary?.categoryReviewTransactionCount ?? 0}
                 onAskFyn={fyn.on ? (ask) => openFyn({ ask }) : undefined} />
             )}

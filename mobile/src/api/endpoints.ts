@@ -2445,6 +2445,9 @@ export interface ReportData {
   withPeople?: WithPeople | null;
   /** What the month comes to, the same answer the dashboard gives. Absent on an older server. */
   moneyFlow?: MoneyFlow | null;
+  /** What changed most in spending since the month before, at most three. Empty while the two months
+   *  cannot be compared; absent on an older server. */
+  expenseCategoryMovers?: DashboardSummary['expenseCategoryMovers'];
 }
 /** Money with people in a month. `notSpending` lines are dated by the bill and add up to what was taken
  *  off the month's spending; `cameBack` lines are dated by when the money came in and add up to what

@@ -9,7 +9,7 @@ import { barTotal, headlineParts, notes, type FlowPart } from '../../lib/moneyFl
 import { useReduceTransparency } from '../../lib/useReduceTransparency';
 import type { LoadStatus } from '../../lib/useMoneyMonth';
 import { radius, shadows, spacing, useTheme } from '../../theme';
-import type { MoneyFlow } from '../../types';
+import type { CategoryMover, MoneyFlow } from '../../types';
 import { GlassSurface } from '../GlassSurface';
 import { FlowBar } from './FlowBar';
 import { describePart, flowParts, partName, percent } from './flowLayout';
@@ -36,6 +36,8 @@ interface Props {
   flow: MoneyFlow | null;
   /** Income and expenses from a server that does not send a money flow. */
   plain: { income: number; expense: number } | null;
+  /** What changed most since the month before. Empty or missing: no "Why?". */
+  movers?: CategoryMover[];
   status: LoadStatus;
   /** The month is not on the phone and there is no connection to fetch it with. */
   offline?: boolean;
@@ -118,26 +120,32 @@ export function MoneyFlowHero(props: Props) {
   );
 }
 
-function Figures({ income, expense, waiting = false }: { income: number; expense: number; waiting?: boolean }) {
+/** `children` stand under the expenses. */
+function Figures({ income, expense, waiting = false, children }: { income: number; expense: number; waiting?: boolean; children?: ReactNode }) {
   return (
     <View style={styles.figures}>
       {([[waiting ? 'Income so far' : 'Income', income], ['Expenses', expense]] as const).map(([label, amount]) => (
-        <View key={label} accessible style={styles.figure}>
-          <HeroText type="bodyS" tone="soft">{label}</HeroText>
-          <HeroText type="numberM" tone="text" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>{fmtCurrency(amount)}</HeroText>
+        <View key={label} style={styles.figure}>
+          <View accessible>
+            <HeroText type="bodyS" tone="soft">{label}</HeroText>
+            <HeroText type="numberM" tone="text" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>{fmtCurrency(amount)}</HeroText>
+          </View>
+          {label === 'Expenses' ? children : null}
         </View>
       ))}
     </View>
   );
 }
 
-function Answer({ month, flow, firstLoad, selectedKey, onSelect, toSort, onAskFyn }: Props & { month: string; flow: MoneyFlow }) {
+function Answer({ month, flow, firstLoad, selectedKey, onSelect, toSort, onAskFyn, movers }: Props & { month: string; flow: MoneyFlow }) {
   const go = useDashboardLinks();
   const [allOpen, setAllOpen] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
+  const [whyOpen, setWhyOpen] = useState(false);
   const drawn = barTotal(flow) === null ? [] : flowParts(flow);
   const active = drawn.find((p) => p.key === selectedKey) ?? null;
   const categories = flow.categories.filter((c) => c.shown > 0);
+  const changes = (movers ?? []).map((m) => ({ name: m.category, by: Math.round(m.currentAmount - m.priorAmount) })).filter((m) => m.by !== 0);
 
   // The first tap chooses a part; the second opens its payments, or lets go of one that has none to open.
   function press(part: FlowPart) {
@@ -150,7 +158,14 @@ function Answer({ month, flow, firstLoad, selectedKey, onSelect, toSort, onAskFy
   return (
     <>
       <Sentence flow={flow} count={firstLoad} />
-      <Figures income={flow.shown.income} expense={flow.shown.expense} waiting={flow.shown.uncounted > 0} />
+      <Figures income={flow.shown.income} expense={flow.shown.expense} waiting={flow.shown.uncounted > 0}>
+        {changes.length > 0 ? <HeroLink label="Why?" spokenLabel="Why expenses changed" expanded={whyOpen} onPress={() => setWhyOpen((o) => !o)} /> : null}
+      </Figures>
+      {whyOpen && changes.length > 0 ? (
+        <HeroText>
+          {`Compared with ${monthBefore(month)}: ${changes.map((c) => `${c.name} ${fmtCurrency(Math.abs(c.by))} ${c.by > 0 ? 'more' : 'less'}`).join(', ')}.`}
+        </HeroText>
+      ) : null}
       {drawn.length > 0 ? (
         <>
           <FlowBar flow={flow} drawn={drawn} fill={firstLoad} selectedKey={selectedKey} onPress={press} />
@@ -191,6 +206,12 @@ function Answer({ month, flow, firstLoad, selectedKey, onSelect, toSort, onAskFy
       ) : null}
     </>
   );
+}
+
+/** "2026-11" to "October". */
+function monthBefore(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return monthLabelLong(m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`).split(' ')[0];
 }
 
 /** What the chosen part is worth, and where to go from it. */

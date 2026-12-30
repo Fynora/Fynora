@@ -239,4 +239,6 @@ steps 3 and 4.
 - On the phone, tapping a month in the six-month chart scrolls up to its answer (Sid, 13 December).
 - On the phone, the clock and battery icons turn light while the dark hero is behind them.
 - On the phone, the largest words stop growing at 1.8 times, because they broke in the middle beyond it.
-- On the phone there is no "Why?" beside Expenses; the reasons are in Insights.
+- "Why?" beside Expenses is on the phone too, and for any month on both apps (Sid, 29 December). It is there only
+  when that month and the one before are both whole, the rule Reports compares by.
+- The three budgets shown are the closest to their limit.
