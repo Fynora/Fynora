@@ -1,6 +1,6 @@
 # Accounts redesign, phone app
 
-Date: 2026-12-30. Status: look approved by Sid on 2026-12-30; this design is waiting for approval. Nothing here is built.
+Date: 2026-12-30. Status: look and design approved by Sid on 2026-12-30. Nothing here is built.
 
 Mock-up (version 1, light and dark, large text, made-up data): https://claude.ai/artifact/QKNyATeCqpVgfD9F9D1Cp2
 
