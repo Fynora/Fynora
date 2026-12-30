@@ -280,6 +280,13 @@ describe('GoalsScreen — the list', () => {
     ).toBeTruthy();
   });
 
+  it('is not 100% complete before the target is reached', async () => {
+    api.list.mockReset().mockResolvedValue([{ ...goal, currentAmount: 99700 }]);
+    renderScreen();
+    expect(await screen.findByText(/^99% complete/)).toBeTruthy();
+    expect(screen.getByLabelText(/₹99,700 of ₹1,00,000, 99 percent complete/)).toBeTruthy();
+  });
+
   // Bug fix: `pct` used to be pre-capped at 100 before reaching either the visible "X% complete"
   // text or the accessibility label -- so a goal funded past its target (e.g. 125%) displayed a
   // stuck "100% complete" everywhere. ProgressBar clamps its own fill internally, so passing it

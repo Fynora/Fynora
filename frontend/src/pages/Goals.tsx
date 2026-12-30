@@ -6,6 +6,7 @@ import type { Goal } from '../types';
 import { FinoraCard, EmptyState, ConfirmDialog, Button, Skeleton, Badge } from '../design-system';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
 import { toLocalDateString } from '../utils/date';
+import { wholePercent } from '../lib/budgetPace';
 import { parseNonNegativeAmount, parsePositiveAmount } from '../lib/validation';
 
 function fmt(n: number) {
@@ -201,7 +202,7 @@ export default function Goals() {
                   <div className="h-full bg-success" style={{ width: `${barPct}%` }} />
                 </div>
                 <div className="flex justify-between text-xs text-muted">
-                  <span>{rawPct.toFixed(0)}% complete{g.targetDate ? ` · target ${g.targetDate}` : ''}</span>
+                  <span>{wholePercent(rawPct / 100)}% complete{g.targetDate ? ` · target ${g.targetDate}` : ''}</span>
                   <span className="flex gap-2">
                     <Button onClick={() => contribute(g.id)} variant="secondary" size="sm" className="uppercase">
                       Add Contribution

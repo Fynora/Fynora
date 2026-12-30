@@ -34,6 +34,16 @@ export function useDashboardLinks() {
       trackNavigation('import-statement', 'contextual');
       navigation.navigate('Import');
     },
+    /** Straight into checking a statement that has been read. */
+    finishChecking(sessionId: string) {
+      trackNavigation('import-statement', 'contextual');
+      navigation.navigate('Import', { resume: { sessionId, nonce: Date.now() } });
+    },
+    /** The uploads that are not finished: how far each is, its reason, and where its password goes. */
+    unfinishedUploads() {
+      trackNavigation('statement-history', 'contextual');
+      navigation.navigate('More', { screen: 'Statements', params: { openUploads: Date.now() }, initial: false });
+    },
     insights() {
       trackNavigation('insights', 'contextual');
       navigation.navigate('Insights');

@@ -29,12 +29,12 @@ env:
 
 - assertVisible: "Home"
 # The money flow dashboard (MoneyFlowScreen.tsx). This account has no statements and no accounts, so
-# it sees the hero that asks for a first statement, then Getting Started, and no "Where you stand
+# it sees the hero that asks for a first statement with an example month under it, then Getting Started, and no "Where you stand
 # today": that part is left out until there is an account to stand on. With the server switch
 # DASHBOARD_MONEY_FLOW off the phone shows the dashboard before this one, and this flow fails.
 - assertVisible: "Your money"
 - assertVisible: "No statements yet"
-- assertVisible: "Import a statement to see where your money goes."
+- assertVisible: "See where your money went last month"
 - assertVisible: "Import statement"
 - assertNotVisible: "Where you stand today"
 - scrollUntilVisible:

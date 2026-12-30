@@ -67,9 +67,11 @@ export function slotOf(part: FlowPart, index: number): number {
 export const partName = (flow: MoneyFlow, part: FlowPart) =>
   part.kind === 'kept' && flow.result === 'KEPT_AT_LEAST' ? 'Kept, at least' : part.name;
 
+/** Neither 0% of something nor 100% while something else is there too. */
 export function percent(shown: number, total: number): string {
   const rounded = Math.round((shown / total) * 100);
-  return rounded < 1 ? 'less than 1%' : `${rounded}%`;
+  if (rounded < 1) return 'less than 1%';
+  return rounded === 100 && shown < total ? 'more than 99%' : `${rounded}%`;
 }
 
 /** A part's share and what else there is to say about it. */

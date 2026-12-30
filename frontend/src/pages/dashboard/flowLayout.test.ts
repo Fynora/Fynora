@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { barTotal } from '../../lib/moneyFlow';
 import { categoryOf, FLOW_CASES, flowFromCase, flowOf, november } from '../../test/moneyFlowData';
-import { barParts, describePart, slotOf } from './flowLayout';
+import { barParts, describePart, percent, slotOf } from './flowLayout';
 
 const WIDE = { width: 1030, rem: 16, list: false };
 const LIST = { width: 320, rem: 16, list: true };
@@ -84,5 +84,12 @@ describe('describePart', () => {
   it('never says 0%', () => {
     const flow = flowOf({ shown: { income: 145000, expense: 100, kept: 144900, leftOver: 144900 }, categories: [categoryOf(1, 'Parking', 100)] });
     expect(part(flow, 'Parking').share).toBe('less than 1% of what came in');
+  });
+
+  it('says 100% only for all of it', () => {
+    const flow = flowOf({ shown: { income: 145000, expense: 100, kept: 144900, leftOver: 144900 }, categories: [categoryOf(1, 'Parking', 100)] });
+    expect(part(flow, 'Kept').share).toBe('more than 99% of what came in');
+    expect([percent(995, 1000), percent(994, 1000), percent(1000, 1000), percent(5, 1000), percent(4, 1000)])
+      .toEqual(['more than 99%', '99%', '100%', '1%', 'less than 1%']);
   });
 });

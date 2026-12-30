@@ -295,6 +295,10 @@ describe('wording at the edges', () => {
   it('caps a runaway percentage so it cannot overflow the ring', () => {
     expect(spentPercent(0.781)).toBe('78%');
     expect(spentPercent(9.99)).toBe('999%');
+    // Never all of it before it is.
+    expect(spentPercent(0.996)).toBe('99%');
+    expect(spentPercent(1)).toBe('100%');
+    expect(spentPercent(1.004)).toBe('100%');
     expect(spentPercent(100000)).toBe('999%+');
   });
 });

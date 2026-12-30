@@ -72,6 +72,7 @@ export const OBSERVE_FILTERED_PARAMS: readonly string[] = [
   'nonce',
   'filters',
   'everything',
+  'resume',
   'reimport',
   'sharedFile',
   'sharedFileError',
