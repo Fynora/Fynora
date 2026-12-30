@@ -93,14 +93,14 @@ The design and this plan go in PR 1. Before each push, check the repository's vi
 
 **Files:** Modify `components/moneyFlow/TodayPart.tsx`, `screens/import/ImportScreen.tsx`, `components/investments/NetWorthCard.tsx`, `components/dashboard/AccountsCard.tsx`, `screens/ClassicDashboardScreen.tsx`, `screens/AccountsScreen.tsx`, `screens/AccountFormSheet.tsx`, and their tests. Delete `lib/amountOwedOld.ts`.
 
-- [ ] **Step 1: Write the failing tests**, each with a savings account, a wallet and a card that are `NOT_KNOWN`, holding a balance of 4321 that must appear nowhere.
+- [x] **Step 1: Write the failing tests**, each with a savings account, a wallet and a card that are `NOT_KNOWN`, holding a balance of 4321 that must appear nowhere.
   - Home: `Balance not known` for the first two, and `Amount owed not known` with `Add it` for the card, as today. The note reads `Leaves out 2 accounts and 1 card whose balance isn't known.`
   - Import's account list: `Balance not known`.
   - Investments: the same note. Older Home: the note under "Total balance", also in what a screen reader hears.
   - Today's Accounts screen and its edit form: no figure, and the balance field starts empty.
   - A typed 0 shows ₹0. An older server's card with `amountOwedKnown: false` stays not known.
-- [ ] **Step 2: Run, FAIL. Step 3: Implement** with `isBalanceUnknown` and `leftOutNote`. **Step 4: PASS.** `grep -rn "isAmountOwedUnknown\|unknownCardsNote" mobile/src` finds nothing.
-- [ ] **Step 5: Full checks:** both type checks and lints, the full phone suite, the full web suite, every `scripts/check-*` that CI runs. **Commit** `fix(mobile): never show a balance that isn't known`, **and open PR 1.**
+- [x] **Step 2: Run, FAIL. Step 3: Implement** with `isBalanceUnknown` and `leftOutNote`. **Step 4: PASS.** `grep -rn "isAmountOwedUnknown\|unknownCardsNote" mobile/src` finds nothing.
+- [x] **Step 5: Full checks:** both type checks and lints, the full phone suite, the full web suite, every `scripts/check-*` that CI runs. **Commit** `fix(mobile): never show a balance that isn't known`, **and open PR 1.**
 
 ---
 

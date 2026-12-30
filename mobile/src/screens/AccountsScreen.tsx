@@ -7,7 +7,8 @@ import { usePreventScreenCapture } from '../lib/screenCapture';
 import { accountsApi } from '../api/endpoints';
 import { AccountFormSheet } from './AccountFormSheet';
 import { AddAmountOwedSheet, AmountOwedNotKnown } from './AddAmountOwedSheet';
-import { isAmountOwedUnknown } from '../lib/amountOwedOld';
+import { notKnown } from '../lib/accountWords';
+import { isBalanceUnknown } from '../lib/amountOwed';
 import { Button } from '../components/Button';
 import { Card, EmptyState } from '../components/Card';
 import { LoadFailed } from '../components/LoadFailed';
@@ -216,8 +217,9 @@ export function AccountsScreen() {
                 </View>
               </View>
 
-              {isAmountOwedUnknown(a) ? (
-                <AmountOwedNotKnown cardName={a.name} onAdd={() => setAmountOwedFor(a)} />
+              {isBalanceUnknown(a) ? (a.accountType === 'CREDIT_CARD'
+                ? <AmountOwedNotKnown cardName={a.name} onAdd={() => setAmountOwedFor(a)} />
+                : <Text style={[styles.notKnown, { color: c.muted }]}>{notKnown(a)}</Text>
               ) : (
                 <Text style={[styles.balance, { color: c.ink }]}>{fmtCurrency(a.balance)}</Text>
               )}
@@ -374,6 +376,7 @@ const styles = StyleSheet.create({
   accountName: { fontSize: 15, fontWeight: '600' },
   accountType: { fontSize: 11, marginTop: 1 },
   balance: { fontSize: 22, fontWeight: '700' },
+  notKnown: { fontSize: 15 },
   detail: { fontSize: 12, marginTop: 4 },
   numberRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 4 },
   reveal: { fontSize: 12, fontWeight: '600' },

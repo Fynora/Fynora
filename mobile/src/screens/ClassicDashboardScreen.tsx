@@ -57,6 +57,7 @@ import { healthBarColor, healthLabelInk, scoreLabel } from '../lib/health';
 import { withBypass } from '../lib/changeSync';
 import { deriveRefreshing, isPausedCold } from '../lib/refreshingIndicator';
 import { reviewNudgeLabel, reviewQueueCount } from '../lib/reviewQueue';
+import { leftOutNote } from '../lib/amountOwed';
 import { useDashboardKpis } from '../lib/useDashboardKpis';
 import { useLargeFontScale } from '../lib/useLargeFontScale';
 import { visiblePlanCode } from '../lib/planDisplay';
@@ -657,6 +658,7 @@ export function ClassicDashboardScreen() {
           <AccountsCard
             accounts={accountsQ.data ?? []}
             totalBalance={balanceKpi?.value ?? 0}
+            note={leftOutNote(summary.accountsWithUnknownBalance, summary.cardsWithUnknownAmountOwed)}
             caption={balanceKpi?.caption ?? ''}
             onViewAll={() => { trackNavigation('accounts', 'contextual'); navigation.navigate('More', { screen: 'Accounts', initial: false }); }}
           />

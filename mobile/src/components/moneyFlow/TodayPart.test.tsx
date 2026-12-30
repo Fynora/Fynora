@@ -70,6 +70,22 @@ describe('TodayPart', () => {
     expect(screen.getByText('How much do you owe on Account 2 today?')).toBeOnTheScreen();
   });
 
+  it('shows no figure for a bank account, wallet or card whose balance is not known', async () => {
+    const unknown = { balance: 4321, balanceSource: 'NOT_KNOWN' };
+    accounts.mockResolvedValue([
+      account('1', unknown), account('2', { ...unknown, accountType: 'WALLET' }), account('3', { ...unknown, accountType: 'CREDIT_CARD' }),
+      account('4', { balance: 0, balanceSource: 'TYPED' }),
+    ]);
+    await show({ accountsWithUnknownBalance: 2, cardsWithUnknownAmountOwed: 1 });
+    expect(await screen.findAllByText('Balance not known')).toHaveLength(2);
+    expect(screen.getByText('Amount owed not known')).toBeOnTheScreen();
+    // Only a card is asked what is owed on it.
+    expect(screen.getAllByRole('button', { name: 'Add it' })).toHaveLength(1);
+    expect(screen.getByText("Leaves out 2 accounts and 1 card whose balance isn't known.")).toBeOnTheScreen();
+    expect(screen.getByText('₹0')).toBeOnTheScreen();
+    expect(screen.queryByText(/4,321/)).toBeNull();
+  });
+
   it('keeps the real share of a budget or goal past 100%', async () => {
     await show();
     expect(await screen.findByText('150%')).toBeOnTheScreen();

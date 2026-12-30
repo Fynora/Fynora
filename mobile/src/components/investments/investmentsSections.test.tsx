@@ -203,6 +203,12 @@ describe('NetWorthCard', () => {
     expect(screen.getByText(/Leaves out 1 card/)).toBeTruthy();
   });
 
+  it('says when bank accounts are left out too', () => {
+    render(<NetWorthCard netWorth={netWorth({ accountsWithUnknownBalance: 2, cardsWithUnknownAmountOwed: 1 })} failed={false} money={money} />);
+
+    expect(screen.getByText("Leaves out 2 accounts and 1 card whose balance isn't known.")).toBeTruthy();
+  });
+
   it('prints no figure when net worth failed to load', () => {
     render(<NetWorthCard netWorth={null} failed money={money} />);
 

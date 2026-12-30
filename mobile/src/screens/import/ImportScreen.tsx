@@ -81,8 +81,8 @@ import {
 } from '../../lib/bankChoice';
 import { BankField } from '../../components/BankField';
 import { canConfirmImport } from '../../lib/importGate';
-import { amountOwedToSend, readAmountOwed, shouldAskAmountOwed } from '../../lib/amountOwed';
-import { isAmountOwedUnknown } from '../../lib/amountOwedOld';
+import { notKnown } from '../../lib/accountWords';
+import { amountOwedToSend, isBalanceUnknown, readAmountOwed, shouldAskAmountOwed } from '../../lib/amountOwed';
 import { AmountOwedQuestion } from './AmountOwedQuestion';
 import { isUnsupportedStatementFile, pickStatement, type PickedStatement } from '../../lib/statementFile';
 import { useAuth } from '../../context/AuthContext';
@@ -2720,9 +2720,9 @@ export function ImportScreen() {
                       <Text style={[styles.accountName, { color: c.ink }]} numberOfLines={largeText ? 2 : 1}>
                         {a.name}{aaLinked ? ' — Bank Sync active' : ''}
                       </Text>
-                      {/* A figure summed from zero is never shown (lib/amountOwed.ts). */}
+                      {/* A figure nothing ever stated is never shown (lib/amountOwed.ts). */}
                       <Text style={[styles.body, { color: c.muted }]}>
-                        {isAmountOwedUnknown(a) ? 'Amount owed not known' : fmtCurrency(a.balance)}
+                        {isBalanceUnknown(a) ? notKnown(a) : fmtCurrency(a.balance)}
                       </Text>
                     </Pressable>
                   );

@@ -3,7 +3,8 @@ import { StyleSheet, Text, View, type TextInstance } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { accountsApi, budgetsApi, goalsApi } from '../../api/endpoints';
-import { isAmountOwedUnknown, unknownCardsNote } from '../../lib/amountOwedOld';
+import { notKnown } from '../../lib/accountWords';
+import { isBalanceUnknown, leftOutNote } from '../../lib/amountOwed';
 import { closestToLimit } from '../../lib/budgetPace';
 import { budgetsQueryKey } from '../../lib/budgetsQueryKey';
 import { currentYearMonth, monthLabelLong } from '../../lib/format';
@@ -77,9 +78,9 @@ function NetWorth({ summary, failed, onSheet }: { summary: DashboardSummary | nu
     onSheet?.(card !== null);
   }
   const owed = (accounts.data ?? [])
-    .filter((a) => a.accountType === 'CREDIT_CARD' && !isAmountOwedUnknown(a) && a.balance > 0)
+    .filter((a) => a.accountType === 'CREDIT_CARD' && !isBalanceUnknown(a) && a.balance > 0)
     .reduce((sum, a) => sum + a.balance, 0);
-  const note = summary && unknownCardsNote(summary.cardsWithUnknownAmountOwed);
+  const note = summary && leftOutNote(summary.accountsWithUnknownBalance, summary.cardsWithUnknownAmountOwed);
 
   return (
     <DashboardCard style={styles.card}>
@@ -98,7 +99,9 @@ function NetWorth({ summary, failed, onSheet }: { summary: DashboardSummary | nu
           <Row key={a.id} first={i === 0}>
             {largeText ? null : <BankLogo bank={a.bank} size={40} />}
             <RowWords title={a.name} detail={a.accountNumberMasked || a.accountType.replace('_', ' ')} oneLine />
-            {isAmountOwedUnknown(a) ? <AmountOwedNotKnown cardName={a.name} onAdd={() => ask(a)} /> : (
+            {isBalanceUnknown(a) ? (a.accountType === 'CREDIT_CARD' ? <AmountOwedNotKnown cardName={a.name} onAdd={() => ask(a)} />
+              : <Text style={[typography.bodyM, { color: c.mutedInk }]}>{notKnown(a)}</Text>
+            ) : (
               <Text style={[typography.numberS, { color: c.ink }]}>
                 {rupees(a.balance)}{a.accountType === 'CREDIT_CARD' && a.balance > 0 ? <Text style={[typography.bodyS, { color: c.mutedInk }]}> owed</Text> : null}
               </Text>

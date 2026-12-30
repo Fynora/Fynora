@@ -14,7 +14,8 @@ const OLD_AFTER_DAYS = 45;
 
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 const isCard = (a: Account) => a.accountType === 'CREDIT_CARD';
-const notKnown = (a: Account) => (isCard(a) ? 'Amount owed not known' : 'Balance not known');
+/** Said in place of a balance nothing ever stated. */
+export const notKnown = (a: Account) => (isCard(a) ? 'Amount owed not known' : 'Balance not known');
 const yearOf = (date: string) => date.slice(0, 4);
 
 /** The day the balance was right, or null for one that is not known and for an investment. */
