@@ -1,22 +1,45 @@
+import { amountOwedToSend, isBalanceUnknown, leftOutNote, readAmountOwed, readBalance, shouldAskAmountOwed } from './amountOwed';
 
-import { amountOwedToSend, isAmountOwedUnknown, readAmountOwed, shouldAskAmountOwed, unknownCardsNote } from './amountOwed';
+describe('isBalanceUnknown', () => {
+  it('goes by where the server says the balance comes from', () => {
+    expect(isBalanceUnknown({ accountType: 'SAVINGS', balanceSource: 'NOT_KNOWN' })).toBe(true);
+    expect(isBalanceUnknown({ accountType: 'WALLET', balanceSource: 'NOT_KNOWN' })).toBe(true);
+    for (const balanceSource of ['STATEMENT', 'TYPED', 'ADDED_UP']) {
+      expect(isBalanceUnknown({ accountType: 'SAVINGS', balanceSource })).toBe(false);
+    }
+  });
 
-describe('isAmountOwedUnknown', () => {
-  it('is true only for a card the server says is not known', () => {
-    expect(isAmountOwedUnknown({ accountType: 'CREDIT_CARD', amountOwedKnown: false })).toBe(true);
-    expect(isAmountOwedUnknown({ accountType: 'CREDIT_CARD', amountOwedKnown: true })).toBe(false);
-    expect(isAmountOwedUnknown({ accountType: 'CREDIT_CARD' })).toBe(false);
-    expect(isAmountOwedUnknown({ accountType: 'SAVINGS', amountOwedKnown: false })).toBe(false);
+  it('goes by the older flag from a server that does not say', () => {
+    expect(isBalanceUnknown({ accountType: 'CREDIT_CARD', amountOwedKnown: false })).toBe(true);
+    expect(isBalanceUnknown({ accountType: 'CREDIT_CARD', amountOwedKnown: true })).toBe(false);
+    expect(isBalanceUnknown({ accountType: 'SAVINGS', balanceSource: null })).toBe(false);
+  });
+
+  it('never for an investment: its value is typed on its own page', () => {
+    expect(isBalanceUnknown({ accountType: 'INVESTMENT', balanceSource: null, amountOwedKnown: false })).toBe(false);
   });
 });
 
-describe('unknownCardsNote', () => {
-  it('says how many cards a total leaves out, and nothing when none', () => {
-    expect(unknownCardsNote(1)).toBe("Leaves out 1 card whose amount owed isn't known.");
-    expect(unknownCardsNote(2)).toBe("Leaves out 2 cards whose amount owed isn't known.");
-    expect(unknownCardsNote(0)).toBeNull();
-    expect(unknownCardsNote(undefined)).toBeNull();
-  });
+describe('leftOutNote', () => {
+  it.each<[number | undefined, number | undefined, string | null]>([
+    [0, 1, "Leaves out 1 card whose amount owed isn't known."],
+    [0, 2, "Leaves out 2 cards whose amount owed isn't known."],
+    [undefined, 2, "Leaves out 2 cards whose amount owed isn't known."],
+    [1, 0, "Leaves out 1 account whose balance isn't known."],
+    [3, undefined, "Leaves out 3 accounts whose balance isn't known."],
+    [1, 1, "Leaves out 1 account and 1 card whose balance isn't known."],
+    [2, 3, "Leaves out 2 accounts and 3 cards whose balance isn't known."],
+    [0, 0, null],
+    [undefined, undefined, null],
+  ])('%s accounts and %s cards', (accounts, cards, note) => expect(leftOutNote(accounts, cards)).toBe(note));
+});
+
+describe('readBalance', () => {
+  it.each([['1,00,396.53', 100396.53], ['-500', -500], ['−1,250.50', -1250.5], [' - 40 ', -40], ['0', 0], ['-0', 0]])(
+    '%s is read', (typed, value) => expect(readBalance(typed)).toEqual({ state: 'valid', value }));
+  it.each(['12,50', '--5', '5-', '-', 'abc', '1.234', '-9999999999999'])(
+    '%s is refused', (typed) => expect(readBalance(typed)).toEqual({ state: 'invalid' }));
+  it('blank is blank', () => expect(readBalance('  ')).toEqual({ state: 'blank' }));
 });
 
 describe('shouldAskAmountOwed', () => {
@@ -69,7 +92,7 @@ describe('readAmountOwed', () => {
   });
 
   it('accepts commas only as digit grouping, never as a decimal mark', () => {
-    // A keypad that types "," for the decimal point would otherwise turn 12.50 into 1,250.
+    // A keyboard that types "," for the decimal point would otherwise turn 12.50 into 1,250.
     expect(readAmountOwed('12,50')).toEqual({ state: 'invalid' });
     expect(readAmountOwed('1,2')).toEqual({ state: 'invalid' });
     expect(readAmountOwed('100,5')).toEqual({ state: 'invalid' });

@@ -15,7 +15,7 @@ import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
 import { useSingleFlight } from '../lib/useSingleFlight';
 import { radius, spacing, useTheme } from '../theme';
 import { GlassSurface } from '../components/GlassSurface';
-import { isAmountOwedUnknown } from '../lib/amountOwed';
+import { isAmountOwedUnknown } from '../lib/amountOwedOld';
 import { BankField } from '../components/BankField';
 import { OTHER_BANK_ID, OTHER_BANK_OPTION, toBankOption, type BankOption } from '../lib/bankChoice';
 

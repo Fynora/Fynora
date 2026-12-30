@@ -3,7 +3,7 @@ import { StyleSheet, Text, View, type TextInstance } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { accountsApi, budgetsApi, goalsApi } from '../../api/endpoints';
-import { isAmountOwedUnknown, unknownCardsNote } from '../../lib/amountOwed';
+import { isAmountOwedUnknown, unknownCardsNote } from '../../lib/amountOwedOld';
 import { closestToLimit } from '../../lib/budgetPace';
 import { budgetsQueryKey } from '../../lib/budgetsQueryKey';
 import { currentYearMonth, monthLabelLong } from '../../lib/format';

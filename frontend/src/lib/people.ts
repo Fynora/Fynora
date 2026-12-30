@@ -1,17 +1,14 @@
 import type { ExpectedPart, ExpectedShare, PersonBalance, SplitPart, WaitingReimbursement } from '../api/endpoints';
 import { exactRupees } from './shareAmount';
-import { formatDate } from '../utils/date';
+import { dayMonth } from './calendar';
+
+export { dayMonth, daysBetween } from './calendar';
 
 /**
  * Shared payments and loans on the web (docs/superpowers/specs/2026-10-18-shared-payments-and-loans-
  * design.md): the same rules mobile/src/lib/insightsFeed.ts and components/people apply, so the two
  * apps say the same thing about the same money.
  */
-
-/** "4 Oct": a day and a short month, Sep never Sept. */
-export function dayMonth(date: string): string {
-  return formatDate(date, { day: 'numeric', month: 'short' });
-}
 
 /**
  * People Part 13: a loan's due date as its line says it. "Due 5 Dec" up to and on the day; "Was due 5 Dec",
@@ -27,15 +24,6 @@ export function dueLine(dueDate: string, today: string): { text: string; late: b
 export function latestDueDate(today: string): string {
   const [y, m, d] = today.split('-');
   return `${Number(y) + 10}-${m}-${m === '02' && d === '29' ? '28' : d}`;
-}
-
-/** Whole days from one YYYY-MM-DD to another, counted on the calendar. */
-export function daysBetween(from: string, to: string): number {
-  const at = (d: string) => {
-    const [y, m, day] = d.split('-').map(Number);
-    return Date.UTC(y, m - 1, day);
-  };
-  return Math.round((at(to) - at(from)) / 86_400_000);
 }
 
 /** "4th", "22nd": a day of the month with its English ending. */

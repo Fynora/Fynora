@@ -1,7 +1,9 @@
 import type { SummaryFilters } from '../api/endpoints';
-import { formatDate } from '../utils/date';
+import { formatDate } from './calendar';
 import { lastDayOf } from '../pages/reportSections/reportFormat';
 import { parseLedgerUrlFilters } from './ledgerUrlFilters';
+
+export { monthsBetween } from './calendar';
 
 /**
  * What the Transactions page shows, read from its address and written back to it. The address is the
@@ -40,7 +42,6 @@ const AMOUNT = /^\d{1,12}(\.\d{1,2})?$/;
 /** The most days a chosen range can have and still be drawn one bar a day. */
 const MOST_DAY_BARS = 31;
 
-const pad = (n: number) => String(n).padStart(2, '0');
 
 function daysIn(from: string, to: string): number {
   const at = (date: string) => { const [y, m, d] = date.split('-').map(Number); return Date.UTC(y, m - 1, d); };
@@ -91,18 +92,6 @@ export function up(period: Period): { to: Period; label: string } | null {
   if (period.kind !== 'day') return { to: { kind: 'all' }, label: 'All dates' };
   const month = period.day.slice(0, 7);
   return { to: { kind: 'month', month }, label: monthName(month) };
-}
-
-/** Both ends included, newest first; none when the last month is before the first. */
-export function monthsBetween(first: string, last: string): string[] {
-  const months: string[] = [];
-  let [y, m] = last.split('-').map(Number);
-  while (`${y}-${pad(m)}` >= first) {
-    months.push(`${y}-${pad(m)}`);
-    m -= 1;
-    if (m === 0) { y -= 1; m = 12; }
-  }
-  return months;
 }
 
 function amount(text: string | null): number | undefined {

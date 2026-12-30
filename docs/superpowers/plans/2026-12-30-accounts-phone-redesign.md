@@ -67,12 +67,12 @@ The design and this plan go in PR 1. Before each push, check the repository's vi
 
 **Interfaces, produces:** `calendar.ts` exports `withSep`, `formatDate(value, options?)`, `dayMonth(date)`, `daysBetween(from, to)`, `longMonth(month, withYear?)`, `monthsBetween(first, last)`: the web's functions, moved and not rewritten. `amountOwed.ts` gains on the phone `readBalance`, `isBalanceUnknown`, `leftOutNote`.
 
-- [ ] **Step 1: Write `calendar.test.ts`** with the web's existing cases for these six functions, and `daysBetween` over 29 February 2028. Run it in both apps. Expected: FAIL, module not found.
-- [ ] **Step 2: Move the six functions on the web.** The four old files export them again from `calendar.ts` (`export { formatDate, withSep } from '../lib/calendar'`), so no other web file changes.
-- [ ] **Step 3: Copy `calendar.ts` to the phone.** The phone's own `format.ts` and `personSummary.ts` stay as they are.
-- [ ] **Step 4: Make `amountOwed.ts` one file.** Take the web's, with the two comments that name a side reworded to suit both. The phone's `isAmountOwedUnknown` and `unknownCardsNote` stay in a second file, `lib/amountOwedOld.ts`, until Task 3 removes it.
-- [ ] **Step 5: Add `amountOwed.ts` and `calendar.ts` to `SHARED`.** Run the check with and without `--self-test`. Expected: 5 files the same.
-- [ ] **Step 6: Run** both type checks, the web tests that import the four changed files, and the phone's `calendar` and `amountOwed` tests. Expected: PASS. **Commit** `refactor(shared): one set of date words and balance rules`.
+- [x] **Step 1: Write `calendar.test.ts`** with the web's existing cases for these six functions, and `daysBetween` over 29 February 2028. Run it in both apps. Expected: FAIL, module not found.
+- [x] **Step 2: Move the six functions on the web.** The four old files export them again from `calendar.ts` (`export { formatDate, withSep } from '../lib/calendar'`), so no other web file changes.
+- [x] **Step 3: Copy `calendar.ts` to the phone.** The phone's own `format.ts` and `personSummary.ts` stay as they are.
+- [x] **Step 4: Make `amountOwed.ts` one file.** Take the web's, with the two comments that name a side reworded to suit both. The phone's `isAmountOwedUnknown` and `unknownCardsNote` stay in a second file, `lib/amountOwedOld.ts`, until Task 3 removes it.
+- [x] **Step 5: Add `amountOwed.ts` and `calendar.ts` to `SHARED`.** Run the check with and without `--self-test`. Expected: 5 files the same.
+- [x] **Step 6: Run** both type checks, the web tests that import the four changed files, and the phone's `calendar` and `amountOwed` tests. Expected: PASS. **Commit** `refactor(shared): one set of date words and balance rules`.
 
 ### Task 2: The account rules on the phone
 

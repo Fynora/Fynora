@@ -2,7 +2,7 @@ import { StyleSheet, Text, useWindowDimensions } from 'react-native';
 import type { NetWorthData } from '../../api/endpoints';
 import { Card } from '../Card';
 import { TrendChart } from '../charts/TrendChart';
-import { unknownCardsNote } from '../../lib/amountOwed';
+import { unknownCardsNote } from '../../lib/amountOwedOld';
 import { spacing, typography, useTheme } from '../../theme';
 
 /** Net worth in one small card: the screen is about investments, but this is the trend's only home. */

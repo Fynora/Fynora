@@ -7,7 +7,7 @@ import { usePreventScreenCapture } from '../lib/screenCapture';
 import { accountsApi } from '../api/endpoints';
 import { AccountFormSheet } from './AccountFormSheet';
 import { AddAmountOwedSheet, AmountOwedNotKnown } from './AddAmountOwedSheet';
-import { isAmountOwedUnknown } from '../lib/amountOwed';
+import { isAmountOwedUnknown } from '../lib/amountOwedOld';
 import { Button } from '../components/Button';
 import { Card, EmptyState } from '../components/Card';
 import { LoadFailed } from '../components/LoadFailed';

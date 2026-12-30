@@ -1,4 +1,7 @@
 import type { Account } from '../types';
+import { longMonth } from './calendar';
+
+export { longMonth } from './calendar';
 
 /**
  * Which calendar months one account's statements cover, from the server's coverage report alone:
@@ -13,7 +16,6 @@ export interface AccountMonths { chips: MonthChip[]; missing: string[]; next: st
 export interface CoveredPeriod { periodStart: string; periodEnd: string; approximate?: boolean }
 
 const SHOWN = 6;
-const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const monthOf = (date: string) => date.slice(0, 7);
 const yearOf = (date: string) => date.slice(0, 4);
@@ -67,11 +69,6 @@ export function accountMonths(segments: CoveredPeriod[], today: string): Account
   };
 }
 
-/** "September", or "September 2026" */
-export function longMonth(month: string, withYear = false): string {
-  const [y, m] = month.split('-').map(Number);
-  return withYear ? `${NAMES[m - 1]} ${y}` : NAMES[m - 1];
-}
 /** "Sep" */
 export const shortMonth = (month: string): string => longMonth(month).slice(0, 3);
 

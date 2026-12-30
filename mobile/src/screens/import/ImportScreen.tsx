@@ -81,7 +81,8 @@ import {
 } from '../../lib/bankChoice';
 import { BankField } from '../../components/BankField';
 import { canConfirmImport } from '../../lib/importGate';
-import { amountOwedToSend, isAmountOwedUnknown, readAmountOwed, shouldAskAmountOwed } from '../../lib/amountOwed';
+import { amountOwedToSend, readAmountOwed, shouldAskAmountOwed } from '../../lib/amountOwed';
+import { isAmountOwedUnknown } from '../../lib/amountOwedOld';
 import { AmountOwedQuestion } from './AmountOwedQuestion';
 import { isUnsupportedStatementFile, pickStatement, type PickedStatement } from '../../lib/statementFile';
 import { useAuth } from '../../context/AuthContext';
