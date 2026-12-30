@@ -17,6 +17,9 @@ interface Row { title: string; detail?: string; action: string; to?: string; des
 
 const over = (amount: number | null) => (amount !== null && Math.round(amount) > 0 ? `${rupees(amount)} over its limit` : null);
 
+/** The account itself when the row is about one, else the list of them. */
+const accountLink = (a: NeedsYouAction) => (a.count === 1 && a.targetId ? `/app/accounts?account=${a.targetId}` : '/app/accounts');
+
 /** What each kind says, and where its action leads. Duplicates have no page: they open in place. */
 const ROWS: Record<NeedsYouKind, (a: NeedsYouAction) => Row> = {
   CARD_BILL: (a) => {
@@ -25,14 +28,14 @@ const ROWS: Record<NeedsYouKind, (a: NeedsYouAction) => Row> = {
     return {
       title: a.count === 1 ? `${a.name ?? 'Card'} bill due ${due}` : `${a.count} card bills due, first on ${due}`,
       detail: (a.count === 1 ? [owed] : [a.name, owed]).filter(Boolean).join(', '),
-      action: a.count === 1 ? 'Open card' : 'Open cards', to: '/app/accounts', destination: 'accounts',
+      action: a.count === 1 ? 'Open card' : 'Open cards', to: accountLink(a), destination: 'accounts',
     };
   },
   LOW_BALANCE: (a) => ({
     title: a.count === 1 ? `${a.name ?? 'An account'} is running low` : `${a.count} accounts are running low`,
     detail: a.amount === null ? undefined
       : a.count === 1 ? `${signedRupees(a.amount)} left` : `Lowest: ${a.name}, ${signedRupees(a.amount)}`,
-    action: a.count === 1 ? 'Open account' : 'Open accounts', to: '/app/accounts', destination: 'accounts',
+    action: a.count === 1 ? 'Open account' : 'Open accounts', to: accountLink(a), destination: 'accounts',
   }),
   BUDGET_REACHED: (a) => ({
     title: a.count === 1 ? `${a.name ?? 'A'} budget reached` : `${a.count} budgets reached`,

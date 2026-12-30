@@ -18,7 +18,7 @@ const AUTO_REMASK_MS = 8000;
  * screen by default during a screen share or over someone's shoulder. It protects against a glance,
  * not against an attacker — anyone who can read the page can click the button.
  *
- * <b>Why a component rather than a third copy.</b> Setup.tsx had this behaviour and Import.tsx had
+ * <b>Why a component rather than a third copy.</b> The old accounts page had this behaviour and Import.tsx had
  * neither half of it: the detected-account field rendered the masked number outright with no
  * toggle, while the account summary line showed a hard-coded "•••• ••••" with no way to reveal it
  * at all. Two screens showing the same field three different ways is how the next screen ends up

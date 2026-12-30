@@ -28,7 +28,7 @@ import static org.mockito.Mockito.*;
 
 /**
  * Locks in a real bug found during a full-application review: update() previously called
- * a.setBalance(req.balance()) unconditionally. Setup.tsx's "Rename Account" action sends a
+ * a.setBalance(req.balance()) unconditionally. The old accounts page's "Rename Account" sent a
  * partial payload ({name, accountType} only), so req.balance() would be null -- and since
  * `balance` is NOT NULL at the DB level (V1__init_schema.sql), accountRepository.save() would
  * have thrown a constraint violation on every rename. Same reasoning applies to creditLimit/
@@ -115,7 +115,7 @@ class AccountServiceTest {
 
     @Test
     void update_withOnlyNameAndAccountType_doesNotWipeOutBalanceCreditLimitOrDueDate() {
-        // Exactly the payload Setup.tsx's rename action sends.
+        // Exactly the payload a rename alone sends.
         when(accountRepository.findById(accountId)).thenReturn(java.util.Optional.of(existingAccount()));
         when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -317,6 +317,24 @@ class AccountServiceTest {
                 .isEqualTo(org.springframework.http.HttpStatus.BAD_REQUEST);
 
         verifyNoInteractions(accountRepository);
+    }
+
+    /** Postgres gives rows back in whatever order they lie, and an edited row moves. */
+    @Test
+    void listForUser_keepsTheOrderTheAccountsWereMadeInWhateverOrderTheRowsComeBack() {
+        Account first = existingAccount();
+        Account second = existingAccount();
+        Account third = existingAccount();
+        List<Account> made = List.of(first, second, third);
+        for (int i = 0; i < made.size(); i++) {
+            ReflectionTestUtils.setField(made.get(i), "id", new UUID(0, i + 1));
+            // The last two in the same instant, as one import can make them: the id decides.
+            ReflectionTestUtils.setField(made.get(i), "createdAt", Instant.parse("2026-06-01T00:00:00Z").plusSeconds(Math.min(i, 1)));
+        }
+        when(accountRepository.findByUserId(userId)).thenReturn(List.of(third, second, first));
+
+        assertThat(accountService.listForUser(userId)).extracting(AccountDto::id)
+                .containsExactly(first.getId(), second.getId(), third.getId());
     }
 
     @Test

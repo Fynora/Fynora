@@ -92,7 +92,7 @@ export default function StatementHistory() {
         {page.status === 'failed' && (
           <GlassPanel role="alert" className="py-10 text-center">
             <h2 className="font-display text-base font-semibold text-ink">We couldn't load your statements.</h2>
-            <button type="button" onClick={page.retry} className="dash-button mt-4 min-h-[44px]">Try again</button>
+            <button type="button" onClick={page.retry} className="dash-button mt-4 !min-h-[44px]">Try again</button>
           </GlassPanel>
         )}
         {page.status === 'ready' && groups.length > 0 && (
@@ -104,7 +104,7 @@ export default function StatementHistory() {
             <div>
               <h2 className="cover-title">Every statement you import is kept here</h2>
               <p className="cover-line">Once you import one, you can see which days it covers, download the original and open its transactions.</p>
-              <button type="button" onClick={toImport} className="flow-button mt-6 min-h-[44px]">Import your first statement</button>
+              <button type="button" onClick={toImport} className="flow-button mt-6">Import your first statement</button>
             </div>
             <div aria-hidden="true" className="cover-boxes">{Array.from({ length: 18 }, (_, i) => <i key={i} />)}</div>
           </section>
@@ -113,7 +113,7 @@ export default function StatementHistory() {
         {groups.length > 0 && (
           <div className={`cover-two${page.wide && chosen ? ' has-details' : ''}`}>
             <StatementList
-              groups={groups} dates={page.dates} chosenId={chosen?.kind === 'statement' ? chosen.statement.id : null}
+              startAccount={page.startAccount} groups={groups} dates={page.dates} chosenId={chosen?.kind === 'statement' ? chosen.statement.id : null}
               onChoose={page.choose} onDownload={(s) => { void actions.downloadOriginal(s); }} downloadError={actions.downloadError}
             />
             <DetailsFrame wide={page.wide} open={chosen !== null} shownId={chosen?.kind === 'statement' ? chosen.statement.id : chosen?.gap.start ?? null} onClose={page.close}>

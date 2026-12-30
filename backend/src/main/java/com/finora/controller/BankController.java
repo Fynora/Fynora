@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * Backs the manual "add account" bank picker (Setup.tsx) and anywhere else the frontend needs
+ * Backs the manual "add account" bank picker (AddAccountDialog.tsx) and anywhere else the frontend needs
  * the full list of banks Finora recognizes, without hardcoding bank names/colors client-side.
  * Not user-scoped -- this is reference data, the same for every user, so no CurrentUser dependency
  * is needed here.
