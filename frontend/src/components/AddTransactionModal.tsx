@@ -6,6 +6,7 @@ import { accountsApi, categoriesApi, transactionsApi, type CreateTransactionPayl
 import { newIdempotencyKey } from '../lib/idempotencyKey';
 import { latestTransactionDate, toLocalDateString } from '../utils/date';
 import { useDialogA11y } from '../design-system';
+import { trackNavigation } from '../lib/trackNavigation';
 
 /**
  * Wires up TransactionController.create() / transactionsApi.create() -- both already existed,
@@ -120,7 +121,8 @@ export function AddTransactionModal({ onClose, onSaved }: { onClose: () => void;
                   : "You'll need an account before adding a transaction by hand."}
               </p>
               <Link
-                to="/app/setup"
+                to="/app/accounts"
+                onClick={() => { trackNavigation('accounts', 'contextual'); onClose(); }}
                 className="inline-block bg-primary text-on-primary hover:bg-primary-dark px-4 py-2 rounded-lg text-xs font-semibold"
               >
                 Add an account
@@ -136,7 +138,7 @@ export function AddTransactionModal({ onClose, onSaved }: { onClose: () => void;
                     id="add-txn-account"
                     value={selectedAccountId}
                     onChange={(e) => setAccountId(e.target.value)}
-                    className="bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full"
+                    className="tx-select bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full"
                   >
                     {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                   </select>
@@ -147,7 +149,7 @@ export function AddTransactionModal({ onClose, onSaved }: { onClose: () => void;
                 </div>
                 <div>
                   <label htmlFor="add-txn-type" className="block text-2xs uppercase text-muted mb-1">Type</label>
-                  <select id="add-txn-type" value={type} onChange={(e) => setType(e.target.value as 'INCOME' | 'EXPENSE')} className="bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full">
+                  <select id="add-txn-type" value={type} onChange={(e) => setType(e.target.value as 'INCOME' | 'EXPENSE')} className="tx-select bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full">
                     <option value="EXPENSE">Expense</option>
                     <option value="INCOME">Income</option>
                   </select>
@@ -162,7 +164,7 @@ export function AddTransactionModal({ onClose, onSaved }: { onClose: () => void;
                 </div>
                 <div>
                   <label htmlFor="add-txn-category" className="block text-2xs uppercase text-muted mb-1">Category</label>
-                  <select id="add-txn-category" value={category} onChange={(e) => setCategory(e.target.value)} className="bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full">
+                  <select id="add-txn-category" value={category} onChange={(e) => setCategory(e.target.value)} className="tx-select bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full">
                     <option value="">Let Fynora categorize it</option>
                     {categories.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>

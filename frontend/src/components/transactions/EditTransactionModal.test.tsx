@@ -130,3 +130,12 @@ it('makes a new category in place and chooses it', async () => {
   await waitFor(() => expect(box()).toHaveTextContent('Travel'));
   expect(categoriesApi.create).toHaveBeenCalledWith('Travel', 'plane', 'blue');
 });
+
+it('does not save without a date, which would keep the old one and say it was saved', async () => {
+  const user = show();
+  await user.clear(screen.getByLabelText('Date'));
+  expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  await user.type(screen.getByLabelText('Date'), '2026-08-16');
+  await save(user);
+  expect(transactionsApi.update).toHaveBeenCalledWith('t1', expect.objectContaining({ date: '2026-08-16' }));
+});
