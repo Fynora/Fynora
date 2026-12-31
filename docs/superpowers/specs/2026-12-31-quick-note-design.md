@@ -1,7 +1,7 @@
 # Quick note: design
 
 Date: 31 December 2026. Status: approved by Sid on 31 December 2026, with mock-up version 2.
-Nothing is built. Build plan for step 1: `docs/superpowers/plans/2026-12-31-quick-note.md`; the
+The server part of step 1 is built (same day); the phone part is not started. Build plan for step 1: `docs/superpowers/plans/2026-12-31-quick-note.md`; the
 calls made while planning (a server switch, the label shown in step 1, the 45-day question moving
 to step 2) are listed at its top.
 
