@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { AccessibilityInfo, Platform } from 'react-native';
+import { AccessibilityInfo, Keyboard, Platform, ScrollView, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as SecureStore from 'expo-secure-store';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { entitlementsApi, notesApi, type QuickNote, type QuickNoteSave } from '../api/endpoints';
-import { AppCoveredProvider } from '../components/AppModal';
+import { AppCoveredProvider, AppModal } from '../components/AppModal';
 import { todayForNote } from '../lib/quickNote';
 import { loadDraft, loadUnsent, saveDraft, saveUnsent, type UnsentNote } from '../lib/quickNoteDraft';
 import { usePreventScreenCapture } from '../lib/screenCapture';
@@ -16,18 +16,30 @@ jest.mock('../api/endpoints', () => ({
   entitlementsApi: { mine: jest.fn() },
 }));
 jest.mock('../lib/screenCapture', () => ({ usePreventScreenCapture: jest.fn() }));
-const mockNav = { goBack: jest.fn(), navigate: jest.fn() };
+// What the screen asked to be told about by the stack it sits in, by name, so a test can say it happened.
+const mockHeard: Record<string, ((event: { data: { closing: boolean } }) => void)[]> = {};
+const mockNav = {
+  goBack: jest.fn(),
+  navigate: jest.fn(),
+  addListener: jest.fn((name: string, heard: (event: { data: { closing: boolean } }) => void) => {
+    (mockHeard[name] ??= []).push(heard);
+    return () => { mockHeard[name] = mockHeard[name].filter((one) => one !== heard); };
+  }),
+};
+const slidIn = () => act(() => (mockHeard.transitionEnd ?? []).forEach((heard) => heard({ data: { closing: false } })));
+const slidOut = () => act(() => (mockHeard.transitionEnd ?? []).forEach((heard) => heard({ data: { closing: true } })));
 let mockParams: { nonce: number } | undefined;
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => mockNav, useRoute: () => ({ params: mockParams }) }));
 // The real box, with a focus that can be watched: the test renderer gives a box no focus of its own.
 const mockFocus = jest.fn();
 const mockBlur = jest.fn();
+const mockIsFocused = jest.fn(() => false);
 jest.mock('../components/TextInput', () => {
   const React = jest.requireActual('react');
   const { TextInput: Native } = jest.requireActual('react-native');
   return {
     TextInput: ({ ref, ...props }: { ref?: unknown }) => {
-      React.useImperativeHandle(ref, () => ({ focus: mockFocus, blur: mockBlur }));
+      React.useImperativeHandle(ref, () => ({ focus: mockFocus, blur: mockBlur, isFocused: mockIsFocused }));
       return React.createElement(Native, props);
     },
   };
@@ -83,6 +95,8 @@ afterEach(() => client.clear());
 beforeEach(() => {
   jest.clearAllMocks();
   mockParams = undefined;
+  mockIsFocused.mockReturnValue(false);
+  Object.keys(mockHeard).forEach((name) => { delete mockHeard[name]; });
   stored = new Map();
   jest.spyOn(SecureStore, 'getItemAsync').mockImplementation(async (key) => stored.get(key) ?? null);
   jest.spyOn(SecureStore, 'setItemAsync').mockImplementation(async (key, value) => { stored.set(key, value); });
@@ -128,6 +142,27 @@ describe('what it shows', () => {
     expect(scrolls.getByText('₹250')).toBeOnTheScreen();
     expect(scrolls.getByRole('radio', { name: 'Cash' })).toBeOnTheScreen();
     expect(scrolls.getByRole('button', { name: 'Add tea' })).toBeOnTheScreen();
+  });
+
+  // Seen on an iPhone simulator at the largest text size: asked to show its end while the keyboard was
+  // still rising, the part that scrolls stayed at its top, and how the note is paid was cut off with the
+  // words used before out of sight. Asked again once the keyboard had risen, it moved.
+  it('shows the end of the part that scrolls once the keyboard has risen', async () => {
+    const listeners: Record<string, (() => void)[]> = {};
+    const add = jest.spyOn(Keyboard, 'addListener').mockImplementation((name, fn) => {
+      (listeners[name] ??= []).push(fn as () => void);
+      return { remove: jest.fn() } as never;
+    });
+    const scrollToEnd = jest.spyOn(ScrollView.prototype as unknown as { scrollToEnd: (to: unknown) => void }, 'scrollToEnd').mockImplementation(() => {});
+    try {
+      await show();
+      scrollToEnd.mockClear();
+      act(() => (listeners.keyboardDidShow ?? []).forEach((risen) => risen()));
+      expect(scrollToEnd).toHaveBeenCalledWith({ animated: false });
+    } finally {
+      add.mockRestore();
+      scrollToEnd.mockRestore();
+    }
   });
 
   it('has Close before anything is saved and Done after, and both close it', async () => {
@@ -1105,6 +1140,293 @@ describe('the keyboard', () => {
     mockFocus.mockClear();
     mockParams = { nonce: 2 };
     shown.rerender(tree(false));
+    await act(async () => {});
+    expect(mockFocus).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Seen on an Android emulator, with the keyboard's own state read from the system each time. Asking for
+// the keyboard as the screen opened from the quick-actions tile did not bring it: the box counted as
+// focused and no keyboard came. Asked again once the screen had finished sliding in, it came. And a box
+// that still held the focus after the back button had put the keyboard away was not given it by being
+// asked again, until it had let go of the focus first.
+describe('the keyboard on Android', () => {
+  const originalOS = Platform.OS;
+  let up: jest.SpyInstance;
+  beforeEach(() => {
+    Platform.OS = 'android';
+    up = jest.spyOn(Keyboard, 'isVisible').mockReturnValue(false);
+  });
+  afterEach(() => {
+    Platform.OS = originalOS;
+    up.mockRestore();
+  });
+
+  it('asks again once the screen has slid in, when the keyboard has not come', async () => {
+    await show();
+    mockFocus.mockClear();
+
+    slidIn();
+
+    expect(mockFocus).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask again once the screen has slid in when the keyboard is up', async () => {
+    await show();
+    mockFocus.mockClear();
+    up.mockReturnValue(true);
+
+    slidIn();
+
+    expect(mockFocus).not.toHaveBeenCalled();
+    expect(mockBlur).not.toHaveBeenCalled();
+  });
+
+  it('does not ask when the screen has slid away', async () => {
+    await show();
+    mockFocus.mockClear();
+
+    slidOut();
+
+    expect(mockFocus).not.toHaveBeenCalled();
+  });
+
+  it('does not ask once the screen has slid in while the lock covers the app', async () => {
+    await show(true);
+
+    slidIn();
+
+    expect(mockFocus).not.toHaveBeenCalled();
+  });
+
+  it('does not ask once the screen has slid in when quick notes are switched off', async () => {
+    jest.mocked(entitlementsApi.mine).mockResolvedValue(plan(false));
+    await show();
+    mockFocus.mockClear();
+
+    slidIn();
+
+    expect(mockFocus).not.toHaveBeenCalled();
+  });
+
+  it('stops listening for the slide when the screen goes', async () => {
+    const shown = await show();
+    shown.unmount();
+
+    expect(mockHeard.transitionEnd ?? []).toHaveLength(0);
+  });
+
+  it('lets go of the focus first when the box holds it with no keyboard, then asks', async () => {
+    mockParams = { nonce: 1 };
+    const shown = await show();
+    mockFocus.mockClear();
+    mockBlur.mockClear();
+    mockIsFocused.mockReturnValue(true);
+
+    mockParams = { nonce: 2 };
+    shown.rerender(tree(false));
+    await act(async () => {});
+
+    expect(mockBlur).toHaveBeenCalledTimes(1);
+    expect(mockFocus).toHaveBeenCalledTimes(1);
+    expect(mockBlur.mock.invocationCallOrder[0]).toBeLessThan(mockFocus.mock.invocationCallOrder[0]);
+  });
+
+  it('keeps the focus when the box holds it and the keyboard is up', async () => {
+    mockParams = { nonce: 1 };
+    const shown = await show();
+    mockBlur.mockClear();
+    mockIsFocused.mockReturnValue(true);
+    up.mockReturnValue(true);
+
+    mockParams = { nonce: 2 };
+    shown.rerender(tree(false));
+    await act(async () => {});
+
+    expect(mockBlur).not.toHaveBeenCalled();
+  });
+
+  // Seen on the same emulator: after a lock that came down over the open screen with the keyboard up,
+  // the box was asked as the lock lifted, counted as focused, and no keyboard came. Asked again 0.4 of a
+  // second later, it came.
+  describe('asking again when the keyboard has not come', () => {
+    let rose: (() => void)[];
+    let add: jest.SpyInstance;
+    beforeEach(() => {
+      jest.useFakeTimers();
+      rose = [];
+      add = jest.spyOn(Keyboard, 'addListener').mockImplementation((name, fn) => {
+        if (name === 'keyboardDidShow') rose.push(fn as () => void);
+        return { remove: () => { rose = rose.filter((one) => one !== fn); } } as never;
+      });
+    });
+    afterEach(() => {
+      add.mockRestore();
+      jest.useRealTimers();
+    });
+    const wait = (ms: number) => act(() => { jest.advanceTimersByTime(ms); });
+
+    it('asks again a moment later, and once more after that, then stops', async () => {
+      await show();
+      expect(mockFocus).toHaveBeenCalledTimes(1);
+
+      wait(399);
+      expect(mockFocus).toHaveBeenCalledTimes(1);
+      wait(1);
+      expect(mockFocus).toHaveBeenCalledTimes(2);
+      wait(600);
+      expect(mockFocus).toHaveBeenCalledTimes(3);
+      wait(10_000);
+      expect(mockFocus).toHaveBeenCalledTimes(3);
+    });
+
+    it('lets go of the focus first each time it asks again, since the box counts as focused by then', async () => {
+      await show();
+      mockIsFocused.mockReturnValue(true);
+      mockBlur.mockClear();
+
+      wait(400);
+
+      expect(mockBlur).toHaveBeenCalledTimes(1);
+      expect(mockBlur.mock.invocationCallOrder[0]).toBeLessThan(mockFocus.mock.invocationCallOrder[1]);
+    });
+
+    it('does not ask again once the keyboard has come, even if the person then puts it away', async () => {
+      await show();
+      mockFocus.mockClear();
+      act(() => rose.forEach((risen) => risen()));
+
+      wait(10_000);
+
+      expect(mockFocus).not.toHaveBeenCalled();
+    });
+
+    it('does not ask again when the keyboard was already up', async () => {
+      up.mockReturnValue(true);
+      await show();
+      mockFocus.mockClear();
+      up.mockReturnValue(false);
+
+      wait(10_000);
+
+      expect(mockFocus).not.toHaveBeenCalled();
+    });
+
+    it('does not ask again once the lock has come down', async () => {
+      const shown = await show();
+      mockFocus.mockClear();
+      shown.rerender(tree(true));
+      await act(async () => {});
+
+      wait(10_000);
+
+      expect(mockFocus).not.toHaveBeenCalled();
+    });
+
+    it('does not ask again once the screen has gone', async () => {
+      const shown = await show();
+      mockFocus.mockClear();
+      shown.unmount();
+
+      wait(10_000);
+
+      expect(mockFocus).not.toHaveBeenCalled();
+    });
+
+    it('starts over when the lock lifts', async () => {
+      const shown = await show(true);
+      wait(10_000);
+      expect(mockFocus).not.toHaveBeenCalled();
+
+      shown.rerender(tree(false));
+      await act(async () => {});
+      expect(mockFocus).toHaveBeenCalledTimes(1);
+      wait(400);
+      expect(mockFocus).toHaveBeenCalledTimes(2);
+    });
+
+    it('never asks again on an iPhone', async () => {
+      Platform.OS = 'ios';
+      await show();
+      mockFocus.mockClear();
+
+      wait(10_000);
+
+      expect(mockFocus).not.toHaveBeenCalled();
+    });
+  });
+
+  it('leaves an iPhone as it was: no letting go first, and no asking again after the slide', async () => {
+    Platform.OS = 'ios';
+    mockParams = { nonce: 1 };
+    const shown = await show();
+    mockFocus.mockClear();
+    mockBlur.mockClear();
+    mockIsFocused.mockReturnValue(true);
+
+    slidIn();
+    expect(mockFocus).not.toHaveBeenCalled();
+
+    mockParams = { nonce: 2 };
+    shown.rerender(tree(false));
+    await act(async () => {});
+    expect(mockBlur).not.toHaveBeenCalled();
+    expect(mockFocus).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Seen on an iPhone simulator: the link arrived while a sheet was open. A sheet is drawn above every
+// screen, so the typing screen opened underneath it, the keyboard rose over the sheet, and anything
+// typed went into a box nobody could see.
+describe('under a sheet', () => {
+  const underSheet = (sheet: boolean, opened = true) => (
+    <View>
+      {opened ? tree(false) : null}
+      <AppModal visible={sheet}><Text>a sheet</Text></AppModal>
+    </View>
+  );
+  // The sheet is there first, as it was on the phone, and the screen opens after it.
+  async function showUnderSheet(sheet: boolean) {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const shown = render(underSheet(sheet, false));
+    shown.rerender(underSheet(sheet));
+    await act(async () => {});
+    return shown;
+  }
+
+  it('does not take the keyboard while a sheet is over the app, and does once the sheet is gone', async () => {
+    const shown = await showUnderSheet(true);
+    expect(mockFocus).not.toHaveBeenCalled();
+    shown.rerender(underSheet(false));
+    await act(async () => {});
+    expect(mockFocus).toHaveBeenCalledTimes(1);
+  });
+
+  it('cannot be typed in while a sheet is over the app, and can once the sheet is gone', async () => {
+    const shown = await showUnderSheet(true);
+    expect(box()).toHaveProp('editable', false);
+    shown.rerender(underSheet(false));
+    await act(async () => {});
+    expect(box()).toHaveProp('editable', true);
+  });
+
+  it('gives the keyboard straight back if the box takes it while a sheet is over the app', async () => {
+    await showUnderSheet(true);
+    mockBlur.mockClear();
+
+    act(() => box().props.onFocus());
+
+    expect(mockBlur).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts the keyboard away when a sheet opens over the screen, and takes it back after', async () => {
+    const shown = await showUnderSheet(false);
+    expect(mockBlur).not.toHaveBeenCalled();
+    shown.rerender(underSheet(true));
+    await act(async () => {});
+    expect(mockBlur).toHaveBeenCalledTimes(1);
+    mockFocus.mockClear();
+    shown.rerender(underSheet(false));
     await act(async () => {});
     expect(mockFocus).toHaveBeenCalledTimes(1);
   });

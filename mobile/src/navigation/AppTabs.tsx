@@ -228,6 +228,10 @@ export function Tabs() {
   // opens over the tabs; FloatingTabBar does the same for a change of page inside them.
   const scroll = useTabBarScrollState(insets.bottom);
   useEffect(() => navigation.addListener('focus', () => showTabBar(scroll)), [navigation, scroll]);
+  // The quick-action sheet belongs to the tabs, and is drawn above every screen. When another screen
+  // comes over the tabs (the quick-note link can do that with the sheet open) it would stay on top of
+  // that screen, so it closes.
+  useEffect(() => navigation.addListener('blur', () => setSheetVisible(false)), [navigation]);
 
   return (
     // GlassScreen, not a plain View: the mesh backdrop sits behind every tab. The tab bar is the

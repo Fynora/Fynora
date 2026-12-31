@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 import { AppTabs, MoreNavigator, Tabs } from './AppTabs';
 import { TourTargetProvider, useOnTourTargetMoved, useTourTarget } from '../onboarding/TourTargetRegistry';
@@ -254,11 +254,25 @@ describe('AppTabs floating tab pill', () => {
   });
 });
 
-it('listens for the tabs coming back to the front, once, so a bar sent away before Ask Fyn opened is there again', () => {
+it('listens for the tabs coming back to the front and for them being covered, once each, so a bar sent away before Ask Fyn opened is there again', () => {
   mockAddListener.mockClear();
   const { rerender } = render(<TourTargetProvider><Tabs /></TourTargetProvider>);
   rerender(<TourTargetProvider><Tabs /></TourTargetProvider>);
-  expect(mockAddListener.mock.calls.map(([event]) => event)).toEqual(['focus']);
+  expect(mockAddListener.mock.calls.map(([event]) => event)).toEqual(['focus', 'blur']);
+});
+
+// Seen on an iPhone simulator: the quick-note link arrived while the quick-action sheet was open, and
+// the sheet stayed over the typing screen that had opened behind it.
+it('closes the quick-action sheet when another screen comes over the tabs', () => {
+  mockAddListener.mockClear();
+  render(<TourTargetProvider><Tabs /></TourTargetProvider>);
+  fireEvent.press(screen.getByLabelText('Quick actions'));
+  expect(screen.getByText('Import statement')).toBeTruthy();
+
+  const leave = mockAddListener.mock.calls.find(([event]) => event === 'blur')![1];
+  act(() => leave());
+
+  expect(screen.queryByText('Import statement')).toBeNull();
 });
 
 describe('AppTabs floating + button', () => {

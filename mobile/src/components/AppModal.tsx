@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Modal, Platform, View, type ModalProps } from 'react-native';
 import { AppAlertOverlay, useAlertShowing } from './AppAlertOverlay';
 import { AppBannerOverlay } from './AppBannerOverlay';
@@ -33,6 +33,32 @@ export function useAppCovered(): boolean {
   const locked = useContext(AppCoveredContext);
   const launching = useContext(LaunchCoveredContext);
   return locked || launching;
+}
+
+// How many sheets are on the screen. A sheet is drawn in its own layer above every screen, so a screen
+// opened underneath one (a link can do that) cannot be seen. Seen on an iPhone simulator: the
+// quick-note typing screen opened under a sheet, took the keyboard over it, and what was typed went
+// into a box nobody could see. Such a screen asks here before it takes the keyboard.
+let sheetsUp = 0;
+const sheetWatchers = new Set<() => void>();
+function watchSheets(changed: () => void) {
+  sheetWatchers.add(changed);
+  return () => {
+    sheetWatchers.delete(changed);
+  };
+}
+function sheetUp(): () => void {
+  sheetsUp += 1;
+  sheetWatchers.forEach((changed) => changed());
+  return () => {
+    sheetsUp -= 1;
+    sheetWatchers.forEach((changed) => changed());
+  };
+}
+
+/** True while any sheet is on the screen, over whatever screen is open. */
+export function useSheetOverApp(): boolean {
+  return useSyncExternalStore(watchSheets, () => sheetsUp > 0);
 }
 
 /** How long an inner modal that was unmounted (so sends no dismiss event) gets to slide away. */
@@ -86,6 +112,9 @@ export function AppModal({ children, onRequestClose, onShow, onDismiss, animatio
   const [restoring, setRestoring] = useState(false);
 
   const nativeVisible = (visible && !parent?.restoring) || (presented && holds > 0);
+
+  // Counted for as long as it is asked onto the screen (see useSheetOverApp).
+  useEffect(() => (nativeVisible ? sheetUp() : undefined), [nativeVisible]);
 
   // Adjusted during render, so a modal never commits one frame in the wrong state.
   if (nativeVisible && !presented) setPresented(true);

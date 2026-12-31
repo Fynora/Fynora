@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation, useRoute, type NavigationProp, type ParamListBase, type RouteProp } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { notesApi, type PaidWith, type QuickNote } from '../api/endpoints';
-import { useAppCovered } from '../components/AppModal';
+import { useAppCovered, useSheetOverApp } from '../components/AppModal';
 import { GlassScreen } from '../components/GlassScreen';
 import { BIG_TEXT_MAX_SCALE } from '../components/moneyFlow/HeroText';
 import { TextInput, type TextBox } from '../components/TextInput';
@@ -51,16 +52,38 @@ const savedLabel = (note: QuickNote) => lineLabel(note.amount, note.words);
  * What is typed here goes to the server and into the phone's own protected storage, and nowhere else: not
  * into a log, an error report or an event. A failed save is reported by its kind alone.
  */
+/** On Android, when to look whether the keyboard came for the asking (see where it is used). */
+const ASKS_AGAIN_AFTER_MS = [400, 1000];
+
+/**
+ * Gives the box the keyboard. On Android a box that already holds the focus is not given the keyboard by
+ * being asked again: the back button puts the keyboard away and leaves the focus where it was, and after
+ * that asking did nothing (seen on an Android emulator, with the keyboard's state read from the system).
+ * So there it lets go of the focus first.
+ */
+function takeKeyboard(box: TextBox | null) {
+  if (!box) return;
+  if (Platform.OS === 'android' && box.isFocused() && !Keyboard.isVisible()) box.blur();
+  box.focus();
+}
+
 export function QuickNoteScreen() {
   usePreventScreenCapture();
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
+  // The same thing, as the stack this screen sits in: that is what says when the screen has slid in.
+  const stack = useNavigation<NativeStackNavigationProp<OverTabsParamList, 'QuickNote'>>();
   const { params } = useRoute<RouteProp<OverTabsParamList, 'QuickNote'>>();
   const client = useQueryClient();
   const tabBar = useTabBarSpace();
   const keyboardUp = useKeyboardVisible();
-  const covered = useAppCovered();
+  // Under the lock, or under a sheet: a sheet is drawn above every screen, and the link can open this
+  // screen while one is up (seen on an iPhone simulator: the keyboard rose over the sheet and what was
+  // typed went into this box, out of sight). Either way the box waits until the screen can be seen.
+  const locked = useAppCovered();
+  const underSheet = useSheetOverApp();
+  const covered = locked || underSheet;
   const { on, known } = useQuickNotesOn();
   // Off only once the server has said so. With no signal the box stays: the line is kept for later.
   const off = known && !on;
@@ -98,6 +121,13 @@ export function QuickNoteScreen() {
   const draftWrites = useRef<Promise<void>>(Promise.resolve());
 
   const showEnd = () => scroller.current?.scrollToEnd({ animated: false });
+  // Asked while the keyboard is still rising, the part that scrolls does not move (seen on an iPhone
+  // simulator at the largest text size: it stayed at its top). So it is asked again once the keyboard
+  // has risen.
+  useEffect(() => {
+    const risen = Keyboard.addListener('keyboardDidShow', () => scroller.current?.scrollToEnd({ animated: false }));
+    return () => risen.remove();
+  }, []);
 
   function write(next: string) {
     line.current = next;
@@ -169,13 +199,49 @@ export function QuickNoteScreen() {
   const opening = params?.nonce;
   const wasCovered = useRef(covered);
   useEffect(() => {
-    if (covered) {
-      if (!wasCovered.current) input.current?.blur();
-    } else if (!off) {
-      input.current?.focus();
-    }
+    const before = wasCovered.current;
     wasCovered.current = covered;
+    if (covered) {
+      if (!before) input.current?.blur();
+      return undefined;
+    }
+    if (off) return undefined;
+    const up = Keyboard.isVisible();
+    takeKeyboard(input.current);
+    // On Android the keyboard does not always come for the asking. After a lock that came down over
+    // this screen with the keyboard up, the box was asked as the lock lifted, counted as focused, and
+    // no keyboard came; asked again 0.4 of a second later, it came (seen on an Android emulator). So
+    // there it looks again, twice, and asks again if the keyboard still has not come. Once it has come
+    // the looking stops, so a person who then puts it away keeps it away. An iPhone brought it for the
+    // first asking, and is left alone.
+    if (Platform.OS !== 'android' || up) return undefined;
+    let came = false;
+    const risen = Keyboard.addListener('keyboardDidShow', () => {
+      came = true;
+    });
+    const looks = ASKS_AGAIN_AFTER_MS.map((ms) => setTimeout(() => {
+      if (!came && !Keyboard.isVisible()) takeKeyboard(input.current);
+    }, ms));
+    return () => {
+      risen.remove();
+      looks.forEach(clearTimeout);
+    };
   }, [covered, off, opening]);
+
+  // On Android, asking as the screen opens does not always bring the keyboard: opened from the
+  // quick-actions tile, the box counted as focused and no keyboard came; asked again once the screen had
+  // finished sliding in, it came (seen on the same emulator). An iPhone brought it the first time, and
+  // is left alone.
+  const mayType = useRef(false);
+  useEffect(() => {
+    mayType.current = !covered && !off;
+  }, [covered, off]);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return undefined;
+    return stack.addListener('transitionEnd', (slide) => {
+      if (!slide.data.closing && mayType.current && !Keyboard.isVisible()) takeKeyboard(input.current);
+    });
+  }, [stack]);
 
   // A line left half typed is offered back, unless the person is already typing a new one.
   useEffect(() => {
