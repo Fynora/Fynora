@@ -20,9 +20,9 @@ const LAKHS = /^\d{1,2}(?:,\d{2})+,\d{3}$/;
 
 /** The rupee mark, in the ways it is typed, when it ends the text before the number. */
 const MARK_BEFORE_SIGN = /[₹₨]\s*$/;
-const MARK_BEFORE_LETTERS = /(^|[^A-Za-z])(?:rs\.?|inr)\s*$/i;
+const MARK_BEFORE_LETTERS = /(^|[^A-Za-z])(?:rs|inr)\.?\s*$/i;
 /** ...and when it starts the text after the number. "rsvp" and "inria" are words, not the mark. */
-const MARK_AFTER = /^\s*(?:[₹₨]|(?:rs\.?|inr)(?![A-Za-z]))/i;
+const MARK_AFTER = /^\s*(?:[₹₨]|(?:rs|inr)\.?(?![A-Za-z]))/i;
 /** "500/-" */
 const SLASH_DASH_AFTER = /^\s*\/-/;
 /** "2k": a k straight after the number, with no letter after it ("2kg" is two kilos). */

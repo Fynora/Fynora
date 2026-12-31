@@ -16,6 +16,7 @@ describe('reading a typed note line', () => {
     ['₹ 250 chai', 250, 'chai'], ['rs250 chai', 250, 'chai'], ['RS 250 chai', 250, 'chai'],
     ['INR 250 chai', 250, 'chai'], ['250rs chai', 250, 'chai'], ['250 Rs. chai', 250, 'chai'],
     ['250₹ chai', 250, 'chai'], ['chai ₹250', 250, 'chai'], ['chai rs. 250', 250, 'chai'],
+    ['Rs.250 chai', 250, 'chai'], ['chai rs.250', 250, 'chai'], ['INR.250 chai', 250, 'chai'], ['250 inr. chai', 250, 'chai'], ['चाय.250', 250, 'चाय.'],
     ['500/- auto', 500, 'auto'], ['auto 500/-', 500, 'auto'], ['auto 500/- station', 500, 'auto station'],
   ])('leaves the rupee mark out of the words: %s', (line, amount, words) =>
     expect(parseNoteLine(line)).toEqual({ amount, words }));
