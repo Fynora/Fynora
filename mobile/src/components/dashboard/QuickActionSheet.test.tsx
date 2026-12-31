@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Dimensions, ScrollView } from 'react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { Dimensions, ScrollView, StyleSheet } from 'react-native';
 import { QuickActionSheet, tilesFit } from './QuickActionSheet';
 import { ThemeProvider } from '../../theme';
 
@@ -115,11 +115,21 @@ describe('Quick note in the sheet', () => {
     expect(screen.getByTestId('quick-action-tiles')).not.toHaveStyle({ flexWrap: 'wrap' });
     expect(tile('Quick note')).toHaveStyle({ flex: 1 });
     rerender(sheet({ onQuickNote: jest.fn(), onAskFyn: jest.fn() }));
-    // Four: the row wraps, and a tile is half the row less half the gap, in points and not a share of the row.
-    expect(screen.getByTestId('quick-action-tiles')).toHaveStyle({ flexDirection: 'row', flexWrap: 'wrap' });
+    // Four: two rows, each with two tiles sharing it equally. Not one row that wraps, with each tile's
+    // width worked out from the screen's: the sheet is a hair narrower than the screen (its edge
+    // line), so two such tiles did not fit and each took a row of its own (seen on an iPhone simulator).
+    expect(screen.getByTestId('quick-action-tiles')).not.toHaveStyle({ flexDirection: 'row' });
+    expect(screen.getByTestId('quick-action-tiles')).not.toHaveStyle({ flexWrap: 'wrap' });
+    const rows = screen.getAllByTestId('quick-action-tile-row');
+    expect(rows.map((row) => within(row).getAllByRole('button').map((b) => b.props.accessibilityLabel)))
+      .toEqual([['Quick note', 'Add transaction'], ['Add goal', 'Ask Fyn']]);
+    for (const row of rows) {
+      expect(row).toHaveStyle({ flexDirection: 'row' });
+      expect(row).not.toHaveStyle({ flexWrap: 'wrap' });
+    }
     for (const name of ['Quick note', 'Add transaction', 'Add goal', 'Ask Fyn']) {
-      expect(tile(name)).toHaveStyle({ width: (390 - 2 * 16 - 8) / 2 });
-      expect(tile(name)).not.toHaveStyle({ flex: 1 });
+      expect(tile(name)).toHaveStyle({ flex: 1 });
+      expect(StyleSheet.flatten(tile(name).props.style).width).toBeUndefined();
     }
   });
 
@@ -127,9 +137,9 @@ describe('Quick note in the sheet', () => {
     at(320, 2);
     render(sheet({ onQuickNote: jest.fn(), onAskFyn: jest.fn() }));
     expect(screen.getByTestId('quick-action-tiles')).not.toHaveStyle({ flexDirection: 'row' });
+    expect(screen.queryByTestId('quick-action-tile-row')).toBeNull();
     for (const name of ['Quick note', 'Add transaction', 'Add goal', 'Ask Fyn']) {
       expect(tile(name)).toHaveStyle({ flexDirection: 'row' });
-      expect(tile(name)).not.toHaveStyle({ width: (320 - 2 * 16 - 8) / 2 });
     }
   });
 
