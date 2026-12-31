@@ -115,7 +115,7 @@ export function EditTransactionModal({
             </div>
             <div>
               <label htmlFor="edit-txn-type" className="block text-2xs uppercase text-muted mb-1">Type</label>
-              <select id="edit-txn-type" value={type} onChange={(e) => set({ type: e.target.value as 'INCOME' | 'EXPENSE' })} className="bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full">
+              <select id="edit-txn-type" value={type} onChange={(e) => set({ type: e.target.value as 'INCOME' | 'EXPENSE' })} className="tx-select bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full">
                 <option value="INCOME">Income</option>
                 <option value="EXPENSE">Expense</option>
               </select>
@@ -174,7 +174,7 @@ export function EditTransactionModal({
             <Button
               onClick={save}
               loading={saving}
-              disabled={boxOpen || !description.trim() || !amount || !(parseFloat(amount) > 0)}
+              disabled={boxOpen || !date || !description.trim() || !amount || !(parseFloat(amount) > 0)}
             >
               Save changes
             </Button>

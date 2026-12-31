@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+
+/** The least room between the box and either side of the screen. */
+const EDGE = 16;
 
 /**
  * A button and the glass box it opens. The box closes with Escape, on a press outside and when focus moves on,
@@ -20,8 +23,25 @@ export function Popover({ label, name, trigger, className = '', side = 'left', c
   const button = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
 
+  // It lines up with its button, which on a phone can be too far to one side for all of the box to fit.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const put = () => {
+      const at = box.current;
+      if (!at) return;
+      at.style.transform = '';
+      const { left, right } = at.getBoundingClientRect();
+      const by = Math.max(EDGE - left, Math.min(0, document.documentElement.clientWidth - EDGE - right));
+      if (by) at.style.transform = `translateX(${by}px)`;
+    };
+    put();
+    window.addEventListener('resize', put);
+    return () => window.removeEventListener('resize', put);
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
+    box.current?.scrollIntoView?.({ block: 'nearest' });
     (box.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? box.current)?.focus({ preventScroll: true });
     const outside = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
     document.addEventListener('pointerdown', outside);
@@ -35,7 +55,9 @@ export function Popover({ label, name, trigger, className = '', side = 'left', c
 
   return (
     <div
-      ref={root} className="relative"
+      // Takes focus because Safari gives a pressed button none: it would go to something around this box, which reads
+      // as focus moving on, and the press meant to close the box would open it again.
+      ref={root} tabIndex={-1} className="relative outline-none"
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !open) return;
         // Only this box: what is under it (the payment's details) listens for Escape as well.

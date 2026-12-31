@@ -95,12 +95,15 @@ describe('AddTransactionModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('directs to Setup instead of a broken form when there are no accounts to attach a transaction to', async () => {
+  it('leads to the Accounts page, and closes, when there are no accounts to attach a transaction to', async () => {
     vi.mocked(accountsApi.list).mockResolvedValue([]);
-    renderModal();
+    const onClose = vi.fn();
+    renderModal(onClose);
     expect(await screen.findByText(/you'll need an account/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /add an account/i })).toHaveAttribute('href', '/app/setup');
+    expect(screen.getByRole('link', { name: /add an account/i })).toHaveAttribute('href', '/app/accounts');
     expect(screen.queryByLabelText(/description/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: /add an account/i }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('keeps an empty form from being sent', async () => {

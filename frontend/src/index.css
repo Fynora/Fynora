@@ -946,7 +946,10 @@ input, textarea, select {
 .tx-button > .truncate { max-width: 11rem; }
 .tx-switch { display: inline-flex; padding: 3px; border-radius: 11px; background: rgb(var(--color-ink) / 0.06); }
 .tx-switch button { min-height: 34px; padding: 0 13px; border-radius: 8px; font-size: 14px; font-weight: 500; white-space: nowrap; color: rgb(var(--color-ink)); }
-.tx-switch button[aria-pressed='true'] { background: var(--color-card); font-weight: 600; box-shadow: 0 0 0 1px rgb(var(--color-ink) / 0.14); }
+.tx-switch button[aria-pressed='true'] { background: var(--color-card); font-weight: 600; box-shadow: 0 0 0 1px rgb(var(--color-ink) / 0.14); }/* Drawn as a block, Safari puts the words of an empty date at the top of its box. */
+.tx-field[type='date'] { display: flex; align-items: center; }
+/* Safari ignores padding and a least height on a select, so it came out half as tall as the field beside it. */
+.tx-select { height: 42px; }
 .tx-chip {
   display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 34px; padding: 0 12px; border: 1px solid rgb(var(--color-ink) / 0.2); border-radius: 99px;
   font-size: 13px; font-weight: 500; color: rgb(var(--color-ink));
@@ -958,7 +961,7 @@ input, textarea, select {
 .tx-more-filters h3 { margin: 12px 0 8px; font-size: 13px; font-weight: 600; color: rgb(var(--color-ink)); }
 .tx-more-filters h3:first-child { margin-top: 6px; }
 .tx-more-filters > div { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (pointer: coarse) { .tx-switch button, .tx-chip { min-height: 44px; } .tx-field { height: 44px; } }
+@media (pointer: coarse) { .tx-switch button, .tx-chip { min-height: 44px; } .tx-field { height: 44px; } .tx-select { height: 44px; } }
 .tx-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (min-width: 1180px) {
   .tx-two.has-details { grid-template-columns: minmax(0, 1fr) 372px; }
