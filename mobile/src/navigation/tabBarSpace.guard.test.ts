@@ -25,7 +25,7 @@ const WITHOUT_BAR = PAGES_WITHOUT_BAR.map((name) => `screens/${name}Screen.tsx`)
 
 it('finds every screen reachable from the tabs', () => {
   // Imported by AppTabs. A drop means the import scan broke.
-  expect(reachableScreens()).toHaveLength(43);
+  expect(reachableScreens()).toHaveLength(44);
 });
 
 it('every screen reachable from the tabs that scrolls asks for room under the pill', () => {

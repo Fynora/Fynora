@@ -140,6 +140,11 @@ an import, the yes or no answer, undo.
   that reason after "Not saved."
 - The keyboard goes away when the app lock comes down over the typing screen, so a PIN is never typed into
   the box, and comes back when the lock lifts.
+- Under the app lock the box cannot be typed in at all, and gives the keyboard back if it is handed it. The
+  link can reach the app a moment before the app locks, and on an iPhone simulator the box then had the
+  keyboard again just after the lock came down, over the lock's own number pad.
+- A link that arrives before sign-in, during "Set a PIN", or while only the lock screen is showing is kept
+  until the app is on the screen, then opens the typing screen once. Signing out forgets it.
 - Half-typed text survives the app closing, and is offered back next time.
 - Free for everyone, not a Plus feature.
 - Phone only. The website does not show notes in this version.

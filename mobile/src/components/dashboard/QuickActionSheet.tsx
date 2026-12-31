@@ -13,6 +13,8 @@ interface Props {
   onAddGoal: () => void;
   /** Left out while Ask Fyn's ready answers are off. */
   onAskFyn?: () => void;
+  /** Left out while quick notes are off. */
+  onQuickNote?: () => void;
 }
 
 /** The longest word on a tile, "transaction", at the default text size. */
@@ -21,21 +23,35 @@ const WIDEST_WORD = 76;
 /** How far the menu's words grow: past this "statement" no longer fits on one line of its card. */
 const MAX_TEXT = 2;
 
-/** Whether three tiles across still fit their words; if not, they become full-width rows. */
-export function tilesFit(windowWidth: number, fontScale: number): boolean {
-  const tile = (windowWidth - 2 * spacing.md - 2 * spacing.sm) / 3;
-  return tile - 2 * spacing.xs >= WIDEST_WORD * fontScale;
+/** Four tiles go two to a row; up to three share one row. */
+const PER_ROW_OF_FOUR = 2;
+
+/** How wide one tile is, in points: three across, or two across once there are four of them. */
+function tileWidth(windowWidth: number, count: number): number {
+  const across = count > 3 ? PER_ROW_OF_FOUR : 3;
+  return (windowWidth - 2 * spacing.md - (across - 1) * spacing.sm) / across;
+}
+
+/** Whether the tiles still fit their words; if not, they become full-width rows. */
+export function tilesFit(windowWidth: number, fontScale: number, count: number): boolean {
+  return tileWidth(windowWidth, count) - 2 * spacing.xs >= WIDEST_WORD * fontScale;
 }
 
 /** The menu of the bottom bar's "+". Adding a statement is what the app runs on, so it is the one
  *  large card; the heading is small and grey, so it does not read as another choice. The icons are
  *  the ones the dashboard's Quick Actions card uses for the same actions.
  *  Design: docs/superpowers/specs/2026-12-29-phone-bottom-bar-design.md. */
-export function QuickActionSheet({ visible, onClose, onImportStatement, onAddTransaction, onAddGoal, onAskFyn }: Props) {
+export function QuickActionSheet({ visible, onClose, onImportStatement, onAddTransaction, onAddGoal, onAskFyn, onQuickNote }: Props) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
-  const tiles = tilesFit(width, fontScale);
+  const count = 2 + (onAskFyn ? 1 : 0) + (onQuickNote ? 1 : 0);
+  const tiles = tilesFit(width, fontScale, count);
+  // Four wrap into two rows of two. Each is given its width in points: in a row that wraps, a share
+  // of the row ("48%", flex: 1) is measured before the gap is taken off, and the second tile drops
+  // to a row of its own.
+  const two = tiles && count > 3;
+  const half = tileWidth(width, count);
 
   function pick(action: () => void) {
     onClose();
@@ -55,6 +71,7 @@ export function QuickActionSheet({ visible, onClose, onImportStatement, onAddTra
       accessibilityLabel={label}
       style={({ pressed }): StyleProp<ViewStyle> => [
         tiles ? styles.tile : styles.row,
+        tiles && (two ? { width: half } : styles.shares),
         { backgroundColor: c.bg /* glass-exempt: a tile inside the glass sheet */, borderColor: c.border },
         pressed && styles.pressed,
       ]}
@@ -89,7 +106,9 @@ export function QuickActionSheet({ visible, onClose, onImportStatement, onAddTra
               <Text maxFontSizeMultiplier={MAX_TEXT} style={[typography.bodyS, { color: c.onPrimary }]}>PDF or CSV from your bank</Text>
             </View>
           </Pressable>
-          <View style={tiles ? styles.tiles : styles.rows}>
+          <View testID="quick-action-tiles" style={tiles ? [styles.tiles, two && styles.wraps] : styles.rows}>
+            {/* First: it is the one made to be reached in a hurry. */}
+            {onQuickNote ? tile('create-outline', 'Quick note', onQuickNote) : null}
             {tile('add-circle-outline', 'Add transaction', onAddTransaction)}
             {tile('flag-outline', 'Add goal', onAddGoal)}
             {onAskFyn ? tile('chatbubble-outline', 'Ask Fyn', onAskFyn) : null}
@@ -108,8 +127,10 @@ const styles = StyleSheet.create({
   main: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.xl },
   tiles: { flexDirection: 'row', gap: spacing.sm },
   rows: { gap: spacing.sm },
+  wraps: { flexWrap: 'wrap' },
+  shares: { flex: 1 },
   tile: {
-    flex: 1, alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md, paddingHorizontal: spacing.xs,
+    alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md, paddingHorizontal: spacing.xs,
     borderRadius: radius.xl, borderWidth: StyleSheet.hairlineWidth,
   },
   row: {

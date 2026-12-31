@@ -802,9 +802,12 @@ the link in the browser with no error, which is how this failed before.
 if they disagree — nothing at runtime would notice, the OS would simply stop diverting the link.
 
 **Claimed, exactly:** `/verify-email`, `/email-change-verify`, `/verify-phone`, `/register`,
-`/reset-password`, `/app/settings`. **Claimed with everything beneath it:** `/app/imports` (the link
+`/reset-password`, `/pass`, `/app/settings`, `/app/note`. **Claimed with everything beneath it:** `/app/imports` (the link
 carries a job id) and `/app/support` (the ticket acknowledgement email links to
 `/app/support/<ticket id>`).
+Two of the exact paths are not emailed: `/pass` is a friend's sealed pass, which people send each
+other, and `/app/note` is Quick note's typing screen, which the person's own iPhone Shortcut opens
+(Back Tap runs the Shortcut). `/app/note` carries nothing about the note.
 Claim exactly what the backend emails and no wider, and only where the app does something sensible with
 it: a broader claim diverts links the app can't route specifically — e.g. a deeper
 `/app/settings/bank-sync/<id>/confirm` would open the app at the Settings root and lose its target,

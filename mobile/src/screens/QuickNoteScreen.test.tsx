@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as SecureStore from 'expo-secure-store';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -889,6 +889,38 @@ describe('"See all"', () => {
   });
 });
 
+// Back Tap is an iPhone setting, so the page that explains it is offered on iPhone only.
+describe('"Open this faster"', () => {
+  const originalOS = Platform.OS;
+  afterEach(() => { Platform.OS = originalOS; });
+  const faster = () => screen.queryByRole('button', { name: 'Open this faster' });
+
+  it('opens the Back Tap page on an iPhone, which closes the typing screen', async () => {
+    Platform.OS = 'ios';
+    await show();
+    fireEvent.press(faster()!);
+    expect(mockNav.navigate).toHaveBeenCalledTimes(1);
+    expect(mockNav.navigate).toHaveBeenCalledWith('More', { screen: 'QuickNoteShortcut', initial: false });
+  });
+
+  it('is not offered on Android', async () => {
+    Platform.OS = 'android';
+    await show();
+    expect(faster()).toBeNull();
+  });
+
+  it('stays with the box, out of the part that scrolls, beside "See all"', async () => {
+    Platform.OS = 'ios';
+    jest.mocked(notesApi.list).mockResolvedValue({ notes: [note({ id: 'old' })], total: 250, count: 1 });
+    await show();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'See all' })).toBeOnTheScreen());
+    expect(faster()).toBeOnTheScreen();
+    expect(within(screen.getByTestId('quick-note-scrolls')).queryByRole('button', { name: 'Open this faster' })).toBeNull();
+    expect(within(screen.getByTestId('quick-note-links')).getAllByRole('button').map((b) => b.props.accessibilityLabel))
+      .toEqual(['See all', 'Open this faster']);
+  });
+});
+
 describe('the half-typed line', () => {
   it('offers back a half-typed line and how it was paid', async () => {
     await saveDraft('120 auto', 'CASH');
@@ -1034,6 +1066,37 @@ describe('the keyboard', () => {
     shown.rerender(tree(false));
     await act(async () => {});
     expect(mockFocus).toHaveBeenCalledTimes(1);
+  });
+
+  // Seen on an iPhone simulator: the Shortcut's link reached the app a moment before the app locked,
+  // so the screen opened and took the keyboard; the lock came down and put it away; and about a tenth
+  // of a second later the box had the keyboard again, over the lock's own number pad, with nothing in
+  // this screen having asked for it.
+  it('gives the keyboard straight back if the box takes it while the lock covers the app', async () => {
+    const shown = await show();
+    shown.rerender(tree(true));
+    await act(async () => {});
+    mockBlur.mockClear();
+
+    act(() => box().props.onFocus());
+
+    expect(mockBlur).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the keyboard when the box takes it with no lock over the app', async () => {
+    await show();
+
+    act(() => box().props.onFocus());
+
+    expect(mockBlur).not.toHaveBeenCalled();
+  });
+
+  it('cannot be typed in while the lock covers the app, and can once it lifts', async () => {
+    const shown = await show(true);
+    expect(box()).toHaveProp('editable', false);
+    shown.rerender(tree(false));
+    await act(async () => {});
+    expect(box()).toHaveProp('editable', true);
   });
 
   it('goes to the box again when the screen is opened while it is already open', async () => {

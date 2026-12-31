@@ -73,6 +73,8 @@ export type MoreStackParamList = {
   People: undefined;
   /** "Your notes": every quick note, by day. */
   Notes: undefined;
+  /** How to open Quick note with Back Tap. Opened from the typing screen, on iPhone only. */
+  QuickNoteShortcut: undefined;
   // Trips and other events (people spec Part 16), from the People screen.
   Events: undefined;
   Event: { eventId: string };
@@ -290,6 +292,7 @@ export type OverTabsParamList = {
  * into AppTabs' More stack; useReferralDeepLink navigates into AuthStack's Register). Typing the
  * ref to just one tree's param list (as it used to be, AppTabParamList only) made the other tree's
  * route name a type error at the call site. AuthStackParamList and AppTabParamList share no key
- * names, so the intersection is exact, not a widening cast.
+ * names, so the intersection is exact, not a widening cast. QuickNote, which sits over the tabs, is
+ * here for the quick-note link (useAppPathDeepLink); no tab or sign-in screen has that name either.
  */
-export type RootParamList = AuthStackParamList & AppTabParamList;
+export type RootParamList = AuthStackParamList & AppTabParamList & Pick<OverTabsParamList, 'QuickNote'>;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { AccessibilityInfo, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation, useRoute, type NavigationProp, type ParamListBase, type RouteProp } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
@@ -157,6 +157,15 @@ export function QuickNoteScreen() {
   // The keyboard comes up with the screen, and again when the screen is opened while already open. Never
   // under the lock, and it goes away when the lock comes down: the screen stays mounted under it, and a
   // box that kept the keyboard would take a PIN typed there as a note.
+  //
+  // Not asking for the keyboard under the lock is not enough. The Shortcut's link can reach the app a
+  // moment before the app locks: the screen opens and takes the keyboard, the lock comes down and puts
+  // it away, and then the box has it again with nothing here having asked (seen on an iPhone
+  // simulator, about a tenth of a second after the lock, over the lock's own number pad). So under
+  // the lock the box cannot be typed in, and hands the keyboard straight back if it is given it.
+  const giveBackUnderLock = () => {
+    if (covered) input.current?.blur();
+  };
   const opening = params?.nonce;
   const wasCovered = useRef(covered);
   useEffect(() => {
@@ -465,6 +474,8 @@ export function QuickNoteScreen() {
           <View style={styles.boxRow}>
             <TextInput
               ref={input}
+              editable={!covered}
+              onFocus={giveBackUnderLock}
               value={text}
               onChangeText={typedIn}
               onSubmitEditing={save}
@@ -495,17 +506,29 @@ export function QuickNoteScreen() {
           <Text maxFontSizeMultiplier={BIG_TEXT_MAX_SCALE} style={[typography.bodyS, styles.foot, { color: c.mutedInk }]}>A note, not a payment. Your totals do not change.</Text>
           {/* Opening a page inside the tabs closes this screen, which sits over them. Only once there is a
               note to see: one saved in this visit counts before the notes have been read again. */}
-          {savedAny || (notes.data?.count ?? 0) > 0 ? (
-            <Pressable
-              onPress={() => navigation.navigate('More', { screen: 'Notes', initial: false })}
-              hitSlop={10}
-              style={styles.seeAll}
-              accessibilityRole="button"
-              accessibilityLabel="See all"
-            >
-              <Text maxFontSizeMultiplier={1.4} style={[typography.labelM, styles.undoLabel, { color: c.ink }]}>See all</Text>
-            </Pressable>
-          ) : null}
+          <View testID="quick-note-links" style={styles.links}>
+            {savedAny || (notes.data?.count ?? 0) > 0 ? (
+              <Pressable
+                onPress={() => navigation.navigate('More', { screen: 'Notes', initial: false })}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="See all"
+              >
+                <Text maxFontSizeMultiplier={1.4} style={[typography.labelM, styles.undoLabel, { color: c.ink }]}>See all</Text>
+              </Pressable>
+            ) : null}
+            {/* Back Tap is an iPhone setting, so the page that explains it is offered there only. */}
+            {Platform.OS === 'ios' ? (
+              <Pressable
+                onPress={() => navigation.navigate('More', { screen: 'QuickNoteShortcut', initial: false })}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Open this faster"
+              >
+                <Text maxFontSizeMultiplier={1.4} style={[typography.labelM, styles.undoLabel, { color: c.ink }]}>Open this faster</Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
       </KeyboardAvoidingView>
     </GlassScreen>
@@ -545,6 +568,6 @@ const styles = StyleSheet.create({
   },
   save: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center' },
   notice: { textAlign: 'center' },
-  seeAll: { alignSelf: 'center' },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: spacing.lg, rowGap: spacing.sm },
   foot: { textAlign: 'center' },
 });

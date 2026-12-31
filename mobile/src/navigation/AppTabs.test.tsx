@@ -20,6 +20,11 @@ jest.mock('../lib/useInsightsLookAtCount', () => ({ useInsightsLookAtCount: () =
 const mockFyn = { on: false };
 const mockOpenFyn = jest.fn();
 jest.mock('../components/fyn/useFyn', () => ({ useFynOn: () => ({ on: mockFyn.on, known: true }), useOpenFyn: () => mockOpenFyn }));
+const mockNotes = { on: false };
+const mockOpenQuickNote = jest.fn();
+jest.mock('../components/notes/useQuickNotes', () => ({
+  useQuickNotesOn: () => ({ on: mockNotes.on, known: true, failed: false }), useOpenQuickNote: () => mockOpenQuickNote,
+}));
 // One object, as the real hook gives: a new one each render would subscribe again each time.
 const mockNavigation = { navigate: (...a: unknown[]) => mockNavigate(...a), addListener: (e: string, run: () => void) => mockAddListener(e, run) };
 jest.mock('@react-navigation/native', () => ({
@@ -201,6 +206,14 @@ it('keeps "Your notes" in More, as a page with no title of the phone\'s own', ()
   expect(mockStackTitles.get('Notes')).toBe('');
 });
 
+// "Open this faster" on the typing screen opens it by this name.
+it('keeps the Back Tap page in More, as a page with no title of the phone\'s own', () => {
+  mockStackTitles.clear();
+  render(<MoreNavigator />);
+  expect(mockStackTitles.has('QuickNoteShortcut')).toBe(true);
+  expect(mockStackTitles.get('QuickNoteShortcut')).toBe('');
+});
+
 it('puts Ask Fyn and Quick note over the tabs, not in More', () => {
   mockStackTitles.clear();
   render(<MoreNavigator />);
@@ -282,6 +295,25 @@ describe('AppTabs floating + button', () => {
     fireEvent.press(screen.getByText('Ask Fyn'));
     expect(mockOpenFyn).toHaveBeenCalledWith({ place: { screen: 'home' }, entry: 'fab' });
     mockFyn.on = false;
+  });
+
+  it('offers Quick note while that is on, and opens the typing screen', () => {
+    mockNotes.on = true;
+    mockOpenQuickNote.mockClear();
+    render(<TourTargetProvider><Tabs /></TourTargetProvider>);
+    fireEvent.press(screen.getByLabelText('Quick actions'));
+    fireEvent.press(screen.getByText('Quick note'));
+    expect(mockOpenQuickNote).toHaveBeenCalledTimes(1);
+    // The sheet closes behind it.
+    expect(screen.queryByText('Import statement')).toBeNull();
+    mockNotes.on = false;
+  });
+
+  it('offers no Quick note while that is off', () => {
+    render(<TourTargetProvider><Tabs /></TourTargetProvider>);
+    fireEvent.press(screen.getByLabelText('Quick actions'));
+    expect(screen.getByText('Add transaction')).toBeOnTheScreen();
+    expect(screen.queryByText('Quick note')).toBeNull();
   });
 
   it('ticks once on "+", and not again for the row that opens a screen', () => {
