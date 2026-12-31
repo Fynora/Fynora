@@ -104,7 +104,10 @@ const config: ExpoConfig = {
   // 1.2.6: 1.2.5 is live on both stores, and native packages have moved since it was built (Expo
   // 58.1.5 patches, async-storage 3.2.1, datetimepicker, Sentry 8.40, notify-kit 10.11), so a
   // bundle from now must never reach a 1.2.5 binary (2026-12-26).
-  version: '1.2.6',
+  // 1.2.7: 1.2.6 (iOS build 46, Android 48) went to both stores on 2026-12-27 and a store version
+  // string cannot be reused. Sentry's native package has moved too (8.40 to 8.41), so a bundle from
+  // now must never reach a 1.2.6 binary (2026-12-31).
+  version: '1.2.7',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
