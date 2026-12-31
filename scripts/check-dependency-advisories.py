@@ -221,6 +221,17 @@ ACCEPTED = [
     # two overrides above now ask for ^11.0.25. createFingerprintAsync on the mobile app gave the
     # same hash and the same sources under the old and the new version, with package.json unchanged.
     #
+    # Surfaced 2026-12-31, fixed rather than accepted, all in mobile: GHSA-25qv-j4h4-x525,
+    # GHSA-8862-65x6-997w, GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr (ws: denial of service from
+    # crafted WebSocket frames), and GHSA-c2rc-mfgr-7g6v, GHSA-hp5p-9wvv-f553, GHSA-ph72-6qx5-m2gq
+    # and GHSA-w4g8-mp59-hhc3 (glob: ignore rules that are skipped or match the wrong files). ws is
+    # patched in 7.5.16 and 8.23.4, inside every parent's range. glob is patched for all four only
+    # in 15.0.14, and @sentry/bundler-plugins 10.78.2 and Jest 30.5.2 declare ^13.0.6, so the glob
+    # overrides above now ask for ^15.0.14. glob 15 removes the stream functions and needs Node 20
+    # or 22 and later; those parents and test-exclude 7 call only glob() and glob.sync(), and gave
+    # the same file lists on the mobile app under 14.0.7 and 15.0.20. After an upgrade of either
+    # parent, look for a new use of globStream in it.
+    #
     # Surfaced 2026-12-10 (published that day), fixed rather than accepted: GHSA-2xp8-p559-r942,
     # GHSA-4x64-245j-54h4 and GHSA-9j36-46c5-8qff (css-what: stack overflow on deeply nested
     # selectors when parsing and serializing, and raw CSS delimiters accepted and re-emitted) in

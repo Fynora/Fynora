@@ -121,22 +121,22 @@
     "css-what": "^8.1.0",
     "plist": "^5.0.1",
     "@sentry/bundler-plugins": {
-      "glob": "^14.0.6"
+      "glob": "^15.0.14"
     },
     "@jest/reporters": {
-      "glob": "^14.0.6",
+      "glob": "^15.0.14",
       "test-exclude@^6": {
         "glob": "^7.1.4"
       }
     },
     "jest-config": {
-      "glob": "^14.0.6",
+      "glob": "^15.0.14",
       "test-exclude@^6": {
         "glob": "^7.1.4"
       }
     },
     "jest-runtime": {
-      "glob": "^14.0.6",
+      "glob": "^15.0.14",
       "test-exclude@^6": {
         "glob": "^7.1.4"
       }
@@ -145,7 +145,7 @@
       "minimatch": "^11.0.25"
     },
     "test-exclude@^7": {
-      "glob": "^14.0.6",
+      "glob": "^15.0.14",
       "minimatch": "^11.0.25"
     }
   },
