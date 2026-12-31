@@ -35,6 +35,8 @@ class QuickNoteIsolationTest {
             "java/com/finora/notes/QuickNoteController.java",
             // Deletes what is left of removed notes after 90 days. Deletes only; reads nothing out.
             "java/com/finora/notes/QuickNoteRemovedSweep.java",
+            // Gives that job its name on the admin jobs page. Names the job, reads nothing.
+            "java/com/finora/observability/jobs/BackgroundJobCatalog.java",
             "resources/db/migration/V402__quick_notes.sql",
             // Tells the phone whether the switch is on. Reads the switch, never a note.
             "java/com/finora/controller/EntitlementController.java",
