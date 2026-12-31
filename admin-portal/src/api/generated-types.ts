@@ -8895,6 +8895,7 @@ export interface components {
             noteDate?: string;
             /** Format: date-time */
             createdAt?: string;
+            removed?: boolean;
         };
         InsightSavedRowDto: {
             kind: string;
