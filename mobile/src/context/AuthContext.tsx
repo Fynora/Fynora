@@ -11,6 +11,7 @@ import { clearPersistedQueryCache, pauseQueryPersistence } from '../api/queryCli
 import { resetChangeSync } from '../lib/changeSync';
 import { forgetActivationAnswered } from '../lib/activationQuestions';
 import { forgetDashboardSwitch } from '../lib/dashboardSwitch';
+import { clearDraft } from '../lib/quickNoteDraft';
 import { sweepFileCache } from '../lib/fileCacheSweep';
 import { purgeSharedContainers } from '../lib/sharedContainerSweep';
 import { signOutOfGoogle } from '../lib/googleSession';
@@ -248,6 +249,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     forgetActivationAnswered();
     // Which dashboard the last account was shown says nothing about the next one's.
     void forgetDashboardSwitch();
+    // A half-typed quick note is this account's; the next person here must not be offered it.
+    void clearDraft();
     // An alert belongs to the session that raised it -- see clearAppAlerts.
     clearAppAlerts();
     // Item B: same convergence-point reasoning as pauseQueryPersistence/queryClient.clear() above.

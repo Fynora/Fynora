@@ -515,6 +515,35 @@ describe('AuthContext referral prompt after a Google/Apple sign-up', () => {
     await waitFor(async () => expect(await SecureStore.getItemAsync('finora_dashboard_money_flow')).toBeNull());
   });
 
+  // A half-typed quick note is this account's. The next person to sign in on this phone must not be offered it.
+  it('logout forgets a half-typed quick note', async () => {
+    const view = renderAuth();
+    await settle(view);
+    await SecureStore.setItemAsync('quick_note_draft', JSON.stringify({ text: '250 chai', paidWith: 'BANK' }));
+
+    await act(async () => { auth.logout(); });
+
+    await waitFor(async () => expect(await SecureStore.getItemAsync('quick_note_draft')).toBeNull());
+  });
+
+  it('a session that expires forgets a half-typed quick note too', async () => {
+    const client = require('../api/client');
+    const spy = jest.spyOn(client, 'setSessionCallbacks');
+    mockedAuthApi.login.mockResolvedValue({ data: SESSION } as never);
+    const view = renderAuth();
+    await settle(view);
+    await act(async () => { await auth.login('someone@example.com', 'pw'); });
+    await SecureStore.setItemAsync('quick_note_draft', JSON.stringify({ text: '250 chai', paidWith: 'BANK' }));
+    const handlers = spy.mock.calls[spy.mock.calls.length - 1][0] as {
+      onSessionExpired: (info: { endedDeliberately: boolean }) => void;
+    };
+
+    await act(async () => { handlers.onSessionExpired({ endedDeliberately: false }); });
+
+    await waitFor(async () => expect(await SecureStore.getItemAsync('quick_note_draft')).toBeNull());
+    spy.mockRestore();
+  });
+
   it('logout clears it', async () => {
     mockedAuthApi.google.mockResolvedValue({ data: { ...SESSION, accountCreated: true } } as never);
     const view = renderAuth();

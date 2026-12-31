@@ -3222,6 +3222,45 @@ export const exitSurveyApi = {
     api.post<void>(`/subscription-exit-survey/${id}/answer`, { reason, comment }).then(() => undefined),
 };
 
+// Quick note -- mirrors backend QuickNoteDto. A note is not a payment: nothing that shows a total,
+// a balance, a report or a budget may read these.
+export type PaidWith = 'BANK' | 'CASH';
+
+export interface QuickNote {
+  id: string;
+  amount: number;
+  words: string;
+  paidWith: PaidWith;
+  /** The day the note is about, "2026-12-31". */
+  noteDate: string;
+  createdAt: string;
+  /** True only in the answer to a save that reached the server after the note was removed (a late
+   *  repeat after Undo). Such an answer is not a saved note and must not be shown as one. */
+  removed: boolean;
+}
+
+export interface QuickNotesPage {
+  notes: QuickNote[];
+  total: number;
+  count: number;
+}
+
+export interface QuickNoteSave {
+  amount: number;
+  words: string;
+  paidWith: PaidWith;
+  noteDate: string;
+  /** Sent with a new note so the same save arriving twice makes one note. */
+  idempotencyKey?: string;
+}
+
+export const notesApi = {
+  list: () => api.get<QuickNotesPage>('/notes').then((r) => r.data),
+  create: (body: QuickNoteSave) => api.post<QuickNote>('/notes', body).then((r) => r.data),
+  update: (id: string, body: QuickNoteSave) => api.put<QuickNote>(`/notes/${id}`, body).then((r) => r.data),
+  remove: (id: string) => api.delete<void>(`/notes/${id}`).then(() => undefined),
+};
+
 // Referral program -- mirrors backend ReferralDtos exactly, ported from
 // frontend/src/api/endpoints.ts's own copy.
 export interface MyReferralEntry {
