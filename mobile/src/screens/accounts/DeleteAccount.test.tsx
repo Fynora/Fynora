@@ -169,7 +169,7 @@ describe('deleting', () => {
   });
   it('asks nothing while something is on its way', async () => {
     client = new QueryClient();
-    const { result } = renderHook(() => useAccountForm('one', jest.fn()));
+    const { result } = renderHook(() => useAccountForm('one', true, jest.fn()));
     let end: () => void = () => {};
     act(() => {
       void result.current.run('x', () => new Promise<void>((done) => { end = done; }), async () => null);

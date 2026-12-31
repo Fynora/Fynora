@@ -49,10 +49,10 @@ export function useAccountsScreen() {
     void queryClient.cancelQueries({ queryKey: ['accounts'] });
     refreshAll();
   }
-  /** An account added here: it opens. */
-  function added(account: Account) {
+  /** An account added here. It opens, unless the person has left the form it was added in. */
+  function added(account: Account, opens = true) {
     changeList((now) => (now.some((a) => a.id === account.id) ? now : [...now, account]));
-    choose(account.id);
+    if (opens) choose(account.id);
   }
   /** An account changed here. The answer to a save does not say how much was imported into it, so that stays as it was. */
   function saved(account: Account) {

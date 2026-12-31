@@ -18,7 +18,6 @@ import type { AppTabParamList, MoreStackParamList } from '../navigation/types';
 import { TabScrollView } from '../navigation/TabScroll';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
 import { spacing, typography, useTheme } from '../theme';
-import type { Account } from '../types';
 import { AccountRows, type PressedRow } from './accounts/AccountRows';
 import { AccountSheet, type Face } from './accounts/AccountSheet';
 import { FirstAccount } from './accounts/FirstAccount';
@@ -72,6 +71,8 @@ export function AccountsScreen() {
     from.current = null;
     scroller.current?.scrollTo({ y: 0, animated: false });
   }, [asked]);
+  // Why the open account has gone is said over the list, which may be scrolled away from it.
+  useEffect(() => { if (!rowIsThere) scroller.current?.scrollTo({ y: 0, animated: false }); }, [rowIsThere]);
 
   // Over another screen an open sheet would hide it.
   useEffect(() => navigation.addListener('blur', () => { setFace('details'); close(); }), [navigation, close]);
@@ -124,17 +125,11 @@ export function AccountsScreen() {
         <PlusOffer screen={data} onPlans={() => { trackNavigation('subscription', 'contextual'); navigation.navigate('Subscription'); }} />
       </TabScrollView>
       <AccountSheet
-        screen={{ ...data, added }} face={face} onFace={setFace} asks={whichBank.shouldShow} onAnswered={whichBank.markDone} today={today}
+        screen={data} face={face} onFace={setFace} asks={whichBank.shouldShow} onAnswered={whichBank.markDone} today={today}
         onClosed={backToRow}
       />
     </GlassScreen>
   );
-
-  function added(account: Account) {
-    data.added(account);
-    // The answer may come after the person went to another screen, which the new account would open over.
-    if (!navigation.isFocused()) close();
-  }
 }
 
 const styles = StyleSheet.create({

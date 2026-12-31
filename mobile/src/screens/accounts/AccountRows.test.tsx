@@ -154,7 +154,7 @@ describe('"Which bank is this?"', () => {
     }
     const first = render(<Screen />);
     fireEvent.press(await view.findByRole('button', { name: "Don't ask again about Travel savings" }));
-    await waitFor(() => expect(view.queryByTestId('which-bank-a1')).toBeNull());
+    await waitFor(() => expect(view.queryByTestId('which-bank-a1')).not.toBeOnTheScreen());
     expect(row(/^Travel savings, Other bank/)).toBeOnTheScreen();
     first.unmount();
 

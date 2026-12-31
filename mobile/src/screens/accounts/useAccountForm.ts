@@ -20,10 +20,11 @@ const fresh = (key: string): State => ({ key, busy: false, problem: null, draft:
  * without asking. It is held by the sheet and not by the form in it, because a sheet is emptied
  * while the app is locked, and people do leave to read a figure in their bank app.
  *
- * `key` names one opening of one form. A new one starts afresh, and a late answer to an old one
- * changes nothing in it.
+ * `key` names one opening of one form, and `open` is whether the sheet is. A new form starts afresh, and a
+ * late answer to an old one changes nothing in it. `onUnsure` is called once the person is out of a form
+ * whose request got no answer.
  */
-export function useAccountForm(key: string, onUnsure: () => void) {
+export function useAccountForm(key: string, open: boolean, onUnsure: () => void) {
   const [state, setState] = useState(() => fresh(key));
   if (state.key !== key) setState(fresh(key));
   const put = (change: (now: State) => Partial<State>) => setState((now) => (now.key === key ? { ...now, ...change(now) } : now));
@@ -32,10 +33,22 @@ export function useAccountForm(key: string, onUnsure: () => void) {
   const working = useRef<string | null>(null);
   const dirty = useRef(false);
   const asking = useRef(false);
+  useEffect(() => { dirty.current = false; asking.current = false; }, [key]);
+  /** The form the person is in now, or null. A notification can take them out of one that is still saving. */
+  const current = useRef<string | null>(null);
   /** A try got no answer, so what it was to change may have changed. */
   const unsure = useRef(false);
-  useEffect(() => { dirty.current = false; asking.current = false; unsure.current = false; }, [key]);
+  useEffect(() => {
+    current.current = open ? key : null;
+    return () => {
+      current.current = null;
+      if (unsure.current) { unsure.current = false; onUnsure(); }
+    };
+  }, [key, open, onUnsure]);
   const setDirty = useCallback((is: boolean) => { dirty.current = is; }, []);
+
+  /** Whether the person is still in the form this was made for. */
+  const isHere = () => current.current === key;
 
   /** One question at a time, and none while something is on its way. */
   function ask(title: string, message: string | undefined, stay: string, act: string, then: () => void) {
@@ -51,12 +64,8 @@ export function useAccountForm(key: string, onUnsure: () => void) {
   /** Out of the form, by any way there is. */
   function leave(then: () => void) {
     if (working.current === key || asking.current) return;
-    const go = () => {
-      if (unsure.current) { unsure.current = false; onUnsure(); }
-      then();
-    };
-    if (dirty.current) ask('Leave without saving?', undefined, 'Keep editing', 'Leave', go);
-    else go();
+    if (dirty.current) ask('Leave without saving?', undefined, 'Keep editing', 'Leave', then);
+    else then();
   }
 
   /** `failed` turns a refusal into the words to show, or null when it was saved after all. */
@@ -72,11 +81,13 @@ export function useAccountForm(key: string, onUnsure: () => void) {
       await send();
     } catch (e) {
       reportTransportFailure(e, context, startedAt);
-      if (working.current === key && mayHaveGoneThrough(e)) unsure.current = true;
+      if (mayHaveGoneThrough(e)) { if (isHere()) unsure.current = true; else onUnsure(); }
       problem = await failed(e);
     } finally {
       if (working.current === key) working.current = null;
     }
+    // What was saved is read again by whoever was told of it.
+    if (!problem && isHere()) unsure.current = false;
     if (problem) hapticError(); else hapticSuccess();
     put(() => ({ busy: false, problem }));
   }
@@ -88,6 +99,7 @@ export function useAccountForm(key: string, onUnsure: () => void) {
     /** Something was typed, so an old problem is no longer about what is there. */
     change: (next: (draft: object | null) => object) => put((now) => ({ draft: next(now.draft), problem: null })),
     setDirty,
+    isHere,
     ask,
     leave,
     run,

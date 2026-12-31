@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigation, type NavigationProp, type ParamListBase } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { accountsApi } from '../../api/endpoints';
@@ -68,12 +68,10 @@ export function AccountSheet({ screen, face, onFace, asks, onAnswered, today, on
   const nowShown = adding ? { account: null, face: visit.full ? 'plus' as const : face } : open ? { account: open, face } : null;
   if (nowShown && (shown?.account !== nowShown.account || shown.face !== nowShown.face)) setShown(nowShown);
   const faceKey = shown ? `${shown.face}-${shown.account?.id ?? 'new'}-${visit.count}` : '';
-  const form = useAccountForm(faceKey, screen.refreshAll);
+  const form = useAccountForm(faceKey, isOpen, screen.refreshAll);
   const { readPlanAgain } = screen;
   const offering = isOpen && shown?.face === 'plus';
   useEffect(() => { if (offering) readPlanAgain(); }, [offering, readPlanAgain]);
-  const openId = useRef<string | null>(null);
-  useEffect(() => { openId.current = open?.id ?? null; }, [open]);
 
   if (!shown) return null;
   const { account } = shown;
@@ -101,8 +99,12 @@ export function AccountSheet({ screen, face, onFace, asks, onAnswered, today, on
         {shown.face === 'add' ? <AddFace onImport={toImport} onByHand={() => onFace('hand')} /> : null}
         {shown.face === 'hand' ? (
           <HandFace
-            key={faceKey} accounts={screen.accounts} form={form} onUnlisted={screen.refreshAll} onLimit={() => onFace('plus')}
-            onAdded={(added) => { screen.added(added); onFace('details'); }}
+            key={faceKey} accounts={screen.accounts} form={form} onUnlisted={screen.refreshAll} onLimit={() => { if (form.isHere()) onFace('plus'); }}
+            onAdded={(added) => {
+              const here = form.isHere();
+              screen.added(added, here);
+              if (here) onFace('details');
+            }}
           />
         ) : null}
         {shown.face === 'plus' ? <PlusFace accounts={screen.accounts} onPlans={() => leave(() => { trackNavigation('subscription', 'contextual'); more.navigate('Subscription'); })} onClose={shut} /> : null}
@@ -114,8 +116,7 @@ export function AccountSheet({ screen, face, onFace, asks, onAnswered, today, on
   const saved = (updated: Account) => {
     if (shown?.face === 'bank') onAnswered(account.id);
     screen.saved(updated);
-    // The answer may come after another account was opened.
-    if (openId.current === account.id) onFace('details');
+    if (form.isHere()) onFace('details');
   };
 
   function remove(gone: Account) {

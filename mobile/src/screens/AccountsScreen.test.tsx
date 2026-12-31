@@ -152,7 +152,7 @@ describe('loading', () => {
     expect(await screen.findByText(note)).toBeOnTheScreen();
     expect(await row('a1')).toBeOnTheScreen();
     await press('Try again');
-    await waitFor(() => expect(screen.queryByText(note)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(note)).not.toBeOnTheScreen());
   });
   it('reads the accounts, the net worth, the statements and the plan again on a pull', async () => {
     show([salary]);
@@ -447,4 +447,104 @@ it('closes its sheet when the app goes to another screen, which it would cover, 
   await act(async () => { blur(); });
   await settle(SHEET_CLOSE_MS + 50);
   expect(modals()).toHaveLength(0);
+});
+
+describe('an answer that comes after the person left the form for another screen', () => {
+  /** Leaves as a tapped notification does: the sheet closes with the request still on its way. */
+  const goAway = async () => {
+    mockFocused = false;
+    await act(async () => { blur(); });
+    await settle(SHEET_CLOSE_MS + 50);
+  };
+  const waiting = <T,>() => {
+    let done!: (value: T) => void; let fail!: (e: unknown) => void;
+    const promise = new Promise<T>((yes, no) => { done = yes; fail = no; });
+    return { promise, done, fail };
+  };
+  const purse = anAccount('w1', 'Purse', { accountType: 'WALLET' });
+  async function addPurse() {
+    await addAccount();
+    await press(/by hand/i);
+    fireEvent.press(screen.getByLabelText('Wallet'));
+    fireEvent.changeText(screen.getByLabelText('Account name'), 'Purse');
+    const answer = waiting<Account>();
+    api.create.mockReturnValueOnce(answer.promise);
+    await press('Add account');
+    return answer;
+  }
+  async function editSalary() {
+    fireEvent.press(await row('a1'));
+    await settle();
+    await press('Edit details');
+    fireEvent.changeText(screen.getByLabelText('Account name'), 'Half typed');
+  }
+
+  it('does not take the place of another form', async () => {
+    show([salary]);
+    await row('a1');
+    const answer = await addPurse();
+    await goAway();
+    mockFocused = true;
+    await editSalary();
+    api.list.mockResolvedValue([salary, purse]);
+    await act(async () => answer.done(purse));
+    await settle();
+    expect(screen.getByLabelText('Account name').props.value).toBe('Half typed');
+    expect(screen.queryByTestId('account-w1', { includeHiddenElements: true })).not.toBeNull();
+  });
+  it('does not close a later form of the same account', async () => {
+    show([salary]);
+    await editSalary();
+    const answer = waiting<Account>();
+    api.update.mockReturnValueOnce(answer.promise);
+    await press('Save');
+    await goAway();
+    mockFocused = true;
+    await editSalary();
+    await act(async () => answer.done({ ...salary, name: 'First' }));
+    await settle();
+    expect(screen.getByLabelText('Account name').props.value).toBe('Half typed');
+  });
+  it('does not open the Plus offer over that screen', async () => {
+    show([salary]);
+    await row('a1');
+    const answer = await addPurse();
+    await goAway();
+    await act(async () => answer.fail({ response: { status: 403, data: { errorCode: 'ENTITLEMENT_002' } } }));
+    await settle(SHEET_CLOSE_MS + 50);
+    expect(modals()).toHaveLength(0);
+  });
+  it('reads the accounts again when none came, before leaving or after', async () => {
+    plan('PLUS');
+    show([salary]);
+    await row('a1');
+    const before = await addPurse();
+    await act(async () => before.fail(new Error('Network Error')));
+    let reads = api.list.mock.calls.length;
+    api.list.mockResolvedValue([salary, purse]);
+    await goAway();
+    expect(api.list.mock.calls.length).toBeGreaterThan(reads);
+    expect(await row('w1')).toBeOnTheScreen();
+
+    mockFocused = true;
+    const after = await addPurse();
+    await goAway();
+    reads = api.list.mock.calls.length;
+    await act(async () => after.fail(new Error('Network Error')));
+    await settle();
+    expect(api.list.mock.calls.length).toBeGreaterThan(reads);
+  });
+});
+
+it('scrolls up to why the open account has gone, which is over the list', async () => {
+  show([salary, joint]);
+  fireEvent.press(await row('a2'));
+  await settle();
+  const toTop = (screen.UNSAFE_getAllByType(ScrollView).find((v) => v.props.testID === 'accounts-scroll')!.instance as unknown as { scrollTo: jest.Mock }).scrollTo;
+  toTop.mockClear();
+  api.list.mockResolvedValue([salary]);
+  await act(async () => { await client.invalidateQueries({ queryKey: ['accounts'] }); });
+  await settle(SHEET_CLOSE_MS + 50);
+  expect(screen.getByText('This account is no longer here.')).toBeOnTheScreen();
+  expect(toTop).toHaveBeenCalledWith(expect.objectContaining({ y: 0 }));
 });
