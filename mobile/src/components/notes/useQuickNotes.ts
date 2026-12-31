@@ -8,12 +8,13 @@ export const NOTES_QUERY_KEY = ['quick-notes'] as const;
 /**
  * Whether quick notes are switched on for this person. `known` is true once the server has said, one
  * way or the other. It stays false while the plan could not be read: a screen then cannot tell "off"
- * from "no signal", and must not act as if it were off.
+ * from "no signal", and must not act as if it were off. `failed` is true when it could not be read and
+ * there is no earlier answer to go by.
  */
-export function useQuickNotesOn(): { on: boolean; known: boolean } {
+export function useQuickNotesOn(): { on: boolean; known: boolean; failed: boolean } {
   // The same key PremiumFeatureGate and Ask Fyn read, so the plan is asked for once.
-  const { data } = useQuery({ queryKey: ['entitlements'], queryFn: () => entitlementsApi.mine() });
-  return { on: data?.features?.QUICK_NOTES === true, known: data !== undefined };
+  const { data, isError } = useQuery({ queryKey: ['entitlements'], queryFn: () => entitlementsApi.mine() });
+  return { on: data?.features?.QUICK_NOTES === true, known: data !== undefined, failed: isError && data === undefined };
 }
 
 /** This person's notes, newest first, asked for only while quick notes are on. */

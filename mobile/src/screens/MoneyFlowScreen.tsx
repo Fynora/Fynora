@@ -28,6 +28,8 @@ import { TodayPart } from '../components/moneyFlow/TodayPart';
 import { useDashboardLinks } from '../components/moneyFlow/useDashboardLinks';
 import { useFirstStatement } from '../components/moneyFlow/useFirstStatement';
 import { GiftLetter } from '../components/GiftLetter';
+import { NotesCard } from '../components/notes/NotesCard';
+import { NOTES_QUERY_KEY } from '../components/notes/useQuickNotes';
 import { OfferPopup } from '../components/OfferPopup';
 import { OptionPickerModal } from '../components/OptionPickerModal';
 import { SkeletonCard, SkeletonGroup } from '../components/skeletons/Skeletons';
@@ -55,7 +57,8 @@ import { AddTransactionSheet } from './AddTransactionSheet';
 const NEWEST = 'Your newest month with payments';
 /** Everything on the page that a pull asks for again. ['report'] covers each month and the chart. */
 const ON_THE_PAGE = [['dashboard-summary'], ['report-months'], ['report'], ['transactions', 'month'], ['accounts'], ['budgets'], ['goals'],
-  ['import-jobs-recent'], ['import-sessions']];
+  // Quick notes too: they are not part of the change stamp, so a pull is how a note from another phone arrives.
+  ['import-jobs-recent'], ['import-sessions'], [...NOTES_QUERY_KEY]];
 
 /** "10:42", with the day when it was not today. */
 function clock(at: number): string {
@@ -235,6 +238,10 @@ export function MoneyFlowScreen() {
               onWriting={(formEnd) => scroll.current?.scrollResponderScrollNativeHandleToKeyboard(formEnd, spacing.md, true)}
               onSent={() => bringUp(noticeAt)} />
           </View>
+
+          {/* Quick notes are not payments: their sum stands on its own here, outside every block that
+              works out or shows a proven total, and draws nothing until there is a note. */}
+          <NotesCard />
 
           {month && reportingMonth ? (
             <>

@@ -1,5 +1,5 @@
 import type { PaidWith, QuickNote } from '../api/endpoints';
-import { toLocalDateString } from './format';
+import { fromLocalDateString, toLocalDateString, withSep } from './format';
 
 /**
  * Quick note: one typed line such as "250 chai", kept as a note. A note is never a payment, so
@@ -134,4 +134,52 @@ export function notesTotalLine(count: number): string {
 /** The phone's own date as "2026-12-31": the day the person is living, not the day in UTC. */
 export function todayForNote(now: Date = new Date()): string {
   return toLocalDateString(now);
+}
+
+/** How a note was paid, as the app says it. */
+export function paidWithLabel(paidWith: PaidWith): string {
+  return paidWith === 'CASH' ? 'Cash' : 'Bank or card';
+}
+
+/** A rupee mark if any, one number, and nothing else. */
+const AMOUNT_ALONE = /^\s*(?:[₹₨]|(?:rs|inr)\.?)?\s*[\d,.]+k?\s*$/i;
+
+/**
+ * An amount typed in a box of its own, where a note is changed. It is read by the rules of the typed line,
+ * so "1,200", "12.5" and "2k" mean here what they mean there. null for anything that is not one amount.
+ */
+export function readNoteAmount(typed: string): number | null {
+  if (!AMOUNT_ALONE.test(typed)) return null;
+  const read = parseNoteLine(typed);
+  return read && read.words === '' ? read.amount : null;
+}
+
+/** Whether the words are no longer than a note keeps, counted the way the server counts. */
+export function noteWordsFit(words: string): boolean {
+  return Array.from(words.trim()).length <= NOTE_MAX_WORDS;
+}
+
+/** "Today", "Yesterday", "29 Dec", and with its year when that is not this year: "31 Dec 2025". */
+export function noteDayLabel(noteDate: string, today: string): string {
+  if (noteDate === today) return 'Today';
+  const now = fromLocalDateString(today);
+  const yesterday = toLocalDateString(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  if (noteDate === yesterday) return 'Yesterday';
+  const day = fromLocalDateString(noteDate);
+  const year = day.getFullYear() === now.getFullYear() ? undefined : 'numeric';
+  return withSep(day.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year }));
+}
+
+export interface NotesDay { key: string; title: string; data: QuickNote[] }
+
+/** The notes under the day each is about: the newest day first, and within a day the note written last first. */
+export function notesByDay(notes: readonly QuickNote[], today: string): NotesDay[] {
+  const ordered = [...notes].sort((a, b) => b.noteDate.localeCompare(a.noteDate) || b.createdAt.localeCompare(a.createdAt));
+  const days: NotesDay[] = [];
+  for (const note of ordered) {
+    const last = days[days.length - 1];
+    if (last?.key === note.noteDate) last.data.push(note);
+    else days.push({ key: note.noteDate, title: noteDayLabel(note.noteDate, today), data: [note] });
+  }
+  return days;
 }

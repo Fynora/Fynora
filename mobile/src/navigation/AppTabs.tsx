@@ -26,6 +26,7 @@ import { GmailReviewScreen } from '../screens/GmailReviewScreen';
 import { AdvancedReportsScreen } from '../screens/AdvancedReportsScreen';
 import { useFynOn, useOpenFyn } from '../components/fyn/useFyn';
 import { FynScreen } from '../screens/FynScreen';
+import { NotesScreen } from '../screens/NotesScreen';
 import { QuickNoteScreen } from '../screens/QuickNoteScreen';
 import { BudgetsScreen } from '../screens/BudgetsScreen';
 import { SubscriptionScreen } from '../screens/SubscriptionScreen';
@@ -99,6 +100,7 @@ export function MoreNavigator() {
       <MoreStack.Screen name="WhoIsThis" component={WhoIsThisScreen} options={{ title: 'Tell us who' }} />
       <MoreStack.Screen name="Person" component={PersonScreen} options={{ title: '' }} />
       <MoreStack.Screen name="People" component={PeopleScreen} options={{ title: '' }} />
+      <MoreStack.Screen name="Notes" component={NotesScreen} options={{ title: '' }} />
       <MoreStack.Screen name="Events" component={EventsScreen} options={{ title: '' }} />
       <MoreStack.Screen name="Event" component={EventScreen} options={{ title: '' }} />
       <MoreStack.Screen name="GmailReview" component={GmailReviewScreen} options={{ headerShown: false, title: 'Gmail receipts' }} />

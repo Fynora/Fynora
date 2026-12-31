@@ -29,9 +29,11 @@ interface Props {
   minimumDate?: Date;
   /** The latest day the picker offers -- a transaction's date, for one (latestTransactionDay). */
   maximumDate?: Date;
+  /** A date that is always set, such as the day a quick note is about: no "Clear" is offered. */
+  required?: boolean;
 }
 
-export function DateField({ label, value, onChange, placeholder = 'Not set', minimumDate, maximumDate }: Props) {
+export function DateField({ label, value, onChange, placeholder = 'Not set', minimumDate, maximumDate, required = false }: Props) {
   const c = useTheme();
   const [iosOpen, setIosOpen] = useState(false);
   const current = value ? fromLocalDateString(value) : new Date();
@@ -86,7 +88,7 @@ export function DateField({ label, value, onChange, placeholder = 'Not set', min
             {value ? fmtDate(value) : placeholder}
           </Text>
         </Pressable>
-        {value ? (
+        {value && !required ? (
           <Pressable
             onPress={() => onChange(null)}
             // Design review (Apple HIG / touch-target guidance): a 13pt text label + hitSlop 8

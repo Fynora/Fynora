@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import axios from 'axios';
-import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import { useNavigation, useRoute, type NavigationProp, type ParamListBase, type RouteProp } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { notesApi, type PaidWith, type QuickNote } from '../api/endpoints';
@@ -10,6 +9,8 @@ import { useAppCovered } from '../components/AppModal';
 import { GlassScreen } from '../components/GlassScreen';
 import { BIG_TEXT_MAX_SCALE } from '../components/moneyFlow/HeroText';
 import { TextInput, type TextBox } from '../components/TextInput';
+import { noteRefusal as refusal } from '../components/notes/noteRefusal';
+import { PaidWithChoice } from '../components/notes/PaidWithChoice';
 import { NOTES_QUERY_KEY, useNotes, useQuickNotesOn } from '../components/notes/useQuickNotes';
 import { hapticSelection, hapticSuccess } from '../lib/haptics';
 import { newIdempotencyKey } from '../lib/idempotencyKey';
@@ -42,13 +43,6 @@ const lineLabel = (amount: number, words: string) => `${noteAmountLabel(amount)}
 
 const savedLabel = (note: QuickNote) => lineLabel(note.amount, note.words);
 
-/** The server's own reason for refusing (it is written for the person), or null when it gave none. */
-function refusal(err: unknown): { status: number; reason: string | null } | null {
-  if (!axios.isAxiosError(err) || !err.response) return null;
-  const { status } = err.response;
-  const message = (err.response.data as { message?: unknown } | undefined)?.message;
-  return { status, reason: status >= 400 && status < 500 && typeof message === 'string' && message.trim() ? message : null };
-}
 
 /**
  * Quick note: one box, a line like "250 chai", kept as a note and never as a payment
@@ -61,7 +55,7 @@ export function QuickNoteScreen() {
   usePreventScreenCapture();
   const c = useTheme();
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation();
+  const navigation = useNavigation<NavigationProp<ParamListBase>>();
   const { params } = useRoute<RouteProp<OverTabsParamList, 'QuickNote'>>();
   const client = useQueryClient();
   const tabBar = useTabBarSpace();
@@ -358,20 +352,6 @@ export function QuickNoteScreen() {
   const canSave = parsed !== null;
   const boxInUse = text.trim() !== '';
   const words = wordsUsedBefore(notes.data?.notes ?? []);
-  const choice = (value: PaidWith, label: string) => {
-    const chosen = paidWith === value;
-    return (
-      <Pressable
-        onPress={() => choose(value)}
-        accessibilityRole="radio"
-        accessibilityState={{ checked: chosen }}
-        accessibilityLabel={label}
-        style={[styles.choice, chosen ? { backgroundColor: c.inputBg } : null]}
-      >
-        <Text style={[typography.labelM, styles.choiceLabel, { color: chosen ? c.ink : c.mutedInk }]}>{label}</Text>
-      </Pressable>
-    );
-  };
 
   return (
     <GlassScreen style={[styles.screen, { paddingTop: insets.top }]}>
@@ -462,10 +442,7 @@ export function QuickNoteScreen() {
             </View>
           )))}
 
-          <View style={[styles.choices, { backgroundColor: c.border }]} accessibilityRole="radiogroup" accessibilityLabel="Paid with">
-            {choice('BANK', 'Bank or card')}
-            {choice('CASH', 'Cash')}
-          </View>
+          <PaidWithChoice value={paidWith} onChange={choose} />
 
           {words.length > 0 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.wordRow} contentContainerStyle={styles.words}>
@@ -516,6 +493,19 @@ export function QuickNoteScreen() {
             <Text accessibilityRole="alert" style={[typography.bodyM, styles.notice, { color: c.dangerInk }]}>{notice}</Text>
           ) : null}
           <Text maxFontSizeMultiplier={BIG_TEXT_MAX_SCALE} style={[typography.bodyS, styles.foot, { color: c.mutedInk }]}>A note, not a payment. Your totals do not change.</Text>
+          {/* Opening a page inside the tabs closes this screen, which sits over them. Only once there is a
+              note to see: one saved in this visit counts before the notes have been read again. */}
+          {savedAny || (notes.data?.count ?? 0) > 0 ? (
+            <Pressable
+              onPress={() => navigation.navigate('More', { screen: 'Notes', initial: false })}
+              hitSlop={10}
+              style={styles.seeAll}
+              accessibilityRole="button"
+              accessibilityLabel="See all"
+            >
+              <Text maxFontSizeMultiplier={1.4} style={[typography.labelM, styles.undoLabel, { color: c.ink }]}>See all</Text>
+            </Pressable>
+          ) : null}
         </View>
       </KeyboardAvoidingView>
     </GlassScreen>
@@ -542,9 +532,6 @@ const styles = StyleSheet.create({
   undo: { height: 44, paddingHorizontal: spacing.ms, justifyContent: 'center' },
   undoLabel: { textDecorationLine: 'underline' },
   dim: { opacity: 0.4 },
-  choices: { flexDirection: 'row', padding: spacing.xs, borderRadius: radius.xl },
-  choice: { flex: 1, minHeight: 44, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm },
-  choiceLabel: { fontSize: 15, textAlign: 'center' },
   // A scroll view takes any room going spare. This row must not: it would stretch its buttons to fill
   // the page when the keyboard is down.
   wordRow: { flexGrow: 0 },
@@ -558,5 +545,6 @@ const styles = StyleSheet.create({
   },
   save: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center' },
   notice: { textAlign: 'center' },
+  seeAll: { alignSelf: 'center' },
   foot: { textAlign: 'center' },
 });

@@ -71,6 +71,8 @@ export type MoreStackParamList = {
   Person: { personKey: string };
   // Everyone the apps treat as a person (People list, 2026-12-06), from More's Money group.
   People: undefined;
+  /** "Your notes": every quick note, by day. */
+  Notes: undefined;
   // Trips and other events (people spec Part 16), from the People screen.
   Events: undefined;
   Event: { eventId: string };

@@ -857,6 +857,38 @@ describe('lines that are not notes yet', () => {
   });
 });
 
+describe('"See all"', () => {
+  const seeAll = () => screen.queryByRole('button', { name: 'See all' });
+
+  it('is not offered while there is no note to see', async () => {
+    await show();
+    expect(seeAll()).toBeNull();
+  });
+
+  it('opens Your notes, which closes the typing screen', async () => {
+    jest.mocked(notesApi.list).mockResolvedValue({ notes: [note({ id: 'old' })], total: 250, count: 1 });
+    await show();
+    await waitFor(() => expect(seeAll()).toBeOnTheScreen());
+    fireEvent.press(seeAll()!);
+    expect(mockNav.navigate).toHaveBeenCalledTimes(1);
+    expect(mockNav.navigate).toHaveBeenCalledWith('More', { screen: 'Notes', initial: false });
+  });
+
+  it('is offered once a note is saved in this visit, before the notes have been read again', async () => {
+    await show();
+    jest.mocked(notesApi.list).mockReturnValue(new Promise(() => {}));
+    await saveLine('250 chai');
+    expect(seeAll()).toBeOnTheScreen();
+  });
+
+  it('stays with the box, out of the part that scrolls', async () => {
+    jest.mocked(notesApi.list).mockResolvedValue({ notes: [note({ id: 'old' })], total: 250, count: 1 });
+    await show();
+    await waitFor(() => expect(seeAll()).toBeOnTheScreen());
+    expect(within(screen.getByTestId('quick-note-scrolls')).queryByRole('button', { name: 'See all' })).toBeNull();
+  });
+});
+
 describe('the half-typed line', () => {
   it('offers back a half-typed line and how it was paid', async () => {
     await saveDraft('120 auto', 'CASH');

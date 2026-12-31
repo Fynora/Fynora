@@ -193,6 +193,14 @@ describe('More stack titles', () => {
   });
 });
 
+// "See all" on the typing screen and the "Your notes" card on Home both open it by this name.
+it('keeps "Your notes" in More, as a page with no title of the phone\'s own', () => {
+  mockStackTitles.clear();
+  render(<MoreNavigator />);
+  expect(mockStackTitles.has('Notes')).toBe(true);
+  expect(mockStackTitles.get('Notes')).toBe('');
+});
+
 it('puts Ask Fyn and Quick note over the tabs, not in More', () => {
   mockStackTitles.clear();
   render(<MoreNavigator />);

@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { entitlementsApi, notesApi } from '../../api/endpoints';
@@ -25,27 +25,50 @@ describe('whether quick notes are on', () => {
   it('is on when the plan names QUICK_NOTES', async () => {
     jest.mocked(entitlementsApi.mine).mockResolvedValue(plan({ QUICK_NOTES: true }));
     const { result } = renderHook(() => useQuickNotesOn(), { wrapper });
-    expect(result.current).toEqual({ on: false, known: false });
-    await waitFor(() => expect(result.current).toEqual({ on: true, known: true }));
+    expect(result.current).toEqual({ on: false, known: false, failed: false });
+    await waitFor(() => expect(result.current).toEqual({ on: true, known: true, failed: false }));
   });
 
   it.each([[{}], [{ QUICK_NOTES: false }], [{ FYN_CHAT: true }]])('is off, and known to be, for %j', async (features) => {
     jest.mocked(entitlementsApi.mine).mockResolvedValue(plan(features));
     const { result } = renderHook(() => useQuickNotesOn(), { wrapper });
-    await waitFor(() => expect(result.current).toEqual({ on: false, known: true }));
+    await waitFor(() => expect(result.current).toEqual({ on: false, known: true, failed: false }));
   });
 
   it('is not known while the plan could not be read', async () => {
     jest.mocked(entitlementsApi.mine).mockRejectedValue(new Error('offline'));
     const { result } = renderHook(() => useQuickNotesOn(), { wrapper });
     await waitFor(() => expect(client.getQueryState(['entitlements'])?.status).toBe('error'));
-    expect(result.current).toEqual({ on: false, known: false });
+    expect(result.current).toEqual({ on: false, known: false, failed: true });
+  });
+
+  it('does not call a plan it already has failed when reading it again fails', async () => {
+    // On the test's clock: the failed read reaches the hook through a timer, and must have done so here.
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+    try {
+      client.setQueryData(['entitlements'], plan({ QUICK_NOTES: true }));
+      jest.mocked(entitlementsApi.mine).mockRejectedValue(new Error('offline'));
+      const seen: boolean[] = [];
+      const { result } = renderHook(() => {
+        seen.push(client.getQueryState(['entitlements'])?.status === 'error');
+        return useQuickNotesOn();
+      }, { wrapper });
+      await act(async () => {
+        void client.refetchQueries({ queryKey: ['entitlements'] });
+        await jest.advanceTimersByTimeAsync(50);
+      });
+      // The hook was drawn again after the read had failed.
+      expect(seen[seen.length - 1]).toBe(true);
+      expect(result.current).toEqual({ on: true, known: true, failed: false });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('reads the plan the rest of the app already has', () => {
     client.setQueryData(['entitlements'], plan({ QUICK_NOTES: true }));
     const { result } = renderHook(() => useQuickNotesOn(), { wrapper });
-    expect(result.current).toEqual({ on: true, known: true });
+    expect(result.current).toEqual({ on: true, known: true, failed: false });
   });
 });
 

@@ -69,6 +69,8 @@ import type { QuickSortQuestion } from '../types';
 import { seeAllFilters } from '../lib/payeePattern';
 import { StatementRefreshBanner } from '../components/StatementRefreshBanner';
 import { SubscriptionExitCard } from '../components/SubscriptionExitCard';
+import { NotesCard } from '../components/notes/NotesCard';
+import { NOTES_QUERY_KEY } from '../components/notes/useQuickNotes';
 import { RecurringQuestion } from '../components/RecurringQuestion';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
 import { TabScrollView } from '../navigation/TabScroll';
@@ -334,6 +336,8 @@ export function ClassicDashboardScreen() {
       ['dashboard-summary', 'accounts', 'recent-transactions', 'goals', 'insights', 'report-months',
         'report', 'needs-review', 'needs-review-groups', 'budgets', 'recurring']
         .forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }));
+      // Quick notes are not part of the change stamp, so a pull is how a note from another phone arrives.
+      void queryClient.invalidateQueries({ queryKey: NOTES_QUERY_KEY });
     });
   }
 
@@ -726,6 +730,10 @@ export function ClassicDashboardScreen() {
         potentialGain={summary?.healthTopOpportunityPotentialGain ?? null}
         onCreateGoal={() => { trackNavigation('goals', 'contextual'); navigation.navigate('More', { screen: 'Goals', initial: false }); }}
       />
+
+      {/* Quick notes are not payments: their sum stands on its own here, outside every block that
+          works out or shows a proven total, and draws nothing until there is a note. */}
+      <NotesCard />
 
       {/* Passbook reorder (2026-09-10): Recent Transactions, Quick Actions and Upcoming/Recurring
           moved here as a block -- the curated "financial story" (Hero through Financial Note)

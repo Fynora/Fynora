@@ -85,3 +85,19 @@ describe('DateField maximumDate', () => {
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ maximumDate: latest }));
   });
 });
+
+// A date that must always be set, such as the day a quick note is about.
+describe('DateField Clear', () => {
+  it('offers Clear, which sets no date', () => {
+    const onChange = jest.fn();
+    render(<ThemeProvider><DateField label="Target date" value="2026-12-01" onChange={onChange} /></ThemeProvider>);
+    fireEvent.press(screen.getByRole('button', { name: 'Clear Target date' }));
+    expect(onChange).toHaveBeenCalledWith(null);
+  });
+
+  it('offers no Clear when the date is required', () => {
+    render(<ThemeProvider><DateField label="Date" value="2026-12-01" onChange={jest.fn()} required /></ThemeProvider>);
+    expect(screen.getByRole('button', { name: /^Date: .*Change$/ })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Clear Date' })).toBeNull();
+  });
+});

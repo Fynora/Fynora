@@ -1,6 +1,7 @@
 import type { QuickNote } from '../api/endpoints';
 import {
-  NOTE_MAX_AMOUNT, NOTE_MAX_WORDS, noteAmountLabel, notesTotalLine, parseNoteLine, todayForNote, wordsUsedBefore,
+  NOTE_MAX_AMOUNT, NOTE_MAX_WORDS, noteAmountLabel, noteDayLabel, notesByDay, notesTotalLine, noteWordsFit, paidWithLabel,
+  parseNoteLine, readNoteAmount, todayForNote, wordsUsedBefore,
 } from './quickNote';
 
 describe('reading a typed note line', () => {
@@ -175,5 +176,76 @@ describe('a note amount as it is shown', () => {
   it('never rounds paise away, since a note is checked against what was paid', () => {
     expect(noteAmountLabel(250.5)).toBe('₹250.50');
     expect(noteAmountLabel(999.99)).toBe('₹999.99');
+  });
+});
+
+describe('the day a note is filed under', () => {
+  it.each([
+    ['2026-12-31', 'Today'], ['2026-12-30', 'Yesterday'], ['2026-12-29', '29 Dec'], ['2026-01-01', '1 Jan'],
+    ['2026-09-05', '5 Sep'], ['2025-12-31', '31 Dec 2025'], ['2027-01-01', '1 Jan 2027'],
+  ])('files %s under %s on 31 December 2026', (day, label) => expect(noteDayLabel(day, '2026-12-31')).toBe(label));
+
+  it('knows yesterday across a month, a year and a leap day', () => {
+    expect(noteDayLabel('2026-12-31', '2027-01-01')).toBe('Yesterday');
+    expect(noteDayLabel('2026-11-30', '2026-12-01')).toBe('Yesterday');
+    expect(noteDayLabel('2028-02-29', '2028-03-01')).toBe('Yesterday');
+  });
+});
+
+describe('notes grouped by day', () => {
+  const made = (id: string, noteDate: string, createdAt: string): QuickNote => (
+    { id, amount: 10, words: id, paidWith: 'BANK', noteDate, createdAt, removed: false }
+  );
+
+  it('puts the newest day first and, within a day, the note written last first', () => {
+    const days = notesByDay([
+      made('old', '2026-12-28', '2026-12-28T05:00:00Z'), made('morning', '2026-12-31', '2026-12-31T03:00:00Z'),
+      made('yesterday', '2026-12-30', '2026-12-31T09:00:00Z'), made('evening', '2026-12-31', '2026-12-31T12:00:00Z'),
+    ], '2026-12-31');
+    expect(days.map((day) => [day.title, day.data.map((n) => n.id)])).toEqual([
+      ['Today', ['evening', 'morning']], ['Yesterday', ['yesterday']], ['28 Dec', ['old']],
+    ]);
+    expect(days.map((day) => day.key)).toEqual(['2026-12-31', '2026-12-30', '2026-12-28']);
+  });
+
+  it('is empty with no notes, and leaves the list it was given as it was', () => {
+    expect(notesByDay([], '2026-12-31')).toEqual([]);
+    const given = [made('a', '2026-12-01', '2026-12-01T05:00:00Z'), made('b', '2026-12-31', '2026-12-31T05:00:00Z')];
+    notesByDay(given, '2026-12-31');
+    expect(given.map((n) => n.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('an amount typed on its own, when a note is changed', () => {
+  it.each([
+    ['250', 250], [' 1,200 ', 1200], ['1,20,000', 120000], ['₹80', 80], ['12.5', 12.5], ['2k', 2000], ['99999999.99', NOTE_MAX_AMOUNT],
+  ])('reads %s', (typed, amount) => expect(readNoteAmount(typed)).toBe(amount));
+
+  it.each([[''], ['  '], ['0'], ['0.00'], ['abc'], ['250 chai'], ['chai 250'], ['12.345'], ['12,5'], ['100000000'], ['-5'], ['5 5']])(
+    'has no amount for "%s"', (typed) => expect(readNoteAmount(typed)).toBeNull(),
+  );
+
+  // Made only of digits, commas and points, yet more than one number: the typed line would read a number
+  // and keep the rest as words.
+  it.each([['1..2'], ['1.2.3'], ['1.2,3'], ['2k.5'], ['1,,2'], ['2kk']])(
+    'has no amount for "%s", which is not one number', (typed) => expect(readNoteAmount(typed)).toBeNull(),
+  );
+});
+
+describe('how a note was paid, in words', () => {
+  it('says "Bank or card" and "Cash"', () => {
+    expect(paidWithLabel('BANK')).toBe('Bank or card');
+    expect(paidWithLabel('CASH')).toBe('Cash');
+  });
+});
+
+describe('whether the words fit', () => {
+  it('takes 140 characters after trimming, counting a character once whatever it takes to store', () => {
+    expect(noteWordsFit('')).toBe(true);
+    expect(noteWordsFit('क'.repeat(NOTE_MAX_WORDS))).toBe(true);
+    expect(noteWordsFit(`  ${'a'.repeat(NOTE_MAX_WORDS)}  `)).toBe(true);
+    expect(noteWordsFit('😀'.repeat(NOTE_MAX_WORDS))).toBe(true);
+    expect(noteWordsFit('a'.repeat(NOTE_MAX_WORDS + 1))).toBe(false);
+    expect(noteWordsFit('😀'.repeat(NOTE_MAX_WORDS + 1))).toBe(false);
   });
 });

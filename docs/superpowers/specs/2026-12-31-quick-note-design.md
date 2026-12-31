@@ -150,6 +150,29 @@ an import, the yes or no answer, undo.
   then deleted for good.
 - A new date has to be within the last year. A note keeps the date it already has, however old it grows, so an
   old note can still be changed.
+- In step 1 the list files notes under the day each is about ("Today", "Yesterday", then the date, with its
+  year only when that is not this year), newest day first. A row shows the words (or "No words"), "Bank or
+  card" or "Cash", and the amount in plain ink, inside a dashed edge. The total above the list is the server's.
+- The "Your notes" card on Home shows only when there is at least one note. It has two buttons side by side:
+  the card opens the list, and a round plus, "Write a note", opens the typing screen. It sits outside every
+  block that works out or shows a proven total, on both versions of Home.
+- "See all" on the typing screen shows only when there is a note to see. It closes the typing screen and opens
+  the list, with the More menu under it, so Back from the list goes to the menu.
+- A note opens in a sheet, "Change note": amount, words, date, and "Bank or card" or "Cash". The amount box
+  reads "1,300", "12.5" and "2k" the way the typing line does. The date offers today back to 366 days, and
+  the note's own day when that is older. "Save changes" with nothing changed just closes. The sheet cannot be
+  left while a change is on its way to the server.
+- "Remove note" asks first: "Remove this note?", "This cannot be undone.", with "Keep" and "Remove". A note
+  the server no longer has counts as removed.
+- When a change is refused, the sheet shows "Not saved." and the server's own reason. For anything else it
+  says "Not saved. Try again." or "Not removed. Try again." and keeps what was typed.
+- With no signal the list says "Couldn't load your notes." with "Try again", and never goes back as if quick
+  notes were off. Notes already on screen stay when reading them again fails.
+- A note always has a day, so the sheet's date offers no "Clear".
+- Pulling Home down reads the notes again. Notes are not part of the change stamp, so this is how a note
+  written on another phone reaches the card; the list reads them again each time it is opened or pulled down.
+- With the phone's text set large, a long amount in the list shrinks to fit its share of the row, and the
+  total above the list shrinks to fit the page, so the words always keep their room.
 
 ## 7. Not in this version
 
