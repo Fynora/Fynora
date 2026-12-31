@@ -179,6 +179,27 @@ an import, the yes or no answer, undo.
 - With the phone's text set large, a long amount in the list shrinks to fit its share of the row, and the
   total above the list shrinks to fit the page, so the words always keep their room.
 
+Added while checking on simulators and an emulator (31 December 2026):
+
+- With four small tiles the quick-actions sheet shows two rows of two equal tiles. One row that wraps put
+  each tile on a row of its own.
+- The typing screen never takes the keyboard under a sheet. A sheet is drawn above every screen, so a link
+  that arrives while one is open would otherwise put typed letters into a box nobody can see. The
+  quick-actions sheet closes when the typing screen opens over the tabs; under any other sheet the box
+  waits, as it does under the lock, until the sheet is gone.
+- In "Change note", opening the date on an iPhone puts the keyboard away, so the calendar is not under the
+  number pad. This is the shared date field, so it holds on every screen that has one.
+- On Android the keyboard does not always come for the asking (from the quick-actions tile, after the back
+  button has put it away, after a lock over the open screen). There the screen asks again: when it has
+  finished sliding in, and 0.4 and 1 second after asking if the keyboard still has not come. A box that
+  holds the focus with no keyboard lets go of it first. Once the keyboard has come, a person who puts it
+  away keeps it away.
+- The Back Tap page's second step depends on the iPhone's version. On iOS 27 and later: "Open the Shortcuts
+  app and tap +. If you see Edit, tap it. Then search for Open URLs and tap it." Earlier versions keep "Open
+  the Shortcuts app. Tap +, then Add Action, and choose Open URLs.", which was not looked at on a phone of
+  that age. The page also says: "If your iPhone asks whether the shortcut may open Fynora, tap Allow." All
+  of the page's words still wait for a real iPhone.
+
 ## 7. Not in this version
 
 Home-screen widget. Long-press app icon shortcut. Reading UPI screenshots. Bank email
