@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import * as Linking from 'expo-linking';
@@ -34,7 +35,10 @@ beforeEach(() => {
   built.mockImplementation((path) => `finora://${path}`);
   copy.mockResolvedValue(true);
 });
-afterEach(() => jest.useRealTimers());
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
 
 describe('the link', () => {
   it('is the app\'s own scheme and the page, with nothing else in it', () => {
@@ -76,6 +80,39 @@ describe('the Back Tap page', () => {
       'Step 5. Now tap the back of your iPhone twice to write a note.',
     ]);
     expect(screen.getByText('Fynora still asks for your PIN or Face ID first.')).toBeOnTheScreen();
+  });
+
+  // The Shortcuts app changed with iOS 27: a new shortcut opens on a page that asks for it in words, with
+  // no "Add Action" on it. The list of actions is behind Edit. Seen on an iPhone simulator. Whether every
+  // iPhone on that version shows that page was not seen, so Edit is named as something that may be there.
+  it.each(['27.0', '27.1.2', '28.0'])('tells an iPhone on iOS %s to search for the action, through Edit if it is there', (version) => {
+    jest.spyOn(Platform, 'Version', 'get').mockReturnValue(version);
+    show();
+    expect(screen.getByTestId('shortcut-step-2')).toHaveProp(
+      'accessibilityLabel', 'Step 2. Open the Shortcuts app and tap +. If you see Edit, tap it. Then search for Open URLs and tap it.',
+    );
+    expect(screen.getAllByTestId(/^shortcut-step-/)).toHaveLength(5);
+  });
+
+  it.each(['16.4', '18.6', '26.2'])('keeps "Add Action" for an iPhone on iOS %s', (version) => {
+    jest.spyOn(Platform, 'Version', 'get').mockReturnValue(version);
+    show();
+    expect(screen.getByTestId('shortcut-step-2')).toHaveProp(
+      'accessibilityLabel', 'Step 2. Open the Shortcuts app. Tap +, then Add Action, and choose Open URLs.',
+    );
+  });
+
+  it('keeps "Add Action" when the version cannot be read', () => {
+    jest.spyOn(Platform, 'Version', 'get').mockReturnValue(undefined as unknown as string);
+    show();
+    expect(screen.getByTestId('shortcut-step-2')).toHaveProp(
+      'accessibilityLabel', 'Step 2. Open the Shortcuts app. Tap +, then Add Action, and choose Open URLs.',
+    );
+  });
+
+  it('says what to answer when the iPhone asks whether the shortcut may open the app', () => {
+    show();
+    expect(screen.getByText('If your iPhone asks whether the shortcut may open Fynora, tap Allow.')).toBeOnTheScreen();
   });
 
   it('shows the link itself, so it can be read and copied by hand', () => {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as Linking from 'expo-linking';
 import { Button } from '../components/Button';
@@ -31,14 +31,29 @@ export function quickNoteAppLink(): string {
   }
 }
 
+/**
+ * The Shortcuts app changed with iOS 27. A new shortcut there opens on a page that asks for the shortcut
+ * in words, with no "Add Action" on it: the list of actions is behind Edit, and is searched. Seen on an
+ * iPhone simulator running iOS 27.0 on 31 December 2026. Whether every iPhone on that version shows that
+ * page was not seen, so Edit is named as something that may be there. Earlier versions were not looked
+ * at, and keep the wording they had.
+ */
+const SHORTCUTS_CHANGED_AT = 27;
+
 /** In order: the person does these once, on their own iPhone. The first has the link under it. */
-const STEPS = [
-  'Copy this link.',
-  'Open the Shortcuts app. Tap +, then Add Action, and choose Open URLs.',
-  'Paste the link. Name the shortcut Fynora note.',
-  'Open Settings, then Accessibility, Touch, Back Tap. Choose Double Tap, then Fynora note.',
-  'Now tap the back of your iPhone twice to write a note.',
-];
+function steps(): string[] {
+  // "27.0" on an iPhone. Anything that cannot be read counts as an earlier version.
+  const version = Number.parseInt(String(Platform.Version), 10);
+  return [
+    'Copy this link.',
+    version >= SHORTCUTS_CHANGED_AT
+      ? 'Open the Shortcuts app and tap +. If you see Edit, tap it. Then search for Open URLs and tap it.'
+      : 'Open the Shortcuts app. Tap +, then Add Action, and choose Open URLs.',
+    'Paste the link. Name the shortcut Fynora note.',
+    'Open Settings, then Accessibility, Touch, Back Tap. Choose Double Tap, then Fynora note.',
+    'Now tap the back of your iPhone twice to write a note.',
+  ];
+}
 
 /**
  * How to open Quick note by tapping the back of an iPhone twice. Back Tap is an iPhone setting that
@@ -75,7 +90,7 @@ export function QuickNoteShortcutScreen() {
       >
         <Text style={[typography.screenTitle, { color: c.ink }]} accessibilityRole="header">Open Quick note faster</Text>
         <Card style={styles.steps}>
-          {STEPS.map((words, index) => (
+          {steps().map((words, index) => (
             <View key={words} style={styles.step}>
               {/* Read as one line. The link and its button sit outside it, so each can be reached. */}
               <View testID={`shortcut-step-${index + 1}`} accessible accessibilityLabel={`Step ${index + 1}. ${words}`} style={styles.line}>
@@ -100,6 +115,8 @@ export function QuickNoteShortcutScreen() {
             </View>
           ))}
         </Card>
+        {/* The first time the shortcut runs, the iPhone asks whether it may open the app (seen on the same simulator). */}
+        <Text style={[typography.bodyM, { color: c.mutedInk }]}>If your iPhone asks whether the shortcut may open Fynora, tap Allow.</Text>
         <Text style={[typography.bodyM, { color: c.mutedInk }]}>Fynora still asks for your PIN or Face ID first.</Text>
       </TabScrollView>
     </GlassScreen>
