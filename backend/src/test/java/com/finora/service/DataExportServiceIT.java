@@ -821,6 +821,36 @@ class DataExportServiceIT extends AbstractIntegrationTest {
         assertThat(rows.get(0).get("comment").asText()).isEqualTo("My own words");
     }
 
+    /** V402: quick notes leave whole, the customer's own words included. A note they removed is not sent. */
+    @Test
+    void exportIncludesQuickNotes() throws Exception {
+        activationJdbc.update("INSERT INTO quick_notes (user_id, amount, words, paid_with, note_date) "
+                + "VALUES (?, 250.00, 'tea at the stall', 'CASH', ?)", userId, LocalDate.of(2026, 12, 30));
+        activationJdbc.update("INSERT INTO quick_notes (user_id, amount, words, paid_with, note_date, deleted_at) "
+                + "VALUES (?, 99.00, '', 'BANK', ?, now())", userId, LocalDate.of(2026, 12, 29));
+
+        Map<String, byte[]> entries = export();
+        JsonNode rows = new ObjectMapper().readTree(entries.get("quick_notes.json"));
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).fieldNames()).toIterable()
+                .containsExactlyInAnyOrder("id", "amount", "words", "paidWith", "noteDate", "createdAt");
+        assertThat(rows.get(0).get("amount").decimalValue()).isEqualByComparingTo("250.00");
+        assertThat(rows.get(0).get("words").asText()).isEqualTo("tea at the stall");
+        assertThat(rows.get(0).get("paidWith").asText()).isEqualTo("CASH");
+        assertThat(rows.get(0).get("noteDate").asText()).isEqualTo("2026-12-30");
+
+        List<JsonNode> listed = new ArrayList<>();
+        new ObjectMapper().readTree(entries.get("manifest.json")).get("included").forEach(n -> {
+            if (n.get("name").asText().equals("quick_notes.json")) listed.add(n);
+        });
+        assertThat(listed).hasSize(1);
+        assertThat(listed.get(0).get("rowCount").asInt()).isEqualTo(1);
+        assertThat(listed.get(0).get("description").asText()).isEqualTo("Notes you typed with Quick note: the amount, "
+                + "your words, bank or cash, and the date. Notes are not payments and are not part of any total.");
+
+        activationJdbc.update("DELETE FROM quick_notes WHERE user_id = ?", userId);
+    }
+
     private Map<String, byte[]> export() throws Exception {
         DataExportService.ExportBundle bundle = service.buildBundle(userId, PASSWORD, null, null);
         ByteArrayOutputStream out = new ByteArrayOutputStream();

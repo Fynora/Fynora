@@ -111,6 +111,7 @@ for FYN-05** (listed as a follow-up in §10).
 | `notifications.title`, `.message`, `.params` | `notification_key` is unique (keys never name a person, by design) |
 | `timeline_events.title`, `.detail` | None on content |
 | `support_tickets.subject`, `.description`; `support_ticket_internal_notes.note`; `feedback_entries.message`; `subscription_exit_surveys.comment` | None on content |
+| `quick_notes.words` (V402, added after the inventory date: the person's own words beside an amount; blanked when the note is removed) | None on content |
 
 ### 2.6 What is not a database column but matters
 

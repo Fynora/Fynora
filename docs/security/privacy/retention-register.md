@@ -30,6 +30,7 @@ The Privacy Policy quotes this register, so a change to a rule here must change 
 | Data | Purpose | Rule today | Deleted by | Source | Legal basis | Period to confirm |
 |---|---|---|---|---|---|---|
 | Transactions, budgets, goals, categories, rules | The product | Until the account is deleted | Account purge | `AccountPurgeSweepService` | | |
+| Quick notes (`quick_notes`): an amount, the person's own words, bank or cash, and a date. A note is not a payment | The product | Until the person removes the note or the account is deleted. On removal the words are deleted at once; what is left of the row (amount, date, bank or cash) 90 days later | `QuickNoteRemovedSweep`; account purge | V402; `QuickNoteStoreIT`, `AccountPurgeSweepServiceIT` | | No: a product choice (90 days covers a save that arrives late and the four-week usage count), not a legal minimum |
 | Bank accounts the user added | The product | Until deleted. On account deletion the row stays for statement bookkeeping, with name, holder name, masked number, branch, IFSC and identity hash cleared. | Account purge | `AccountPurgeSweepService`; V304 (#2471) | | |
 | Statement file (confirmed import) | Re-download, refresh | Until the statement is deleted, then 90 days, then the storage sweep | `StatementStorageSweepService` | `app.statement-storage.sweep.retention-days=90` | | |
 | Statement file name, holder name, layout (deleted statement) | none after deletion | Cleared when the statement is deleted | `StatementImport` `@SQLDelete` | #2428, V298 | | |

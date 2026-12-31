@@ -260,6 +260,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateQuickNote"];
+        post?: never;
+        delete: operations["removeQuickNote"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/insights/saved": {
         parameters: {
             query?: never;
@@ -1806,6 +1822,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["completeChecklistItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listQuickNotes"];
+        put?: never;
+        post: operations["createQuickNote"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8831,6 +8863,40 @@ export interface components {
             channel?: "EMAIL" | "SMS" | "PUSH";
             enabled?: boolean;
         };
+        QuickNoteSaveRequest: {
+            amount?: number;
+            words?: string;
+            /** @enum {string} */
+            paidWith?: "BANK" | "CASH";
+            /** Format: date */
+            noteDate?: string;
+            idempotencyKey?: string;
+        };
+        ApiResponseQuickNoteView: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["QuickNoteView"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        QuickNoteView: {
+            /** Format: uuid */
+            id?: string;
+            amount?: number;
+            words?: string;
+            /** @enum {string} */
+            paidWith?: "BANK" | "CASH";
+            /** Format: date */
+            noteDate?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            removed?: boolean;
+        };
         InsightSavedRowDto: {
             kind: string;
             itemKey: string;
@@ -14744,6 +14810,24 @@ export interface components {
             /** Format: int32 */
             totalCount?: number;
         };
+        ApiResponseQuickNotesPage: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["QuickNotesPage"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        QuickNotesPage: {
+            notes?: components["schemas"]["QuickNoteView"][];
+            total?: number;
+            /** Format: int64 */
+            count?: number;
+        };
         ApiResponseCustomerStatus: {
             success?: boolean;
             message?: string;
@@ -20147,6 +20231,54 @@ export interface operations {
             };
         };
     };
+    updateQuickNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuickNoteSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseQuickNoteView"];
+                };
+            };
+        };
+    };
+    removeQuickNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     save: {
         parameters: {
             query?: never;
@@ -23027,6 +23159,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    listQuickNotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseQuickNotesPage"];
+                };
+            };
+        };
+    };
+    createQuickNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuickNoteSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseQuickNoteView"];
                 };
             };
         };

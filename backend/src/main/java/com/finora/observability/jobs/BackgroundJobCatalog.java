@@ -38,6 +38,8 @@ public final class BackgroundJobCatalog {
                 "Finds customers whose paid plan has ended, so the apps can ask why. Changes nothing in billing.");
         put("SubscriptionExitSurveyRetentionSweep.scheduledSweep", "Exit feedback cleanup",
                 "Deletes comments after 180 days and whole records after 12 months, keeping only yearly counts.");
+        put("QuickNoteRemovedSweep.scheduledSweep", "Removed quick notes cleanup",
+                "Deletes what is left of a quick note 90 days after the customer removed it.");
         put("ReferralGrantSweepService.scheduledSweep", "Referral free months",
                 "Starts and ends free months customers earned by referring friends.");
         put("SealedPassSweep.scheduledSweep", "Sealed pass rewards",

@@ -3,6 +3,7 @@ package com.finora.controller;
 import com.finora.dto.ApiResponse;
 import com.finora.dto.BillingDtos.EntitlementsDto;
 import com.finora.entity.FeatureEntitlement;
+import com.finora.entity.QuickNote;
 import com.finora.security.CurrentUser;
 import com.finora.service.EntitlementService;
 import com.finora.service.FeatureFlagService;
@@ -30,17 +31,25 @@ public class EntitlementController {
         this.currentUser = currentUser;
     }
 
-    /** Also names {@code FYN_ANSWERS} while its switch is on, for someone whose plan has the chat. It is not
-     *  part of a plan: it tells the apps which Ask Fyn to draw. Absent means today's. */
+    /**
+     * Besides the plan's own features, names two things that are not part of any plan, each while its own switch
+     * is on. Absent means off.
+     * <ul>
+     *   <li>{@code FYN_ANSWERS}, for someone whose plan has the chat: tells the apps which Ask Fyn to draw.</li>
+     *   <li>{@code QUICK_NOTES}, for everyone, with a plan or without: tells the phone to show Quick note.</li>
+     * </ul>
+     */
     @GetMapping
     public ApiResponse<EntitlementsDto> mine() {
         EntitlementsDto mine = entitlementService.entitlementsFor(currentUser.id());
-        if (!Boolean.TRUE.equals(mine.features().get(FeatureEntitlement.FYN_CHAT))
-                || !featureFlags.isEnabled(FynController.FLAG)) {
-            return ApiResponse.ok(mine);
-        }
         Map<String, Boolean> features = new HashMap<>(mine.features());
-        features.put(FynController.FLAG, true);
+        if (Boolean.TRUE.equals(mine.features().get(FeatureEntitlement.FYN_CHAT))
+                && featureFlags.isEnabled(FynController.FLAG)) {
+            features.put(FynController.FLAG, true);
+        }
+        if (featureFlags.isEnabled(QuickNote.FLAG)) {
+            features.put(QuickNote.FLAG, true);
+        }
         return ApiResponse.ok(new EntitlementsDto(mine.planCode(), mine.planName(), features));
     }
 }
