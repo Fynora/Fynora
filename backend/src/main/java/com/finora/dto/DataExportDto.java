@@ -565,6 +565,15 @@ public final class DataExportDto {
         }
     }
 
+    /** V402: one quick note the customer typed and has not removed. A note is not a payment. */
+    public record QuickNoteExportDto(UUID id, java.math.BigDecimal amount, String words, String paidWith,
+                                     java.time.LocalDate noteDate, java.time.Instant createdAt) {
+        public static QuickNoteExportDto from(com.finora.entity.QuickNote n) {
+            return new QuickNoteExportDto(n.id(), n.amount(), n.words(), n.paidWith().name(), n.noteDate(),
+                    n.createdAt());
+        }
+    }
+
     /** Plan 2: a kind the user chose for one payment on its own. */
     public record PaymentInflowChoiceExportDto(UUID transactionId, UUID inflowKindId, String kindName) {}
 }

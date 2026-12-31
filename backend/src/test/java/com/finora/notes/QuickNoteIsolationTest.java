@@ -35,7 +35,11 @@ class QuickNoteIsolationTest {
             "java/com/finora/notes/QuickNoteController.java",
             "resources/db/migration/V402__quick_notes.sql",
             // Tells the phone whether the switch is on. Reads the switch, never a note.
-            "java/com/finora/controller/EntitlementController.java");
+            "java/com/finora/controller/EntitlementController.java",
+            // The customer's own copy of their data, and the removal of it with their account. Neither adds anything up.
+            "java/com/finora/dto/DataExportDto.java",
+            "java/com/finora/service/DataExportService.java",
+            "java/com/finora/service/AccountPurgeSweepService.java");
 
     @Test
     void onlyTheNotesFeatureNamesANote() throws IOException {

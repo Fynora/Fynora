@@ -897,7 +897,23 @@ public class DataExportService {
                 merchantCategoryVotes, statementRefreshRuns, activityDays, spendingTracking, importFunnelDays,
                 activationAnswers, insightAcknowledgements, signupSource, invitePrompt, aiInsights, sharedPayments,
                 termsAcceptances, notificationPreferenceHistory, suspensionOf(user), counterpartyAnswersOf(userId),
-                exitSurveysOf(userId), quickSortSkipsOf(userId), insightSavedRowsOf(userId), sealedPassesOf(userId));
+                exitSurveysOf(userId), quickSortSkipsOf(userId), insightSavedRowsOf(userId), sealedPassesOf(userId),
+                quickNotesOf(userId));
+    }
+
+    /** Quick notes (V402); setter-injected so the unit tests that build this service by hand need no
+     *  change. Unset exports none. A note the customer removed is not sent: its words are already gone. */
+    private com.finora.repository.QuickNoteRepository quickNoteRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setQuickNoteRepository(com.finora.repository.QuickNoteRepository repository) {
+        this.quickNoteRepository = repository;
+    }
+
+    private List<com.finora.dto.DataExportDto.QuickNoteExportDto> quickNotesOf(UUID userId) {
+        if (quickNoteRepository == null) return List.of();
+        return quickNoteRepository.findByUserId(userId).stream()
+                .map(com.finora.dto.DataExportDto.QuickNoteExportDto::from).toList();
     }
 
     /** The customer's "who is this?" answers; setter-injected so the unit tests that build this
@@ -1049,6 +1065,7 @@ public class DataExportService {
             writeJsonEntry(zos, "referral_code.json", bundle.referralCode());
             writeJsonEntry(zos, "referral_rewards.json", bundle.referralRewards());
             writeJsonEntry(zos, "sealed_passes.json", bundle.sealedPasses());
+            writeJsonEntry(zos, "quick_notes.json", bundle.quickNotes());
             writeJsonEntry(zos, "wallet.json", bundle.wallet());
             writeJsonEntry(zos, "notifications.json", bundle.notifications());
             writeJsonEntry(zos, "notification_preferences.json", bundle.notificationPreferences());
@@ -1206,6 +1223,7 @@ public class DataExportService {
                 new ManifestEntry("referral_code.json", "Your referral code and your progress towards a reward.", bundle.referralCode().size()),
                 new ManifestEntry("referral_rewards.json", "Plan rewards you earned through referrals.", bundle.referralRewards().size()),
                 new ManifestEntry("sealed_passes.json", "Sealed passes you sent and, if you opened one, that pass. The other person is never named.", bundle.sealedPasses().size()),
+                new ManifestEntry("quick_notes.json", "Notes you typed with Quick note: the amount, your words, bank or cash, and the date. Notes are not payments and are not part of any total.", bundle.quickNotes().size()),
                 new ManifestEntry("wallet.json", "Every credit and debit to your Fynora wallet.", bundle.wallet().size()),
                 new ManifestEntry("notifications.json", "Notifications Fynora sent you, and when you read them.", bundle.notifications().size()),
                 new ManifestEntry("notification_preferences.json", "Which push and email notifications you turned on or off.", bundle.notificationPreferences().size()),
@@ -1356,7 +1374,8 @@ public class DataExportService {
             List<com.finora.dto.DataExportDto.SubscriptionExitSurveyExportDto> subscriptionExitSurveys,
             List<com.finora.dto.DataExportDto.QuickSortSkipExportDto> quickSortSkips,
             List<com.finora.dto.DataExportDto.InsightSavedRowExportDto> insightSavedRows,
-            List<com.finora.dto.DataExportDto.SealedPassExportDto> sealedPasses
+            List<com.finora.dto.DataExportDto.SealedPassExportDto> sealedPasses,
+            List<com.finora.dto.DataExportDto.QuickNoteExportDto> quickNotes
     ) {}
 
     /** An {@code imports/} entry to write: just enough for {@link #writeZip} to re-fetch the row

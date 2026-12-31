@@ -3,7 +3,6 @@ package com.finora.security.crossuser;
 import com.finora.entity.QuickNote;
 import com.finora.entity.QuickNote.PaidWith;
 import com.finora.repository.QuickNoteRepository;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,13 +29,6 @@ class QuickNoteCrossUserIT extends CrossUserRefusalSupport {
     @BeforeEach
     void storeTheOwnersNote() {
         ownersNote = notes.insertOrFind(owner.getId(), new BigDecimal("250.00"), ownersWords, PaidWith.BANK, today, null);
-    }
-
-    /** Until the account purge clears notes itself (it does, see AccountPurgeSweepService), nothing may be left behind. */
-    @AfterEach
-    void removeTheNotes() {
-        notes.hardDeleteByUserId(owner.getId());
-        notes.hardDeleteByUserId(intruder.getId());
     }
 
     private Map<String, Object> change() {
