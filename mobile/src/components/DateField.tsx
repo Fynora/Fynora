@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useAppCovered } from './AppModal';
 import { fmtDate, fromLocalDateString, toLocalDateString } from '../lib/format';
@@ -70,6 +70,10 @@ export function DateField({ label, value, onChange, placeholder = 'Not set', min
     // iOS renders the calendar inline, and an inline picker has no cancel button of its own -- so
     // without this toggle, opening it leaves picking a date as the only way to close it again.
     // Android's dialog brings its own dismissal, hence the early return above.
+    //
+    // The calendar opens in the page, so a keyboard left up from a box above it would cover its lower
+    // weeks (seen on an iPhone simulator, with a number pad, which has no key that puts it away).
+    if (!iosOpen) Keyboard.dismiss();
     setIosOpen((open) => !open);
   }
 

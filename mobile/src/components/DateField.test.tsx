@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { Keyboard, Platform } from 'react-native';
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { DateField } from './DateField';
 import { AppCoveredProvider } from './AppModal';
@@ -99,5 +99,48 @@ describe('DateField Clear', () => {
     render(<ThemeProvider><DateField label="Date" value="2026-12-01" onChange={jest.fn()} required /></ThemeProvider>);
     expect(screen.getByRole('button', { name: /^Date: .*Change$/ })).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Clear Date' })).toBeNull();
+  });
+});
+
+// iPhone's calendar opens in the page, under the field. A keyboard left up from the box above it
+// (the amount's number pad has no key that puts it away) covered the calendar's lower weeks.
+describe('DateField on iPhone with the keyboard up', () => {
+  const field = () => (
+    <ThemeProvider><DateField label="Date" value="2026-12-01" onChange={jest.fn()} required /></ThemeProvider>
+  );
+  let putAway: jest.SpyInstance;
+  beforeEach(() => {
+    Platform.OS = 'ios';
+    putAway = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
+  });
+  afterEach(() => putAway.mockRestore());
+
+  it('puts the keyboard away when the calendar opens', () => {
+    render(field());
+    expect(putAway).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByRole('button', { name: /^Date: .*Change$/ }));
+
+    expect(putAway).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the keyboard alone when the calendar closes again', () => {
+    render(field());
+    fireEvent.press(screen.getByRole('button', { name: /^Date: .*Change$/ }));
+    putAway.mockClear();
+
+    fireEvent.press(screen.getByRole('button', { name: /^Date: .*Change$/ }));
+
+    expect(putAway).not.toHaveBeenCalled();
+  });
+
+  it('leaves the keyboard alone on Android, where the picker is a dialog over everything', () => {
+    Platform.OS = 'android';
+    render(field());
+
+    fireEvent.press(screen.getByRole('button', { name: /^Date: .*Change$/ }));
+
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(putAway).not.toHaveBeenCalled();
   });
 });
