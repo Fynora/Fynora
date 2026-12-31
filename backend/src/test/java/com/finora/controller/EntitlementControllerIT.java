@@ -79,7 +79,58 @@ class EntitlementControllerIT extends AbstractIntegrationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode data = mapper.readTree(response.getBody()).get("data");
         assertThat(data.get("planCode").isNull()).isTrue();
-        assertThat(data.get("features").size()).isEqualTo(0);
+        // No plan, so no plan feature. QUICK_NOTES is not a plan feature: it is named for everyone while its
+        // switch is on (V402 leaves it on), which is why it is the one key here.
+        assertThat(data.get("features").fieldNames()).toIterable().containsExactly("QUICK_NOTES");
+    }
+
+    /** Quick note is free for everyone, so the phone is told about it on every plan and on none. */
+    @Test
+    void namesQuickNotesForAFreePlanWhileItsSwitchIsOn() throws Exception {
+        User free = createUser();
+        subscriptionService.provisionFreeSubscription(free.getId());
+        User none = createUser();
+
+        assertThat(featuresOf(free).get("QUICK_NOTES").asBoolean()).isTrue();
+        assertThat(featuresOf(free).get("BASIC_DASHBOARD").asBoolean()).isTrue();
+        assertThat(featuresOf(none).get("QUICK_NOTES").asBoolean()).isTrue();
+    }
+
+    /** The phone hides Quick note when the key is absent, so absent has to mean "off". */
+    @Test
+    void leavesQuickNotesOutWhileItsSwitchIsOff() throws Exception {
+        User free = createUser();
+        subscriptionService.provisionFreeSubscription(free.getId());
+
+        quickNotes(false);
+        try {
+            assertThat(featuresOf(free).has("QUICK_NOTES")).isFalse();
+            assertThat(featuresOf(free).get("BASIC_DASHBOARD").asBoolean()).isTrue();
+        } finally {
+            quickNotes(true);
+        }
+    }
+
+    /** The two switches are independent: each key follows its own. */
+    @Test
+    void quickNotesAndTheNewAskFynDoNotDependOnEachOther() throws Exception {
+        User free = createUser();
+        subscriptionService.provisionFreeSubscription(free.getId());
+
+        fynAnswers(true);
+        quickNotes(false);
+        try {
+            assertThat(featuresOf(free).get("FYN_ANSWERS").asBoolean()).isTrue();
+            assertThat(featuresOf(free).has("QUICK_NOTES")).isFalse();
+        } finally {
+            fynAnswers(false);
+            quickNotes(true);
+        }
+    }
+
+    private void quickNotes(boolean on) {
+        jdbc.update("UPDATE feature_flags SET enabled = ? WHERE key = 'QUICK_NOTES'", on);
+        caches.getCache(CacheConfig.FEATURE_FLAGS_CACHE).evict("QUICK_NOTES");
     }
 
     /** The apps draw the new Ask Fyn only when they see this key, so its absence has to mean "off". */
