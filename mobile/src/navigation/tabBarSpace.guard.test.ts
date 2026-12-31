@@ -25,7 +25,7 @@ const WITHOUT_BAR = PAGES_WITHOUT_BAR.map((name) => `screens/${name}Screen.tsx`)
 
 it('finds every screen reachable from the tabs', () => {
   // Imported by AppTabs. A drop means the import scan broke.
-  expect(reachableScreens()).toHaveLength(41);
+  expect(reachableScreens()).toHaveLength(42);
 });
 
 it('every screen reachable from the tabs that scrolls asks for room under the pill', () => {
@@ -60,8 +60,10 @@ function sources(dir = ''): string[] {
 }
 
 it('every list that leaves room for the bar also moves it', () => {
-  // Ask Fyn opens over the tabs: its room is 0 there and there is no bar to move.
-  const overTabs = ['components/fyn/FynView.tsx', 'screens/FynScreen.tsx', 'navigation/useTabBarSpace.ts'];
+  // Ask Fyn and Quick note open over the tabs: their room is 0 there and there is no bar to move.
+  const overTabs = [
+    'components/fyn/FynView.tsx', 'screens/FynScreen.tsx', 'screens/QuickNoteScreen.tsx', 'navigation/useTabBarSpace.ts',
+  ];
   // A plain list, up to the line that closes its tag, that pads itself for the bar.
   const plain = /<(ScrollView|FlatList|SectionList)\b(?:(?!\n\s*>|<\/?[A-Z])[\s\S])*?padForTabBar\([^\n]*tabBar\)/;
   const using = sources().filter((f) => ASKS.test(read(f)) && !overTabs.includes(f));

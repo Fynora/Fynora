@@ -1,7 +1,7 @@
 # Quick note: design
 
 Date: 31 December 2026. Status: approved by Sid on 31 December 2026, with mock-up version 2.
-The server part of step 1 is built and merged (same day). Of the phone part, the first piece is built (reading the typed line, the half-typed text, the server calls); no screen yet. Build plan for step 1: `docs/superpowers/plans/2026-12-31-quick-note.md`; the
+The server part of step 1 is built and merged (same day). Of the phone part, two pieces are built: reading the typed line, the half-typed text and the server calls; and the typing screen. Nothing in the app opens the typing screen yet: the list, the card on Home and the link come next. Build plan for step 1: `docs/superpowers/plans/2026-12-31-quick-note.md`; the
 calls made while planning (a server switch, the label shown in step 1, the 45-day question moving
 to step 2) are listed at its top.
 
@@ -114,7 +114,32 @@ an import, the yes or no answer, undo.
   the number are not part of the words.
 - Half-typed text belongs to the account that typed it: it is cleared at sign-out and when a session expires.
 - Date is today. It can be changed later from the list.
-- "Bank or card" is chosen by default. One tap changes it to Cash.
+- "Bank or card" is chosen by default. One tap changes it to Cash. After a save the choice goes back to
+  "Bank or card", so every note starts the same way.
+- The typing screen shows its box before the server has said whether quick notes are on, and closes only when
+  the server says they are off. With no signal the box stays and the line is kept on the phone; it cannot be
+  saved until the phone is online again.
+- The box empties when "Save note" or Return is pressed, not when the server answers, and the line shows as
+  "Saving ₹250 chai" until it does. Return keeps the keyboard up, so the next line is often begun before the
+  answer; emptied later, the box would run the two lines together into one note. Seen on an iPhone simulator.
+- A line that could not be saved does not go back into the box, for the same reason. It waits in a row of its
+  own, "Not saved ₹250 chai", with "Try again" and "Edit". "Try again" is the same save, so a save that did
+  reach the server is not made twice. "Edit" puts the line back into an empty box; saved again unchanged it is
+  still the same save, and changed in any way it is a new one.
+- A line is kept on the phone from the press until the server has it, in the phone's encrypted store, and is
+  sent again when the typing screen next opens. So a note typed with no signal, or just before the app is
+  closed, is not lost. At most three lines wait at once; a fourth stays in the box until one of them is saved.
+  A line sent a day late keeps the day it was typed. These lines are cleared at sign-out with the half-typed
+  text.
+- The typing screen is an ordinary page that rises from the bottom, not a sheet presented by the phone. A
+  sheet of the phone sits above the app lock: on an iPhone simulator the typed line stayed readable, and the
+  sheet usable, while the app was locked. No screen of the app may be opened that way.
+- The box, its button and the line under it stay just above the keyboard, and only what is above them
+  scrolls, so the box is never pushed out of sight at very large text sizes.
+- When the server refuses a note with a reason of its own (such as the limit of 1,000 notes), the screen shows
+  that reason after "Not saved."
+- The keyboard goes away when the app lock comes down over the typing screen, so a PIN is never typed into
+  the box, and comes back when the lock lifts.
 - Half-typed text survives the app closing, and is offered back next time.
 - Free for everyone, not a Plus feature.
 - Phone only. The website does not show notes in this version.

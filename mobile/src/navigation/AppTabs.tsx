@@ -26,6 +26,7 @@ import { GmailReviewScreen } from '../screens/GmailReviewScreen';
 import { AdvancedReportsScreen } from '../screens/AdvancedReportsScreen';
 import { useFynOn, useOpenFyn } from '../components/fyn/useFyn';
 import { FynScreen } from '../screens/FynScreen';
+import { QuickNoteScreen } from '../screens/QuickNoteScreen';
 import { BudgetsScreen } from '../screens/BudgetsScreen';
 import { SubscriptionScreen } from '../screens/SubscriptionScreen';
 import { GoalsScreen } from '../screens/GoalsScreen';
@@ -183,12 +184,17 @@ function ImportFabButton({ onPress, register }: { onPress: () => void; register:
   );
 }
 
-/** The tabs, with Ask Fyn over them. */
+/** The tabs, with Ask Fyn and Quick note over them. */
 export function AppTabs() {
   return (
     <OverTabs.Navigator screenOptions={{ headerShown: false }}>
       <OverTabs.Screen name="Tabs" component={Tabs} />
       <OverTabs.Screen name="Fyn" component={FynScreen} options={{ title: 'Ask Fyn' }} />
+      {/* It rises from the bottom like a sheet, but it is an ordinary page of this stack and must stay
+          one: a sheet presented by the phone (`presentation: 'modal'`) gets a window of its own above the
+          lock screen, where the typed line stays readable while the app is locked. Seen on an iPhone
+          simulator on 31 December 2026; AppTabs.test.tsx holds every screen to this. */}
+      <OverTabs.Screen name="QuickNote" component={QuickNoteScreen} options={{ title: 'Quick note', animation: 'slide_from_bottom' }} />
     </OverTabs.Navigator>
   );
 }

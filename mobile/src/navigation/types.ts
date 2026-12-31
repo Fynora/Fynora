@@ -276,6 +276,8 @@ export interface FynPlace { screen: 'home' | 'transactions' | 'insights'; month?
 export type OverTabsParamList = {
   Tabs: undefined;
   Fyn: { ask?: FynQuestion; place?: FynPlace; nonce: number } | undefined;
+  /** Quick note's typing screen. The same goes for it: each opening has its own nonce. */
+  QuickNote: { nonce: number } | undefined;
 };
 
 /**

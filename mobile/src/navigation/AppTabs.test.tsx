@@ -57,6 +57,8 @@ jest.mock('@react-navigation/bottom-tabs', () => {
 
 /** Every screen on the More stack, with the title it was given. */
 const mockStackTitles = new Map<string, string | undefined>();
+/** How each of those screens is put on screen, when its options say. */
+const mockStackPresentations = new Map<string, string | undefined>();
 let mockStackOptions: { headerBackButtonDisplayMode?: string } | undefined;
 jest.mock('@react-navigation/native-stack', () => ({
   createNativeStackNavigator: () => ({
@@ -64,9 +66,10 @@ jest.mock('@react-navigation/native-stack', () => ({
       mockStackOptions = screenOptions;
       return children;
     },
-    // Only its title is recorded: the screens themselves have their own tests.
-    Screen: ({ name, options }: { name: string; options?: { title?: string } }) => {
+    // Only its title and how it is presented are recorded: the screens themselves have their own tests.
+    Screen: ({ name, options }: { name: string; options?: { title?: string; presentation?: string } }) => {
       mockStackTitles.set(name, options?.title);
+      mockStackPresentations.set(name, options?.presentation);
       return null;
     },
   }),
@@ -190,13 +193,26 @@ describe('More stack titles', () => {
   });
 });
 
-it('puts Ask Fyn over the tabs, not in More', () => {
+it('puts Ask Fyn and Quick note over the tabs, not in More', () => {
   mockStackTitles.clear();
   render(<MoreNavigator />);
   expect(mockStackTitles.has('Fyn')).toBe(false);
+  expect(mockStackTitles.has('QuickNote')).toBe(false);
   mockStackTitles.clear();
   render(<AppTabs />);
-  expect([...mockStackTitles.keys()]).toEqual(['Tabs', 'Fyn']);
+  expect([...mockStackTitles]).toEqual([['Tabs', undefined], ['Fyn', 'Ask Fyn'], ['QuickNote', 'Quick note']]);
+});
+
+// The lock screen is drawn inside the app's own window. A screen the phone presents as a sheet or a
+// full-screen modal sits in a window of its own, above the lock, where its contents stay readable and
+// its buttons keep working while the app is locked.
+it('opens no screen as a sheet of the phone, which the app lock could not cover', () => {
+  mockStackPresentations.clear();
+  render(<AppTabs />);
+  render(<MoreNavigator />);
+  expect(mockStackPresentations.size).toBeGreaterThan(20);
+  const outsideTheLock = [...mockStackPresentations].filter(([, how]) => how !== undefined && how !== 'card');
+  expect(outsideTheLock).toEqual([]);
 });
 
 it('shows only an arrow as the back button, not a second "More" above the bar', () => {

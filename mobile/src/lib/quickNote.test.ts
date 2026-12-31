@@ -1,5 +1,7 @@
 import type { QuickNote } from '../api/endpoints';
-import { NOTE_MAX_AMOUNT, NOTE_MAX_WORDS, notesTotalLine, parseNoteLine, todayForNote, wordsUsedBefore } from './quickNote';
+import {
+  NOTE_MAX_AMOUNT, NOTE_MAX_WORDS, noteAmountLabel, notesTotalLine, parseNoteLine, todayForNote, wordsUsedBefore,
+} from './quickNote';
 
 describe('reading a typed note line', () => {
   it.each([
@@ -161,5 +163,17 @@ describe('the date a note gets', () => {
 
   it('gives today when not told the time', () => {
     expect(todayForNote()).toBe(todayForNote(new Date()));
+  });
+});
+
+describe('a note amount as it is shown', () => {
+  it.each([
+    [250, '₹250'], [1200, '₹1,200'], [120000, '₹1,20,000'], [12.5, '₹12.50'], [0.01, '₹0.01'], [250.05, '₹250.05'],
+    [NOTE_MAX_AMOUNT, '₹9,99,99,999.99'],
+  ])('shows %s as %s', (amount, label) => expect(noteAmountLabel(amount)).toBe(label));
+
+  it('never rounds paise away, since a note is checked against what was paid', () => {
+    expect(noteAmountLabel(250.5)).toBe('₹250.50');
+    expect(noteAmountLabel(999.99)).toBe('₹999.99');
   });
 });

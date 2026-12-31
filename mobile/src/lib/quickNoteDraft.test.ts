@@ -1,5 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
-import { clearDraft, DRAFT_MAX_TEXT, loadDraft, saveDraft } from './quickNoteDraft';
+import {
+  clearDraft, DRAFT_MAX_TEXT, forgetUnsent, loadDraft, loadUnsent, saveDraft, saveUnsent, UNSENT_MAX, type UnsentNote,
+} from './quickNoteDraft';
 
 const KEY = 'quick_note_draft';
 
@@ -81,5 +83,103 @@ describe('the half-typed note', () => {
     await expect(loadDraft()).resolves.toBeNull();
     await expect(clearDraft()).resolves.toBeUndefined();
     await expect(saveDraft('', 'BANK')).resolves.toBeUndefined();
+  });
+});
+
+describe('lines that are not notes yet', () => {
+  const unsent = (n: number, over: Partial<UnsentNote> = {}): UnsentNote => (
+    { key: `key-${n}`, line: `${n}0 chai`, paidWith: 'BANK', noteDate: '2026-12-31', ...over }
+  );
+  const SLOT = (n: number) => `quick_note_unsent_${n}`;
+
+  it('has nothing to give before anything is kept', async () => {
+    expect(await loadUnsent()).toEqual([]);
+  });
+
+  it('gives back what was kept, in order, each with its key, how it was paid and its day', async () => {
+    const lines = [unsent(1), unsent(2, { paidWith: 'CASH', noteDate: '2026-12-30' })];
+    await saveUnsent(lines);
+    expect(await loadUnsent()).toEqual(lines);
+  });
+
+  it('forgets a line that is no longer waiting', async () => {
+    await saveUnsent([unsent(1), unsent(2), unsent(3)]);
+    await saveUnsent([unsent(2)]);
+    expect(await loadUnsent()).toEqual([unsent(2)]);
+    await saveUnsent([]);
+    expect(await loadUnsent()).toEqual([]);
+    expect(Object.keys(stored)).toEqual([]);
+  });
+
+  it('forgets one line by its key and leaves the others, and only ever takes away', async () => {
+    await saveUnsent([unsent(1), unsent(2), unsent(3)]);
+    await forgetUnsent('key-2');
+    expect(await loadUnsent()).toEqual([unsent(1), unsent(3)]);
+    await forgetUnsent('no-such-key');
+    expect(await loadUnsent()).toEqual([unsent(1), unsent(3)]);
+    expect(SecureStore.setItemAsync).toHaveBeenCalledTimes(3);
+  });
+
+  it('lets three lines wait, and has room for as many again saved before the kept ones were read', async () => {
+    expect(UNSENT_MAX).toBe(3);
+    const seven = [1, 2, 3, 4, 5, 6, 7].map((n) => unsent(n));
+    await saveUnsent(seven);
+    expect(await loadUnsent()).toEqual(seven.slice(0, 6));
+  });
+
+  it('forgets every place at sign-out, the spare ones too', async () => {
+    await saveUnsent([1, 2, 3, 4, 5, 6].map((n) => unsent(n)));
+    await clearDraft();
+    expect(stored).toEqual({});
+  });
+
+  it('keeps each line in a place of its own, so no stored value grows past what a phone takes', async () => {
+    await saveUnsent([unsent(1, { line: 'क'.repeat(DRAFT_MAX_TEXT) }), unsent(2)]);
+    for (const value of Object.values(stored)) expect(new TextEncoder().encode(value).length).toBeLessThan(2048);
+    expect(Object.keys(stored).sort()).toEqual([SLOT(0), SLOT(1)]);
+  });
+
+  it.each([
+    ['not JSON', '{oops'],
+    ['a list', '[]'],
+    ['nothing in it', 'null'],
+    ['no key', '{"line":"250 chai","paidWith":"BANK","noteDate":"2026-12-31"}'],
+    ['a blank key', '{"key":" ","line":"250 chai","paidWith":"BANK","noteDate":"2026-12-31"}'],
+    ['no line', '{"key":"k","paidWith":"BANK","noteDate":"2026-12-31"}'],
+    ['a blank line', '{"key":"k","line":" ","paidWith":"BANK","noteDate":"2026-12-31"}'],
+    ['a line longer than the box takes', `{"key":"k","line":"${'9'.repeat(DRAFT_MAX_TEXT + 1)}","paidWith":"BANK","noteDate":"2026-12-31"}`],
+    ['a way of paying that does not exist', '{"key":"k","line":"250 chai","paidWith":"UPI","noteDate":"2026-12-31"}'],
+    ['no day', '{"key":"k","line":"250 chai","paidWith":"BANK"}'],
+    ['a day that is not a day', '{"key":"k","line":"250 chai","paidWith":"BANK","noteDate":"yesterday"}'],
+  ])('skips stored text that is not such a line, and keeps the rest: %s', async (_name, value) => {
+    await saveUnsent([unsent(1), unsent(2)]);
+    stored[SLOT(0)] = value;
+    expect(await loadUnsent()).toEqual([unsent(2)]);
+  });
+
+  it('is cleared with the half-typed note, so the next person on this phone is never offered it', async () => {
+    await saveDraft('250 chai', 'BANK');
+    await saveUnsent([unsent(1), unsent(2), unsent(3)]);
+    await clearDraft();
+    expect(await loadUnsent()).toEqual([]);
+    expect(Object.keys(stored)).toEqual([]);
+  });
+
+  it('stays when the box is emptied: an empty box forgets only the half-typed note', async () => {
+    await saveUnsent([unsent(1)]);
+    await saveDraft('250 chai', 'BANK');
+    await saveDraft('', 'BANK');
+    expect(await loadDraft()).toBeNull();
+    expect(await loadUnsent()).toEqual([unsent(1)]);
+  });
+
+  it('does not fail when the phone cannot read or write its store', async () => {
+    jest.spyOn(SecureStore, 'setItemAsync').mockRejectedValue(new Error('no'));
+    jest.spyOn(SecureStore, 'getItemAsync').mockRejectedValue(new Error('no'));
+    jest.spyOn(SecureStore, 'deleteItemAsync').mockRejectedValue(new Error('no'));
+    await expect(saveUnsent([unsent(1)])).resolves.toBeUndefined();
+    await expect(loadUnsent()).resolves.toEqual([]);
+    await expect(saveUnsent([])).resolves.toBeUndefined();
+    await expect(forgetUnsent('key-1')).resolves.toBeUndefined();
   });
 });

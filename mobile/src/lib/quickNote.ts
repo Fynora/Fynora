@@ -116,6 +116,16 @@ export function wordsUsedBefore(notes: readonly QuickNote[], limit = 6): string[
     .map((entry) => entry.words);
 }
 
+/**
+ * A note's amount as the app shows it: "₹250", "₹1,20,000", "₹12.50". Whole rupees show no paise;
+ * anything else shows both digits. Never rounded to the rupee, as fmtCurrency does: a note is checked
+ * against what was paid.
+ */
+export function noteAmountLabel(amount: number): string {
+  const paise = Number.isInteger(amount) ? 0 : 2;
+  return `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: paise, maximumFractionDigits: 2 })}`;
+}
+
 /** "in 1 note, outside your proven total" / "in 3 notes, outside your proven total" */
 export function notesTotalLine(count: number): string {
   return `in ${count.toLocaleString('en-IN')} ${count === 1 ? 'note' : 'notes'}, outside your proven total`;
