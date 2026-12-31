@@ -52,6 +52,11 @@ export function useDashboardLinks() {
       trackNavigation('accounts', 'contextual');
       navigation.navigate('More', { screen: 'Accounts', initial: false });
     },
+    /** One account, open. */
+    account(id: string) {
+      trackNavigation('accounts', 'contextual');
+      navigation.navigate('More', { screen: 'Accounts', params: { accountId: id, nonce: Date.now() }, initial: false });
+    },
     budgets() {
       trackNavigation('budgets', 'contextual');
       navigation.navigate('More', { screen: 'Budgets', initial: false });

@@ -3,11 +3,12 @@ import { Dimensions, StyleSheet, Text } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useNavigation } from '@react-navigation/native';
 import { accountsApi, budgetsApi, goalsApi } from '../../api/endpoints';
+import { trackNavigation } from '../../lib/trackNavigation';
 import type { DashboardSummary } from '../../types';
 import { TodayPart } from './TodayPart';
 
 jest.mock('../../api/endpoints', () => ({
-  accountsApi: { list: jest.fn(), update: jest.fn() }, budgetsApi: { list: jest.fn() }, goalsApi: { list: jest.fn() },
+  accountsApi: { list: jest.fn() }, budgetsApi: { list: jest.fn() }, goalsApi: { list: jest.fn() },
 }));
 jest.mock('../../lib/trackNavigation', () => ({ trackNavigation: jest.fn() }));
 // eslint-disable-next-line react-hooks/rules-of-hooks -- the test setup's stand-in: one plain object, not a hook
@@ -66,8 +67,7 @@ describe('TodayPart', () => {
     accounts.mockResolvedValue([account('2', { accountType: 'CREDIT_CARD', balance: 0, amountOwedKnown: false })]);
     await show({ cardsWithUnknownAmountOwed: 1 });
     expect(await screen.findByText("Leaves out 1 card whose amount owed isn't known.")).toBeOnTheScreen();
-    fireEvent.press(await screen.findByRole('button', { name: 'Add it' }));
-    expect(screen.getByText('How much do you owe on Account 2 today?')).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: 'Add it' })).toBeOnTheScreen();
   });
 
   it('shows no figure for a bank account, wallet or card whose balance is not known', async () => {
@@ -79,11 +79,25 @@ describe('TodayPart', () => {
     await show({ accountsWithUnknownBalance: 2, cardsWithUnknownAmountOwed: 1 });
     expect(await screen.findAllByText('Balance not known')).toHaveLength(2);
     expect(screen.getByText('Amount owed not known')).toBeOnTheScreen();
-    // Only a card is asked what is owed on it.
-    expect(screen.getAllByRole('button', { name: 'Add it' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Add it' }).map((b) => b.props.accessibilityHint))
+      .toEqual(['Opens Account 1', 'Opens Account 2', 'Opens Account 3']);
     expect(screen.getByText("Leaves out 2 accounts and 1 card whose balance isn't known.")).toBeOnTheScreen();
     expect(screen.getByText('₹0')).toBeOnTheScreen();
     expect(screen.queryByText(/4,321/)).toBeNull();
+  });
+
+  it.each(['SAVINGS', 'WALLET', 'CREDIT_CARD'])('"Add it" opens that account in Accounts, each time it is pressed (%s)', async (accountType) => {
+    const now = jest.spyOn(Date, 'now');
+    accounts.mockResolvedValue([account('1'), account('2', { accountType, balance: 0, balanceSource: 'NOT_KNOWN' })]);
+    await show();
+    const add = await screen.findByRole('button', { name: 'Add it' });
+    for (const nonce of [11, 12]) {
+      now.mockReturnValue(nonce);
+      fireEvent.press(add);
+      expect(navigate).toHaveBeenLastCalledWith('More', { screen: 'Accounts', params: { accountId: '2', nonce }, initial: false });
+    }
+    now.mockRestore();
+    expect(trackNavigation).toHaveBeenLastCalledWith('accounts', 'contextual');
   });
 
   // On one line, the words and "Add it" cut the card's own name to "Re...". At large text the row stacks by itself.
@@ -91,7 +105,7 @@ describe('TodayPart', () => {
     const size = jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 390, height: 844, scale: 2, fontScale });
     accounts.mockResolvedValue([account('3', { accountType: 'CREDIT_CARD', balanceSource: 'NOT_KNOWN' })]);
     await show();
-    expect(await screen.findByTestId('amount-owed-not-known')).toHaveStyle({ flexDirection });
+    expect(await screen.findByTestId('balance-not-known')).toHaveStyle({ flexDirection });
     size.mockRestore();
   });
 

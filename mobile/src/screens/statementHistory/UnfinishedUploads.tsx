@@ -14,7 +14,7 @@ import {
 import { reportTransportFailure, requestStartedAt } from '../../lib/monitoring';
 import { spacing, typography, useTheme } from '../../theme';
 import { withAlpha } from '../../theme/glass';
-import { TextLink } from './SheetParts';
+import { TextLink } from '../../components/sheet/SheetParts';
 
 /**
  * Uploads that are still being read, are being checked, or never became a statement. One line until it

@@ -18,8 +18,11 @@ const lastYear = (entry: Entry, dates: ReturnType<typeof statementDates>) => Num
     ?? new Date(entry.kind === 'statement' ? entry.statement.importedAt : '').getFullYear(),
 );
 
-/** The statements, the days they cover, the year and account shown, and which statement or gap is open. */
-export function useStatementScreen() {
+/**
+ * The statements, the days they cover, the year and account shown, and which statement or gap is open.
+ * `asked` is the account another screen wants shown, once for each nonce.
+ */
+export function useStatementScreen(asked?: { accountId?: string; nonce?: number }) {
   const queryClient = useQueryClient();
   const list = useQuery({ queryKey: ['statement-imports'], queryFn: () => statementImportsApi.listGroupedByAccount() });
   const groups = useMemo(() => orderedGroups(list.data ?? []).filter((g) => g.statements.length > 0), [list.data]);
@@ -41,9 +44,6 @@ export function useStatementScreen() {
   const years = useMemo(() => yearsToShow(groups, dates), [groups, dates]);
   const first = years[0] ?? new Date().getFullYear();
   const last = years[years.length - 1] ?? first;
-  const [picked, setPicked] = useState<number | null>(null);
-  // Every year from the first to the last, also one with no statement: a gap can fill a whole year.
-  const year = picked !== null && picked >= first && picked <= last ? picked : last;
 
   // One account with a few statements has no year to choose, so all of them are listed.
   const few = shortHistory(rows);
@@ -52,11 +52,25 @@ export function useStatementScreen() {
   const [search, setSearch] = useState('');
   const [chosen, setChosen] = useState<string | null>(null);
   const account = chosen !== null && byAccount.has(chosen) ? chosen : null;
+  const newest = (own: Entry[]) => Math.max(...own.map((e) => lastYear(e, dates)));
+  const [picked, setPicked] = useState<number | null>(null);
+  const accountsLast = account === null ? last : newest(byAccount.get(account)!);
+  // Every year from the first to the last, also one with no statement: a gap can fill a whole year.
+  const year = picked !== null && picked >= first && picked <= last ? picked : accountsLast;
+  const [answered, setAnswered] = useState<number | null>(null);
+  // The year is not picked here: the list, and what it covers, may still be on their way.
+  if (asked?.accountId !== undefined && asked.nonce !== undefined && asked.nonce !== answered) {
+    setAnswered(asked.nonce);
+    setChosen(asked.accountId);
+    setPicked(null);
+    setSearch('');
+  }
   function setAccount(id: string | null) {
     setChosen(id);
+    if (year !== last) setPicked(year);
     const own = id === null ? undefined : byAccount.get(id);
     // An account with nothing in the year shown moves to its own newest one.
-    if (own && entriesInYear(own, dates, year).length === 0) setPicked(Math.max(...own.map((e) => lastYear(e, dates))));
+    if (own && entriesInYear(own, dates, year).length === 0) setPicked(newest(own));
   }
 
   const [opened, setOpened] = useState<Open | null>(null);

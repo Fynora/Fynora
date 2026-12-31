@@ -65,6 +65,7 @@ export const OBSERVE_FILTERED_PARAMS: readonly string[] = [
   'ticketId',
   'ask',
   'openUploads',
+  'accountId',
   // OverTabsParamList
   'place',
   // AppTabParamList

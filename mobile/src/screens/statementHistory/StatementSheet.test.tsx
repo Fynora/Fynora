@@ -4,10 +4,11 @@ import { act, fireEvent, render, screen as view, waitFor, within } from '@testin
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { accountsApi, entitlementsApi, statementImportsApi } from '../../api/endpoints';
 import { PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED } from '../../api/errorCodes';
+import { FaceSheet, SHEET_CLOSE_MS } from '../../components/sheet/FaceSheet';
 import { AppAlert } from '../../lib/appAlert';
 import { aCoverage, aGroup, aStatement, aTransaction } from '../../test/statementData';
 import type { AccountStatementGroup, Transaction } from '../../types';
-import { StatementSheet, SHEET_CLOSE_MS } from './StatementSheet';
+import { StatementSheet } from './StatementSheet';
 import { useStatementActions } from './useStatementActions';
 import { useStatementScreen } from './useStatementScreen';
 
@@ -342,6 +343,13 @@ describe('the sheet', () => {
       act(() => { jest.advanceTimersByTime(SHEET_CLOSE_MS); });
       expect(onClosed).toHaveBeenCalledTimes(1);
     } finally { jest.useRealTimers(); }
+  });
+  it('keeps its title and what it held while it slides away', async () => {
+    await open('mar', account());
+    fireEvent.press(button('Close'));
+    expect(control.screen.open).toBeNull();
+    expect(view.UNSAFE_getByType(FaceSheet).props).toMatchObject({ open: false, heading: 'Mar 2026 statement', sub: 'SBI Savings, 1 to 31 March 2026' });
+    expect(view.UNSAFE_getByType(FaceSheet).props.children.props).toMatchObject({ live: false, entry: { statement: { id: 'mar' } } });
   });
   it('tells a screen reader which statement an arrow opened', async () => {
     const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});

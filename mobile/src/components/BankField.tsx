@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { textFieldLabel } from './TextField';
 import { TextInput } from './TextInput';
 import { useQuery } from '@tanstack/react-query';
 import { banksApi } from '../api/endpoints';
@@ -21,6 +22,11 @@ interface Props {
   /** Open the search list on mount even though a bank is set (the "Which bank is this?" prompt).
    *  With no bank set the list always starts open. */
   startOpen?: boolean;
+  /** Keep the list closed until it is asked for, even with no bank set: in a long form it would push the rest away. */
+  startClosed?: boolean;
+  label?: string;
+  /** Drawn like the `TextField`s above and below it. */
+  amongTextFields?: boolean;
   /** Prefix for testIDs, so two fields on one screen never collide. */
   testID?: string;
 }
@@ -30,7 +36,7 @@ interface Props {
  * with "Other bank" always last (spec 2026-10-22-bank-from-profile-and-required-bank-design.md,
  * sections 3 and 4).
  *
- * Inline rather than a picker sheet on purpose. AccountFormSheet is itself a native Modal, and a
+ * Inline rather than a picker sheet on purpose. It is used inside sheets, and a sheet is itself a native Modal, and a
  * Modal opened inside another one, then closed with it in the same commit, leaves an invisible layer
  * that swallows every touch on iOS until the app is killed (seen 2026-10-16, fixed for the category
  * picker in #2226). An inline list has no second Modal to get wrong, and it works the same inside
@@ -40,9 +46,9 @@ interface Props {
  * A failed bank list never blocks: "Other bank" is still offered, so nobody is stopped from
  * finishing an import because their bank is missing or the list did not load.
  */
-export function BankField({ value, onChange, hint, hintIsWarning, startOpen, testID = 'bank-field' }: Props) {
+export function BankField({ value, onChange, hint, hintIsWarning, startOpen, startClosed, label = 'Bank', amongTextFields, testID = 'bank-field' }: Props) {
   const c = useTheme();
-  const [open, setOpen] = useState(value === null || !!startOpen);
+  const [open, setOpen] = useState(!startClosed && (value === null || !!startOpen));
   const [query, setQuery] = useState('');
 
   const banksQ = useQuery({
@@ -64,9 +70,9 @@ export function BankField({ value, onChange, hint, hintIsWarning, startOpen, tes
   }
 
   return (
-    <View style={styles.wrap}>
-      <Text style={[styles.label, { color: c.muted }]}>Bank</Text>
-      <View style={[styles.valueRow, { borderColor: c.border, backgroundColor: c.inputBg }]}>
+    <View style={amongTextFields ? styles.boxedWrap : styles.wrap}>
+      <Text style={[amongTextFields ? textFieldLabel : styles.label, { color: c.muted }]}>{label}</Text>
+      <View style={[styles.valueRow, amongTextFields && styles.boxed, { borderColor: c.border, backgroundColor: c.inputBg }]}>
         <Text
           style={[styles.value, { color: value ? c.ink : c.muted }]}
           numberOfLines={2}
@@ -77,12 +83,12 @@ export function BankField({ value, onChange, hint, hintIsWarning, startOpen, tes
         {!open ? (
           <Pressable
             onPress={() => setOpen(true)}
-            hitSlop={8}
+            hitSlop={14}
             accessibilityRole="button"
-            accessibilityLabel="Change bank"
+            accessibilityLabel={value ? 'Change bank' : 'Choose bank'}
             testID={`${testID}-change`}
           >
-            <Text style={[styles.change, { color: c.primary }]}>Change</Text>
+            <Text style={[styles.change, { color: c.primary }]}>{value ? 'Change' : 'Choose'}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -106,7 +112,7 @@ export function BankField({ value, onChange, hint, hintIsWarning, startOpen, tes
             autoCapitalize="none"
             accessibilityLabel="Search banks"
             testID={`${testID}-search`}
-            style={[styles.input, { color: c.ink, borderColor: c.border, backgroundColor: c.inputBg }]}
+            style={[styles.input, amongTextFields && styles.boxed, { color: c.ink, borderColor: c.border, backgroundColor: c.inputBg }]}
           />
           {banksQ.isLoading ? (
             <Text style={[styles.hint, { color: c.muted }]}>Loading banks…</Text>
@@ -115,7 +121,7 @@ export function BankField({ value, onChange, hint, hintIsWarning, startOpen, tes
               <Text style={[styles.hint, { color: c.dangerInk }]}>
                 We couldn&apos;t load the bank list. You can still choose Other bank.
               </Text>
-              <Pressable onPress={() => void banksQ.refetch()} hitSlop={8} accessibilityRole="button">
+              <Pressable onPress={() => void banksQ.refetch()} hitSlop={14} accessibilityRole="button">
                 <Text style={[styles.change, { color: c.primary }]}>Retry</Text>
               </Pressable>
             </View>
@@ -135,7 +141,7 @@ export function BankField({ value, onChange, hint, hintIsWarning, startOpen, tes
                 accessibilityLabel={bank.name}
                 testID={`${testID}-option-${bank.id}`}
                 style={[
-                  styles.option,
+                  styles.option, amongTextFields && styles.boxed,
                   { borderColor: selected ? c.primary : c.border, backgroundColor: selected ? c.primaryLight : 'transparent' },
                 ]}
               >
@@ -155,7 +161,7 @@ export function BankField({ value, onChange, hint, hintIsWarning, startOpen, tes
           {value ? (
             <Pressable
               onPress={() => { setOpen(false); setQuery(''); }}
-              hitSlop={8}
+              hitSlop={14}
               accessibilityRole="button"
               testID={`${testID}-keep`}
             >
@@ -181,6 +187,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     minHeight: 44,
   },
+  // As much room under it as a `TextField` keeps for its error.
+  boxedWrap: { marginBottom: spacing.xs + 18 },
+  boxed: { paddingHorizontal: 12, minHeight: 48 },
   value: { flex: 1, fontSize: 15 },
   change: { fontSize: 13, fontWeight: '600' },
   keep: { marginTop: spacing.xs },

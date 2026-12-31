@@ -1,16 +1,14 @@
-import { useEffect, useState, type ReactNode, type Ref } from 'react';
-import { StyleSheet, Text, View, type TextInstance } from 'react-native';
+import { useEffect, type ReactNode, type Ref } from 'react';
+import { Pressable, StyleSheet, Text, View, type TextInstance } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { accountsApi, budgetsApi, goalsApi } from '../../api/endpoints';
 import { notKnown } from '../../lib/accountWords';
 import { isBalanceUnknown, leftOutNote } from '../../lib/amountOwed';
 import { closestToLimit, wholePercent } from '../../lib/budgetPace';
 import { budgetsQueryKey } from '../../lib/budgetsQueryKey';
 import { currentYearMonth, monthLabelLong } from '../../lib/format';
-import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
 import { useLargeFontScale } from '../../lib/useLargeFontScale';
-import { AddAmountOwedSheet, AmountOwedNotKnown } from '../../screens/AddAmountOwedSheet';
 import { spacing, typography, useTheme } from '../../theme';
 import type { Account, DashboardSummary } from '../../types';
 import { BankLogo } from '../BankLogo';
@@ -28,12 +26,10 @@ const FILL_MS = 500;
  * Where the customer stands now: net worth, accounts, budgets, goals and health. It takes no month,
  * so nothing the month above changes to can move it.
  */
-export function TodayPart({ summary, failed = false, hasTransactions, needsYou, titleRef, onSheet }: {
+export function TodayPart({ summary, failed = false, hasTransactions, needsYou, titleRef }: {
   /** Null until it has loaded, and when it failed: the accounts, budgets and goals come on their own. */
   summary: DashboardSummary | null; failed?: boolean; hasTransactions: boolean; needsYou: ReactNode;
   titleRef?: Ref<TextInstance>;
-  /** Told when a sheet opens here and when it closes: two at once can leave the phone not answering touches. */
-  onSheet?: (open: boolean) => void;
 }) {
   const c = useTheme();
   const [month, year] = monthLabelLong(currentYearMonth()).split(' ');
@@ -43,7 +39,7 @@ export function TodayPart({ summary, failed = false, hasTransactions, needsYou, 
       <Text style={[typography.bodyM, { color: c.mutedInk }]}>
         {`${new Date().getDate()} ${month} ${year}. Doesn't change with the month above.`}
       </Text>
-      <NetWorth summary={summary} failed={failed} onSheet={onSheet} />
+      <NetWorth summary={summary} failed={failed} />
       {needsYou}
       <BudgetsAndGoals month={month} />
       {summary && hasTransactions ? <HealthLine summary={summary} /> : null}
@@ -66,17 +62,11 @@ function Rows<T>({ query, what, empty, icon, children }: {
   return <RowsLoading label={`Loading ${what}`} count={2} icon={icon} />;
 }
 
-function NetWorth({ summary, failed, onSheet }: { summary: DashboardSummary | null; failed: boolean; onSheet?: (open: boolean) => void }) {
+function NetWorth({ summary, failed }: { summary: DashboardSummary | null; failed: boolean }) {
   const c = useTheme();
   const go = useDashboardLinks();
   const largeText = useLargeFontScale();
-  const queryClient = useQueryClient();
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list() });
-  const [adding, setAdding] = useState<Account | null>(null);
-  function ask(card: Account | null) {
-    setAdding(card);
-    onSheet?.(card !== null);
-  }
   const owed = (accounts.data ?? [])
     .filter((a) => a.accountType === 'CREDIT_CARD' && !isBalanceUnknown(a) && a.balance > 0)
     .reduce((sum, a) => sum + a.balance, 0);
@@ -99,9 +89,7 @@ function NetWorth({ summary, failed, onSheet }: { summary: DashboardSummary | nu
           <Row key={a.id} first={i === 0}>
             {largeText ? null : <BankLogo bank={a.bank} size={40} />}
             <RowWords title={a.name} detail={a.accountNumberMasked || a.accountType.replace('_', ' ')} oneLine />
-            {isBalanceUnknown(a) ? (a.accountType === 'CREDIT_CARD' ? <AmountOwedNotKnown stacked={!largeText} cardName={a.name} onAdd={() => ask(a)} />
-              : <Text style={[typography.bodyS, { color: c.mutedInk }]}>{notKnown(a)}</Text>
-            ) : (
+            {isBalanceUnknown(a) ? <BalanceNotKnown account={a} stacked={!largeText} onAdd={() => go.account(a.id)} /> : (
               <Text style={[typography.numberS, { color: c.ink }]}>
                 {rupees(a.balance)}{a.accountType === 'CREDIT_CARD' && a.balance > 0 ? <Text style={[typography.bodyS, { color: c.mutedInk }]}> owed</Text> : null}
               </Text>
@@ -109,11 +97,21 @@ function NetWorth({ summary, failed, onSheet }: { summary: DashboardSummary | nu
           </Row>
         ))}
       </Rows>
-      {adding ? (
-        <AddAmountOwedSheet account={adding} onClose={() => ask(null)}
-          onSaved={() => { ask(null); invalidateFinancialData(queryClient); }} />
-      ) : null}
     </DashboardCard>
+  );
+}
+
+/** In place of a figure. `stacked` puts "Add it" under the words: beside a name, one line left the name no room. */
+function BalanceNotKnown({ account, stacked, onAdd }: { account: Account; stacked: boolean; onAdd: () => void }) {
+  const c = useTheme();
+  return (
+    <View testID="balance-not-known" style={[styles.notKnown, stacked && styles.stacked]}>
+      <Text style={[typography.bodyS, { color: c.mutedInk }]}>{notKnown(account)}</Text>
+      {/* The space around it makes the one line of text a 44 point target. */}
+      <Pressable onPress={onAdd} accessibilityRole="button" accessibilityLabel="Add it" accessibilityHint={`Opens ${account.name}`} hitSlop={14}>
+        <Text style={[typography.labelS, { color: c.primary }]}>Add it</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -168,6 +166,8 @@ const styles = StyleSheet.create({
   today: { marginTop: spacing.xl },
   card: { marginTop: spacing.md },
   worth: { marginTop: spacing.sm, marginBottom: spacing.sm },
+  notKnown: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
+  stacked: { flexDirection: 'column', alignItems: 'flex-end', flexWrap: 'nowrap', gap: spacing.xs, flexShrink: 1 },
   none: { paddingTop: spacing.ms },
   goals: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: spacing.xs, paddingTop: spacing.xs },
   meter: { paddingTop: spacing.ms, gap: 6 },

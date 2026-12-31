@@ -122,10 +122,7 @@ export function AddTransactionSheet({ onClose, onSaved }: Props) {
               <Text style={[styles.body, { color: c.muted }]}>Loading your accounts…</Text>
             ) : !hasAccount ? (
               // A transaction always belongs to an account -- there is nothing to attach one to
-              // yet. Phase 4 (Medium-Tier Parity) added a manual add-account flow
-              // (AccountsScreen's own AccountFormSheet), so this now offers both ways to get one,
-              // rather than pointing only at the import flow the way it used to when
-              // AccountsScreen was still read-only.
+              // yet. Both ways to get one are named: a statement, or by hand on the Accounts screen.
               <Text style={[styles.body, { color: c.ink }]}>
                 {allAccounts.length > 0
                   ? "You can't add transactions by hand to a credit card account — they come from your card statements. Add a savings or cash account to enter this one by hand."

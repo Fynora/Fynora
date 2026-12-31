@@ -21,3 +21,6 @@ export function useLargeFontScale(): boolean {
  * crores is wider than a small phone's card and breaks in the middle.
  */
 export const AMOUNT_MAX_SCALE = 2;
+
+/** For an amount on a line of its own: it gets smaller before it breaks, since half a figure reads as another figure. */
+export const WHOLE_AMOUNT = { numberOfLines: 1, adjustsFontSizeToFit: true, maxFontSizeMultiplier: AMOUNT_MAX_SCALE } as const;

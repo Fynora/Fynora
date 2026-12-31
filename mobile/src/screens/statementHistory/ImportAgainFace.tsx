@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
 import { typography, useTheme } from '../../theme';
-import { FaceBody } from './SheetParts';
+import { FaceBody } from '../../components/sheet/SheetParts';
 
 /** Says what importing a statement again does, and asks for its password once the server wants one. */
 export function ImportAgainFace({ needsPassword, wrong, error, busy, onImport }: {

@@ -110,10 +110,12 @@ The design and this plan go in PR 1. Before each push, check the repository's vi
 
 **Files:** Create `components/sheet/FaceSheet.tsx` and its test. Move `screens/statementHistory/SheetParts.tsx` to `components/sheet/`. Modify `StatementSheet.tsx` and the files that import the parts.
 
-**Interfaces, produces:** `FaceSheet({ open, heading, spokenHeading?, sub?, faceKey, busy, back, onClose, onClosed, actions?, testID, children })`. `back: (() => void) | null`. `faceKey` changing moves focus to the title. `actions` is what stands left of Close (Statement History's two arrows).
+**Interfaces, produces:** `FaceSheet({ open, heading, spokenHeading?, sub?, spokenSub?, faceKey, busy, back, onClose, onClosed, actions?, testID, children })`. `back: (() => void) | null`. `faceKey` changing moves focus to the title. `actions` is what stands left of Close (Statement History's two arrows).
 
-- [ ] **Step 1: Write the failing tests:** one modal; Android's back uses `back`, then `onClose`; backdrop and Close do nothing while `busy`; what was shown stays until it has slid away; `onClosed` comes once, after `SHEET_CLOSE_MS`; at font scale 1.6 the buttons are over the title.
-- [ ] **Step 2: FAIL. Step 3: Implement** by moving the frame out of `StatementSheet`. **Step 4: PASS**, with every existing Statement History test unchanged except import paths. **Step 5: Commit** `refactor(mobile): share the sheet's frame`.
+- [x] **Step 1: Write the failing tests:** one modal; Android's back uses `back`, then `onClose`; backdrop and Close do nothing while `busy`; the sheet stays up until it has slid away; `onClosed` comes once, after `SHEET_CLOSE_MS`; at font scale 1.6 the buttons are over the title.
+- [x] **Step 2: FAIL. Step 3: Implement** by moving the frame out of `StatementSheet`. **Step 4: PASS**, with every existing Statement History test unchanged except import paths. **Step 5: Commit** `refactor(mobile): share the sheet's frame`.
+
+**Decided while building:** `FaceSheet` draws what it is given while it slides away; the screen keeps the last content, as `StatementSheet` does. A frozen copy would not hear that the sheet is closing, and would go on loading a statement that was just deleted. The Accounts sheet (tasks 6 to 9) has to keep its own.
 
 ### Task 5: The data and what is open
 
@@ -123,12 +125,14 @@ The design and this plan go in PR 1. Before each push, check the repository's vi
 
 Query keys are the ones in use: `accounts`, `dashboard-summary`, `statement-imports`, `entitlements`. `refreshAll` is `invalidateFinancialData`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - Order and `holdings`. No connection and nothing saved gives `failed`, not loading for ever. A refresh that fails keeps the list and sets `stale`.
   - The open account disappears from a refreshed list: `open` is null and `gone` is true. After `removed`, `gone` stays false and nothing else opens.
   - `choose` for an id not yet in the list opens once the list has it; if the loaded list lacks it, `gone` is true.
   - `full` only when the plan is known to be Free and there are two or more. A failed plan is `loading`.
-- [ ] **Step 2: FAIL. Step 3: Implement**, storing the id and not the account. **Step 4: PASS. Step 5: Commit** `feat(mobile): load accounts with their net worth`.
+- [x] **Step 2: FAIL. Step 3: Implement**, storing the id and not the account. **Step 4: PASS. Step 5: Commit** `feat(mobile): load accounts with their net worth`.
+
+**Decided while building:** `added` and `removed` also refresh everything, so callers do not call `refreshAll` after them. They drop a read of the accounts that is already on its way, which would bring a deleted account back or close a new one as gone. An account that was asked for but never seen is called gone only by a list that is up to date, not by a saved or failed one.
 
 ### Task 6: Net worth and the rows
 
@@ -136,12 +140,18 @@ Query keys are the ones in use: `accounts`, `dashboard-summary`, `statement-impo
 
 **Interfaces:** `NetWorthCard({ accounts, summary, holdings, failed, today, onChoose, onRetry })`. `AccountRows({ accounts, today, asks(a), onOpen(id, from: View | null), onChooseBank(a), onDontAsk(a) })`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - Net worth, against the web's `NetWorthPanel` cases: the total, three lanes, no lane for a kind the person does not have, `Incomplete: 1 account and 1 card not known` opening the first unknown, the dates line and its link, `Not known` with nothing known, an overdrawn total, and a failed total saying `We couldn't load your net worth.` with no sum in its place. Bars are hidden from a screen reader.
   - Rows, against the web's `AccountList` cases: two groups with counts, the line and amber date from `rowLine`, `in credit`, no figure when not known. Each row is one button that says `ending 4821` and no `••`. At font scale 1.6 the balance is under the name.
   - "Which bank is this?" under its row; `Don't ask again` stays answered after reopening, through `useWhichBankPrompt`.
   - `FirstAccount`: the web's words, `Import a statement`, `Add an account by hand`.
-- [ ] **Step 2: FAIL. Step 3: Implement** with `HeroPanel`, `Card`, `BankLogo`. **Step 4: PASS. Step 5: Commit** `feat(mobile): list accounts with where each balance comes from`.
+- [x] **Step 2: FAIL. Step 3: Implement** with `HeroPanel`, `Card`, `BankLogo`. **Step 4: PASS. Step 5: Commit** `feat(mobile): list accounts with where each balance comes from`.
+
+**Decided while building:**
+- The oldest account's name is a button on a line of its own ("Joint is the oldest."). A link inside a sentence is too small to press and a screen reader cannot reach it.
+- "Which bank is this?" has the approved mock-up's words. Its buttons are spoken with the account's name, as on the web.
+- Below font scale 1.6 a balance with no room beside the name also goes under it. This wrapping was not seen on a device; task 11 checks it.
+- The loading shape uses `NetWorthWaiting` from `NetWorthCard.tsx`, so the card and its placeholder have one shape.
 
 ### Task 7: The details and the chart
 
@@ -149,11 +159,20 @@ Query keys are the ones in use: `accounts`, `dashboard-summary`, `statement-impo
 
 **Interfaces:** `type Face = 'details' | 'bank' | 'edit' | 'balance' | 'add' | 'hand' | 'plus'`. `AccountSheet({ screen, face, onFace, onClosed })`, where faces from `add` on need no open account.
 
-- [ ] **Step 1: Write the failing tests** against the web's `AccountDetails` and `BalanceChart` cases.
+- [x] **Step 1: Write the failing tests** against the web's `AccountDetails` and `BalanceChart` cases.
   - The order of section 5; not known puts what to do first; old balance note; limit bar; facts only when known, IFSC with Copy; a Bank Sync account has no import button unless `aaSyncStale`; "386 transactions" passes `accountId`, `label` and a new `nonce`; "Statements" passes `accountId`; both use `trackNavigation`.
   - Chart: none under three known months; the newest known month is chosen; pressing a dashed month says no statement ends in it; an overdrawn month. For a screen reader it is one adjustable item, stepping month by month and stopping at the ends.
   - Statements failing: `We couldn't load your statements, so there's no chart.` with `Try again`. One with no printed dates asks for coverage; the chart waits for it.
-- [ ] **Step 2: FAIL. Step 3: Implement.** Each column's whole height is pressable. **Step 4: PASS. Step 5: Commit** `feat(mobile): open an account in one sheet`.
+- [x] **Step 2: FAIL. Step 3: Implement.** Each column's whole height is pressable. **Step 4: PASS. Step 5: Commit** `feat(mobile): open an account in one sheet`.
+
+**Decided while building:**
+- `AccountSheet` also takes `asks`, `today` and `onDelete`. Task 10 fills in what `onDelete` does.
+- The faces of tasks 8 and 9 have a way back to the details but nothing in them yet.
+- `Statements` in `navigation/types.ts` and `accountId` in `observe.ts` came here from task 10, because the "Statements" button needs them. Statement History does not read `accountId` until task 10.
+- "Copy" beside the IFSC changes to "Copied" in place. An empty line kept for that word would leave a gap.
+- With no connection, a chart that needs coverage says it could not load. It would otherwise wait for ever.
+- `FaceSheet` gained `leading` for the bank's logo, and Statement History's plain rows moved to `QuietButton`, which both screens use.
+- The layout was not seen on a device; task 11 checks it.
 
 ### Task 8: Edit, which bank, and correct the balance
 
@@ -161,14 +180,28 @@ Query keys are the ones in use: `accounts`, `dashboard-summary`, `statement-impo
 
 **Interfaces, produces:** `useAccountForm({ dirty, onUnsure })` returning `busy`, `problem`, `setProblem`, `run(send): Promise<void>`, `leave(then)`. `run` allows one request at a time, gives the haptics and calls `reportTransportFailure`. `leave` asks `Leave without saving?` with `Keep editing` and `Leave` when `dirty`. After a try with no answer, leaving calls `onUnsure`, which refreshes.
 
-- [ ] **Step 1: Write the failing tests** against the web's `EditAccountDialog` and `CorrectBalanceDialog` cases.
+- [x] **Step 1: Write the failing tests** against the web's `EditAccountDialog` and `CorrectBalanceDialog` cases.
   - Edit: only changed fields and the version are sent; `Clear` on limit and due date sends `clearCreditLimit` and `clearDueDate`; the warning appears once a matching detail changes; Bank Sync locks bank, digits and IFSC; the type is not offered; the first field with a problem gets the focus.
   - Which bank: only the bank; "Other bank" chosen again is an answer and sends nothing; closing without choosing keeps asking.
   - Correct: starts with the present figure, or empty when not known; `1,00,396.53`, `0`, a comma as a decimal mark refused; the overdrawn switch sends a minus and starts on for an overdrawn account; a card's switch reads `The bank owes me`; 0 with the switch on sends 0, never -0; the line about older and newer statements.
   - Changed elsewhere (`ACC_004`): nothing saved, the web's message, typed text kept, next save sends the new version. The same change already made counts as saved. Account gone: says so.
   - A refresh finds the account gone while a form is open: the sheet closes and `This account is no longer here.` shows.
   - Back, Close, backdrop and Android's back all go through `leave`; all are off while busy; two quick presses send one request.
-- [ ] **Step 2: FAIL. Step 3: Implement** with `TextField`, `DateField`, `BankField` and `afterFailedSave`. **Step 4: PASS. Step 5: Commit** `feat(mobile): edit accounts and correct balances safely`.
+- [x] **Step 2: FAIL. Step 3: Implement** with `TextField`, `DateField`, `BankField` and `afterFailedSave`. **Step 4: PASS. Step 5: Commit** `feat(mobile): edit accounts and correct balances safely`.
+
+**Decided while building:**
+- The form's state is held by the sheet, not by the form in it: `useAccountForm(key, onUnsure)`, with `setDirty` and `useDraft`. A locked app empties an open sheet, and people leave this one to read the figure in their bank app.
+- `run(context, send, failed)`: `failed` turns a refusal into words, or into null when it was saved after all. Task 9 gives it its own.
+- `EditFace` with `bankOnly` is the "Which bank is this?" form, as on the web. No bank is chosen beforehand, so `Save` is off until one is.
+- `useAccountsScreen` gained `saved(account)`. The details show the new figures at once, and a second edit has the new version. The answer to a save does not hold the import counts, so those stay as they were.
+- `AccountSheet` also takes `onAnswered(accountId)`. The screen (task 11) gives it `markDone`.
+- An unreadable balance says `turn on the switch below` where the web says to put a minus in front. A typed minus is refused.
+- A wallet has no overdrawn switch, unless Fynora has it below zero. It would lose its minus otherwise.
+- Titles are the approved look's, with the account's name under them. A wallet's fields are the web's (`Bank`, last 4 digits, holder), not the mock-up's `Company`.
+- What Bank Sync set is shown as text, not as a field that is off.
+- Nothing can be typed while it saves: it would be lost.
+- An account that is gone closes the sheet without a question. `This account is no longer here.` is the screen's own line, so it comes in task 11.
+- `TextField` gained `onClear` and `ref`, and its error is no longer cut at two lines. `BankField`'s links are 44 pt to press.
 
 ### Task 9: Add an account, and Plus
 
@@ -176,14 +209,26 @@ Query keys are the ones in use: `accounts`, `dashboard-summary`, `statement-impo
 
 **Interfaces, produces:** `SELLS_PLUS: boolean` (Android, or iPhone with purchases on). `usePlusPrice(): { amount: string; text: string; label: string | null }`, the Plan screen's own list price or first-month offer.
 
-- [ ] **Step 1: Write the failing tests** against the web's `AddAccountDialog` and `PlusOffer` cases.
+- [x] **Step 1: Write the failing tests** against the web's `AddAccountDialog` and `PlusOffer` cases.
   - The choice; by hand; changing type keeps what was typed and sends only what the type has; an empty balance sends none; a typed 0 sends `balance: 0, balanceTyped: true`; bank needed except for a wallet; a hidden problem opens "More details"; the "already have" question and `Add a second one`; no Investment type.
   - One `idempotencyKey` per opening, the same on a retry, a new one next time. `ACC_005` gives the web's message and reads the list again.
   - After adding, the new account opens.
   - `ENTITLEMENT_002` opens the Plus face. Free with two used opens it from "Add account" straight away, and the plan is read again; if Plus was bought meanwhile, the choice shows instead.
   - Android: price and `See Plus`. iPhone with purchases off: `Free holds two accounts`, that statements can still go into those two, no `₹` and no `See Plus` anywhere on the screen. No yearly price on either.
   - `PlusOffer` shows only when `full` and `SELLS_PLUS`. Five accounts: `5 accounts. Free adds up to 2.`
-- [ ] **Step 2: FAIL. Step 3: Implement. Step 4: PASS**, with the Plan screen's tests unchanged. **Step 5: Commit** `feat(mobile): add accounts by hand with their bank, and offer Plus`.
+- [x] **Step 2: FAIL. Step 3: Implement. Step 4: PASS**, with the Plan screen's tests unchanged. **Step 5: Commit** `feat(mobile): add accounts by hand with their bank, and offer Plus`.
+
+**Decided while building:**
+- Files: the choice is `AddFace.tsx`, the form `HandFace.tsx`, and the card and the face for Plus share `PlusOffer.tsx`, as on the web. All tests are in `AddAccount.test.tsx`, on the real `useAccountsScreen`.
+- `sellsPlus()` is a function, not a constant, so the Plan screen's tests stay as they are. `usePlusPrice()` also gives `then`, the price after a first-month offer.
+- `AccountSheet` is open while an account is, or while `face` is `add`, `hand` or `plus`. Those end with `onFace('details')`. To start adding, the screen (task 11) only sets `face`: the sheet decides about Plus itself.
+- Whether Free is full is decided once, when the sheet opens. A second place taken somewhere else must not remove a half-filled form.
+- The last 4 digits are on the form itself (design, section 6), not under "More details" as on the web, with the web's sentence about matching below them.
+- `Back` from the form goes to the choice, unless the form was opened by itself.
+- The bank list starts closed (`BankField` gained `startClosed` and `label`). A missing bank is also said beside the button, as a list takes no focus.
+- The key is made inside the guarded request. Made before it, a fast second press replaced the key that had been sent, and a retry could have added the account twice.
+- On an iPhone that sells nothing there is no list of what Plus adds and no "Not now": only how many Free holds, and that statements can still go in.
+- After `ACC_005` nothing is lost by closing, so it does not ask.
 
 ### Task 10: Delete, and the ways in and out
 
@@ -191,24 +236,42 @@ Query keys are the ones in use: `accounts`, `dashboard-summary`, `statement-impo
 
 **Interfaces:** `Accounts: { accountId?: string; nonce?: number } | undefined`. `Statements: { openUploads?: number; accountId?: string; nonce?: number } | undefined`. The nonce is `Date.now()`, so a second tap counts.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - Delete: `Delete Salary account from Fynora?`, `Nothing changes at your bank.`, the true lines from `deleteLines`, `This can't be undone.`, `Keep it`, `Delete account`. One request for two presses. Success closes the sheet, removes the row at once, says `Salary account was deleted from Fynora.` and opens nothing. Already gone counts as deleted. A failure shows in the sheet and keeps the account.
   - Home: `Add it` on any unknown account or card opens Accounts on it, twice in a row too.
   - Statement History with an `accountId` shows that account and its newest year; one it does not have shows everything. `openUploads` works as before.
   - `accountId` is in `observe.ts`'s list of parameter names that are never recorded (`nonce` already is).
-- [ ] **Step 2: FAIL. Step 3: Implement. Step 4: PASS. Step 5: Commit** `feat(mobile): say what deleting an account does, and link to one account`.
+- [x] **Step 2: FAIL. Step 3: Implement. Step 4: PASS. Step 5: Commit** `feat(mobile): say what deleting an account does, and link to one account`.
+
+**Decided while building:**
+- `AccountSheet` asks and deletes by itself, so its `onDelete` is gone and `screen` also needs `removed`. The question is `AppAlert`, drawn over the sheet, with each true line as a paragraph.
+- `useAccountForm` gained `ask`, which "Leave without saving?" uses too. While an account is being deleted the button says "Deleting…", and no other button, Close or Android's back does anything.
+- `removed` takes the account, not only its id. `useAccountsScreen` has `deleted`, the name to say, until another account is opened.
+- `ScreenNote` shows `deleted` and `gone`. Task 11 puts it on the screen. VoiceOver is told once the sheet has slid away.
+- After a delete that got no answer the list is read at once. If the account went after all, the sheet closes and the screen says it is no longer here.
+- The reason for a failure stands above the last buttons, as under them it would be out of sight.
+- Home no longer has a sheet of its own there, so `onSheet` is gone from `TodayPart` and `MoneyFlowScreen`.
+- Statement History works the year out from the account until a year is picked, because the list, or the dates of a statement that printed none, may come later.
+- **For task 11:** `AccountsScreen` must read `accountId` and `nonce`. Until then "Add it" on Home opens Accounts without opening the account.
 
 ### Task 11: The screen, checked on devices
 
 **Files:** Rewrite `screens/AccountsScreen.tsx` and its test. Modify `navigation/AppTabs.tsx` (`Accounts` gets `{ title: '' }`, with "Add account" on the right). Delete `AccountFormSheet.tsx`, `AddAmountOwedSheet.tsx` and their tests. Update the comments that name them (`BankField.tsx`, `AddTransactionSheet.tsx`).
 
-- [ ] **Step 1: Write the failing tests** for the whole screen: order of parts; loading; `We couldn't load your accounts.` with `Try again` and never the first-time screen; total failed with the list working; `stale`; pull to refresh; no accounts; only investments shows net worth over the first-time screen; `This account is no longer here.`; focus returns to the row; screenshots stay blocked; one modal at most.
-- [ ] **Step 2: FAIL. Step 3: Implement. Step 4: PASS.**
-- [ ] **Step 5: Go through the old tests one by one:** `AccountsScreen.test.tsx`, `AccountFormSheet.test.tsx`, `AddAmountOwedSheet.test.tsx`. List each as kept, moved (where) or removed (why) in the pull request.
-- [ ] **Step 6: Full checks:** type check, lint, the full phone suite, every `scripts/check-*` that CI runs. Expected: all clean.
-- [ ] **Step 7: Compare with the web.** The same made-up accounts in both apps, on a local server: net worth, dates, row lines, delete lines read the same.
-- [ ] **Step 8: Look at it** on an iPhone simulator and an Android emulator: smallest and largest phone, both themes, largest text, keyboard open in every form, less motion, less transparency, screen reader order, 1 and 12 accounts, no connection. Fix what is found, each with a test. One device at a time on this Mac.
-- [ ] **Step 9: Commit and open PR 2** with pictures of both themes, the list from step 5, and what was not checked: a real phone with a store build.
+- [x] **Step 1: Write the failing tests** for the whole screen: order of parts; loading; `We couldn't load your accounts.` with `Try again` and never the first-time screen; total failed with the list working; `stale`; pull to refresh; no accounts; only investments shows net worth over the first-time screen; `This account is no longer here.`; focus returns to the row; screenshots stay blocked; one modal at most.
+- [x] **Step 2: FAIL. Step 3: Implement. Step 4: PASS.**
+- [x] **Step 5: Go through the old tests one by one:** `AccountsScreen.test.tsx`, `AccountFormSheet.test.tsx`, `AddAmountOwedSheet.test.tsx`. List each as kept, moved (where) or removed (why) in the pull request.
+- [x] **Step 6: Full checks:** type check, lint, the full phone suite, every `scripts/check-*` that CI runs. Expected: all clean.
+- [x] **Step 7: Compare with the web.** The same made-up accounts in both apps, on a local server: net worth, dates, row lines, delete lines read the same.
+- [x] **Step 8: Look at it** on an iPhone simulator and an Android emulator: smallest and largest phone, both themes, largest text, keyboard open in every form, less motion, less transparency, screen reader order, 1 and 12 accounts, no connection. Fix what is found, each with a test. One device at a time on this Mac.
+- [x] **Step 9: Commit and open PR 2** with pictures of both themes, the list from step 5, and what was not checked: a real phone with a store build.
+
+**Decided while building:**
+- A long amount shrinks to stay on one line (`WHOLE_AMOUNT` in `useLargeFontScale.ts`), because at the largest text it broke in the middle.
+- What scrolls in the sheet runs under the home bar, so a row cut there shows that more follows. "Delete account" could look like the end was missing.
+- `BankField` has `amongTextFields`, so that the bank box has the label, height and room of the boxes around it. Other screens keep the old look.
+- `FaceSheet` draws a floor under the sheet while a keyboard is up. On Android a hardware keyboard shows only a toolbar, and the page showed through below the sheet.
+- Android was checked with the development variant (`com.fynora.android.dev`), next to the store app, against a local server.
 
 ## After merging
 

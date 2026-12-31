@@ -722,8 +722,7 @@ describe('the header count', () => {
  * no way to fix it at all: long-press-to-delete was the row's only write, which made "delete it
  * and re-enter it by hand" the sole route to correcting a category.
  */
-/** Confirms the last Alert.alert(...) call and runs its destructive button's onPress. Mirrors
- *  AccountsScreen.test.tsx's identical helper -- same shape of confirm-then-delete flow. */
+/** Confirms the last Alert.alert(...) call and runs its destructive button's onPress. */
 async function confirmLastAlert(alertSpy: jest.SpyInstance, label: string) {
   const buttons = alertSpy.mock.calls.at(-1)?.[2] as { text: string; onPress?: () => void }[];
   await act(async () => { buttons.find((b) => b.text === label)!.onPress!(); });

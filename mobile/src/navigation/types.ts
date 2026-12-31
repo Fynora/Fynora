@@ -56,7 +56,8 @@ export type AppStackParamList = {
 
 export type MoreStackParamList = {
   MoreHome: undefined;
-  Accounts: undefined;
+  /** `accountId` is the one account to open; the nonce is the time of the tap, so a second tap counts too. */
+  Accounts: { accountId?: string; nonce?: number } | undefined;
   // The categorization review queue. Reached from the More menu, from Settings' Categorization
   // section (which promises it), and from the Dashboard nudge when the backlog is non-empty.
   CategoryReview: undefined;
@@ -74,8 +75,8 @@ export type MoreStackParamList = {
   Events: undefined;
   Event: { eventId: string };
   // `openUploads` opens the unfinished uploads: what a push or an email about one is for. It is the time
-  // of the tap, so a second tap counts too.
-  Statements: { openUploads?: number } | undefined;
+  // of the tap, so a second tap counts too. `accountId` is the one account to show, and its nonce does the same.
+  Statements: { openUploads?: number; accountId?: string; nonce?: number } | undefined;
   Budgets: undefined;
   // Insights' "See {month} in Reports" opens the month it is showing. The nonce makes each tap count, also
   // for a month already asked for.

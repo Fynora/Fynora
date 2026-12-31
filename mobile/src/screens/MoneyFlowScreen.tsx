@@ -97,7 +97,6 @@ export function MoneyFlowScreen() {
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [choosingMonth, setChoosingMonth] = useState(false);
-  const [sheetBelow, setSheetBelow] = useState(false);
   const [addingTransaction, setAddingTransaction] = useState(false);
   // The plus button's "Add Transaction" opens the sheet here. This tab stays mounted, so each ask carries a
   // number and is answered once; it is answered during render so no frame shows the page without the sheet.
@@ -247,7 +246,7 @@ export function MoneyFlowScreen() {
 
           {showToday ? (
             <View testID="today" onLayout={(e) => setTodayAt(e.nativeEvent.layout.y)}>
-              <TodayPart summary={summary ?? null} failed={!summary && status === 'failed'} hasTransactions={!isNew} titleRef={today} onSheet={setSheetBelow}
+              <TodayPart summary={summary ?? null} failed={!summary && status === 'failed'} hasTransactions={!isNew} titleRef={today}
                 needsYou={summary ? (
                   <View testID="needs-you" onLayout={(e) => setListAt(e.nativeEvent.layout.y)}>
                     <NeedsYou rows={needsYou.rows} count={needsYou.count} titleRef={list}
@@ -276,8 +275,8 @@ export function MoneyFlowScreen() {
         }} />
       ) : null}
       {/* Announced once to a Free customer, and never on top of a sheet. */}
-      <OfferPopup suppressed={addingTransaction || choosingMonth || sheetBelow} />
-      <GiftLetter suppressed={addingTransaction || choosingMonth || sheetBelow} />
+      <OfferPopup suppressed={addingTransaction || choosingMonth} />
+      <GiftLetter suppressed={addingTransaction || choosingMonth} />
     </>
   );
 }

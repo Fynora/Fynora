@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View, type TextInputProps } from 'react-native';
 import { TextInput } from './TextInput';
 import { radius, spacing, useTheme } from '../theme';
@@ -13,9 +13,13 @@ interface Props extends Omit<TextInputProps, 'style' | 'secureTextEntry'> {
   error?: string | null;
   /** Non-editable text rendered inside the field's left edge, e.g. the "+91" dial-code prefix. */
   prefix?: string;
+  /** Shows "Clear" at the end of a field that has something in it. */
+  onClear?: () => void;
+  /** To move the focus here. */
+  ref?: ComponentProps<typeof TextInput>['ref'];
 }
 
-export function TextField({ label, value, onChangeText, secure = false, error, prefix, ...rest }: Props) {
+export function TextField({ label, value, onChangeText, secure = false, error, prefix, onClear, ...rest }: Props) {
   const c = useTheme();
   const [revealed, setRevealed] = useState(false);
 
@@ -42,6 +46,11 @@ export function TextField({ label, value, onChangeText, secure = false, error, p
           accessibilityLabel={label}
           {...rest}
         />
+        {onClear && value ? (
+          <Pressable onPress={onClear} style={styles.clear} accessibilityRole="button" accessibilityLabel={`Clear ${label}`}>
+            <Text style={[styles.toggle, { color: c.primary }]}>Clear</Text>
+          </Pressable>
+        ) : null}
         {secure ? (
           <Pressable
             onPress={() => setRevealed((r) => !r)}
@@ -55,22 +64,21 @@ export function TextField({ label, value, onChangeText, secure = false, error, p
       </View>
       {/* Fixed-height slot so showing an error doesn't shift everything below it -- same idea as
           the web form's `h-3.5` error paragraphs. */}
-      <Text style={[styles.error, { color: c.dangerInk }]} numberOfLines={2}>
+      <Text style={[styles.error, { color: c.dangerInk }]}>
         {error ?? ''}
       </Text>
     </View>
   );
 }
 
+/** The words above a box, for a field that is not a `TextField` and stands among them. */
+export const textFieldLabel = { fontSize: 12, fontWeight: '500', marginBottom: 6 } as const;
+
 const styles = StyleSheet.create({
   wrap: {
     marginBottom: spacing.xs,
   },
-  label: {
-    fontSize: 12,
-    fontWeight: '500',
-    marginBottom: 6,
-  },
+  label: textFieldLabel,
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -95,6 +103,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     paddingLeft: 8,
   },
+  clear: { minHeight: 44, justifyContent: 'center' },
   error: {
     fontSize: 11,
     minHeight: 16,

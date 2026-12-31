@@ -89,8 +89,8 @@ export function MoreNavigator() {
           next screen's back button lists it by title, and without one by route name, "MoreHome". The
           same goes for every header-hidden screen below: a person's page can open over any of them. */}
       <MoreStack.Screen name="MoreHome" component={MoreScreen} options={{ headerShown: false, title: 'More' }} />
-      <MoreStack.Screen name="Accounts" component={AccountsScreen} options={{ headerShown: false }} />
-      {/* Header hidden: the screen renders its own title, same as MoreHome/Accounts above. */}
+      <MoreStack.Screen name="Accounts" component={AccountsScreen} options={{ title: '' }} />
+      {/* Header hidden: the screen renders its own title, same as MoreHome above. */}
       <MoreStack.Screen name="CategoryReview" component={CategoryReviewScreen} options={{ headerShown: false, title: 'Review categories' }} />
       <MoreStack.Screen name="MoneyReview" component={MoneyReviewScreen} options={{ headerShown: false, title: 'Money not counted yet' }} />
       {/* Header shown: the screen renders no title of its own, and the header's back button is
@@ -102,7 +102,7 @@ export function MoreNavigator() {
       <MoreStack.Screen name="Event" component={EventScreen} options={{ title: '' }} />
       <MoreStack.Screen name="GmailReview" component={GmailReviewScreen} options={{ headerShown: false, title: 'Gmail receipts' }} />
       <MoreStack.Screen name="Statements" component={StatementHistoryScreen} options={{ title: '' }} />
-      {/* Header shown, unlike Accounts above: these five render no title of their own
+      {/* Header shown, unlike CategoryReview above: these five render no title of their own
           and rely on it for both the screen name and the back button. A pushed screen with neither
           leaves an edge-swipe (iOS) or the hardware key (Android) as the only way back, which is
           nothing at all for a screen-reader user. */}
@@ -112,7 +112,7 @@ export function MoreNavigator() {
       <MoreStack.Screen name="AdvancedReports" component={AdvancedReportsScreen} options={{ headerShown: false, title: 'Advanced Reports' }} />
       {/* Header hidden: GoalsScreen already renders its own title/top-inset (from its own prior
           promotion to a top-level tab, #1306) -- same self-contained pattern as
-          Accounts/CategoryReview/GmailReview above, now that it has moved back here. */}
+          CategoryReview/GmailReview above, now that it has moved back here. */}
       <MoreStack.Screen name="Goals" component={GoalsScreen} options={{ headerShown: false }} />
       <MoreStack.Screen name="Investments" component={InvestmentsScreen} />
       <MoreStack.Screen name="FinancialMemory" component={FinancialMemoryScreen} options={{ title: 'Financial Memory' }} />
@@ -128,20 +128,20 @@ export function MoreNavigator() {
       <MoreStack.Screen name="SettingsBankSync" component={SettingsBankSyncScreen} options={{ title: 'Bank Sync' }} />
       <MoreStack.Screen name="SettingsBankSyncConfirm" component={SettingsBankSyncConfirmScreen} options={{ title: 'Confirm Account' }} />
       <MoreStack.Screen name="SettingsAccount" component={SettingsAccountScreen} options={{ title: 'Account' }} />
-      {/* Header hidden, same as MoreHome/Accounts/CategoryReview/SupportTickets above:
+      {/* Header hidden, same as MoreHome/CategoryReview above:
           the screen renders its own large title to match the web/design-reference hero
           treatment. */}
       <MoreStack.Screen name="Referrals" component={ReferralsScreen} options={{ headerShown: false, title: 'Refer & Earn' }} />
       <MoreStack.Screen name="Pass" component={PassScreen} getId={({ params }) => params.passCode} options={{ title: '' }} />
       <MoreStack.Screen name="PassAnswer" component={PassAnswerScreen} options={{ title: '' }} />
-      {/* Header hidden, same as MoreHome/Accounts above: this screen renders its own
+      {/* Header hidden, same as MoreHome above: this screen renders its own
           full-screen AuthScreenLayout card, and it's reached via a deep link rather than a normal
           in-app push, so there's no prior screen for a native back button to imply. */}
       <MoreStack.Screen name="VerifyEmailChange" component={VerifyEmailChangeScreen} options={{ headerShown: false, title: 'Email change' }} />
       {/* Support, Help & Feedback v1, Phase 8. Reached only from Settings' "Help & Support"
           section (see SettingsScreen), not from this menu. SupportTickets renders its own title
           (with the New Ticket button beside it) -- same headerShown:false pattern as
-          MoreHome/Accounts/Statements/CategoryReview above. SupportTicketDetail renders neither a
+          MoreHome/CategoryReview above. SupportTicketDetail renders neither a
           title nor a back affordance of its own, relying on the native header for both -- same
           pattern as Budgets/Subscription/Reports/Investments/Profile/Settings. */}
       <MoreStack.Screen name="SupportTickets" component={SupportTicketsScreen} options={{ headerShown: false, title: 'My Tickets' }} />

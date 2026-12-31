@@ -9,7 +9,6 @@ import { join, relative } from 'path';
  */
 const KEEP: Record<string, { count: number; why: string }> = {
   'components/Button.tsx': { count: 1, why: 'a button whose action is running' },
-  'screens/AccountsScreen.tsx': { count: 1, why: 'an account being deleted' },
   'components/ledger/LedgerDayCard.tsx': { count: 1, why: 'a transaction being deleted' },
   'components/billing/StatusBand.tsx': { count: 1, why: 'a paused plan being resumed' },
   'components/ImportProgressCard.tsx': { count: 1, why: 'import progress' },

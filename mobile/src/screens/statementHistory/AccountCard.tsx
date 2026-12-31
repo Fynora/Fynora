@@ -11,7 +11,7 @@ import { todayLocal } from '../../lib/dueDate';
 import { AMOUNT_MAX_SCALE } from '../../lib/useLargeFontScale';
 import { spacing, typography, useTheme } from '../../theme';
 import { withAlpha } from '../../theme/glass';
-import { useStacked } from './SheetParts';
+import { useStacked } from '../../components/sheet/SheetParts';
 import { YearStrip } from './YearStrip';
 
 /** The pressed row, for returning to it. Empty once the row is gone. */

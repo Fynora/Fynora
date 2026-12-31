@@ -1,9 +1,9 @@
-import { render, screen } from '@testing-library/react-native';
+import { act, render, screen } from '@testing-library/react-native';
 import { PixelRatio } from 'react-native';
 import { ThemeProvider } from '../../theme';
 import { skeletonTokens } from '../../theme/skeleton';
 import {
-  FinancialMemorySkeleton, InvestmentsSkeleton, ProfileSkeleton, ReferralsSkeleton, SettingsCategorizationSkeleton,
+  AccountsSkeleton, FinancialMemorySkeleton, InvestmentsSkeleton, ProfileSkeleton, ReferralsSkeleton, SettingsCategorizationSkeleton,
   SettingsAccountSkeleton, SettingsGeneralSkeleton, SettingsSecuritySkeleton, StatementGroupCardsSkeleton,
 } from './ScreenSkeletons';
 
@@ -16,6 +16,16 @@ function heightOf(el: { props: { style?: unknown } }): unknown {
 
 // Screen skeletons are checked against the loaded screen on the simulator; these pin the fixed
 // shapes that comparison found, so they cannot drift back.
+describe('AccountsSkeleton', () => {
+  it('is the net worth card, then two groups of three rows', async () => {
+    render(<ThemeProvider><AccountsSkeleton /></ThemeProvider>);
+    await act(async () => {});
+    expect(screen.getAllByTestId('flow-hero', { hidden: true })).toHaveLength(1);
+    // per group: heading + 3 rows of logo, 2 lines and an amount
+    expect(screen.getAllByTestId('shimmer-block', { hidden: true })).toHaveLength(2 * (1 + 3 * 4));
+  });
+});
+
 describe('FinancialMemorySkeleton', () => {
   it('gives the four tiles that carry a caption (History, Completeness, Merchants, Corrections) a caption line', () => {
     render(<ThemeProvider><FinancialMemorySkeleton /></ThemeProvider>);
