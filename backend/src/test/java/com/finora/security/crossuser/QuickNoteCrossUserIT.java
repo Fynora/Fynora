@@ -57,6 +57,22 @@ class QuickNoteCrossUserIT extends CrossUserRefusalSupport {
         assertThat(notes.findLive(owner.getId())).isEmpty();
     }
 
+    /**
+     * The owner may remove their note twice without an error. That must not reach anyone else: for another customer
+     * a removed note answers as a note that never existed does, whatever they send.
+     */
+    @Test
+    void anotherCustomerLearnsNothingAboutARemovedNote() {
+        String path = "/api/v1/notes/" + ownersNote.id();
+        assertThat(call(owner, HttpMethod.DELETE, path).getStatusCode().value()).isEqualTo(200);
+        assertThat(call(owner, HttpMethod.DELETE, path).getStatusCode().value()).isEqualTo(200);
+
+        assertThat(call(intruder, HttpMethod.DELETE, path).getStatusCode().value()).isEqualTo(404);
+        assertThat(call(intruder, HttpMethod.PUT, path, change()).getStatusCode().value()).isEqualTo(404);
+        // A body that would be refused for its own note: the other customer still learns only "not found".
+        assertThat(call(intruder, HttpMethod.PUT, path, Map.of("amount", "-1")).getStatusCode().value()).isEqualTo(404);
+    }
+
     @Test
     void anotherCustomerDoesNotSeeTheNoteInTheirList() throws Exception {
         ResponseEntity<String> theirs = call(intruder, HttpMethod.GET, "/api/v1/notes");

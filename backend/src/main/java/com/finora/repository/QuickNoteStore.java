@@ -23,8 +23,9 @@ import java.util.UUID;
  * {@code quick_notes} (V402). Plain SQL: every change is one statement, so the database decides which of two
  * requests got there first.
  *
- * <p>"Live" means not removed. Removed rows stay in the table (words blanked) and only {@link #insertOrFind},
- * {@link #findByKey} and {@link #hardDeleteByUserId} ever see them.
+ * <p>"Live" means not removed. A removed row stays in the table for a while, words blanked, so a late repeat of
+ * its save cannot bring the note back; {@link #eraseRemovedBefore} deletes it for good. Only {@link #insertOrFind},
+ * {@link #findByKey}, {@link #findOwn}, {@link #eraseRemovedBefore} and {@link #hardDeleteByUserId} see removed rows.
  */
 @Repository
 public class QuickNoteStore {
@@ -71,10 +72,10 @@ public class QuickNoteStore {
                 new MapSqlParameterSource("userId", userId), ROW);
     }
 
-    /** Shown only beside the notes themselves, never added to any other figure. */
-    public BigDecimal sumLive(UUID userId) {
-        return jdbc.queryForObject("SELECT COALESCE(SUM(amount), 0) FROM quick_notes WHERE " + LIVE,
-                new MapSqlParameterSource("userId", userId), BigDecimal.class);
+    /** This person's note with this id, removed or not. Empty for another person's note. */
+    public Optional<QuickNote> findOwn(UUID id, UUID userId) {
+        return jdbc.query("SELECT * FROM quick_notes WHERE id = :id AND user_id = :userId",
+                new MapSqlParameterSource("id", id).addValue("userId", userId), ROW).stream().findFirst();
     }
 
     public long countLive(UUID userId) {
@@ -105,6 +106,15 @@ public class QuickNoteStore {
                 WHERE id = :id AND user_id = :userId AND deleted_at IS NULL
                 """,
                 new MapSqlParameterSource("id", id).addValue("userId", userId).addValue("now", utc(now))) == 1;
+    }
+
+    /**
+     * Deletes, for everyone, the rows of notes removed before {@code cutoff}. After this a repeat of such a note's
+     * save would make a new note, which is why the cutoff is weeks, not minutes (QuickNoteRemovedSweep).
+     */
+    public int eraseRemovedBefore(Instant cutoff) {
+        return jdbc.update("DELETE FROM quick_notes WHERE deleted_at < :cutoff",
+                new MapSqlParameterSource("cutoff", utc(cutoff)));
     }
 
     /** For the data download: the notes the person can still see, newest first. */

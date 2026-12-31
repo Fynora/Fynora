@@ -172,7 +172,6 @@ class QuickNoteStoreIT extends AbstractIntegrationTest {
             assertThat(row.get("deleted_at")).isNotNull();
         });
         assertThat(notes.findLive(user)).isEmpty();
-        assertThat(notes.sumLive(user)).isEqualByComparingTo("0");
         assertThat(notes.remove(saved.id(), user, Instant.now())).isFalse();
         assertThat(notes.update(saved.id(), user, new BigDecimal("1.00"), "back", PaidWith.BANK, TODAY)).isEmpty();
     }
@@ -202,21 +201,64 @@ class QuickNoteStoreIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void sumAndCountLeaveOutRemovedNotes() {
+    void theCountAndTheDownloadLeaveOutRemovedNotes() {
         UUID user = customer();
         save(user, "250.00", "chai", PaidWith.BANK, "k1");
         save(user, "80.50", "auto", PaidWith.CASH, "k2");
         QuickNote removed = save(user, "1000.00", "gone", PaidWith.BANK, "k3");
         notes.remove(removed.id(), user, Instant.now());
 
-        assertThat(notes.sumLive(user)).isEqualByComparingTo("330.50");
         assertThat(notes.countLive(user)).isEqualTo(2);
         assertThat(notes.findByUserId(user)).extracting(QuickNote::words).containsExactlyInAnyOrder("chai", "auto");
     }
 
     @Test
-    void sumIsZeroForSomeoneWithNoNotes() {
-        assertThat(notes.sumLive(customer())).isEqualByComparingTo("0");
+    void findOwnFindsThisPersonsNoteRemovedOrNotAndNobodyElses() {
+        UUID owner = customer();
+        UUID other = customer();
+        QuickNote live = save(owner, "250.00", "chai", PaidWith.BANK, "k1");
+        QuickNote removed = save(owner, "80.00", "auto", PaidWith.CASH, "k2");
+        notes.remove(removed.id(), owner, Instant.now());
+
+        assertThat(notes.findOwn(live.id(), owner)).get().extracting(QuickNote::deletedAt).isNull();
+        assertThat(notes.findOwn(removed.id(), owner)).get().extracting(QuickNote::deletedAt).isNotNull();
+        assertThat(notes.findOwn(live.id(), other)).isEmpty();
+        assertThat(notes.findOwn(UUID.randomUUID(), owner)).isEmpty();
+    }
+
+    /** Only rows removed before the cutoff go. A live note goes never, however old; a fresh removal stays. */
+    @Test
+    void eraseRemovedBeforeDeletesOnlyOldRemovedRows() {
+        UUID user = customer();
+        Instant now = Instant.now();
+        QuickNote oldLive = save(user, "250.00", "kept", PaidWith.BANK, "k1");
+        QuickNote longGone = save(user, "80.00", "auto", PaidWith.CASH, "k2");
+        QuickNote justGone = save(user, "40.00", "bus", PaidWith.CASH, "k3");
+        jdbc.update("UPDATE quick_notes SET created_at = now() - interval '400 days' WHERE id = ?", oldLive.id());
+        notes.remove(longGone.id(), user, now.minus(31, java.time.temporal.ChronoUnit.DAYS));
+        notes.remove(justGone.id(), user, now.minus(29, java.time.temporal.ChronoUnit.DAYS));
+
+        int erased = notes.eraseRemovedBefore(now.minus(30, java.time.temporal.ChronoUnit.DAYS));
+
+        assertThat(erased).isGreaterThanOrEqualTo(1);
+        assertThat(rows(user)).extracting(row -> row.get("id")).containsExactlyInAnyOrder(oldLive.id(), justGone.id());
+        assertThat(notes.findLive(user)).extracting(QuickNote::words).containsExactly("kept");
+    }
+
+    /** Once the row is gone, the same key makes a new note: nothing is left for it to match. */
+    @Test
+    void afterTheRowIsErasedTheSameKeyIsANewNote() {
+        UUID user = customer();
+        Instant now = Instant.now();
+        QuickNote first = save(user, "250.00", "chai", PaidWith.BANK, "k1");
+        notes.remove(first.id(), user, now.minus(31, java.time.temporal.ChronoUnit.DAYS));
+        notes.eraseRemovedBefore(now.minus(30, java.time.temporal.ChronoUnit.DAYS));
+
+        QuickNote again = save(user, "250.00", "chai", PaidWith.BANK, "k1");
+
+        assertThat(again.id()).isNotEqualTo(first.id());
+        assertThat(again.deletedAt()).isNull();
+        assertThat(notes.findLive(user)).hasSize(1);
     }
 
     @Test

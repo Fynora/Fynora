@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -57,19 +58,22 @@ public class QuickNoteService {
         this.clock = clock;
     }
 
+    /** One read: the total and the count are added up from the rows listed, so the three always agree. */
     public QuickNotesPage list(UUID userId) {
         requireOn();
-        return new QuickNotesPage(notes.findLive(userId).stream().map(QuickNoteView::from).toList(),
-                notes.sumLive(userId), notes.countLive(userId));
+        List<QuickNote> live = notes.findLive(userId);
+        BigDecimal total = live.stream().map(QuickNote::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new QuickNotesPage(live.stream().map(QuickNoteView::from).toList(), total, live.size());
     }
 
     /**
      * Sending the same save again, with the same key, answers with the note the first one made and writes nothing,
-     * even when that note has since been removed: a late repeat must not bring a removed note back.
+     * even when that note has since been removed: a late repeat must not bring a removed note back. The answer then
+     * has {@code removed} set.
      */
     public QuickNoteView create(UUID userId, QuickNoteSaveRequest request) {
         requireOn();
-        Clean clean = clean(request);
+        Clean clean = clean(request, null);
         String key = key(request.idempotencyKey());
         if (key != null) {
             Optional<QuickNote> earlier = notes.findByKey(userId, key);
@@ -84,16 +88,27 @@ public class QuickNoteService {
                 request.noteDate(), key));
     }
 
+    /**
+     * The note is read first for one reason: the date it already has is allowed to stay, however old. Without that
+     * a note could not be changed at all once it was more than a year old.
+     */
     public QuickNoteView update(UUID userId, UUID id, QuickNoteSaveRequest request) {
         requireOn();
-        Clean clean = clean(request);
+        QuickNote current = notes.findOwn(id, userId).filter(note -> note.deletedAt() == null)
+                .orElseThrow(QuickNoteService::notFound);
+        Clean clean = clean(request, current.noteDate());
         return notes.update(id, userId, clean.amount(), clean.words(), request.paidWith(), request.noteDate())
                 .map(QuickNoteView::from).orElseThrow(QuickNoteService::notFound);
     }
 
+    /**
+     * Removing a note this person has already removed is not an error: it is Undo pressed twice, or pressed again
+     * because the first answer never arrived, and the note is gone either way.
+     */
     public void remove(UUID userId, UUID id) {
         requireOn();
-        if (!notes.remove(id, userId, clock.instant())) throw notFound();
+        if (notes.remove(id, userId, clock.instant())) return;
+        if (notes.findOwn(id, userId).isEmpty()) throw notFound();
     }
 
     private void requireOn() {
@@ -102,14 +117,15 @@ public class QuickNoteService {
         }
     }
 
-    /** Another person's note, a removed note and one that never existed look the same from outside. */
+    /** Another person's note and one that never existed look the same from outside. */
     private static ApiException notFound() {
         return new ApiException(HttpStatus.NOT_FOUND, "Note not found.");
     }
 
     private record Clean(BigDecimal amount, String words) {}
 
-    private Clean clean(QuickNoteSaveRequest request) {
+    /** @param dateItHas the date the note already has, when this is a change; null for a new note. */
+    private Clean clean(QuickNoteSaveRequest request, LocalDate dateItHas) {
         BigDecimal amount = request.amount();
         if (amount == null || amount.signum() <= 0 || amount.compareTo(MAX_AMOUNT) > 0
                 || amount.stripTrailingZeros().scale() > 2) {
@@ -124,7 +140,9 @@ public class QuickNoteService {
         }
         LocalDate today = LocalDate.now(clock);
         LocalDate date = request.noteDate();
-        if (date == null || date.isBefore(today.minusDays(DAYS_BACK)) || date.isAfter(today.plusDays(DAYS_AHEAD))) {
+        boolean chosenNow = date == null || !date.equals(dateItHas);
+        if (chosenNow && (date == null || date.isBefore(today.minusDays(DAYS_BACK))
+                || date.isAfter(today.plusDays(DAYS_AHEAD)))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Choose a date within the last year.");
         }
         // Exact: the scale check above means nothing is lost. 250.5 and 250.500 are both stored as 250.50.

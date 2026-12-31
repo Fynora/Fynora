@@ -67,6 +67,10 @@ class QuickNoteServiceTest {
         return new QuickNoteSaveRequest(new BigDecimal("10"), "x", PaidWith.BANK, date, "k1");
     }
 
+    private static QuickNote liveNote(UUID id, LocalDate date) {
+        return new QuickNote(id, USER, new BigDecimal("250.00"), "chai", PaidWith.BANK, date, NOW, NOW, null);
+    }
+
     private static void refused(ThrowingCallable call, HttpStatus status, String message) {
         assertThatThrownBy(call).isInstanceOfSatisfying(ApiException.class, e -> {
             assertThat(e.getStatus()).isEqualTo(status);
@@ -91,8 +95,11 @@ class QuickNoteServiceTest {
     @ParameterizedTest
     @CsvSource({"0", "0.00", "-1", "100000000.00", "1.234", "0.001"})
     void refusesAnAmountOutsideTheRange(String amount) {
+        UUID id = UUID.randomUUID();
+        when(notes.findOwn(id, USER)).thenReturn(Optional.of(liveNote(id, TODAY)));
+
         refused(() -> service.create(USER, request(amount, "chai")), HttpStatus.BAD_REQUEST, AMOUNT_MESSAGE);
-        refused(() -> service.update(USER, UUID.randomUUID(), request(amount, "chai")), HttpStatus.BAD_REQUEST, AMOUNT_MESSAGE);
+        refused(() -> service.update(USER, id, request(amount, "chai")), HttpStatus.BAD_REQUEST, AMOUNT_MESSAGE);
         verify(notes, never()).insertOrFind(any(), any(), any(), any(), any(), any());
         verify(notes, never()).update(any(), any(), any(), any(), any(), any());
     }
@@ -221,6 +228,11 @@ class QuickNoteServiceTest {
     }
 
     @Test
+    void aSavedNoteIsNotMarkedRemoved() {
+        assertThat(service.create(USER, request("250", "chai")).removed()).isFalse();
+    }
+
+    @Test
     void aRepeatWhoseNoteWasRemovedAnswersWithThatNoteAndWritesNothing() {
         QuickNote removed = new QuickNote(UUID.randomUUID(), USER, new BigDecimal("250.00"), "", PaidWith.BANK, TODAY,
                 NOW, NOW, NOW);
@@ -229,42 +241,118 @@ class QuickNoteServiceTest {
         QuickNoteView repeat = service.create(USER, request("250", "chai"));
 
         assertThat(repeat.id()).isEqualTo(removed.id());
+        assertThat(repeat.removed()).isTrue();
         verify(notes, never()).insertOrFind(any(), any(), any(), any(), any(), any());
     }
 
     // ---- The list ----
 
+    /** The total and the count come from the very rows that are listed, so the three can never disagree. */
     @Test
     void listsTheNotesWithTheirTotalAndCount() {
         QuickNote one = new QuickNote(UUID.randomUUID(), USER, new BigDecimal("250.00"), "chai", PaidWith.BANK, TODAY,
                 NOW, NOW, null);
-        when(notes.findLive(USER)).thenReturn(List.of(one));
-        when(notes.sumLive(USER)).thenReturn(new BigDecimal("250.00"));
-        when(notes.countLive(USER)).thenReturn(1L);
+        QuickNote two = new QuickNote(UUID.randomUUID(), USER, new BigDecimal("80.50"), "auto", PaidWith.CASH, TODAY,
+                NOW, NOW, null);
+        when(notes.findLive(USER)).thenReturn(List.of(one, two));
 
         QuickNotesPage page = service.list(USER);
 
-        assertThat(page.notes()).containsExactly(new QuickNoteView(one.id(), new BigDecimal("250.00"), "chai", PaidWith.BANK, TODAY, NOW));
-        assertThat(page.total()).isEqualByComparingTo("250.00");
-        assertThat(page.count()).isEqualTo(1);
+        assertThat(page.notes()).extracting(QuickNoteView::id).containsExactly(one.id(), two.id());
+        assertThat(page.total()).isEqualByComparingTo("330.50");
+        assertThat(page.count()).isEqualTo(2);
+        verify(notes, never()).countLive(any());
+    }
+
+    @Test
+    void anEmptyListHasAZeroTotal() {
+        when(notes.findLive(USER)).thenReturn(List.of());
+
+        QuickNotesPage page = service.list(USER);
+
+        assertThat(page.notes()).isEmpty();
+        assertThat(page.total()).isEqualByComparingTo("0");
+        assertThat(page.count()).isZero();
     }
 
     // ---- Changing, removing, the switch ----
 
+    /** The store finds nothing for another person's id, or for an id that was never a note. */
     @Test
     void updateAndRemoveOfSomeoneElsesNoteAnswer404() {
         UUID id = UUID.randomUUID();
-        when(notes.update(eq(id), eq(USER), any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(notes.findOwn(id, USER)).thenReturn(Optional.empty());
         when(notes.remove(eq(id), eq(USER), any())).thenReturn(false);
 
         refused(() -> service.update(USER, id, request("10", "x")), HttpStatus.NOT_FOUND, "Note not found.");
         refused(() -> service.remove(USER, id), HttpStatus.NOT_FOUND, "Note not found.");
+        verify(notes, never()).update(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aRemovedNoteCannotBeChanged() {
+        UUID id = UUID.randomUUID();
+        when(notes.findOwn(id, USER)).thenReturn(Optional.of(
+                new QuickNote(id, USER, new BigDecimal("250.00"), "", PaidWith.BANK, TODAY, NOW, NOW, NOW)));
+
+        refused(() -> service.update(USER, id, request("10", "x")), HttpStatus.NOT_FOUND, "Note not found.");
+        verify(notes, never()).update(any(), any(), any(), any(), any(), any());
+    }
+
+    /** Removed in the moment between the read and the change: still a plain 404. */
+    @Test
+    void aNoteRemovedWhileItIsBeingChangedAnswers404() {
+        UUID id = UUID.randomUUID();
+        when(notes.findOwn(id, USER)).thenReturn(Optional.of(liveNote(id, TODAY)));
+        when(notes.update(eq(id), eq(USER), any(), any(), any(), any())).thenReturn(Optional.empty());
+
+        refused(() -> service.update(USER, id, request("10", "x")), HttpStatus.NOT_FOUND, "Note not found.");
+    }
+
+    /** Undo pressed twice, or again after a lost answer. */
+    @Test
+    void removingYourOwnRemovedNoteAgainIsNotAnError() {
+        UUID id = UUID.randomUUID();
+        when(notes.remove(id, USER, NOW)).thenReturn(false);
+        when(notes.findOwn(id, USER)).thenReturn(Optional.of(
+                new QuickNote(id, USER, new BigDecimal("250.00"), "", PaidWith.BANK, TODAY, NOW, NOW, NOW)));
+
+        service.remove(USER, id);
+
+        verify(notes).remove(id, USER, NOW);
+    }
+
+    /** The limit on dates is for a date being chosen now. A note keeps the date it has, however old it has grown. */
+    @Test
+    void aChangeKeepsAnOldDateButCannotMoveToAnotherOldOne() {
+        UUID id = UUID.randomUUID();
+        LocalDate old = TODAY.minusDays(400);
+        when(notes.findOwn(id, USER)).thenReturn(Optional.of(liveNote(id, old)));
+        when(notes.update(eq(id), eq(USER), any(), any(), any(), any())).thenReturn(Optional.of(liveNote(id, old)));
+        String message = "Choose a date within the last year.";
+
+        service.update(USER, id, onDate(old));
+
+        verify(notes).update(id, USER, new BigDecimal("10.00"), "x", PaidWith.BANK, old);
+        refused(() -> service.update(USER, id, onDate(old.minusDays(1))), HttpStatus.BAD_REQUEST, message);
+        refused(() -> service.update(USER, id, onDate(TODAY.plusDays(2))), HttpStatus.BAD_REQUEST, message);
+        refused(() -> service.update(USER, id, onDate(null)), HttpStatus.BAD_REQUEST, message);
+        service.update(USER, id, onDate(TODAY));
+        verify(notes).update(id, USER, new BigDecimal("10.00"), "x", PaidWith.BANK, TODAY);
+    }
+
+    /** A new note has no date of its own to keep, so an old date is refused however it is sent. */
+    @Test
+    void aNewNoteNeverGetsTheOldDateAllowance() {
+        refused(() -> service.create(USER, onDate(TODAY.minusDays(400))), HttpStatus.BAD_REQUEST,
+                "Choose a date within the last year.");
     }
 
     @Test
     void updateIgnoresTheKeyAndTheLimit() {
         UUID id = UUID.randomUUID();
         when(notes.countLive(USER)).thenReturn(1000L);
+        when(notes.findOwn(id, USER)).thenReturn(Optional.of(liveNote(id, TODAY)));
         when(notes.update(eq(id), eq(USER), any(), any(), any(), any())).thenReturn(Optional.of(
                 new QuickNote(id, USER, new BigDecimal("12.50"), "tea", PaidWith.CASH, TODAY, NOW, NOW, null)));
 

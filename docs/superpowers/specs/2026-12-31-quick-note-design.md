@@ -115,6 +115,11 @@ an import, the yes or no answer, undo.
 - Phone only. The website does not show notes in this version.
 - A note still waiting after 45 days is asked about once: cash, keep waiting, or remove.
 - Notes are included in the data download and removed with the account.
+- Removing a note deletes its words at once. What is left of it (amount, date, bank or cash) stays hidden for
+  90 days, so a save that arrives late cannot bring the note back and the four-week count still sees it, and is
+  then deleted for good.
+- A new date has to be within the last year. A note keeps the date it already has, however old it grows, so an
+  old note can still be changed.
 
 ## 7. Not in this version
 

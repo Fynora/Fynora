@@ -4,9 +4,9 @@
 -- No total, balance, report or budget reads this table, and QuickNoteIsolationTest fails the build if code
 -- outside the notes feature names it.
 --
--- deleted_at: removing a note blanks its words and hides the row. The row stays so that a late repeat of the
--- same save (same idempotency_key) cannot bring the note back, which is also why the unique index below covers
--- removed rows: a key keeps naming the same save for good (the rule V97 and V401 follow).
+-- deleted_at: removing a note blanks its words and hides the row. The row stays for 90 days so that a late repeat
+-- of the same save (same idempotency_key) cannot bring the note back, which is also why the unique index below
+-- covers removed rows. After that QuickNoteRemovedSweep deletes the row for good.
 --
 -- No CHECK on paid_with, for the reason V375 gives: the values are validated in code (QuickNote.PaidWith), and a
 -- CHECK would turn the next new value into a migration that has to land before the code.

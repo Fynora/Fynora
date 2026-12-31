@@ -17,7 +17,7 @@
 1. **A server switch, `QUICK_NOTES`, on from the start.** The spec's stop rule can end the feature. The phone part ships in a store build, which cannot be taken back, so the switch is what hides it. While off: the phone shows no tile, no card and no screens, and the server answers 404. Notes already written stay stored and stay in the data download.
 2. **In step 1 a note's label is "Bank or card" or "Cash".** The mock-up's "Waiting for statement" is true only once step 2 exists. Until then nothing happens when a statement arrives, so the screen must not promise it.
 3. **The 45-day question moves to step 2.** Before joining exists every bank note would be asked.
-4. **Removing a note keeps an empty row.** The row stays (hidden, its words blanked) so a late repeat of the same save cannot bring the note back, and so the count in Task 11 still sees that the customer wrote on that day. Deleting the account removes the rows completely.
+4. **Removing a note keeps an empty row for 90 days.** The row stays (hidden, its words blanked) so a late repeat of the same save cannot bring the note back, and so the count in Task 11 still sees that the customer wrote on that day. `QuickNoteRemovedSweep` deletes it for good after 90 days. Deleting the account removes the rows completely.
 5. **The Back Tap help page gives the app's own link form** (`finora://app/note`). Whether an iPhone Shortcut opening the web link goes through Safari first is not established and needs a real iPhone; the app's own form cannot go through Safari. The web link `/app/note` is claimed too, so it works from anywhere else.
 6. **With four small tiles the quick-actions sheet shows two rows of two.** It holds three across today.
 7. **Opens are not counted.** The shared navigation list is governed by its own design and a running four-week baseline, so the two new screens are left out of it, as Events and Journey are. The stop rule needs only notes written.
@@ -47,7 +47,7 @@
 ## Review Focus
 
 1. **The same save arrives twice** (double tap, a lost reply, Return and the button together). One note, and the second answer returns the first note. Tests: Task 2 `repeatedKeyReturnsTheSameNote`, `twoSavesAtOnceMakeOneNote`; Task 7 `a second press while saving sends nothing`.
-2. **A late repeat arrives after Undo.** The note stays removed. Test: Task 2 `repeatAfterRemoveDoesNotBringItBack`.
+2. **A late repeat arrives after Undo.** The note stays removed, and the answer has `removed: true`. Test: Task 2 `repeatAfterRemoveDoesNotBringItBack`. The phone must not show "Saved" for an answer with `removed: true`.
 3. **The link arrives while the app is locked, signed out, in setup, or with the switch off.** The typing box appears only after unlock, the keyboard never opens over the PIN pad, a link still waiting is dropped at sign-out, and with the switch off the app just opens. Tests: Task 7 `does not focus the box while the lock covers the app`, `closes itself when quick notes are off`; Task 9 `opens the typing screen from both link forms`, `drops a waiting link at sign-out`.
 4. **Amounts typed the way people type them**: `₹1,200 petrol`, `1,20,000 rent`, `chai 250`, `250`, `12.5 tea`, `tea`, `0 tea`, `250.999 x`, `2 samosa 30`. Test: Task 6 `parseNoteLine` table.
 5. **Saving fails (no network, server error).** The typed line stays in the box, a plain message says it was not saved, and the line survives closing the app. Tests: Task 7 `keeps the line and says so when saving fails`, `offers back a half-typed line`.
@@ -72,7 +72,9 @@ Worktree: `/Users/sid/Downloads/finora/.claude/worktrees/quick-note` (branch `wo
   - `QuickNoteStore` (a `@Repository` over `NamedParameterJdbcTemplate`, the shape of `SubscriptionExitSurveyStore`; named `...Repository` because `DataExportServiceTest`'s purge scan matches that suffix):
     - `QuickNote insertOrFind(UUID userId, BigDecimal amount, String words, PaidWith paidWith, LocalDate noteDate, String idempotencyKey)`
     - `List<QuickNote> findLive(UUID userId)` (newest `note_date` first, then newest `created_at`)
-    - `BigDecimal sumLive(UUID userId)`, `long countLive(UUID userId)`
+    - `long countLive(UUID userId)` (the list adds its total up from the rows it read; there is no separate sum)
+    - `Optional<QuickNote> findOwn(UUID id, UUID userId)` (this person's note, removed or not)
+    - `int eraseRemovedBefore(Instant cutoff)` (for `QuickNoteRemovedSweep`, daily, 90 days)
     - `Optional<QuickNote> update(UUID id, UUID userId, BigDecimal amount, String words, PaidWith paidWith, LocalDate noteDate)` (empty when not this person's live note)
     - `boolean remove(UUID id, UUID userId, Instant now)`
     - `List<QuickNote> findByUserId(UUID userId)` (live only, for the data download)
@@ -88,7 +90,7 @@ Worktree: `/Users/sid/Downloads/finora/.claude/worktrees/quick-note` (branch `wo
 @Test void sameKeyForAnotherPersonIsAnotherNote()
 @Test void nullKeyAlwaysInserts()
 @Test void updateChangesOnlyThisPersonsLiveNote()   // other person's id -> Optional.empty, row unchanged
-@Test void removeBlanksTheWordsAndHidesTheRow()     // words == "" and deleted_at set in the table; findLive empty; sumLive 0
+@Test void removeBlanksTheWordsAndHidesTheRow()     // words == "" and deleted_at set in the table; findLive empty
 @Test void sameKeyAfterRemoveReturnsTheRemovedRowAndInsertsNothing() // deletedAt != null on the result; one row in the table
 @Test void sumAndCountLeaveOutRemovedNotes()
 @Test void hardDeleteByUserIdRemovesEveryRowOfThatPersonOnly()
@@ -155,7 +157,7 @@ INSERT INTO feature_flags (key, description, enabled) VALUES
 - Consumes: everything Task 1 produces.
 - Produces (JSON field names are exactly these):
   - The three names start with `QuickNote` on purpose: the API contract names a type by its short name alone, and the support desk already has a `NoteDto`. A second one silently replaced it in the contract.
-  - `QuickNoteView(UUID id, BigDecimal amount, String words, QuickNote.PaidWith paidWith, LocalDate noteDate, Instant createdAt)`
+  - `QuickNoteView(UUID id, BigDecimal amount, String words, QuickNote.PaidWith paidWith, LocalDate noteDate, Instant createdAt, boolean removed)`; `removed` is true only in the answer to a save repeated after the note was removed
   - `QuickNotesPage(List<QuickNoteView> notes, BigDecimal total, long count)`
   - `QuickNoteSaveRequest(BigDecimal amount, String words, QuickNote.PaidWith paidWith, LocalDate noteDate, String idempotencyKey)`; `idempotencyKey` is ignored on an update
   - `GET /api/v1/notes` → `ApiResponse<QuickNotesPage>`; `POST /api/v1/notes` → `ApiResponse<QuickNoteView>`; `PUT /api/v1/notes/{id}` → `ApiResponse<QuickNoteView>`; `DELETE /api/v1/notes/{id}` → `ApiResponse<Void>`
@@ -172,7 +174,10 @@ Refusals, each an `ApiException` with this status and message:
 | paidWith missing | 400 | Choose bank or card, or cash. |
 | noteDate missing, more than 366 days back, or more than 1 day ahead | 400 | Choose a date within the last year. |
 | 1,000 live notes already (create only) | 409 | You have 1,000 notes. Remove some to add more. |
-| id is not this person's live note (update, remove) | 404 | Note not found. |
+| id is not this person's live note (update); id is not this person's note at all (remove) | 404 | Note not found. |
+| remove of a note this person already removed | 200 | (Undo pressed twice, or again after a lost answer) |
+| update that leaves the date as it is, however old | 200 | (only a newly chosen date has to be within the last year) |
+| `paidWith` given as a number or in small letters | 400 | The request body is missing or malformed. |
 
 Words are trimmed, runs of whitespace become one space, and control characters are removed before the length check. `null` words become `""`. A blank `idempotencyKey` is treated as none.
 
@@ -378,7 +383,8 @@ What the screen does (the look is the mock-up's "Typing" board; glass and type c
 - "Save note", disabled while `parseNoteLine` is null or a save is running. Return in the box does the same and keeps the keyboard up.
 - One key per typed line (`newIdempotencyKey`), kept across a retry of that line and replaced after a success or when the line changes.
 - On success: the box empties, the draft is cleared, `['quick-notes']` is invalidated, a success haptic from `lib/haptics`, a line "Saved ₹250 chai" with "Undo" (the last two saves of this visit), and the screen reader is told "Saved ₹250 chai".
-- "Undo" removes that note (`notesApi.remove`) and takes its line away; if the box is empty the text goes back into it.
+- "Undo" removes that note (`notesApi.remove`) and takes its line away; if the box is empty the text goes back into it. Pressing it again is safe: the server answers 200 for a note this person already removed.
+- If the save answer has `removed: true` (a repeat that arrived after Undo), show nothing and keep the box as it is.
 - On failure: the line stays, and "Not saved. Your note is still here. Try again." shows under the box.
 - Every change to the line or the choice is written to the draft; on opening, a stored draft is put back.
 - The box takes focus on opening, but not while `useAppCovered()` is true; it takes focus when the cover lifts.
@@ -542,7 +548,7 @@ SELECT count(*) AS customers_who_wrote,
 FROM per;
 ```
 
-It counts removed notes too (the row stays), and misses customers who deleted their account in the four weeks. **Fewer than three in `wrote_on_two_or_more_days`: stop.** Switch `QUICK_NOTES` off or leave it, as Sid decides; step 2 is not built. Three or more: write the plan for step 2.
+It counts removed notes too (the row stays for 90 days, so run this within 90 days of the store build), and misses customers who deleted their account in the four weeks. **Fewer than three in `wrote_on_two_or_more_days`: stop.** Switch `QUICK_NOTES` off or leave it, as Sid decides; step 2 is not built. Three or more: write the plan for step 2.
 
 ## Left for Sid to decide (nothing here blocks PR 1)
 

@@ -121,10 +121,13 @@ class QuickNoteIT extends AbstractIntegrationTest {
         assertThat(saved.get("paidWith").asText()).isEqualTo("BANK");
         assertThat(saved.get("noteDate").asText()).isEqualTo(today);
         assertThat(saved.get("createdAt").asText()).isNotBlank();
+        assertThat(saved.get("removed").isBoolean()).isTrue();
+        assertThat(saved.get("removed").asBoolean()).isFalse();
         JsonNode page = list(user);
         assertThat(page.get("notes")).hasSize(1);
         assertThat(page.get("notes").get(0).get("id").asText()).isEqualTo(saved.get("id").asText());
         assertThat(page.get("notes").get(0).get("words").asText()).isEqualTo("chai");
+        assertThat(page.get("notes").get(0).get("removed").asBoolean()).isFalse();
         assertThat(page.get("total").decimalValue()).isEqualByComparingTo("250.00");
         assertThat(page.get("count").asInt()).isEqualTo(1);
     }
@@ -188,7 +191,10 @@ class QuickNoteIT extends AbstractIntegrationTest {
         assertThat(list(user).get("total").decimalValue()).isEqualByComparingTo("250.00");
     }
 
-    /** Undo, then the first save's retry finally arrives. The note stays removed. */
+    /**
+     * Undo, then the first save's retry finally arrives. The note stays removed, and the answer says so, so the
+     * phone does not show "saved" for a note that is not in the list.
+     */
     @Test
     void repeatAfterRemoveDoesNotBringItBack() throws Exception {
         User user = customer();
@@ -198,6 +204,8 @@ class QuickNoteIT extends AbstractIntegrationTest {
         JsonNode repeat = save(user, "250.00", "chai", "BANK", "k1");
 
         assertThat(repeat.get("id").asText()).isEqualTo(saved.get("id").asText());
+        assertThat(repeat.get("removed").asBoolean()).isTrue();
+        assertThat(repeat.get("words").asText()).isEmpty();
         assertThat(list(user).get("count").asInt()).isZero();
         assertThat(list(user).get("total").decimalValue()).isEqualByComparingTo("0");
         assertThat(rowCount(user)).isEqualTo(1);
@@ -234,8 +242,64 @@ class QuickNoteIT extends AbstractIntegrationTest {
         assertThat(page.get("notes").get(0).get("words").asText()).isEqualTo("chai");
         assertThat(page.get("total").decimalValue()).isEqualByComparingTo("250.00");
         assertThat(jdbc.queryForObject("SELECT words FROM quick_notes WHERE id = ?::uuid", String.class, gone)).isEmpty();
-        refused(call(user, HttpMethod.DELETE, NOTES + "/" + gone, null), 404, "Note not found.");
         refused(call(user, HttpMethod.PUT, NOTES + "/" + gone, note("1", "back", "BANK", "k9")), 404, "Note not found.");
+    }
+
+    /** Undo pressed twice, or pressed again because the first answer never arrived: the second one is not an error. */
+    @Test
+    void removingTheSameNoteAgainIsNotAnError() throws Exception {
+        User user = customer();
+        String id = save(user, "250.00", "chai", "BANK", "k1").get("id").asText();
+
+        data(call(user, HttpMethod.DELETE, NOTES + "/" + id, null));
+        data(call(user, HttpMethod.DELETE, NOTES + "/" + id, null));
+
+        assertThat(list(user).get("count").asInt()).isZero();
+        assertThat(rowCount(user)).isEqualTo(1);
+        refused(call(user, HttpMethod.DELETE, NOTES + "/" + UUID.randomUUID(), null), 404, "Note not found.");
+    }
+
+    /** The date limit is for a date the person is choosing now. A note that has grown old keeps the date it has. */
+    @Test
+    void aNoteFromOverAYearAgoCanStillBeChanged() throws Exception {
+        User user = customer();
+        UUID id = UUID.randomUUID();
+        String old = LocalDate.now(ZoneOffset.UTC).minusDays(400).toString();
+        String older = LocalDate.now(ZoneOffset.UTC).minusDays(401).toString();
+        jdbc.update("INSERT INTO quick_notes (id, user_id, amount, words, paid_with, note_date) "
+                + "VALUES (?, ?, 250.00, 'rent', 'BANK', ?::date)", id, user.getId(), old);
+
+        JsonNode changed = data(call(user, HttpMethod.PUT, NOTES + "/" + id,
+                "{\"amount\":260,\"words\":\"rent and water\",\"paidWith\":\"CASH\",\"noteDate\":\"" + old + "\"}"));
+
+        assertThat(changed.get("words").asText()).isEqualTo("rent and water");
+        assertThat(changed.get("amount").decimalValue()).isEqualByComparingTo("260.00");
+        assertThat(changed.get("noteDate").asText()).isEqualTo(old);
+        refused(call(user, HttpMethod.PUT, NOTES + "/" + id,
+                "{\"amount\":260,\"words\":\"x\",\"paidWith\":\"CASH\",\"noteDate\":\"" + older + "\"}"), 400,
+                "Choose a date within the last year.");
+        assertThat(data(call(user, HttpMethod.PUT, NOTES + "/" + id, note("260", "x", "CASH", "k"))).get("noteDate").asText())
+                .isEqualTo(today);
+    }
+
+    /** Bodies no phone sends, but a broken client could. None may be a server error, and none may save a wrong note. */
+    @Test
+    void oddBodiesAreRefusedCleanly() {
+        User user = customer();
+        String rest = ",\"words\":\"x\",\"noteDate\":\"" + today + "\"";
+
+        assertThat(call(user, HttpMethod.POST, NOTES, "{\"amount\":10,\"paidWith\":\"BANK\"" + rest
+                + ",\"idempotencyKey\":\"a\\u0000b\"}").getStatusCode().value()).as("a key with U+0000").isEqualTo(400);
+        assertThat(call(user, HttpMethod.POST, NOTES, "{\"amount\":10,\"paidWith\":1" + rest + "}")
+                .getStatusCode().value()).as("bank or cash given as a number").isEqualTo(400);
+        assertThat(call(user, HttpMethod.POST, NOTES, "{\"amount\":10,\"paidWith\":\"cash\"" + rest + "}")
+                .getStatusCode().value()).as("bank or cash in small letters").isEqualTo(400);
+        assertThat(call(user, HttpMethod.POST, NOTES, "{\"amount\":true,\"paidWith\":\"BANK\"" + rest + "}")
+                .getStatusCode().value()).as("an amount that is not a number").isEqualTo(400);
+        assertThat(call(user, HttpMethod.POST, NOTES, "{\"amount\":1e400,\"paidWith\":\"BANK\"" + rest + "}")
+                .getStatusCode().value()).as("an absurdly large amount").isEqualTo(400);
+        assertThat(call(user, HttpMethod.POST, NOTES, "[]").getStatusCode().value()).as("a list").isEqualTo(400);
+        assertThat(rowCount(user)).isZero();
     }
 
     @Test
