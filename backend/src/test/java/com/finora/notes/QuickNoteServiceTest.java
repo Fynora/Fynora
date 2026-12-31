@@ -3,9 +3,9 @@ package com.finora.notes;
 import com.finora.entity.QuickNote;
 import com.finora.entity.QuickNote.PaidWith;
 import com.finora.exception.ApiException;
-import com.finora.notes.QuickNoteDto.NoteDto;
-import com.finora.notes.QuickNoteDto.NotesPage;
-import com.finora.notes.QuickNoteDto.SaveRequest;
+import com.finora.notes.QuickNoteDto.QuickNoteView;
+import com.finora.notes.QuickNoteDto.QuickNotesPage;
+import com.finora.notes.QuickNoteDto.QuickNoteSaveRequest;
 import com.finora.repository.QuickNoteRepository;
 import com.finora.service.FeatureFlagService;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -59,12 +59,12 @@ class QuickNoteServiceTest {
         service = new QuickNoteService(notes, flags, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
-    private static SaveRequest request(String amount, String words) {
-        return new SaveRequest(amount == null ? null : new BigDecimal(amount), words, PaidWith.BANK, TODAY, "k1");
+    private static QuickNoteSaveRequest request(String amount, String words) {
+        return new QuickNoteSaveRequest(amount == null ? null : new BigDecimal(amount), words, PaidWith.BANK, TODAY, "k1");
     }
 
-    private static SaveRequest onDate(LocalDate date) {
-        return new SaveRequest(new BigDecimal("10"), "x", PaidWith.BANK, date, "k1");
+    private static QuickNoteSaveRequest onDate(LocalDate date) {
+        return new QuickNoteSaveRequest(new BigDecimal("10"), "x", PaidWith.BANK, date, "k1");
     }
 
     private static void refused(ThrowingCallable call, HttpStatus status, String message) {
@@ -105,7 +105,7 @@ class QuickNoteServiceTest {
     @ParameterizedTest
     @CsvSource({"0.01", "99999999.99"})
     void acceptsTheSmallestAndLargestAmount(String amount) {
-        NoteDto saved = service.create(USER, request(amount, "chai"));
+        QuickNoteView saved = service.create(USER, request(amount, "chai"));
 
         assertThat(saved.amount()).isEqualByComparingTo(amount);
         assertThat(savedAmount()).isEqualByComparingTo(amount);
@@ -164,7 +164,7 @@ class QuickNoteServiceTest {
 
     @Test
     void refusesAMissingKind() {
-        refused(() -> service.create(USER, new SaveRequest(new BigDecimal("10"), "x", null, TODAY, "k1")),
+        refused(() -> service.create(USER, new QuickNoteSaveRequest(new BigDecimal("10"), "x", null, TODAY, "k1")),
                 HttpStatus.BAD_REQUEST, "Choose bank or card, or cash.");
     }
 
@@ -182,7 +182,7 @@ class QuickNoteServiceTest {
 
     @Test
     void aBlankKeyIsNoKey() {
-        service.create(USER, new SaveRequest(new BigDecimal("10"), "x", PaidWith.BANK, TODAY, "   "));
+        service.create(USER, new QuickNoteSaveRequest(new BigDecimal("10"), "x", PaidWith.BANK, TODAY, "   "));
 
         verify(notes).insertOrFind(eq(USER), any(), any(), any(), any(), eq(null));
         verify(notes, never()).findByKey(any(), any());
@@ -190,7 +190,7 @@ class QuickNoteServiceTest {
 
     @Test
     void refusesAKeyLongerThanTheColumn() {
-        refused(() -> service.create(USER, new SaveRequest(new BigDecimal("10"), "x", PaidWith.BANK, TODAY, "k".repeat(256))),
+        refused(() -> service.create(USER, new QuickNoteSaveRequest(new BigDecimal("10"), "x", PaidWith.BANK, TODAY, "k".repeat(256))),
                 HttpStatus.BAD_REQUEST, "Idempotency key can't exceed 255 characters");
     }
 
@@ -205,7 +205,7 @@ class QuickNoteServiceTest {
 
         refused(() -> service.create(USER, request("10", "new")), HttpStatus.CONFLICT,
                 "You have 1,000 notes. Remove some to add more.");
-        NoteDto repeat = service.create(USER, new SaveRequest(new BigDecimal("250"), "chai", PaidWith.BANK, TODAY, "earlier"));
+        QuickNoteView repeat = service.create(USER, new QuickNoteSaveRequest(new BigDecimal("250"), "chai", PaidWith.BANK, TODAY, "earlier"));
 
         assertThat(repeat.id()).isEqualTo(earlier.id());
         verify(notes, never()).insertOrFind(any(), any(), any(), any(), any(), any());
@@ -226,7 +226,7 @@ class QuickNoteServiceTest {
                 NOW, NOW, NOW);
         when(notes.findByKey(USER, "k1")).thenReturn(Optional.of(removed));
 
-        NoteDto repeat = service.create(USER, request("250", "chai"));
+        QuickNoteView repeat = service.create(USER, request("250", "chai"));
 
         assertThat(repeat.id()).isEqualTo(removed.id());
         verify(notes, never()).insertOrFind(any(), any(), any(), any(), any(), any());
@@ -242,9 +242,9 @@ class QuickNoteServiceTest {
         when(notes.sumLive(USER)).thenReturn(new BigDecimal("250.00"));
         when(notes.countLive(USER)).thenReturn(1L);
 
-        NotesPage page = service.list(USER);
+        QuickNotesPage page = service.list(USER);
 
-        assertThat(page.notes()).containsExactly(new NoteDto(one.id(), new BigDecimal("250.00"), "chai", PaidWith.BANK, TODAY, NOW));
+        assertThat(page.notes()).containsExactly(new QuickNoteView(one.id(), new BigDecimal("250.00"), "chai", PaidWith.BANK, TODAY, NOW));
         assertThat(page.total()).isEqualByComparingTo("250.00");
         assertThat(page.count()).isEqualTo(1);
     }
@@ -268,8 +268,8 @@ class QuickNoteServiceTest {
         when(notes.update(eq(id), eq(USER), any(), any(), any(), any())).thenReturn(Optional.of(
                 new QuickNote(id, USER, new BigDecimal("12.50"), "tea", PaidWith.CASH, TODAY, NOW, NOW, null)));
 
-        NoteDto changed = service.update(USER, id,
-                new SaveRequest(new BigDecimal("12.5"), " tea ", PaidWith.CASH, TODAY, "k".repeat(300)));
+        QuickNoteView changed = service.update(USER, id,
+                new QuickNoteSaveRequest(new BigDecimal("12.5"), " tea ", PaidWith.CASH, TODAY, "k".repeat(300)));
 
         assertThat(changed.words()).isEqualTo("tea");
         verify(notes).update(id, USER, new BigDecimal("12.50"), "tea", PaidWith.CASH, TODAY);

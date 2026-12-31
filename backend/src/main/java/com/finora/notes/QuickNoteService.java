@@ -2,9 +2,9 @@ package com.finora.notes;
 
 import com.finora.entity.QuickNote;
 import com.finora.exception.ApiException;
-import com.finora.notes.QuickNoteDto.NoteDto;
-import com.finora.notes.QuickNoteDto.NotesPage;
-import com.finora.notes.QuickNoteDto.SaveRequest;
+import com.finora.notes.QuickNoteDto.QuickNoteView;
+import com.finora.notes.QuickNoteDto.QuickNotesPage;
+import com.finora.notes.QuickNoteDto.QuickNoteSaveRequest;
 import com.finora.repository.QuickNoteRepository;
 import com.finora.service.FeatureFlagService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,9 +57,9 @@ public class QuickNoteService {
         this.clock = clock;
     }
 
-    public NotesPage list(UUID userId) {
+    public QuickNotesPage list(UUID userId) {
         requireOn();
-        return new NotesPage(notes.findLive(userId).stream().map(NoteDto::from).toList(), notes.sumLive(userId),
+        return new QuickNotesPage(notes.findLive(userId).stream().map(QuickNoteView::from).toList(), notes.sumLive(userId),
                 notes.countLive(userId));
     }
 
@@ -67,28 +67,28 @@ public class QuickNoteService {
      * Sending the same save again, with the same key, answers with the note the first one made and writes nothing,
      * even when that note has since been removed: a late repeat must not bring a removed note back.
      */
-    public NoteDto create(UUID userId, SaveRequest request) {
+    public QuickNoteView create(UUID userId, QuickNoteSaveRequest request) {
         requireOn();
         Clean clean = clean(request);
         String key = key(request.idempotencyKey());
         if (key != null) {
             Optional<QuickNote> earlier = notes.findByKey(userId, key);
-            if (earlier.isPresent()) return NoteDto.from(earlier.get());
+            if (earlier.isPresent()) return QuickNoteView.from(earlier.get());
         }
         // Checked after the repeat, so a repeat is never refused by the limit. Two saves at the very edge can both
         // pass; the limit is there to bound the list, and one note over does no harm.
         if (notes.countLive(userId) >= MAX_LIVE_NOTES) {
             throw new ApiException(HttpStatus.CONFLICT, "You have 1,000 notes. Remove some to add more.");
         }
-        return NoteDto.from(notes.insertOrFind(userId, clean.amount(), clean.words(), request.paidWith(),
+        return QuickNoteView.from(notes.insertOrFind(userId, clean.amount(), clean.words(), request.paidWith(),
                 request.noteDate(), key));
     }
 
-    public NoteDto update(UUID userId, UUID id, SaveRequest request) {
+    public QuickNoteView update(UUID userId, UUID id, QuickNoteSaveRequest request) {
         requireOn();
         Clean clean = clean(request);
         return notes.update(id, userId, clean.amount(), clean.words(), request.paidWith(), request.noteDate())
-                .map(NoteDto::from).orElseThrow(QuickNoteService::notFound);
+                .map(QuickNoteView::from).orElseThrow(QuickNoteService::notFound);
     }
 
     public void remove(UUID userId, UUID id) {
@@ -109,7 +109,7 @@ public class QuickNoteService {
 
     private record Clean(BigDecimal amount, String words) {}
 
-    private Clean clean(SaveRequest request) {
+    private Clean clean(QuickNoteSaveRequest request) {
         BigDecimal amount = request.amount();
         if (amount == null || amount.signum() <= 0 || amount.compareTo(MAX_AMOUNT) > 0
                 || amount.stripTrailingZeros().scale() > 2) {

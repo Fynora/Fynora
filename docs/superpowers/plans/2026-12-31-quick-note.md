@@ -154,12 +154,13 @@ INSERT INTO feature_flags (key, description, enabled) VALUES
 **Interfaces:**
 - Consumes: everything Task 1 produces.
 - Produces (JSON field names are exactly these):
-  - `NoteDto(UUID id, BigDecimal amount, String words, QuickNote.PaidWith paidWith, LocalDate noteDate, Instant createdAt)`
-  - `NotesPage(List<NoteDto> notes, BigDecimal total, long count)`
-  - `SaveRequest(BigDecimal amount, String words, QuickNote.PaidWith paidWith, LocalDate noteDate, String idempotencyKey)`; `idempotencyKey` is ignored on an update
-  - `GET /api/v1/notes` → `ApiResponse<NotesPage>`; `POST /api/v1/notes` → `ApiResponse<NoteDto>`; `PUT /api/v1/notes/{id}` → `ApiResponse<NoteDto>`; `DELETE /api/v1/notes/{id}` → `ApiResponse<Void>`
+  - The three names start with `QuickNote` on purpose: the API contract names a type by its short name alone, and the support desk already has a `NoteDto`. A second one silently replaced it in the contract.
+  - `QuickNoteView(UUID id, BigDecimal amount, String words, QuickNote.PaidWith paidWith, LocalDate noteDate, Instant createdAt)`
+  - `QuickNotesPage(List<QuickNoteView> notes, BigDecimal total, long count)`
+  - `QuickNoteSaveRequest(BigDecimal amount, String words, QuickNote.PaidWith paidWith, LocalDate noteDate, String idempotencyKey)`; `idempotencyKey` is ignored on an update
+  - `GET /api/v1/notes` → `ApiResponse<QuickNotesPage>`; `POST /api/v1/notes` → `ApiResponse<QuickNoteView>`; `PUT /api/v1/notes/{id}` → `ApiResponse<QuickNoteView>`; `DELETE /api/v1/notes/{id}` → `ApiResponse<Void>`
   - `GET /api/v1/entitlements` names `QUICK_NOTES: true` in `features` while the switch is on, for every plan
-- `QuickNoteService(QuickNoteRepository notes, FeatureFlagService featureFlags, Clock clock)`: `NotesPage list(UUID userId)`, `NoteDto create(UUID userId, SaveRequest request)`, `NoteDto update(UUID userId, UUID id, SaveRequest request)`, `void remove(UUID userId, UUID id)`.
+- `QuickNoteService(QuickNoteRepository notes, FeatureFlagService featureFlags, Clock clock)`: `QuickNotesPage list(UUID userId)`, `QuickNoteView create(UUID userId, QuickNoteSaveRequest request)`, `QuickNoteView update(UUID userId, UUID id, QuickNoteSaveRequest request)`, `void remove(UUID userId, UUID id)`.
 
 Refusals, each an `ApiException` with this status and message:
 

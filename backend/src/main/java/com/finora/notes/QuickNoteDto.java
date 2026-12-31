@@ -15,10 +15,10 @@ public final class QuickNoteDto {
     private QuickNoteDto() {}
 
     /** One note as the phone shows it. */
-    public record NoteDto(UUID id, BigDecimal amount, String words, PaidWith paidWith, LocalDate noteDate,
+    public record QuickNoteView(UUID id, BigDecimal amount, String words, PaidWith paidWith, LocalDate noteDate,
                           Instant createdAt) {
-        static NoteDto from(QuickNote note) {
-            return new NoteDto(note.id(), note.amount(), note.words(), note.paidWith(), note.noteDate(), note.createdAt());
+        static QuickNoteView from(QuickNote note) {
+            return new QuickNoteView(note.id(), note.amount(), note.words(), note.paidWith(), note.noteDate(), note.createdAt());
         }
     }
 
@@ -27,7 +27,7 @@ public final class QuickNoteDto {
      *
      * @param total the notes added up. Shown only beside the notes; it is not part of any other figure.
      */
-    public record NotesPage(List<NoteDto> notes, BigDecimal total, long count) {}
+    public record QuickNotesPage(List<QuickNoteView> notes, BigDecimal total, long count) {}
 
     /**
      * A new note, or a change to one. Checked in QuickNoteService so one place holds every limit and its wording.
@@ -35,6 +35,6 @@ public final class QuickNoteDto {
      * @param noteDate       the day the person means, by their phone's own calendar
      * @param idempotencyKey names this save, so sending it twice makes one note. Ignored on a change.
      */
-    public record SaveRequest(BigDecimal amount, String words, PaidWith paidWith, LocalDate noteDate,
+    public record QuickNoteSaveRequest(BigDecimal amount, String words, PaidWith paidWith, LocalDate noteDate,
                               String idempotencyKey) {}
 }

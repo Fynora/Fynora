@@ -1,9 +1,9 @@
 package com.finora.notes;
 
 import com.finora.dto.ApiResponse;
-import com.finora.notes.QuickNoteDto.NoteDto;
-import com.finora.notes.QuickNoteDto.NotesPage;
-import com.finora.notes.QuickNoteDto.SaveRequest;
+import com.finora.notes.QuickNoteDto.QuickNoteView;
+import com.finora.notes.QuickNoteDto.QuickNotesPage;
+import com.finora.notes.QuickNoteDto.QuickNoteSaveRequest;
 import com.finora.security.CurrentUser;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,17 +33,17 @@ public class QuickNoteController {
     }
 
     @GetMapping
-    public ApiResponse<NotesPage> listQuickNotes() {
+    public ApiResponse<QuickNotesPage> listQuickNotes() {
         return ApiResponse.ok(service.list(currentUser.id()));
     }
 
     @PostMapping
-    public ApiResponse<NoteDto> createQuickNote(@RequestBody SaveRequest request) {
+    public ApiResponse<QuickNoteView> createQuickNote(@RequestBody QuickNoteSaveRequest request) {
         return ApiResponse.ok(service.create(currentUser.id(), request));
     }
 
     @PutMapping("/{id}")
-    public ApiResponse<NoteDto> updateQuickNote(@PathVariable UUID id, @RequestBody SaveRequest request) {
+    public ApiResponse<QuickNoteView> updateQuickNote(@PathVariable UUID id, @RequestBody QuickNoteSaveRequest request) {
         return ApiResponse.ok(service.update(currentUser.id(), id, request));
     }
 
