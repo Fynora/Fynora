@@ -1,7 +1,7 @@
 # Quick note: design
 
 Date: 31 December 2026. Status: approved by Sid on 31 December 2026, with mock-up version 2.
-The server part of step 1 is built (same day); the phone part is not started. Build plan for step 1: `docs/superpowers/plans/2026-12-31-quick-note.md`; the
+The server part of step 1 is built and merged (same day). Of the phone part, the first piece is built (reading the typed line, the half-typed text, the server calls); no screen yet. Build plan for step 1: `docs/superpowers/plans/2026-12-31-quick-note.md`; the
 calls made while planning (a server switch, the label shown in step 1, the 45-day question moving
 to step 2) are listed at its top.
 
@@ -108,6 +108,11 @@ an import, the yes or no answer, undo.
 ## 6. Calls I made (change any of them)
 
 - The first number in the line is the amount. The rest is the words. No number: cannot save.
+  Three readings were added while building the phone part, so a line is never saved with an amount nobody
+  typed: `2k` is 2,000; a comma that is not a thousands comma (`12,5`) means no amount; a point that opens
+  the line (`.5`) belongs to the number. A rupee mark (`₹`, `Rs`, `INR`, `/-`) and punctuation left beside
+  the number are not part of the words.
+- Half-typed text belongs to the account that typed it: it is cleared at sign-out and when a session expires.
 - Date is today. It can be changed later from the list.
 - "Bank or card" is chosen by default. One tap changes it to Cash.
 - Half-typed text survives the app closing, and is offered back next time.

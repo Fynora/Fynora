@@ -295,7 +295,8 @@ Fresh worktree from `origin/main` after PR 1 is merged and deployed (`EnterWorkt
 **Files:**
 - Create: `mobile/src/lib/quickNote.ts`, `mobile/src/lib/quickNote.test.ts`
 - Create: `mobile/src/lib/quickNoteDraft.ts`, `mobile/src/lib/quickNoteDraft.test.ts`
-- Modify: `mobile/src/api/endpoints.ts` (beside `exitSurveyApi`, ~3215), `mobile/src/context/AuthContext.tsx:663-670`
+- Create: `mobile/src/api/quickNotes.test.ts`
+- Modify: `mobile/src/api/endpoints.ts` (beside `exitSurveyApi`, ~3215), `mobile/src/context/AuthContext.tsx` (`clearLocalState`)
 
 **Interfaces (produced):**
 
@@ -313,13 +314,14 @@ export function notesTotalLine(count: number): string;
 /** The phone's own date as "2026-12-31". */
 export function todayForNote(now?: Date): string;
 
-// lib/quickNoteDraft.ts  (safeStorage key 'quick_note_draft')
+// lib/quickNoteDraft.ts  (safeStorage key 'quick_note_draft'; keeps at most DRAFT_MAX_TEXT = 500 units of text)
 export async function loadDraft(): Promise<{ text: string; paidWith: PaidWith } | null>;
 export async function saveDraft(text: string, paidWith: PaidWith): Promise<void>;  // blank text removes it
 export async function clearDraft(): Promise<void>;
 
 // api/endpoints.ts
-export interface QuickNote { id: string; amount: number; words: string; paidWith: PaidWith; noteDate: string; createdAt: string }
+export type PaidWith = 'BANK' | 'CASH';   // lib/quickNote.ts re-exports it
+export interface QuickNote { id: string; amount: number; words: string; paidWith: PaidWith; noteDate: string; createdAt: string; removed: boolean }
 export interface QuickNotesPage { notes: QuickNote[]; total: number; count: number }
 export interface QuickNoteSave { amount: number; words: string; paidWith: PaidWith; noteDate: string; idempotencyKey?: string }
 export const notesApi = {
@@ -328,7 +330,18 @@ export const notesApi = {
 };
 ```
 
-`parseNoteLine` rule: the first run that matches `\d[\d,]*(?:\.\d+)?` is the amount, commas dropped. Null when there is no such run, the value is 0, it is above `NOTE_MAX_AMOUNT`, or it has more than two decimals. The words are the rest of the line with that run cut out, a `₹`, `rs`, `rs.` or `inr` (any case) touching the number removed, whitespace collapsed, trimmed, cut to 140.
+`parseNoteLine` rule: the first run that matches `\d+(?:,\d+)*(?:\.\d+)?` is the amount, commas dropped. Null when there is no such run, the value is 0, it is above `NOTE_MAX_AMOUNT`, or it has more than two decimals. The words are the rest of the line with that run cut out, a `₹`, `rs` or `inr` (any case, with or without a point) beside the number removed, whitespace collapsed, trimmed, cut to 140 characters counted as the server counts them.
+
+Added while building, each with tests (the spec's rule left these open, and each one is a wrong amount or stray words otherwise):
+
+- **A `k` straight after the number is thousands** (`2k rent` is 2,000; `2kg atta` and `2 k rent` are 2). Saved as 2 it would be an amount nobody typed.
+- **A comma that is not a thousands comma means no amount** (`12,5 tea`, `1,2000 x`). Groups of three (`250,000`) and the Indian way (`1,20,000`) are read. It could be twelve and a half or 125, and the phone does not guess.
+- **A decimal point that opens the line or follows a space belongs to the number** (`.5 toffee` is 0.50). One after a letter does not (`Rs.250` is 250).
+- **`/-` after the number, and punctuation left beside the number, are not words** (`500/- auto`, `250, chai`, `chai - 250`, `-250 chai`). Punctuation that belongs to a word stays (`250 .net course`, `co. 250`).
+- **A rupee mark inside a word stays** (`bars 250`, `250 rsvp dinner`).
+- Trailing zeros are not extra decimals (`250.000` is 250).
+
+The draft is cleared in `clearLocalState`, which runs at sign-out and when a session expires, so the next person on the phone is never offered it. The test for the date does not set a time zone: inside Jest that does not reach the clock, so it passes a stand-in clock instead.
 
 - [ ] **Step 1: Write the failing tests.**
 
@@ -350,7 +363,7 @@ it('returns null for stored text that is not a draft');   // corrupt JSON
 ```
 
 - [ ] **Step 2: Run; they fail.** `cd mobile && npx node@22 node_modules/.bin/jest src/lib/quickNote`
-- [ ] **Step 3: Write the two modules and `notesApi`.** Add `safeStorage.removeItem('quick_note_draft')` to the sign-out list in `AuthContext.tsx` (~663-670) and a line to the existing sign-out test asserting it.
+- [ ] **Step 3: Write the two modules and `notesApi`.** Call `clearDraft()` in `clearLocalState` in `AuthContext.tsx` (beside `forgetDashboardSwitch`), with a test for sign-out and one for an expired session.
 - [ ] **Step 4: Run; all pass. Commit.** `feat(mobile): read a typed note line and keep a draft`
 
 ### Task 7: the typing screen
