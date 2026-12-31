@@ -2097,7 +2097,7 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
                 Map.entry("senderInflowRuleRepository.hardDeleteByUserId", "remembered_senders.json"),
                 Map.entry("counterpartyAnswerRepository.hardDeleteByUserId", "counterparty_answers.json"),
                 Map.entry("subscriptionExitSurveyStore.deleteByUserId", "subscription_exit_feedback.json"),
-                Map.entry("quickNoteRepository.hardDeleteByUserId", "quick_notes.json"),
+                Map.entry("quickNoteStore.hardDeleteByUserId", "quick_notes.json"),
                 Map.entry("quickSortSkipRepository.deleteByUserId", "quick_sort_skipped_questions.json"),
                 Map.entry("insightSavedRowRepository.deleteByUserId", "insight_saved_rows.json"),
                 Map.entry("inflowKindRepository.hardDeleteByUserId", "money_kinds.json"),
@@ -2181,7 +2181,7 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
         String purgeSource = java.nio.file.Files.readString(
                 java.nio.file.Path.of("src/main/java/com/finora/service/AccountPurgeSweepService.java"));
         java.util.regex.Matcher calls = java.util.regex.Pattern
-                .compile("(\\w+Repository|peopleData|subscriptionExitSurveyStore)\\.((?:hardDelete|delete|anonymize)\\w*)\\(")
+                .compile("(\\w+Repository|peopleData|subscriptionExitSurveyStore|quickNoteStore)\\.((?:hardDelete|delete|anonymize)\\w*)\\(")
                 .matcher(purgeSource);
         java.util.Set<String> purgeCalls = new java.util.TreeSet<>();
         while (calls.find()) purgeCalls.add(calls.group(1) + "." + calls.group(2));

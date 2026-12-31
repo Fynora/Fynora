@@ -903,16 +903,16 @@ public class DataExportService {
 
     /** Quick notes (V402); setter-injected so the unit tests that build this service by hand need no
      *  change. Unset exports none. A note the customer removed is not sent: its words are already gone. */
-    private com.finora.repository.QuickNoteRepository quickNoteRepository;
+    private com.finora.repository.QuickNoteStore quickNoteStore;
 
     @org.springframework.beans.factory.annotation.Autowired
-    public void setQuickNoteRepository(com.finora.repository.QuickNoteRepository repository) {
-        this.quickNoteRepository = repository;
+    public void setQuickNoteStore(com.finora.repository.QuickNoteStore repository) {
+        this.quickNoteStore = repository;
     }
 
     private List<com.finora.dto.DataExportDto.QuickNoteExportDto> quickNotesOf(UUID userId) {
-        if (quickNoteRepository == null) return List.of();
-        return quickNoteRepository.findByUserId(userId).stream()
+        if (quickNoteStore == null) return List.of();
+        return quickNoteStore.findByUserId(userId).stream()
                 .map(com.finora.dto.DataExportDto.QuickNoteExportDto::from).toList();
     }
 

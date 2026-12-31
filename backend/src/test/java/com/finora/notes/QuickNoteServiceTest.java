@@ -6,7 +6,7 @@ import com.finora.exception.ApiException;
 import com.finora.notes.QuickNoteDto.QuickNoteView;
 import com.finora.notes.QuickNoteDto.QuickNotesPage;
 import com.finora.notes.QuickNoteDto.QuickNoteSaveRequest;
-import com.finora.repository.QuickNoteRepository;
+import com.finora.repository.QuickNoteStore;
 import com.finora.service.FeatureFlagService;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,7 +35,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** What a note may hold and when a save is refused. The table itself is QuickNoteRepositoryIT's. */
+/** What a note may hold and when a save is refused. The table itself is QuickNoteStoreIT's. */
 class QuickNoteServiceTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 31);
@@ -43,13 +43,13 @@ class QuickNoteServiceTest {
     private static final UUID USER = UUID.randomUUID();
     private static final String AMOUNT_MESSAGE = "Enter an amount between ₹0.01 and ₹9,99,99,999.99.";
 
-    private QuickNoteRepository notes;
+    private QuickNoteStore notes;
     private FeatureFlagService flags;
     private QuickNoteService service;
 
     @BeforeEach
     void setUp() {
-        notes = mock(QuickNoteRepository.class);
+        notes = mock(QuickNoteStore.class);
         flags = mock(FeatureFlagService.class);
         when(flags.isEnabled(QuickNote.FLAG)).thenReturn(true);
         when(notes.findByKey(any(), any())).thenReturn(Optional.empty());

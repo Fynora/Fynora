@@ -253,7 +253,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
     @Autowired private com.finora.repository.QuickSortSkipRepository quickSortSkipRepository;
     @Autowired private com.finora.repository.InsightSavedRowRepository insightSavedRowRepository;
     @Autowired private com.finora.sealedpass.SealedPassRepository sealedPassRepository;
-    @Autowired private com.finora.repository.QuickNoteRepository quickNoteRepository;
+    @Autowired private com.finora.repository.QuickNoteStore quickNoteStore;
     @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired private com.finora.imports.StuckCustomerService stuckCustomerService;
     // Not passed to the service constructor -- fixture setup and assertions only, the same role
@@ -334,7 +334,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
         built.setQuickSortSkipRepository(quickSortSkipRepository);
         built.setInsightSavedRowRepository(insightSavedRowRepository);
         built.setSealedPassRepository(sealedPassRepository);
-        built.setQuickNoteRepository(quickNoteRepository);
+        built.setQuickNoteStore(quickNoteStore);
         built.setStuckCustomerService(stuckCustomerService);
         built.setUserKeyService(userKeyService);
         ReflectionTestUtils.setField(built, "sweepEnabled", true);
@@ -492,11 +492,11 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
     void purgeDeletesQuickNotes() {
         entityManager.flush(); // plain SQL below, which does not flush the new user by itself
         java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
-        quickNoteRepository.insertOrFind(userId, new BigDecimal("250.00"), "tea at the stall",
+        quickNoteStore.insertOrFind(userId, new BigDecimal("250.00"), "tea at the stall",
                 com.finora.entity.QuickNote.PaidWith.CASH, today, null);
-        com.finora.entity.QuickNote removed = quickNoteRepository.insertOrFind(userId, new BigDecimal("99.00"),
+        com.finora.entity.QuickNote removed = quickNoteStore.insertOrFind(userId, new BigDecimal("99.00"),
                 "bus", com.finora.entity.QuickNote.PaidWith.BANK, today, "purge-it-key");
-        quickNoteRepository.remove(removed.id(), userId, java.time.Instant.now());
+        quickNoteStore.remove(removed.id(), userId, java.time.Instant.now());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM quick_notes WHERE user_id = ?", Long.class, userId))
                 .isEqualTo(2);
 

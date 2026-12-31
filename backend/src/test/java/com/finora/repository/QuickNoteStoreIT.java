@@ -23,11 +23,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** {@code quick_notes} (V402) over real Postgres: one note per save, and what removing a note leaves behind. */
-class QuickNoteRepositoryIT extends AbstractIntegrationTest {
+class QuickNoteStoreIT extends AbstractIntegrationTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 31);
 
-    @Autowired private QuickNoteRepository notes;
+    @Autowired private QuickNoteStore notes;
     @Autowired private UserRepository userRepository;
     @Autowired private JdbcTemplate jdbc;
     private final List<UUID> madeUsers = new ArrayList<>();

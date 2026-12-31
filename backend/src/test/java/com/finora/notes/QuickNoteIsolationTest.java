@@ -29,7 +29,7 @@ class QuickNoteIsolationTest {
     private static final Set<String> ALLOWED = Set.of(
             // The feature itself.
             "java/com/finora/entity/QuickNote.java",
-            "java/com/finora/repository/QuickNoteRepository.java",
+            "java/com/finora/repository/QuickNoteStore.java",
             "java/com/finora/notes/QuickNoteDto.java",
             "java/com/finora/notes/QuickNoteService.java",
             "java/com/finora/notes/QuickNoteController.java",

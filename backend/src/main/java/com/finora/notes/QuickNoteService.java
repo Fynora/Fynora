@@ -5,7 +5,7 @@ import com.finora.exception.ApiException;
 import com.finora.notes.QuickNoteDto.QuickNoteView;
 import com.finora.notes.QuickNoteDto.QuickNotesPage;
 import com.finora.notes.QuickNoteDto.QuickNoteSaveRequest;
-import com.finora.repository.QuickNoteRepository;
+import com.finora.repository.QuickNoteStore;
 import com.finora.service.FeatureFlagService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -28,7 +28,7 @@ import java.util.UUID;
  * <p>The words are the person's own. They are never logged and never put in an exception message.
  *
  * <p>No method opens a transaction: each one changes the table with a single statement, and
- * {@link QuickNoteRepository#insertOrFind} has to read a row another request has just committed.
+ * {@link QuickNoteStore#insertOrFind} has to read a row another request has just committed.
  */
 @Service
 public class QuickNoteService {
@@ -42,16 +42,16 @@ public class QuickNoteService {
     /** One day ahead, so a phone east of UTC, already on tomorrow's date, is not refused. */
     static final int DAYS_AHEAD = 1;
 
-    private final QuickNoteRepository notes;
+    private final QuickNoteStore notes;
     private final FeatureFlagService featureFlags;
     private final Clock clock;
 
     @Autowired
-    public QuickNoteService(QuickNoteRepository notes, FeatureFlagService featureFlags) {
+    public QuickNoteService(QuickNoteStore notes, FeatureFlagService featureFlags) {
         this(notes, featureFlags, Clock.systemUTC());
     }
 
-    QuickNoteService(QuickNoteRepository notes, FeatureFlagService featureFlags, Clock clock) {
+    QuickNoteService(QuickNoteStore notes, FeatureFlagService featureFlags, Clock clock) {
         this.notes = notes;
         this.featureFlags = featureFlags;
         this.clock = clock;
@@ -59,8 +59,8 @@ public class QuickNoteService {
 
     public QuickNotesPage list(UUID userId) {
         requireOn();
-        return new QuickNotesPage(notes.findLive(userId).stream().map(QuickNoteView::from).toList(), notes.sumLive(userId),
-                notes.countLive(userId));
+        return new QuickNotesPage(notes.findLive(userId).stream().map(QuickNoteView::from).toList(),
+                notes.sumLive(userId), notes.countLive(userId));
     }
 
     /**

@@ -2,7 +2,7 @@ package com.finora.security.crossuser;
 
 import com.finora.entity.QuickNote;
 import com.finora.entity.QuickNote.PaidWith;
-import com.finora.repository.QuickNoteRepository;
+import com.finora.repository.QuickNoteStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** FYN-16: {@code QuickNoteController}, {@code /api/v1/notes/{id}}. A note is the person's own words. */
 class QuickNoteCrossUserIT extends CrossUserRefusalSupport {
 
-    @Autowired private QuickNoteRepository notes;
+    @Autowired private QuickNoteStore notes;
 
     private QuickNote ownersNote;
     private final String ownersWords = "Owner note " + UUID.randomUUID();

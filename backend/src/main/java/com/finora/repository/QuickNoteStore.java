@@ -27,13 +27,13 @@ import java.util.UUID;
  * {@link #findByKey} and {@link #hardDeleteByUserId} ever see them.
  */
 @Repository
-public class QuickNoteRepository {
+public class QuickNoteStore {
 
     private static final String LIVE = "user_id = :userId AND deleted_at IS NULL";
 
     private final NamedParameterJdbcTemplate jdbc;
 
-    public QuickNoteRepository(NamedParameterJdbcTemplate jdbc) {
+    public QuickNoteStore(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 

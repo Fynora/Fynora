@@ -63,13 +63,13 @@ Worktree: `/Users/sid/Downloads/finora/.claude/worktrees/quick-note` (branch `wo
 **Files:**
 - Create: `backend/src/main/resources/db/migration/V402__quick_notes.sql`
 - Create: `backend/src/main/java/com/finora/entity/QuickNote.java`
-- Create: `backend/src/main/java/com/finora/repository/QuickNoteRepository.java`
-- Test: `backend/src/test/java/com/finora/repository/QuickNoteRepositoryIT.java`
+- Create: `backend/src/main/java/com/finora/repository/QuickNoteStore.java`
+- Test: `backend/src/test/java/com/finora/repository/QuickNoteStoreIT.java`
 
 **Interfaces:**
 - Produces:
   - `record QuickNote(UUID id, UUID userId, BigDecimal amount, String words, PaidWith paidWith, LocalDate noteDate, Instant createdAt, Instant updatedAt, Instant deletedAt)` with `enum PaidWith { BANK, CASH }` and `static final String FLAG = "QUICK_NOTES"`.
-  - `QuickNoteRepository` (a `@Repository` over `NamedParameterJdbcTemplate`, the shape of `SubscriptionExitSurveyStore`; named `...Repository` because `DataExportServiceTest`'s purge scan matches that suffix):
+  - `QuickNoteStore` (a `@Repository` over `NamedParameterJdbcTemplate`, the shape of `SubscriptionExitSurveyStore`; named `...Repository` because `DataExportServiceTest`'s purge scan matches that suffix):
     - `QuickNote insertOrFind(UUID userId, BigDecimal amount, String words, PaidWith paidWith, LocalDate noteDate, String idempotencyKey)`
     - `List<QuickNote> findLive(UUID userId)` (newest `note_date` first, then newest `created_at`)
     - `BigDecimal sumLive(UUID userId)`, `long countLive(UUID userId)`
@@ -80,7 +80,7 @@ Worktree: `/Users/sid/Downloads/finora/.claude/worktrees/quick-note` (branch `wo
 
 - [ ] **Step 1: Confirm the number is free.** `git fetch origin`, then `git ls-tree --name-only origin/main backend/src/main/resources/db/migration/ | sort -V | tail -3` and `grep -rl "V402" /Users/sid/Downloads/finora/.claude/worktrees --include=*.sql`. On 2026-12-31 the newest was `V401` and no other worktree held `V402`. If taken, use the next free number here and in the file comment.
 
-- [ ] **Step 2: Write the failing tests** in `QuickNoteRepositoryIT extends AbstractIntegrationTest`:
+- [ ] **Step 2: Write the failing tests** in `QuickNoteStoreIT extends AbstractIntegrationTest`:
 
 ```java
 @Test void insertThenFindLiveReturnsIt()            // amount 250.00, words "chai", BANK, today
@@ -95,7 +95,7 @@ Worktree: `/Users/sid/Downloads/finora/.claude/worktrees/quick-note` (branch `wo
 @Test void theDatabaseRefusesAnAmountOfZero()       // direct INSERT -> DataIntegrityViolationException
 ```
 
-- [ ] **Step 3: Run them; they fail to compile.** In `backend`: `./mvnw -q test -Dtest=QuickNoteRepositoryIT`. (Naming the class with `-Dtest` runs one `*IT` class; a bare `./mvnw test` skips every `*IT`.)
+- [ ] **Step 3: Run them; they fail to compile.** In `backend`: `./mvnw -q test -Dtest=QuickNoteStoreIT`. (Naming the class with `-Dtest` runs one `*IT` class; a bare `./mvnw test` skips every `*IT`.)
 
 - [ ] **Step 4: Write the migration.**
 
@@ -138,7 +138,7 @@ INSERT INTO feature_flags (key, description, enabled) VALUES
      true);
 ```
 
-- [ ] **Step 5: Write `QuickNote` and `QuickNoteRepository`.** `insertOrFind` is one `INSERT ... ON CONFLICT (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING RETURNING *`, and when that returns no row, a `SELECT` by `(user_id, idempotency_key)`. `update` and `remove` are single conditional `UPDATE`s with `WHERE id = :id AND user_id = :userId AND deleted_at IS NULL`; `remove` sets `words = ''`. Timestamps go in as `OffsetDateTime` (the Postgres driver does not take `Instant`; see `SubscriptionExitSurveyStore.utc`).
+- [ ] **Step 5: Write `QuickNote` and `QuickNoteStore`.** `insertOrFind` is one `INSERT ... ON CONFLICT (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING RETURNING *`, and when that returns no row, a `SELECT` by `(user_id, idempotency_key)`. `update` and `remove` are single conditional `UPDATE`s with `WHERE id = :id AND user_id = :userId AND deleted_at IS NULL`; `remove` sets `words = ''`. Timestamps go in as `OffsetDateTime` (the Postgres driver does not take `Instant`; see `SubscriptionExitSurveyStore.utc`).
 
 - [ ] **Step 6: Run the tests; all pass.** Same command as Step 3.
 
@@ -160,7 +160,7 @@ INSERT INTO feature_flags (key, description, enabled) VALUES
   - `QuickNoteSaveRequest(BigDecimal amount, String words, QuickNote.PaidWith paidWith, LocalDate noteDate, String idempotencyKey)`; `idempotencyKey` is ignored on an update
   - `GET /api/v1/notes` → `ApiResponse<QuickNotesPage>`; `POST /api/v1/notes` → `ApiResponse<QuickNoteView>`; `PUT /api/v1/notes/{id}` → `ApiResponse<QuickNoteView>`; `DELETE /api/v1/notes/{id}` → `ApiResponse<Void>`
   - `GET /api/v1/entitlements` names `QUICK_NOTES: true` in `features` while the switch is on, for every plan
-- `QuickNoteService(QuickNoteRepository notes, FeatureFlagService featureFlags, Clock clock)`: `QuickNotesPage list(UUID userId)`, `QuickNoteView create(UUID userId, QuickNoteSaveRequest request)`, `QuickNoteView update(UUID userId, UUID id, QuickNoteSaveRequest request)`, `void remove(UUID userId, UUID id)`.
+- `QuickNoteService(QuickNoteStore notes, FeatureFlagService featureFlags, Clock clock)`: `QuickNotesPage list(UUID userId)`, `QuickNoteView create(UUID userId, QuickNoteSaveRequest request)`, `QuickNoteView update(UUID userId, UUID id, QuickNoteSaveRequest request)`, `void remove(UUID userId, UUID id)`.
 
 Refusals, each an `ApiException` with this status and message:
 
@@ -176,7 +176,7 @@ Refusals, each an `ApiException` with this status and message:
 
 Words are trimmed, runs of whitespace become one space, and control characters are removed before the length check. `null` words become `""`. A blank `idempotencyKey` is treated as none.
 
-- [ ] **Step 1: Write the failing unit tests** in `QuickNoteServiceTest` (mock `QuickNoteRepository` and `FeatureFlagService`, fixed `Clock`):
+- [ ] **Step 1: Write the failing unit tests** in `QuickNoteServiceTest` (mock `QuickNoteStore` and `FeatureFlagService`, fixed `Clock`):
 
 ```java
 @ParameterizedTest @CsvSource({"0", "-1", "100000000.00", "1.234"}) void refusesAnAmountOutsideTheRange(String amount)
@@ -226,7 +226,7 @@ Words are trimmed, runs of whitespace become one space, and control characters a
 
 ```
 entity/QuickNote.java
-repository/QuickNoteRepository.java
+repository/QuickNoteStore.java
 notes/QuickNoteDto.java
 notes/QuickNoteService.java
 notes/QuickNoteController.java
@@ -257,12 +257,12 @@ The failure message says: "Quick notes are not payments. A file that adds up mon
 - Modify: `QuickNoteIsolationTest.java` (add the three files)
 
 **Interfaces:**
-- Consumes: `QuickNoteRepository.findByUserId`, `hardDeleteByUserId`.
+- Consumes: `QuickNoteStore.findByUserId`, `hardDeleteByUserId`.
 - Produces: `DataExportDto.QuickNoteExportDto(UUID id, BigDecimal amount, String words, String paidWith, LocalDate noteDate, Instant createdAt)` with `static QuickNoteExportDto from(QuickNote n)`; a file `quick_notes.json` in the download; `ExportBundle.quickNotes()`.
 
 Manifest text, exact: "Notes you typed with Quick note: the amount, your words, bank or cash, and the date. Notes are not payments and are not part of any total."
 
-- [ ] **Step 1: Write the failing tests.** `DataExportServiceIT.exportIncludesQuickNotes()` (insert one live and one removed note; `quick_notes.json` holds only the live one, with its words). `AccountPurgeSweepServiceIT.purgeDeletesQuickNotes()` (one live, one removed; after the purge no row for that user in `quick_notes`). Add `Map.entry("quickNoteRepository.hardDeleteByUserId", "quick_notes.json")` to `everyPurgedTableIsExportedOrListedAsExcluded`.
+- [ ] **Step 1: Write the failing tests.** `DataExportServiceIT.exportIncludesQuickNotes()` (insert one live and one removed note; `quick_notes.json` holds only the live one, with its words). `AccountPurgeSweepServiceIT.purgeDeletesQuickNotes()` (one live, one removed; after the purge no row for that user in `quick_notes`). Add `Map.entry("quickNoteStore.hardDeleteByUserId", "quick_notes.json")` to `everyPurgedTableIsExportedOrListedAsExcluded`.
 - [ ] **Step 2: Run them; they fail.**
 - [ ] **Step 3: Wire the download and the purge**, each a copy of how `subscriptionExitSurveyStore` is wired in the same file (the optional setter, the null check, the list, the manifest entry, the bundle field).
 - [ ] **Step 4: Run** `DataExportServiceTest`, `DataExportServiceIT`, `AccountPurgeSweepServiceIT`, `AccountDeletionTableCoverageIT`, `QuickNoteIsolationTest`; all pass. `AccountDeletionTableCoverageIT` needs no edit: it passes once the purge names the table, and fails if it does not.

@@ -390,11 +390,11 @@ public class AccountPurgeSweepService {
     }
 
     /** Quick notes (V402), the customer's own words; setter-injected for the same reason. */
-    private com.finora.repository.QuickNoteRepository quickNoteRepository;
+    private com.finora.repository.QuickNoteStore quickNoteStore;
 
     @org.springframework.beans.factory.annotation.Autowired
-    public void setQuickNoteRepository(com.finora.repository.QuickNoteRepository repository) {
-        this.quickNoteRepository = repository;
+    public void setQuickNoteStore(com.finora.repository.QuickNoteStore repository) {
+        this.quickNoteStore = repository;
     }
 
     /** Insights rows kept for later (V388); setter-injected for the same reason. */
@@ -1130,7 +1130,7 @@ public class AccountPurgeSweepService {
             // V375: the exit survey, including the customer's own words. Its ON DELETE CASCADE never fires either.
             if (subscriptionExitSurveyStore != null) subscriptionExitSurveyStore.deleteByUserId(userId);
             // V402: quick notes, live and removed alike. Same trap: its ON DELETE CASCADE never fires here.
-            if (quickNoteRepository != null) quickNoteRepository.hardDeleteByUserId(userId);
+            if (quickNoteStore != null) quickNoteStore.hardDeleteByUserId(userId);
 
             // Security-audit sweep (finding F-02): every one of these is a real user-linked table
             // this service never knew about, the same drift pattern as notifications/support

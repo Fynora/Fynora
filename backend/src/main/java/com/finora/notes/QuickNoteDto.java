@@ -16,9 +16,10 @@ public final class QuickNoteDto {
 
     /** One note as the phone shows it. */
     public record QuickNoteView(UUID id, BigDecimal amount, String words, PaidWith paidWith, LocalDate noteDate,
-                          Instant createdAt) {
+                                Instant createdAt) {
         static QuickNoteView from(QuickNote note) {
-            return new QuickNoteView(note.id(), note.amount(), note.words(), note.paidWith(), note.noteDate(), note.createdAt());
+            return new QuickNoteView(note.id(), note.amount(), note.words(), note.paidWith(), note.noteDate(),
+                    note.createdAt());
         }
     }
 
@@ -36,5 +37,5 @@ public final class QuickNoteDto {
      * @param idempotencyKey names this save, so sending it twice makes one note. Ignored on a change.
      */
     public record QuickNoteSaveRequest(BigDecimal amount, String words, PaidWith paidWith, LocalDate noteDate,
-                              String idempotencyKey) {}
+                                       String idempotencyKey) {}
 }
