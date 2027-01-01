@@ -273,6 +273,19 @@ class PeopleLedgerTest {
         assertThat(owed(build(List.of(), List.of(), List.of(debt, paid), Set.of()))).isEqualByComparingTo("0");
     }
 
+    /** Money that came today, marked paid back for a payment dated tomorrow, pays it; money marked weeks later
+     *  for an older day still does not pay a debt that began after it. */
+    @Test
+    void moneyMarkedPaidBackPaysAPaymentDatedTomorrow() {
+        Transaction lent = toFriend(500, d(11, 29));
+        Transaction back = fromFriend(300, d(11, 28));
+        LoanEntry loan = savedAt(entry(lent, LoanEntry.Direction.LENT, 500), "2026-11-28T06:00:00Z");
+        assertThat(owed(build(List.of(), List.of(), List.of(loan,
+                savedAt(entry(back, LoanEntry.Direction.PAID_BACK, 300), "2026-11-28T07:00:00Z")), Set.of()))).isEqualByComparingTo("200");
+        assertThat(owed(build(List.of(), List.of(), List.of(loan,
+                savedAt(entry(back, LoanEntry.Direction.PAID_BACK, 300), "2026-12-15T07:00:00Z")), Set.of()))).isEqualByComparingTo("500");
+    }
+
     /** Cash never closes a payment answered after it, even one dated the next day. */
     @Test
     void cashDoesNotCloseAPaymentAnsweredAfterIt() {
@@ -300,6 +313,44 @@ class PeopleLedgerTest {
         assertThat(l.balances()).doesNotContainKey(RAHUL);
         assertThat(l.partStatus().get(rahul.partId()).paid()).isEqualByComparingTo("400");
         assertThat(l.partStatus().get(rahul.partId()).left()).isEqualByComparingTo("0");
+    }
+
+    /** The newer part was paid on its bill, the older one in cash on his page: nothing is left of either. */
+    @Test
+    void aPartsOwnPaymentClosesThatPartNotAnOlderOne() {
+        Transaction older = dinner(600, d(11, 17));
+        Transaction newer = dinner(700, d(11, 20));
+        PeopleLedger.PartView first = part(RAHUL, 0, 300, false);
+        PeopleLedger.PartView second = part(RAHUL, 0, 400, false, new PeopleLedger.PayView(null, BigDecimal.valueOf(400), d(11, 20)));
+
+        PeopleLedger before = buildSplits(List.of(), List.of(), split(older, first), split(newer, second));
+        assertThat(before.openItems(RAHUL)).singleElement().satisfies(o -> {
+            assertThat(o.partId()).isEqualTo(first.partId());
+            assertThat(o.left()).isEqualByComparingTo("300");
+        });
+        assertThat(before.balances().get(RAHUL).since()).isEqualTo(d(11, 17));
+
+        LoanEntry cash = savedAt(entryFor(RAHUL, null, LoanEntry.Direction.CASH_SETTLED, 300), "2026-11-20T09:00:00Z");
+        PeopleLedger after = buildSplits(List.of(), List.of(cash), split(older, first), split(newer, second));
+        assertThat(after.balances()).doesNotContainKey(RAHUL);
+        assertThat(after.openParts()).isEmpty();
+        assertThat(after.partStatus().get(first.partId()).cashOnPersonPage()).isEqualByComparingTo("300");
+        assertThat(after.partStatus().get(second.partId()).paid()).isEqualByComparingTo("400");
+    }
+
+    /** A loan let go closes that loan: an older part he then paid in cash is paid, not let go. */
+    @Test
+    void lettingALoanGoClosesThatLoanNotAnOlderPart() {
+        Transaction older = dinner(600, d(11, 1));
+        Transaction lent = row(Transaction.Type.EXPENSE, 500, d(11, 10), RAHUL, null);
+        PeopleLedger.PartView part = part(RAHUL, 0, 300, false);
+        PeopleLedger l = buildSplits(List.of(), List.of(
+                savedAt(entryFor(RAHUL, lent, LoanEntry.Direction.LENT, 500), "2026-11-10T06:00:00Z"),
+                savedAt(entryFor(RAHUL, lent, LoanEntry.Direction.LET_GO, 500), "2026-11-12T06:00:00Z"),
+                savedAt(entryFor(RAHUL, null, LoanEntry.Direction.CASH_SETTLED, 300), "2026-11-15T06:00:00Z")), split(older, part));
+        assertThat(l.balances()).doesNotContainKey(RAHUL);
+        assertThat(l.partStatus().get(part.partId()).cashOnPersonPage()).isEqualByComparingTo("300");
+        assertThat(l.partStatus().get(part.partId()).letGoOnPersonPage()).isEqualByComparingTo("0");
     }
 
     /** Rahul paid his part before the bill's date: that money is his part's, not his older loan's. */
