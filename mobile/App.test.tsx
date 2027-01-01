@@ -1,6 +1,8 @@
-import { act, render, screen } from '@testing-library/react-native';
+import { act, render, renderHook, screen } from '@testing-library/react-native';
+import { Linking } from 'react-native';
 import { LAUNCH_TIMELINE, setLaunchAnimationPlayedForTests } from './src/components/LaunchAnimation';
 import { createLaunchUrlGuard } from './src/lib/appLinks';
+import { useAppPathDeepLink } from './src/navigation/useAppPathDeepLink';
 import App from './App';
 
 // App's wiring is the only thing under test here, so every provider and the navigator are stubbed to
@@ -34,10 +36,18 @@ jest.mock('./src/theme', () => ({
   ThemeProvider: ({ children }: { children: unknown }) => children,
   useAppFonts: () => [true, null],
 }));
-jest.mock('./src/components/AppLockGate', () => ({ AppLockGate: ({ children }: { children: unknown }) => children }));
+// `alone` stands for the app lock showing "Set a PIN" or the lock screen INSTEAD of the app.
+const mockLock = { alone: false };
+jest.mock('./src/components/AppLockGate', () => ({
+  AppLockGate: ({ children }: { children: unknown }) => (mockLock.alone ? null : children),
+}));
 jest.mock('./src/components/OfflineBanner', () => ({ OfflineBoundary: ({ children }: { children: unknown }) => children }));
 jest.mock('./src/components/RootWarningBanner', () => ({ RootWarningBoundary: ({ children }: { children: unknown }) => children }));
-jest.mock('./src/context/AuthContext', () => ({ AuthProvider: ({ children }: { children: unknown }) => children }));
+const mockSession: { token: string | null } = { token: null };
+jest.mock('./src/context/AuthContext', () => ({
+  AuthProvider: ({ children }: { children: unknown }) => children,
+  useAuth: () => ({ token: mockSession.token }),
+}));
 jest.mock('./src/context/ToastContext', () => ({ ToastProvider: ({ children }: { children: unknown }) => children }));
 jest.mock('./src/onboarding/OnboardingStepContext', () => ({ OnboardingStepProvider: ({ children }: { children: unknown }) => children }));
 jest.mock('./src/sealed-pass/PassProvider', () => ({ PassProvider: ({ children }: { children: unknown }) => children }));
@@ -56,6 +66,65 @@ jest.mock('./src/navigation/RootNavigator', () => {
 });
 
 describe('App', () => {
+  describe('a link while the app lock shows alone', () => {
+    type Listener = (event: { url: string }) => void;
+    let listeners: Listener[];
+    const arrive = (url: string) => [...listeners].forEach((listener) => listener({ url }));
+    const navigatorAfterTheLock = () => {
+      const navigate = jest.fn();
+      const ref = { current: {}, isReady: () => true, navigate } as unknown as Parameters<typeof useAppPathDeepLink>[0];
+      renderHook(() => useAppPathDeepLink(ref, true, true));
+      return navigate;
+    };
+
+    beforeEach(() => {
+      listeners = [];
+      jest.spyOn(Linking, 'getInitialURL').mockResolvedValue(null);
+      jest.spyOn(Linking, 'addEventListener').mockImplementation((_event, listener) => {
+        listeners.push(listener as Listener);
+        return { remove: () => { listeners = listeners.filter((kept) => kept !== listener); } } as never;
+      });
+      mockLock.alone = true;
+      mockSession.token = 'session';
+      mockNavigatorMounts.count = 0;
+    });
+
+    afterEach(() => {
+      mockLock.alone = false;
+      mockSession.token = null;
+      jest.restoreAllMocks();
+    });
+
+    it('keeps it for the navigator that comes once the lock is gone', () => {
+      render(<App />);
+      // Nothing of the app is under the lock to hear the link.
+      expect(mockNavigatorMounts.count).toBe(0);
+
+      arrive('finora://app/note');
+
+      expect(navigatorAfterTheLock()).toHaveBeenCalledWith('QuickNote', { nonce: expect.any(Number) });
+    });
+
+    it('drops it when the session ends at the lock', () => {
+      const app = render(<App />);
+
+      arrive('finora://app/note');
+      mockSession.token = null;
+      app.rerender(<App />);
+
+      expect(navigatorAfterTheLock()).not.toHaveBeenCalled();
+    });
+
+    it('keeps nothing once the app itself has gone', () => {
+      const app = render(<App />);
+
+      arrive('finora://app/note');
+      app.unmount();
+
+      expect(navigatorAfterTheLock()).not.toHaveBeenCalled();
+    });
+  });
+
   it('forgets the handled launch URLs when it mounts, so a re-created Android activity can act on a repeated link', () => {
     const isFirstDelivery = createLaunchUrlGuard();
     expect(isFirstDelivery('https://app.fynora.net/app/settings')).toBe(true);

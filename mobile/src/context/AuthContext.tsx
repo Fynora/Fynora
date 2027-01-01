@@ -11,6 +11,7 @@ import { clearPersistedQueryCache, pauseQueryPersistence } from '../api/queryCli
 import { resetChangeSync } from '../lib/changeSync';
 import { forgetActivationAnswered } from '../lib/activationQuestions';
 import { forgetDashboardSwitch } from '../lib/dashboardSwitch';
+import { clearDraft } from '../lib/quickNoteDraft';
 import { sweepFileCache } from '../lib/fileCacheSweep';
 import { purgeSharedContainers } from '../lib/sharedContainerSweep';
 import { signOutOfGoogle } from '../lib/googleSession';
@@ -248,6 +249,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     forgetActivationAnswered();
     // Which dashboard the last account was shown says nothing about the next one's.
     void forgetDashboardSwitch();
+    // A half-typed quick note is this account's; the next person here must not be offered it.
+    void clearDraft();
     // An alert belongs to the session that raised it -- see clearAppAlerts.
     clearAppAlerts();
     // Item B: same convergence-point reasoning as pauseQueryPersistence/queryClient.clear() above.
@@ -494,6 +497,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       safeStorage.setItem(PHONE_VERIFIED_KEY, String(data.phoneVerified)),
       safeStorage.setItem(USER_ID_KEY, data.id),
       safeStorage.setItem(ONBOARDING_COMPLETED_KEY, String(data.onboardingCompleted)),
+      // Quick-note lines kept on the phone were typed under an earlier session. Every end of a session
+      // clears them (clearLocalState), but the phone can close the app before that clearing has
+      // finished, and a kept line is sent to the server as the typing screen opens. Cleared again
+      // here, and waited for, so nothing typed before this sign-in can be offered to, or saved for,
+      // the account signing in. A session that ended properly left nothing, so this loses nothing.
+      clearDraft(),
     ]);
     setToken(data.token);
     setEmail(data.email);

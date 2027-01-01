@@ -33,7 +33,7 @@ function Insights() {
   return null;
 }
 const MoreTab = () => (
-  <More.Navigator><More.Screen name="MoreHome" component={Blank} /><More.Screen name="SettingsData" component={Blank} /></More.Navigator>
+  <More.Navigator><More.Screen name="MoreHome" component={Blank} /><More.Screen name="SettingsData" component={Blank} /><More.Screen name="Notes" component={Blank} /></More.Navigator>
 );
 const TabsScreen = () => (
   <Tab.Navigator>
@@ -50,7 +50,7 @@ function App() {
   ref = useNavigationContainerRef<RootParamList>();
   return (
     <BaseNavigationContainer ref={ref} navigationInChildEnabled>
-      <Over.Navigator><Over.Screen name="Tabs" component={TabsScreen} /><Over.Screen name="Fyn" component={Blank} /></Over.Navigator>
+      <Over.Navigator><Over.Screen name="Tabs" component={TabsScreen} /><Over.Screen name="Fyn" component={Blank} /><Over.Screen name="QuickNote" component={Blank} /></Over.Navigator>
     </BaseNavigationContainer>
   );
 }
@@ -93,6 +93,24 @@ it('closes when something opens a page in More, with the menu under that page', 
   await go('More', { screen: 'SettingsData', initial: false });
   expect(over()).toEqual(['Tabs']);
   expect(openTab().state?.routes.map((r) => r.name)).toEqual(['MoreHome', 'SettingsData']);
+});
+
+// "See all" on the typing screen of Quick note, and the "Your notes" card on Home.
+it('closes Quick note when its "See all" opens Your notes, with the menu under that page', async () => {
+  await go('QuickNote', { nonce: 1 });
+  expect(over()).toEqual(['Tabs', 'QuickNote']);
+  await go('More', { screen: 'Notes', initial: false });
+  expect(over()).toEqual(['Tabs']);
+  expect(openTab().state?.routes.map((r) => r.name)).toEqual(['MoreHome', 'Notes']);
+});
+
+it('opens Quick note over Your notes, and closing it leaves Your notes open', async () => {
+  await go('More', { screen: 'Notes', initial: false });
+  await go('QuickNote', { nonce: 1 });
+  expect(over()).toEqual(['Tabs', 'QuickNote']);
+  await act(async () => { ref.goBack(); });
+  expect(over()).toEqual(['Tabs']);
+  expect(openTab().state?.routes.map((r) => r.name)).toEqual(['MoreHome', 'Notes']);
 });
 
 it('is what the app itself allows', () => {

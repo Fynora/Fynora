@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 import { AppTabs, MoreNavigator, Tabs } from './AppTabs';
 import { TourTargetProvider, useOnTourTargetMoved, useTourTarget } from '../onboarding/TourTargetRegistry';
@@ -20,6 +20,11 @@ jest.mock('../lib/useInsightsLookAtCount', () => ({ useInsightsLookAtCount: () =
 const mockFyn = { on: false };
 const mockOpenFyn = jest.fn();
 jest.mock('../components/fyn/useFyn', () => ({ useFynOn: () => ({ on: mockFyn.on, known: true }), useOpenFyn: () => mockOpenFyn }));
+const mockNotes = { on: false };
+const mockOpenQuickNote = jest.fn();
+jest.mock('../components/notes/useQuickNotes', () => ({
+  useQuickNotesOn: () => ({ on: mockNotes.on, known: true, failed: false }), useOpenQuickNote: () => mockOpenQuickNote,
+}));
 // One object, as the real hook gives: a new one each render would subscribe again each time.
 const mockNavigation = { navigate: (...a: unknown[]) => mockNavigate(...a), addListener: (e: string, run: () => void) => mockAddListener(e, run) };
 jest.mock('@react-navigation/native', () => ({
@@ -57,6 +62,8 @@ jest.mock('@react-navigation/bottom-tabs', () => {
 
 /** Every screen on the More stack, with the title it was given. */
 const mockStackTitles = new Map<string, string | undefined>();
+/** How each of those screens is put on screen, when its options say. */
+const mockStackPresentations = new Map<string, string | undefined>();
 let mockStackOptions: { headerBackButtonDisplayMode?: string } | undefined;
 jest.mock('@react-navigation/native-stack', () => ({
   createNativeStackNavigator: () => ({
@@ -64,9 +71,10 @@ jest.mock('@react-navigation/native-stack', () => ({
       mockStackOptions = screenOptions;
       return children;
     },
-    // Only its title is recorded: the screens themselves have their own tests.
-    Screen: ({ name, options }: { name: string; options?: { title?: string } }) => {
+    // Only its title and how it is presented are recorded: the screens themselves have their own tests.
+    Screen: ({ name, options }: { name: string; options?: { title?: string; presentation?: string } }) => {
       mockStackTitles.set(name, options?.title);
+      mockStackPresentations.set(name, options?.presentation);
       return null;
     },
   }),
@@ -190,13 +198,42 @@ describe('More stack titles', () => {
   });
 });
 
-it('puts Ask Fyn over the tabs, not in More', () => {
+// "See all" on the typing screen and the "Your notes" card on Home both open it by this name.
+it('keeps "Your notes" in More, as a page with no title of the phone\'s own', () => {
+  mockStackTitles.clear();
+  render(<MoreNavigator />);
+  expect(mockStackTitles.has('Notes')).toBe(true);
+  expect(mockStackTitles.get('Notes')).toBe('');
+});
+
+// "Open this faster" on the typing screen opens it by this name.
+it('keeps the Back Tap page in More, as a page with no title of the phone\'s own', () => {
+  mockStackTitles.clear();
+  render(<MoreNavigator />);
+  expect(mockStackTitles.has('QuickNoteShortcut')).toBe(true);
+  expect(mockStackTitles.get('QuickNoteShortcut')).toBe('');
+});
+
+it('puts Ask Fyn and Quick note over the tabs, not in More', () => {
   mockStackTitles.clear();
   render(<MoreNavigator />);
   expect(mockStackTitles.has('Fyn')).toBe(false);
+  expect(mockStackTitles.has('QuickNote')).toBe(false);
   mockStackTitles.clear();
   render(<AppTabs />);
-  expect([...mockStackTitles.keys()]).toEqual(['Tabs', 'Fyn']);
+  expect([...mockStackTitles]).toEqual([['Tabs', undefined], ['Fyn', 'Ask Fyn'], ['QuickNote', 'Quick note']]);
+});
+
+// The lock screen is drawn inside the app's own window. A screen the phone presents as a sheet or a
+// full-screen modal sits in a window of its own, above the lock, where its contents stay readable and
+// its buttons keep working while the app is locked.
+it('opens no screen as a sheet of the phone, which the app lock could not cover', () => {
+  mockStackPresentations.clear();
+  render(<AppTabs />);
+  render(<MoreNavigator />);
+  expect(mockStackPresentations.size).toBeGreaterThan(20);
+  const outsideTheLock = [...mockStackPresentations].filter(([, how]) => how !== undefined && how !== 'card');
+  expect(outsideTheLock).toEqual([]);
 });
 
 it('shows only an arrow as the back button, not a second "More" above the bar', () => {
@@ -217,11 +254,25 @@ describe('AppTabs floating tab pill', () => {
   });
 });
 
-it('listens for the tabs coming back to the front, once, so a bar sent away before Ask Fyn opened is there again', () => {
+it('listens for the tabs coming back to the front and for them being covered, once each, so a bar sent away before Ask Fyn opened is there again', () => {
   mockAddListener.mockClear();
   const { rerender } = render(<TourTargetProvider><Tabs /></TourTargetProvider>);
   rerender(<TourTargetProvider><Tabs /></TourTargetProvider>);
-  expect(mockAddListener.mock.calls.map(([event]) => event)).toEqual(['focus']);
+  expect(mockAddListener.mock.calls.map(([event]) => event)).toEqual(['focus', 'blur']);
+});
+
+// Seen on an iPhone simulator: the quick-note link arrived while the quick-action sheet was open, and
+// the sheet stayed over the typing screen that had opened behind it.
+it('closes the quick-action sheet when another screen comes over the tabs', () => {
+  mockAddListener.mockClear();
+  render(<TourTargetProvider><Tabs /></TourTargetProvider>);
+  fireEvent.press(screen.getByLabelText('Quick actions'));
+  expect(screen.getByText('Import statement')).toBeTruthy();
+
+  const leave = mockAddListener.mock.calls.find(([event]) => event === 'blur')![1];
+  act(() => leave());
+
+  expect(screen.queryByText('Import statement')).toBeNull();
 });
 
 describe('AppTabs floating + button', () => {
@@ -258,6 +309,25 @@ describe('AppTabs floating + button', () => {
     fireEvent.press(screen.getByText('Ask Fyn'));
     expect(mockOpenFyn).toHaveBeenCalledWith({ place: { screen: 'home' }, entry: 'fab' });
     mockFyn.on = false;
+  });
+
+  it('offers Quick note while that is on, and opens the typing screen', () => {
+    mockNotes.on = true;
+    mockOpenQuickNote.mockClear();
+    render(<TourTargetProvider><Tabs /></TourTargetProvider>);
+    fireEvent.press(screen.getByLabelText('Quick actions'));
+    fireEvent.press(screen.getByText('Quick note'));
+    expect(mockOpenQuickNote).toHaveBeenCalledTimes(1);
+    // The sheet closes behind it.
+    expect(screen.queryByText('Import statement')).toBeNull();
+    mockNotes.on = false;
+  });
+
+  it('offers no Quick note while that is off', () => {
+    render(<TourTargetProvider><Tabs /></TourTargetProvider>);
+    fireEvent.press(screen.getByLabelText('Quick actions'));
+    expect(screen.getByText('Add transaction')).toBeOnTheScreen();
+    expect(screen.queryByText('Quick note')).toBeNull();
   });
 
   it('ticks once on "+", and not again for the row that opens a screen', () => {

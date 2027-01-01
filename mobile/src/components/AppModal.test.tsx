@@ -7,6 +7,7 @@ import {
   LaunchCoveredProvider,
   MODAL_DISMISS_FALLBACK_MS,
   NESTED_MODAL_DISMISS_MS,
+  useSheetOverApp,
 } from './AppModal';
 
 /** The native Modal AppModal rendered for this testID. */
@@ -339,5 +340,58 @@ describe('AppModal nested inside another AppModal', () => {
 
     expect(screen.getByTestId('limit').props.value).toBe('4321');
     expect(isOpen('picker')).toBe(true);
+  });
+});
+
+// A sheet is drawn above every screen. A screen that a link opens underneath one cannot be seen, so
+// it has to know: seen on an iPhone simulator, such a screen took the keyboard over the sheet.
+describe('useSheetOverApp', () => {
+  const seen = jest.fn();
+  function Probe() {
+    seen(useSheetOverApp());
+    return null;
+  }
+  const over = () => seen.mock.lastCall![0] as boolean;
+  const host = (first: boolean, second = false, covered = false) => (
+    <AppCoveredProvider value={covered}>
+      <Probe />
+      <AppModal visible={first}><Text>first</Text></AppModal>
+      <AppModal visible={second}><Text>second</Text></AppModal>
+    </AppCoveredProvider>
+  );
+
+  beforeEach(() => seen.mockClear());
+
+  it('is true while a sheet is on the screen, and false before and after', () => {
+    const shown = render(host(false));
+    expect(over()).toBe(false);
+    shown.rerender(host(true));
+    expect(over()).toBe(true);
+    shown.rerender(host(false));
+    expect(over()).toBe(false);
+  });
+
+  it('stays true until the last of two sheets is gone', () => {
+    const shown = render(host(true, true));
+    expect(over()).toBe(true);
+    shown.rerender(host(false, true));
+    expect(over()).toBe(true);
+    shown.rerender(host(false, false));
+    expect(over()).toBe(false);
+  });
+
+  it('is false once a sheet that was open is taken away with its screen', () => {
+    const shown = render(host(true));
+    expect(over()).toBe(true);
+    shown.rerender(<Probe />);
+    expect(over()).toBe(false);
+  });
+
+  it('is false while the lock has taken the sheet off the screen, and true when it is back', () => {
+    const shown = render(host(true));
+    shown.rerender(host(true, false, true));
+    expect(over()).toBe(false);
+    shown.rerender(host(true, false, false));
+    expect(over()).toBe(true);
   });
 });
