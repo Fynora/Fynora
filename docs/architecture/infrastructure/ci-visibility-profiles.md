@@ -72,9 +72,9 @@ is **4 CPUs / 16 GB** (GitHub's "Standard GitHub-hosted runners" tables). This c
 
 #### Does each job fit its time limit on a private runner?
 
-Measured on three private full runs: #3042's first attempt and the weekly run of main, both on
-2026-12-28, and #3080 on 12-31, which ran no backend or admin job. Public times are the longest
-passing run from 2026-12-28 to 12-31, 44 to 96 runs per job.
+Measured on four private full runs: #3042's first attempt and the weekly run of main, both on
+2026-12-28, #3080 on 12-31, which ran no backend or admin job, and #3079 on 2027-01-01, which ran no
+client job. Public times are the longest passing run from 2026-12-28 to 12-31, 44 to 96 runs per job.
 
 | Job | Limit | Private | Public, longest |
 |---|---|---|---|
@@ -82,19 +82,19 @@ passing run from 2026-12-28 to 12-31, 44 to 96 runs per job.
 | Home page film, part 1 | 30 min, **50 in private** | cancelled at 30 min, all three runs | 19.3 min |
 | Home page film, part 2 | 30 min, **50 in private** | cancelled at 30 min, all three runs | 19.4 min |
 | Home page film, part 3 | 30 min, **50 in private** | 16.4–19.7 min | 24.8 min (16.6 of it a slow download) |
-| Backend integration shards | 20 min | **failed**, after 16.2–18.9 min (see below) | 10.1 min |
+| Backend integration shards | 20 min | **none passed**: 8 failed after 12.4–19.6 min, 1 was cancelled at 20 min (see below) | 10.1 min |
 | User frontend | 15 min | 7.2–12.1 min | 9.2 min |
-| Backend (unit tests) | 20 min | 6.7–6.9 min, tests passed, job **failed** (see below) | 5.8 min |
+| Backend (unit tests) | 20 min | 5.3–6.9 min, tests passed each time (see below) | 5.8 min |
 | Admin portal | 15 min | 5.2–5.3 min | 3.1 min |
-| End-to-end smoke | 25 min | 4.8–5.2 min | 4.9 min |
+| End-to-end smoke | 25 min | 4.8–6.3 min | 4.9 min |
 | OpenAPI contract drift | 15 min | 2.7–3.0 min | 2.3 min |
-| Reconciliation benchmark | 10 min | 1.1–1.2 min | 1.4 min |
+| Reconciliation benchmark | 10 min | 1.1–1.3 min | 1.4 min |
 | Backend container image | 20 min | not measured: a download failed at 1.8 min | 2.2 min |
 | Hygiene, secret scan, duplication, changed areas | 5–10 min | 1.1 min at most | 1.0 min at most |
 
-**The two raised limits rest on estimates.** None of the three runs finished the mobile job or parts 1
-and 2 of the film. Each figure is the time already spent plus the time of every remaining test, taken
-from another run and scaled to the slower one:
+**The two raised limits rest on estimates.** None of the three runs with these jobs finished
+the mobile job or parts 1 and 2 of the film. Each figure is the time already spent plus the time of
+every remaining test, taken from another run and scaled to the slower one:
 - **Mobile: about 19 minutes.** On 2026-12-28 every test passed (706s and 731s of Jest time) and the
   limit fell during the bundle step. On 12-31, with more tests, it fell 282 test files in.
 - **Film, part 1: 31 to 33 minutes. Part 2: 31 to 36.** Each test takes about as long as on a public
@@ -110,12 +110,15 @@ stuck job as early as before. Of 200 public film jobs from 2026-12-28 to 12-31, 
 minutes. All six had spent 17 to 29 of them on WebKit's system packages (one log shows 140 MB at 101
 kB/s). A private run that meets a download that slow can still run out of its 50 minutes.
 
-**A backend change cannot get a green private run today, whatever the limits are:**
-- **Integration tests run out of memory.** All three shards failed with `OutOfMemoryError: Java heap
-  space` in both private runs that included them. #3042's passed when it was re-run, on the same
-  commit, on public runners. How long a passing shard takes on a private runner is not known.
-- **Report uploads are refused.** "Artifact storage quota has been hit" failed the unit-test job after
-  its tests had passed, and the integration summary needs those reports.
+**A backend change cannot get a green private run today, whatever the limits are.** The integration
+shards run out of memory: eight of nine failed with `OutOfMemoryError: Java heap space`. The ninth
+was cancelled at 20 minutes, with no such error so far. #3042's shards passed when re-run on public
+runners, on the same commit. How long a healthy shard takes on a private runner is not known, so their
+limit is unchanged. Fix the memory first, then measure.
+
+On 2026-12-28 report uploads were refused too ("Artifact storage quota has been hit"). That failed the
+unit-test job after its tests had passed. Uploads worked on 2027-01-01. What had used up the storage
+was not established.
 
 ### Estimated private usage at the measured week's pace
 
