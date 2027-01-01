@@ -1,4 +1,4 @@
-import { fireEvent, render, screen as view } from '@testing-library/react-native';
+import { fireEvent, render, screen as view, within } from '@testing-library/react-native';
 import type { CategoryOption, SummaryBucket, TransactionSummary } from '../../api/endpoints';
 import type { LedgerView, Period } from '../../lib/ledgerView';
 import { someTotals } from '../../test/ledgerData';
@@ -39,7 +39,7 @@ describe('the figures', () => {
   it('shows what was spent, and what was received beside it', () => {
     show();
     expect(view.getByText('₹48,210 spent')).toBeOnTheScreen();
-    expect(view.getByText('Received ₹92,000')).toBeOnTheScreen();
+    expect(view.getByLabelText('Received ₹92,000')).toBeOnTheScreen();
     expect(view.getByText('42 payments')).toBeOnTheScreen();
   });
 
@@ -94,6 +94,22 @@ describe('the figures', () => {
     mockFontScale = 1.6;
     show();
     expect(view.getByTestId('summary-figures')).toHaveStyle({ flexDirection: 'column' });
+  });
+});
+
+// Seen on a phone at the largest text: "All dates" broke inside a word, and the money received ran off the card.
+describe('at the biggest text', () => {
+  beforeEach(() => { mockFontScale = 3.1; show(); });
+
+  it('gives the number of payments a line of its own, so the dates have the width', () => {
+    expect(within(view.getByTestId('summary-dates')).queryByText('42 payments')).toBeNull();
+    expect(view.getByText('42 payments')).toBeOnTheScreen();
+    expect(view.getByText('All dates').props.maxFontSizeMultiplier).toBe(2);
+  });
+
+  it('keeps each amount whole', () => {
+    expect(view.getByText('₹48,210 spent').props).toMatchObject({ numberOfLines: 1, adjustsFontSizeToFit: true });
+    expect(view.getByText('₹92,000').props).toMatchObject({ numberOfLines: 1, adjustsFontSizeToFit: true });
   });
 });
 

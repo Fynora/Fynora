@@ -207,8 +207,8 @@ export function PinnedBar({ shown, topInset, words, total, onTop, onSearch }: {
 const styles = StyleSheet.create({
   block: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48, paddingTop: spacing.sm },
   title: { flex: 1 },
-  search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48, borderRadius: 24, paddingHorizontal: spacing.md },
-  input: { flex: 1, paddingVertical: spacing.ms },
+  search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, borderRadius: 24, paddingHorizontal: spacing.md },
+  input: { flex: 1, paddingVertical: 10 },
   clear: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   bar: { position: 'absolute', top: 0, left: 0, right: 0 },
   edge: { borderBottomWidth: StyleSheet.hairlineWidth },

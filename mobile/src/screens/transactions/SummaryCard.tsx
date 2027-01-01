@@ -10,6 +10,7 @@ import { colorHexFor } from '../../lib/categoryIcons';
 import { FLOW_TONES } from '../../lib/heroTones';
 import { periodName, up, type LedgerView, type Period } from '../../lib/ledgerView';
 import { rupees, signedRupees } from '../../lib/rupees';
+import { AMOUNT_MAX_SCALE, WHOLE_AMOUNT } from '../../lib/useLargeFontScale';
 import { onDark, topCategories } from '../../lib/summaryBars';
 import { spacing } from '../../theme';
 import { chartOf, type Chart } from './chart';
@@ -31,6 +32,7 @@ export function SummaryCard({ view, totals, categories, onPeriod, onOpenDates, o
   const { figures, failed } = totals;
   const chart = useMemo(() => chartOf(view, totals.bars), [view, totals.bars]);
   const [grown, setGrown] = useState(false);
+  const stacked = useStacked();
   const day = view.period.kind === 'day' ? view.period.day : null;
   const back = up(view.period);
   const byId = useMemo(() => new Map(categories?.map((c) => [c.id, c])), [categories]);
@@ -41,18 +43,25 @@ export function SummaryCard({ view, totals, categories, onPeriod, onOpenDates, o
     else onPeriod({ kind: 'day', day: period });
   };
 
+  const count = figures && !day ? (
+    <HeroText type="bodyS" tone="soft" maxFontSizeMultiplier={AMOUNT_MAX_SCALE} style={!stacked && styles.count}>
+      {figures.count.toLocaleString('en-IN')} {figures.count === 1 ? 'payment' : 'payments'}
+    </HeroText>
+  ) : null;
+
   return (
     <HeroPanel>
-      <View style={styles.dates}>
+      <View testID="summary-dates" style={styles.dates}>
         {back ? <HeroIcon icon="chevron-back" label={`Back to ${back.label}`} onPress={() => onPeriod(back.to)} style={styles.back} /> : null}
         <Pressable onPress={onOpenDates} accessibilityRole="button" accessibilityLabel={`${periodName(view.period)}. Choose dates`} style={styles.period}>
-          <HeroText type="labelM" tone="text" style={styles.shrink}>{periodName(view.period)}</HeroText>
+          <HeroText type="labelM" tone="text" maxFontSizeMultiplier={AMOUNT_MAX_SCALE} style={styles.shrink}>{periodName(view.period)}</HeroText>
           <Ionicons name="chevron-down" size={16} color={FLOW_TONES.text} />
         </Pressable>
         {day ? <DayArrows day={day} chart={chart} onPeriod={onPeriod} /> : null}
-        {figures && !day ? <HeroText type="bodyS" tone="soft" style={styles.count}>{figures.count.toLocaleString('en-IN')} {figures.count === 1 ? 'payment' : 'payments'}</HeroText> : null}
+        {stacked ? null : count}
         <HeroIcon icon="information-circle-outline" label="What is counted?" onPress={onExplain} style={styles.explain} />
       </View>
+      {stacked ? count : null}
 
       {figures ? <Figures figures={figures} chart={chart} /> : null}
       {!figures && !failed ? (
@@ -109,11 +118,14 @@ function Figures({ figures, chart: { out, into } }: { figures: TransactionSummar
   const stacked = useStacked();
   return (
     <View testID="summary-figures" accessibilityLiveRegion="polite" style={[styles.figures, { flexDirection: stacked ? 'column' : 'row' }]}>
-      <HeroText type="numberL" tone={out ? 'over' : 'in'} style={styles.main}>
+      <HeroText type="numberL" tone={out ? 'over' : 'in'} numberOfLines={1} adjustsFontSizeToFit style={styles.main}>
         {signedRupees(out ? figures.spending : figures.received)} <HeroText tone="soft">{out ? 'spent' : 'received'}</HeroText>
       </HeroText>
       {out && into ? (
-        <HeroText type="bodyS" tone="soft">Received{stacked ? ' ' : '\n'}<HeroText type="numberS" tone="in">{signedRupees(figures.received)}</HeroText></HeroText>
+        <View accessible accessibilityLabel={`Received ${signedRupees(figures.received)}`}>
+          <HeroText type="bodyS" tone="soft" maxFontSizeMultiplier={AMOUNT_MAX_SCALE}>Received</HeroText>
+          <HeroText type="numberS" tone="in" {...WHOLE_AMOUNT}>{signedRupees(figures.received)}</HeroText>
+        </View>
       ) : null}
     </View>
   );
@@ -168,7 +180,7 @@ function Where({ figures, chosen, byId, onCategory, onMore }: {
 }
 
 const styles = StyleSheet.create({
-  dates: { flexDirection: 'row', alignItems: 'center', minHeight: 48, marginTop: -spacing.ms },
+  dates: { flexDirection: 'row', alignItems: 'center', minHeight: 48, marginTop: -spacing.ml },
   back: { marginLeft: -spacing.ms },
   period: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 6, minHeight: 48, paddingRight: spacing.sm },
   shrink: { flexShrink: 1 },
@@ -179,15 +191,15 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   off: { opacity: 0.35 },
   figures: { flexWrap: 'wrap', justifyContent: 'space-between', columnGap: spacing.ml, rowGap: spacing.xs },
-  main: { fontSize: 32, lineHeight: 40 },
+  main: { maxWidth: '100%', fontSize: 32, lineHeight: 40 },
   failed: { minHeight: 48, justifyContent: 'center' },
   link: { textDecorationLine: 'underline' },
   waiting: { gap: spacing.ms },
   wait: { borderRadius: 6, backgroundColor: FLOW_TONES.wait },
   waitFigure: { width: '55%', height: 40 },
-  waitBars: { height: 88 },
+  waitBars: { height: 74 },
   // Out to the card's edges, so the row is seen to go on.
-  where: { marginTop: spacing.sm, marginHorizontal: -spacing.ml, marginBottom: -spacing.sm },
+  where: { marginTop: spacing.xs, marginHorizontal: -spacing.ml, marginBottom: -spacing.sm },
   whereRow: { gap: 6, paddingHorizontal: spacing.ms },
   category: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48, paddingHorizontal: spacing.sm, borderRadius: 12 },
   chosen: { backgroundColor: FLOW_TONES.chosen },

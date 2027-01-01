@@ -8,11 +8,12 @@ import { FLOW_TONES } from '../../lib/heroTones';
 import { monthName } from '../../lib/ledgerView';
 import { signedRupees } from '../../lib/rupees';
 import type { Bar } from '../../lib/summaryBars';
+import { spacing } from '../../theme';
 import type { Chart } from './chart';
 
 /** The part of a bar outside the top four categories. */
 const GREY = '#99958C';
-const TALL = 58;
+const TALL = 44;
 /** The end of a cut bar that stands apart, and the gap under it. */
 const CUT = { end: 5, gap: 3 };
 const LABEL_MAX_SCALE = 1.5;
@@ -123,7 +124,7 @@ function OneBar({ bar, out, colour, width }: { bar: Bar; out: boolean; colour: (
 }
 
 const styles = StyleSheet.create({
-  chart: { marginTop: 6 },
+  chart: { marginTop: spacing.xs },
   row: { flexDirection: 'row' },
   bars: { height: TALL + 8, transformOrigin: 'bottom' },
   column: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },

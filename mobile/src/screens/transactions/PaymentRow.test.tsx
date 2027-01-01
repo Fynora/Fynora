@@ -123,6 +123,8 @@ it('puts the amount under the title at large text', () => {
   mockFontScale = 2;
   show();
   expect(within(view.getByTestId('words-t1')).getByText('-₹450')).toBeOnTheScreen();
+  // Half a figure reads as another figure, so a long one gets smaller before it breaks.
+  expect(view.getByText('-₹450').props).toMatchObject({ numberOfLines: 1, adjustsFontSizeToFit: true, maxFontSizeMultiplier: 2 });
 });
 
 it('shows that it is being deleted', () => {

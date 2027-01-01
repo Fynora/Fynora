@@ -8,6 +8,7 @@ import { useStacked } from '../../components/sheet/SheetParts';
 import { isPerson, rowWords } from '../../lib/ledgerRow';
 import { rowSpokenLabel, rowTitle } from '../../lib/ledgerRows';
 import { rupees } from '../../lib/rupees';
+import { WHOLE_AMOUNT } from '../../lib/useLargeFontScale';
 import { spacing, typography, useTheme } from '../../theme';
 import { withAlpha } from '../../theme/glass';
 import type { Transaction } from '../../types';
@@ -39,7 +40,7 @@ export const PaymentRow = memo(function PaymentRow({ transaction: t, category, a
   const received = t.type === 'INCOME';
   const words = [...rowWords(t), ...(share === undefined ? [] : [{ word: `Your share ${rupees(share)}`, ask: false }])];
   const amount = deleting ? <ActivityIndicator testID={`row-deleting-${t.id}`} size="small" color={c.muted} /> : (
-    <Text style={[typography.numberS, { color: received ? c.successInk : c.dangerInk }]}>{received ? '+' : '-'}{rupees(t.amount)}</Text>
+    <Text {...WHOLE_AMOUNT} style={[typography.numberS, { color: received ? c.successInk : c.dangerInk }]}>{received ? '+' : '-'}{rupees(t.amount)}</Text>
   );
 
   return (

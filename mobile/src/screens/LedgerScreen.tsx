@@ -215,7 +215,8 @@ function useReviewed() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { paddingHorizontal: spacing.ml, paddingBottom: spacing.xl },
-  header: { gap: spacing.ms },
+  // Close together: the first payment belongs in the top half of the screen.
+  header: { gap: 6 },
   reach: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.xs },
   more: { paddingVertical: spacing.md },
 });

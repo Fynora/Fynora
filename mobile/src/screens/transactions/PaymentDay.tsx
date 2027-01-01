@@ -74,7 +74,7 @@ export const PaymentDay = memo(function PaymentDay({ piece, total, type, categor
 const styles = StyleSheet.create({
   heading: {
     flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: spacing.ms,
-    paddingTop: spacing.md, paddingBottom: spacing.sm, paddingHorizontal: spacing.xs,
+    paddingTop: 10, paddingBottom: spacing.xs, paddingHorizontal: spacing.xs,
   },
   card: { borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: spacing.ms, paddingVertical: 2 },
   top: { borderTopLeftRadius: radius.xxl, borderTopRightRadius: radius.xxl },

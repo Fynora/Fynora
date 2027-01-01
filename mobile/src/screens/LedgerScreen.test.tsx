@@ -98,7 +98,7 @@ jest.mock('../lib/trackNavigation', () => ({ trackNavigation: jest.fn() }));
 // React Native's jest setup reports a font scale of 2, which is "large text" to this screen: rows
 // lose their avatar and the controls stack. These tests describe the ordinary layout; the one that
 // is about large text turns it on.
-jest.mock('../lib/useLargeFontScale', () => ({ useLargeFontScale: jest.fn(() => false) }));
+jest.mock('../lib/useLargeFontScale', () => ({ ...jest.requireActual('../lib/useLargeFontScale'), useLargeFontScale: jest.fn(() => false) }));
 const { useLargeFontScale } = jest.requireMock('../lib/useLargeFontScale');
 
 const transactions = transactionsApi as jest.Mocked<typeof transactionsApi>;
