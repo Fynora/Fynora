@@ -247,6 +247,7 @@ export function TransactionDetailSheet({
               onSplitBill={onSplitBill}
               onOpenPerson={onOpenPerson}
               onOpenEvent={onOpenEvent}
+              onChanged={onTransactionChanged}
             />
 
             {/* Bug found in review: every row below gets `disabled={busy}` -- while a delete or

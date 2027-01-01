@@ -2,11 +2,12 @@ import { useRef, useState } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { peopleApi } from '../../api/endpoints';
+import { peopleApi, transactionsApi } from '../../api/endpoints';
 import { toUserMessage } from '../../lib/apiError';
 import { fmtCurrency, fromLocalDateString, withSep } from '../../lib/format';
 import { hapticError, hapticSuccess } from '../../lib/haptics';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
+import { GOT_CASH, GOT_CASH_HINT, fileAsCash, isFiledAsCash } from '../../lib/gotCash';
 import { exactRupees } from '../../lib/shareAmount';
 import { reimbursementLine } from '../../lib/reimbursement';
 import { radius, spacing, typography, useTheme } from '../../theme';
@@ -29,6 +30,8 @@ interface Props {
   onOpenPerson: (personKey: string) => void;
   /** A trip's screen (people spec Part 16). The host closes its own sheet first. */
   onOpenEvent: (eventId: string) => void;
+  /** The payment's category was changed here: the details around this section show the new one. */
+  onChanged: (transaction: Transaction) => void;
 }
 
 function dayMonth(date: string): string {
@@ -46,7 +49,7 @@ const ANSWER_WORDS: Record<string, string> = {
   LENT: 'Marked as lent', PAID_BACK: 'Marked as paid back', BORROWED: 'Marked as borrowed', REPAID: 'Marked as paid back to them',
 };
 
-export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSplit, onSplitBill, onOpenPerson, onOpenEvent }: Props) {
+export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSplit, onSplitBill, onOpenPerson, onOpenEvent, onChanged }: Props) {
   const c = useTheme();
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState<string | null>(null);
@@ -55,6 +58,8 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   const [picking, setPicking] = useState(false);
   const [undoingSplit, setUndoingSplit] = useState(false);
   const [editingDue, setEditingDue] = useState(false);
+  // Whether the user just said, or took back, "I got cash for this" here; null: neither yet.
+  const [gotCash, setGotCash] = useState<boolean | null>(null);
   const inFlight = useRef(false);
 
   const plain = t.reconciliationStatus === 'OK';
@@ -129,7 +134,11 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   const lentOrRepaid = answer?.direction === 'LENT' || answer?.direction === 'REPAID';
   const notAnswered = (direction: string) => answer?.direction !== direction;
   // A payment out that can carry a loan answer, not yet answered either way.
-  const payOut = isBill && isPerson && canAnswer && shares.length === 0 && !lentOrRepaid && !isSplit;
+  const payOut = isBill && isPerson && canAnswer && shares.length === 0 && !lentOrRepaid && !isSplit && !gotCash;
+  // Needs no one payee, unlike a loan: nothing is kept about the person. It waits for the row all the
+  // same, so it never shows on a payment already answered.
+  const canSayCash = isBill && isPerson && (row !== undefined || rowQ.isError) && !answer && shares.length === 0 && !isSplit
+    && !(gotCash ?? isFiledAsCash(t.categoryName));
   // The user owes this person: paying them is paying back (an older server sends no balance).
   const owesThem = (row?.owedToUser ?? 0) < 0;
   const cameBack = shares.reduce((sum, s) => sum + s.amount, 0);
@@ -144,12 +153,17 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   const answerWith = (direction: 'PAID_BACK' | 'BORROWED') =>
     part === undefined ? peopleApi.addEntry(t.id, direction) : peopleApi.addEntry(t.id, direction, part);
 
+  const cashSaid = (said: boolean) => (now: Transaction) => {
+    setGotCash(said);
+    onChanged(now);
+  };
+
   // `then`: another sheet or page. `write`: an answer saved here, with what to say once saved.
   type Go = { then: () => void } | { write: () => Promise<unknown>; done: string };
   const actions: { label: string; icon: keyof typeof Ionicons.glyphMap; go: Go }[] = [
     // A lent bill is not a shared bill (the server refuses the link).
     // Once split, the summary's Edit opens it; a bill the server says can't be split offers nothing.
-    ...(isBill && !lentOrRepaid && !isSplit && split?.canSplit !== false
+    ...(isBill && !lentOrRepaid && !isSplit && !gotCash && split?.canSplit !== false
       ? [{ label: 'Split this', icon: 'people-outline' as const, go: { then: () => (splitQ.isError ? onSplit() : onSplitBill()) } }]
       : []),
     // A bill with shares is not a loan (the server refuses it). Once answered either way, the answer
@@ -159,6 +173,9 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
       : []),
     ...(payOut && owesThem
       ? [{ label: 'Paid them back', icon: 'arrow-up-outline' as const, go: { write: () => peopleApi.addEntry(t.id, 'REPAID'), done: 'Saved as paid back to them.' } }]
+      : []),
+    ...(canSayCash
+      ? [{ label: GOT_CASH, icon: 'cash-outline' as const, go: { write: () => fileAsCash(t.id).then(cashSaid(true)), done: 'Saved as Cash Withdrawal. What you owe each other is unchanged.' } }]
       : []),
     ...(fromPerson ? [{ label: 'Share of a bill', icon: 'receipt-outline' as const, go: { then: onShareOfABill } }] : []),
     ...(fromPerson && canAnswer && !allShared && notAnswered('PAID_BACK')
@@ -288,6 +305,22 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
           ))}
         </View>
       ) : null}
+      {gotCash ? (
+        <View style={[styles.shareRow, styles.answer]}>
+          <Text style={[typography.bodyM, styles.shareText, { color: c.ink }]}>You got cash for this</Text>
+          <Pressable
+            onPress={() => void save(() => transactionsApi.undoCategory(t.id).then(cashSaid(false)), 'Undone.')}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Undo got cash for this"
+            accessibilityState={{ disabled: busy }}
+            hitSlop={8}
+            style={[styles.undo, busy && styles.disabled]}
+          >
+            <Text style={[typography.labelS, { color: c.primary }]}>Undo</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {answer ? (
         // Undo needs no identity check, so it shows even on a payment Fynora can't tell apart.
         <View style={[styles.shareRow, styles.answer]}>
@@ -407,6 +440,7 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
         ))}
       </View>
       )}
+      {canSayCash && !picking ? <Text style={[typography.bodyS, styles.status, { color: c.mutedInk }]}>{GOT_CASH_HINT}</Text> : null}
       {unclear ? <Text style={[typography.bodyS, styles.status, { color: c.mutedInk }]}>{unclear}</Text> : null}
       {sharedLine ? <Text style={[typography.bodyS, styles.status, { color: c.mutedInk }]}>{sharedLine}</Text> : null}
       {saved ? <Text style={[typography.bodyS, styles.status, { color: c.successInk }]}>{saved}</Text> : null}

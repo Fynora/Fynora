@@ -3,6 +3,7 @@ import { ArrowDownLeft, ArrowUpRight, CheckCheck, Hourglass, Repeat, type Lucide
 import { inflowApi, payeeJoinsApi, peopleApi, transactionsApi, type PeopleSuggestion } from '../../api/endpoints';
 import { Button } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
+import { GOT_CASH, GOT_CASH_HINT, fileAsCash } from '../../lib/gotCash';
 import { dayMonth, daysBetween, rupees, serverMessage } from '../../lib/people';
 
 /** The system category a lent payment the user calls a gift goes under (spec §5, "Let it go"). For
@@ -136,6 +137,7 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
         { text: `Lent to ${label}`, primary: true, write: () => ask(txnId, 'LENT') },
         { text: 'Paid for something', onClick: () => { onOpenPayment(item); onAck(); } },
         { text: 'Gift', write: async () => { await transactionsApi.updateCategory(txnId, GIFT_CATEGORY, 'ONLY_THIS'); onAck(); } },
+        { text: GOT_CASH, write: async () => { await fileAsCash(txnId); onAck(); } },
         gotIt(),
       ];
       break;
@@ -222,6 +224,7 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
       question = item.owed != null ? `Paying back what you borrowed? You owe ${label} ${rupees(item.owed)}.` : 'Paying back what you borrowed?';
       choices = [
         { text: 'Yes, paid back', primary: true, write: () => ask(txnId, 'REPAID') },
+        { text: GOT_CASH, write: async () => { await fileAsCash(txnId); onAck(); } },
         gotIt('Something else'),
       ];
       break;
@@ -296,6 +299,7 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
               </Button>
             ))}
           </div>
+          {choices.some((c) => c.text === GOT_CASH) && <p className="text-xs text-muted">{GOT_CASH_HINT}</p>}
           {failed && <p role="alert" className="text-danger text-xs">{failed}</p>}
         </div>
       </div>

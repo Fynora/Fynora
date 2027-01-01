@@ -3,7 +3,7 @@ import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { light } from '../../theme/palette';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { peopleApi, type BillShare, type BillSplit } from '../../api/endpoints';
+import { peopleApi, transactionsApi, type BillShare, type BillSplit } from '../../api/endpoints';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
 import type { Transaction } from '../../types';
 import { PeopleTransactionSection } from './PeopleTransactionSection';
@@ -11,6 +11,7 @@ import { rowOf } from '../../test/rowOf';
 
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
 jest.mock('../../api/endpoints', () => ({
+  transactionsApi: { updateCategory: jest.fn(), undoCategory: jest.fn() },
   peopleApi: { billShares: jest.fn(), unlink: jest.fn(), addEntry: jest.fn(), deleteEntry: jest.fn(), paymentPeople: jest.fn(),
     setEntryDueDate: jest.fn(),
     whose: jest.fn(), choosePerson: jest.fn(), clearPerson: jest.fn(), billSplit: jest.fn(), undoBillSplit: jest.fn() },
@@ -25,6 +26,8 @@ jest.mock('./EventChooser', () => {
 });
 jest.mock('../../lib/invalidateFinancialData', () => ({ invalidateFinancialData: jest.fn() }));
 
+const updateCategory = transactionsApi.updateCategory as jest.Mock;
+const undoCategory = transactionsApi.undoCategory as jest.Mock;
 const billShares = peopleApi.billShares as jest.Mock;
 const unlink = peopleApi.unlink as jest.Mock;
 const addEntry = peopleApi.addEntry as jest.Mock;
@@ -62,7 +65,7 @@ const share = (overrides: Partial<BillShare> = {}): BillShare => ({
 });
 
 function show(t: Transaction) {
-  const handlers = { onShareOfABill: jest.fn(), onSplit: jest.fn(), onSplitBill: jest.fn(), onOpenPerson: jest.fn(), onOpenEvent: jest.fn() };
+  const handlers = { onShareOfABill: jest.fn(), onSplit: jest.fn(), onSplitBill: jest.fn(), onOpenPerson: jest.fn(), onOpenEvent: jest.fn(), onChanged: jest.fn() };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   render(
     <QueryClientProvider client={client}>
@@ -80,6 +83,8 @@ const refused = (message: string) => Object.assign(new Error(message), {
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
 
 beforeEach(() => {
+  updateCategory.mockReset().mockImplementation(async (_id, categoryName) => txn({ categoryName }));
+  undoCategory.mockReset().mockResolvedValue(txn());
   billShares.mockReset().mockResolvedValue([]);
   unlink.mockReset().mockResolvedValue(undefined);
   addEntry.mockReset().mockResolvedValue({});
@@ -716,5 +721,71 @@ describe('PeopleTransactionSection: events (people spec Part 16)', () => {
   it('aTransferShowsNoEventChooser', async () => {
     show(txn({ reconciliationStatus: 'TRANSFER' }));
     expect(screen.queryByTestId('event-chooser')).toBeNull();
+  });
+});
+
+describe('I got cash for this', () => {
+  const row = (over = {}) => ({ trackable: true, person: { personKey: 'vpa:friend.k', label: 'Friend K' }, answer: null, ...over }) as never;
+
+  it('files only this payment as an ATM withdrawal, saves no loan, and can be undone here', async () => {
+    const { onChanged } = show(txn());
+    await screen.findByRole('button', { name: 'I got cash for this' });
+    expect(screen.getByText(/not for paying back a bill or loan/)).toBeTruthy();
+    press('I got cash for this');
+    expect(await screen.findByText('You got cash for this')).toBeTruthy();
+    expect(updateCategory).toHaveBeenCalledWith('b-oct', 'Cash Withdrawal', 'ONLY_THIS');
+    expect(screen.getByText('Saved as Cash Withdrawal. What you owe each other is unchanged.')).toBeTruthy();
+    expect(onChanged).toHaveBeenLastCalledWith(expect.objectContaining({ categoryName: 'Cash Withdrawal' }));
+    expect(addEntry).not.toHaveBeenCalled();
+    for (const gone of ['I got cash for this', 'Lent', 'Split this']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Undo got cash for this' })).toBeEnabled());
+    press('Undo got cash for this');
+    await screen.findByRole('button', { name: 'I got cash for this' });
+    expect(undoCategory).toHaveBeenCalledWith('b-oct');
+    expect(onChanged).toHaveBeenLastCalledWith(expect.objectContaining({ categoryName: 'Rent' }));
+    expect(screen.queryByRole('button', { name: 'Lent' })).toBeTruthy();
+    expect(screen.queryByText('You got cash for this')).toBeNull();
+  });
+
+  it('is offered beside "Paid them back" to someone the user owes', async () => {
+    paymentPeople.mockResolvedValue(row({ owedToUser: -500 }));
+    show(txn());
+    await screen.findByRole('button', { name: 'Paid them back' });
+    expect(screen.queryByRole('button', { name: 'I got cash for this' })).toBeTruthy();
+  });
+
+  it('needs no one payee, unlike a loan', async () => {
+    paymentPeople.mockResolvedValue(row({ trackable: false, person: null }));
+    show(txn());
+    await screen.findByRole('button', { name: 'I got cash for this' });
+    expect(screen.queryByRole('button', { name: 'Lent' })).toBeNull();
+  });
+
+  it('is not offered where it makes no sense', async () => {
+    const cases: [Transaction, object][] = [
+      [txn({ categoryName: 'Cash Withdrawal' }), {}],
+      [txn(), { answer: { id: 'e-1', personKey: 'vpa:friend.k', txnId: 'b-oct', direction: 'LENT', amount: 36000 } }],
+      [txn({ type: 'INCOME' }), {}],
+    ];
+    for (const [t, over] of cases) {
+      paymentPeople.mockResolvedValue(row(over));
+      show(t);
+      await screen.findByRole('button', { name: 'See Friend K' });
+      expect(screen.queryByRole('button', { name: 'I got cash for this' })).toBeNull();
+      screen.unmount();
+    }
+    show(txn({ counterpartyType: 'BUSINESS' }));
+    await screen.findByRole('button', { name: 'Split this' });
+    expect(screen.queryByRole('button', { name: 'I got cash for this' })).toBeNull();
+  });
+
+  it('keeps the choice and says why when it was not saved', async () => {
+    updateCategory.mockRejectedValueOnce(refused('That could not be saved.'));
+    show(txn());
+    await screen.findByRole('button', { name: 'I got cash for this' });
+    press('I got cash for this');
+    expect(await screen.findByText('That could not be saved.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'I got cash for this' })).toBeTruthy();
+    expect(screen.queryByText('You got cash for this')).toBeNull();
   });
 });

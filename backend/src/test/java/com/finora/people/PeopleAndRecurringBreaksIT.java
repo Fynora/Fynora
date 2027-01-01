@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.*;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -140,6 +141,27 @@ class PeopleAndRecurringBreaksIT extends AbstractIntegrationTest {
         assertThat(report(user, "2026-08").get("expense").decimalValue()).isEqualByComparingTo("0");
         assertThat(report(user, "2026-10").get("income").decimalValue()).isEqualByComparingTo("0");
         assertThat(people(user)).isEmpty();
+    }
+
+    /** "I got cash for this", as both apps send it: what is owed and what was spent stay as they were. */
+    @Test
+    void cashGotForAPayment_isAWithdrawal_andChangesNoBalance() throws Exception {
+        User user = createUser();
+        UUID acc = account(user);
+        lentTo(user, acc, "asha.k", "2026-08-01", "1000");
+        UUID swap = txn(user, acc, "2026-08-10", "5000", "EXPENSE", "UPI/DR/600000000003/notes/HDFC/asha.k@okhdfc", "Shopping");
+        BigDecimal spent = report(user, "2026-08").get("expense").decimalValue();
+
+        ok(send(HttpMethod.PATCH, "/api/v1/transactions/" + swap + "/category",
+                "{\"category\":\"Cash Withdrawal\",\"applyTo\":\"ONLY_THIS\"}", user));
+
+        assertThat(categoryOf(swap)).isEqualTo("Cash Withdrawal");
+        assertThat(report(user, "2026-08").get("expense").decimalValue()).isEqualByComparingTo(spent);
+        assertThat(ok(send(HttpMethod.GET, "/api/v1/people/person?key=vpa:asha.k", null, user)).get("owedToUser").decimalValue())
+                .isEqualByComparingTo("1000");
+
+        ok(send(HttpMethod.POST, "/api/v1/transactions/" + swap + "/category/undo", null, user));
+        assertThat(categoryOf(swap)).isEqualTo("Shopping");
     }
 
     @Test

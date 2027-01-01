@@ -139,6 +139,15 @@ describe('PeopleLookAtRow: lent?', () => {
     await waitFor(() => expect(updateCategory).toHaveBeenCalledWith('t-1', 'Gifts & Donations', 'ONLY_THIS'));
     await waitFor(() => expect(onAck).toHaveBeenCalledTimes(1));
   });
+
+  it('"I got cash for this" files this one payment as an ATM withdrawal, and saves no loan answer', async () => {
+    const { onAck } = show(lent);
+    expect(screen.getByText(/not for paying back a bill or loan/)).toBeTruthy();
+    press('I got cash for this');
+    await waitFor(() => expect(updateCategory).toHaveBeenCalledWith('t-1', 'Cash Withdrawal', 'ONLY_THIS'));
+    await waitFor(() => expect(onAck).toHaveBeenCalledTimes(1));
+    expect(addEntry).not.toHaveBeenCalled();
+  });
 });
 
 describe('PeopleLookAtRow: paying back?', () => {
@@ -231,6 +240,15 @@ describe('PeopleLookAtRow: paying back what you borrowed?', () => {
     expect(screen.getByText('Paying back what you borrowed? You owe Friend K ₹800.')).toBeTruthy();
     press('Yes, paid back');
     await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'REPAID', undefined, undefined, true));
+  });
+
+  it('"I got cash for this" files this one payment as an ATM withdrawal, and saves no loan answer', async () => {
+    const { onAck } = show(repay);
+    expect(screen.getByText(/not for paying back a bill or loan/)).toBeTruthy();
+    press('I got cash for this');
+    await waitFor(() => expect(updateCategory).toHaveBeenCalledWith('t-1', 'Cash Withdrawal', 'ONLY_THIS'));
+    await waitFor(() => expect(onAck).toHaveBeenCalledTimes(1));
+    expect(addEntry).not.toHaveBeenCalled();
   });
 
   it('"Something else" only acknowledges', () => {

@@ -325,6 +325,23 @@ class PeopleSuggestionsTest {
         assertThat(kinds()).doesNotContain("LENT_CHECK");
     }
 
+    /** "I got cash for this" files the payment as Cash Withdrawal: neither "lent?" nor "paying back?" is asked again. */
+    @Test
+    void noLoanQuestionOnceTheUserSaysTheyGotCashForIt() {
+        also.add("REPAY_CHECK");
+        UUID cash = UUID.randomUUID();
+        categories.put(cash, "Cash Withdrawal");
+        Transaction lent = debit(2000, TODAY.minusDays(40), "vpa:friend.a", null);
+        borrowed(500, TODAY.minusDays(10));
+        Transaction repaid = debit(500, TODAY.minusDays(2), "vpa:friend.k", null);
+        assertThat(kinds()).containsExactlyInAnyOrder("LENT_CHECK", "REPAY_CHECK");
+        for (Transaction t : List.of(lent, repaid)) {
+            t.setCategoryId(cash);
+            t.setCategoryManuallySet(true);
+        }
+        assertThat(kinds()).isEmpty();
+    }
+
     /** Situation 8: the user's own rent share sent to the flatmate who pays the owner is Rent, not a loan. */
     @Test
     void noLentCheckWhenTheUserFiledItAsSpending() {
