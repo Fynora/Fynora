@@ -1,4 +1,4 @@
-import { dayMonth, daysBetween, formatDate, longMonth, monthsBetween, withSep } from './calendar';
+import { dayMonth, daysBetween, formatDate, lastDayOf, longMonth, monthsBetween, withSep } from './calendar';
 
 describe('formatDate', () => {
   it('shows a plain date as the day it says, in any time zone', () => {
@@ -43,4 +43,8 @@ it('lists months newest first, both ends included', () => {
   expect(monthsBetween('2026-11', '2027-02')).toEqual(['2027-02', '2027-01', '2026-12', '2026-11']);
   expect(monthsBetween('2026-11', '2026-11')).toEqual(['2026-11']);
   expect(monthsBetween('2026-12', '2026-11')).toEqual([]);
+});
+
+it('knows the last day of a month', () => {
+  expect(['2026-12', '2026-04', '2027-02', '2028-02'].map(lastDayOf)).toEqual(['2026-12-31', '2026-04-30', '2027-02-28', '2028-02-29']);
 });

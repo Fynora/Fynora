@@ -257,6 +257,43 @@ export interface TransactionFilters {
   // A transaction id: every payment with that row's person, sent and received (the person page's
   // "Show all payments").
   personOf?: string;
+  // Only the payments whose category is still to be checked. There is no "only the checked ones".
+  needsReview?: true;
+}
+
+/** The part of a filtered list that decides which payments are in it, not how they are paged. */
+export type SummaryFilters = Omit<TransactionFilters, 'page' | 'size' | 'sortField' | 'sortDir' | 'after'>;
+
+/** What was spent in one category. No id (absent or null): the payments that have no category. */
+export interface CategoryTotal {
+  categoryId?: string | null;
+  spending: number;
+  count: number;
+}
+
+/** One month ("2026-10") or day ("2026-10-05") with something in it. */
+export interface SummaryBucket {
+  period: string;
+  spending: number;
+  received: number;
+  count: number;
+  categories: CategoryTotal[];
+}
+
+/** Mirrors the backend's TransactionSummaryDto: the totals of a filtered list, by the rules Reports uses. */
+export interface TransactionSummary {
+  /** Payments in the list. Some are in no figure: see notCounted. */
+  count: number;
+  spending: number;
+  received: number;
+  /** Largest spending first; a listed category with nothing spent is here at zero. */
+  categories: CategoryTotal[];
+  /** Oldest first; empty months and days are left out. */
+  buckets: SummaryBucket[];
+  /** `waiting`: money in that nobody has said is income yet. `count` leaves those payments out. */
+  notCounted: { count: number; waiting: number; waitingCount: number };
+  /** The person's part of bills friends paid: in `spending`, with no payment in the list to show for it. */
+  friendBills: number;
 }
 
 export interface PagedResponse<T> {
@@ -278,6 +315,9 @@ export interface UpdateTransactionPayload {
   tags?: string[] | null;
   // Which rows a categoryName reaches; ignored without one. See CategoryScope.
   applyTo?: CategoryScope;
+  // The version that was open: the save is refused (409, TXN_037) when the payment changed since.
+  // Left out, it saves whatever happened in between.
+  version?: number;
 }
 
 // Mirrors TransactionDto.CategoryScope: which rows a category picked for one transaction reaches.
@@ -314,6 +354,12 @@ export interface CreateTransactionPayload {
 export const transactionsApi = {
   search: (filters: TransactionFilters) =>
     api.get<PagedResponse<Transaction>>('/transactions', { params: filters }).then((r) => r.data),
+  /** The totals of the list `search` gives for the same filters. An older server has no such call (404). */
+  summary: (filters: SummaryFilters, by: 'month' | 'day') =>
+    api.get<TransactionSummary>('/transactions/summary', { params: { ...filters, by } }).then((r) => r.data),
+  /** Puts back the category the last ONLY_THIS change replaced. For ten minutes, and only while that change still stands. */
+  undoCategory: (id: string) =>
+    api.post<Transaction>(`/transactions/${id}/category/undo`).then((r) => r.data),
   // withoutPersonGroups leaves out the payments the by-counterparty groups already offer, so a
   // screen showing those groups beside this list asks about each payment once. Off by default:
   // the server keeps the full list for app builds already installed.
@@ -2144,7 +2190,21 @@ export const eventsApi = {
     api.delete<TripEvent>(`/people/events/${id}/other-bills/${otherBillId}`).then((r) => r.data),
 };
 
+/** What a sum of raw rows takes out to count spending as Reports do: a payment in `notSpending` counts
+ *  nothing (lent, or paid back to someone, and not let go; or a card bill linked to its statement); a
+ *  bill in `sharedByBill` counts its amount less that much (others' shares), and so does a purchase in
+ *  `refundedByPurchase`; a credit in `moneyBack` takes its amount off its own category (a refund no
+ *  purchase was found for). Keyed by transaction id. An older server sends only the first two. */
+export interface SpendingAdjustments {
+  notSpending: string[];
+  sharedByBill: Record<string, number>;
+  refundedByPurchase?: Record<string, number>;
+  moneyBack?: string[];
+}
+
 export const peopleApi = {
+  /** An older server has no such endpoint: a row then shows its amount alone. */
+  spendingAdjustments: () => api.get<SpendingAdjustments>('/people/spending-adjustments').then((r) => r.data),
   /** Everyone with an open balance, both directions. */
   list: () => api.get<PersonBalance[]>('/people').then((r) => r.data),
   /** The People list: everyone the apps treat as a person, newest payment first. */
