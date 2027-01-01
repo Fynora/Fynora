@@ -73,6 +73,22 @@ class PeopleLedgerFriendBillTest {
                 com.finora.util.UserZone.DEFAULT, com.finora.util.PayeeJoins.NONE);
     }
 
+    /** The bill's date was corrected to after the cash that paid it: still paid, and spent on the bill's day. */
+    @Test
+    void cashStillPaysAFriendsBillWhoseDateWasCorrectedLater() {
+        LocalDate cashDay = LocalDate.of(2026, 11, 30);
+        LocalDate billDay = LocalDate.of(2026, 12, 1);
+        String friend = "vpa:sample.payer";
+        PeopleLedger.OtherBillView bill = new PeopleLedger.OtherBillView(UUID.randomUUID(), friend, billDay, DINING, bd(500), null,
+                cashDay.atStartOfDay(com.finora.util.UserZone.DEFAULT).toInstant());
+        PeopleLedger l = build(List.of(cashFromUser(friend, 500, cashDay)), List.of(), List.of(bill));
+        assertThat(l.balances()).doesNotContainKey(friend);
+        assertThat(l.friendSpending()).singleElement().satisfies(f -> {
+            assertThat(f.date()).isEqualTo(billDay);
+            assertThat(f.amount()).isEqualByComparingTo("500");
+        });
+    }
+
     @Test
     void youOweOnFriendBill() {
         PeopleLedger.OtherBillView dinner = friendBill(PRIYA, dec(6), 2000);
