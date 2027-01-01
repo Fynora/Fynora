@@ -7,7 +7,7 @@ import { useNavigation, useScrollToTop } from '@react-navigation/native';
 import { ClassicDashboardScreen } from './ClassicDashboardScreen';
 import { ToastProvider } from '../context/ToastContext';
 import {
-  accountsApi, budgetsApi, dashboardApi, entitlementsApi, goalsApi, insightsApi, recurringApi,
+  accountsApi, budgetsApi, dashboardApi, entitlementsApi, goalsApi, insightsApi, notesApi, recurringApi,
   reportsApi, transactionsApi, userApi,
   type RecurringItem,
 } from '../api/endpoints';
@@ -112,6 +112,7 @@ jest.mock('../api/endpoints', () => ({
   // The plan badge in the new brand-mark header row (design spec at docs/superpowers/specs/
   // 2026-09-14-referral-milestone-rewards-design.md, section 6.2) fetches this on every render.
   entitlementsApi: { mine: jest.fn() },
+  notesApi: { list: jest.fn() },
 }));
 
 jest.mock('../context/AuthContext', () => ({
@@ -241,6 +242,52 @@ beforeEach(() => {
   transactions.needsReviewGroups.mockResolvedValue([]);
   // Default: no plan, so the badge stays absent unless a test asks for one.
   entitlements.mine.mockResolvedValue({ planCode: null, planName: null, features: {} });
+});
+
+// Quick notes are not payments: their sum is a card of its own, and no figure on the page takes it in.
+describe('quick notes', () => {
+  const notes = jest.mocked(notesApi.list);
+  beforeEach(() => {
+    notes.mockReset();
+    dashboard.summary.mockResolvedValue(emptySummary({ currentBalance: 4200 }));
+  });
+
+  it('shows no notes card, and does not ask for notes, while quick notes are off', async () => {
+    renderScreen();
+    await screen.findByText('Total balance');
+    expect(screen.queryByTestId('notes-card')).toBeNull();
+    expect(notes).not.toHaveBeenCalled();
+  });
+
+  it('shows what the notes add up to in a card of its own', async () => {
+    entitlements.mine.mockResolvedValue({ planCode: 'FREE', planName: 'Free', features: { QUICK_NOTES: true } });
+    notes.mockResolvedValue({ notes: [], total: 450, count: 3 });
+    renderScreen();
+    const card = await screen.findByTestId('notes-card');
+    expect(within(card).getByText('₹450')).toBeOnTheScreen();
+    expect(within(card).getByText('in 3 notes, outside your proven total')).toBeOnTheScreen();
+    expect(screen.getAllByText(/450/)).toHaveLength(1);
+  });
+
+  // A note written on another phone reaches this one no other way: notes are not part of the change stamp.
+  it('reads the notes again when the page is pulled down', async () => {
+    entitlements.mine.mockResolvedValue({ planCode: 'FREE', planName: 'Free', features: { QUICK_NOTES: true } });
+    notes.mockResolvedValue({ notes: [], total: 450, count: 3 });
+    renderScreen();
+    const card = await screen.findByTestId('notes-card');
+    notes.mockResolvedValue({ notes: [], total: 510, count: 4 });
+    await act(async () => { screen.UNSAFE_getByType(RefreshControl).props.onRefresh(); });
+    expect(await within(card).findByText('₹510')).toBeOnTheScreen();
+    expect(notes).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not ask for notes on a pull while quick notes are off', async () => {
+    renderScreen();
+    await screen.findByText('Total balance');
+    await act(async () => { screen.UNSAFE_getByType(RefreshControl).props.onRefresh(); });
+    await screen.findByText('Total balance');
+    expect(notes).not.toHaveBeenCalled();
+  });
 });
 
 describe('when /dashboard/summary fails', () => {

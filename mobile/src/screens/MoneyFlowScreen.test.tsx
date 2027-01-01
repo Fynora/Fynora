@@ -3,7 +3,7 @@ import { AccessibilityInfo, Dimensions, Keyboard, RefreshControl, StyleSheet } f
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useNavigation, useScrollToTop } from '@react-navigation/native';
 import {
-  accountsApi, budgetsApi, dashboardApi, entitlementsApi, exitSurveyApi, goalsApi, importApi, importJobsApi, reportsApi, transactionsApi,
+  accountsApi, budgetsApi, dashboardApi, entitlementsApi, exitSurveyApi, goalsApi, importApi, importJobsApi, notesApi, reportsApi, transactionsApi,
   type ImportJobProgress, type ImportSessionSummary,
 } from '../api/endpoints';
 import { ToastProvider } from '../context/ToastContext';
@@ -49,6 +49,7 @@ jest.mock('../api/endpoints', () => ({
   importApi: { listSessions: jest.fn() },
   importJobsApi: { recent: jest.fn() },
   entitlementsApi: { mine: jest.fn() },
+  notesApi: { list: jest.fn() },
   categoriesApi: { list: jest.fn().mockResolvedValue([]) },
   peopleApi: {},
   aiInsightsApi: { lookAt: jest.fn().mockResolvedValue({ rows: [], orderedByAi: false }) },
@@ -132,6 +133,54 @@ beforeEach(() => {
   (transactionsApi.search as jest.Mock).mockReset().mockResolvedValue({ content: [], totalElements: 0 });
 });
 afterEach(() => onlineManager.setOnline(true));
+
+// Quick notes are not payments: their sum is a card of its own, in neither the month's part nor today's.
+describe('quick notes', () => {
+  const notes = notesApi.list as jest.Mock;
+  beforeEach(() => notes.mockReset());
+
+  it('shows no notes card, and does not ask for notes, while quick notes are off', async () => {
+    show();
+    await sentence();
+    await screen.findByText('Sample Savings');
+    expect(screen.queryByTestId('notes-card')).toBeNull();
+    expect(notes).not.toHaveBeenCalled();
+  });
+
+  it('shows what the notes add up to outside the today part, and leaves the hero as it was', async () => {
+    plan.mockResolvedValue({ planCode: 'FREE', planName: 'Free', features: { QUICK_NOTES: true } });
+    notes.mockResolvedValue({ notes: [], total: 450, count: 3 });
+    show();
+    const hero = (await sentence()).props.accessibilityLabel;
+    const card = await screen.findByTestId('notes-card');
+    expect(within(card).getByText('₹450')).toBeOnTheScreen();
+    expect(within(card).getByText('in 3 notes, outside your proven total')).toBeOnTheScreen();
+    expect(within(screen.getByTestId('today')).queryByText(/outside your proven total/)).toBeNull();
+    expect(screen.getByTestId('flow-sentence')).toHaveProp('accessibilityLabel', hero);
+    expect(hero).not.toMatch(/450/);
+  });
+
+  // A note written on another phone reaches this one no other way: notes are not part of the change stamp.
+  it('reads the notes again when the page is pulled down', async () => {
+    plan.mockResolvedValue({ planCode: 'FREE', planName: 'Free', features: { QUICK_NOTES: true } });
+    notes.mockResolvedValue({ notes: [], total: 450, count: 3 });
+    show();
+    await sentence();
+    const card = await screen.findByTestId('notes-card');
+    notes.mockResolvedValue({ notes: [], total: 510, count: 4 });
+    await act(async () => { screen.UNSAFE_getByType(RefreshControl).props.onRefresh(); });
+    expect(await within(card).findByText('₹510')).toBeOnTheScreen();
+    expect(notes).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not ask for notes on a pull while quick notes are off', async () => {
+    show();
+    await sentence();
+    await act(async () => { screen.UNSAFE_getByType(RefreshControl).props.onRefresh(); });
+    await sentence();
+    expect(notes).not.toHaveBeenCalled();
+  });
+});
 
 // What a jump leaves above the part it goes to, so its title is not under the phone's clock.
 const clear = 47 + spacing.sm;

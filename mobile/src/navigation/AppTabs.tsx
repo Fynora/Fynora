@@ -25,7 +25,11 @@ import { EventScreen } from '../screens/EventScreen';
 import { GmailReviewScreen } from '../screens/GmailReviewScreen';
 import { AdvancedReportsScreen } from '../screens/AdvancedReportsScreen';
 import { useFynOn, useOpenFyn } from '../components/fyn/useFyn';
+import { useOpenQuickNote, useQuickNotesOn } from '../components/notes/useQuickNotes';
 import { FynScreen } from '../screens/FynScreen';
+import { NotesScreen } from '../screens/NotesScreen';
+import { QuickNoteShortcutScreen } from '../screens/QuickNoteShortcutScreen';
+import { QuickNoteScreen } from '../screens/QuickNoteScreen';
 import { BudgetsScreen } from '../screens/BudgetsScreen';
 import { SubscriptionScreen } from '../screens/SubscriptionScreen';
 import { GoalsScreen } from '../screens/GoalsScreen';
@@ -98,6 +102,8 @@ export function MoreNavigator() {
       <MoreStack.Screen name="WhoIsThis" component={WhoIsThisScreen} options={{ title: 'Tell us who' }} />
       <MoreStack.Screen name="Person" component={PersonScreen} options={{ title: '' }} />
       <MoreStack.Screen name="People" component={PeopleScreen} options={{ title: '' }} />
+      <MoreStack.Screen name="Notes" component={NotesScreen} options={{ title: '' }} />
+      <MoreStack.Screen name="QuickNoteShortcut" component={QuickNoteShortcutScreen} options={{ title: '' }} />
       <MoreStack.Screen name="Events" component={EventsScreen} options={{ title: '' }} />
       <MoreStack.Screen name="Event" component={EventScreen} options={{ title: '' }} />
       <MoreStack.Screen name="GmailReview" component={GmailReviewScreen} options={{ headerShown: false, title: 'Gmail receipts' }} />
@@ -183,12 +189,17 @@ function ImportFabButton({ onPress, register }: { onPress: () => void; register:
   );
 }
 
-/** The tabs, with Ask Fyn over them. */
+/** The tabs, with Ask Fyn and Quick note over them. */
 export function AppTabs() {
   return (
     <OverTabs.Navigator screenOptions={{ headerShown: false }}>
       <OverTabs.Screen name="Tabs" component={Tabs} />
       <OverTabs.Screen name="Fyn" component={FynScreen} options={{ title: 'Ask Fyn' }} />
+      {/* It rises from the bottom like a sheet, but it is an ordinary page of this stack and must stay
+          one: a sheet presented by the phone (`presentation: 'modal'`) gets a window of its own above the
+          lock screen, where the typed line stays readable while the app is locked. Seen on an iPhone
+          simulator on 31 December 2026; AppTabs.test.tsx holds every screen to this. */}
+      <OverTabs.Screen name="QuickNote" component={QuickNoteScreen} options={{ title: 'Quick note', animation: 'slide_from_bottom' }} />
     </OverTabs.Navigator>
   );
 }
@@ -206,6 +217,8 @@ export function Tabs() {
   const insightsToLookAt = useInsightsLookAtCount();
   const fyn = useFynOn();
   const openFyn = useOpenFyn();
+  const notes = useQuickNotesOn();
+  const openQuickNote = useOpenQuickNote();
   // The "+" is the import step's tour target (tourSteps.ts). The four tabs register in
   // FloatingTabBar, around the whole tab item. Import's tabBarIcon is never rendered now that it
   // has a custom tabBarButton (see ImportFabButton's own comment), so this is attached directly
@@ -215,6 +228,10 @@ export function Tabs() {
   // opens over the tabs; FloatingTabBar does the same for a change of page inside them.
   const scroll = useTabBarScrollState(insets.bottom);
   useEffect(() => navigation.addListener('focus', () => showTabBar(scroll)), [navigation, scroll]);
+  // The quick-action sheet belongs to the tabs, and is drawn above every screen. When another screen
+  // comes over the tabs (the quick-note link can do that with the sheet open) it would stay on top of
+  // that screen, so it closes.
+  useEffect(() => navigation.addListener('blur', () => setSheetVisible(false)), [navigation]);
 
   return (
     // GlassScreen, not a plain View: the mesh backdrop sits behind every tab. The tab bar is the
@@ -289,6 +306,7 @@ export function Tabs() {
         onAddTransaction={() => navigation.navigate('Home', { openAddTransaction: true, nonce: Date.now() })}
         onAddGoal={() => { trackNavigation('goals', 'fab'); navigation.navigate('More', { screen: 'Goals', initial: false }); }}
         onAskFyn={fyn.on ? () => openFyn({ place: FYN_PLACE[openTab.current], entry: 'fab' }) : undefined}
+        onQuickNote={notes.on ? openQuickNote : undefined}
       />
     </GlassScreen>
   );

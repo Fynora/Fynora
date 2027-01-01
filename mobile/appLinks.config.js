@@ -39,6 +39,9 @@ const APP_LINK_EXACT_PATHS = [
   // A friend's sealed pass (usePassDeepLink). Sent by people on WhatsApp, not by an email.
   '/pass',
   '/app/settings',
+  // Quick note's typing screen (useAppPathDeepLink). Sent by the person's own iPhone Shortcut, which
+  // Back Tap runs, not by an email. It carries nothing: no amount, no words, no id.
+  '/app/note',
 ];
 
 /**

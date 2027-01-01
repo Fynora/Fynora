@@ -29,6 +29,9 @@
             "/": "/app/settings"
           },
           {
+            "/": "/app/note"
+          },
+          {
             "/": "/app/imports"
           },
           {

@@ -50,7 +50,10 @@
 2. **A late repeat arrives after Undo.** The note stays removed, and the answer has `removed: true`. Test: Task 2 `repeatAfterRemoveDoesNotBringItBack`. The phone must not show "Saved" for an answer with `removed: true`.
 3. **The link arrives while the app is locked, signed out, in setup, or with the switch off.** The typing box appears only after unlock, the keyboard never opens over the PIN pad, a link still waiting is dropped at sign-out, and with the switch off the app just opens. Tests: Task 7 `does not focus the box while the lock covers the app`, `closes itself when quick notes are off`; Task 9 `opens the typing screen from both link forms`, `drops a waiting link at sign-out`.
 4. **Amounts typed the way people type them**: `₹1,200 petrol`, `1,20,000 rent`, `chai 250`, `250`, `12.5 tea`, `tea`, `0 tea`, `250.999 x`, `2 samosa 30`. Test: Task 6 `parseNoteLine` table.
-5. **Saving fails (no network, server error).** The typed line stays in the box, a plain message says it was not saved, and the line survives closing the app. Tests: Task 7 `keeps the line and says so when saving fails`, `offers back a half-typed line`.
+5. **Saving fails (no network, server error).** The line waits in a row of its own ("Not saved ₹250 chai", with "Try again" and "Edit"), a plain message says it was not saved, and the line survives closing the app: it is kept on the phone with the key it was sent under, and sent again when the screen next opens. Tests: Task 7 `keeps the line in a row of its own and says so, and Try again is the same save`, `sends a kept line again on opening, under its own key, as it was paid and dated the day it was typed`, `offers back a half-typed line`.
+6. **The next line is typed before the server has answered for the last one** (Return keeps the keyboard up). The two must never run together into one note, and neither may be lost. Tests: Task 7 `empties the box at the press and shows the note as on its way until the server answers`, `keeps only the new letters when the box could not be emptied in time`, `saves the whole line when its last letters and Return arrive together`.
+7. **A screen presented above the app lock.** A screen the phone presents as a sheet of its own (`presentation: 'modal'`) sits above the lock screen and stays readable while the app is locked. No screen may be registered that way. Test: Task 7, `AppTabs.test.tsx` `opens no screen as a sheet of the phone, which the app lock could not cover`.
+8. **Very large text.** The box and its button must stay above the keyboard at the largest text sizes. Test: Task 7 `keeps the box and its button out of the part that scrolls`; looked at on an iPhone simulator at an accessibility text size.
 
 ---
 
@@ -295,7 +298,8 @@ Fresh worktree from `origin/main` after PR 1 is merged and deployed (`EnterWorkt
 **Files:**
 - Create: `mobile/src/lib/quickNote.ts`, `mobile/src/lib/quickNote.test.ts`
 - Create: `mobile/src/lib/quickNoteDraft.ts`, `mobile/src/lib/quickNoteDraft.test.ts`
-- Modify: `mobile/src/api/endpoints.ts` (beside `exitSurveyApi`, ~3215), `mobile/src/context/AuthContext.tsx:663-670`
+- Create: `mobile/src/api/quickNotes.test.ts`
+- Modify: `mobile/src/api/endpoints.ts` (beside `exitSurveyApi`, ~3215), `mobile/src/context/AuthContext.tsx` (`clearLocalState`)
 
 **Interfaces (produced):**
 
@@ -313,13 +317,14 @@ export function notesTotalLine(count: number): string;
 /** The phone's own date as "2026-12-31". */
 export function todayForNote(now?: Date): string;
 
-// lib/quickNoteDraft.ts  (safeStorage key 'quick_note_draft')
+// lib/quickNoteDraft.ts  (safeStorage key 'quick_note_draft'; keeps at most DRAFT_MAX_TEXT = 500 units of text)
 export async function loadDraft(): Promise<{ text: string; paidWith: PaidWith } | null>;
 export async function saveDraft(text: string, paidWith: PaidWith): Promise<void>;  // blank text removes it
 export async function clearDraft(): Promise<void>;
 
 // api/endpoints.ts
-export interface QuickNote { id: string; amount: number; words: string; paidWith: PaidWith; noteDate: string; createdAt: string }
+export type PaidWith = 'BANK' | 'CASH';   // lib/quickNote.ts re-exports it
+export interface QuickNote { id: string; amount: number; words: string; paidWith: PaidWith; noteDate: string; createdAt: string; removed: boolean }
 export interface QuickNotesPage { notes: QuickNote[]; total: number; count: number }
 export interface QuickNoteSave { amount: number; words: string; paidWith: PaidWith; noteDate: string; idempotencyKey?: string }
 export const notesApi = {
@@ -328,7 +333,18 @@ export const notesApi = {
 };
 ```
 
-`parseNoteLine` rule: the first run that matches `\d[\d,]*(?:\.\d+)?` is the amount, commas dropped. Null when there is no such run, the value is 0, it is above `NOTE_MAX_AMOUNT`, or it has more than two decimals. The words are the rest of the line with that run cut out, a `₹`, `rs`, `rs.` or `inr` (any case) touching the number removed, whitespace collapsed, trimmed, cut to 140.
+`parseNoteLine` rule: the first run that matches `\d+(?:,\d+)*(?:\.\d+)?` is the amount, commas dropped. Null when there is no such run, the value is 0, it is above `NOTE_MAX_AMOUNT`, or it has more than two decimals. The words are the rest of the line with that run cut out, a `₹`, `rs` or `inr` (any case, with or without a point) beside the number removed, whitespace collapsed, trimmed, cut to 140 characters counted as the server counts them.
+
+Added while building, each with tests (the spec's rule left these open, and each one is a wrong amount or stray words otherwise):
+
+- **A `k` straight after the number is thousands** (`2k rent` is 2,000; `2kg atta` and `2 k rent` are 2). Saved as 2 it would be an amount nobody typed.
+- **A comma that is not a thousands comma means no amount** (`12,5 tea`, `1,2000 x`). Groups of three (`250,000`) and the Indian way (`1,20,000`) are read. It could be twelve and a half or 125, and the phone does not guess.
+- **A decimal point that opens the line or follows a space belongs to the number** (`.5 toffee` is 0.50). One after a letter does not (`Rs.250` is 250).
+- **`/-` after the number, and punctuation left beside the number, are not words** (`500/- auto`, `250, chai`, `chai - 250`, `-250 chai`). Punctuation that belongs to a word stays (`250 .net course`, `co. 250`).
+- **A rupee mark inside a word stays** (`bars 250`, `250 rsvp dinner`).
+- Trailing zeros are not extra decimals (`250.000` is 250).
+
+The draft is cleared in `clearLocalState`, which runs at sign-out and when a session expires, so the next person on the phone is never offered it. The test for the date does not set a time zone: inside Jest that does not reach the clock, so it passes a stand-in clock instead.
 
 - [ ] **Step 1: Write the failing tests.**
 
@@ -340,7 +356,7 @@ it.each([
 ])('reads %s', (line, amount, words) => expect(parseNoteLine(line)).toEqual({ amount, words }));
 it.each(['', 'tea', '0 tea', '0.00', '250.999 x', '100000000 x', '१२० chai'])('refuses %s', (line) =>
   expect(parseNoteLine(line)).toBeNull());
-it('cuts the words to 140 characters');
+it('cuts the words to 140 characters');   // for a line read back; the typing screen refuses a longer line (review of 1 January 2027, Task 10)
 it('lists words used before, most used first, without blanks or repeats');
 it('says "in 1 note" and "in 3 notes"');
 it('uses the phone\'s own date, not UTC, just after midnight in India');   // new Date('2026-12-31T19:00:00Z') in Asia/Kolkata -> '2027-01-01'
@@ -350,15 +366,15 @@ it('returns null for stored text that is not a draft');   // corrupt JSON
 ```
 
 - [ ] **Step 2: Run; they fail.** `cd mobile && npx node@22 node_modules/.bin/jest src/lib/quickNote`
-- [ ] **Step 3: Write the two modules and `notesApi`.** Add `safeStorage.removeItem('quick_note_draft')` to the sign-out list in `AuthContext.tsx` (~663-670) and a line to the existing sign-out test asserting it.
+- [ ] **Step 3: Write the two modules and `notesApi`.** Call `clearDraft()` in `clearLocalState` in `AuthContext.tsx` (beside `forgetDashboardSwitch`), with a test for sign-out and one for an expired session.
 - [ ] **Step 4: Run; all pass. Commit.** `feat(mobile): read a typed note line and keep a draft`
 
 ### Task 7: the typing screen
 
 **Files:**
-- Create: `mobile/src/components/notes/useQuickNotes.ts`
+- Create: `mobile/src/components/notes/useQuickNotes.ts`, `mobile/src/components/notes/useQuickNotes.test.tsx`
 - Create: `mobile/src/screens/QuickNoteScreen.tsx`, `mobile/src/screens/QuickNoteScreen.test.tsx`
-- Modify: `mobile/src/navigation/types.ts` (`OverTabsParamList`), `mobile/src/navigation/AppTabs.tsx:187-194`, `mobile/src/navigation/tabBarSpace.guard.test.ts` (count and `overTabs` list)
+- Modify: `mobile/src/navigation/types.ts` (`OverTabsParamList`), `mobile/src/navigation/AppTabs.tsx:187-194`, `mobile/src/navigation/AppTabs.test.tsx` (what opens over the tabs, and that no screen is a sheet of the phone), `mobile/src/navigation/tabBarSpace.guard.test.ts` (count and `overTabs` list), `mobile/src/lib/quickNote.ts` (`noteAmountLabel`), `mobile/src/lib/quickNoteDraft.ts` and its test (the lines that are not notes yet)
 
 **Interfaces:**
 - Consumes: Task 6.
@@ -369,29 +385,41 @@ it('returns null for stored text that is not a draft');   // corrupt JSON
 export type OverTabsParamList = { Tabs: undefined; Fyn: ...unchanged; QuickNote: { nonce: number } | undefined };
 // components/notes/useQuickNotes.ts
 export const NOTES_QUERY_KEY = ['quick-notes'] as const;
-export function useQuickNotesOn(): { on: boolean; known: boolean };   // entitlements features.QUICK_NOTES === true, same query key as useFynOn
+export function useQuickNotesOn(): { on: boolean; known: boolean };   // entitlements features.QUICK_NOTES === true, same query key as useFynOn; known only once the server has answered
+// lib/quickNote.ts
+export function noteAmountLabel(amount: number): string;                // "₹250", "₹1,20,000", "₹12.50": never rounded to the rupee
 export function useNotes(enabled: boolean): UseQueryResult<QuickNotesPage>;
 export function useOpenQuickNote(): () => void;                        // navigation.navigate('QuickNote', { nonce: Date.now() })
+// lib/quickNoteDraft.ts: lines that have left the box and are not notes yet, each in a place of its own in the phone's encrypted store
+export const UNSENT_MAX = 3;
+export interface UnsentNote { key: string; line: string; paidWith: PaidWith; noteDate: string }
+export function loadUnsent(): Promise<UnsentNote[]>;                    // oldest first; anything stored that is not such a line is left out
+export function saveUnsent(lines: UnsentNote[]): Promise<void>;         // keeps these and forgets any other; room for twice UNSENT_MAX, because a line saved as the screen opens, before the kept ones are read, is not counted against them
+export function forgetUnsent(key: string): Promise<void>;               // only ever takes away, so it is safe after the screen has closed
+// clearDraft() now forgets these too (sign-out); saveDraft('') forgets only the half-typed line
 ```
 
 What the screen does (the look is the mock-up's "Typing" board; glass and type come from `mobile/src/theme`, no new colours):
 
-- Header "Quick note", a close button (label "Close"), and "Done" once something was saved in this visit.
-- One box (the app's own `components/TextInput`, never React Native's: see the iOS line-height note in its file). Placeholder `250 chai`. Under it the amount large (`formatINR`) with the words and "today"; nothing while the line has no amount.
-- Word buttons from `wordsUsedBefore(notes)`; a press appends the word to the line.
+- Header "Quick note" and one button on its right: a close mark (label "Close") until something is saved in this visit, the word "Done" after. Both close the screen.
+- One box (the app's own `components/TextInput`, never React Native's: see the iOS line-height note in its file). Placeholder `250 chai`, at most 500 characters (what the draft keeps). Above it, as on the mock-up, the amount large (`noteAmountLabel`) with the words and "Today"; nothing while the line has no amount.
+- Word buttons from `wordsUsedBefore(notes)` (label "Add chai"); a press appends the word to the line, unless the line would pass 500 characters.
 - Two choices, "Bank or card" (chosen) and "Cash", as radio buttons for a screen reader.
-- "Save note", disabled while `parseNoteLine` is null or a save is running. Return in the box does the same and keeps the keyboard up.
-- One key per typed line (`newIdempotencyKey`), kept across a retry of that line and replaced after a success or when the line changes.
-- On success: the box empties, the draft is cleared, `['quick-notes']` is invalidated, a success haptic from `lib/haptics`, a line "Saved ₹250 chai" with "Undo" (the last two saves of this visit), and the screen reader is told "Saved ₹250 chai".
-- "Undo" removes that note (`notesApi.remove`) and takes its line away; if the box is empty the text goes back into it. Pressing it again is safe: the server answers 200 for a note this person already removed.
-- If the save answer has `removed: true` (a repeat that arrived after Undo), show nothing and keep the box as it is.
-- On failure: the line stays, and "Not saved. Your note is still here. Try again." shows under the box.
-- Every change to the line or the choice is written to the draft; on opening, a stored draft is put back.
-- The box takes focus on opening, but not while `useAppCovered()` is true; it takes focus when the cover lifts.
+- "Save note", disabled while `parseNoteLine` is null. Return in the box does the same and keeps the keyboard up. A save reads the box and the choice as they are at that instant, not as last drawn: on a busy phone the last letters and Return arrive together.
+- At the press: the box empties, the choice goes back to "Bank or card", and the line shows in a row "Saving ₹250 chai" until the server answers. The box is emptied at the press and not at the answer because the next line is often begun before the answer; emptied later, it would land on the end of this one. Lines go to the server one after another, in the order they were typed, each under a new key (`newIdempotencyKey`) and dated the day it was typed.
+- A phone will not let the app change the box while newer key presses are still on their way to it, so the emptying can be lost to a key pressed in the same instant. The box then reports what it held with the new letters on its end, one more with each key. The screen reads that, and only that, as the new letters alone and asks the box again, until the phone takes the change (`typedIn` in the screen; seen on an iPhone simulator with three lines typed without a pause).
+- From the press until the server has it, the line is also kept on the phone (`saveUnsent`), with its key, how it was paid and its day. No more than three lines may wait at once (`UNSENT_MAX`): a fourth stays in the box with "Not saved. Your note is still here. The notes above go first."
+- On success: the row goes, the line is forgotten on the phone (`forgetUnsent`, also when the screen has closed meanwhile), `['quick-notes']` is invalidated, a success haptic from `lib/haptics`, a line "Saved ₹250 chai" with "Undo" (the last two saves of this visit), and the screen reader is told "Saved ₹250 chai".
+- "Undo" (label "Undo ₹250 chai", so two of them can be told apart) removes that note (`notesApi.remove`) and takes its line away; if the box is empty the text and its choice go back into it. A second press while the first is on its way sends nothing, and a 404 counts as undone. If it fails: "Not removed. Try again."
+- If the save answer has `removed: true` (a line sent again after its note was removed somewhere else), nothing is shown and nothing waits: the person took that note away.
+- On failure: the row turns into "Not saved ₹250 chai" with "Try again" and "Edit", and "Not saved. Your note is still here. Try again." shows under the box and is read out. The line does not go back into the box, where the next line may already be. When the server refused with a reason of its own (a 4xx, such as the 1,000-note limit), the message is "Not saved. " and that reason. "Try again" sends the same line under the same key, so it is the same save. "Edit" (only while the box is empty) puts the line back into the box as it was paid and takes the row away; saved again unchanged it keeps its key and its day, and changed in any way it is a note about today that still goes under the key it had (changed by the review of 1 January 2027, see Task 10; before that it was a new save). A 404 means quick notes were switched off since the screen opened: the plan is read again and the screen closes, with the line still kept on the phone.
+- On opening, lines kept from an earlier visit are sent again under their own keys and days, without being read out if they fail again; a kept line that no longer reads as a note is dropped.
+- Every change to the line or the choice is written to the draft, one write after another, and nothing is written before the stored draft has been read or after the screen has gone; on opening, a stored draft is put back unless the person is already typing.
+- The box takes focus on opening (and again when the screen is opened while already open), but not while `useAppCovered()` is true; it takes focus when the cover lifts, and gives it up when the cover comes down, so a PIN is never typed into the box.
 - `usePreventScreenCapture()` (it shows amounts).
-- When `useQuickNotesOn()` is known and off, the screen calls `navigation.goBack()` and draws nothing.
-- A footer line "A note, not a payment. Your totals do not change." and a text button "See all" that closes this screen and opens `Notes` (Task 8). On iPhone only, a text button "Open this faster" that opens `QuickNoteShortcut` (Task 9).
-- A vertical `ScrollView` wraps the content so 200% text still reaches "Save note"; it calls `useTabBarSpace()` (0 over the tabs) and joins the guard's `overTabs` list, as `FynScreen` does.
+- When `useQuickNotesOn()` is known and off, the screen calls `navigation.goBack()` and draws nothing. While it is not known (still loading, or no signal) the box is there: the line is at least kept as the draft.
+- A footer line "A note, not a payment. Your totals do not change." The text button "See all" (closes this screen and opens `Notes`) is added in Task 8, and on iPhone only "Open this faster" (opens `QuickNoteShortcut`) in Task 9: each button arrives with the screen it opens, so no build has a button that leads nowhere. Nothing in the app opens this screen until Task 8.
+- Only what is above the box scrolls (the read-out, the saved and waiting rows, the two choices, the word buttons, which sit in one sideways row that must not stretch). The box, "Save note" and the footer line stay put just above the keyboard: in one scrolling page a very large text size pushed the box under the keyboard. When the scrolling part does not fit, its end is shown. The title, the big amount and the footer line grow no further than the app's big-text limit. The screen calls `useTabBarSpace()` (0 over the tabs) and joins the guard's `overTabs` list, as `FynScreen` does.
 
 - [ ] **Step 1: Write the failing tests** in `QuickNoteScreen.test.tsx` (mock `notesApi`, `entitlementsApi`, `safeStorage`; fake timers where a save resolves):
 
@@ -402,7 +430,11 @@ it('saves as cash after one tap on Cash');
 it('saves on Return and stays on the screen with an empty box');
 it('shows "Saved ₹250 chai" and Undo, and Undo removes the note and gives the line back');
 it('a second press while saving sends nothing');               // one create call
-it('keeps the line and says so when saving fails');            // text still in box, message on screen, key reused on the next press
+it('keeps the line in a row of its own and says so, and Try again is the same save');
+it('empties the box at the press and shows the note as on its way until the server answers');
+it('keeps only the new letters when the box could not be emptied in time');
+it('sends a kept line again on opening, under its own key, as it was paid and dated the day it was typed');
+it('keeps the box and its button out of the part that scrolls');
 it('offers back a half-typed line');                           // loadDraft -> box shows it
 it('adds a word used before with one tap');
 it('does not focus the box while the lock covers the app');    // AppCoveredProvider value={true}
@@ -410,7 +442,7 @@ it('closes itself when quick notes are off');
 ```
 
 - [ ] **Step 2: Run; they fail.**
-- [ ] **Step 3: Write `useQuickNotes.ts` and `QuickNoteScreen.tsx`; register `<OverTabs.Screen name="QuickNote" component={QuickNoteScreen} options={{ title: 'Quick note', presentation: 'modal' }} />`.** Check the `presentation` value against the React Navigation version in `mobile/package.json` (look it up; do not assume).
+- [ ] **Step 3: Write `useQuickNotes.ts` and `QuickNoteScreen.tsx`; register `<OverTabs.Screen name="QuickNote" component={QuickNoteScreen} options={{ title: 'Quick note', animation: 'slide_from_bottom' }} />`.** It rises from the bottom like a sheet but is an ordinary page of the stack, and must stay one. Ruling, 31 December 2026: the plan first said `presentation: 'modal'`; on an iPhone simulator that sheet stayed readable, with a working Close button, above the lock screen after the app had been in the background for more than a minute, because the phone gives such a sheet a window of its own and the lock is a view inside the app's. `AppTabs.test.tsx` now refuses any screen registered with a presentation other than a plain page.
 - [ ] **Step 4: Update `tabBarSpace.guard.test.ts`:** the reachable-screen count rises by one here (41 → 42) and `screens/QuickNoteScreen.tsx` joins `overTabs`.
 - [ ] **Step 5: Run the screen's tests, the guard, `lib/observe.test.ts` and `navigation/fynOverTabs.integration.test.tsx`; all pass. Commit.** `feat(mobile): type and save a quick note`
 
@@ -420,13 +452,26 @@ it('closes itself when quick notes are off');
 - Create: `mobile/src/screens/NotesScreen.tsx`, `NotesScreen.test.tsx`
 - Create: `mobile/src/components/notes/NoteEditSheet.tsx`, `NoteEditSheet.test.tsx`
 - Create: `mobile/src/components/notes/NotesCard.tsx`, `NotesCard.test.tsx`
-- Modify: `mobile/src/navigation/types.ts` (`MoreStackParamList.Notes: undefined`), `mobile/src/navigation/AppTabs.tsx` (More stack), `mobile/src/screens/MoneyFlowScreen.tsx`, `mobile/src/screens/ClassicDashboardScreen.tsx` (near `SubscriptionExitCard`, ~534), `tabBarSpace.guard.test.ts` (42 → 43)
+- Create: `mobile/src/components/notes/PaidWithChoice.tsx` (the "Bank or card" / "Cash" pair, taken out of the typing screen so the sheet uses the same one), `mobile/src/components/notes/noteRefusal.ts` (the server's reason for a refusal, taken out of the typing screen for the same reason)
+- Modify: `mobile/src/navigation/types.ts` (`MoreStackParamList.Notes: undefined`), `mobile/src/navigation/AppTabs.tsx` (More stack), `mobile/src/screens/MoneyFlowScreen.tsx`, `mobile/src/screens/ClassicDashboardScreen.tsx`, `mobile/src/screens/QuickNoteScreen.tsx` ("See all"), `mobile/src/components/notes/useQuickNotes.ts` (`failed`), `mobile/src/lib/quickNote.ts` (`paidWithLabel`, `readNoteAmount`, `noteWordsFit`, `noteDayLabel`, `notesByDay`), `tabBarSpace.guard.test.ts` (42 → 43), `fynOverTabs.integration.test.tsx`
 
 **Interfaces:** Consumes Tasks 6 and 7. Produces the `Notes` route and `<NotesCard />` (no props; draws nothing unless the switch is on and `count > 0`).
 
 - `NotesScreen`: title "Your notes"; the total large with `notesTotalLine(count)` under it; notes grouped by day ("Today", "Yesterday", then the date) in a `TabSectionList` with `useTabBarSpace()`; each row has the amount in plain ink, the words (or "No words"), and "Bank or card" or "Cash"; every row has a dashed edge (nothing is proven in step 1). Loading: the app's skeleton rows. Failure: "Couldn't load your notes." with "Try again". Empty: "No notes yet. Type one the moment you pay." with a button "Write a note" (`useOpenQuickNote`). A button "Write a note" in the header when there are notes. `usePreventScreenCapture()`.
 - A row opens `NoteEditSheet` (an `AppModal`; no second modal opened while its parent is closing, see `NESTED_MODAL_DISMISS_MS`): amount, words, the date through the app's `DateField` (no later than today, no earlier than 366 days back), the two choices, "Save changes", and "Remove note", which asks through `appAlert` "Remove this note?" with "Remove" and "Keep".
-- `NotesCard`: "Your notes", the total, `notesTotalLine(count)`, the whole card a button that opens `Notes` (label "Your notes, ₹450 in 3 notes, outside your proven total").
+- `QuickNoteScreen` gains its text button "See all" under the footer line, with the box and outside the part that scrolls. It opens `Notes` with `navigation.navigate('More', { screen: 'Notes', initial: false })` and calls no `goBack()`: the typing screen sits over the tabs, and opening a page inside a tab closes it (`fynOverTabs.integration.test.tsx` proves this on the real routers, with the More menu left under the page). It is shown only when there is a note to see: the server's count is above 0, or a note was saved in this visit. Tests: `describe('"See all"')` in `QuickNoteScreen.test.tsx`. The card below is also the first thing in the app that opens the typing screen, through `useOpenQuickNote()`.
+- `NotesCard`: "Your notes", the total in plain ink, `notesTotalLine(count)`, inside a dashed edge. It holds two buttons side by side, never one inside the other: the body opens `Notes` (label "Your notes, ₹450 in 3 notes, outside your proven total"), and a round plus, "Write a note", opens the typing screen. It draws nothing while quick notes are off (even with notes kept from an earlier visit), while the notes are on their way, when they could not be read, and when there are none.
+- `useQuickNotesOn()` also returns `failed`: the plan could not be read and there is no earlier answer. The list needs it to say "Couldn't load your notes." instead of waiting for ever; "Try again" then reads the plan again, and the notes once the plan says quick notes are on.
+- The sheet, as built: header "Change note"; the amount in a box of its own, read by the rules of the typed line (`readNoteAmount`: "1,300", "12.5", "2k"); "Enter an amount above 0, with at most two decimals." once something is typed that cannot be saved; "Use 140 characters or fewer." for long words; the date offers today back to 366 days, and also the note's own day when that is older; "Save changes" closes without a server call when nothing was changed; one change at a time, and no way out of the sheet while one is on its way; a refusal shows "Not saved." and the server's reason, anything else "Not saved. Try again."; a 404 has the plan and the notes read again; "Remove note" asks "Remove this note?" / "This cannot be undone." with "Keep" and "Remove"; a note the server no longer has counts as removed; a failed remove says "Not removed. Try again.". Error reports carry `quick-note:change` or `quick-note:remove`, a code and a duration, never the note.
+
+- Seen on an iPhone simulator against a local server (31 December 2026), and changed, each with a test written first:
+  - The Home card's dashed edge is a frame of its own inside the card (`notes-card-edge`). On an iPhone the card is a glass panel of the phone's, and a dashed border set on it was not drawn at all.
+  - The sheet's room for the phone's clock belongs to the dimmed page above it (`minHeight` on the "Close" area), not a gap over the sheet: as a gap it left a band of the page with no dimming.
+  - While the keyboard is up the sheet keeps no room for the phone's own edge, which is under the keyboard; with it, "Remove note" was half out of sight.
+  - `DateField` takes `required`: a date that is always set offers no "Clear". The sheet passes it, since a note always has a day.
+  - Pulling Home down reads the notes again, on both versions of Home. Notes are not part of the change stamp, so this is how a note written on another phone reaches the card.
+  - A row's amount keeps to 55% of the row, on one line, shrunk to fit. With the phone's text set large a long amount otherwise left the words a sliver.
+- Looked at there and found right: the card (light, dark, large text) and both of its buttons; the list's day groups, dashed rows, a long line of words on two lines, "No words"; the sheet opening on the note, the keyboard, a changed amount saved and the total following it, the date picker, "Remove note" asking over the sheet, "Keep", "Remove"; "Write a note"; saving a note and "See all" closing the typing screen with the More menu under the list; the empty list; pull to refresh on the list; the largest amount a note can hold at large text. Not looked at: Android, a real phone, a screen reader reading it aloud, the smallest iPhone, the refusal and no-signal messages (tests only).
 
 - [ ] **Step 1: Write the failing tests.**
 
@@ -449,7 +494,7 @@ it('shows the total and opens the notes list');
 ```
 
 - [ ] **Step 2: Run; they fail.**
-- [ ] **Step 3: Write the three files and register `Notes` in the More stack** (`options={{ title: '' }}`, as `People` has). Mount `<NotesCard />` in both dashboards, below the money figures and above the transactions list; in `MoneyFlowScreen` and `ClassicDashboardScreen` it must sit outside every block that computes or shows a proven total.
+- [ ] **Step 3: Write the three files and register `Notes` in the More stack** (`options={{ title: '' }}`, as `People` has). Mount `<NotesCard />` in both dashboards, below the money figures and above the transactions list; in `MoneyFlowScreen` and `ClassicDashboardScreen` it must sit outside every block that computes or shows a proven total. As built: in `MoneyFlowScreen` between the notices and the month's transactions; in `ClassicDashboardScreen` after the financial note card and before "Recent Transactions". Each dashboard's own test file checks the card is there with notes, absent without, and that no other figure on the page moves.
 - [ ] **Step 4: Run the three test files, `MoneyFlowScreen.test.tsx`, `ClassicDashboardScreen`'s tests and the guard; all pass. Commit.** `feat(mobile): see, change and remove quick notes`
 
 ### Task 9: the link, the quick-actions tile, the Back Tap page, the website redirect
@@ -468,7 +513,23 @@ it('shows the total and opens the notes list');
   - `AppPathTarget` gains `| { screen: 'QuickNote' }`; `parseAppPathDeepLink` returns it for the path `/app/note` exactly (not `/app/note/x`).
   - `RootParamList = AuthStackParamList & AppTabParamList & Pick<OverTabsParamList, 'QuickNote'>`.
   - `QuickActionSheet` prop `onQuickNote?: () => void` (left out while the switch is off); `tilesFit(windowWidth: number, fontScale: number, count: number): boolean`.
+  - `QuickNoteScreen` gains, on iPhone only, its text button "Open this faster", which opens `QuickNoteShortcut`. Tests in `QuickNoteScreen.test.tsx`: shown on iPhone, absent on Android. The link opens the typing screen with no screen under it to go back to only if the tabs are missing, which cannot happen (`Tabs` is always the first route over the tabs); the test for the link checks that Close still lands on a tab.
   - `QUICK_NOTE_APP_LINK: string` exported from `QuickNoteShortcutScreen.tsx`, built with `Linking.createURL('app/note')` from `expo-linking` (confirm on the Expo 58 linking page what it returns in a store build and in a dev build; the expected values are `finora://app/note` and `finora-dev://app/note`).
+
+- As built (31 December 2026), where it differs from the lines above or adds to them:
+  - The page exports a function, `quickNoteAppLink(): string`, not the constant `QUICK_NOTE_APP_LINK`. `Linking.createURL` throws when it cannot read the app's settings, and this file is loaded with the tabs, so a throw at load would take the whole app down. The function checks what it gets with the app's own link reader (`parseAppPathDeepLink`) and falls back to `finora://app/note`. If the fallback is ever wrong the page shows a link that opens nothing, which is why the check is there.
+  - The https forms and a trailing slash also open the typing screen (`https://app.fynora.net/app/note/`), since `parseAppLink` already strips the slash.
+  - `tilesFit` takes the count but does not cap the text scale; the behaviour for three tiles is what it was.
+  - "Open this faster" is always shown on an iPhone, beside "See all" in one row (`quick-note-links`) that wraps at large text.
+  - The Back Tap page shows the link as text that can be selected, under step 1 with the "Copy link" button, and says "Not copied. Press and hold the link to copy it." when the phone refuses the copy.
+  - `docs/engineering/mobile/mobile-setup.md` lists `/app/note` among the claimed paths (and `/pass`, which was missing), and says neither is emailed.
+  - `scripts/check-nav-tracking-coverage.py` needed no change.
+- Found on an iPhone simulator against a local server (31 December 2026), each traced with a temporary print before any change, then fixed with a test written first:
+  - **A link sent before sign-in was lost.** The app lock draws "Set a PIN" instead of the app, so the navigator and the hook holding the link were unmounted; after setup the app opened on Home. The same was true of every emailed link this hook handles, and a link that arrived while only the lock screen of a closed app was showing had no listener at all. `useAppPathLinkInbox(signedIn)` now keeps the waiting link above the lock: `App.tsx` mounts it inside `AuthProvider` and before `AppLockGate`. It listens only while no navigator does, keeps the newest link, drops it at sign-out (five wrong PINs sign out with no navigator there), and a link that came in behind the lock wins over the older link the app was opened with. The other link hooks (email change, referral, a shared file) were not changed and were not checked for the same loss.
+  - **The keyboard came up over the lock's number pad.** The Shortcut's link reaches the app a moment before the app decides to lock. The typing screen opened and took the keyboard, the lock put it away, and about a tenth of a second later the box had the keyboard again with no call from the screen (what gives it back was not established; it is not the screen's own effect, which did not run). Under the lock the box is now not editable, and it hands the keyboard straight back if it is given it.
+- Looked at there and found right: the link with the app open (over the open tab, one close returns to it), sent twice (one typing screen), sent during "Set a PIN" (opens after the PIN), with the app locked in the background (lock first, no keyboard, then the typing screen with the keyboard), and with only the lock screen of a just-started app showing; the tile first of three in one row, and in rows at the largest text; the Back Tap page in light, dark and the largest text, its last line clear of the tab bar; "Copy link" turning to "Copied" and back, and the phone's clipboard holding the link shown; "Open this faster" beside "See all". The installed development build's link is `finora://app/note`.
+- Not seen there: four tiles in two rows of two (needs Ask Fyn, which needs the AI consent; tests only), the app started from nothing by the link itself (the development build starts through its own launcher), Android, a real phone, a screen reader reading aloud, and Back Tap itself.
+- A development build shows a red banner, "The action 'NAVIGATE' ... was not handled by any navigator", for every `finora://app/...` link, the settings link included: the navigation container is given the `finora://` prefix with no screen map and tries the path as a screen name. It was there before this work, it is not shown in a store build, and it is left alone here.
 
 - [ ] **Step 1: Write the failing tests.**
 
@@ -520,13 +581,45 @@ it('sends /app/note to the dashboard');            // same assertion style as th
   - Type `250 chai`, Return; `80 auto`, Cash, Save note; Undo the second; Done. The dashboard card shows ₹250 in 1 note; the dashboard's own money figures are the same as before the notes (note them down first).
   - Notes list: change the amount and date of the note, then remove it.
   - Kill the app with `12 te` typed; open the link: `12 te` is back.
+  - Type three lines one after another without a pause (`45 samosa`, Return, `60 lassi`, Return, `15 pen`): two notes are saved whole and `15 pen` is in the box, nothing run together. Then stop the local server, save a line, and check the "Not saved" row: "Try again" with the server back saves it; "Edit" puts it back into an empty box. Save a line with the server stopped, kill the app, start the server, open the screen: the line saves itself.
   - Switch `QUICK_NOTES` off in the local database, reopen the app: no tile, no card, the link only opens the app.
   - Largest text size and the smallest iPhone in the simulator list: "Save note" is reachable above the keyboard, nothing is cut off. Dark look. VoiceOver labels read through the simulator's accessibility tree (each button has a name; the saved line is announced).
   - In the simulator's Shortcuts app, an "Open URLs" action with the copied link opens the typing screen. (Back Tap itself is not on a simulator.)
 - [ ] **Step 3: Android emulator** (start it with `-gpu host`): the tile, the typing screen, Return saves, the back button closes the typing screen, `adb shell am start -a android.intent.action.VIEW -d "finora-dev://app/note"`, largest text (letters not cut at the curve of buttons), the lock.
+  - Not established anywhere yet, and to be tried here and on a real phone (Step 6): on Android, whether a key pressed in the same instant as Return can leave the old line in the box at all, as it does on iPhone, and whether the screen then reads only the new letters; and on either phone, what a backspace does while the box is still reporting the old line (the screen then takes the report as it stands, so the old line shows in the box again, where it can be seen and deleted; nothing is saved by it). Both need keys faster than the simulator tools send them reliably.
 - [ ] **Step 4: Fix everything found; rerun Steps 1 to 3 for what changed.** Reread the diff against the spec sections 2, 3, 5 and 6 and against this plan's "Calls made while planning".
 - [ ] **Step 5: Check visibility, push, open the pull request.** The description lists: what a customer sees; that it needs a store build; that the website file `apple-app-site-association` changed and goes live at merge (older app versions opened by `/app/note` simply open); what was checked on simulators; and what was not checked: a real iPhone, a real Android phone, Back Tap itself, and the wording of the five steps. Attach pictures of the three screens taken with the simulator's own screenshot tool. If the screenshot block turns them black, say so in the description; do not change `ALLOW_SCREEN_CAPTURE`.
+- As run (31 December 2026). Everything below was seen on simulators and an emulator against a local server with a local test account; nothing here was seen on a real phone.
+  - **Found and fixed, each with a test written first:**
+    1. *Four tiles took a row each.* The wrapping row asked of each tile a width worked out from the screen, a hair too wide once the sheet's edge line is counted. Four tiles are now two rows of two equal shares.
+    2. *"Change note": the calendar opened under the number pad* (iPhone). The shared date field now puts the keyboard away when its iPhone calendar opens. This changes every screen that uses the date field.
+    3. *Largest text: the part above the box stayed at its top* (iPhone). Asked to show its end while the keyboard was still rising, it did not move; it is asked again once the keyboard has risen.
+    4. *The link arrived while a sheet was open.* A sheet is drawn above every screen, so the typing screen opened under it and typed letters went into a box nobody could see. The quick-actions sheet now closes when another screen comes over the tabs, and under any other sheet the typing screen behaves as it does under the lock (no keyboard, no typing) until the sheet is gone. The shared sheet component now counts how many sheets are up.
+    5. *Step 2 of the Back Tap page did not match iOS 27.* A new shortcut there opens on a page with no "Add Action"; the list of actions is behind Edit and is searched. On iOS 27 and later step 2 reads "Open the Shortcuts app and tap +. If you see Edit, tap it. Then search for Open URLs and tap it."; earlier versions keep the old words, which were not looked at (only the iOS 27 simulator is installed). The first run of the shortcut asks whether it may open Fynora, so the page gained the line "If your iPhone asks whether the shortcut may open Fynora, tap Allow."
+    6. *Android: the keyboard did not always come.* Three cases, each traced with the keyboard's own state read from the system: opened from the quick-actions tile, the box counted as focused and no keyboard came; after the back button had put the keyboard away, opening the screen again did nothing, because a box that already holds the focus is not given the keyboard by being asked; and after a lock that came down over the open screen with the keyboard up, asking as the lock lifted brought nothing. On Android the screen now lets go of the focus first when the box holds it with no keyboard, asks again when the screen has finished sliding in, and looks twice more (0.4 and 1 second after asking) and asks again if the keyboard has not come. Once the keyboard has come the looking stops, so a person who puts it away keeps it away. iPhone behaviour is unchanged.
+  - **Seen working, iPhone (iPhone 18 Pro and iPhone 17e simulators, iOS 27.0):** every line of Step 2, and in addition: the link held under the lock is forgotten after "Forgot PIN?" and a new sign-in; the Shortcuts app's "Open URLs" action opens the typing screen after the lock; both sheet cases of finding 4.
+  - **Seen working, Android (an emulator made for this check, Android 17, 1080 by 2424, host graphics, a debug build of this branch):** the tile; the typing screen with the keyboard; the keyboard's own action key saves; the save button with Cash saves a cash note (read back from the local database); Undo; the back button puts the keyboard away and a second press closes the screen; the link with the app in front, with the screen already open, with the quick-actions sheet open, and under the lock (no keyboard over the lock, then the typing screen with the keyboard); a lock after more than a minute in the background; the notes list and "Change note" with the number pad up and the system date picker over it; the largest text size (2.0) for the lock, the typing screen, the quick-actions sheet, the notes list and "Change note".
+  - **Could not be seen:** Back Tap itself and the Settings path of step 4 (not on a simulator); iOS versions before 27; on Android, a start from nothing by the link (a development build shows its own launcher first) and the Step 3 questions about a key pressed in the same instant as Return and a backspace during the old line's report (the emulator's keys cannot be pressed that precisely).
+  - **Seen and not explained:**
+    - On Android, a link sent while the development build was still starting (before the lock was on screen) was not followed: after the PIN the app showed Home. With the lock visibly on screen first, it was followed every time. A store build has no such long start, and a link that starts the app arrives another way; whether a store build can lose a link in its first second was not established.
+    - On the iPhone simulator, one machine-typed line at the tool's fastest key speed was saved with one character out of place. Fourteen further fast runs with a print on the typed text all arrived in order. The cause was not found; the app only ever shortens the text it is given.
+    - On both iPhone simulators the first four taps on "Set a 4-digit PIN" right after signing in did not count; later taps did. Not part of this change and not traced.
+  - **Checks, on the final code:** recorded in the pull request.
 - [ ] **Step 6: For Sid, on a real iPhone with the store build or a dev build:** follow the five steps exactly as written; say which words do not match the phone. Try the web link `https://app.fynora.net/app/note` in a Shortcut too and say whether Safari opens first. The page's text is corrected from his answer before the store build is sent for review.
+  - **As run, 1 January 2027.** Sid followed the steps on his own iPhone (iOS 27) and sent a picture of each screen; the phone could not be driven from the Mac (no Apple account in Xcode to sign the helper, and iPhone Mirroring was never set up).
+    - Matched the page: + opens straight on a search box (no Edit there, so "If you see Edit" stays a maybe); the action is "Open URLs"; Settings, Accessibility, Touch, Back Tap; the iPhone asked for permission the first time; tapping the back twice opened Fynora.
+    - Did not match, and changed for iOS 27 and later: step 3 did not say where the link goes (a faint word "URL" in the action's row) or how to name the shortcut (the menu under the name at the top, "Rename"); step 4 left out the "Shortcuts" row after Double Tap and the tick at the top of that page.
+    - Not established: the words of the permission question; whether the shortcut is kept without the tick; the web link in a Shortcut (not tried, so whether Safari opens first is still open); the typing screen from Back Tap (the phone's store build is from before Quick note).
+
+  - **Review of the phone change, 1 January 2027** (no agents; every fix had a test that failed first). Found and fixed:
+    - A line still waiting its turn after the typing screen had gone was sent under whichever session the phone had by then (lines go one after another, and a request can take 30 seconds to give up). It is now sent only while it is still kept on the phone, which the end of a session clears. A sign-in also clears the half-typed line and every kept line before the session starts (`persist()` in `AuthContext`, the one function all seven ways of signing in go through).
+    - A save answered after the screen has gone is no longer read out.
+    - The day above the box said "Today" for a kept line from an earlier day that "Edit" gave back and that would be saved under its own day. It now shows that day. A line whose day is more than 365 days back is saved under today (`noteDayStillTaken`), since the server refuses the old day.
+    - Words past 140 characters were cut off at the save without a word. The line now stays, Save is off, and the screen says "Use 140 characters or fewer." (`noteLineFits`).
+    - A line "Edit" gave back and then changed went under a new key, so a first sending the server had kept (answer never arrived) left a second note. It now goes under the key it had, marked `edited`; if the server answers with an earlier note that differs, that note is changed (`notesApi.update`); if that note was removed since, the line is saved as a new note under a new key. The key and day are kept with the half-typed line (`given` in the draft), so this holds after the screen is closed and opened again. A key that a kept line still has is not used by the box as well.
+    - A line could be taken in the instant before the kept lines had been read, so more than three could wait and, on several such visits in a row, more than the phone has places for. No line is taken now until the kept lines have been read.
+    - Checked and left as built: the first number in a line is the amount ("2 chai 40" is ₹2, shown above the box before the save); a comma that is not a thousands or lakhs comma ("12,5") is refused, not read as 125, in the line and in the amount box of "Change note" (tests already there). That box therefore takes no decimals on a phone whose number pad has a comma and no point; the typing line does.
+    - Checked by tests only. None of these fixes was looked at on a simulator or a phone.
 
 ### Task 11: after the store build is live
 
