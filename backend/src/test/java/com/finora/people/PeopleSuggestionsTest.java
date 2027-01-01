@@ -342,6 +342,22 @@ class PeopleSuggestionsTest {
         assertThat(kinds()).isEmpty();
     }
 
+    /** Nobody owed anybody for the notes, so money that person sends later is not them paying it back. */
+    @Test
+    void aPaymentTheUserGotCashForIsNeverOfferedAsTheLoanBeingPaidBack() {
+        UUID cash = UUID.randomUUID();
+        categories.put(cash, "Cash Withdrawal");
+        Transaction swap = debit(2000, TODAY.minusDays(40), "vpa:friend.k", cash);
+        credit(2000, TODAY.minusDays(5), "vpa:friend.k", null);
+        // Filed there by Fynora's own guess, it may still have been a loan.
+        assertThat(kinds()).contains("PAYBACK_CHECK");
+        swap.setCategoryManuallySet(true);
+        assertThat(kinds()).doesNotContain("PAYBACK_CHECK");
+        Transaction loan = debit(900, TODAY.minusDays(60), "vpa:friend.k", null);
+        assertThat(build().items()).filteredOn(i -> i.kind().equals("PAYBACK_CHECK")).singleElement()
+                .satisfies(i -> assertThat(i.relatedTxnId()).isEqualTo(loan.getId()));
+    }
+
     /** Situation 8: the user's own rent share sent to the flatmate who pays the owner is Rent, not a loan. */
     @Test
     void noLentCheckWhenTheUserFiledItAsSpending() {
