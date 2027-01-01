@@ -250,6 +250,54 @@ class PeopleLedgerFriendBillTest {
         assertThat(l.openParts()).isEmpty();
     }
 
+    /** Rahul paid a loan back, or the user let it go, and the same day the user paid him in cash: nothing is left. */
+    @Test
+    void cashTheSameDayAsMoneyBackSettlesWhatTheUserOwes() {
+        for (LoanEntry.Direction how : List.of(LoanEntry.Direction.PAID_BACK, LoanEntry.Direction.LET_GO)) {
+            rows.clear();
+            Transaction lent = row(Transaction.Type.EXPENSE, 400, nov(19), RAHUL);
+            // A let-go is dated by its loan, so there the cash is saved on the loan's own day.
+            LocalDate day = how == LoanEntry.Direction.LET_GO ? nov(19) : nov(20);
+            Transaction about = how == LoanEntry.Direction.LET_GO ? lent : row(Transaction.Type.INCOME, 400, day, RAHUL);
+            PeopleLedger.OtherBillView dinner = friendBill(RAHUL, nov(16), 300);
+            PeopleLedger l = build(List.of(entry(RAHUL, lent, LoanEntry.Direction.LENT, 400), entry(RAHUL, about, how, 400),
+                    cashFromUser(RAHUL, 300, day)), List.of(), List.of(dinner));
+            assertThat(l.balances()).as(how.name()).doesNotContainKey(RAHUL);
+        }
+    }
+
+    /** Cash for a loan dated tomorrow used to do nothing; the real repayment after it must not hide another debt. */
+    @Test
+    void cashThatDidNothingBeforeDoesNotAddToTheUsersLaterRepayment() {
+        LoanEntry borrowed = entry(RAHUL, row(Transaction.Type.INCOME, 400, nov(22), RAHUL), LoanEntry.Direction.BORROWED, 400);
+        ReflectionTestUtils.setField(borrowed, "createdAt", Instant.parse("2026-11-21T05:00:00Z"));
+        LoanEntry cash = cashFromUser(RAHUL, 400, nov(21));
+        LoanEntry repaid = entry(RAHUL, row(Transaction.Type.EXPENSE, 400, nov(24), RAHUL), LoanEntry.Direction.REPAID, 400);
+        PeopleLedger.OtherBillView dinner = friendBill(RAHUL, nov(23), 300);
+        PeopleLedger l = build(List.of(borrowed, cash, repaid), List.of(), List.of(dinner));
+        // 700 owed, 400 sent: the cash counts for the 300 the repayment did not need, and never past it.
+        assertThat(l.balances()).doesNotContainKey(RAHUL);
+        // With no later repayment the cash pays the loan whole.
+        assertThat(build(List.of(borrowed, cash), List.of(), List.of(dinner)).balances().get(RAHUL).owedToUser())
+                .isEqualByComparingTo("-300");
+    }
+
+    /** Money sent for a loan dated tomorrow, more than the loan: the extra still counts, either way round. */
+    @Test
+    void moneyOverALoanDatedTomorrowStillCounts() {
+        for (boolean userOwes : new boolean[]{true, false}) {
+            rows.clear();
+            LoanEntry loan = entry(RAHUL, row(userOwes ? Transaction.Type.INCOME : Transaction.Type.EXPENSE, 400, nov(22), RAHUL),
+                    userOwes ? LoanEntry.Direction.BORROWED : LoanEntry.Direction.LENT, 400);
+            LoanEntry back = entry(RAHUL, row(userOwes ? Transaction.Type.EXPENSE : Transaction.Type.INCOME, 500, nov(21), RAHUL),
+                    userOwes ? LoanEntry.Direction.REPAID : LoanEntry.Direction.PAID_BACK, 500);
+            ReflectionTestUtils.setField(loan, "createdAt", Instant.parse("2026-11-21T05:00:00Z"));
+            ReflectionTestUtils.setField(back, "createdAt", Instant.parse("2026-11-21T06:00:00Z"));
+            assertThat(build(List.of(loan, back), List.of(), List.of()).balances().get(RAHUL).owedToUser())
+                    .isEqualByComparingTo(userOwes ? "100" : "-100");
+        }
+    }
+
     @Test
     void cancelOutWithLent() {
         Transaction lent = row(Transaction.Type.EXPENSE, 5000, dec(1), RAHUL);

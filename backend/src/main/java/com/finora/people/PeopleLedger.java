@@ -865,6 +865,22 @@ public final class PeopleLedger {
         return least.max(BigDecimal.ZERO);
     }
 
+    /** The mirror of {@link #notClosedLater} for the {@code owed} the user owes: what no later repayment needs. */
+    private static BigDecimal notRepaidLater(int at, List<Event> list, BigDecimal owed, Map<Event, Event> partPayments) {
+        BigDecimal left = owed;
+        BigDecimal least = owed;
+        for (Event o : list.subList(at + 1, list.size())) {
+            if (o.cap().whileUserOwes()) {
+                if (left.signum() <= 0) continue;
+                left = left.subtract(o.cap() == Cap.UP_TO_ZERO ? o.amount().min(left) : o.amount());
+                least = least.min(left);
+            } else if (o.cap() == Cap.NONE && o.amount().signum() < 0 && !o.letGo() && !partPayments.containsKey(o)) {
+                left = left.add(o.amount().abs());
+            }
+        }
+        return least.max(BigDecimal.ZERO);
+    }
+
     /**
      * The debt a close says it is for, or null when it names none: a part's own payment is that part's, and a
      * let-go on a lent payment is that loan's.
@@ -913,7 +929,8 @@ public final class PeopleLedger {
         Map<String, Balance> out = new LinkedHashMap<>();
         byPerson.forEach((person, list) -> {
             // Same day: what opens a balance (lent, borrowed) before what closes one, so a loan and its
-            // repayment on one day meet; then money out before money in, as before.
+            // repayment on one day meet; then money out before money in, as before. Cash from the user comes last:
+            // it settles what they owe once the day's money back and let-go are in.
             Map<Event, LocalDate> turns = new IdentityHashMap<>();
             for (Event e : list) turns.put(e, turn(e, list, zone));
             // A part's own payment can be dated before its bill: it waits for it, or it would pay another debt
@@ -924,6 +941,7 @@ public final class PeopleLedger {
             boolean waited = list.stream().anyMatch(e -> turns.get(e).isAfter(e.date()));
             list.sort(Comparator.comparing((Event e) -> turns.get(e))
                     .thenComparing(e -> e.cap() == Cap.NONE && !e.letGo() ? 0
+                            : e.cap() == Cap.UP_TO_ZERO ? 3
                             : waited && closesWithoutPayment(e) || turns.get(e).isAfter(e.date()) ? 1 : 2)
                     .thenComparing(e -> -e.amount().signum()));
             Map<Event, BigDecimal> met = metByName(list, partPayments);
@@ -939,6 +957,11 @@ public final class PeopleLedger {
                 if (e.cap().whileUserOwes()) {
                     if (total.signum() >= 0) continue;
                     if (e.cap() == Cap.UP_TO_ZERO) amount = amount.min(total.negate());
+                    // What waited, or cash beside something that did, leaves open what the user repaid later.
+                    if (e.cap() == Cap.UP_TO_ZERO ? waited : turns.get(e).isAfter(e.date())) {
+                        BigDecimal room = notRepaidLater(at, list, total.negate(), partPayments);
+                        if (room.compareTo(total.negate()) < 0) amount = amount.min(room);
+                    }
                 } else if (e.cap() != Cap.NONE && total.signum() <= 0) {
                     if (e.cap() == Cap.WHILE_OWED) reclaim(amount.abs(), letGoLeft, reclaimed);
                     continue;
@@ -950,7 +973,16 @@ public final class PeopleLedger {
                 }
                 // Money marked paid back that waited leaves open what was then closed another way, as cash does.
                 if (e.cap() == Cap.WHILE_OWED && turns.get(e).isAfter(e.date())) {
-                    amount = amount.abs().min(notClosedLater(at, list, total, partPayments)).negate();
+                    BigDecimal room = notClosedLater(at, list, total, partPayments);
+                    if (room.compareTo(total) < 0) amount = amount.abs().min(room).negate();
+                    else {
+                        // Nor does it count again what the parts' own payments closed that day; more than that is
+                        // money over what was owed, and still counts.
+                        BigDecimal onParts = BigDecimal.ZERO;
+                        for (Event o : list.subList(0, at))
+                            if (partPayments.containsKey(o) && turns.get(o).equals(turns.get(e))) onParts = onParts.add(o.amount().abs());
+                        if (onParts.signum() > 0) amount = amount.abs().min(total.max(amount.abs().subtract(onParts))).negate();
+                    }
                 }
                 // More back than is owed: the excess takes back a let-go before it flips the balance.
                 if (e.cap() == Cap.WHILE_OWED && amount.abs().compareTo(total) > 0) {
@@ -978,7 +1010,8 @@ public final class PeopleLedger {
                         else if (LoanEntry.Direction.BORROWED.name().equals(e.kind())) watched[3] = watched[3].add(take);
                     }
                     // A part opens while the user owes them: money or cash left over from before paid that much of
-                    // it, a let-go left over lets that much go, and what the user borrowed, or a bill they paid for the user, cancels it out.
+                    // it, a let-go left over lets that much go, and what the user borrowed, or a bill they paid
+                    // for the user, cancels it out.
                     BigDecimal[] opening = closedOnPersonPage.get(e);
                     if (opening != null) {
                         String owedFor = ((Event) head[2]).kind();

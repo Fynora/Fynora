@@ -407,6 +407,16 @@ class PeopleLedgerTest {
                 splitOn("2026-11-24T05:00:00Z", dinner(1000, d(11, 25)), two)).balances()).doesNotContainKey(RAHUL);
     }
 
+    /** Money marked paid back did nothing, so 100 of it was marked on the bill too: he paid 500, not 600. */
+    @Test
+    void moneyMarkedPaidBackAndOnItsPartTheSameDayCountsOnce() {
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 500, false, new PeopleLedger.PayView(null, BigDecimal.valueOf(100), d(11, 21)));
+        LoanEntry back = savedAt(entryFor(RAHUL, from(RAHUL, 500, d(11, 21)), LoanEntry.Direction.PAID_BACK, 500), "2026-11-21T06:00:00Z");
+        PeopleLedger l = buildSplits(List.of(), List.of(back), splitOn("2026-11-21T05:00:00Z", dinner(1000, d(11, 22)), rahul));
+        assertThat(l.balances()).doesNotContainKey(RAHUL);
+        assertThat(l.openParts()).isEmpty();
+    }
+
     /** The same for a loan let go after the cash tap, whichever order the entries are read in. */
     @Test
     void cashThatDidNothingBeforeDoesNotCloseALetGoLoanTwice() {
