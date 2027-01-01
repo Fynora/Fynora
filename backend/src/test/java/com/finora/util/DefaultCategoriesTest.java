@@ -32,9 +32,48 @@ class DefaultCategoriesTest {
     }
 
     @Test
-    void householdHelp_isADefaultWithTheTokensV349Seeds() {
+    void householdHelp_isADefault() {
         // A relationship tag (Cook, Maid, ...) files into it, so it must exist in every account.
         assertThat(DefaultCategories.canonical("household help")).contains("Household help");
-        assertThat(DefaultCategories.iconAndColor().get("Household help")).containsExactly("home", "teal");
+    }
+
+    /** Written out, so that a changed look fails here: V403 gave existing accounts these same 29. */
+    @Test
+    void eachDefaultHasItsOwnLook() {
+        assertThat(DefaultCategories.iconAndColor().entrySet().stream()
+                .map(e -> e.getKey() + "/" + String.join("/", e.getValue())))
+                .containsExactly(
+                        "Salary/briefcase/olive",
+                        "Interest & Cashback/coins/indigo",
+                        "Rent/home/purple",
+                        "Household help/spray-can/sky",
+                        "Groceries/shopping-basket/green",
+                        "Dining/utensils/orange",
+                        "Transport/car-front/blue",
+                        "Utilities/zap/teal",
+                        "Shopping/shopping-bag/pink",
+                        "Health/heart-pulse/red",
+                        "Personal Care/scissors/rose",
+                        "Entertainment/clapperboard/magenta",
+                        "Investments/sprout/forest",
+                        "Fees/Interest/percent/slate",
+                        "Transfer/arrow-left-right/gray",
+                        "Friend Repayment/heart-handshake/teal",
+                        "Personal Transfer/users/sky",
+                        "Loan EMI/landmark/brown",
+                        "Insurance/shield/navy",
+                        "Education/graduation-cap/indigo",
+                        "Subscriptions/tv/yellow",
+                        "Travel/plane/sky",
+                        "Gifts & Donations/gift/rose",
+                        "Pets/paw-print/brown",
+                        "Home & Furnishing/sofa/yellow",
+                        "Taxes/receipt/slate",
+                        "Cash Withdrawal/banknote/forest",
+                        "Business Expenses/building-2/navy",
+                        "Other/tag/gray")
+                .doesNotHaveDuplicates();
+        assertThat(DefaultCategories.iconAndColor().values().stream().map(look -> String.join("/", look)))
+                .as("no two look the same").doesNotHaveDuplicates();
     }
 }
