@@ -82,6 +82,12 @@ export function longMonth(month: string, withYear = false): string {
   return withYear ? `${NAMES[m - 1]} ${y}` : NAMES[m - 1];
 }
 
+/** YYYY-MM-DD of a YYYY-MM month's last day. */
+export function lastDayOf(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+}
+
 /** The months from first to last, as YYYY-MM. Both ends included, newest first; none when the last month is before the first. */
 export function monthsBetween(first: string, last: string): string[] {
   const months: string[] = [];

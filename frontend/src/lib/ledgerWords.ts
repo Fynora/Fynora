@@ -1,5 +1,5 @@
-import { rupees } from '../pages/dashboard/rupees';
-import type { LedgerView } from './ledgerAddress';
+import { rupees } from './rupees';
+import type { LedgerView } from './ledgerView';
 
 /** The kinds a payment can be filtered by, in the order the Filters menu lists them. */
 export const KINDS: readonly { status: string; name: string }[] = [

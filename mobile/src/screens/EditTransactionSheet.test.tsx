@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { CategoryPickerModal } from '../components/CategoryPickerModal';
 import { EditTransactionSheet } from './EditTransactionSheet';
 import { categoriesApi, transactionsApi, peopleApi } from '../api/endpoints';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
@@ -8,7 +9,7 @@ import type { Transaction } from '../types';
 import { expectHaptics } from '../test/haptics';
 
 jest.mock('../api/endpoints', () => ({
-  transactionsApi: { update: jest.fn(), similar: jest.fn() },
+  transactionsApi: { update: jest.fn(), similar: jest.fn(), search: jest.fn() },
   categoriesApi: { list: jest.fn(), options: jest.fn() },
   // The tag question (relationships spec §5.6): no one person unless a test says so.
   peopleApi: {
@@ -67,6 +68,7 @@ beforeEach(() => {
   onClose.mockReset();
   onSaved.mockReset();
   transactions.update.mockReset();
+  transactions.search.mockReset();
   // No other row from the payee unless a test says so: then a category change asks nothing.
   transactions.similar.mockReset().mockResolvedValue({ similar: 0, keptByUser: 0 });
   categories.list.mockReset().mockResolvedValue([
@@ -269,6 +271,120 @@ describe('EditTransactionSheet', () => {
     await settle();
 
     expect(screen.getByText('Travel')).toBeTruthy();
+  });
+});
+
+describe('a payment that changed while it was open', () => {
+  const CHANGED = 'This payment changed since you opened it. What you typed is kept. Save again to use it.';
+  const REOPEN = 'This payment changed since you opened it. Close it and open it again to change it.';
+  const refusedWith = (errorCode: string) => ({ response: { status: 409, data: { errorCode, message: 'server words' } } });
+  const dayHolds = (...content: Transaction[]) =>
+    transactions.search.mockResolvedValue({ content, page: 0, size: 100, totalElements: content.length, totalPages: 1 });
+  const save = async () => {
+    fireEvent.press(screen.getByRole('button', { name: /^Save Changes$/ }));
+    await settle();
+  };
+
+  it('sends the version that was opened', async () => {
+    transactions.update.mockResolvedValue(TXN);
+    renderSheet({ ...TXN, version: 0 });
+    await save();
+    expect(transactions.update.mock.calls[0][1]).toHaveProperty('version', 0);
+  });
+
+  it('sends none when the payment has none', async () => {
+    transactions.update.mockResolvedValue(TXN);
+    renderSheet();
+    await save();
+    expect(transactions.update.mock.calls[0][1]).not.toHaveProperty('version');
+  });
+
+  it.each(['TXN_037', 'CONFLICT'])('keeps what was typed and brings in the rest, on %s', async (code) => {
+    transactions.update.mockRejectedValueOnce(refusedWith(code)).mockResolvedValueOnce(TXN);
+    dayHolds({ ...TXN, version: 5, notes: 'Newer note', amount: -900 });
+    renderSheet({ ...TXN, version: 4 });
+    fireEvent.changeText(screen.getByLabelText('Merchant'), 'Sample Shop');
+    await save();
+
+    expect(screen.getByText(CHANGED)).toBeTruthy();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(transactions.search.mock.calls[0][0]).toMatchObject({ dateFrom: '2026-07-14', dateTo: '2026-07-14' });
+    expect(screen.getByLabelText('Merchant').props.value).toBe('Sample Shop');
+    expect(screen.getByLabelText('Notes').props.value).toBe('Newer note');
+    expect(screen.getByLabelText('Amount').props.value).toBe('900');
+
+    await save();
+    expect(transactions.update.mock.calls[1][1]).toMatchObject({ merchant: 'Sample Shop', notes: 'Newer note', amount: 900, version: 5 });
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a field that was emptied, and a category that was picked', async () => {
+    transactions.update.mockRejectedValueOnce(refusedWith('TXN_037')).mockResolvedValueOnce(TXN);
+    dayHolds({ ...TXN, version: 5, notes: 'Newer note', categoryName: 'Bills' });
+    renderSheet({ ...TXN, version: 4 });
+    fireEvent.changeText(screen.getByLabelText('Notes'), '');
+    fireEvent.press(screen.getByLabelText('Category'));
+    fireEvent.press(await screen.findByTestId('category-Travel'));
+    await settle();
+    await save();
+
+    expect(screen.getByLabelText('Notes').props.value).toBe('');
+    expect(screen.getByText('Travel')).toBeTruthy();
+    await save();
+    expect(transactions.update.mock.calls[1][1]).toMatchObject({ notes: '', categoryName: 'Travel', version: 5 });
+  });
+
+  it.each([
+    ['is not in its day any more', () => dayHolds()],
+    ['cannot be read', () => transactions.search.mockRejectedValue(new Error('offline'))],
+  ])('says to open it again when it %s', async (_, set) => {
+    set();
+    transactions.update.mockRejectedValueOnce(refusedWith('TXN_037'));
+    renderSheet({ ...TXN, version: 4 });
+    fireEvent.changeText(screen.getByLabelText('Merchant'), 'Sample Shop');
+    await save();
+    expect(screen.getByText(REOPEN)).toBeTruthy();
+    expect(screen.getByLabelText('Merchant').props.value).toBe('Sample Shop');
+  });
+
+  it('reads the lists again, so that opening it again shows the newer one', async () => {
+    transactions.update.mockRejectedValueOnce(refusedWith('TXN_037'));
+    dayHolds();
+    renderSheet({ ...TXN, version: 4 });
+    await save();
+    expect(invalidateFinancialData).toHaveBeenCalledTimes(1);
+  });
+
+  // Deleting the category moves its payments to another one, which is a newer version of this payment too.
+  it('is not taken for changed after its own category is deleted from here', async () => {
+    transactions.update.mockResolvedValue(TXN);
+    dayHolds({ ...TXN, version: 5, categoryName: 'Travel' });
+    renderSheet({ ...TXN, version: 4 });
+    fireEvent.changeText(screen.getByLabelText('Merchant'), 'Sample Shop');
+    await act(async () => { screen.UNSAFE_getByType(CategoryPickerModal).props.onSelectedCategoryDeleted(); });
+
+    expect(screen.getByText('Travel')).toBeTruthy();
+    await save();
+    expect(transactions.update.mock.calls[0][1]).toMatchObject({ merchant: 'Sample Shop', categoryName: 'Travel', version: 5 });
+    expect(transactions.similar).not.toHaveBeenCalled();
+  });
+
+  it('keeps the category as it is when the payment cannot be read after that', async () => {
+    transactions.update.mockResolvedValue(TXN);
+    transactions.search.mockRejectedValue(new Error('offline'));
+    renderSheet({ ...TXN, version: 4 });
+    await act(async () => { screen.UNSAFE_getByType(CategoryPickerModal).props.onSelectedCategoryDeleted(); });
+    await save();
+    expect(transactions.update.mock.calls[0][1]).toMatchObject({ categoryName: null, version: 4 });
+  });
+
+  it('leaves any other refusal as it was', async () => {
+    transactions.update.mockRejectedValueOnce(refusedWith('TXN_001'));
+    renderSheet({ ...TXN, version: 4 });
+    await save();
+    expect(transactions.search).not.toHaveBeenCalled();
+    expect(invalidateFinancialData).not.toHaveBeenCalled();
+    expect(screen.queryByText(CHANGED)).toBeNull();
   });
 });
 
