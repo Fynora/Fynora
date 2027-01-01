@@ -58,7 +58,7 @@ export function FilterChips({ view, categories, accounts, waiting, payeeName, on
     <View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={styles.row}>
         {waiting > 0 && !view.payeeOf && !view.personOf ? (
-          <Chip icon="sparkles-outline" label={`${waiting} to sort`} spoken={`${waiting} ${waiting === 1 ? 'payee' : 'payees'} to sort`} onPress={onSort} />
+          <Chip ask icon="sparkles-outline" label={`${waiting} to sort`} spoken={`${waiting} ${waiting === 1 ? 'payee' : 'payees'} to sort`} onPress={onSort} />
         ) : null}
         {direction('EXPENSE', 'Money out')}
         {direction('INCOME', 'Money in')}
@@ -80,17 +80,17 @@ export function FilterChips({ view, categories, accounts, waiting, payeeName, on
   );
 }
 
-/** One pill. `on` undefined: it is not a choice that can be on. */
-export function Chip({ label, spoken, on, icon, after, onPress }: {
-  label: string; spoken?: string; on?: boolean; icon?: IconName; after?: IconName; onPress: () => void;
+/** One pill. `on` undefined: it is not a choice that can be on. `ask`: something waits for an answer. */
+export function Chip({ label, spoken, on, ask, icon, after, onPress }: {
+  label: string; spoken?: string; on?: boolean; ask?: boolean; icon?: IconName; after?: IconName; onPress: () => void;
 }) {
   const c = useTheme();
   const glass = useGlassSurfaceStyle();
-  const ink = on ? c.onPrimary : c.ink;
+  const ink = on ? c.onPrimary : ask ? c.warningInk : c.ink;
   return (
     <Pressable
       onPress={onPress} accessibilityRole="button" accessibilityLabel={spoken ?? label} accessibilityState={on === undefined ? undefined : { selected: on }}
-      hitSlop={2} style={({ pressed }) => [styles.chip, glass, on && { backgroundColor: c.primary, borderColor: c.primary }, pressed && styles.pressed]}
+      hitSlop={2} style={({ pressed }) => [styles.chip, glass, on && { backgroundColor: c.primary, borderColor: c.primary }, ask && { backgroundColor: c.warningBg }, pressed && styles.pressed]}
     >
       {icon ? <Ionicons name={icon} size={16} color={ink} /> : null}
       <Text style={[typography.labelM, styles.name, { color: ink }]}>{label}</Text>
