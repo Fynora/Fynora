@@ -157,7 +157,7 @@ class PeopleLedgerFriendBillTest {
                 bd(2000), PeopleLedger.CoverKind.COVERED, partId));
         PeopleLedger.PartStatus st = l.partStatus().get(partId);
         assertThat(st.left()).isEqualByComparingTo("1000");
-        assertThat(st.coveredByFriendBill()).isEqualByComparingTo("2000");
+        assertThat(st.cancelledOut()).isEqualByComparingTo("2000");
         assertThat(st.paid()).isEqualByComparingTo("0");
         assertThat(l.otherBillPaidWithMoney()).doesNotContainKey(dinner.otherBillId());
     }
@@ -174,8 +174,31 @@ class PeopleLedgerFriendBillTest {
             assertThat(s.via()).isEqualTo(PeopleLedger.CoverKind.COVERED);
             assertThat(s.amount()).isEqualByComparingTo("2000");
         });
-        assertThat(l.partStatus().get(partId).coveredByFriendBill()).isEqualByComparingTo("2000");
+        assertThat(l.partStatus().get(partId).cancelledOut()).isEqualByComparingTo("2000");
         assertThat(l.partStatus().get(partId).left()).isEqualByComparingTo("1000");
+    }
+
+    /** Borrowed from Rahul and split a bill with him, in either order: his page and the bill say the same is left. */
+    @Test
+    void borrowedMoneyCancelsOutASplitPart() {
+        for (LocalDate borrowedOn : List.of(nov(10), dec(6))) {
+            rows.clear();
+            Transaction in = row(Transaction.Type.INCOME, 2000, borrowedOn, RAHUL);
+            PeopleLedger.SplitView stay = hotel(6000, nov(20), RAHUL, 3000);
+            PeopleLedger.SplitView small = hotel(6000, nov(20), RAHUL, 1500);
+            List<LoanEntry> borrowed = List.of(entry(RAHUL, in, LoanEntry.Direction.BORROWED, 2000));
+
+            PeopleLedger l = build(borrowed, List.of(stay), List.of());
+            assertThat(l.balances().get(RAHUL).owedToUser()).isEqualByComparingTo("1000");
+            PeopleLedger.PartStatus st = l.partStatus().get(stay.parts().get(0).partId());
+            assertThat(st.left()).isEqualByComparingTo("1000");
+            assertThat(st.cancelledOut()).isEqualByComparingTo("2000");
+            assertThat(st.paid()).isEqualByComparingTo("0");
+
+            PeopleLedger owing = build(borrowed, List.of(small), List.of());
+            assertThat(owing.balances().get(RAHUL).owedToUser()).isEqualByComparingTo("-500");
+            assertThat(owing.openParts()).isEmpty();
+        }
     }
 
     @Test

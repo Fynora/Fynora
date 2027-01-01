@@ -186,9 +186,9 @@ public class EventSummary {
                     continue;
                 }
                 BigDecimal letGo = (p.letGo() ? p.amount().subtract(st.counted()).max(zero) : zero).add(st.letGoOnPersonPage());
-                // R3: still owed before cancel-outs -- what is left, and what a bill they paid covered.
+                // R3: still owed before cancel-outs -- what is left, and what money the user owed them cancelled out.
                 add(byPerson, ledger.personOf(p.personKey()), st.counted(), st.paid(), letGo,
-                        st.left().add(st.coveredByFriendBill()));
+                        st.left().add(st.cancelledOut()));
             }
         }
 

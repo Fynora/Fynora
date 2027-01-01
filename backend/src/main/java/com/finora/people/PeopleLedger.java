@@ -130,12 +130,12 @@ public final class PeopleLedger {
      *  {@code paidBackOnPersonPage}: money in answered "paid back", or filed so by the always-paid-back
      *  rule, that closed it the same way (Sid 2026-12-04, Part 7b). */
     public record PartStatus(BigDecimal counted, BigDecimal paid, BigDecimal left, BigDecimal cashOnPersonPage,
-                             BigDecimal letGoOnPersonPage, BigDecimal paidBackOnPersonPage, BigDecimal coveredByFriendBill) {
+                             BigDecimal letGoOnPersonPage, BigDecimal paidBackOnPersonPage, BigDecimal cancelledOut) {
         PartStatus(BigDecimal counted, BigDecimal paid, BigDecimal left) {
             this(counted, paid, left, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
         }
-        /** {@code coveredByFriendBill} (Part 16, D3): what of it a bill the person paid for the user cancelled
-         *  out. Not in {@code paid} -- no money moved -- and not in {@code left}. */
+        /** {@code cancelledOut} (Part 16, D3): what of it money the user owed the person cancelled out: a bill
+         *  they paid for the user, or money the user borrowed from them. Not in {@code paid} -- no money moved -- and not in {@code left}. */
         public PartStatus(BigDecimal counted, BigDecimal paid, BigDecimal left, BigDecimal cashOnPersonPage,
                           BigDecimal letGoOnPersonPage, BigDecimal paidBackOnPersonPage) {
             this(counted, paid, left, cashOnPersonPage, letGoOnPersonPage, paidBackOnPersonPage, BigDecimal.ZERO);
@@ -947,7 +947,7 @@ public final class PeopleLedger {
                     Object[] head = open.stream().filter(o -> o[2] == named).findFirst().orElse(open.peekFirst());
                     BigDecimal headAmt = (BigDecimal) head[1];
                     // Person-page cash (from them), a let-go, or money answered paid back closing a watched
-                    // part: {cash, let go, paid back}. A part's own payment is not one: the part counts it.
+                    // part: {cash, let go, paid back, cancelled out}. A part's own payment is not one: the part counts it.
                     BigDecimal[] watched = closedOnPersonPage.get((Event) head[2]);
                     if (watched != null && rest.signum() < 0) {
                         BigDecimal take = headAmt.abs().min(rest.abs());
@@ -955,13 +955,18 @@ public final class PeopleLedger {
                         else if (LoanEntry.Direction.CASH_SETTLED.name().equals(e.kind())) watched[0] = watched[0].add(take);
                         else if (LoanEntry.Direction.PAID_BACK.name().equals(e.kind()) && !partPayments.containsKey(e))
                             watched[2] = watched[2].add(take);
-                        else if (e.otherBillId() != null) watched[3] = watched[3].add(take);
+                        else if (LoanEntry.Direction.BORROWED.name().equals(e.kind())) watched[3] = watched[3].add(take);
                     }
-                    // Money back left over from before meets a part that opens later: it paid that much of it.
+                    // A part opens while the user owes them: money back left over from before paid that much of
+                    // it, and what the user borrowed, or a bill they paid for the user, cancels it out.
                     BigDecimal[] opening = closedOnPersonPage.get(e);
-                    if (opening != null && LoanEntry.Direction.PAID_BACK.name().equals(((Event) head[2]).kind()))
-                        opening[2] = opening[2].add(headAmt.abs().min(rest.abs()));
-                    cover((Event) head[2], e, headAmt.abs().min(rest.abs()), closedOnPersonPage, otherBills, covers);
+                    if (opening != null) {
+                        String met = ((Event) head[2]).kind();
+                        BigDecimal take = headAmt.abs().min(rest.abs());
+                        if (LoanEntry.Direction.PAID_BACK.name().equals(met)) opening[2] = opening[2].add(take);
+                        else if (LoanEntry.Direction.BORROWED.name().equals(met)) opening[3] = opening[3].add(take);
+                    }
+                    cover((Event) head[2], e, headAmt.abs().min(rest.abs()), otherBills, covers);
                     BigDecimal sum = headAmt.add(rest);
                     if (sum.signum() == headAmt.signum()) { head[1] = sum; rest = BigDecimal.ZERO; }
                     else { open.remove(head); rest = sum; }
@@ -1002,19 +1007,13 @@ public final class PeopleLedger {
      * Part 16 (D3, D5): {@code take} of an open movement {@code head} met {@code e} going the other way. When
      * exactly one of them is a friend-paid bill's user part, that much of it is covered, on {@code e}'s date --
      * the later of the two -- by what the other one is: a repayment, cash from the user, or else money the
-     * payer owed the user. A split part a friend-paid bill closes counts it as covered.
+     * payer owed the user.
      */
-    private static void cover(Event head, Event e, BigDecimal take, Map<Event, BigDecimal[]> closedOnPersonPage,
+    private static void cover(Event head, Event e, BigDecimal take,
                               Map<UUID, OtherBillView> otherBills, List<FriendSpend> covers) {
         if (take.signum() <= 0 || (head.otherBillId() == null) == (e.otherBillId() == null)) return;
         Event friend = head.otherBillId() != null ? head : e;
         Event other = friend == head ? e : head;
-        // The friend-paid bill came first and a split part arrives to meet it: the part is covered that much.
-        // (A part already open when a friend-paid bill closes it is counted where the walk watches it.)
-        if (friend == head) {
-            BigDecimal[] watched = closedOnPersonPage.get(e);
-            if (watched != null) watched[3] = watched[3].add(take);
-        }
         CoverKind via;
         UUID source;
         if (LoanEntry.Direction.REPAID.name().equals(other.kind())) {
