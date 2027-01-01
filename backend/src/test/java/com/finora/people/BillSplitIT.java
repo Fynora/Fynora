@@ -44,7 +44,9 @@ class BillSplitIT extends AbstractIntegrationTest {
     private UUID userId;
     private UUID accountId;
     private Category food;
-    private final YearMonth month = YearMonth.now();
+    // Last month, so every dated row is in the past. With this month, the bill on the 2nd and the
+    // credit on the 4th were still to come on the 1st, and four tests failed.
+    private final YearMonth month = YearMonth.now().minusMonths(1);
 
     private static final String RAHUL = "vpa:rahul.k";
     private static final String PRIYA = "vpa:priya.k";
