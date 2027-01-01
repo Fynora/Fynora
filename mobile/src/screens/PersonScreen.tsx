@@ -90,6 +90,8 @@ function PersonPage({ personKey }: { personKey: string }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [cashOpen, setCashOpen] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  // Cash is answered where it was typed: the foot of the page, where the rest is said, can be off the screen.
+  const [aboutCash, setAboutCash] = useState(false);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   // What the Undo beside "Saved." does: the server's Undo of a tag save, or (after None, which the
@@ -115,6 +117,7 @@ function PersonPage({ personKey }: { personKey: string }) {
     inFlight.current = true;
     setBusy(true);
     setFailed(null);
+    setAboutCash(!!words);
     setSaved(null);
     setUndo(null);
     try {
@@ -214,6 +217,7 @@ function PersonPage({ personKey }: { personKey: string }) {
     inFlight.current = true;
     setBusy(true);
     setFailed(null);
+    setAboutCash(false);
     let preview: RelationshipPreview;
     try {
       preview = await peopleApi.relationshipPreview(personKey, tag);
@@ -238,6 +242,7 @@ function PersonPage({ personKey }: { personKey: string }) {
     if (name !== null && name.trim() === p?.label) { // unchanged: nothing to save
       setNameDraft(null);
       setFailed(null);
+      setAboutCash(false);
       return;
     }
     void save(async () => {
@@ -449,6 +454,12 @@ function PersonPage({ personKey }: { personKey: string }) {
                 ))}
               </View>
             ) : null}
+            {aboutCash && saved ? (
+              <Text style={[typography.bodyS, { color: c.successInk }]}>{saved}</Text>
+            ) : null}
+            {aboutCash && failed ? (
+              <Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>{failed}</Text>
+            ) : null}
 
             {p.timeline.length > 0 ? (
               <View style={styles.section}>
@@ -575,7 +586,7 @@ function PersonPage({ personKey }: { personKey: string }) {
               }}
               onClose={() => setPicking(false)}
             />
-            {saved ? (
+            {!aboutCash && saved ? (
               <View style={styles.titleRow}>
                 <Text style={[typography.bodyS, styles.grow, { color: c.successInk }]}>{saved}</Text>
                 {undo ? (
@@ -592,7 +603,7 @@ function PersonPage({ personKey }: { personKey: string }) {
                 ) : null}
               </View>
             ) : null}
-            {failed ? (
+            {!aboutCash && failed ? (
               <Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>{failed}</Text>
             ) : null}
           </>

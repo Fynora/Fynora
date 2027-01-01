@@ -332,6 +332,9 @@ describe('Person: settling up here, without waiting for Insights', () => {
     expect(refreshed).toHaveBeenCalled();
     expect(await screen.findByRole('button', { name: 'Paid in cash' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    // Said beside the cash, not at the foot of the page where it can be off the screen.
+    expect(screen.getByText("We couldn't tell if that was saved. Check what's owed before you try again.").compareDocumentPosition(screen.getByText('History')))
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('offers nothing to settle when all is settled', async () => {

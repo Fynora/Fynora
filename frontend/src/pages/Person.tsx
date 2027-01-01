@@ -60,6 +60,8 @@ function PersonPage({ personKey }: { personKey: string }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [cashOpen, setCashOpen] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  // Cash is answered where it was typed: the foot of the page, where the rest is said, can be off the screen.
+  const [aboutCash, setAboutCash] = useState(false);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   // What the Undo beside "Saved." does: the server's Undo of a tag save, or (after None, which the
@@ -74,6 +76,7 @@ function PersonPage({ personKey }: { personKey: string }) {
     inFlight.current = true;
     setBusy(true);
     setFailed(null);
+    setAboutCash(!!words);
     setSaved(null);
     setUndo(null);
     try {
@@ -197,6 +200,7 @@ function PersonPage({ personKey }: { personKey: string }) {
     inFlight.current = true;
     setBusy(true);
     setFailed(null);
+    setAboutCash(false);
     let preview: RelationshipPreview;
     try {
       preview = await peopleApi.relationshipPreview(personKey, tag);
@@ -225,6 +229,7 @@ function PersonPage({ personKey }: { personKey: string }) {
     inFlight.current = true;
     setBusy(true);
     setFailed(null);
+    setAboutCash(false);
     setSaved(null);
     try {
       const kept = await peopleApi.renamePerson(personKey, name);
@@ -361,6 +366,8 @@ function PersonPage({ personKey }: { personKey: string }) {
                 )}
               </div>
             )}
+            {aboutCash && saved && <p role="status" className="text-success text-xs mt-2">{saved}</p>}
+            {aboutCash && failed && <p role="alert" className="text-danger text-xs mt-2">{failed}</p>}
           </FinoraCard>
 
           {p.timeline.length > 0 && (
@@ -484,7 +491,7 @@ function PersonPage({ personKey }: { personKey: string }) {
               }}
             />
           )}
-          {saved && (
+          {!aboutCash && saved && (
             <p role="status" className="text-success text-xs">
               {saved}
               {undo && (
@@ -498,7 +505,7 @@ function PersonPage({ personKey }: { personKey: string }) {
               )}
             </p>
           )}
-          {failed && <p role="alert" className="text-danger text-xs">{failed}</p>}
+          {!aboutCash && failed && <p role="alert" className="text-danger text-xs">{failed}</p>}
         </>
       )}
     </div>

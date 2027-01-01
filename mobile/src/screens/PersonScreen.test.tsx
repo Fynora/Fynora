@@ -290,6 +290,9 @@ describe('PersonScreen: settling up here, without waiting for Insights', () => {
     expect(invalidateFinancialData).toHaveBeenCalled();
     expect(await screen.findByRole('button', { name: 'Paid in cash' })).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    // Said beside the cash, not at the foot of the page where it can be off the screen.
+    const drawn = screen.getAllByText(/^(We couldn't tell if that was saved\.|History$)/).map((t) => t.props.children);
+    expect(drawn).toEqual(["We couldn't tell if that was saved. Check what's owed before you try again.", 'History']);
   });
 
   it('offers nothing to settle when all is settled', async () => {
