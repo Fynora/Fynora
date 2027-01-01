@@ -1,7 +1,7 @@
 import { renderHook } from '@testing-library/react-native';
 import { Linking } from 'react-native';
-import { resetLaunchUrlGuards } from '../lib/appLinks';
-import { parseAppPathDeepLink, useAppPathDeepLink } from './useAppPathDeepLink';
+import { isClaimedPath, resetLaunchUrlGuards } from '../lib/appLinks';
+import { parseAppPathDeepLink, useAppPathDeepLink, useAppPathLinkInbox } from './useAppPathDeepLink';
 
 const getInitialURLSpy = jest.spyOn(Linking, 'getInitialURL');
 const addEventListenerSpy = jest.spyOn(Linking, 'addEventListener');
@@ -53,6 +53,28 @@ describe('parseAppPathDeepLink', () => {
   });
 });
 
+// The person's own iPhone Shortcut (Back Tap) sends this one; it carries nothing but the page.
+describe('the quick note link', () => {
+  it.each([
+    'https://app.fynora.net/app/note', 'https://dev-app.fynora.net/app/note', 'finora://app/note', 'finora-dev://app/note',
+    'https://app.fynora.net/app/note?x=1', 'finora://app/note/',
+  ])('opens the typing screen from both link forms: %s', (url) => {
+    expect(parseAppPathDeepLink(url)).toEqual({ screen: 'QuickNote' });
+  });
+
+  it.each(['https://app.fynora.net/app/note/x', 'finora://app/note/x', 'https://app.fynora.net/app/notes', 'finora://note'])(
+    'ignores anything deeper or beside it: %s', (url) => {
+      expect(parseAppPathDeepLink(url)).toBeNull();
+    });
+
+  // Claimed, so the https form reaches the app at all; exactly, so nothing under it is taken from the browser.
+  it('is a path the phone claims, exactly', () => {
+    expect(isClaimedPath('/app/note')).toBe(true);
+    expect(isClaimedPath('/app/note/x')).toBe(false);
+    expect(isClaimedPath('/app/notes')).toBe(false);
+  });
+});
+
 describe('useAppPathDeepLink', () => {
   let urlListener: ((event: { url: string }) => void) | null;
 
@@ -81,6 +103,77 @@ describe('useAppPathDeepLink', () => {
     urlListener?.({ url: 'https://app.fynora.net/app/imports/job-1' });
 
     expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', params: { openUploads: expect.any(Number) }, initial: false });
+  });
+
+  it('opens the typing screen over the tabs, each opening with a number of its own', async () => {
+    const navigationRef = fakeNavigationRef();
+    renderHook(() => useAppPathDeepLink(navigationRef, true, true));
+    await Promise.resolve();
+
+    urlListener?.({ url: 'finora://app/note' });
+
+    expect(navigationRef.navigate).toHaveBeenCalledTimes(1);
+    expect(navigationRef.navigate).toHaveBeenCalledWith('QuickNote', { nonce: expect.any(Number) });
+  });
+
+  // The number is what makes the typing screen take the keyboard again when it is already open.
+  it('gives each arrival of the quick note link a number of its own', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValueOnce(1000).mockReturnValueOnce(2000);
+    const navigationRef = fakeNavigationRef();
+    renderHook(() => useAppPathDeepLink(navigationRef, true, true));
+    await Promise.resolve();
+
+    urlListener?.({ url: 'finora://app/note' });
+    urlListener?.({ url: 'https://app.fynora.net/app/note' });
+
+    expect(navigationRef.navigate).toHaveBeenNthCalledWith(1, 'QuickNote', { nonce: 1000 });
+    expect(navigationRef.navigate).toHaveBeenNthCalledWith(2, 'QuickNote', { nonce: 2000 });
+    now.mockRestore();
+  });
+
+  it('holds the quick note link through sign-in and setup, then opens the typing screen once', async () => {
+    const navigationRef = fakeNavigationRef();
+    const { rerender } = renderHook(
+      ({ ready, signedIn }: { ready: boolean; signedIn: boolean }) => useAppPathDeepLink(navigationRef, ready, signedIn),
+      { initialProps: { ready: false, signedIn: false } },
+    );
+    await Promise.resolve();
+
+    urlListener?.({ url: 'finora://app/note' });
+    expect(navigationRef.navigate).not.toHaveBeenCalled();
+    rerender({ ready: false, signedIn: true });
+    expect(navigationRef.navigate).not.toHaveBeenCalled();
+    rerender({ ready: true, signedIn: true });
+    rerender({ ready: true, signedIn: true });
+
+    expect(navigationRef.navigate).toHaveBeenCalledTimes(1);
+    expect(navigationRef.navigate).toHaveBeenCalledWith('QuickNote', { nonce: expect.any(Number) });
+  });
+
+  it('drops a waiting quick note link at sign-out', async () => {
+    const navigationRef = fakeNavigationRef();
+    const { rerender } = renderHook(
+      ({ ready, signedIn }: { ready: boolean; signedIn: boolean }) => useAppPathDeepLink(navigationRef, ready, signedIn),
+      { initialProps: { ready: false, signedIn: true } },
+    );
+    await Promise.resolve();
+
+    urlListener?.({ url: 'finora://app/note' });
+    rerender({ ready: false, signedIn: false });
+    rerender({ ready: true, signedIn: true });
+
+    expect(navigationRef.navigate).not.toHaveBeenCalled();
+  });
+
+  it('opens the typing screen from a link the app was started with', async () => {
+    resetLaunchUrlGuards();
+    getInitialURLSpy.mockResolvedValue('finora://app/note');
+    const navigationRef = fakeNavigationRef();
+    renderHook(() => useAppPathDeepLink(navigationRef, true, true));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(navigationRef.navigate).toHaveBeenCalledWith('QuickNote', { nonce: expect.any(Number) });
   });
 
   it('opens the Import tab, not a More screen, for the first-statement email', async () => {
@@ -292,5 +385,222 @@ describe('useAppPathDeepLink', () => {
       expect(firstRef.navigate).not.toHaveBeenCalled();
       expect(secondRef.navigate).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+// The app lock takes the whole navigator off the screen twice: for "Set a PIN" straight after sign-in,
+// and for the lock screen of an app that has not been opened yet (AppLockGate). The hook above goes
+// with it. App keeps an inbox mounted above the lock, so a link waiting for the app, or arriving
+// while only the lock is there, is still opened once the app is on the screen.
+describe('a link and the app lock', () => {
+  type Listener = (event: { url: string }) => void;
+  let listeners: Listener[];
+  const arrive = (url = 'finora://app/note') => [...listeners].forEach((listener) => listener({ url }));
+  const navigator = () => ({ current: {}, isReady: () => true, navigate: jest.fn() }) as unknown as Parameters<typeof useAppPathDeepLink>[0];
+  type Gate = { ready: boolean; signedIn: boolean };
+  const mountNavigator = (ref: ReturnType<typeof navigator>, initialProps: Gate) =>
+    renderHook(({ ready, signedIn }: Gate) => useAppPathDeepLink(ref, ready, signedIn), { initialProps });
+  const mountInbox = (signedIn: boolean) =>
+    renderHook(({ session }: { session: boolean }) => useAppPathLinkInbox(session), { initialProps: { session: signedIn } });
+
+  const settle = async () => { for (let turn = 0; turn < 5; turn += 1) await Promise.resolve(); };
+
+  beforeEach(() => {
+    listeners = [];
+    resetLaunchUrlGuards();
+    getInitialURLSpy.mockReset().mockResolvedValue(null);
+    addEventListenerSpy.mockReset().mockImplementation((_event, listener) => {
+      listeners.push(listener as Listener);
+      return { remove: () => { listeners = listeners.filter((kept) => kept !== listener); } } as never;
+    });
+  });
+
+  it('keeps a link that was waiting when "Set a PIN" took the navigator away, and opens it after', async () => {
+    const inbox = mountInbox(false);
+    const signInScreens = navigator();
+    const before = mountNavigator(signInScreens, { ready: false, signedIn: false });
+    await Promise.resolve();
+
+    arrive();
+    // Signed in: the PIN step shows alone.
+    inbox.rerender({ session: true });
+    before.unmount();
+    // PIN set: the navigator is back, a new one, and not ready until setup is through.
+    const app = navigator();
+    const after = mountNavigator(app, { ready: false, signedIn: true });
+    expect(app.navigate).not.toHaveBeenCalled();
+    after.rerender({ ready: true, signedIn: true });
+
+    expect(signInScreens.navigate).not.toHaveBeenCalled();
+    expect(app.navigate).toHaveBeenCalledTimes(1);
+    expect(app.navigate).toHaveBeenCalledWith('QuickNote', { nonce: expect.any(Number) });
+  });
+
+  it('takes a link that arrives while only the lock screen is there, and opens it after the unlock', async () => {
+    mountInbox(true);
+
+    arrive('https://app.fynora.net/app/settings');
+    const app = navigator();
+    mountNavigator(app, { ready: true, signedIn: true });
+    await Promise.resolve();
+
+    expect(app.navigate).toHaveBeenCalledTimes(1);
+    expect(app.navigate).toHaveBeenCalledWith('More', { screen: 'Settings', initial: false });
+  });
+
+  it('opens the newest of two links that arrived behind the lock screen', async () => {
+    mountInbox(true);
+
+    arrive('https://app.fynora.net/app/settings');
+    arrive('finora://app/note');
+    const app = navigator();
+    mountNavigator(app, { ready: true, signedIn: true });
+
+    expect(app.navigate).toHaveBeenCalledTimes(1);
+    expect(app.navigate).toHaveBeenCalledWith('QuickNote', { nonce: expect.any(Number) });
+  });
+
+  // Opened from an emailed link, left at the lock screen, then the Shortcut is run: the newer link wins.
+  it('opens the link that came in behind the lock screen, not the older one the app was opened with', async () => {
+    getInitialURLSpy.mockResolvedValue('https://app.fynora.net/app/settings');
+    mountInbox(true);
+
+    arrive('finora://app/note');
+    const app = navigator();
+    mountNavigator(app, { ready: true, signedIn: true });
+    await settle();
+
+    expect(app.navigate).toHaveBeenCalledTimes(1);
+    expect(app.navigate).toHaveBeenCalledWith('QuickNote', { nonce: expect.any(Number) });
+  });
+
+  it('still opens the link the app was opened with when what came in behind the lock was not a page of the app', async () => {
+    getInitialURLSpy.mockResolvedValue('https://app.fynora.net/app/settings');
+    mountInbox(true);
+
+    arrive('https://app.fynora.net/app/billing');
+    const app = navigator();
+    mountNavigator(app, { ready: true, signedIn: true });
+    await settle();
+
+    expect(app.navigate).toHaveBeenCalledTimes(1);
+    expect(app.navigate).toHaveBeenCalledWith('More', { screen: 'Settings', initial: false });
+  });
+
+  it('opens the link the app was opened with once, through "Set a PIN"', async () => {
+    getInitialURLSpy.mockResolvedValue('finora://app/note');
+    const inbox = mountInbox(false);
+    const before = mountNavigator(navigator(), { ready: false, signedIn: false });
+    await settle();
+
+    inbox.rerender({ session: true });
+    before.unmount();
+    const app = navigator();
+    mountNavigator(app, { ready: true, signedIn: true });
+    await settle();
+
+    expect(app.navigate).toHaveBeenCalledTimes(1);
+    expect(app.navigate).toHaveBeenCalledWith('QuickNote', { nonce: expect.any(Number) });
+  });
+
+  it('opens a link once when the navigator and the inbox are both there, and never again', async () => {
+    mountInbox(true);
+    const app = navigator();
+    const shown = mountNavigator(app, { ready: true, signedIn: true });
+    await Promise.resolve();
+
+    arrive();
+    expect(app.navigate).toHaveBeenCalledTimes(1);
+    // Nothing is left behind to open at the next change, or for a navigator that comes later.
+    shown.rerender({ ready: false, signedIn: true });
+    shown.rerender({ ready: true, signedIn: true });
+    shown.unmount();
+    const again = navigator();
+    mountNavigator(again, { ready: true, signedIn: true });
+
+    expect(app.navigate).toHaveBeenCalledTimes(1);
+    expect(again.navigate).not.toHaveBeenCalled();
+  });
+
+  // Whichever of the two hears the link first, it is one link: the inbox leaves it to a navigator
+  // that is listening, and does not keep a copy to open again later.
+  it('opens a link once when the navigator hears it before the inbox does', async () => {
+    const app = navigator();
+    const shown = mountNavigator(app, { ready: true, signedIn: true });
+    mountInbox(true);
+    await settle();
+
+    arrive();
+    shown.rerender({ ready: false, signedIn: true });
+    shown.rerender({ ready: true, signedIn: true });
+
+    expect(app.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a link that waited behind the lock screen when the session ends there', async () => {
+    const inbox = mountInbox(true);
+
+    arrive();
+    // Five wrong PINs, or "Forgot PIN?": signed out on this phone, with no navigator there to see it.
+    inbox.rerender({ session: false });
+    const signInScreens = navigator();
+    const shown = mountNavigator(signInScreens, { ready: false, signedIn: false });
+    inbox.rerender({ session: true });
+    shown.rerender({ ready: true, signedIn: true });
+
+    expect(signInScreens.navigate).not.toHaveBeenCalled();
+  });
+
+  it('drops a link from before sign-in when that session ends during "Set a PIN"', async () => {
+    const inbox = mountInbox(false);
+    const before = mountNavigator(navigator(), { ready: false, signedIn: false });
+    await Promise.resolve();
+
+    arrive();
+    inbox.rerender({ session: true });
+    before.unmount();
+    inbox.rerender({ session: false });
+    const next = navigator();
+    const shown = mountNavigator(next, { ready: false, signedIn: false });
+    inbox.rerender({ session: true });
+    shown.rerender({ ready: true, signedIn: true });
+
+    expect(next.navigate).not.toHaveBeenCalled();
+  });
+
+  it('ignores a link that is not one of the app\'s pages while only the lock screen is there', async () => {
+    mountInbox(true);
+
+    arrive('https://app.fynora.net/app/billing');
+    arrive('https://evil.example/app/note');
+    const app = navigator();
+    mountNavigator(app, { ready: true, signedIn: true });
+
+    expect(app.navigate).not.toHaveBeenCalled();
+  });
+
+  // Without the inbox nothing outlives the navigator: one test's waiting link cannot reach the next.
+  it('keeps nothing once the navigator has gone and there is no inbox', async () => {
+    const before = mountNavigator(navigator(), { ready: false, signedIn: true });
+    await Promise.resolve();
+
+    arrive();
+    before.unmount();
+    const app = navigator();
+    mountNavigator(app, { ready: true, signedIn: true });
+
+    expect(app.navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps nothing once the inbox itself has gone', async () => {
+    const inbox = mountInbox(true);
+
+    arrive();
+    inbox.unmount();
+    mountInbox(true);
+    const app = navigator();
+    mountNavigator(app, { ready: true, signedIn: true });
+
+    expect(app.navigate).not.toHaveBeenCalled();
   });
 });

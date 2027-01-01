@@ -13,6 +13,8 @@ interface Props {
   onAddGoal: () => void;
   /** Left out while Ask Fyn's ready answers are off. */
   onAskFyn?: () => void;
+  /** Left out while quick notes are off. */
+  onQuickNote?: () => void;
 }
 
 /** The longest word on a tile, "transaction", at the default text size. */
@@ -21,21 +23,35 @@ const WIDEST_WORD = 76;
 /** How far the menu's words grow: past this "statement" no longer fits on one line of its card. */
 const MAX_TEXT = 2;
 
-/** Whether three tiles across still fit their words; if not, they become full-width rows. */
-export function tilesFit(windowWidth: number, fontScale: number): boolean {
-  const tile = (windowWidth - 2 * spacing.md - 2 * spacing.sm) / 3;
-  return tile - 2 * spacing.xs >= WIDEST_WORD * fontScale;
+/** Four tiles go two to a row; up to three share one row. */
+const PER_ROW_OF_FOUR = 2;
+
+/** How wide one tile is, in points: three across, or two across once there are four of them. */
+function tileWidth(windowWidth: number, count: number): number {
+  const across = count > 3 ? PER_ROW_OF_FOUR : 3;
+  return (windowWidth - 2 * spacing.md - (across - 1) * spacing.sm) / across;
+}
+
+/** Whether the tiles still fit their words; if not, they become full-width rows. */
+export function tilesFit(windowWidth: number, fontScale: number, count: number): boolean {
+  return tileWidth(windowWidth, count) - 2 * spacing.xs >= WIDEST_WORD * fontScale;
 }
 
 /** The menu of the bottom bar's "+". Adding a statement is what the app runs on, so it is the one
  *  large card; the heading is small and grey, so it does not read as another choice. The icons are
  *  the ones the dashboard's Quick Actions card uses for the same actions.
  *  Design: docs/superpowers/specs/2026-12-29-phone-bottom-bar-design.md. */
-export function QuickActionSheet({ visible, onClose, onImportStatement, onAddTransaction, onAddGoal, onAskFyn }: Props) {
+export function QuickActionSheet({ visible, onClose, onImportStatement, onAddTransaction, onAddGoal, onAskFyn, onQuickNote }: Props) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
-  const tiles = tilesFit(width, fontScale);
+  const count = 2 + (onAskFyn ? 1 : 0) + (onQuickNote ? 1 : 0);
+  const tiles = tilesFit(width, fontScale, count);
+  // Four go in two rows of two, each row its own row of equal shares. Not one row that wraps: a tile
+  // in a wrapping row needs a width, and one worked out from the screen's width is a hair too wide,
+  // because the sheet has an edge line. Two such tiles did not fit, and each took a row of its own
+  // (seen on an iPhone simulator).
+  const two = tiles && count > 3;
 
   function pick(action: () => void) {
     onClose();
@@ -55,6 +71,7 @@ export function QuickActionSheet({ visible, onClose, onImportStatement, onAddTra
       accessibilityLabel={label}
       style={({ pressed }): StyleProp<ViewStyle> => [
         tiles ? styles.tile : styles.row,
+        tiles && styles.shares,
         { backgroundColor: c.bg /* glass-exempt: a tile inside the glass sheet */, borderColor: c.border },
         pressed && styles.pressed,
       ]}
@@ -63,6 +80,14 @@ export function QuickActionSheet({ visible, onClose, onImportStatement, onAddTra
       <Text maxFontSizeMultiplier={MAX_TEXT} style={[typography.labelM, tiles ? styles.tileText : styles.rowText, { color: c.ink }]}>{label}</Text>
     </Pressable>
   );
+
+  const choices = [
+    // First: it is the one made to be reached in a hurry.
+    onQuickNote ? tile('create-outline', 'Quick note', onQuickNote) : null,
+    tile('add-circle-outline', 'Add transaction', onAddTransaction),
+    tile('flag-outline', 'Add goal', onAddGoal),
+    onAskFyn ? tile('chatbubble-outline', 'Ask Fyn', onAskFyn) : null,
+  ].filter((choice) => choice !== null);
 
   return (
     <AppModal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -89,10 +114,13 @@ export function QuickActionSheet({ visible, onClose, onImportStatement, onAddTra
               <Text maxFontSizeMultiplier={MAX_TEXT} style={[typography.bodyS, { color: c.onPrimary }]}>PDF or CSV from your bank</Text>
             </View>
           </Pressable>
-          <View style={tiles ? styles.tiles : styles.rows}>
-            {tile('add-circle-outline', 'Add transaction', onAddTransaction)}
-            {tile('flag-outline', 'Add goal', onAddGoal)}
-            {onAskFyn ? tile('chatbubble-outline', 'Ask Fyn', onAskFyn) : null}
+          <View testID="quick-action-tiles" style={tiles && !two ? styles.tiles : styles.rows}>
+            {two
+              ? [choices.slice(0, PER_ROW_OF_FOUR), choices.slice(PER_ROW_OF_FOUR)].map((pair, row) => (
+                // Two fixed rows, never reordered, so the row's place is its key.
+                <View key={row} testID="quick-action-tile-row" style={styles.tiles}>{pair}</View>
+              ))
+              : choices}
           </View>
         </ScrollView>
       </GlassSurface>
@@ -108,8 +136,9 @@ const styles = StyleSheet.create({
   main: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.xl },
   tiles: { flexDirection: 'row', gap: spacing.sm },
   rows: { gap: spacing.sm },
+  shares: { flex: 1 },
   tile: {
-    flex: 1, alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md, paddingHorizontal: spacing.xs,
+    alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md, paddingHorizontal: spacing.xs,
     borderRadius: radius.xl, borderWidth: StyleSheet.hairlineWidth,
   },
   row: {

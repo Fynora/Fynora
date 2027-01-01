@@ -154,6 +154,15 @@ describe('App routing — /login and /register redirect to /auth', () => {
     expect((window.history.state as { usr?: { from?: string } }).usr?.from).toBe('/app/import');
   });
 
+  // The phone's quick-note link (the Back Tap shortcut). A browser reaches this address only when the
+  // app is not installed; the website has no typing box, so it shows the dashboard and not "Not found".
+  it('sends /app/note to the dashboard, and remembers it through sign-in', async () => {
+    window.history.pushState({}, '', '/app/note');
+    render(<App />);
+    await waitFor(() => expect(window.location.pathname).toBe('/auth'));
+    expect((window.history.state as { usr?: { from?: string } }).usr?.from).toBe('/app');
+  });
+
   // A referral link is /register?ref=CODE (Refer & Earn, the invite card after an import). The
   // redirect used to drop the query, so the code never reached AuthEntry and no referral was made.
   it('keeps the referral code and campaign tags when /register redirects', async () => {

@@ -12,7 +12,7 @@ import { LaunchAnimation, shouldPlayLaunchAnimation } from './src/components/Lau
 import { OfflineBoundary } from './src/components/OfflineBanner';
 import { RootErrorBoundary } from './src/components/RootErrorBoundary';
 import { RootWarningBoundary } from './src/components/RootWarningBanner';
-import { AuthProvider } from './src/context/AuthContext';
+import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { OnboardingStepProvider } from './src/onboarding/OnboardingStepContext';
 import { ToastProvider } from './src/context/ToastContext';
 import { resetLaunchUrlGuards } from './src/lib/appLinks';
@@ -24,6 +24,7 @@ import { initMonitoring, withMonitoring } from './src/lib/monitoring';
 import { configureObserve } from './src/lib/observe';
 import { primeReduceTransparency } from './src/lib/useReduceTransparency';
 import { RootNavigator } from './src/navigation/RootNavigator';
+import { useAppPathLinkInbox } from './src/navigation/useAppPathDeepLink';
 import { PassProvider } from './src/sealed-pass/PassProvider';
 import { FontsReadyProvider, setCustomFontsUnavailable, ThemeProvider, useAppFonts } from './src/theme';
 
@@ -63,6 +64,18 @@ primeHapticsSetting();
 // state (see RootNavigator's own comment). OfflineBoundary wraps the navigator rather than living
 // inside it so the banner spans every screen including the auth stack -- a failed sign-in with no
 // connection is exactly when the explanation matters most.
+/**
+ * Keeps a link to one of the app's pages while the app lock shows alone ("Set a PIN", or the lock
+ * screen of an app not yet shown): the navigator that would open it is not mounted then. It has to
+ * sit above AppLockGate for that, and inside AuthProvider to drop the link when the session ends.
+ * See useAppPathLinkInbox.
+ */
+function AppPathLinkInbox() {
+  const { token } = useAuth();
+  useAppPathLinkInbox(token !== null);
+  return null;
+}
+
 function App() {
   // Unlike auth bootstrapping (see the hideAsync effect below), font loading is a bundled local
   // asset, not a network/storage round trip -- there's no "no visible progress" cost to waiting on
@@ -153,6 +166,7 @@ function App() {
                     reason OfflineBoundary does. */}
                 <RootWarningBoundary>
                   <AuthProvider>
+                    <AppPathLinkInbox />
                     {/* SEC-09: inside AuthProvider (needs useAuth()'s token/logout), outside/around
                         RootNavigator so a locked session replaces the entire app UI, not just one screen
                         inside it -- see AppLockGate's own doc comment for when it actually engages.

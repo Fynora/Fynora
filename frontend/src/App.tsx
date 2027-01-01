@@ -234,6 +234,11 @@ export default function App() {
               /app/import, so the email uses this path and the web sends it on.
               Untracked: an emailed link enters from outside the app. */}
           <Route path="/app/imports/new" element={<Navigate to="/app/import" replace />} />
+          {/* The phone app's quick-note link (its Back Tap shortcut; mobile/appLinks.config.js claims
+              this path). A browser gets here only where the app is not installed. Typing a note is on
+              the phone only, so the web shows the dashboard and not "Not found".
+              Untracked: the link enters from outside the app. */}
+          <Route path="/app/note" element={<Navigate to="/app" replace />} />
           <Route path="/app/imports/:jobId" element={<Protected><ImportDetail /></Protected>} />
           <Route path="/app/statements" element={<Protected><StatementHistory /></Protected>} />
           <Route path="/app/budgets" element={<Protected><Budgets /></Protected>} />

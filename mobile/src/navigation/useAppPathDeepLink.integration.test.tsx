@@ -3,7 +3,7 @@ import { Linking, Text } from 'react-native';
 import {
   BaseNavigationContainer, createNavigatorFactory, useNavigationBuilder, useNavigationContainerRef,
 } from '@react-navigation/core';
-import { StackRouter } from '@react-navigation/routers';
+import { StackRouter, TabRouter } from '@react-navigation/routers';
 import { useAppPathDeepLink } from './useAppPathDeepLink';
 import type { RootParamList } from './types';
 
@@ -98,5 +98,111 @@ describe('a support link against the real React Navigation container', () => {
     await act(async () => { urlListener?.({ url: 'https://app.fynora.net/app/support' }); });
 
     expect(moreStackRoutes()).toEqual(['MoreHome', 'SupportTickets']);
+  });
+});
+
+// The typing screen sits over the tabs (AppTabs' OverTabs: Tabs, Fyn, QuickNote), so the link has to
+// leave the tab that was open underneath it, and closing has to show that tab again.
+function TestTabs({ children }: { children: React.ReactNode }) {
+  const { state, descriptors, NavigationContent } = useNavigationBuilder(TabRouter, { children });
+  return <NavigationContent>{descriptors[state.routes[state.index].key].render()}</NavigationContent>;
+}
+// A native stack keeps the screens under the top one mounted, so the tabs keep their place while the
+// typing screen covers them. TestNavigator above draws the top screen alone, which would throw the
+// tabs' place away; this one draws every screen in the stack, as the real one does.
+function TestStackKeepingScreens({ children }: { children: React.ReactNode }) {
+  const { state, descriptors, NavigationContent } = useNavigationBuilder(StackRouter, { children });
+  return <NavigationContent>{state.routes.map((route) => <Text key={route.key}>{descriptors[route.key].render()}</Text>)}</NavigationContent>;
+}
+const Over = createNavigatorFactory(TestStackKeepingScreens)();
+const Tab = createNavigatorFactory(TestTabs)();
+const TabsScreen = () => (
+  <Tab.Navigator>
+    <Tab.Screen name="Home" component={Blank} />
+    <Tab.Screen name="Transactions" component={Blank} />
+    <Tab.Screen name="More" component={MoreNavigator} />
+  </Tab.Navigator>
+);
+
+function OverHarness({ ready = true, signedIn = true }: { ready?: boolean; signedIn?: boolean }) {
+  navigationRef = useNavigationContainerRef<RootParamList>();
+  const { onNavigationReady } = useAppPathDeepLink(navigationRef, ready, signedIn);
+  return (
+    <BaseNavigationContainer ref={navigationRef} onReady={onNavigationReady} navigationInChildEnabled>
+      <Over.Navigator>
+        <Over.Screen name="Tabs" component={TabsScreen} />
+        <Over.Screen name="QuickNote" component={Blank} />
+      </Over.Navigator>
+    </BaseNavigationContainer>
+  );
+}
+
+describe('the quick note link against the real React Navigation container', () => {
+  const over = () => navigationRef.getRootState()!.routes.map((r) => r.name as string);
+  // No fallback: tabs that had lost their place would have no state here, and the test should say so.
+  const openTab = () => {
+    const tabs = navigationRef.getRootState()!.routes[0].state!;
+    return tabs.routes[tabs.index!].name;
+  };
+  const link = (url = 'finora://app/note') => act(async () => { urlListener?.({ url }); });
+
+  beforeEach(() => {
+    urlListener = null;
+    getInitialURLSpy.mockReset().mockResolvedValue(null);
+    addEventListenerSpy.mockReset().mockImplementation((_e, listener) => {
+      urlListener = listener as (event: { url: string }) => void;
+      return { remove: jest.fn() } as never;
+    });
+  });
+
+  it('puts the typing screen over the tab that was open, and closing it shows that tab', async () => {
+    render(<OverHarness />);
+    await act(async () => {});
+    await act(async () => { (navigationRef.navigate as (name: string) => void)('Transactions'); });
+
+    await link();
+
+    expect(over()).toEqual(['Tabs', 'QuickNote']);
+    expect(navigationRef.getCurrentRoute()).toMatchObject({ name: 'QuickNote', params: { nonce: expect.any(Number) } });
+    await act(async () => { navigationRef.goBack(); });
+    expect(over()).toEqual(['Tabs']);
+    expect(openTab()).toBe('Transactions');
+  });
+
+  // The Shortcut can be run again while the box is already open: one typing screen, never two.
+  it('keeps one typing screen when the link arrives again', async () => {
+    render(<OverHarness />);
+    await act(async () => {});
+
+    await link();
+    await link('https://app.fynora.net/app/note');
+
+    expect(over()).toEqual(['Tabs', 'QuickNote']);
+    await act(async () => { navigationRef.goBack(); });
+    expect(over()).toEqual(['Tabs']);
+  });
+
+  it('waits for sign-in and setup, then opens', async () => {
+    const view = render(<OverHarness ready={false} signedIn={false} />);
+    await act(async () => {});
+
+    await link();
+    expect(over()).toEqual(['Tabs']);
+    view.rerender(<OverHarness ready signedIn />);
+    await act(async () => {});
+
+    expect(over()).toEqual(['Tabs', 'QuickNote']);
+  });
+
+  it('drops a waiting link at sign-out', async () => {
+    const view = render(<OverHarness ready={false} signedIn />);
+    await act(async () => {});
+
+    await link();
+    view.rerender(<OverHarness ready={false} signedIn={false} />);
+    view.rerender(<OverHarness ready signedIn />);
+    await act(async () => {});
+
+    expect(over()).toEqual(['Tabs']);
   });
 });
