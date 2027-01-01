@@ -133,13 +133,27 @@ export function colorHexFor(token: string): string {
   return COLOR_HEX[token] ?? COLOR_HEX.gray;
 }
 
+/** This much of one colour over another. */
+function mix(hex: string, over: string, part: number): string {
+  const channel = (i: number) => Math.round(parseInt(hex.slice(i, i + 2), 16) * part + parseInt(over.slice(i, i + 2), 16) * (1 - part));
+  return `#${[1, 3, 5].map((i) => channel(i).toString(16).padStart(2, '0')).join('')}`;
+}
+
 /**
  * A category's colour for an icon, a bar or a ring drawn on a card. Lighter in dark, as on the web: more than
  * half of the set, slate and navy most of all, falls under 3 to 1 on the dark card.
  */
 export function categoryInk(token: string, palette: Palette): string {
   const hex = colorHexFor(token);
-  if (palette !== dark) return hex;
-  const lighter = [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.6 + 255 * 0.4));
-  return `#${lighter.map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+  return palette === dark ? mix(hex, '#ffffff', 0.6) : hex;
+}
+
+/**
+ * An icon and the pale tile of its own colour behind it, mixed as on the web (`.category-tile` in index.css).
+ * The dark card is dark in both themes. Opaque: over the glass, yellow and green would fall under 3 to 1.
+ */
+export function categoryTile(token: string, on: Palette | 'hero'): { ink: string; tile: string } {
+  const hex = colorHexFor(token);
+  if (on === 'hero' || on === dark) return { ink: mix(hex, '#ffffff', 0.52), tile: mix(hex, '#1e1d1b', 0.32) };
+  return { ink: mix(hex, '#000000', 0.9), tile: mix(hex, on.card, 0.13) };
 }
