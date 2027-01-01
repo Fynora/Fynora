@@ -10,6 +10,7 @@ import com.finora.repository.StatementImportRepository;
 import com.finora.repository.TransactionRepository;
 import com.finora.repository.UserRepository;
 import com.finora.service.FynCoverage.CoverageStatus;
+import com.finora.util.UserZone;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -149,7 +150,7 @@ class FynCoverageReaderIT extends AbstractIntegrationTest {
 
     @Test
     void aMonthInProgressIsNeverComplete() {
-        YearMonth now = YearMonth.now();
+        YearMonth now = YearMonth.now(UserZone.DEFAULT);
         statement(bank, now.minusMonths(1).atDay(1), now.atEndOfMonth());
         pay(bank, now.minusMonths(1).atDay(4));
         pay(bank, now.atDay(1));
@@ -250,7 +251,7 @@ class FynCoverageReaderIT extends AbstractIntegrationTest {
     @Test
     void aMonthAheadOffersNoStatement_andIsNotCalledMissing() {
         pay(bank, OCT.atDay(4));
-        YearMonth now = YearMonth.now();
+        YearMonth now = YearMonth.now(UserZone.DEFAULT);
         pay(bank, now.atDay(1));
 
         assertThat(reader.forMonths(userId, now.plusYears(1), now.plusYears(1), true).offerStatement()).isFalse();

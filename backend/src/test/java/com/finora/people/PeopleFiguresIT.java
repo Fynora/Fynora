@@ -20,6 +20,7 @@ import com.finora.service.DashboardService;
 import com.finora.service.InsightsService;
 import com.finora.service.ReportService;
 import com.finora.util.CounterpartyType;
+import com.finora.util.UserZone;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,7 +59,7 @@ class PeopleFiguresIT extends AbstractIntegrationTest {
     private UUID userId;
     private UUID accountId;
     private Category rent;
-    private final YearMonth month = YearMonth.now();
+    private final YearMonth month = YearMonth.now(UserZone.DEFAULT);
 
     @BeforeEach
     void setUp() {

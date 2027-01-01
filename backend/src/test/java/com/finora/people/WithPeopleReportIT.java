@@ -14,6 +14,7 @@ import com.finora.repository.TransactionRepository;
 import com.finora.repository.UserRepository;
 import com.finora.service.ReportService;
 import com.finora.util.CounterpartyType;
+import com.finora.util.UserZone;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -52,7 +53,7 @@ class WithPeopleReportIT extends AbstractIntegrationTest {
     private static final String DEV = "vpa:dev.test";
     private static final String OFFICE = "name:acme tech";
 
-    private final YearMonth month = YearMonth.now().minusMonths(1);
+    private final YearMonth month = YearMonth.now(UserZone.DEFAULT).minusMonths(1);
 
     private record Seeded(UUID userId, Map<String, Transaction> rows) {}
 
@@ -210,7 +211,7 @@ class WithPeopleReportIT extends AbstractIntegrationTest {
         late.setAccountId(s.rows().get("dinner").getAccountId());
         late.setTxnType(Transaction.Type.INCOME);
         late.setAmount(new BigDecimal("1000"));
-        late.setTxnDate(YearMonth.now().atDay(1));
+        late.setTxnDate(YearMonth.now(UserZone.DEFAULT).atDay(1));
         late.setDescription("UPI " + MEERA);
         late.setCounterpartyKey(MEERA);
         late.setCounterpartyType(CounterpartyType.PERSON);
@@ -223,7 +224,7 @@ class WithPeopleReportIT extends AbstractIntegrationTest {
         assertThat(byKind(last.notSpending()).get("SPLIT_OWED")).isEqualByComparingTo("300");
         assertThat(byKind(last.cameBack()).get("PART_PAID")).isEqualByComparingTo("700");
 
-        ReportDto.WithPeople now = reports.forMonth(s.userId(), YearMonth.now().toString()).withPeople();
+        ReportDto.WithPeople now = reports.forMonth(s.userId(), YearMonth.now(UserZone.DEFAULT).toString()).withPeople();
         assertThat(now.notSpending()).isEmpty();
         assertThat(byKind(now.cameBack())).containsOnlyKeys("PART_PAID");
         assertThat(byKind(now.cameBack()).get("PART_PAID")).isEqualByComparingTo("1000");
@@ -293,15 +294,15 @@ class WithPeopleReportIT extends AbstractIntegrationTest {
         Seeded s = seed();
         UUID u = s.userId();
         people.addEntry(u, new PeopleDtos.EntryRequest(s.rows().get("lent").getId(), LoanEntry.Direction.LENT));
-        ReportDto before = reports.forMonth(u, YearMonth.now().toString());
+        ReportDto before = reports.forMonth(u, YearMonth.now(UserZone.DEFAULT).toString());
         people.settle(u, new PeopleDtos.SettleRequest(FRIEND, PeopleDtos.SettleHow.CASH));
 
-        ReportDto after = reports.forMonth(u, YearMonth.now().toString());
+        ReportDto after = reports.forMonth(u, YearMonth.now(UserZone.DEFAULT).toString());
         assertThat(after.withPeople().settledInCash().amount()).isEqualByComparingTo("1000");
         assertThat(after.withPeople().settledInCash().items()).singleElement().satisfies(i -> {
             assertThat(i.txnId()).isNull();
             assertThat(i.fromUser()).isFalse();
-            assertThat(i.date()).isEqualTo(LocalDate.now(com.finora.util.UserZone.DEFAULT));
+            assertThat(i.date()).isEqualTo(LocalDate.now(UserZone.DEFAULT));
             assertThat(i.label()).isNotEqualTo("Unknown");
         });
         assertThat(after.expense()).isEqualByComparingTo(before.expense());

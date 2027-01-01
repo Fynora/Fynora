@@ -24,6 +24,7 @@ import com.finora.repository.UserRepository;
 import com.finora.service.DashboardService;
 import com.finora.service.ReportService;
 import com.finora.util.CounterpartyType;
+import com.finora.util.UserZone;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,7 +63,7 @@ class FriendBillReportsIT extends AbstractIntegrationTest {
     private Category transfers;
     private Event trip;
     /** Last month: every day of it is in the past, whatever day the test runs. */
-    private final YearMonth month = YearMonth.now().minusMonths(1);
+    private final YearMonth month = YearMonth.now(UserZone.DEFAULT).minusMonths(1);
 
     @BeforeEach
     void setUp() {
@@ -117,7 +118,7 @@ class FriendBillReportsIT extends AbstractIntegrationTest {
     private void cashToPriya(int amount, LocalDate day) {
         LoanEntry e = new LoanEntry(userId, PRIYA, null, LoanEntry.Direction.CASH_SETTLED, BigDecimal.valueOf(amount));
         e.setCashFromUser(true);
-        ReflectionTestUtils.setField(e, "createdAt", day.atTime(12, 0).atZone(com.finora.util.UserZone.DEFAULT).toInstant());
+        ReflectionTestUtils.setField(e, "createdAt", day.atTime(12, 0).atZone(UserZone.DEFAULT).toInstant());
         loanEntries.save(e);
     }
 
@@ -154,7 +155,7 @@ class FriendBillReportsIT extends AbstractIntegrationTest {
 
     @Test
     void budgetsSeeIt() {
-        YearMonth now = YearMonth.now();
+        YearMonth now = YearMonth.now(UserZone.DEFAULT);
         friendDinner(now.atDay(1), 2000);
         repaid(debit(2000, now.atDay(1), PRIYA, transfers.getId(), CounterpartyType.PERSON));
         budgetService.upsert(userId, new BudgetDto.UpsertRequest("Sample Dining", BigDecimal.valueOf(5000)));
