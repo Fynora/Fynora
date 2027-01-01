@@ -378,6 +378,17 @@ class PeopleLedgerTest {
         assertThat(buildSplits(List.of(), List.of(cash), split(first, one), split(second, two)).balances()).doesNotContainKey(RAHUL);
     }
 
+    /** Cash that used to do nothing, then the real repayment marked paid back: the two never leave the user owing. */
+    @Test
+    void cashThatDidNothingBeforeDoesNotAddToALaterRepayment() {
+        PeopleLedger.PartView one = part(RAHUL, 0, 400, false);
+        PeopleLedger.PartView two = part(RAHUL, 0, 400, false);
+        LoanEntry cash = savedAt(entryFor(RAHUL, null, LoanEntry.Direction.CASH_SETTLED, 400), "2026-11-22T06:00:00Z");
+        LoanEntry back = savedAt(entryFor(RAHUL, from(RAHUL, 500, d(11, 26)), LoanEntry.Direction.PAID_BACK, 500), "2026-11-26T06:00:00Z");
+        assertThat(buildSplits(List.of(), List.of(cash, back), splitOn("2026-11-22T05:00:00Z", dinner(1000, d(11, 23)), one),
+                splitOn("2026-11-24T05:00:00Z", dinner(1000, d(11, 25)), two)).balances()).doesNotContainKey(RAHUL);
+    }
+
     /** The same for a loan let go after the cash tap, whichever order the entries are read in. */
     @Test
     void cashThatDidNothingBeforeDoesNotCloseALetGoLoanTwice() {
@@ -872,6 +883,9 @@ class PeopleLedgerTest {
     }
     private static PeopleLedger.SplitView split(Transaction bill, PeopleLedger.PartView... parts) {
         return new PeopleLedger.SplitView(UUID.randomUUID(), bill.getId(), List.of(parts));
+    }
+    private static PeopleLedger.SplitView splitOn(String savedAt, Transaction bill, PeopleLedger.PartView... parts) {
+        return new PeopleLedger.SplitView(UUID.randomUUID(), bill.getId(), List.of(parts), false, java.time.Instant.parse(savedAt));
     }
     private PeopleLedger buildSplits(Collection<ShareLink> links, Collection<LoanEntry> entries, PeopleLedger.SplitView... splits) {
         return PeopleLedger.build(rows, links, List.of(), entries, List.of(splits), Set.of(),
