@@ -287,6 +287,58 @@ class PeopleLedgerTest {
         assertThat(owed(l)).isEqualByComparingTo("800");
     }
 
+    /** Cash used to do nothing for a payment dated ahead, so users closed it another way too: it counts once. */
+    @Test
+    void cashThatDidNothingBeforeDoesNotCloseAPartTwice() {
+        Transaction bill = dinner(1000, d(11, 29));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 400, false,
+                new PeopleLedger.PayView(null, BigDecimal.valueOf(400), d(12, 1)));
+        PeopleLedger.SplitView split = new PeopleLedger.SplitView(UUID.randomUUID(), bill.getId(), List.of(rahul), false,
+                java.time.Instant.parse("2026-11-28T06:00:00Z"));
+        LoanEntry cash = savedAt(entryFor(RAHUL, null, LoanEntry.Direction.CASH_SETTLED, 400), "2026-11-28T07:00:00Z");
+        PeopleLedger l = buildSplits(List.of(), List.of(cash), split);
+        assertThat(l.balances()).doesNotContainKey(RAHUL);
+        assertThat(l.partStatus().get(rahul.partId()).paid()).isEqualByComparingTo("400");
+        assertThat(l.partStatus().get(rahul.partId()).left()).isEqualByComparingTo("0");
+    }
+
+    /** Rahul paid his part before the bill's date: that money is his part's, not his older loan's. */
+    @Test
+    void aPartPaidBeforeItsBillLeavesTheCashForTheOlderLoan() {
+        Transaction lent = row(Transaction.Type.EXPENSE, 400, d(10, 20), RAHUL, null);
+        Transaction advance = from(RAHUL, 300, d(11, 1));
+        Transaction bill = dinner(1000, d(11, 5));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 300, false, pay(advance, 300));
+        LoanEntry loan = savedAt(entryFor(RAHUL, lent, LoanEntry.Direction.LENT, 400), "2026-10-20T06:00:00Z");
+        LoanEntry cash = savedAt(entryFor(RAHUL, null, LoanEntry.Direction.CASH_SETTLED, 400), "2026-11-03T06:00:00Z");
+        PeopleLedger l = buildSplits(List.of(), List.of(loan, cash), split(bill, rahul));
+        assertThat(l.balances()).doesNotContainKey(RAHUL);
+        assertThat(l.partStatus().get(rahul.partId()).left()).isEqualByComparingTo("0");
+    }
+
+    /** An early payment used to reopen a part cash had closed, so the user marked it paid again: it counts once. */
+    @Test
+    void aPartReopenedByAnEarlyPaymentIsNotClosedTwice() {
+        Transaction first = dinner(1000, d(11, 21));
+        Transaction second = dinner(1000, d(11, 23));
+        PeopleLedger.PartView one = part(RAHUL, 0, 400, false, new PeopleLedger.PayView(null, BigDecimal.valueOf(400), d(11, 24)));
+        PeopleLedger.PartView two = part(RAHUL, 0, 500, false, new PeopleLedger.PayView(null, BigDecimal.valueOf(500), d(11, 22)));
+        LoanEntry cash = savedAt(entryFor(RAHUL, null, LoanEntry.Direction.CASH_SETTLED, 400), "2026-11-22T06:00:00Z");
+        assertThat(buildSplits(List.of(), List.of(cash), split(first, one), split(second, two)).balances()).doesNotContainKey(RAHUL);
+    }
+
+    /** The same for a loan let go after the cash tap, whichever order the entries are read in. */
+    @Test
+    void cashThatDidNothingBeforeDoesNotCloseALetGoLoanTwice() {
+        Transaction lent = toFriend(1000, d(11, 29));
+        LoanEntry loan = savedAt(entry(lent, LoanEntry.Direction.LENT, 1000), "2026-11-28T06:00:00Z");
+        LoanEntry cash = savedAt(entry(null, LoanEntry.Direction.CASH_SETTLED, 1000), "2026-11-28T07:00:00Z");
+        LoanEntry letGo = savedAt(entry(lent, LoanEntry.Direction.LET_GO, 1000), "2026-11-28T08:00:00Z");
+        for (List<LoanEntry> order : List.of(List.of(loan, cash, letGo), List.of(letGo, cash, loan))) {
+            assertThat(owed(build(List.of(), List.of(), order, Set.of()))).isEqualByComparingTo("0");
+        }
+    }
+
     /** A cash settle still closes only its own amount when more was lent after it was made. */
     @Test
     void cashSettleClosesNoMoreThanItsAmount() {
