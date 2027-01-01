@@ -70,10 +70,58 @@ is **4 CPUs / 16 GB** (GitHub's "Standard GitHub-hosted runners" tables). This c
 - **Memory.** The mobile Jest suite ran out of heap on the private runner. It had never done so on
   the public runner. See `ci.yml`'s mobile Test step for the cause and the fix.
 
+#### Does each job fit its time limit on a private runner?
+
+Measured on three private full runs: #3042's first attempt and the weekly run of main, both on
+2026-12-28, and #3080 on 12-31, which ran no backend or admin job. Public times are the longest
+passing run from 2026-12-28 to 12-31, 44 to 96 runs per job.
+
+| Job | Limit | Private | Public, longest |
+|---|---|---|---|
+| Mobile | 15 min, **30 in private** | cancelled at 15 min, all three runs | 9.1 min |
+| Home page film, part 1 | 30 min, **50 in private** | cancelled at 30 min, all three runs | 19.3 min |
+| Home page film, part 2 | 30 min, **50 in private** | cancelled at 30 min, all three runs | 19.4 min |
+| Home page film, part 3 | 30 min, **50 in private** | 16.4–19.7 min | 24.8 min (16.6 of it a slow download) |
+| Backend integration shards | 20 min | **failed**, after 16.2–18.9 min (see below) | 10.1 min |
+| User frontend | 15 min | 7.2–12.1 min | 9.2 min |
+| Backend (unit tests) | 20 min | 6.7–6.9 min, tests passed, job **failed** (see below) | 5.8 min |
+| Admin portal | 15 min | 5.2–5.3 min | 3.1 min |
+| End-to-end smoke | 25 min | 4.8–5.2 min | 4.9 min |
+| OpenAPI contract drift | 15 min | 2.7–3.0 min | 2.3 min |
+| Reconciliation benchmark | 10 min | 1.1–1.2 min | 1.4 min |
+| Backend container image | 20 min | not measured: a download failed at 1.8 min | 2.2 min |
+| Hygiene, secret scan, duplication, changed areas | 5–10 min | 1.1 min at most | 1.0 min at most |
+
+**The two raised limits rest on estimates.** None of the three runs finished the mobile job or parts 1
+and 2 of the film. Each figure is the time already spent plus the time of every remaining test, taken
+from another run and scaled to the slower one:
+- **Mobile: about 19 minutes.** On 2026-12-28 every test passed (706s and 731s of Jest time) and the
+  limit fell during the bundle step. On 12-31, with more tests, it fell 282 test files in.
+- **Film, part 1: 31 to 33 minutes. Part 2: 31 to 36.** Each test takes about as long as on a public
+  runner (0.9 to 1.1 times), but Playwright runs one at a time instead of two. Part 1's figure leaves
+  out the slow download described below, which took 11 and 29 minutes of it in the two runs of 12-28.
+
+The limits are higher than the estimates because GitHub's runners vary in speed and both suites keep
+growing. A limit that is too high costs minutes only when a job hangs. One that is too low wastes the
+whole run.
+
+They depend on visibility (`github.event.repository.private && 50 || 30`) so that public runs stop a
+stuck job as early as before. Of 200 public film jobs from 2026-12-28 to 12-31, six reached 30
+minutes. All six had spent 17 to 29 of them on WebKit's system packages (one log shows 140 MB at 101
+kB/s). A private run that meets a download that slow can still run out of its 50 minutes.
+
+**A backend change cannot get a green private run today, whatever the limits are:**
+- **Integration tests run out of memory.** All three shards failed with `OutOfMemoryError: Java heap
+  space` in both private runs that included them. #3042's passed when it was re-run, on the same
+  commit, on public runners. How long a passing shard takes on a private runner is not known.
+- **Report uploads are refused.** "Artifact storage quota has been hit" failed the unit-test job after
+  its tests had passed, and the integration summary needs those reports.
+
 ### Estimated private usage at the measured week's pace
 
-Rescaled with the private runner timings above. These are still projections from one busy public
-week. Check real usage early; see "How to check real usage" below.
+Rescaled with the private runner timings above, and the weekly run with its 2026-12-28 figure. These
+are still projections from one busy public week. Check real usage early; see "How to check real
+usage" below.
 
 | What | Per month (approx.) |
 |---|---|
@@ -82,9 +130,9 @@ week. Check real usage early; see "How to check real usage" below.
 | Migration re-check, main pushes that change migrations (22 that week) | ~100 |
 | Container image scan, nightly (~2.4× slower on private runners) | ~180 |
 | Secret scan, nightly | ~30 |
-| Weekly full run of main (~65 billed minutes, 4–5 a month) | ~280 |
-| **Baseline** | **~1,280** |
-| **Left for full runs** | **~720**: about 15–25 labelled PR runs at ~28–50 minutes each |
+| Weekly full run of main (~200 minutes, 4–5 a month) | ~870 |
+| **Baseline** | **~1,870** |
+| **Left for full runs** | **~130**: about one labelled PR run |
 
 Repository hygiene stays at one billed minute only because its whole-tree ratchet is skipped on a
 private push to main (46s of the job's 65s on the private runner). See that step's comment in
@@ -132,7 +180,8 @@ about 40% of each shard's test time.
 
 Since 2026-12-24 each shard uses two test processes on a runner with four or more cores
 (`-Dit.forkCount=2`), each with its own database containers. Inside one process these tests run one
-at a time, so one left most of the machine idle. Private runners (2 CPUs, 8 GB) keep one.
+at a time, so one left most of the machine idle. Private runners (2 CPUs, 8 GB) keep one, and it runs
+out of memory there (see [above](#does-each-job-fit-its-time-limit-on-a-private-runner)).
 - **Saving: about 20% of the test time.** GitHub's runners differ in speed by up to 1.8 times (the
   same compile took 32s on one and 57s on another in the same run), so raw seconds mislead. Test time
   divided by the same job's compile time, summed over the three shards, was 10.8 to 12.9 in five
@@ -163,9 +212,13 @@ can't go stale. Replayed over the 146 merges to main from 2026-12-10 to 12-24, 4
 
 ### Private runners and the by-hand run
 
-On the private runners, the first `full-ci` run (a change to `ci.yml`, so every area ran) billed
-65 minutes. A by-hand (`workflow_dispatch`) or weekly run always runs everything, so budget ~65
-minutes for one. Every push to a PR that still carries `full-ci` costs another run.
+On the private runners, the first `full-ci` run (2026-10-04, a change to `ci.yml`, so every area
+ran) billed 65 minutes. That was before the film job and the three integration shards. On 2026-12-28
+the two runs of everything used **193 and 195 minutes**, and on 12-31 a labelled PR that ran the film
+job but no backend job used **116**. These are job times rounded up to the minute, not GitHub's bill,
+and they include jobs cancelled at their limits. A by-hand (`workflow_dispatch`) or weekly run always
+runs everything, so budget ~200 minutes for one: a tenth of the month's allowance. Every push to a PR
+that still carries `full-ci` costs another run.
 
 Dependabot's own update jobs don't count toward the included minutes. GitHub's docs state this for
 standard hosted runners. The CI runs that Dependabot PRs trigger do count, like any other PR's

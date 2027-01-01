@@ -1300,8 +1300,20 @@ jobs:
       fail-fast: false
       matrix:
         part: [1, 2, 3]
-    # About three minutes to install and build, then the longest part's ten or so.
-    timeout-minutes: 30
+    # Public: 30. About two minutes to install and build, then up to 15 for the longest part
+    # (2026-12-31). Of 200 public jobs from 2026-12-28 to 12-31, six reached 30 minutes, all
+    # because the system packages for WebKit took 17 to 29 minutes to download, not because of the
+    # tests. That is why the limit is not simply raised for both.
+    #
+    # Private: 50. Playwright runs one test at a time on that runner's 2 CPUs, not two, and each
+    # test takes about as long as on the public one. Parts 1 and 2 were cancelled at 30 minutes in
+    # all three private runs of 2026-12-28 and 12-31, with no test failing (part 1 lost 11 and 29
+    # minutes to that same download in two of them). From the time each remaining test takes in
+    # other runs, the longest part needs about 36 minutes. That is an estimate: none of the three
+    # finished it. Measurements: docs/architecture/infrastructure/ci-visibility-profiles.md.
+    #
+    # A missing `private` reads as null, so it gives the public limit, like every condition here.
+    timeout-minutes: ${{ github.event.repository.private && 50 || 30 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1428,8 +1440,14 @@ jobs:
         contains(github.event.pull_request.labels.*.name, 'full-ci')
       )
     runs-on: ubuntu-latest
-    # See the backend job for why. Shorter budget: no containers here, ~1m40s today.
-    timeout-minutes: 15
+    # See the backend job for why there is a limit. Public: 15, for a job that took 9 minutes at most
+    # from 2026-12-28 to 12-31. Private: 30. Jest gets one worker on that runner's 2 CPUs, not three,
+    # and the job was cancelled at 15 minutes in all three private runs of those days with no test
+    # failing: twice in the bundle step after every test had passed, once 282 test files into the
+    # tests. It needs about 19 minutes, an estimate because none of the three finished. See the
+    # home-film job for why the limit depends on visibility, and
+    # docs/architecture/infrastructure/ci-visibility-profiles.md for the measurements.
+    timeout-minutes: ${{ github.event.repository.private && 30 || 15 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
