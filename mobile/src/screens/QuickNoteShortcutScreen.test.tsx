@@ -94,6 +94,30 @@ describe('the Back Tap page', () => {
     expect(screen.getAllByTestId(/^shortcut-step-/)).toHaveLength(5);
   });
 
+  // Followed on a real iPhone on iOS 27: the link goes into the faint word "URL" in the action's row, the
+  // name is changed from the menu under the name at the top ("Rename"), and Back Tap lists shortcuts on a
+  // page of their own ("Shortcuts"), which is left by the tick at its top.
+  it.each(['27.0', '27.3.1', '28.0'])('tells an iPhone on iOS %s where the link goes, how to name the shortcut and where Back Tap keeps it', (version) => {
+    jest.spyOn(Platform, 'Version', 'get').mockReturnValue(version);
+    show();
+    expect(screen.getByTestId('shortcut-step-3')).toHaveProp(
+      'accessibilityLabel', 'Step 3. Tap the word URL and paste the link. Then tap the name at the top, tap Rename, and call it Fynora note.',
+    );
+    expect(screen.getByTestId('shortcut-step-4')).toHaveProp(
+      'accessibilityLabel', 'Step 4. Open Settings, then Accessibility, Touch, Back Tap. Tap Double Tap, then Shortcuts, then Fynora note, and tap the tick at the top.',
+    );
+  });
+
+  // Not followed on a phone of that age, so nothing more is claimed about it than before.
+  it.each(['16.4', '18.6', '26.2', undefined])('keeps the shorter third and fourth steps for an iPhone on iOS %s', (version) => {
+    jest.spyOn(Platform, 'Version', 'get').mockReturnValue(version as unknown as string);
+    show();
+    expect(screen.getByTestId('shortcut-step-3')).toHaveProp('accessibilityLabel', 'Step 3. Paste the link. Name the shortcut Fynora note.');
+    expect(screen.getByTestId('shortcut-step-4')).toHaveProp(
+      'accessibilityLabel', 'Step 4. Open Settings, then Accessibility, Touch, Back Tap. Choose Double Tap, then Fynora note.',
+    );
+  });
+
   it.each(['16.4', '18.6', '26.2'])('keeps "Add Action" for an iPhone on iOS %s', (version) => {
     jest.spyOn(Platform, 'Version', 'get').mockReturnValue(version);
     show();

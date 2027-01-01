@@ -34,8 +34,14 @@ export function quickNoteAppLink(): string {
 /**
  * The Shortcuts app changed with iOS 27. A new shortcut there opens on a page that asks for the shortcut
  * in words, with no "Add Action" on it: the list of actions is behind Edit, and is searched. Seen on an
- * iPhone simulator running iOS 27.0 on 31 December 2026. Whether every iPhone on that version shows that
- * page was not seen, so Edit is named as something that may be there. Earlier versions were not looked
+ * iPhone simulator running iOS 27.0 on 31 December 2026. A real iPhone on a later iOS 27, followed on
+ * 1 January 2027, opened straight on the search box with no Edit, so Edit is named as something that may
+ * be there.
+ *
+ * That real iPhone is also where the rest of the newer wording comes from: the link goes into the faint
+ * word "URL" in the action's row, which is easy to miss; the name is changed from the menu under the name
+ * at the top, where the word is "Rename"; and Back Tap keeps shortcuts on a page of their own, "Shortcuts",
+ * left by the tick at its top. The Settings path itself was as written. Earlier versions were not looked
  * at, and keep the wording they had.
  */
 const SHORTCUTS_CHANGED_AT = 27;
@@ -43,14 +49,18 @@ const SHORTCUTS_CHANGED_AT = 27;
 /** In order: the person does these once, on their own iPhone. The first has the link under it. */
 function steps(): string[] {
   // "27.0" on an iPhone. Anything that cannot be read counts as an earlier version.
-  const version = Number.parseInt(String(Platform.Version), 10);
+  const newer = Number.parseInt(String(Platform.Version), 10) >= SHORTCUTS_CHANGED_AT;
   return [
     'Copy this link.',
-    version >= SHORTCUTS_CHANGED_AT
+    newer
       ? 'Open the Shortcuts app and tap +. If you see Edit, tap it. Then search for Open URLs and tap it.'
       : 'Open the Shortcuts app. Tap +, then Add Action, and choose Open URLs.',
-    'Paste the link. Name the shortcut Fynora note.',
-    'Open Settings, then Accessibility, Touch, Back Tap. Choose Double Tap, then Fynora note.',
+    newer
+      ? 'Tap the word URL and paste the link. Then tap the name at the top, tap Rename, and call it Fynora note.'
+      : 'Paste the link. Name the shortcut Fynora note.',
+    newer
+      ? 'Open Settings, then Accessibility, Touch, Back Tap. Tap Double Tap, then Shortcuts, then Fynora note, and tap the tick at the top.'
+      : 'Open Settings, then Accessibility, Touch, Back Tap. Choose Double Tap, then Fynora note.',
     'Now tap the back of your iPhone twice to write a note.',
   ];
 }

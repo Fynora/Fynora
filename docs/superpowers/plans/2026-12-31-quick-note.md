@@ -606,6 +606,10 @@ it('sends /app/note to the dashboard');            // same assertion style as th
     - On both iPhone simulators the first four taps on "Set a 4-digit PIN" right after signing in did not count; later taps did. Not part of this change and not traced.
   - **Checks, on the final code:** recorded in the pull request.
 - [ ] **Step 6: For Sid, on a real iPhone with the store build or a dev build:** follow the five steps exactly as written; say which words do not match the phone. Try the web link `https://app.fynora.net/app/note` in a Shortcut too and say whether Safari opens first. The page's text is corrected from his answer before the store build is sent for review.
+  - **As run, 1 January 2027.** Sid followed the steps on his own iPhone (iOS 27) and sent a picture of each screen; the phone could not be driven from the Mac (no Apple account in Xcode to sign the helper, and iPhone Mirroring was never set up).
+    - Matched the page: + opens straight on a search box (no Edit there, so "If you see Edit" stays a maybe); the action is "Open URLs"; Settings, Accessibility, Touch, Back Tap; the iPhone asked for permission the first time; tapping the back twice opened Fynora.
+    - Did not match, and changed for iOS 27 and later: step 3 did not say where the link goes (a faint word "URL" in the action's row) or how to name the shortcut (the menu under the name at the top, "Rename"); step 4 left out the "Shortcuts" row after Double Tap and the tick at the top of that page.
+    - Not established: the words of the permission question; whether the shortcut is kept without the tick; the web link in a Shortcut (not tried, so whether Safari opens first is still open); the typing screen from Back Tap (the phone's store build is from before Quick note).
 
 ### Task 11: after the store build is live
 

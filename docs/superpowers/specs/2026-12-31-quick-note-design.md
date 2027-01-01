@@ -197,8 +197,20 @@ Added while checking on simulators and an emulator (31 December 2026):
 - The Back Tap page's second step depends on the iPhone's version. On iOS 27 and later: "Open the Shortcuts
   app and tap +. If you see Edit, tap it. Then search for Open URLs and tap it." Earlier versions keep "Open
   the Shortcuts app. Tap +, then Add Action, and choose Open URLs.", which was not looked at on a phone of
-  that age. The page also says: "If your iPhone asks whether the shortcut may open Fynora, tap Allow." All
-  of the page's words still wait for a real iPhone.
+  that age. The page also says: "If your iPhone asks whether the shortcut may open Fynora, tap Allow."
+- The five steps were followed on a real iPhone on iOS 27 on 1 January 2027 (Sid's, from pictures of each
+  screen). What it showed: the search box is there straight after +, with no Edit; the action is named
+  "Open URLs"; the link goes into a faint word "URL" in the action's row; the name is changed from the menu
+  under the name at the top, where the word is "Rename"; Settings, Accessibility, Touch and Back Tap are
+  named as written; after Double Tap there is a row "Shortcuts" that opens a page of shortcuts with a tick
+  at its top; the iPhone asked for permission the first time; and tapping the back twice opened Fynora. So
+  on iOS 27 and later step 3 reads "Tap the word URL and paste the link. Then tap the name at the top, tap
+  Rename, and call it Fynora note." and step 4 reads "Open Settings, then Accessibility, Touch, Back Tap.
+  Tap Double Tap, then Shortcuts, then Fynora note, and tap the tick at the top." Earlier versions keep the
+  shorter third and fourth steps, not looked at on a phone of that age.
+- Not seen on that phone: the words of the permission question and its buttons, whether the shortcut is
+  kept without the tick, and the typing screen itself (the phone had a store build from before Quick note,
+  so the link only opened the app).
 
 ## 7. Not in this version
 
@@ -210,7 +222,7 @@ today.
 
 - Whether an iPhone Shortcut that opens the web link starts Fynora directly or opens Safari
   first. If Safari, the Shortcut uses the app's own link form instead. Needs a real iPhone.
-- Back Tap steps on a real iPhone, for the help page.
+- Back Tap steps on a real iPhone, for the help page. Done on 1 January 2027 on iOS 27; see section 6.
 - The Expo 58 pages for link handling, before any phone code.
 - The next free database change number, at the time the server part starts.
 - That the money-screen screenshot rule applies to the notes screens.
