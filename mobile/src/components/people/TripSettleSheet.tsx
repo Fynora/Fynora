@@ -4,8 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { peopleApi, type EventPerson } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
-import { PEOPLE_BALANCE_CHANGED } from '../../api/errorCodes';
-import { apiErrorCode, toUserMessage } from '../../lib/apiError';
+import { toUserMessage } from '../../lib/apiError';
 import { fmtCurrency } from '../../lib/format';
 import { hapticError, hapticSuccess } from '../../lib/haptics';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
@@ -17,7 +16,7 @@ import { AppModal } from '../AppModal';
 import { Button } from '../Button';
 import { GlassSurface } from '../GlassSurface';
 import { useAskForMoney } from './AskForMoney';
-import { CashForm, cashSaved } from './CashForm';
+import { CashForm, cashInDoubt, cashSaved, cashUnsure } from './CashForm';
 import { SummaryPreview } from './SummaryPreview';
 
 /** "On this trip: …": both sides when both are open, as the trip's People row has them (R3). */
@@ -54,7 +53,7 @@ export function TripSettleSheet({ person, trip, onClose }: { person: EventPerson
 
   const p = personQ.data;
 
-  async function settle(write: () => Promise<unknown>, done: string) {
+  async function settle(write: () => Promise<unknown>, done: string, cash = false) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
@@ -71,9 +70,12 @@ export function TripSettleSheet({ person, trip, onClose }: { person: EventPerson
       AccessibilityInfo.announceForAccessibility(done);
     } catch (err) {
       hapticError();
-      setFailed(toUserMessage(err, "We couldn't save that. Please try again."));
-      // The balance shown is an old one: read it again, and keep the form for another try.
-      if (apiErrorCode(err) === PEOPLE_BALANCE_CHANGED) invalidateFinancialData(queryClient);
+      setFailed((cash ? cashUnsure(err) : null) ?? toUserMessage(err, "We couldn't save that. Please try again."));
+      // The balance here may be an old one: read it again before anything more is typed against it.
+      if (cash && cashInDoubt(err)) {
+        invalidateFinancialData(queryClient);
+        setCashOpen(false);
+      }
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -136,7 +138,7 @@ export function TripSettleSheet({ person, trip, onClose }: { person: EventPerson
                 </Text>
                 {p.owedToUser !== 0 && cashOpen ? (
                   <CashForm label={p.label} owed={p.owedToUser} busy={busy} onCancel={() => setCashOpen(false)}
-                    onSave={(amount) => void settle(() => peopleApi.payCash(key, amount, p.owedToUser), cashSaved(amount, p.owedToUser))} />
+                    onSave={(amount) => void settle(() => peopleApi.payCash(key, amount, p.owedToUser), cashSaved(amount, p.owedToUser), true)} />
                 ) : null}
                 {p.owedToUser !== 0 && !cashOpen ? (
                   <View style={styles.actions}>

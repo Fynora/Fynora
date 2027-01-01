@@ -268,15 +268,28 @@ describe('PersonScreen: settling up here, without waiting for Insights', () => {
     expect(payCash).not.toHaveBeenCalled();
   });
 
-  it('a balance that changed meanwhile: says so, reads it again and keeps the form', async () => {
-    payCash.mockRejectedValueOnce(Object.assign(new Error('x'), { isAxiosError: true, response: { status: 409, data: { message: "What's owed changed since you opened this. Nothing was saved.", errorCode: 'TXN_039' } } }));
+  it('a balance that changed meanwhile: says so, reads it again and closes the form', async () => {
+    payCash.mockRejectedValueOnce(Object.assign(new Error('x'), { isAxiosError: true, response: { status: 409, data: { message: "What's owed has changed since you opened this. Check it before you save this.", errorCode: 'TXN_039' } } }));
     show();
     fireEvent.press(await screen.findByRole('button', { name: 'Paid in cash' }));
     fireEvent.changeText(screen.getByLabelText('How much did Friend K give you in cash?'), '500');
     fireEvent.press(await screen.findByRole('button', { name: 'Save' }));
-    expect(await screen.findByText("What's owed changed since you opened this. Nothing was saved.")).toBeOnTheScreen();
+    expect(await screen.findByText("What's owed has changed since you opened this. Check it before you save this.")).toBeOnTheScreen();
     expect(invalidateFinancialData).toHaveBeenCalled();
-    expect(screen.getByLabelText('How much did Friend K give you in cash?').props.value).toBe('500');
+    expect(await screen.findByRole('button', { name: 'Paid in cash' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
+  it('no answer from the server: says it may be saved, reads it again and closes the form', async () => {
+    payCash.mockRejectedValueOnce(new Error('Network Error'));
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Paid in cash' }));
+    fireEvent.changeText(screen.getByLabelText('How much did Friend K give you in cash?'), '500');
+    fireEvent.press(await screen.findByRole('button', { name: 'Save' }));
+    expect(await screen.findByText("We couldn't tell if that was saved. Check what's owed before you try again.")).toBeOnTheScreen();
+    expect(invalidateFinancialData).toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: 'Paid in cash' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   });
 
   it('offers nothing to settle when all is settled', async () => {

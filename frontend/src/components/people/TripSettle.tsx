@@ -2,16 +2,14 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, Hand, QrCode, Share2 } from 'lucide-react';
 import { peopleApi, type EventPerson } from '../../api/endpoints';
-import { PEOPLE_BALANCE_CHANGED } from '../../api/errorCodes';
 import { useAuth } from '../../context/AuthContext';
 import { Button, useDialogA11y } from '../../design-system';
-import { refusalCode } from '../../lib/accountForm';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { rupees, serverMessage } from '../../lib/people';
 import { tripItems, tripSummaryText, type TripScope } from '../../lib/personSummary';
 import { upiPayUrl, UPI_PAYMENT_LIMIT_PAISE } from '../../lib/upiPay';
 import { ActionTile, ActionTiles } from './ActionTile';
-import { CashForm, cashSaved } from './CashForm';
+import { CashForm, cashInDoubt, cashSaved, cashUnsure } from './CashForm';
 import { handOver, useAskForMoney } from './AskForMoney';
 import { SummaryPreview } from './SummaryPreview';
 
@@ -51,7 +49,7 @@ export function TripSettle({ person, trip, onClose }: { person: EventPerson; tri
 
   const p = personQ.data;
 
-  async function settle(write: () => Promise<unknown>, done: string) {
+  async function settle(write: () => Promise<unknown>, done: string, cash = false) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
@@ -65,9 +63,12 @@ export function TripSettle({ person, trip, onClose }: { person: EventPerson; tri
       refreshFigures();
       setSaved(done);
     } catch (err) {
-      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
-      // The balance shown is an old one: read it again, and keep the form for another try.
-      if (refusalCode(err) === PEOPLE_BALANCE_CHANGED) refreshFigures();
+      setFailed((cash ? cashUnsure(err) : null) ?? serverMessage(err, "We couldn't save that. Please try again."));
+      // The balance here may be an old one: read it again before anything more is typed against it.
+      if (cash && cashInDoubt(err)) {
+        refreshFigures();
+        setCashOpen(false);
+      }
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -148,7 +149,7 @@ export function TripSettle({ person, trip, onClose }: { person: EventPerson; tri
               </p>
               {p.owedToUser !== 0 && cashOpen && (
                 <CashForm label={p.label} owed={p.owedToUser} busy={busy} onCancel={() => setCashOpen(false)}
-                  onSave={(amount) => void settle(() => peopleApi.payCash(key, amount, p.owedToUser), cashSaved(amount, p.owedToUser))} />
+                  onSave={(amount) => void settle(() => peopleApi.payCash(key, amount, p.owedToUser), cashSaved(amount, p.owedToUser), true)} />
               )}
               {p.owedToUser !== 0 && !cashOpen && (
                 <>

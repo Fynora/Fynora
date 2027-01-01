@@ -4,7 +4,7 @@ import { inflowApi, payeeJoinsApi, peopleApi, transactionsApi, type PeopleSugges
 import { Button } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { dayMonth, daysBetween, rupees, serverMessage } from '../../lib/people';
-import { CashForm } from './CashForm';
+import { CashForm, cashInDoubt, cashUnsure } from './CashForm';
 
 /** The system category a lent payment the user calls a gift goes under (spec §5, "Let it go"). For
  *  this payment only: one gift says nothing about the person's other payments, so nothing is learned. */
@@ -91,10 +91,13 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
       refreshFigures();
       onAnswered?.();
     } catch (err) {
-      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
+      setFailed((cashOpen ? cashUnsure(err) : null) ?? serverMessage(err, "We couldn't save that. Please try again."));
       // The server refused because things changed since this question was asked (answered in another
       // tab, say): reload the questions, so a stale one is replaced instead of refusing every tap.
-      if (refusedByServer(err)) refreshFigures();
+      // Cash with no answer may be saved already: what is owed is read again before more is typed.
+      const cashDoubt = cashOpen && cashInDoubt(err) !== null;
+      if (cashDoubt) setCashOpen(false);
+      if (cashDoubt || refusedByServer(err)) refreshFigures();
     } finally {
       saving.current = false;
       setBusy(false);

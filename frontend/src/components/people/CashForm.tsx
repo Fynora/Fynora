@@ -1,19 +1,28 @@
 import { useId, useState } from 'react';
 import { Button } from '../../design-system';
+import { PEOPLE_BALANCE_CHANGED } from '../../api/errorCodes';
 import { exactRupees, readShareAmount } from '../../lib/shareAmount';
+
+interface Props {
+  label: string;
+  owed: number;
+  busy: boolean;
+  onSave: (amount: number) => void;
+  onCancel: () => void;
+}
 
 /**
  * How much of an open balance was paid in cash. The field starts empty: filled in with the whole
  * balance, one tap would clear a debt that was only partly paid. All of it is its own button.
  * `owed` is signed as owedToUser is: below zero, the user owes them.
  */
-export function CashForm({ label, owed, busy, onSave, onCancel }: {
-  label: string;
-  owed: number;
-  busy: boolean;
-  onSave: (amount: number) => void;
-  onCancel: () => void;
-}) {
+export function CashForm(props: Props) {
+  // A new balance starts the form again. What was typed was for the old one, and may be the very cash
+  // that moved it: saved, but its reply lost.
+  return <Form key={props.owed} {...props} />;
+}
+
+function Form({ label, owed, busy, onSave, onCancel }: Props) {
   const [text, setText] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const id = useId();
@@ -55,6 +64,20 @@ export function CashForm({ label, owed, busy, onSave, onCancel }: {
     </form>
   );
 }
+
+/** Said when no answer came back: the cash may have been saved, and cash has no bank row to show it twice. */
+const CASH_UNSURE = "We couldn't tell if that was saved. Check what's owed before you try again.";
+
+/** Whether a failed save leaves the form's balance in doubt: it moved, or no answer came from the server. */
+export function cashInDoubt(err: unknown): 'MOVED' | 'UNSURE' | null {
+  const response = (err as { response?: { status?: number; data?: { errorCode?: unknown } } } | null)?.response;
+  if (response?.data?.errorCode === PEOPLE_BALANCE_CHANGED) return 'MOVED';
+  // 502 to 504 come from in front of the server, which may have saved it.
+  return !response || (response.status !== undefined && response.status >= 502 && response.status <= 504) ? 'UNSURE' : null;
+}
+
+/** Words for a save that may have gone through; null leaves the server's own. */
+export const cashUnsure = (err: unknown): string | null => (cashInDoubt(err) === 'UNSURE' ? CASH_UNSURE : null);
 
 /** What to say once it is saved: all of it, or how much. */
 export function cashSaved(amount: number, owed: number): string {

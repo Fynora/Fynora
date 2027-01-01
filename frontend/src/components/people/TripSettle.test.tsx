@@ -101,6 +101,17 @@ describe('TripSettle (Part 16 PR 4)', () => {
     }
   });
 
+  it('cash with no answer from the server: says it may be saved, and reads what is owed again', async () => {
+    payCash.mockRejectedValueOnce(new Error('Network Error'));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Paid in cash' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'All ₹2,500' }));
+    expect(await screen.findByText("We couldn't tell if that was saved. Check what's owed before you try again.")).toBeInTheDocument();
+    expect(refreshed).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('button', { name: 'Paid in cash' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
   it('settles once on a double tap', async () => {
     let finish: () => void = () => {};
     payCash.mockImplementation(() => new Promise<undefined>((resolve) => { finish = () => resolve(undefined); }));

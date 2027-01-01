@@ -8,7 +8,7 @@ import { fmtCurrency, fromLocalDateString, withSep } from '../../lib/format';
 import { hapticError, hapticSuccess } from '../../lib/haptics';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
 import { radius, spacing, typography, useTheme } from '../../theme';
-import { CashForm } from '../people/CashForm';
+import { CashForm, cashInDoubt, cashUnsure } from '../people/CashForm';
 
 /** The system category a lent payment the user calls a gift goes under (spec §5, "Let it go"). For
  *  this payment only: one gift says nothing about the person's other payments, so nothing is learned. */
@@ -110,10 +110,13 @@ export function PeopleLookAtRow({
     } catch (err) {
       hapticError();
       // The server's own sentence when it refuses (a sender it cannot tell apart, nothing left).
-      setFailed(toUserMessage(err, "We couldn't save that. Please try again."));
+      setFailed((cashOpen ? cashUnsure(err) : null) ?? toUserMessage(err, "We couldn't save that. Please try again."));
       // The server refused because things changed since this question was asked (answered in another
       // tab, say): reload the questions, so a stale one is replaced instead of refusing every tap.
-      if (refusedByServer(err)) invalidateFinancialData(queryClient);
+      // Cash with no answer may be saved already: what is owed is read again before more is typed.
+      const cashDoubt = cashOpen && cashInDoubt(err) !== null;
+      if (cashDoubt) setCashOpen(false);
+      if (cashDoubt || refusedByServer(err)) invalidateFinancialData(queryClient);
     } finally {
       saving.current = false;
       setBusy(false);

@@ -8,8 +8,7 @@ import { AppRefreshControl } from '../components/AppRefreshControl';
 import { Card, SectionHeading } from '../components/Card';
 import { GlassScreen } from '../components/GlassScreen';
 import { SkeletonCard } from '../components/skeletons/Skeletons';
-import { PEOPLE_BALANCE_CHANGED } from '../api/errorCodes';
-import { apiErrorCode, toUserMessage } from '../lib/apiError';
+import { toUserMessage } from '../lib/apiError';
 import { withBypass } from '../lib/changeSync';
 import { fmtCurrency } from '../lib/format';
 import { dayMonth, summaryText } from '../lib/personSummary';
@@ -17,7 +16,7 @@ import { upiPayUrl, UPI_PAYMENT_LIMIT_PAISE } from '../lib/upiPay';
 import { PayeeJoinPicker } from '../components/people/PayeeJoinPicker';
 import { useAuth } from '../context/AuthContext';
 import { AppModal } from '../components/AppModal';
-import { CashForm, cashSaved } from '../components/people/CashForm';
+import { CashForm, cashInDoubt, cashSaved, cashUnsure } from '../components/people/CashForm';
 import { DueDateForm } from '../components/people/DueDateForm';
 import { SummaryPreview } from '../components/people/SummaryPreview';
 import { useAskForMoney } from '../components/people/AskForMoney';
@@ -110,7 +109,8 @@ function PersonPage({ personKey }: { personKey: string }) {
 
   /** `done`: what to say when it is saved, or a function that knows once the write is done; a write
    *  that only knows afterwards may also return it. */
-  async function save(write: () => Promise<unknown>, done: string | null | (() => string | null) = null) {
+  async function save(write: () => Promise<unknown>, done: string | null | (() => string | null) = null,
+    words?: (err: unknown) => string | null) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
@@ -128,7 +128,7 @@ function PersonPage({ personKey }: { personKey: string }) {
       if (outcome) AccessibilityInfo.announceForAccessibility(outcome);
     } catch (err) {
       hapticError();
-      setFailed(toUserMessage(err, "We couldn't save that. Please try again."));
+      setFailed(words?.(err) ?? toUserMessage(err, "We couldn't save that. Please try again."));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -153,12 +153,15 @@ function PersonPage({ personKey }: { personKey: string }) {
       try {
         await peopleApi.payCash(personKey, amount, owed);
       } catch (err) {
-        // The balance on this screen is an old one: read it again, and keep the form for another try.
-        if (apiErrorCode(err) === PEOPLE_BALANCE_CHANGED) invalidateFinancialData(queryClient);
+        // The balance here may be an old one: read it again before anything more is typed against it.
+        if (cashInDoubt(err)) {
+          invalidateFinancialData(queryClient);
+          setCashOpen(false);
+        }
         throw err;
       }
       setCashOpen(false);
-    }, cashSaved(amount, owed));
+    }, cashSaved(amount, owed), cashUnsure);
   }
 
   function saveTag(tag: Relationship | null, previous: Relationship | null) {

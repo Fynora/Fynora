@@ -4,8 +4,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { peopleApi, type PersonDetail, type PersonTimelineItem, type PersonRef, type RelationshipPreview } from '../api/endpoints';
 import { Button, FinoraCard, SectionHeader, Skeleton, useDialogA11y } from '../design-system';
-import { PEOPLE_BALANCE_CHANGED } from '../api/errorCodes';
-import { refusalCode } from '../lib/accountForm';
 import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
 import type { SeeAllState } from '../lib/payeePattern';
 import { dayMonth, dueLine, rupees, serverMessage } from '../lib/people';
@@ -14,7 +12,7 @@ import { toLocalDateString } from '../utils/date';
 import { summaryText } from '../lib/personSummary';
 import { handOver, useAskForMoney } from '../components/people/AskForMoney';
 import PayeeJoin from '../components/people/PayeeJoin';
-import { CashForm, cashSaved } from '../components/people/CashForm';
+import { CashForm, cashInDoubt, cashSaved, cashUnsure } from '../components/people/CashForm';
 import DueDateForm from '../components/people/DueDateForm';
 import { SummaryPreview } from '../components/people/SummaryPreview';
 import { useAuth } from '../context/AuthContext';
@@ -70,7 +68,8 @@ function PersonPage({ personKey }: { personKey: string }) {
   // A service tag waiting on "File them" (spec §5.1).
   const [confirm, setConfirm] = useState<{ tag: Relationship; previous: Relationship | null; preview: RelationshipPreview } | null>(null);
 
-  async function save(write: () => Promise<unknown>, done: string | null | (() => string | null) = null) {
+  async function save(write: () => Promise<unknown>, done: string | null | (() => string | null) = null,
+    words?: (err: unknown) => string | null) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
@@ -83,7 +82,7 @@ function PersonPage({ personKey }: { personKey: string }) {
       void queryClient.invalidateQueries({ queryKey: ['people'] });
       setSaved(typeof done === 'function' ? done() : done);
     } catch (err) {
-      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
+      setFailed(words?.(err) ?? serverMessage(err, "We couldn't save that. Please try again."));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -141,12 +140,15 @@ function PersonPage({ personKey }: { personKey: string }) {
       try {
         await peopleApi.payCash(personKey, amount, owed);
       } catch (err) {
-        // The balance on this page is an old one: read it again, and keep the form for another try.
-        if (refusalCode(err) === PEOPLE_BALANCE_CHANGED) refreshFigures();
+        // The balance here may be an old one: read it again before anything more is typed against it.
+        if (cashInDoubt(err)) {
+          refreshFigures();
+          setCashOpen(false);
+        }
         throw err;
       }
       setCashOpen(false);
-    }, cashSaved(amount, owed));
+    }, cashSaved(amount, owed), cashUnsure);
   }
 
   /** Shows the tag at once, before the person is read again. */

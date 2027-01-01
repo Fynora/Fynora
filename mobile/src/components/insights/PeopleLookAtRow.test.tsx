@@ -204,6 +204,17 @@ describe('PeopleLookAtRow: paying back?', () => {
 describe('PeopleLookAtRow: settle it', () => {
   const open = suggestion({ kind: 'SETTLE', txnId: null, ackKey: 'vpa:friend.k|e1', personKey: 'vpa:friend.k', label: 'Friend K', amount: 500, owed: 500, date: '2026-10-06' });
 
+  it('cash with no answer from the server: says it may be saved, and reads what is owed again', async () => {
+    payCash.mockRejectedValueOnce(new Error('Network Error'));
+    show(open);
+    fireEvent.press(await screen.findByRole('button', { name: 'Paid in cash' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'All ₹500' }));
+    expect(await screen.findByText("We couldn't tell if that was saved. Check what's owed before you try again.")).toBeTruthy();
+    expect(refreshed).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('button', { name: 'Paid in cash' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
   it('says how much and for how long, and settles in cash or lets it go', async () => {
     show(open);
     expect(screen.getByText('Friend K owes you ₹500, 60 days.')).toBeTruthy();

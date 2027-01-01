@@ -50,7 +50,7 @@ public enum ErrorCode {
     /** Cash for more than is open would leave the other side owing. */
     PEOPLE_CASH_MORE_THAN_OWED("TXN_038", HttpStatus.UNPROCESSABLE_ENTITY, "That's more than is owed."),
     /** What was owed when the amount was typed is not what is owed now (a second tap, another tab). */
-    PEOPLE_BALANCE_CHANGED("TXN_039", HttpStatus.CONFLICT, "What's owed changed since you opened this. Nothing was saved."),
+    PEOPLE_BALANCE_CHANGED("TXN_039", HttpStatus.CONFLICT, "What's owed has changed since you opened this. Check it before you save this."),
     PEOPLE_BILL_HAS_NO_CATEGORY("TXN_011", HttpStatus.UNPROCESSABLE_ENTITY,
             "Give this bill a category first, so Fynora knows which bills to link every month."),
     PEOPLE_MORE_THAN_LEFT("TXN_012", HttpStatus.UNPROCESSABLE_ENTITY,
