@@ -879,10 +879,11 @@ public final class PeopleLedger {
 
     /**
      * Running balance per person in date order, with the oldest open side's date (first in, first
-     * out, but for a close that names its debt: {@link #namedDebt}). On one day, what is owed comes before what closes it, so a close capped to the balance
-     * sees the loan it closes. Money back with nothing owed takes back that much of an earlier let-go
-     * of the person's -- the part no lent payment carries first, then the newest lent payment's --
-     * and {@code reclaimed} gets, per lent payment, how much of its let-go came back.
+     * out, but for a close that names its debt: {@link #namedDebt}). On one day, what is owed comes
+     * before what closes it, so a close capped to the balance sees the loan it closes. Money back with
+     * nothing owed takes back that much of an earlier let-go of the person's -- the part no lent payment
+     * carries first, then the newest lent payment's -- and {@code reclaimed} gets, per lent payment, how
+     * much of its let-go came back.
      */
     private static Map<String, Balance> balances(List<Event> events, Map<UUID, BigDecimal> reclaimed,
                                                  Map<String, List<OpenItem>> openItems,
@@ -956,6 +957,10 @@ public final class PeopleLedger {
                             watched[2] = watched[2].add(take);
                         else if (e.otherBillId() != null) watched[3] = watched[3].add(take);
                     }
+                    // Money back left over from before meets a part that opens later: it paid that much of it.
+                    BigDecimal[] opening = closedOnPersonPage.get(e);
+                    if (opening != null && LoanEntry.Direction.PAID_BACK.name().equals(((Event) head[2]).kind()))
+                        opening[2] = opening[2].add(headAmt.abs().min(rest.abs()));
                     cover((Event) head[2], e, headAmt.abs().min(rest.abs()), closedOnPersonPage, otherBills, covers);
                     BigDecimal sum = headAmt.add(rest);
                     if (sum.signum() == headAmt.signum()) { head[1] = sum; rest = BigDecimal.ZERO; }

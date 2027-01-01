@@ -338,6 +338,24 @@ class PeopleLedgerTest {
         assertThat(after.partStatus().get(second.partId()).paid()).isEqualByComparingTo("400");
     }
 
+    /** Rahul sent more than he owed: the extra pays his part of the next bill, on the bill as on his page. */
+    @Test
+    void moneyLeftOverPaysTheNextPart() {
+        Transaction lent = row(Transaction.Type.EXPENSE, 300, d(11, 1), RAHUL, null);
+        PeopleLedger.PartView next = part(RAHUL, 0, 200, false);
+        PeopleLedger.PartView bigger = part(RAHUL, 0, 350, false);
+        List<LoanEntry> entries = List.of(entryFor(RAHUL, lent, LoanEntry.Direction.LENT, 300),
+                entryFor(RAHUL, from(RAHUL, 500, d(11, 5)), LoanEntry.Direction.PAID_BACK, 500));
+        PeopleLedger l = buildSplits(List.of(), entries, split(dinner(900, d(11, 10)), next));
+        assertThat(l.balances()).doesNotContainKey(RAHUL);
+        assertThat(l.openParts()).isEmpty();
+        assertThat(l.partStatus().get(next.partId()).paidBackOnPersonPage()).isEqualByComparingTo("200");
+
+        PeopleLedger some = buildSplits(List.of(), entries, split(dinner(900, d(11, 10)), bigger));
+        assertThat(owedBy(some, RAHUL)).isEqualByComparingTo("150");
+        assertThat(some.partStatus().get(bigger.partId()).left()).isEqualByComparingTo("150");
+    }
+
     /** A loan let go closes that loan: an older part he then paid in cash is paid, not let go. */
     @Test
     void lettingALoanGoClosesThatLoanNotAnOlderPart() {
@@ -886,6 +904,10 @@ class PeopleLedgerTest {
     }
     private static PeopleLedger.SplitView splitOn(String savedAt, Transaction bill, PeopleLedger.PartView... parts) {
         return new PeopleLedger.SplitView(UUID.randomUUID(), bill.getId(), List.of(parts), false, java.time.Instant.parse(savedAt));
+    }
+    private static BigDecimal owedBy(PeopleLedger l, String key) {
+        PeopleLedger.Balance b = l.balances().get(key);
+        return b == null ? BigDecimal.ZERO : b.owedToUser();
     }
     private PeopleLedger buildSplits(Collection<ShareLink> links, Collection<LoanEntry> entries, PeopleLedger.SplitView... splits) {
         return PeopleLedger.build(rows, links, List.of(), entries, List.of(splits), Set.of(),
