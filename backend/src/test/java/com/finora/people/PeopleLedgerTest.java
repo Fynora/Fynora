@@ -250,6 +250,43 @@ class PeopleLedgerTest {
                 java.time.ZoneId.of("Asia/Kolkata"))).isEqualTo(d(11, 2));
     }
 
+    private static LoanEntry savedAt(LoanEntry e, String instant) {
+        ReflectionTestUtils.setField(e, "createdAt", java.time.Instant.parse(instant));
+        return e;
+    }
+
+    /** Paid in cash on the 28th for a payment dated the 29th: it closes it, whichever side owed. */
+    @Test
+    void cashClosesAPaymentDatedTheDayAfterItWasSaved() {
+        Transaction lent = toFriend(500, d(11, 29));
+        LoanEntry loan = savedAt(entry(lent, LoanEntry.Direction.LENT, 500), "2026-11-28T06:00:00Z");
+        LoanEntry cash = savedAt(entry(null, LoanEntry.Direction.CASH_SETTLED, 500), "2026-11-28T07:00:00Z");
+        PeopleLedger l = build(List.of(), List.of(), List.of(loan, cash), Set.of());
+        assertThat(owed(l)).isEqualByComparingTo("0");
+        // It is still listed on the day the user saved it.
+        assertThat(l.cashSettled()).singleElement().satisfies(c -> assertThat(c.date()).isEqualTo(d(11, 28)));
+
+        rows.clear();
+        Transaction borrowed = fromFriend(500, d(11, 29));
+        LoanEntry debt = savedAt(entry(borrowed, LoanEntry.Direction.BORROWED, 500), "2026-11-28T06:00:00Z");
+        LoanEntry paid = savedAt(cashFromUser(500), "2026-11-28T07:00:00Z");
+        assertThat(owed(build(List.of(), List.of(), List.of(debt, paid), Set.of()))).isEqualByComparingTo("0");
+    }
+
+    /** Cash never closes a payment answered after it, even one dated the next day. */
+    @Test
+    void cashDoesNotCloseAPaymentAnsweredAfterIt() {
+        Transaction old = toFriend(500, d(11, 1));
+        Transaction back = fromFriend(500, d(11, 2));
+        Transaction later = toFriend(800, d(11, 29));
+        PeopleLedger l = build(List.of(), List.of(), List.of(
+                savedAt(entry(old, LoanEntry.Direction.LENT, 500), "2026-11-28T06:00:00Z"),
+                savedAt(entry(null, LoanEntry.Direction.CASH_SETTLED, 500), "2026-11-28T07:00:00Z"),
+                savedAt(entry(back, LoanEntry.Direction.PAID_BACK, 500), "2026-11-28T08:00:00Z"),
+                savedAt(entry(later, LoanEntry.Direction.LENT, 800), "2026-11-28T09:00:00Z")), Set.of());
+        assertThat(owed(l)).isEqualByComparingTo("800");
+    }
+
     /** A cash settle still closes only its own amount when more was lent after it was made. */
     @Test
     void cashSettleClosesNoMoreThanItsAmount() {

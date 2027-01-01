@@ -46,9 +46,7 @@ class BillSplitIT extends AbstractIntegrationTest {
     private UUID accountId;
     private Category food;
     /** Last month, never this one: the tests date payments up to the 17th, and early in a month those
-     *  are still to come. Reports leave out a payment dated after tomorrow, by design. "Paid in cash" and
-     *  a let-go count on the day they are saved, so they do not close a bill dated later: a real fault
-     *  for a payment the user dates tomorrow, which these tests do not cover. */
+     *  are still to come. Reports leave out a payment dated after tomorrow, by design. */
     private final YearMonth month = YearMonth.now(UserZone.DEFAULT).minusMonths(1);
 
     private static final String RAHUL = "vpa:rahul.k";
@@ -249,6 +247,30 @@ class BillSplitIT extends AbstractIntegrationTest {
         assertThat(part.left()).isEqualByComparingTo("0");
         assertThat(before.subtract(spend())).isEqualByComparingTo("400");
         assertThat(owes(RAHUL)).isEqualByComparingTo("0");
+    }
+
+    /** A payment may be dated tomorrow, and "paid in cash" and a let-go are dated the day they are saved. */
+    @Test
+    void cashAndLetGoTodayCloseWhatABillDatedTomorrowOpened() {
+        java.time.LocalDate tomorrow = java.time.LocalDate.now(UserZone.DEFAULT).plusDays(1);
+        Transaction bill = dinner(1000);
+        bill.setTxnDate(tomorrow);
+        transactionRepository.save(bill);
+        splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
+                List.of(amount(RAHUL, "400"), amount(PRIYA, "300"))));
+
+        people.settle(userId, new PeopleDtos.SettleRequest(RAHUL, PeopleDtos.SettleHow.CASH));
+        people.settle(userId, new PeopleDtos.SettleRequest(PRIYA, PeopleDtos.SettleHow.LET_GO));
+
+        PeopleDtos.SplitDto s = splits.split(userId, bill.getId());
+        assertThat(partOf(s, RAHUL).cashOnPersonPage()).isEqualByComparingTo("400");
+        assertThat(partOf(s, RAHUL).left()).isEqualByComparingTo("0");
+        assertThat(partOf(s, PRIYA).letGoOnPersonPage()).isEqualByComparingTo("300");
+        assertThat(partOf(s, PRIYA).left()).isEqualByComparingTo("0");
+        assertThat(owes(RAHUL)).isEqualByComparingTo("0");
+        assertThat(owes(PRIYA)).isEqualByComparingTo("0");
+        assertThatThrownBy(() -> people.settle(userId, new PeopleDtos.SettleRequest(RAHUL, PeopleDtos.SettleHow.CASH)))
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.PEOPLE_NOTHING_OWED));
     }
 
     // ---- Part 7b ----

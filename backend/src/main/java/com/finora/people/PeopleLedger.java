@@ -8,6 +8,7 @@ import com.finora.service.FlowClassifier;
 import com.finora.util.CounterpartyIdentity;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -89,10 +90,14 @@ public final class PeopleLedger {
     public record OpenPart(UUID partId, UUID billId, String personKey, LocalDate billDate, BigDecimal left) {}
 
     /** A bill split among people (V353, spec Part 7), as the ledger reads it. {@code reimburse}: an office
-     *  reimbursement (V359, Part 12): its one part, the employer's, lowers the bill but opens no balance. */
-    public record SplitView(UUID splitId, UUID billId, List<PartView> parts, boolean reimburse) {
+     *  reimbursement (V359, Part 12): its one part, the employer's, lowers the bill but opens no balance.
+     *  {@code savedAt}: when the user split the bill; null when not known. A part added later has no time of its own. */
+    public record SplitView(UUID splitId, UUID billId, List<PartView> parts, boolean reimburse, Instant savedAt) {
         public SplitView(UUID splitId, UUID billId, List<PartView> parts) {
-            this(splitId, billId, parts, false);
+            this(splitId, billId, parts, false, null);
+        }
+        public SplitView(UUID splitId, UUID billId, List<PartView> parts, boolean reimburse) {
+            this(splitId, billId, parts, reimburse, null);
         }
     }
 
@@ -463,7 +468,7 @@ public final class PeopleLedger {
                     continue;
                 }
                 Event opened = new Event(joins.mainOf(part.personKey()), bill.getTxnDate(), counted, Cap.NONE, false, bill.getId(),
-                        LoanEntry.Direction.LENT.name(), null, part.partId(), part.dueDate());
+                        LoanEntry.Direction.LENT.name(), null, part.partId(), part.dueDate(), split.savedAt());
                 splitEvents.add(opened);
                 partEvents.put(part.partId(), opened);
             }
@@ -560,7 +565,7 @@ public final class PeopleLedger {
             boolean takesDue = e.getDirection() == LoanEntry.Direction.LENT || e.getDirection() == LoanEntry.Direction.BORROWED;
             events.add(new Event(joins.mainOf(e.getPersonKey()), when, signed, cap,
                     e.getDirection() == LoanEntry.Direction.LET_GO, t == null ? null : t.getId(), e.getDirection().name(),
-                    e.getId(), null, takesDue ? e.getDueDate() : null));
+                    e.getId(), null, takesDue ? e.getDueDate() : null, e.getCreatedAt()));
         }
         for (LoanEntry e : entries) {
             Transaction t = e.getTxnId() == null ? null : live.get(e.getTxnId());
@@ -590,7 +595,7 @@ public final class PeopleLedger {
             if (b.userPart() == null || b.userPart().signum() <= 0) continue;
             otherById.put(b.otherBillId(), b);
             events.add(new Event(joins.mainOf(b.payerKey()), b.date(), b.userPart().negate(), Cap.NONE, false, null,
-                    LoanEntry.Direction.BORROWED.name(), null, null, null, b.otherBillId()));
+                    LoanEntry.Direction.BORROWED.name(), null, null, null, b.otherBillId(), null));
         }
 
         Map<UUID, BigDecimal> reclaimed = new HashMap<>();
@@ -789,15 +794,16 @@ public final class PeopleLedger {
      *  (null for the part no lent payment carries). {@code kind}: the direction that made it. */
     /** {@code entryId} / {@code partId}: the loan entry or split part that made it; {@code dueDate} (Part 13):
      *  when that LENT or BORROWED entry, or part, is due. */
-    /** {@code otherBillId} (Part 16): the friend-paid bill whose user part this is; null for every other. */
+    /** {@code otherBillId} (Part 16): the friend-paid bill whose user part this is; null for every other.
+     *  {@code savedAt}: when the user saved the entry or split that made it; null when not known. */
     private record Event(String personKey, LocalDate date, BigDecimal amount, Cap cap, boolean letGo, UUID txnId, String kind,
-                         UUID entryId, UUID partId, LocalDate dueDate, UUID otherBillId) {
+                         UUID entryId, UUID partId, LocalDate dueDate, UUID otherBillId, Instant savedAt) {
         Event(String personKey, LocalDate date, BigDecimal amount, Cap cap, boolean letGo, UUID txnId, String kind) {
-            this(personKey, date, amount, cap, letGo, txnId, kind, null, null, null, null);
+            this(personKey, date, amount, cap, letGo, txnId, kind, null, null, null, null, null);
         }
         Event(String personKey, LocalDate date, BigDecimal amount, Cap cap, boolean letGo, UUID txnId, String kind,
-              UUID entryId, UUID partId, LocalDate dueDate) {
-            this(personKey, date, amount, cap, letGo, txnId, kind, entryId, partId, dueDate, null);
+              UUID entryId, UUID partId, LocalDate dueDate, Instant savedAt) {
+            this(personKey, date, amount, cap, letGo, txnId, kind, entryId, partId, dueDate, null, savedAt);
         }
     }
 
@@ -806,6 +812,24 @@ public final class PeopleLedger {
             case LENT, REPAID -> a;
             case PAID_BACK, CASH_SETTLED, LET_GO, BORROWED -> a.negate();
         };
+    }
+
+    /**
+     * The day an event takes its turn in the running balance: its own date, except for a close with no
+     * payment ("paid in cash", or a let-go no lent payment carries). That one is dated the day it was
+     * saved but closes all that was open then, and a payment can be dated ahead of that day
+     * ({@link com.finora.service.ReportableDates} allows tomorrow). So it waits for the latest payment
+     * already answered when it was saved; on its own day it would find nothing owed and count for nothing.
+     */
+    private static LocalDate turn(Event e, List<Event> ofPerson) {
+        boolean closesWithoutPayment = e.txnId() == null && (e.cap() == Cap.TO_ZERO || e.cap() == Cap.UP_TO_ZERO);
+        if (!closesWithoutPayment || e.savedAt() == null) return e.date();
+        LocalDate day = e.date();
+        for (Event o : ofPerson) {
+            if (o.cap() != Cap.NONE || o.letGo() || o.savedAt() == null || o.savedAt().isAfter(e.savedAt())) continue;
+            if (o.amount().signum() != e.amount().signum() && o.date().isAfter(day)) day = o.date();
+        }
+        return day;
     }
 
     /**
@@ -826,7 +850,9 @@ public final class PeopleLedger {
         byPerson.forEach((person, list) -> {
             // Same day: what opens a balance (lent, borrowed) before what closes one, so a loan and its
             // repayment on one day meet; then money out before money in, as before.
-            list.sort(Comparator.comparing(Event::date).thenComparing(e -> e.cap() == Cap.NONE && !e.letGo() ? 0 : 1)
+            Map<Event, LocalDate> turns = new IdentityHashMap<>();
+            for (Event e : list) turns.put(e, turn(e, list));
+            list.sort(Comparator.comparing((Event e) -> turns.get(e)).thenComparing(e -> e.cap() == Cap.NONE && !e.letGo() ? 0 : 1)
                     .thenComparing(e -> -e.amount().signum()));
             // Open amounts on each side: what they owe the user (+) and what the user owes them (-).
             // {LocalDate date, BigDecimal amount, Event made it, BigDecimal its amount as counted}, one sign at a time

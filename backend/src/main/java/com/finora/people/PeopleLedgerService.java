@@ -87,7 +87,7 @@ public class PeopleLedgerService {
                     p.getLetGoPageClosed() == null ? java.math.BigDecimal.ZERO : p.getLetGoPageClosed(), p.getDueDate()));
         }
         return splits.stream().map(s -> new PeopleLedger.SplitView(s.getId(), s.getBillTxnId(), parts.getOrDefault(s.getId(), List.of()),
-                s.isReimburse()))
+                s.isReimburse(), s.getCreatedAt()))
                 .toList();
     }
 
