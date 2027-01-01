@@ -1,7 +1,7 @@
 # Transactions redesign, phone app
 
-Date: 2027-01-01. Status: waiting for approval. The owner chose the look (mock-up version 3) on 2027-01-01. Nothing here
-is built.
+Date: 2027-01-01. Status: approved by the owner on 2027-01-01, after choosing the look (mock-up version 3). Nothing here
+is built yet.
 
 Mock-up (version 3, light and dark, large text, made-up data): https://claude.ai/artifact/1Usz7mnPppe4jUR7XYrqdQ
 
@@ -136,7 +136,8 @@ In order:
    can be split, Transfer on an ordinary payment ("Not a transfer" on a matched one), Ask Fyn on counted spending while Fyn
    is on.
 3. **Something to answer**, when there is: a refund (`RefundDetails`), a bank correction, or the category: "Is Shopping right
-   for this payment?" with Yes and Choose another, as on the web. The mock-up showed three guesses; the server gives one.
+   for this payment?" with Yes and Choose another, as on the web. With no category yet it asks "Which category is this
+   payment?". The mock-up showed three guesses; the server gives one.
 4. **Category**, with Change, and "Why this category?".
 5. **What a credit counts as**, for money in.
 6. **With this payee:** how many payments and how much was spent or received, with a small bar per month, and "See all". The
