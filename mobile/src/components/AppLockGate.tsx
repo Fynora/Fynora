@@ -301,6 +301,7 @@ export function AppLockGate({ children }: { children: ReactNode }) {
   const lockScreen = (overlay: boolean) => (
     <View style={[styles.fill, overlay ? styles.cover : null, { backgroundColor: c.bg } /* glass-exempt: lock screen must hide the app; never translucent */]}>
       <PinPad
+        brand
         title="Enter your Fynora PIN"
         error={error}
         busy={busy}
