@@ -1,5 +1,5 @@
 import type { Transaction } from '../types';
-import { formatDate } from '../utils/date';
+import { formatDate } from './calendar';
 import { CARD_INSTALMENT_LABEL, CARD_INSTALMENT_NOTE } from './cardInstalment';
 
 export interface RowWord { word: string; hint?: string; ask?: boolean }

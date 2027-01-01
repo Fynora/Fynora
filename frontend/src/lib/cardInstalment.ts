@@ -1,5 +1,5 @@
 // The words for a card instalment row (Transaction.cardInstalment). One place, so the badge and
-// the explanation behind it cannot drift apart. Identical file in mobile/src/lib.
+// the explanation behind it cannot drift apart. Identical file in frontend/src/lib and mobile/src/lib.
 //
 // Why the row is marked at all: an instalment repeats part of a purchase the card already billed.
 // When the statement with that purchase was imported too, every spending total counts both. The

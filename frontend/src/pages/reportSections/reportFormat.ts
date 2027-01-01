@@ -1,8 +1,4 @@
-/** YYYY-MM-DD of a YYYY-MM month's last day. */
-export function lastDayOf(month: string): string {
-  const [y, m] = month.split('-').map(Number);
-  return `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
-}
+export { lastDayOf } from '../../lib/calendar';
 
 export function fmt(n: number): string {
   // Negative amounts (e.g. a month where spend exceeded income) must render as "-₹500",

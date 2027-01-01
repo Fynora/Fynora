@@ -111,6 +111,8 @@ export const PEOPLE_EVENT_NOT_A_BILL = 'TXN_033';
 // the hosting service, which can answer 404 for every address while the server restarts, so a screen
 // must check for this code before it tells anyone their record is gone.
 export const NOT_FOUND = 'NOT_FOUND';
+// An edit sent with the version that was open, after the payment changed: read it again and keep what was typed.
+export const TXN_CHANGED_SINCE = 'TXN_037';
 // An account changed since the form that edits it was opened: read it again and keep what was typed.
 export const ACCOUNT_CHANGED_SINCE = 'ACC_004';
 // An account was already added with this key, and its details are not the ones sent now.

@@ -1,6 +1,5 @@
 import type { CategoryTotal, TransactionSummary } from '../api/endpoints';
-import { formatDate } from '../utils/date';
-import { monthsBetween } from './ledgerAddress';
+import { formatDate, monthsBetween } from './calendar';
 
 /** The bars of the Transactions summary card, worked out from the server's totals. Nothing here is money:
  *  only heights and shares of bars. */
