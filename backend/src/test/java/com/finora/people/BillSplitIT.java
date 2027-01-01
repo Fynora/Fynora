@@ -15,6 +15,7 @@ import com.finora.repository.TransactionRepository;
 import com.finora.repository.UserRepository;
 import com.finora.service.ReportService;
 import com.finora.util.CounterpartyType;
+import com.finora.util.UserZone;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,7 +45,11 @@ class BillSplitIT extends AbstractIntegrationTest {
     private UUID userId;
     private UUID accountId;
     private Category food;
-    private final YearMonth month = YearMonth.now();
+    /** Last month, never this one: the tests date payments up to the 17th, and early in a month those
+     *  are still to come. Reports leave out a payment dated after tomorrow, by design. "Paid in cash" and
+     *  a let-go count on the day they are saved, so they do not close a bill dated later: a real fault
+     *  for a payment the user dates tomorrow, which these tests do not cover. */
+    private final YearMonth month = YearMonth.now(UserZone.DEFAULT).minusMonths(1);
 
     private static final String RAHUL = "vpa:rahul.k";
     private static final String PRIYA = "vpa:priya.k";
