@@ -63,6 +63,19 @@ describe('shouldPersistQuery', () => {
     expect(shouldPersistQuery(successfulQuery(['transactions', 'month', '2026-10']))).toBe(true);
   });
 
+  it('allows the totals of everything, which the Ledger opens with', () => {
+    expect(shouldPersistQuery(successfulQuery(['transactions', 'summary', 'month', {}]))).toBe(true);
+  });
+
+  it.each([
+    ['one month', ['transactions', 'summary', 'day', { dateFrom: '2026-10-01', dateTo: '2026-10-31' }]],
+    ['a search', ['transactions', 'summary', 'month', { keyword: 'tea' }]],
+    ['one category', ['transactions', 'summary', 'month', { categoryId: 'c-1' }]],
+    ['the days', ['transactions', 'summary', 'day', {}]],
+  ])('excludes the totals of %s', (_label, key) => {
+    expect(shouldPersistQuery(successfulQuery(key))).toBe(false);
+  });
+
   it('excludes a transactions query with no filter object', () => {
     expect(shouldPersistQuery(successfulQuery(['transactions']))).toBe(false);
   });

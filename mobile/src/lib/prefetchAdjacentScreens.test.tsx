@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { usePrefetchAdjacentScreens } from './prefetchAdjacentScreens';
 import { budgetsApi, reportsApi, transactionsApi } from '../api/endpoints';
 import { budgetsQueryKey } from './budgetsQueryKey';
-import { DEFAULT_LEDGER_FILTERS, LEDGER_PAGE_SIZE } from '../screens/LedgerScreen';
+import { DEFAULT_LEDGER_FILTERS, LEDGER_PAGE_SIZE } from './ledgerDefaults';
 
 jest.mock('../api/endpoints', () => ({
   transactionsApi: { search: jest.fn() },

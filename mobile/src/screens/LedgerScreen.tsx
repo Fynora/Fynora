@@ -56,72 +56,10 @@ import { TabFlatList } from '../navigation/TabScroll';
 
 // Defined in lib/ledgerDefaults.ts (see its doc comment); re-exported so existing imports from
 // this screen keep working.
-import { DEFAULT_LEDGER_FILTERS, LEDGER_PAGE_SIZE } from '../lib/ledgerDefaults';
-export { DEFAULT_LEDGER_FILTERS, LEDGER_PAGE_SIZE };
-
-/**
- * What one page request is identified by. The first page is the number 0. Every later page names
- * the last row already held (`after`) and also carries its page number.
- *
- * A page number alone counts rows from the top of the list, so a transaction added or deleted on
- * the server between two requests (an import finishing, an edit on another device) shifted every
- * later page by one row: the next page repeated a row, or stepped over one. `after` asks for "the
- * rows that follow this one", which does not count from the top. The number still goes along for a
- * server that does not know `after` and pages by number.
- *
- * A bare number can also come back from a cache saved by an older build (queryPersistence).
- */
-export type LedgerPageParam = number | { page: number; after: string };
-
-/** The request params for one page param -- shared with the Dashboard prefetch, like the two below. */
-export function ledgerPageRequest(pageParam: LedgerPageParam): { page: number; after?: string } {
-  return typeof pageParam === 'number' ? { page: pageParam } : { page: pageParam.page, after: pageParam.after };
-}
-
-/** Exported for the same reason as DEFAULT_LEDGER_FILTERS -- prefetchInfiniteQuery needs the
- *  identical pagination cursor logic this screen's own useInfiniteQuery uses below, so a
- *  prefetched page and a screen-fetched page agree on whether there's a next one.
- *
- *  "Is there more" stays `page + 1 < totalPages` whichever way the server answered: paged by
- *  number it reports this page's number against the whole list, and continued from a row it
- *  reports page 0 of what is left. The next page's own number is therefore counted here, from the
- *  pages already held, not read off the response. */
-export function getLedgerNextPageParam(
-  lastPage: PagedResponse<Transaction>,
-  allPages: PagedResponse<Transaction>[],
-): LedgerPageParam | undefined {
-  if (lastPage.page + 1 >= lastPage.totalPages) return undefined;
-  const lastRow = lastPage.content[lastPage.content.length - 1];
-  // No row to continue from (a page that came back empty while more is promised): by number.
-  return lastRow ? { page: allPages.length, after: lastRow.id } : allPages.length;
-}
-
-/**
- * Phase 5 (Low-Priority Polish). Mobile equivalent of the web's identical statusBadges
- * (frontend/src/pages/Ledger.tsx) -- see that function's own doc comment: `needsCategoryReview`
- * and `recurring` are independent booleans, both worth showing at once (a recurring subscription
- * that also needs a category review is real, and a reader shouldn't lose the "this repeats"
- * signal just because the row also needs review). Reviewed/Categorized only fills in when
- * NEITHER of those is true -- the "nothing else to say" fallback, not one more option in a chain.
- * Every field this reads (needsCategoryReview, recurring, categoryManuallySet) already exists on
- * Transaction; this was never fetched-but-unrendered so much as never rendered at all on mobile.
- *
- * <p>Plan 6, Track B mobile parity added `pendingBankCorrection` here too -- unlike web (where
- * this badge is its own clickable button, since web's badges ARE buttons), mobile's badges are
- * all plain, non-interactive Text pills; the interactive path here is a dedicated icon button on
- * the row (mirrors source/edit/explain), not the badge itself. Folding it into this same function
- * keeps it visually consistent with every other review-state label a row can carry.
- */
-export function statusBadges(t: Transaction): { label: string; tone: 'warning' | 'primary' | 'success' | 'danger' }[] {
-  const badges: { label: string; tone: 'warning' | 'primary' | 'success' | 'danger' }[] = [];
-  if (t.pendingBankCorrection) badges.push({ label: 'Bank correction', tone: 'danger' });
-  if (t.needsCategoryReview) badges.push({ label: 'Needs review', tone: 'warning' });
-  if (t.recurring) badges.push({ label: 'Recurring', tone: 'primary' });
-  if (badges.length === 0) {
-    badges.push(t.categoryManuallySet ? { label: 'Reviewed', tone: 'primary' } : { label: 'Categorized', tone: 'success' });
-  }
-  return badges;
-}
+import {
+  DEFAULT_LEDGER_FILTERS, differsOnlyInKeyword, getLedgerNextPageParam, LEDGER_PAGE_SIZE, ledgerPageRequest, type LedgerPageParam,
+} from '../lib/ledgerDefaults';
+export { DEFAULT_LEDGER_FILTERS, differsOnlyInKeyword, getLedgerNextPageParam, LEDGER_PAGE_SIZE, ledgerPageRequest };
 
 // Moved to lib/ledgerRows.ts with the rest of the row logic; re-exported so existing importers
 // and this screen's own tests keep their import.
@@ -129,21 +67,6 @@ export { groupTransactionsByDay } from '../lib/ledgerRows';
 
 /** How long typing has to pause before the list searches for what was typed. */
 export const SEARCH_DEBOUNCE_MS = 300;
-
-/**
- * Whether two Ledger searches ask for the same thing apart from the typed search. While a newly
- * typed search loads, the list keeps the results it already shows only when this holds; any other
- * change (a type, a status, a date range, a filter arriving from another screen) is a different
- * list, so it shows its loading state rather than the old rows.
- */
-export function differsOnlyInKeyword(a: TransactionFilters, b: TransactionFilters): boolean {
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)] as (keyof TransactionFilters)[]);
-  keys.delete('keyword');
-  for (const key of keys) {
-    if (a[key] !== b[key]) return false;
-  }
-  return true;
-}
 
 export function LedgerScreen() {
   // D3 (Track D security cleanup). Every row here is a real transaction description and amount --

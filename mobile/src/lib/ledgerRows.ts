@@ -191,8 +191,7 @@ const MATCH_TONE: Record<Exclude<ReconciliationStatus, 'OK'>, RowTagTone> = {
 
 /**
  * The tags a row shows, in order. "Reviewed" and "Categorized" are the normal state of a row and
- * are not tags; they stay in the details sheet (statusBadges in LedgerScreen.tsx still makes them
- * for that sheet).
+ * are not tags; they stay in the details sheet (statusBadges below still makes them for that sheet).
  */
 export function rowTags(t: Transaction): RowTag[] {
   const tags: RowTag[] = [];
@@ -320,4 +319,31 @@ export function buildDayPieces(txns: Transaction[], today: Date = new Date(), pi
   }
   close();
   return pieces;
+}
+
+/**
+ * Phase 5 (Low-Priority Polish). Mobile equivalent of the web's identical statusBadges
+ * (frontend/src/pages/Ledger.tsx) -- see that function's own doc comment: `needsCategoryReview`
+ * and `recurring` are independent booleans, both worth showing at once (a recurring subscription
+ * that also needs a category review is real, and a reader shouldn't lose the "this repeats"
+ * signal just because the row also needs review). Reviewed/Categorized only fills in when
+ * NEITHER of those is true -- the "nothing else to say" fallback, not one more option in a chain.
+ * Every field this reads (needsCategoryReview, recurring, categoryManuallySet) already exists on
+ * Transaction; this was never fetched-but-unrendered so much as never rendered at all on mobile.
+ *
+ * <p>Plan 6, Track B mobile parity added `pendingBankCorrection` here too -- unlike web (where
+ * this badge is its own clickable button, since web's badges ARE buttons), mobile's badges are
+ * all plain, non-interactive Text pills; the interactive path here is a dedicated icon button on
+ * the row (mirrors source/edit/explain), not the badge itself. Folding it into this same function
+ * keeps it visually consistent with every other review-state label a row can carry.
+ */
+export function statusBadges(t: Transaction): { label: string; tone: 'warning' | 'primary' | 'success' | 'danger' }[] {
+  const badges: { label: string; tone: 'warning' | 'primary' | 'success' | 'danger' }[] = [];
+  if (t.pendingBankCorrection) badges.push({ label: 'Bank correction', tone: 'danger' });
+  if (t.needsCategoryReview) badges.push({ label: 'Needs review', tone: 'warning' });
+  if (t.recurring) badges.push({ label: 'Recurring', tone: 'primary' });
+  if (badges.length === 0) {
+    badges.push(t.categoryManuallySet ? { label: 'Reviewed', tone: 'primary' } : { label: 'Categorized', tone: 'success' });
+  }
+  return badges;
 }
