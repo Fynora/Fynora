@@ -867,8 +867,7 @@ public final class PeopleLedger {
 
     /**
      * The debt a close says it is for, or null when it names none: a part's own payment is that part's, and a
-     * let-go on a lent payment is that loan's. It closes that one first and only then the oldest, or the
-     * person's page would call one debt open and the bill another.
+     * let-go on a lent payment is that loan's.
      */
     private static Event namedDebt(Event e, List<Event> ofPerson, Map<Event, Event> partPayments) {
         Event part = partPayments.get(e);
@@ -878,8 +877,27 @@ public final class PeopleLedger {
     }
 
     /**
+     * How much of each debt the closes that name it take, and how much of each such close goes there. Only what
+     * is left of either meets the person's other debts, oldest first. Otherwise something else, such as money
+     * the user borrowed, could use up a part its own payment closes, and the person's page would call one debt
+     * open and the bill another.
+     */
+    private static Map<Event, BigDecimal> metByName(List<Event> ofPerson, Map<Event, Event> partPayments) {
+        Map<Event, BigDecimal> met = new IdentityHashMap<>();
+        for (Event e : ofPerson) {
+            Event debt = namedDebt(e, ofPerson, partPayments);
+            if (debt == null) continue;
+            BigDecimal take = e.amount().abs().min(debt.amount().subtract(met.getOrDefault(debt, BigDecimal.ZERO)));
+            if (take.signum() <= 0) continue;
+            met.merge(debt, take, BigDecimal::add);
+            met.put(e, take);
+        }
+        return met;
+    }
+
+    /**
      * Running balance per person in date order, with the oldest open side's date (first in, first
-     * out, but for a close that names its debt: {@link #namedDebt}). On one day, what is owed comes
+     * out, but for a close that names its debt: {@link #metByName}). On one day, what is owed comes
      * before what closes it, so a close capped to the balance sees the loan it closes. Money back with
      * nothing owed takes back that much of an earlier let-go of the person's -- the part no lent payment
      * carries first, then the newest lent payment's -- and {@code reclaimed} gets, per lent payment, how
@@ -908,6 +926,7 @@ public final class PeopleLedger {
                     .thenComparing(e -> e.cap() == Cap.NONE && !e.letGo() ? 0
                             : waited && closesWithoutPayment(e) || turns.get(e).isAfter(e.date()) ? 1 : 2)
                     .thenComparing(e -> -e.amount().signum()));
+            Map<Event, BigDecimal> met = metByName(list, partPayments);
             // Open amounts on each side: what they owe the user (+) and what the user owes them (-).
             // {LocalDate date, BigDecimal amount, Event made it, BigDecimal its amount as counted}, one sign at a time
             Deque<Object[]> open = new ArrayDeque<>();
@@ -940,11 +959,12 @@ public final class PeopleLedger {
                 }
                 if (e.letGo()) letGoLeft.add(new Object[]{e, amount.abs()});
                 total = total.add(amount);
-                BigDecimal rest = amount;
-                Event named = namedDebt(e, list, partPayments);
+                // A debt and the closes that name it meet each other first, whatever else came between them.
+                BigDecimal rest = amount.signum() < 0 ? amount.add(met.getOrDefault(e, BigDecimal.ZERO))
+                        : amount.subtract(met.getOrDefault(e, BigDecimal.ZERO));
                 while (rest.signum() != 0 && !open.isEmpty()
                         && ((BigDecimal) open.peekFirst()[1]).signum() != rest.signum()) {
-                    Object[] head = open.stream().filter(o -> o[2] == named).findFirst().orElse(open.peekFirst());
+                    Object[] head = open.peekFirst();
                     BigDecimal headAmt = (BigDecimal) head[1];
                     // Person-page cash (from them), a let-go, or money answered paid back closing a watched
                     // part: {cash, let go, paid back, cancelled out}. A part's own payment is not one: the part counts it.
@@ -957,19 +977,21 @@ public final class PeopleLedger {
                             watched[2] = watched[2].add(take);
                         else if (LoanEntry.Direction.BORROWED.name().equals(e.kind())) watched[3] = watched[3].add(take);
                     }
-                    // A part opens while the user owes them: money back left over from before paid that much of
-                    // it, and what the user borrowed, or a bill they paid for the user, cancels it out.
+                    // A part opens while the user owes them: money or cash left over from before paid that much of
+                    // it, a let-go left over lets that much go, and what the user borrowed, or a bill they paid for the user, cancels it out.
                     BigDecimal[] opening = closedOnPersonPage.get(e);
                     if (opening != null) {
-                        String met = ((Event) head[2]).kind();
+                        String owedFor = ((Event) head[2]).kind();
                         BigDecimal take = headAmt.abs().min(rest.abs());
-                        if (LoanEntry.Direction.PAID_BACK.name().equals(met)) opening[2] = opening[2].add(take);
-                        else if (LoanEntry.Direction.BORROWED.name().equals(met)) opening[3] = opening[3].add(take);
+                        if (LoanEntry.Direction.PAID_BACK.name().equals(owedFor)) opening[2] = opening[2].add(take);
+                        else if (LoanEntry.Direction.BORROWED.name().equals(owedFor)) opening[3] = opening[3].add(take);
+                        else if (LoanEntry.Direction.CASH_SETTLED.name().equals(owedFor)) opening[0] = opening[0].add(take);
+                        else if (LoanEntry.Direction.LET_GO.name().equals(owedFor)) opening[1] = opening[1].add(take);
                     }
                     cover((Event) head[2], e, headAmt.abs().min(rest.abs()), otherBills, covers);
                     BigDecimal sum = headAmt.add(rest);
                     if (sum.signum() == headAmt.signum()) { head[1] = sum; rest = BigDecimal.ZERO; }
-                    else { open.remove(head); rest = sum; }
+                    else { open.pollFirst(); rest = sum; }
                 }
                 if (rest.signum() != 0) open.addLast(new Object[]{e.date(), rest, e, amount});
             }

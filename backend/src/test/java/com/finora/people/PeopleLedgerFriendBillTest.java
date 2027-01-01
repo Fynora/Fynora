@@ -201,6 +201,55 @@ class PeopleLedgerFriendBillTest {
         }
     }
 
+    /** A part Rahul paid in full stays his payment's: what the user owed him before it, added later, meets the part still open. */
+    @Test
+    void aPaidPartIsNotCancelledOutByAnEarlierDebt() {
+        for (boolean borrowed : new boolean[]{true, false}) {
+            rows.clear();
+            Transaction bill = row(Transaction.Type.EXPENSE, 900, nov(15), HOTEL);
+            PeopleLedger.PartView paid = new PeopleLedger.PartView(UUID.randomUUID(), RAHUL, 0, bd(400), false,
+                    List.of(new PeopleLedger.PayView(null, bd(400), nov(22))));
+            PeopleLedger.SplitView first = new PeopleLedger.SplitView(UUID.randomUUID(), bill.getId(), List.of(paid));
+            PeopleLedger.SplitView second = hotel(900, nov(18), RAHUL, 500);
+            List<LoanEntry> loans = borrowed ? List.of(entry(RAHUL, row(Transaction.Type.INCOME, 300, nov(10), RAHUL),
+                    LoanEntry.Direction.BORROWED, 300)) : List.of();
+            List<PeopleLedger.OtherBillView> dinners = borrowed ? List.of() : List.of(friendBill(RAHUL, nov(10), 300));
+
+            PeopleLedger l = build(loans, List.of(first, second), dinners);
+            assertThat(l.balances().get(RAHUL).owedToUser()).isEqualByComparingTo("200");
+            assertThat(l.openParts()).singleElement().satisfies(o -> assertThat(o.left()).isEqualByComparingTo("200"));
+            assertThat(l.partStatus().get(paid.partId()).paid()).isEqualByComparingTo("400");
+            assertThat(l.partStatus().get(paid.partId()).cancelledOut()).isEqualByComparingTo("0");
+            assertThat(l.partStatus().get(second.parts().get(0).partId()).cancelledOut()).isEqualByComparingTo("300");
+        }
+    }
+
+    /** A loan let go is spent once: a bill he paid before it, added later, is not spent until the user pays him. */
+    @Test
+    void aLoanLetGoDoesNotAlsoPayAFriendsBill() {
+        Transaction lent = row(Transaction.Type.EXPENSE, 300, nov(18), RAHUL);
+        PeopleLedger l = build(List.of(entry(RAHUL, lent, LoanEntry.Direction.LENT, 300),
+                entry(RAHUL, lent, LoanEntry.Direction.LET_GO, 300)), List.of(), List.of(friendBill(RAHUL, nov(17), 500)));
+        assertThat(l.balances().get(RAHUL).owedToUser()).isEqualByComparingTo("-500");
+        assertThat(l.friendSpending()).isEmpty();
+    }
+
+    /** Cash that used to do nothing, then the part's own payment: what is left over still pays the next part. */
+    @Test
+    void whatCashLeavesOverPaysTheNextPart() {
+        Transaction lent = row(Transaction.Type.EXPENSE, 100, nov(15), RAHUL);
+        LoanEntry cash = entry(RAHUL, null, LoanEntry.Direction.CASH_SETTLED, 100);
+        ReflectionTestUtils.setField(cash, "createdAt", Instant.parse("2026-11-21T06:00:00Z"));
+        Transaction bill = row(Transaction.Type.EXPENSE, 900, nov(18), HOTEL);
+        PeopleLedger.SplitView paid = new PeopleLedger.SplitView(UUID.randomUUID(), bill.getId(), List.of(new PeopleLedger.PartView(
+                UUID.randomUUID(), RAHUL, 0, bd(400), false, List.of(new PeopleLedger.PayView(null, bd(400), nov(22))))));
+        PeopleLedger.SplitView next = hotel(900, nov(23), RAHUL, 400);
+        PeopleLedger l = build(List.of(entry(RAHUL, lent, LoanEntry.Direction.LENT, 100), cash), List.of(paid, next),
+                List.of(friendBill(RAHUL, nov(19), 300), friendBill(RAHUL, nov(24), 300)));
+        assertThat(l.balances().get(RAHUL).owedToUser()).isEqualByComparingTo("-200");
+        assertThat(l.openParts()).isEmpty();
+    }
+
     @Test
     void cancelOutWithLent() {
         Transaction lent = row(Transaction.Type.EXPENSE, 5000, dec(1), RAHUL);
