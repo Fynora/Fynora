@@ -152,6 +152,15 @@ export function todayForNote(now: Date = new Date()): string {
   return toLocalDateString(now);
 }
 
+/**
+ * Whether the server still takes this day for a note written now. It takes a new date from 366 days back by
+ * its own calendar (QuickNoteService), which can be a day off the phone's, so the phone counts 365.
+ */
+export function noteDayStillTaken(noteDate: string, today: string): boolean {
+  const now = fromLocalDateString(today);
+  return noteDate >= toLocalDateString(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 365));
+}
+
 /** How a note was paid, as the app says it. */
 export function paidWithLabel(paidWith: PaidWith): string {
   return paidWith === 'CASH' ? 'Cash' : 'Bank or card';

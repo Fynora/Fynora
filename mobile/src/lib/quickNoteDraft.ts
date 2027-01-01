@@ -17,7 +17,26 @@ const KEY = 'quick_note_draft';
  */
 export const DRAFT_MAX_TEXT = 500;
 
-export interface QuickNoteDraft { text: string; paidWith: PaidWith }
+/**
+ * Kept with a half-typed line that "Edit" gave back from a save that failed: the key it was sent under and
+ * the day it was typed, and whether it has been changed since. Without them, closing the screen before
+ * saving again would send the line under a new key, and a note its first sending made (answer never
+ * arrived) would be made a second time.
+ */
+export interface GivenBack { key: string; noteDate: string; changed: boolean }
+
+export interface QuickNoteDraft { text: string; paidWith: PaidWith; given?: GivenBack }
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function asGivenBack(value: unknown): GivenBack | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { key, noteDate, changed } = value as Record<string, unknown>;
+  if (typeof key !== 'string' || !key.trim()) return null;
+  if (typeof noteDate !== 'string' || !DAY.test(noteDate)) return null;
+  if (typeof changed !== 'boolean') return null;
+  return { key, noteDate, changed };
+}
 
 /** null when nothing is kept, or what is kept is not a draft. */
 export async function loadDraft(): Promise<QuickNoteDraft | null> {
@@ -26,23 +45,25 @@ export async function loadDraft(): Promise<QuickNoteDraft | null> {
   try {
     const value: unknown = JSON.parse(raw);
     if (typeof value !== 'object' || value === null) return null;
-    const { text, paidWith } = value as { text?: unknown; paidWith?: unknown };
+    const { text, paidWith, given } = value as { text?: unknown; paidWith?: unknown; given?: unknown };
     if (typeof text !== 'string' || !text.trim()) return null;
     if (paidWith !== 'BANK' && paidWith !== 'CASH') return null;
-    return { text, paidWith };
+    const from = asGivenBack(given);
+    return from ? { text, paidWith, given: from } : { text, paidWith };
   } catch {
     return null;
   }
 }
 
 /** Blank text removes the draft, and only the draft. */
-export async function saveDraft(text: string, paidWith: PaidWith): Promise<void> {
+export async function saveDraft(text: string, paidWith: PaidWith, given?: GivenBack): Promise<void> {
   if (!text.trim()) return safeStorage.removeItem(KEY);
   let kept = text.slice(0, DRAFT_MAX_TEXT);
   // Never half of a character that takes two units.
   const last = kept.charCodeAt(kept.length - 1);
   if (kept.length < text.length && last >= 0xd800 && last <= 0xdbff) kept = kept.slice(0, -1);
-  await safeStorage.setItem(KEY, JSON.stringify({ text: kept, paidWith }));
+  const from = given ? { given: { key: given.key, noteDate: given.noteDate, changed: given.changed } } : {};
+  await safeStorage.setItem(KEY, JSON.stringify({ text: kept, paidWith, ...from }));
 }
 
 /**
@@ -51,27 +72,35 @@ export async function saveDraft(text: string, paidWith: PaidWith): Promise<void>
  * with the day it was typed, so a line sent a day late is still dated the day it was typed.
  *
  * Each has a place of its own in the store, because together they could pass what a phone takes in one
- * value. The typing screen lets no more than `UNSENT_MAX` wait at once. There are twice as many places,
- * because the screen counts only the lines it knows of: as it opens, before the kept lines have been read,
- * it can take up to that many new ones on top of the ones already kept. So none is ever left out.
+ * value. The typing screen takes no line until it has read the ones already kept, and lets no more than
+ * `UNSENT_MAX` wait at once, so no more than that are ever kept. There are twice as many places as that:
+ * room to spare, which the typing screen never needs.
  */
 export const UNSENT_MAX = 3;
 const UNSENT_PLACES = UNSENT_MAX * 2;
 const UNSENT_KEYS = Array.from({ length: UNSENT_PLACES }, (_, slot) => `quick_note_unsent_${slot}`);
 
-export interface UnsentNote { key: string; line: string; paidWith: PaidWith; noteDate: string }
+export interface UnsentNote {
+  key: string; line: string; paidWith: PaidWith; noteDate: string;
+  /**
+   * True for a line that was given back by "Edit" and changed before it was saved again. It goes under the
+   * key it had, so a note its first sending made, whose answer never arrived, is found and changed rather
+   * than made a second time.
+   */
+  edited?: boolean;
+}
 
 function asUnsent(raw: string | null): UnsentNote | null {
   if (!raw) return null;
   try {
     const value: unknown = JSON.parse(raw);
     if (typeof value !== 'object' || value === null) return null;
-    const { key, line, paidWith, noteDate } = value as Record<string, unknown>;
+    const { key, line, paidWith, noteDate, edited } = value as Record<string, unknown>;
     if (typeof key !== 'string' || !key.trim()) return null;
     if (typeof line !== 'string' || !line.trim() || line.length > DRAFT_MAX_TEXT) return null;
     if (paidWith !== 'BANK' && paidWith !== 'CASH') return null;
-    if (typeof noteDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(noteDate)) return null;
-    return { key, line, paidWith, noteDate };
+    if (typeof noteDate !== 'string' || !DAY.test(noteDate)) return null;
+    return { key, line, paidWith, noteDate, ...(edited === true ? { edited: true } : {}) };
   } catch {
     return null;
   }
@@ -89,7 +118,8 @@ export async function saveUnsent(lines: UnsentNote[]): Promise<void> {
     const line = lines[at];
     if (!line) return safeStorage.removeItem(slot);
     const { key, paidWith, noteDate } = line;
-    return safeStorage.setItem(slot, JSON.stringify({ key, line: line.line, paidWith, noteDate }));
+    const edited = line.edited === true ? { edited: true } : {};
+    return safeStorage.setItem(slot, JSON.stringify({ key, line: line.line, paidWith, noteDate, ...edited }));
   }));
 }
 

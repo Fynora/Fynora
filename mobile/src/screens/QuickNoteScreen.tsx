@@ -16,7 +16,7 @@ import { NOTES_QUERY_KEY, useNotes, useQuickNotesOn } from '../components/notes/
 import { hapticSelection, hapticSuccess } from '../lib/haptics';
 import { newIdempotencyKey } from '../lib/idempotencyKey';
 import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
-import { noteAmountLabel, noteDayLabel, noteLineFits, parseNoteLine, todayForNote, wordsUsedBefore } from '../lib/quickNote';
+import { noteAmountLabel, noteDayLabel, noteDayStillTaken, noteLineFits, parseNoteLine, todayForNote, wordsUsedBefore } from '../lib/quickNote';
 import { DRAFT_MAX_TEXT, forgetUnsent, loadDraft, loadUnsent, saveDraft, saveUnsent, UNSENT_MAX, type UnsentNote } from '../lib/quickNoteDraft';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import { useKeyboardVisible } from '../lib/useKeyboardVisible';
@@ -43,6 +43,11 @@ interface WaitingLine extends UnsentNote { amount: number; words: string; failed
 const lineLabel = (amount: number, words: string) => `${noteAmountLabel(amount)} ${words}`.trim();
 
 const savedLabel = (note: QuickNote) => lineLabel(note.amount, note.words);
+
+/** Whether the note the server has is not the line as it is being sent now. */
+const differs = (note: QuickNote, line: WaitingLine) => (
+  note.amount !== line.amount || note.words !== line.words || note.paidWith !== line.paidWith || note.noteDate !== line.noteDate
+);
 
 
 /**
@@ -95,6 +100,14 @@ export function QuickNoteScreen() {
   // The same lines as they are right now, for a press that arrives before the screen has drawn the last one.
   const waitingNow = useRef<WaitingLine[]>([]);
   const unsentWrites = useRef<Promise<void>>(Promise.resolve());
+  // Until the lines kept from an earlier visit have been read, the screen does not know how many are
+  // waiting, so it takes no new one: the line stays in the box. The phone answers in a moment. There is
+  // no going on without its answer: a request reads the session from the same store (api/client), so
+  // while the store is silent no line could be sent anyway.
+  const [keptRead, setKeptRead] = useState(false);
+  const keptReadNow = useRef(false);
+  // The keys of the lines that were kept when the screen opened (see where the draft is offered back).
+  const keptKeys = useRef<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedLine[]>([]);
   const [savedAny, setSavedAny] = useState(false);
@@ -116,9 +129,11 @@ export function QuickNoteScreen() {
   const undoing = useRef(new Set<string>());
   // A line put back into the box by "Edit" keeps its key and its day while it stays as it was: saved
   // again unchanged, it is the same save.
-  const attempt = useRef<{ of: string; key: string; noteDate: string } | null>(null);
+  // `of` is the line as it was given back, or null when that is no longer known (the screen was closed
+  // after it had been changed). `edited` is true once it has been changed from what was first sent.
+  const attempt = useRef<{ of: string | null; key: string; noteDate: string; edited: boolean } | null>(null);
   // The same, for the screen to draw: the day above the box is that line's day while the box holds it.
-  const [givenBack, setGivenBack] = useState<{ of: string; noteDate: string } | null>(null);
+  const [givenBack, setGivenBack] = useState<{ of: string | null; noteDate: string } | null>(null);
   const closed = useRef(false);
   const draftWrites = useRef<Promise<void>>(Promise.resolve());
 
@@ -146,7 +161,7 @@ export function QuickNoteScreen() {
   /** Writes the waiting lines to the phone, after every earlier write. */
   function keep() {
     unsentWrites.current = unsentWrites.current.then(() => saveUnsent(
-      waitingNow.current.map(({ key, line: typed, paidWith: how, noteDate }) => ({ key, line: typed, paidWith: how, noteDate })),
+      waitingNow.current.map(({ key, line: typed, paidWith: how, noteDate, edited }) => ({ key, line: typed, paidWith: how, noteDate, edited })),
     ));
   }
   function forget(key: string) {
@@ -256,6 +271,15 @@ export function QuickNoteScreen() {
         setText(draft.text);
         paid.current = draft.paidWith;
         setPaidWith(draft.paidWith);
+        // A line "Edit" gave back before the screen was closed: it still goes under the key it had.
+        // Not when a kept line still has that key: the phone was closed between taking the line out of
+        // the kept ones and keeping it here. The kept one is sent as it is; this one is a line of its own.
+        if (draft.given && !keptKeys.current.has(draft.given.key)) {
+          const { key, noteDate, changed } = draft.given;
+          const of = changed ? null : `${draft.paidWith}\n${draft.text}`;
+          attempt.current = { of, key, noteDate, edited: changed };
+          setGivenBack({ of, noteDate });
+        }
       }
       setDraftRead(true);
     });
@@ -267,8 +291,13 @@ export function QuickNoteScreen() {
   // must not put it back.
   useEffect(() => {
     if (!draftRead) return;
-    draftWrites.current = draftWrites.current.then(() => (closed.current ? undefined : saveDraft(text, paidWith)));
-  }, [draftRead, text, paidWith]);
+    const from = attempt.current;
+    const given = from
+      ? { key: from.key, noteDate: from.noteDate, changed: from.edited || from.of !== `${paidWith}\n${text}` }
+      : undefined;
+    draftWrites.current = draftWrites.current.then(() => (closed.current ? undefined : saveDraft(text, paidWith, given)));
+    // Also when a line stops being one that was given back, so its key is not kept with it any longer.
+  }, [draftRead, text, paidWith, givenBack]);
   useEffect(() => {
     closed.current = false;
     return () => { closed.current = true; };
@@ -291,22 +320,41 @@ export function QuickNoteScreen() {
       if (!(await loadUnsent()).some((kept) => kept.key === entry.key)) return;
     }
     const startedAt = requestStartedAt();
+    // The line as it is sent. Its key changes once at most (see below).
+    let sending = entry;
     try {
-      const note = await notesApi.create({
-        amount: entry.amount, words: entry.words, paidWith: entry.paidWith, noteDate: entry.noteDate, idempotencyKey: entry.key,
-      });
-      wait((lines) => lines.filter((kept) => kept.key !== entry.key));
+      const body = { amount: entry.amount, words: entry.words, paidWith: entry.paidWith, noteDate: entry.noteDate };
+      let note = await notesApi.create({ ...body, idempotencyKey: sending.key });
+      // A line given back by "Edit" and changed went under the key it had. "Not saved" can be wrong in one
+      // way: the server kept the note and its answer never arrived. The server then answers with that
+      // note, as it was first typed, and it is changed to what was typed now, so there is one note and
+      // not two.
+      if (sending.edited && note.removed) {
+        // That note has been removed since. What was typed now is a note of its own, under a key of its
+        // own. Not once the screen has gone: the line stays kept as it is, for the next visit.
+        if (closed.current) return;
+        const under = { ...sending, key: newIdempotencyKey(), edited: false };
+        wait((lines) => lines.map((kept) => (kept.key === entry.key ? { ...under, failed: kept.failed } : kept)));
+        keep();
+        sending = under;
+        note = await notesApi.create({ ...body, idempotencyKey: sending.key });
+      } else if (sending.edited && differs(note, sending)) {
+        note = await notesApi.update(note.id, body);
+      }
+      const { key } = sending;
+      wait((lines) => lines.filter((kept) => kept.key !== key));
       // Also when the screen has closed meanwhile: forgetting only ever takes away.
-      forget(entry.key);
+      forget(key);
       // A line sent again after its note was removed somewhere else: there is no note, and the person
       // took it away, so nothing is shown.
       if (note.removed) return;
-      setSaved((lines) => [{ note, line: entry.line, paidWith: entry.paidWith }, ...lines].slice(0, SAVED_LINES));
+      const made = note;
+      setSaved((lines) => [{ note: made, line: entry.line, paidWith: entry.paidWith }, ...lines].slice(0, SAVED_LINES));
       setSavedAny(true);
       void client.invalidateQueries({ queryKey: NOTES_QUERY_KEY });
       hapticSuccess();
       // Not once the screen has gone: the words of a note are not read out over whatever is there now.
-      if (!closed.current) AccessibilityInfo.announceForAccessibility(`Saved ${savedLabel(note)}`);
+      if (!closed.current) AccessibilityInfo.announceForAccessibility(`Saved ${savedLabel(made)}`);
     } catch (err) {
       reportTransportFailure(err, 'quick-note:save', startedAt);
       const refused = refusal(err);
@@ -314,7 +362,8 @@ export function QuickNoteScreen() {
       if (refused?.status === 404) void client.invalidateQueries({ queryKey: ['entitlements'] });
       // The line stays in a row of its own. It does not go back into the box: the next line may already
       // be on its way into it, and the two would run together.
-      wait((lines) => lines.map((kept) => (kept.key === entry.key ? { ...kept, failed: true } : kept)));
+      const { key } = sending;
+      wait((lines) => lines.map((kept) => (kept.key === key ? { ...kept, failed: true } : kept)));
       if (!quiet) tell(refused?.reason ? `Not saved. ${refused.reason}` : NOT_SAVED);
     }
   }
@@ -337,8 +386,16 @@ export function QuickNoteScreen() {
       });
       wait((lines) => [...fresh, ...lines]);
       fresh.forEach((entry) => queue(entry, true));
+      // See where the draft is offered back: whichever of the two is read first, the key is not used twice.
+      kept.forEach((line) => keptKeys.current.add(line.key));
+      if (attempt.current && keptKeys.current.has(attempt.current.key)) {
+        attempt.current = null;
+        setGivenBack(null);
+      }
       // A kept line that no longer reads as a note is forgotten.
       if (kept.some((line) => !parseNoteLine(line.line))) keep();
+      keptReadNow.current = true;
+      setKeptRead(true);
     });
     // Once, as the screen opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -348,7 +405,7 @@ export function QuickNoteScreen() {
     const typed = line.current;
     const read = parseNoteLine(typed);
     // Words past what a note keeps are not cut off here: the line stays, and the screen says why.
-    if (!read || !noteLineFits(typed)) return;
+    if (!read || !noteLineFits(typed) || !keptReadNow.current) return;
     // No more may wait than the phone has room for: the line stays in the box, where it is kept too.
     if (waitingNow.current.length >= UNSENT_MAX) {
       tell(GO_FIRST);
@@ -356,12 +413,17 @@ export function QuickNoteScreen() {
     }
     setNotice(null);
     const of = `${paid.current}\n${typed}`;
-    const again = attempt.current?.of === of ? attempt.current : null;
+    const today = todayForNote();
+    // A line given back by "Edit" goes under the key it had, changed or not. As it was, it keeps the day
+    // it was typed too, while the server still takes that day; changed, it is a note about today.
+    const given = attempt.current;
+    const asItWas = given !== null && given.of === of;
+    const itsDay = given && asItWas && noteDayStillTaken(given.noteDate, today) ? given.noteDate : null;
     attempt.current = null;
     setGivenBack(null);
     const entry: WaitingLine = {
-      key: again?.key ?? newIdempotencyKey(), line: typed, paidWith: paid.current, noteDate: again?.noteDate ?? todayForNote(),
-      amount: read.amount, words: read.words, failed: false,
+      key: given?.key ?? newIdempotencyKey(), line: typed, paidWith: paid.current, noteDate: itsDay ?? today,
+      amount: read.amount, words: read.words, failed: false, edited: given !== null && (given.edited || !asItWas),
     };
     // The box is emptied at the press, not when the server answers: Return leaves the keyboard up, and the
     // next line is often begun before the answer. Emptied later, it would land on the end of this one.
@@ -393,7 +455,7 @@ export function QuickNoteScreen() {
     forget(key);
     put(entry.line);
     pay(entry.paidWith);
-    attempt.current = { of: `${entry.paidWith}\n${entry.line}`, key, noteDate: entry.noteDate };
+    attempt.current = { of: `${entry.paidWith}\n${entry.line}`, key, noteDate: entry.noteDate, edited: entry.edited === true };
     setGivenBack({ of: attempt.current.of, noteDate: entry.noteDate });
   }
 
@@ -439,11 +501,12 @@ export function QuickNoteScreen() {
   if (off) return <GlassScreen style={styles.screen}>{null}</GlassScreen>;
 
   const fits = noteLineFits(text);
-  const canSave = parsed !== null && fits;
+  const canSave = parsed !== null && fits && keptRead;
   // A line given back by "Edit" and not changed since is saved under the day it was typed, so that is
   // the day shown. Anything else typed here is a note about today.
   const today = todayForNote();
-  const day = givenBack?.of === `${paidWith}\n${text}` ? noteDayLabel(givenBack.noteDate, today) : 'Today';
+  const itsDay = givenBack && givenBack.of === `${paidWith}\n${text}` && noteDayStillTaken(givenBack.noteDate, today);
+  const day = itsDay ? noteDayLabel(givenBack.noteDate, today) : 'Today';
   const boxInUse = text.trim() !== '';
   const words = wordsUsedBefore(notes.data?.notes ?? []);
 

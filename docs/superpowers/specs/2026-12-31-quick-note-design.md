@@ -211,6 +211,25 @@ Added while checking on simulators and an emulator (31 December 2026):
 - Not seen on that phone: the words of the permission question and its buttons, whether the shortcut is
   kept without the tick, and the typing screen itself (the phone had a store build from before Quick note,
   so the link only opened the app).
+- From a review of the phone change on 1 January 2027, each with a test that failed first:
+  - A line that has left the box belongs to the session that typed it. A line still waiting its turn after
+    the typing screen has gone is sent only while it is still kept on the phone, which the end of a
+    session clears; and a sign-in clears the half-typed line and every kept line again before the session
+    starts. Before this, a line queued behind a slow request could be sent under the next account to sign
+    in on the phone.
+  - A save answered after the screen has gone is not read out.
+  - The day above the box is the day the line will be saved under: the day it was typed, for a line "Edit"
+    gave back unchanged; otherwise Today. A line whose own day is more than 365 days back is saved under
+    today, because the server no longer takes the old day.
+  - Words past 140 characters are not cut off at the save. The line stays in the box, Save is off, and the
+    screen says "Use 140 characters or fewer."
+  - "Not saved" can be wrong in one way: the server kept the note and its answer never arrived. So a line
+    "Edit" gave back goes under the key it had even when it is changed, and even after the screen was
+    closed and opened again (the key and day are kept with the half-typed line). If the server answers
+    with an earlier note under that key, that note is changed to what was typed now, so there is one note
+    and not two. If that note has been removed since, what was typed now is saved as a new note.
+  - No line is taken until the lines kept from an earlier visit have been read (a moment as the screen
+    opens), so no more than three can ever wait and none can be left out of what the phone keeps.
 
 ## 7. Not in this version
 

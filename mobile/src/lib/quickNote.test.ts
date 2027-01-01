@@ -1,6 +1,6 @@
 import type { QuickNote } from '../api/endpoints';
 import {
-  NOTE_MAX_AMOUNT, NOTE_MAX_WORDS, noteAmountLabel, noteLineFits, noteDayLabel, notesByDay, notesTotalLine, noteWordsFit, paidWithLabel,
+  NOTE_MAX_AMOUNT, NOTE_MAX_WORDS, noteAmountLabel, noteLineFits, noteDayLabel, noteDayStillTaken, notesByDay, notesTotalLine, noteWordsFit, paidWithLabel,
   parseNoteLine, readNoteAmount, todayForNote, wordsUsedBefore,
 } from './quickNote';
 
@@ -82,6 +82,18 @@ describe('reading a typed note line', () => {
   it('leaves no space at the end after cutting', () => {
     const words = parseNoteLine(`250 ${'a'.repeat(139)} bcd`)!.words;
     expect(words).toBe('a'.repeat(139));
+  });
+
+  // The server takes a new date from 366 days back, by its own calendar, which can be a day off the phone's.
+  it('says whether a day is one the server still takes for a note: up to 365 days back', () => {
+    expect(noteDayStillTaken('2026-12-31', '2026-12-31')).toBe(true);
+    expect(noteDayStillTaken('2026-12-30', '2026-12-31')).toBe(true);
+    expect(noteDayStillTaken('2025-12-31', '2026-12-31')).toBe(true);
+    expect(noteDayStillTaken('2025-12-30', '2026-12-31')).toBe(false);
+    expect(noteDayStillTaken('2024-06-01', '2026-12-31')).toBe(false);
+    // Through a leap day.
+    expect(noteDayStillTaken('2028-03-01', '2029-03-01')).toBe(true);
+    expect(noteDayStillTaken('2028-02-29', '2029-03-01')).toBe(false);
   });
 
   it('says whether the words of a line fit in a note, counted as the server counts', () => {

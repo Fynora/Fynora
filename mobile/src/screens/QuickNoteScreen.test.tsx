@@ -45,6 +45,12 @@ jest.mock('../components/TextInput', () => {
   };
 });
 
+// Yesterday by the phone's calendar, worked out and not written down: a line keeps the day it was typed
+// only while the server still takes that day, so a fixed date here would fail a year on.
+const DAY_BEFORE = (() => {
+  const now = new Date();
+  return todayForNote(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+})();
 const LIMIT = 'You have 1,000 notes. Remove some to add more.';
 const NOT_SAVED = 'Not saved. Your note is still here. Try again.';
 const GO_FIRST = 'Not saved. Your note is still here. The notes above go first.';
@@ -618,7 +624,76 @@ describe('when saving fails', () => {
     expect(screen.queryByText(NOT_SAVED)).toBeNull();
     await act(async () => {});
     expect(await loadUnsent()).toEqual([]);
+    // Kept with the key it was sent under and its day, so closing the screen now does not lose them.
+    expect(await loadDraft()).toEqual({
+      text: '250 chai', paidWith: 'CASH', given: { key: sent(0).idempotencyKey, noteDate: todayForNote(), changed: false },
+    });
+  });
+
+  it('a line put back is the same save after the screen was closed and opened again', async () => {
+    jest.mocked(notesApi.create).mockRejectedValueOnce(new Error('timeout'));
+    const first = await show();
+    await saveLine('250 chai');
+    press('Edit, ₹250 chai');
+    await act(async () => {});
+    first.unmount();
+    await show();
+    await waitFor(() => expect(box()).toHaveProp('value', '250 chai'));
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    fireEvent.press(saveButton());
+    await act(async () => {});
+    expect(sent(1).idempotencyKey).toBe(sent(0).idempotencyKey);
+    expect(notesApi.update).not.toHaveBeenCalled();
+    expect(await loadDraft()).toBeNull();
+  });
+
+  it('a line put back, changed after the screen was opened again, changes the note its first sending made', async () => {
+    jest.mocked(notesApi.create).mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce(note());
+    jest.mocked(notesApi.update).mockResolvedValueOnce(note({ amount: 260 }));
+    const first = await show();
+    await saveLine('250 chai');
+    press('Edit, ₹250 chai');
+    await act(async () => {});
+    first.unmount();
+    await show();
+    await waitFor(() => expect(box()).toHaveProp('value', '250 chai'));
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    await saveLine('260 chai');
+    expect(sent(1).idempotencyKey).toBe(sent(0).idempotencyKey);
+    expect(notesApi.update).toHaveBeenCalledWith('n1', expect.objectContaining({ amount: 260, words: 'chai' }));
+    expect(screen.getByText('Saved ₹260 chai')).toBeOnTheScreen();
+  });
+
+  // The phone was closed between taking the line out of the kept ones and keeping it with the box: it is
+  // in both. The kept one is sent as the screen opens; the one in the box is then a line of its own.
+  it('a line in the box whose key a kept line still has is a new save', async () => {
+    await saveUnsent([{ key: 'k1', line: '250 chai', paidWith: 'CASH', noteDate: DAY_BEFORE }]);
+    await saveDraft('250 chai', 'CASH', { key: 'k1', noteDate: DAY_BEFORE, changed: false });
+    await show();
+    await waitFor(() => expect(screen.getByText('Saved ₹250 chai')).toBeOnTheScreen());
+    expect(box()).toHaveProp('value', '250 chai');
+    expect(screen.getByText('Today')).toBeOnTheScreen();
     expect(await loadDraft()).toEqual({ text: '250 chai', paidWith: 'CASH' });
+    fireEvent.press(saveButton());
+    await act(async () => {});
+    expect(sent(0).idempotencyKey).toBe('k1');
+    expect(sent(1).idempotencyKey).not.toBe('k1');
+    expect(sent(1)).toMatchObject({ noteDate: todayForNote() });
+  });
+
+  it('a line put back and then wiped from the box takes its key with it', async () => {
+    jest.mocked(notesApi.create).mockRejectedValueOnce(new Error('timeout'));
+    const first = await show();
+    await saveLine('250 chai');
+    press('Edit, ₹250 chai');
+    type('');
+    await act(async () => {});
+    expect(await loadDraft()).toBeNull();
+    first.unmount();
+    await show();
+    await waitFor(() => expect(saveButton()).toBeDefined());
+    await saveLine('90 tea');
+    expect(sent(1).idempotencyKey).not.toBe(sent(0).idempotencyKey);
   });
 
   it('a line put back and saved as it was is the same save', async () => {
@@ -653,17 +728,23 @@ describe('when saving fails', () => {
     expect(screen.queryByText(NOT_SAVED)).toBeNull();
   });
 
-  it('a line put back and changed is a new save', async () => {
-    jest.mocked(notesApi.create).mockRejectedValueOnce(new Error('offline'));
+  // "Not saved" can be wrong in one way: the server kept the note and its answer never arrived. A line
+  // put back and changed therefore goes under the key it had, so that note is found and not made twice.
+  it('a line put back and changed goes under the key it had', async () => {
+    jest.mocked(notesApi.create).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(note({ amount: 260 }));
     await show();
     await saveLine('250 chai');
     press('Edit, ₹250 chai');
     await saveLine('260 chai');
-    expect(sent(1).idempotencyKey).not.toBe(sent(0).idempotencyKey);
+    expect(sent(1).idempotencyKey).toBe(sent(0).idempotencyKey);
+    expect(sent(1)).toMatchObject({ amount: 260, words: 'chai' });
+    // The server answered with what was sent: it had no earlier note, and nothing is left to change.
+    expect(notesApi.update).not.toHaveBeenCalled();
+    expect(screen.getByText('Saved ₹260 chai')).toBeOnTheScreen();
   });
 
-  it('a line put back and paid another way is a new save', async () => {
-    jest.mocked(notesApi.create).mockRejectedValueOnce(new Error('offline'));
+  it('a line put back and paid another way goes under the key it had', async () => {
+    jest.mocked(notesApi.create).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(note({ paidWith: 'CASH' }));
     await show();
     await saveLine('250 chai');
     press('Edit, ₹250 chai');
@@ -671,7 +752,92 @@ describe('when saving fails', () => {
     fireEvent.press(saveButton());
     await act(async () => {});
     expect(sent(1)).toMatchObject({ paidWith: 'CASH' });
-    expect(sent(1).idempotencyKey).not.toBe(sent(0).idempotencyKey);
+    expect(sent(1).idempotencyKey).toBe(sent(0).idempotencyKey);
+    expect(notesApi.update).not.toHaveBeenCalled();
+  });
+
+  it('a line put back and changed changes the note its first sending made, when the server had kept it', async () => {
+    // The first answer is lost; the second finds the note the first sending made, as it was typed then.
+    jest.mocked(notesApi.create).mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce(note());
+    jest.mocked(notesApi.update).mockResolvedValueOnce(note({ amount: 260 }));
+    await show();
+    await saveLine('250 chai');
+    press('Edit, ₹250 chai');
+    await saveLine('260 chai');
+    expect(notesApi.create).toHaveBeenCalledTimes(2);
+    expect(notesApi.update).toHaveBeenCalledTimes(1);
+    expect(notesApi.update).toHaveBeenCalledWith('n1', { amount: 260, words: 'chai', paidWith: 'BANK', noteDate: todayForNote() });
+    expect(screen.getByText('Saved ₹260 chai')).toBeOnTheScreen();
+    expect(screen.queryByText(/250 chai/)).not.toBeOnTheScreen();
+    expect(await loadUnsent()).toEqual([]);
+  });
+
+  it('a line put back and changed is "Not saved" when that change fails, and "Try again" finishes it', async () => {
+    jest.mocked(notesApi.create).mockRejectedValueOnce(new Error('timeout')).mockResolvedValue(note());
+    jest.mocked(notesApi.update).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(note({ amount: 260 }));
+    await show();
+    await saveLine('250 chai');
+    press('Edit, ₹250 chai');
+    await saveLine('260 chai');
+    expect(screen.getByText('Not saved ₹260 chai')).toBeOnTheScreen();
+    expect(screen.queryByText(/^Saved/)).not.toBeOnTheScreen();
+    expect((await loadUnsent()).map((line) => line.line)).toEqual(['260 chai']);
+    press('Try again, ₹260 chai');
+    await act(async () => {});
+    expect(notesApi.update).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Saved ₹260 chai')).toBeOnTheScreen();
+    expect(await loadUnsent()).toEqual([]);
+  });
+
+  it('a line put back and changed is a new note when the one its first sending made has been removed since', async () => {
+    jest.mocked(notesApi.create)
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce(note({ removed: true, words: '' }))
+      .mockResolvedValueOnce(note({ id: 'n9', amount: 260 }));
+    await show();
+    await saveLine('250 chai');
+    press('Edit, ₹250 chai');
+    await saveLine('260 chai');
+    expect(notesApi.create).toHaveBeenCalledTimes(3);
+    expect(sent(2)).toMatchObject({ amount: 260, words: 'chai' });
+    expect(sent(2).idempotencyKey).not.toBe(sent(0).idempotencyKey);
+    expect(notesApi.update).not.toHaveBeenCalled();
+    expect(screen.getByText('Saved ₹260 chai')).toBeOnTheScreen();
+    expect(await loadUnsent()).toEqual([]);
+  });
+
+  it('a changed line that failed, put back once more and saved as it is, still changes that note', async () => {
+    jest.mocked(notesApi.create)
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(note());
+    jest.mocked(notesApi.update).mockResolvedValueOnce(note({ amount: 260 }));
+    await show();
+    await saveLine('250 chai');
+    press('Edit, ₹250 chai');
+    await saveLine('260 chai');
+    press('Edit, ₹260 chai');
+    fireEvent.press(saveButton());
+    await act(async () => {});
+    expect(sent(2).idempotencyKey).toBe(sent(0).idempotencyKey);
+    expect(notesApi.update).toHaveBeenCalledWith('n1', expect.objectContaining({ amount: 260, words: 'chai' }));
+    expect(screen.getByText('Saved ₹260 chai')).toBeOnTheScreen();
+  });
+
+  it('a changed line kept from an earlier visit still finds the note its first sending made', async () => {
+    jest.mocked(notesApi.create).mockRejectedValueOnce(new Error('timeout')).mockRejectedValueOnce(new Error('offline'));
+    const first = await show();
+    await saveLine('250 chai');
+    press('Edit, ₹250 chai');
+    await saveLine('260 chai');
+    expect(screen.getByText('Not saved ₹260 chai')).toBeOnTheScreen();
+    first.unmount();
+    // The next visit: the server has the note as it was first typed.
+    jest.mocked(notesApi.create).mockResolvedValueOnce(note());
+    jest.mocked(notesApi.update).mockResolvedValueOnce(note({ amount: 260 }));
+    await show();
+    await waitFor(() => expect(screen.getByText('Saved ₹260 chai')).toBeOnTheScreen());
+    expect(notesApi.update).toHaveBeenCalledWith('n1', expect.objectContaining({ amount: 260, words: 'chai' }));
   });
 
   it('Edit waits while the box holds another line', async () => {
@@ -760,7 +926,7 @@ describe('when saving fails', () => {
 
 describe('lines that are not notes yet', () => {
   const kept = (over: Partial<UnsentNote> = {}): UnsentNote => (
-    { key: 'k1', line: '250 chai', paidWith: 'CASH', noteDate: '2026-12-30', ...over }
+    { key: 'k1', line: '250 chai', paidWith: 'CASH', noteDate: DAY_BEFORE, ...over }
   );
 
   it('keeps a line on the phone from the press until the server has it', async () => {
@@ -813,7 +979,7 @@ describe('lines that are not notes yet', () => {
     await saveUnsent([kept()]);
     await show();
     await waitFor(() => expect(notesApi.create).toHaveBeenCalledTimes(1));
-    expect(sent()).toEqual({ amount: 250, words: 'chai', paidWith: 'CASH', noteDate: '2026-12-30', idempotencyKey: 'k1' });
+    expect(sent()).toEqual({ amount: 250, words: 'chai', paidWith: 'CASH', noteDate: DAY_BEFORE, idempotencyKey: 'k1' });
     await waitFor(() => expect(screen.getByText('Saved ₹250 chai')).toBeOnTheScreen());
     expect(await loadUnsent()).toEqual([]);
   });
@@ -839,7 +1005,7 @@ describe('lines that are not notes yet', () => {
     fireEvent.press(saveButton());
     await act(async () => {});
     expect(sent(1)).toEqual(sent(0));
-    expect(sent(1)).toMatchObject({ noteDate: '2026-12-30', idempotencyKey: 'k1', paidWith: 'CASH' });
+    expect(sent(1)).toMatchObject({ noteDate: DAY_BEFORE, idempotencyKey: 'k1', paidWith: 'CASH' });
   });
 
   it('counts kept lines towards the three that may wait', async () => {
@@ -862,33 +1028,56 @@ describe('lines that are not notes yet', () => {
     expect(await loadUnsent()).toEqual([]);
   });
 
-  it('does not lose a line saved in the instant the screen opens, nor the kept ones', async () => {
+  // Until the kept lines have been read the screen cannot know how many are waiting, so it cannot know
+  // whether the phone has room to keep one more. A line is not taken before then: it stays in the box.
+  it('takes no line in the instant the screen opens, before the kept lines have been read', async () => {
     jest.mocked(notesApi.create).mockReturnValue(waiting<QuickNote>().promise);
     await saveUnsent([kept()]);
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(tree(false));
     type('40 d');
+    expect(saveButton()).toBeDisabled();
+    fireEvent(box(), 'submitEditing');
+    expect(box()).toHaveProp('value', '40 d');
+    expect(screen.queryByText('Saving ₹40 d')).not.toBeOnTheScreen();
+    // Read: now it is taken, after the kept one.
+    await waitFor(() => expect(saveButton()).toBeEnabled());
     fireEvent.press(saveButton());
     await act(async () => {});
+    expect(box()).toHaveProp('value', '');
     expect((await loadUnsent()).map((line) => line.line)).toEqual(['250 chai', '40 d']);
   });
 
-  it('keeps a line saved in the instant the screen opens even when three were already kept', async () => {
+  it('never lets more wait than three, however early the press', async () => {
     jest.mocked(notesApi.create).mockReturnValue(waiting<QuickNote>().promise);
     await saveUnsent([kept(), kept({ key: 'k2', line: '90 tea' }), kept({ key: 'k3', line: '15 pen' })]);
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(tree(false));
-    // Before the kept lines have been read, the screen cannot know that three are waiting.
     type('40 d');
-    fireEvent.press(saveButton());
+    fireEvent(box(), 'submitEditing');
     await waitFor(() => expect(screen.getByText('Saving ₹15 pen')).toBeOnTheScreen());
     await act(async () => {});
-    expect((await loadUnsent()).map((line) => line.line)).toEqual(['250 chai', '90 tea', '15 pen', '40 d']);
-    // And from then on the three that may wait are counted as before.
-    type('7 x');
+    expect((await loadUnsent()).map((line) => line.line)).toEqual(['250 chai', '90 tea', '15 pen']);
     fireEvent.press(saveButton());
-    expect(box()).toHaveProp('value', '7 x');
+    expect(box()).toHaveProp('value', '40 d');
     expect(screen.getByText(GO_FIRST)).toBeOnTheScreen();
+  });
+
+  it('takes no line for as long as the phone has not answered for its kept lines', async () => {
+    jest.spyOn(SecureStore, 'getItemAsync').mockImplementation((key) => (
+      key.startsWith('quick_note_unsent_') ? new Promise<string | null>(() => {}) : Promise.resolve(stored.get(key) ?? null)
+    ));
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(tree(false));
+    await act(async () => {});
+    type('40 d');
+    expect(saveButton()).toBeDisabled();
+    fireEvent(box(), 'submitEditing');
+    await act(async () => {});
+    expect(box()).toHaveProp('value', '40 d');
+    expect(notesApi.create).not.toHaveBeenCalled();
+    // The line is not lost: it is kept with the box.
+    expect(await loadDraft()).toEqual({ text: '40 d', paidWith: 'BANK' });
   });
 });
 
@@ -1499,7 +1688,7 @@ describe('a line still waiting after the screen has gone', () => {
 
 describe('the day shown above the box', () => {
   const kept = (over: Partial<UnsentNote> = {}): UnsentNote => (
-    { key: 'k1', line: '250 chai', paidWith: 'CASH', noteDate: '2026-12-30', ...over }
+    { key: 'k1', line: '250 chai', paidWith: 'CASH', noteDate: DAY_BEFORE, ...over }
   );
   const days = (millis: number) => new Date(millis);
 
@@ -1516,6 +1705,35 @@ describe('the day shown above the box', () => {
     type('250 chai and toast');
     expect(screen.getByText('Today')).toBeOnTheScreen();
     expect(screen.queryByText('Yesterday')).not.toBeOnTheScreen();
+  });
+
+  it('is today for a kept line whose own day the server no longer takes, and that is the day it is saved under', async () => {
+    const now = new Date();
+    const old = todayForNote(days(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 366).getTime()));
+    jest.mocked(notesApi.create).mockRejectedValueOnce(refused(400, 'Choose a date within the last year.'));
+    await saveUnsent([kept({ noteDate: old })]);
+    await show();
+    await waitFor(() => expect(screen.getByText('Not saved ₹250 chai')).toBeOnTheScreen());
+    press('Edit, ₹250 chai');
+    expect(screen.getByText('Today')).toBeOnTheScreen();
+    jest.mocked(notesApi.create).mockResolvedValueOnce(note({ paidWith: 'CASH' }));
+    fireEvent.press(saveButton());
+    await act(async () => {});
+    expect(sent(1)).toMatchObject({ noteDate: todayForNote(), idempotencyKey: 'k1' });
+    expect(screen.getByText('Saved ₹250 chai')).toBeOnTheScreen();
+  });
+
+  it('is still the day it was typed after the screen was closed and opened again', async () => {
+    jest.mocked(notesApi.create).mockRejectedValueOnce(new Error('offline'));
+    await saveUnsent([kept()]);
+    const first = await show();
+    await waitFor(() => expect(screen.getByText('Not saved ₹250 chai')).toBeOnTheScreen());
+    press('Edit, ₹250 chai');
+    await act(async () => {});
+    first.unmount();
+    await show();
+    await waitFor(() => expect(box()).toHaveProp('value', '250 chai'));
+    expect(screen.getByText('Yesterday')).toBeOnTheScreen();
   });
 
   it('is today for a line typed now', async () => {

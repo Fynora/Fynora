@@ -120,7 +120,34 @@ describe('lines that are not notes yet', () => {
     expect(SecureStore.setItemAsync).toHaveBeenCalledTimes(3);
   });
 
-  it('lets three lines wait, and has room for as many again saved before the kept ones were read', async () => {
+  it('keeps, with a half-typed line given back by Edit, the key and day it was sent under', async () => {
+    const given = { key: 'k1', noteDate: '2026-12-30', changed: true };
+    await saveDraft('260 chai', 'CASH', given);
+    expect(await loadDraft()).toEqual({ text: '260 chai', paidWith: 'CASH', given });
+    // A line typed afresh carries none.
+    await saveDraft('90 tea', 'BANK');
+    expect(await loadDraft()).toEqual({ text: '90 tea', paidWith: 'BANK' });
+  });
+
+  it.each([
+    ['no key', { noteDate: '2026-12-30', changed: false }],
+    ['a blank key', { key: ' ', noteDate: '2026-12-30', changed: false }],
+    ['a day that is not a day', { key: 'k1', noteDate: 'yesterday', changed: false }],
+    ['no word on whether it was changed', { key: 'k1', noteDate: '2026-12-30' }],
+    ['something that is not an object', 'k1'],
+  ])('offers the half-typed line without a key when what is kept with it has %s', async (_, given) => {
+    await SecureStore.setItemAsync('quick_note_draft', JSON.stringify({ text: '250 chai', paidWith: 'BANK', given }));
+    expect(await loadDraft()).toEqual({ text: '250 chai', paidWith: 'BANK' });
+  });
+
+  it('keeps that a line was changed after being given back, and says nothing of it otherwise', async () => {
+    const plain: UnsentNote = { key: 'k1', line: '250 chai', paidWith: 'BANK', noteDate: '2026-12-31' };
+    await saveUnsent([{ ...plain, edited: true }, { ...plain, key: 'k2', edited: false }, { ...plain, key: 'k3' }]);
+    expect(await loadUnsent()).toEqual([{ ...plain, edited: true }, { ...plain, key: 'k2' }, { ...plain, key: 'k3' }]);
+    expect((await loadUnsent()).map((line) => 'edited' in line)).toEqual([true, false, false]);
+  });
+
+  it('lets three lines wait, and has room for as many again', async () => {
     expect(UNSENT_MAX).toBe(3);
     const seven = [1, 2, 3, 4, 5, 6, 7].map((n) => unsent(n));
     await saveUnsent(seven);
