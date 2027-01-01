@@ -9,17 +9,44 @@ import { Button } from '../components/Button';
 import { CategoryPickerModal } from '../components/CategoryPickerModal';
 import { DateField } from '../components/DateField';
 import { TextField } from '../components/TextField';
+import { CONFLICT, TXN_CHANGED_SINCE } from '../api/errorCodes';
 import { transactionsApi, type CategoryOption, type CategoryScope, type UpdateTransactionPayload } from '../api/endpoints';
 import { hapticError, hapticSelectionIfChanged, hapticSuccess } from '../lib/haptics';
+import { refusalCode } from '../lib/accountForm';
 import { askCategoryScope } from '../lib/askCategoryScope';
 import { toUserMessage } from '../lib/apiError';
 import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { latestTransactionDay } from '../lib/format';
+import { readPayment } from '../lib/readPayment';
 import { useSingleFlight } from '../lib/useSingleFlight';
 import { radius, spacing, useTheme } from '../theme';
 import type { Transaction } from '../types';
 import { GlassSurface } from '../components/GlassSurface';
+
+interface Fields {
+  date: string | null;
+  description: string;
+  merchant: string;
+  amount: string;
+  type: 'INCOME' | 'EXPENSE';
+  category: string | null;
+  notes: string;
+  tags: string;
+}
+
+// The amount without its sign: the field shows what a person means by an amount, the server takes only
+// positive ones, and `type` says which way the money went.
+const fieldsOf = (t: Transaction): Fields => ({
+  date: t.date,
+  description: t.description ?? '',
+  merchant: t.merchant ?? '',
+  amount: String(Math.abs(t.amount)),
+  type: t.type,
+  category: t.categoryName,
+  notes: t.notes ?? '',
+  tags: (t.tags ?? []).join(', '),
+});
 
 interface Props {
   transaction: Transaction;
@@ -45,28 +72,38 @@ export function EditTransactionSheet({ transaction, onClose, onSaved }: Props) {
   const queryClient = useQueryClient();
   const singleFlight = useSingleFlight();
 
-  const [date, setDate] = useState<string | null>(transaction.date);
-  const [description, setDescription] = useState(transaction.description ?? '');
-  const [merchant, setMerchant] = useState(transaction.merchant ?? '');
-  // Bug fix (found while writing this screen's tests): Transaction.amount is SIGNED in the read
-  // model (negative for an EXPENSE -- see LedgerScreen's own Math.abs()+sign-prefix rendering),
-  // but TransactionService.requireAmountWithinBounds rejects anything <= 0 on both create AND
-  // update -- the backend always expects a positive amount, with `type` conveying direction
-  // separately. Seeding this field with the raw signed value (what frontend/src/pages/Ledger.tsx's
-  // EditTransactionModal does too) means editing any expense shows a negative number and disables
-  // Save permanently, since amountValid below requires > 0. Math.abs() here is the fix; the field
-  // now matches what a human -- and the backend -- actually mean by "amount".
-  const [amount, setAmount] = useState(String(Math.abs(transaction.amount)));
-  const [type, setType] = useState<'INCOME' | 'EXPENSE'>(transaction.type);
-  const [category, setCategory] = useState<string | null>(transaction.categoryName);
-  const [notes, setNotes] = useState(transaction.notes ?? '');
-  const [tagsInput, setTagsInput] = useState((transaction.tags ?? []).join(', '));
+  // What is being edited, and what was typed over it. Apart, so that when the payment was changed elsewhere
+  // the latest values can come in under what was typed.
+  const [base, setBase] = useState(transaction);
+  const [typed, setTyped] = useState<Partial<Fields>>({});
+  const { date, description, merchant, amount, type, category, notes, tags } = { ...fieldsOf(base), ...typed };
+  const set = (patch: Partial<Fields>) => setTyped((t) => ({ ...t, ...patch }));
   const [categoryPickerOpen, setCategoryPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const amountValid = amount.length > 0 && Number(amount) > 0;
   const canSave = description.trim().length > 0 && amountValid && date !== null;
+
+  /** Someone, or Fynora itself, changed the payment while this was open. */
+  async function takeLatest(): Promise<string> {
+    // The list this was opened from holds the old one too: opened again from there, it would be refused again.
+    invalidateFinancialData(queryClient);
+    const latest = await readPayment(base.id, base.date).catch(() => null);
+    if (!latest) return 'This payment changed since you opened it. Close it and open it again to change it.';
+    setBase(latest);
+    return 'This payment changed since you opened it. What you typed is kept. Save again to use it.';
+  }
+
+  /** Deleting the category moved this payment to another one, a change like any other: read again, or the save
+   *  would be refused as stale. */
+  async function afterCategoryDeleted() {
+    set({ category: null });
+    const latest = await readPayment(base.id, base.date).catch(() => null);
+    if (!latest) return;
+    setBase(latest);
+    setTyped(({ category: picked, ...rest }) => (picked ? { ...rest, category: picked } : rest));
+  }
 
   async function save() {
     if (!canSave || !date) return;
@@ -78,11 +115,11 @@ export function EditTransactionSheet({ transaction, onClose, onSaved }: Props) {
         // Asked only for a category change alone: the similar rows are looked up by the payee and
         // direction stored now, and an edit to the description or type changes both. Without a
         // scope the server changes this row only, as before the choice existed.
-        const categoryChanged = category !== null && category !== transaction.categoryName;
-        const payeeUnchanged = description === (transaction.description ?? '') && type === transaction.type;
+        const categoryChanged = category !== null && category !== base.categoryName;
+        const payeeUnchanged = description === (base.description ?? '') && type === base.type;
         let applyTo: CategoryScope | undefined;
         if (categoryChanged && payeeUnchanged) {
-          const scope = await askCategoryScope(transaction.id, { category, type, queryClient });
+          const scope = await askCategoryScope(base.id, { category, type, queryClient });
           if (scope === null) return;
           applyTo = scope;
         }
@@ -98,10 +135,12 @@ export function EditTransactionSheet({ transaction, onClose, onSaved }: Props) {
           // transaction server-side before that callback could ever fire.
           categoryName: category,
           notes: notes.trim(),
-          tags: tagsInput.split(',').map((s) => s.trim()).filter(Boolean),
+          tags: tags.split(',').map((s) => s.trim()).filter(Boolean),
           ...(applyTo ? { applyTo } : {}),
+          // None from an older server, or from a list saved before this field came.
+          ...(base.version === undefined ? {} : { version: base.version }),
         };
-        await transactionsApi.update(transaction.id, payload);
+        await transactionsApi.update(base.id, payload);
         hapticSuccess();
         // Every screen deriving totals/charts from this transaction (Dashboard, Reports,
         // Insights, Budgets) is now stale -- same invalidation Ledger's own delete/recategorize
@@ -110,6 +149,10 @@ export function EditTransactionSheet({ transaction, onClose, onSaved }: Props) {
         onSaved();
       } catch (e) {
         hapticError();
+        if ([TXN_CHANGED_SINCE, CONFLICT].includes(refusalCode(e) ?? '')) {
+          setError(await takeLatest());
+          return;
+        }
         reportTransportFailure(e, 'edit-transaction:save', startedAt);
         setError(toUserMessage(e, "We couldn't save these changes. Please try again."));
       } finally {
@@ -131,14 +174,14 @@ export function EditTransactionSheet({ transaction, onClose, onSaved }: Props) {
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}>
             <Text style={[styles.title, { color: c.ink }]}>Edit transaction</Text>
 
-            <DateField label="Date" value={date} onChange={setDate} maximumDate={latestTransactionDay()} />
+            <DateField label="Date" value={date} onChange={(v) => set({ date: v })} maximumDate={latestTransactionDay()} />
 
             <Text style={[styles.sectionLabel, { color: c.muted }]}>Type</Text>
             <View style={styles.typeRow}>
               {(['EXPENSE', 'INCOME'] as const).map((t) => (
                 <Pressable
                   key={t}
-                  onPress={() => { hapticSelectionIfChanged(type, t); setType(t); }}
+                  onPress={() => { hapticSelectionIfChanged(type, t); set({ type: t }); }}
                   accessibilityRole="button"
                   accessibilityState={{ selected: type === t }}
                   style={[
@@ -154,12 +197,12 @@ export function EditTransactionSheet({ transaction, onClose, onSaved }: Props) {
               ))}
             </View>
 
-            <TextField label="Description" value={description} onChangeText={setDescription} />
-            <TextField label="Merchant" value={merchant} onChangeText={setMerchant} />
+            <TextField label="Description" value={description} onChangeText={(v) => set({ description: v })} />
+            <TextField label="Merchant" value={merchant} onChangeText={(v) => set({ merchant: v })} />
             <TextField
               label="Amount"
               value={amount}
-              onChangeText={setAmount}
+              onChangeText={(v) => set({ amount: v })}
               keyboardType="decimal-pad"
               error={amount.length > 0 && !amountValid ? 'Amount must be greater than zero.' : null}
             />
@@ -176,11 +219,11 @@ export function EditTransactionSheet({ transaction, onClose, onSaved }: Props) {
               </Text>
             </Pressable>
 
-            <TextField label="Notes" value={notes} onChangeText={setNotes} multiline />
+            <TextField label="Notes" value={notes} onChangeText={(v) => set({ notes: v })} multiline />
             <TextField
               label="Tags (comma-separated)"
-              value={tagsInput}
-              onChangeText={setTagsInput}
+              value={tags}
+              onChangeText={(v) => set({ tags: v })}
               placeholder="e.g. shared, recurring"
               autoCapitalize="none"
             />
@@ -197,9 +240,9 @@ export function EditTransactionSheet({ transaction, onClose, onSaved }: Props) {
       <CategoryPickerModal
         visible={categoryPickerOpen}
         selectedName={category}
-        onSelect={(c2: CategoryOption) => setCategory(c2.name)}
+        onSelect={(c2: CategoryOption) => set({ category: c2.name })}
         onClose={() => setCategoryPickerOpen(false)}
-        onSelectedCategoryDeleted={() => setCategory(null)}
+        onSelectedCategoryDeleted={() => void afterCategoryDeleted()}
       />
     </AppModal>
   );

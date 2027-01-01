@@ -51,6 +51,16 @@ export function EditTransactionModal({
     return 'This payment changed since you opened it. What you typed is kept. Save again to use it.';
   }
 
+  /** Deleting the category moved this payment to another one, a change like any other: read again, or the save
+   *  would be refused as stale. */
+  async function afterCategoryDeleted() {
+    set({ category: '' });
+    const latest = await readPayment(base.id, base.date).catch(() => null);
+    if (!latest) return;
+    setBase(latest);
+    setTyped(({ category: picked, ...rest }) => (picked ? { ...rest, category: picked } : rest));
+  }
+
   async function save() {
     setSaving(true);
     setError(null);
@@ -153,7 +163,8 @@ export function EditTransactionModal({
                 <CategoryCombobox
                   inputId="edit-txn-category"
                   value={category}
-                  onChange={(name) => set({ category: name })}
+                  // No name: the one chosen was deleted.
+                  onChange={(name) => (name ? set({ category: name }) : void afterCategoryDeleted())}
                   onCreateNew={setCreatingCategory}
                   onBoxOpen={setPickerBoxOpen}
                 />

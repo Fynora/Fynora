@@ -10,7 +10,7 @@ import { EditTransactionModal } from './EditTransactionModal';
 // Moved from the old page's tests with the window. What the version adds is in TransactionPanel.test.tsx.
 vi.mock('../../api/endpoints', () => ({
   transactionsApi: { search: vi.fn(), update: vi.fn(), similar: vi.fn() },
-  categoriesApi: { list: vi.fn(), options: vi.fn(), create: vi.fn() },
+  categoriesApi: { list: vi.fn(), options: vi.fn(), create: vi.fn(), usage: vi.fn(), delete: vi.fn() },
   peopleApi: { personOf: vi.fn(), person: vi.fn(), setRelationship: vi.fn(), suggestions: vi.fn() },
 }));
 
@@ -138,4 +138,17 @@ it('does not save without a date, which would keep the old one and say it was sa
   await user.type(screen.getByLabelText('Date'), '2026-08-16');
   await save(user);
   expect(transactionsApi.update).toHaveBeenCalledWith('t1', expect.objectContaining({ date: '2026-08-16' }));
+});
+
+// Deleting the category moves its payments to another one, which is a newer version of this payment too.
+it('is not taken for changed after its own category is deleted from here', async () => {
+  vi.mocked(categoriesApi.usage).mockResolvedValue({ transactionCount: 0, budgetCount: 0, recurringRuleCount: 0, categoryRuleCount: 0 } as never);
+  vi.mocked(transactionsApi.search).mockResolvedValue({ content: [{ ...shown, categoryName: 'Groceries', version: 5 }], page: 0, size: 100, totalElements: 1, totalPages: 1 });
+  const user = show();
+  await user.click(box());
+  await user.click(await screen.findByRole('button', { name: 'Delete Shopping' }));
+  await user.click(await screen.findByRole('button', { name: /^Delete/ }));
+  await waitFor(() => expect(box()).toHaveTextContent('Groceries'));
+  await save(user);
+  await waitFor(() => expect(transactionsApi.update).toHaveBeenCalledWith('t1', expect.objectContaining({ categoryName: 'Groceries', version: 5 })));
 });
