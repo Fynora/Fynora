@@ -526,6 +526,23 @@ describe('AuthContext referral prompt after a Google/Apple sign-up', () => {
     await waitFor(async () => expect(await SecureStore.getItemAsync('quick_note_draft')).toBeNull());
   });
 
+  // The ends of a session clear them, but the app can be closed by the phone between a session ending
+  // and that clearing finishing. Whatever is left then was typed under an earlier session, and a kept
+  // line is sent to the server as the typing screen opens: it must never reach the next account.
+  it('a sign-in forgets a half-typed quick note and every line still waiting, before the session starts', async () => {
+    mockedAuthApi.login.mockResolvedValue({ data: SESSION } as never);
+    const view = renderAuth();
+    await settle(view);
+    await SecureStore.setItemAsync('quick_note_draft', JSON.stringify({ text: '250 chai', paidWith: 'BANK' }));
+    await SecureStore.setItemAsync('quick_note_unsent_0', JSON.stringify({ key: 'k1', line: '40 tea', paidWith: 'CASH', noteDate: '2026-12-30' }));
+
+    await act(async () => { await auth.login('someone@example.com', 'pw'); });
+
+    // No waiting: gone by the time signing in has finished.
+    expect(await SecureStore.getItemAsync('quick_note_draft')).toBeNull();
+    expect(await SecureStore.getItemAsync('quick_note_unsent_0')).toBeNull();
+  });
+
   it('a session that expires forgets a half-typed quick note too', async () => {
     const client = require('../api/client');
     const spy = jest.spyOn(client, 'setSessionCallbacks');

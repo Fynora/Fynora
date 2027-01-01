@@ -16,7 +16,7 @@ import { NOTES_QUERY_KEY, useNotes, useQuickNotesOn } from '../components/notes/
 import { hapticSelection, hapticSuccess } from '../lib/haptics';
 import { newIdempotencyKey } from '../lib/idempotencyKey';
 import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
-import { noteAmountLabel, parseNoteLine, todayForNote, wordsUsedBefore } from '../lib/quickNote';
+import { noteAmountLabel, noteDayLabel, noteLineFits, parseNoteLine, todayForNote, wordsUsedBefore } from '../lib/quickNote';
 import { DRAFT_MAX_TEXT, forgetUnsent, loadDraft, loadUnsent, saveDraft, saveUnsent, UNSENT_MAX, type UnsentNote } from '../lib/quickNoteDraft';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import { useKeyboardVisible } from '../lib/useKeyboardVisible';
@@ -117,6 +117,8 @@ export function QuickNoteScreen() {
   // A line put back into the box by "Edit" keeps its key and its day while it stays as it was: saved
   // again unchanged, it is the same save.
   const attempt = useRef<{ of: string; key: string; noteDate: string } | null>(null);
+  // The same, for the screen to draw: the day above the box is that line's day while the box holds it.
+  const [givenBack, setGivenBack] = useState<{ of: string; noteDate: string } | null>(null);
   const closed = useRef(false);
   const draftWrites = useRef<Promise<void>>(Promise.resolve());
 
@@ -280,6 +282,14 @@ export function QuickNoteScreen() {
    * said aloud.
    */
   async function send(entry: WaitingLine, quiet: boolean) {
+    // A line waits its turn behind the one before it, and that one may take half a minute to give up. If
+    // the screen has gone by then, the session the line was typed in may have ended too, and a request
+    // goes out under whichever session the phone has when it is sent. The end of a session clears every
+    // kept line, so a line that is no longer kept is not sent: it is not this session's.
+    if (closed.current) {
+      await unsentWrites.current;
+      if (!(await loadUnsent()).some((kept) => kept.key === entry.key)) return;
+    }
     const startedAt = requestStartedAt();
     try {
       const note = await notesApi.create({
@@ -295,7 +305,8 @@ export function QuickNoteScreen() {
       setSavedAny(true);
       void client.invalidateQueries({ queryKey: NOTES_QUERY_KEY });
       hapticSuccess();
-      AccessibilityInfo.announceForAccessibility(`Saved ${savedLabel(note)}`);
+      // Not once the screen has gone: the words of a note are not read out over whatever is there now.
+      if (!closed.current) AccessibilityInfo.announceForAccessibility(`Saved ${savedLabel(note)}`);
     } catch (err) {
       reportTransportFailure(err, 'quick-note:save', startedAt);
       const refused = refusal(err);
@@ -336,7 +347,8 @@ export function QuickNoteScreen() {
   function save() {
     const typed = line.current;
     const read = parseNoteLine(typed);
-    if (!read) return;
+    // Words past what a note keeps are not cut off here: the line stays, and the screen says why.
+    if (!read || !noteLineFits(typed)) return;
     // No more may wait than the phone has room for: the line stays in the box, where it is kept too.
     if (waitingNow.current.length >= UNSENT_MAX) {
       tell(GO_FIRST);
@@ -346,6 +358,7 @@ export function QuickNoteScreen() {
     const of = `${paid.current}\n${typed}`;
     const again = attempt.current?.of === of ? attempt.current : null;
     attempt.current = null;
+    setGivenBack(null);
     const entry: WaitingLine = {
       key: again?.key ?? newIdempotencyKey(), line: typed, paidWith: paid.current, noteDate: again?.noteDate ?? todayForNote(),
       amount: read.amount, words: read.words, failed: false,
@@ -381,6 +394,7 @@ export function QuickNoteScreen() {
     put(entry.line);
     pay(entry.paidWith);
     attempt.current = { of: `${entry.paidWith}\n${entry.line}`, key, noteDate: entry.noteDate };
+    setGivenBack({ of: attempt.current.of, noteDate: entry.noteDate });
   }
 
   async function undo(entry: SavedLine) {
@@ -424,7 +438,12 @@ export function QuickNoteScreen() {
 
   if (off) return <GlassScreen style={styles.screen}>{null}</GlassScreen>;
 
-  const canSave = parsed !== null;
+  const fits = noteLineFits(text);
+  const canSave = parsed !== null && fits;
+  // A line given back by "Edit" and not changed since is saved under the day it was typed, so that is
+  // the day shown. Anything else typed here is a note about today.
+  const today = todayForNote();
+  const day = givenBack?.of === `${paidWith}\n${text}` ? noteDayLabel(givenBack.noteDate, today) : 'Today';
   const boxInUse = text.trim() !== '';
   const words = wordsUsedBefore(notes.data?.notes ?? []);
 
@@ -468,7 +487,10 @@ export function QuickNoteScreen() {
                 {parsed.words ? (
                   <Text style={[typography.labelM, styles.readWords, styles.readText, { color: c.ink }]} numberOfLines={3}>{parsed.words}</Text>
                 ) : null}
-                <Text style={[typography.bodyM, styles.readText, { color: c.mutedInk }]}>Today</Text>
+                <Text style={[typography.bodyM, styles.readText, { color: c.mutedInk }]}>{day}</Text>
+                {fits ? null : (
+                  <Text accessibilityRole="alert" style={[typography.bodyM, styles.readText, { color: c.dangerInk }]}>Use 140 characters or fewer.</Text>
+                )}
               </>
             ) : null}
           </View>

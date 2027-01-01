@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { entitlementsApi, notesApi, type QuickNote, type QuickNoteSave } from '../api/endpoints';
 import { AppCoveredProvider, AppModal } from '../components/AppModal';
 import { todayForNote } from '../lib/quickNote';
-import { loadDraft, loadUnsent, saveDraft, saveUnsent, type UnsentNote } from '../lib/quickNoteDraft';
+import { clearDraft, loadDraft, loadUnsent, saveDraft, saveUnsent, type UnsentNote } from '../lib/quickNoteDraft';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import { QuickNoteScreen } from './QuickNoteScreen';
 
@@ -1449,5 +1449,100 @@ describe('the switch', () => {
     type('250 chai');
     await act(async () => {});
     expect(await loadDraft()).toEqual({ text: '250 chai', paidWith: 'BANK' });
+  });
+});
+
+// A line waits its turn behind the one before it, and a request may take half a minute to give up. The
+// screen can be gone by then, and so can the session it was typed in: a request reads whichever session
+// the phone has at the moment it is sent.
+describe('a line still waiting after the screen has gone', () => {
+  it('is not sent once the kept lines have been cleared, as the end of a session clears them', async () => {
+    const first = waiting<QuickNote>();
+    jest.mocked(notesApi.create).mockReturnValueOnce(first.promise);
+    const shown = await show();
+    await saveLine('250 chai');
+    await saveLine('40 samosa');
+    expect(notesApi.create).toHaveBeenCalledTimes(1);
+    shown.unmount();
+    await clearDraft();
+    await act(async () => { first.fail(new Error('Network Error')); });
+    await act(async () => {});
+    expect(notesApi.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('is still sent when the screen was only closed', async () => {
+    const first = waiting<QuickNote>();
+    jest.mocked(notesApi.create).mockReturnValueOnce(first.promise);
+    const shown = await show();
+    await saveLine('250 chai');
+    await saveLine('40 samosa');
+    shown.unmount();
+    await act(async () => { first.settle(note()); });
+    await waitFor(() => expect(notesApi.create).toHaveBeenCalledTimes(2));
+    expect(sent(1)).toMatchObject({ amount: 40, words: 'samosa' });
+    await waitFor(async () => expect(await loadUnsent()).toEqual([]));
+  });
+
+  it('says nothing aloud about a save that is answered after the screen has gone', async () => {
+    const first = waiting<QuickNote>();
+    jest.mocked(notesApi.create).mockReturnValueOnce(first.promise);
+    const shown = await show();
+    await saveLine('250 chai');
+    shown.unmount();
+    said.mockClear();
+    await act(async () => { first.settle(note()); });
+    await act(async () => {});
+    expect(said).not.toHaveBeenCalled();
+    expect(await loadUnsent()).toEqual([]);
+  });
+});
+
+describe('the day shown above the box', () => {
+  const kept = (over: Partial<UnsentNote> = {}): UnsentNote => (
+    { key: 'k1', line: '250 chai', paidWith: 'CASH', noteDate: '2026-12-30', ...over }
+  );
+  const days = (millis: number) => new Date(millis);
+
+  it('is the day a kept line was typed while that line is back in the box as it was, and today once it is changed', async () => {
+    const now = new Date();
+    const yesterday = todayForNote(days(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime()));
+    jest.mocked(notesApi.create).mockRejectedValueOnce(new Error('offline'));
+    await saveUnsent([kept({ noteDate: yesterday })]);
+    await show();
+    await waitFor(() => expect(screen.getByText('Not saved ₹250 chai')).toBeOnTheScreen());
+    press('Edit, ₹250 chai');
+    expect(screen.getByText('Yesterday')).toBeOnTheScreen();
+    expect(screen.queryByText('Today')).not.toBeOnTheScreen();
+    type('250 chai and toast');
+    expect(screen.getByText('Today')).toBeOnTheScreen();
+    expect(screen.queryByText('Yesterday')).not.toBeOnTheScreen();
+  });
+
+  it('is today for a line typed now', async () => {
+    await show();
+    type('250 chai');
+    expect(screen.getByText('Today')).toBeOnTheScreen();
+  });
+});
+
+describe('words longer than a note keeps', () => {
+  const long = `250 ${'a'.repeat(141)}`;
+
+  it('are not cut at the save: the line stays in the box and the screen says why', async () => {
+    await show();
+    type(long);
+    expect(screen.getByText('Use 140 characters or fewer.')).toBeOnTheScreen();
+    expect(saveButton()).toBeDisabled();
+    fireEvent(box(), 'submitEditing');
+    await act(async () => {});
+    expect(notesApi.create).not.toHaveBeenCalled();
+    expect(box()).toHaveProp('value', long);
+  });
+
+  it('save as they are at exactly 140', async () => {
+    await show();
+    await saveLine(`250 ${'a'.repeat(140)}`);
+    expect(screen.queryByText('Use 140 characters or fewer.')).not.toBeOnTheScreen();
+    expect(sent()).toMatchObject({ amount: 250, words: 'a'.repeat(140) });
   });
 });

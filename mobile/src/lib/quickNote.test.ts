@@ -1,6 +1,6 @@
 import type { QuickNote } from '../api/endpoints';
 import {
-  NOTE_MAX_AMOUNT, NOTE_MAX_WORDS, noteAmountLabel, noteDayLabel, notesByDay, notesTotalLine, noteWordsFit, paidWithLabel,
+  NOTE_MAX_AMOUNT, NOTE_MAX_WORDS, noteAmountLabel, noteLineFits, noteDayLabel, notesByDay, notesTotalLine, noteWordsFit, paidWithLabel,
   parseNoteLine, readNoteAmount, todayForNote, wordsUsedBefore,
 } from './quickNote';
 
@@ -82,6 +82,19 @@ describe('reading a typed note line', () => {
   it('leaves no space at the end after cutting', () => {
     const words = parseNoteLine(`250 ${'a'.repeat(139)} bcd`)!.words;
     expect(words).toBe('a'.repeat(139));
+  });
+
+  it('says whether the words of a line fit in a note, counted as the server counts', () => {
+    expect(noteLineFits(`250 ${'a'.repeat(140)}`)).toBe(true);
+    expect(noteLineFits(`250 ${'a'.repeat(141)}`)).toBe(false);
+    expect(noteLineFits(`${'a'.repeat(70)} ₹250 ${'a'.repeat(70)}`)).toBe(false);
+    expect(noteLineFits(`250 ${'😀'.repeat(140)}`)).toBe(true);
+    expect(noteLineFits(`250 ${'😀'.repeat(141)}`)).toBe(false);
+    // Spaces that the note would not keep do not count.
+    expect(noteLineFits(`250   ${'a'.repeat(140)}   `)).toBe(true);
+    // A line that is not a note has no words to run over.
+    expect(noteLineFits('a'.repeat(300))).toBe(true);
+    expect(noteLineFits('')).toBe(true);
   });
 
   it('reads Hindi words beside an English number', () => {

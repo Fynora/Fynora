@@ -43,6 +43,25 @@ const PUNCTUATION_ALONE_AFTER = /^\s+[,.;:\-–—/]+(?=\s|$)/;
  * Only the digits 0-9 count. A line typed in other digits has no amount, rather than a guessed one.
  */
 export function parseNoteLine(text: string): { amount: number; words: string } | null {
+  const read = readLine(text);
+  if (!read) return null;
+  // Counted the way the server counts, so a character outside the basic plane is one, never two halves.
+  const words = Array.from(read.words).slice(0, NOTE_MAX_WORDS).join('').trimEnd();
+  return { amount: read.amount, words };
+}
+
+/**
+ * Whether the words of a typed line are no longer than a note keeps. parseNoteLine cuts them there, which
+ * suits a line read back from the phone's store; the typing screen asks this first, so that nothing a
+ * person typed is dropped at a save without a word. True for a line that is not a note at all.
+ */
+export function noteLineFits(text: string): boolean {
+  const read = readLine(text);
+  return !read || Array.from(read.words).length <= NOTE_MAX_WORDS;
+}
+
+/** The amount, and all of the words however many. */
+function readLine(text: string): { amount: number; words: string } | null {
   const found = NUMBER_RUN.exec(text);
   if (!found) return null;
   let start = found.index;
@@ -83,10 +102,7 @@ export function parseNoteLine(text: string): { amount: number; words: string } |
     .replace(PUNCTUATION_TOUCHING_AFTER, ' ')
     .replace(PUNCTUATION_ALONE_AFTER, ' ');
 
-  const joined = `${before} ${after}`.replace(/\s+/g, ' ').trim();
-  // Counted the way the server counts, so a character outside the basic plane is one, never two halves.
-  const words = Array.from(joined).slice(0, NOTE_MAX_WORDS).join('').trimEnd();
-  return { amount, words };
+  return { amount, words: `${before} ${after}`.replace(/\s+/g, ' ').trim() };
 }
 
 /**

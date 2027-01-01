@@ -497,6 +497,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       safeStorage.setItem(PHONE_VERIFIED_KEY, String(data.phoneVerified)),
       safeStorage.setItem(USER_ID_KEY, data.id),
       safeStorage.setItem(ONBOARDING_COMPLETED_KEY, String(data.onboardingCompleted)),
+      // Quick-note lines kept on the phone were typed under an earlier session. Every end of a session
+      // clears them (clearLocalState), but the phone can close the app before that clearing has
+      // finished, and a kept line is sent to the server as the typing screen opens. Cleared again
+      // here, and waited for, so nothing typed before this sign-in can be offered to, or saved for,
+      // the account signing in. A session that ended properly left nothing, so this loses nothing.
+      clearDraft(),
     ]);
     setToken(data.token);
     setEmail(data.email);
