@@ -7,7 +7,7 @@ import { TripSettleSheet } from './TripSettleSheet';
 
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
 jest.mock('../../api/endpoints', () => ({
-  peopleApi: { person: jest.fn(), settle: jest.fn(), preferences: jest.fn(), setOwnUpiId: jest.fn() },
+  peopleApi: { person: jest.fn(), settle: jest.fn(), payCash: jest.fn(), preferences: jest.fn(), setOwnUpiId: jest.fn() },
 }));
 jest.mock('../../context/AuthContext', () => ({ useAuth: () => ({ fullName: 'Sample User' }) }));
 jest.mock('../../lib/invalidateFinancialData', () => ({
@@ -20,6 +20,7 @@ jest.mock('../../lib/useReduceTransparency', () => ({ useReduceTransparency: jes
 
 const person = peopleApi.person as jest.Mock;
 const settle = peopleApi.settle as jest.Mock;
+const payCash = peopleApi.payCash as jest.Mock;
 const preferences = peopleApi.preferences as jest.Mock;
 
 const TRIP: TripScope = { name: 'Sample Goa trip', billIds: new Set(['t-hotel']), otherBillIds: new Set(['ob-cab']) };
@@ -52,6 +53,7 @@ function show(p: EventPerson = row()) {
 beforeEach(() => {
   person.mockReset().mockResolvedValue(detail());
   settle.mockReset().mockResolvedValue(undefined);
+  payCash.mockReset().mockResolvedValue(undefined);
   preferences.mockReset().mockResolvedValue({ ownUpiId: null });
   (invalidateFinancialData as jest.Mock).mockReset();
   onClose.mockReset();
@@ -63,7 +65,7 @@ describe('TripSettleSheet (Part 16 PR 4)', () => {
     expect(screen.getByRole('header', { name: 'Settle with Sample Priya' })).toBeOnTheScreen();
     expect(screen.getByText('On this trip: owes you ₹2,000')).toBeOnTheScreen();
     expect(await screen.findByText('Owes you ₹2,500 in all')).toBeOnTheScreen();
-    expect(screen.getByText('Settles everything with Sample Priya: ₹2,500.')).toBeOnTheScreen();
+    expect(screen.getByText('This is everything with Sample Priya, not only this trip: ₹2,500.')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Ask for ₹2,500' })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Let it go' })).toBeOnTheScreen();
   });
@@ -73,10 +75,11 @@ describe('TripSettleSheet (Part 16 PR 4)', () => {
     show(row({ owedToYou: 3000, youOwe: 2000 }));
     expect(screen.getByText('On this trip: owes you ₹3,000, you owe ₹2,000')).toBeOnTheScreen();
     expect(await screen.findByText('Owes you ₹1,000 in all')).toBeOnTheScreen();
-    expect(screen.queryByText(/^Settles everything/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/^This is everything/)).not.toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Paid in cash' }));
-    await waitFor(() => expect(settle).toHaveBeenCalledTimes(1));
-    expect(settle).toHaveBeenCalledWith('vpa:priya.k', 'CASH');
+    fireEvent.press(screen.getByRole('button', { name: 'All ₹1,000' }));
+    await waitFor(() => expect(payCash).toHaveBeenCalledTimes(1));
+    expect(payCash).toHaveBeenCalledWith('vpa:priya.k', 1000, 1000);
   });
 
   it('user owes: no Ask, no Let it go', async () => {
@@ -100,14 +103,15 @@ describe('TripSettleSheet (Part 16 PR 4)', () => {
 
   it('settles once on a double tap', async () => {
     let finish: () => void = () => {};
-    settle.mockImplementation(() => new Promise<undefined>((resolve) => { finish = () => resolve(undefined); }));
+    payCash.mockImplementation(() => new Promise<undefined>((resolve) => { finish = () => resolve(undefined); }));
     show();
-    const cash = await screen.findByRole('button', { name: 'Paid in cash' });
+    fireEvent.press(await screen.findByRole('button', { name: 'Paid in cash' }));
+    const cash = screen.getByRole('button', { name: 'All ₹2,500' });
     fireEvent.press(cash);
     fireEvent.press(cash);
     finish();
     expect(await screen.findByText('Settled in cash.')).toBeOnTheScreen();
-    expect(settle).toHaveBeenCalledTimes(1);
+    expect(payCash).toHaveBeenCalledTimes(1);
   });
 
   it('read failure offers retry, no buttons', async () => {
@@ -123,6 +127,7 @@ describe('TripSettleSheet (Part 16 PR 4)', () => {
   it('cash refreshes people and money figures', async () => {
     show();
     fireEvent.press(await screen.findByRole('button', { name: 'Paid in cash' }));
+    fireEvent.press(screen.getByRole('button', { name: 'All ₹2,500' }));
     expect(await screen.findByText('Settled in cash.')).toBeOnTheScreen();
     // invalidateFinancialData covers 'people': the trip, the person screen and the list read again.
     expect(invalidateFinancialData).toHaveBeenCalledTimes(1);
@@ -134,6 +139,7 @@ describe('TripSettleSheet (Part 16 PR 4)', () => {
     fireEvent.press(await screen.findByRole('button', { name: 'Ask for ₹2,500' }));
     expect(await screen.findByText('Ask Sample Priya')).toBeOnTheScreen();
     expect(settle).not.toHaveBeenCalled();
+    expect(payCash).not.toHaveBeenCalled();
   });
 
   it("shares only the trip's lines", async () => {

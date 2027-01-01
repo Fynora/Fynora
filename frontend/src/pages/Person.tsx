@@ -4,6 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { peopleApi, type PersonDetail, type PersonTimelineItem, type PersonRef, type RelationshipPreview } from '../api/endpoints';
 import { Button, FinoraCard, SectionHeader, Skeleton, useDialogA11y } from '../design-system';
+import { PEOPLE_BALANCE_CHANGED } from '../api/errorCodes';
+import { refusalCode } from '../lib/accountForm';
 import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
 import type { SeeAllState } from '../lib/payeePattern';
 import { dayMonth, dueLine, rupees, serverMessage } from '../lib/people';
@@ -12,6 +14,7 @@ import { toLocalDateString } from '../utils/date';
 import { summaryText } from '../lib/personSummary';
 import { handOver, useAskForMoney } from '../components/people/AskForMoney';
 import PayeeJoin from '../components/people/PayeeJoin';
+import { CashForm, cashSaved } from '../components/people/CashForm';
 import DueDateForm from '../components/people/DueDateForm';
 import { SummaryPreview } from '../components/people/SummaryPreview';
 import { useAuth } from '../context/AuthContext';
@@ -57,6 +60,7 @@ function PersonPage({ personKey }: { personKey: string }) {
   const refreshFigures = useInvalidateMoneyFigures();
   const personQ = useQuery({ queryKey: ['people', 'person', personKey], queryFn: () => peopleApi.person(personKey), enabled: !!personKey });
   const [failed, setFailed] = useState<string | null>(null);
+  const [cashOpen, setCashOpen] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
@@ -130,6 +134,19 @@ function PersonPage({ personKey }: { personKey: string }) {
     } finally {
       opening.current = false;
     }
+  }
+
+  function saveCash(amount: number, owed: number) {
+    return save(async () => {
+      try {
+        await peopleApi.payCash(personKey, amount, owed);
+      } catch (err) {
+        // The balance on this page is an old one: read it again, and keep the form for another try.
+        if (refusalCode(err) === PEOPLE_BALANCE_CHANGED) refreshFigures();
+        throw err;
+      }
+      setCashOpen(false);
+    }, cashSaved(amount, owed));
   }
 
   /** Shows the tag at once, before the person is read again. */
@@ -322,11 +339,17 @@ function PersonPage({ personKey }: { personKey: string }) {
                 {askPrompt}
               </div>
             )}
-            {p.owedToUser !== 0 && (
+            {p.owedToUser !== 0 && cashOpen && (
+              <div className="mt-3">
+                <CashForm label={p.label} owed={p.owedToUser} busy={busy} onCancel={() => setCashOpen(false)}
+                  onSave={(amount) => void saveCash(amount, p.owedToUser)} />
+              </div>
+            )}
+            {p.owedToUser !== 0 && !cashOpen && (
               // Settling here, any time: Insights only asks after the balance has been open 60 days.
               // "Let it go" is only for what they owe the user (D2).
               <div className="flex flex-wrap gap-2 mt-3">
-                <Button size="sm" variant="secondary" disabled={busy} onClick={() => void save(() => peopleApi.settle(personKey, 'CASH'), 'Settled in cash.')}>
+                <Button size="sm" variant="secondary" disabled={busy} onClick={() => { setFailed(null); setSaved(null); setCashOpen(true); }}>
                   {p.owedToUser > 0 ? 'Paid in cash' : 'Paid them in cash'}
                 </Button>
                 {p.owedToUser > 0 && (

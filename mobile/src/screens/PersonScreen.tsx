@@ -8,7 +8,8 @@ import { AppRefreshControl } from '../components/AppRefreshControl';
 import { Card, SectionHeading } from '../components/Card';
 import { GlassScreen } from '../components/GlassScreen';
 import { SkeletonCard } from '../components/skeletons/Skeletons';
-import { toUserMessage } from '../lib/apiError';
+import { PEOPLE_BALANCE_CHANGED } from '../api/errorCodes';
+import { apiErrorCode, toUserMessage } from '../lib/apiError';
 import { withBypass } from '../lib/changeSync';
 import { fmtCurrency } from '../lib/format';
 import { dayMonth, summaryText } from '../lib/personSummary';
@@ -16,6 +17,7 @@ import { upiPayUrl, UPI_PAYMENT_LIMIT_PAISE } from '../lib/upiPay';
 import { PayeeJoinPicker } from '../components/people/PayeeJoinPicker';
 import { useAuth } from '../context/AuthContext';
 import { AppModal } from '../components/AppModal';
+import { CashForm, cashSaved } from '../components/people/CashForm';
 import { DueDateForm } from '../components/people/DueDateForm';
 import { SummaryPreview } from '../components/people/SummaryPreview';
 import { useAskForMoney } from '../components/people/AskForMoney';
@@ -87,6 +89,7 @@ function PersonPage({ personKey }: { personKey: string }) {
   const queryClient = useQueryClient();
   const personQ = useQuery({ queryKey: ['people', 'person', personKey], queryFn: () => peopleApi.person(personKey) });
   const [failed, setFailed] = useState<string | null>(null);
+  const [cashOpen, setCashOpen] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
@@ -143,6 +146,19 @@ function PersonPage({ personKey }: { personKey: string }) {
   function showTag(tag: Relationship | null) {
     queryClient.setQueryData<PersonDetail>(['people', 'person', personKey],
       (known) => (known ? { ...known, relationship: tag, family: tag !== null && isFamilyTag(tag) } : known));
+  }
+
+  function saveCash(amount: number, owed: number) {
+    return save(async () => {
+      try {
+        await peopleApi.payCash(personKey, amount, owed);
+      } catch (err) {
+        // The balance on this screen is an old one: read it again, and keep the form for another try.
+        if (apiErrorCode(err) === PEOPLE_BALANCE_CHANGED) invalidateFinancialData(queryClient);
+        throw err;
+      }
+      setCashOpen(false);
+    }, cashSaved(amount, owed));
   }
 
   function saveTag(tag: Relationship | null, previous: Relationship | null) {
@@ -278,6 +294,7 @@ function PersonPage({ personKey }: { personKey: string }) {
         contentContainerStyle={padForTabBar(styles.content, tabBar)}
         // One tap reaches Save name and Cancel with the keyboard open, instead of only closing it.
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         scrollIndicatorInsets={{ bottom: tabBar }}
         refreshControl={<AppRefreshControl refreshing={personQ.isRefetching} onRefresh={refresh} tintColor={c.primary} />}
       >
@@ -403,17 +420,21 @@ function PersonPage({ personKey }: { personKey: string }) {
                 <Text style={[typography.labelM, { color: c.primary }]}>Share summary</Text>
               </Pressable>
             ) : null}
-            {p.owedToUser !== 0 ? (
+            {p.owedToUser !== 0 && cashOpen ? (
+              <CashForm label={p.label} owed={p.owedToUser} busy={busy} onCancel={() => setCashOpen(false)}
+                onSave={(amount) => void saveCash(amount, p.owedToUser)} />
+            ) : null}
+            {p.owedToUser !== 0 && !cashOpen ? (
               // Settling here, any time: Insights only asks after the balance has been open 60 days.
               // "Let it go" is only for what they owe the user (D2).
               <View style={styles.settleRow}>
                 {[
-                  { text: p.owedToUser > 0 ? 'Paid in cash' : 'Paid them in cash', how: 'CASH' as const, done: 'Settled in cash.' },
-                  ...(p.owedToUser > 0 ? [{ text: 'Let it go', how: 'LET_GO' as const, done: 'Let go.' }] : []),
+                  { text: p.owedToUser > 0 ? 'Paid in cash' : 'Paid them in cash', press: () => { setFailed(null); setSaved(null); setCashOpen(true); } },
+                  ...(p.owedToUser > 0 ? [{ text: 'Let it go', press: () => void save(() => peopleApi.settle(personKey, 'LET_GO'), 'Let go.') }] : []),
                 ].map((a) => (
                   <Pressable
-                    key={a.how}
-                    onPress={() => void save(() => peopleApi.settle(personKey, a.how), a.done)}
+                    key={a.text}
+                    onPress={a.press}
                     disabled={busy}
                     accessibilityRole="button"
                     accessibilityLabel={a.text}

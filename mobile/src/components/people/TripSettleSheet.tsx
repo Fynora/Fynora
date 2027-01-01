@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { peopleApi, type EventPerson } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
-import { toUserMessage } from '../../lib/apiError';
+import { PEOPLE_BALANCE_CHANGED } from '../../api/errorCodes';
+import { apiErrorCode, toUserMessage } from '../../lib/apiError';
 import { fmtCurrency } from '../../lib/format';
 import { hapticError, hapticSuccess } from '../../lib/haptics';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
@@ -16,6 +17,7 @@ import { AppModal } from '../AppModal';
 import { Button } from '../Button';
 import { GlassSurface } from '../GlassSurface';
 import { useAskForMoney } from './AskForMoney';
+import { CashForm, cashSaved } from './CashForm';
 import { SummaryPreview } from './SummaryPreview';
 
 /** "On this trip: …": both sides when both are open, as the trip's People row has them (R3). */
@@ -44,6 +46,7 @@ export function TripSettleSheet({ person, trip, onClose }: { person: EventPerson
   const { ask, prompt: askPrompt } = useAskForMoney();
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [cashOpen, setCashOpen] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -51,14 +54,15 @@ export function TripSettleSheet({ person, trip, onClose }: { person: EventPerson
 
   const p = personQ.data;
 
-  async function settle(how: 'CASH' | 'LET_GO', done: string) {
+  async function settle(write: () => Promise<unknown>, done: string) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setSaved(null);
     setFailed(null);
     try {
-      await peopleApi.settle(key, how);
+      await write();
+      setCashOpen(false);
       hapticSuccess();
       // Covers 'people': this person, the trip and the list read again; a cash settle that covers a
       // friend's bill moves spending (D5).
@@ -68,6 +72,8 @@ export function TripSettleSheet({ person, trip, onClose }: { person: EventPerson
     } catch (err) {
       hapticError();
       setFailed(toUserMessage(err, "We couldn't save that. Please try again."));
+      // The balance shown is an old one: read it again, and keep the form for another try.
+      if (apiErrorCode(err) === PEOPLE_BALANCE_CHANGED) invalidateFinancialData(queryClient);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -101,7 +107,7 @@ export function TripSettleSheet({ person, trip, onClose }: { person: EventPerson
 
   return (
     <AppModal visible animationType="slide" transparent onRequestClose={busy ? () => {} : onClose}>
-      <View style={styles.flex}>
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <Pressable
           style={styles.backdrop}
           onPress={busy ? undefined : onClose}
@@ -128,7 +134,11 @@ export function TripSettleSheet({ person, trip, onClose }: { person: EventPerson
                   {p.owedToUser > 0 ? `Owes you ${fmtCurrency(p.owedToUser)} in all`
                     : p.owedToUser < 0 ? `You owe ${fmtCurrency(-p.owedToUser)} in all` : 'All settled'}
                 </Text>
-                {p.owedToUser !== 0 ? (
+                {p.owedToUser !== 0 && cashOpen ? (
+                  <CashForm label={p.label} owed={p.owedToUser} busy={busy} onCancel={() => setCashOpen(false)}
+                    onSave={(amount) => void settle(() => peopleApi.payCash(key, amount, p.owedToUser), cashSaved(amount, p.owedToUser))} />
+                ) : null}
+                {p.owedToUser !== 0 && !cashOpen ? (
                   <View style={styles.actions}>
                     {p.owedToUser > 0 ? (
                       <Button label={`Ask for ${fmtCurrency(p.owedToUser)}`} onPress={() => ask({ label: p.label, owed: p.owedToUser })} />
@@ -138,15 +148,15 @@ export function TripSettleSheet({ person, trip, onClose }: { person: EventPerson
                         <ActionTile icon="share-outline" label="Share summary" lines={2} onPress={() => void openSummary()} />
                       ) : null}
                       <ActionTile icon="cash-outline" label={p.owedToUser > 0 ? 'Paid in cash' : 'Paid them in cash'} lines={2}
-                        disabled={busy} onPress={() => void settle('CASH', 'Settled in cash.')} />
+                        disabled={busy} onPress={() => { setSaved(null); setFailed(null); setCashOpen(true); }} />
                       {p.owedToUser > 0 ? (
                         <ActionTile icon="hand-left-outline" label="Let it go" lines={2} disabled={busy}
-                          onPress={() => void settle('LET_GO', 'Let go.')} />
+                          onPress={() => void settle(() => peopleApi.settle(key, 'LET_GO'), 'Let go.')} />
                       ) : null}
                     </ActionTiles>
                     {whole !== net ? (
                       <Text style={[typography.bodyS, { color: c.mutedInk }]}>
-                        {`Settles everything with ${person.name}: ${fmtCurrency(Math.abs(p.owedToUser))}.`}
+                        {`This is everything with ${person.name}, not only this trip: ${fmtCurrency(Math.abs(p.owedToUser))}.`}
                       </Text>
                     ) : null}
                   </View>
@@ -167,7 +177,7 @@ export function TripSettleSheet({ person, trip, onClose }: { person: EventPerson
             onClose={() => setPreview(null)}
           />
         ) : null}
-      </View>
+      </KeyboardAvoidingView>
     </AppModal>
   );
 }

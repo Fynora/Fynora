@@ -7,7 +7,7 @@ import { PeopleLookAtRow } from './PeopleLookAtRow';
 
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
 jest.mock('../../api/endpoints', () => ({
-  peopleApi: { addEntry: jest.fn(), settle: jest.fn(), addSplitRule: jest.fn(), payPart: jest.fn() },
+  peopleApi: { addEntry: jest.fn(), settle: jest.fn(), payCash: jest.fn(), addSplitRule: jest.fn(), payPart: jest.fn() },
   payeeJoinsApi: { join: jest.fn() },
   inflowApi: { setChoice: jest.fn() },
   transactionsApi: { updateCategory: jest.fn() },
@@ -16,6 +16,7 @@ jest.mock('../../lib/invalidateFinancialData', () => ({ invalidateFinancialData:
 
 const addEntry = peopleApi.addEntry as jest.Mock;
 const settle = peopleApi.settle as jest.Mock;
+const payCash = peopleApi.payCash as jest.Mock;
 const addSplitRule = peopleApi.addSplitRule as jest.Mock;
 const setChoice = inflowApi.setChoice as jest.Mock;
 const updateCategory = transactionsApi.updateCategory as jest.Mock;
@@ -207,7 +208,10 @@ describe('PeopleLookAtRow: settle it', () => {
     show(open);
     expect(screen.getByText('Friend K owes you ₹500, 60 days.')).toBeTruthy();
     press('Paid in cash');
-    await waitFor(() => expect(settle).toHaveBeenCalledWith('vpa:friend.k', 'CASH'));
+    fireEvent.changeText(screen.getByLabelText('How much did Friend K give you in cash?'), '200');
+    press('Save');
+    await waitFor(() => expect(payCash).toHaveBeenCalledWith('vpa:friend.k', 200, 500));
+    await screen.findByRole('button', { name: 'Let it go' });
     press('Let it go');
     await waitFor(() => expect(settle).toHaveBeenCalledWith('vpa:friend.k', 'LET_GO'));
   });
@@ -262,7 +266,8 @@ describe('PeopleLookAtRow: settle what you owe', () => {
     show(owe);
     expect(screen.getByText('You owe Friend K ₹500, 60 days.')).toBeTruthy();
     press('Paid them in cash');
-    await waitFor(() => expect(settle).toHaveBeenCalledWith('vpa:friend.k', 'CASH'));
+    press('All ₹500');
+    await waitFor(() => expect(payCash).toHaveBeenCalledWith('vpa:friend.k', 500, -500));
     expect(screen.queryByRole('button', { name: 'Let it go' })).not.toBeOnTheScreen();
   });
 
