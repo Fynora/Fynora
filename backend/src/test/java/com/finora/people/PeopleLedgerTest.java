@@ -273,6 +273,19 @@ class PeopleLedgerTest {
         assertThat(owed(build(List.of(), List.of(), List.of(debt, paid), Set.of()))).isEqualByComparingTo("0");
     }
 
+    /** Money that came today, marked paid back for a payment dated tomorrow, pays it; money marked weeks later
+     *  for an older day still does not pay a debt that began after it. */
+    @Test
+    void moneyMarkedPaidBackPaysAPaymentDatedTomorrow() {
+        Transaction lent = toFriend(500, d(11, 29));
+        Transaction back = fromFriend(300, d(11, 28));
+        LoanEntry loan = savedAt(entry(lent, LoanEntry.Direction.LENT, 500), "2026-11-28T06:00:00Z");
+        assertThat(owed(build(List.of(), List.of(), List.of(loan,
+                savedAt(entry(back, LoanEntry.Direction.PAID_BACK, 300), "2026-11-28T07:00:00Z")), Set.of()))).isEqualByComparingTo("200");
+        assertThat(owed(build(List.of(), List.of(), List.of(loan,
+                savedAt(entry(back, LoanEntry.Direction.PAID_BACK, 300), "2026-12-15T07:00:00Z")), Set.of()))).isEqualByComparingTo("500");
+    }
+
     /** Cash never closes a payment answered after it, even one dated the next day. */
     @Test
     void cashDoesNotCloseAPaymentAnsweredAfterIt() {
@@ -325,6 +338,17 @@ class PeopleLedgerTest {
         PeopleLedger.PartView two = part(RAHUL, 0, 500, false, new PeopleLedger.PayView(null, BigDecimal.valueOf(500), d(11, 22)));
         LoanEntry cash = savedAt(entryFor(RAHUL, null, LoanEntry.Direction.CASH_SETTLED, 400), "2026-11-22T06:00:00Z");
         assertThat(buildSplits(List.of(), List.of(cash), split(first, one), split(second, two)).balances()).doesNotContainKey(RAHUL);
+    }
+
+    /** Cash that used to do nothing, then the real repayment marked paid back: the two never leave the user owing. */
+    @Test
+    void cashThatDidNothingBeforeDoesNotAddToALaterRepayment() {
+        PeopleLedger.PartView one = part(RAHUL, 0, 400, false);
+        PeopleLedger.PartView two = part(RAHUL, 0, 400, false);
+        LoanEntry cash = savedAt(entryFor(RAHUL, null, LoanEntry.Direction.CASH_SETTLED, 400), "2026-11-22T06:00:00Z");
+        LoanEntry back = savedAt(entryFor(RAHUL, from(RAHUL, 500, d(11, 26)), LoanEntry.Direction.PAID_BACK, 500), "2026-11-26T06:00:00Z");
+        assertThat(buildSplits(List.of(), List.of(cash, back), splitOn("2026-11-22T05:00:00Z", dinner(1000, d(11, 23)), one),
+                splitOn("2026-11-24T05:00:00Z", dinner(1000, d(11, 25)), two)).balances()).doesNotContainKey(RAHUL);
     }
 
     /** The same for a loan let go after the cash tap, whichever order the entries are read in. */
@@ -821,6 +845,9 @@ class PeopleLedgerTest {
     }
     private static PeopleLedger.SplitView split(Transaction bill, PeopleLedger.PartView... parts) {
         return new PeopleLedger.SplitView(UUID.randomUUID(), bill.getId(), List.of(parts));
+    }
+    private static PeopleLedger.SplitView splitOn(String savedAt, Transaction bill, PeopleLedger.PartView... parts) {
+        return new PeopleLedger.SplitView(UUID.randomUUID(), bill.getId(), List.of(parts), false, java.time.Instant.parse(savedAt));
     }
     private PeopleLedger buildSplits(Collection<ShareLink> links, Collection<LoanEntry> entries, PeopleLedger.SplitView... splits) {
         return PeopleLedger.build(rows, links, List.of(), entries, List.of(splits), Set.of(),
