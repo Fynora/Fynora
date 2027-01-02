@@ -1,0 +1,4 @@
+export const HEADING = 'font-display text-[1.6875rem] sm:text-4xl font-extrabold leading-[1.12] tracking-[-0.035em] text-ink mb-2 focus:outline-none';
+export const SUB = 'text-[0.9375rem] text-muted min-h-11 flex flex-wrap items-baseline justify-center gap-x-2.5';
+export const PRIMARY = 'block w-full max-w-[21.875rem] mx-auto min-h-[3.25rem] rounded-xl2 bg-primary hover:bg-primary-dark text-on-primary font-semibold disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink';
+export const LINK = 'min-h-11 px-1 text-sm font-semibold text-ink underline decoration-border underline-offset-4 hover:decoration-ink disabled:text-muted disabled:no-underline disabled:cursor-default rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink';

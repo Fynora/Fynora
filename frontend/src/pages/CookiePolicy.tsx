@@ -5,7 +5,7 @@ export default function CookiePolicy() {
   return (
     <PublicLayout
       title="Cookie Policy"
-      subtitle="Last updated: December 2026. What Fynora stores in your browser, and why — see also our Privacy Policy for how we handle your data more broadly."
+      subtitle="Last updated: January 2027. What Fynora stores in your browser, and why — see also our Privacy Policy for how we handle your data more broadly."
     >
       <PublicSection title="Overview">
         <p>
@@ -85,10 +85,12 @@ export default function CookiePolicy() {
           </li>
         </ul>
         <p>
-          Three more values are kept in session storage, which your browser deletes when you close the
+          Four more values are kept in session storage, which your browser deletes when you close the
           tab: where your visit came from, as described in our Privacy Policy, when the page last
-          reloaded itself to pick up a new version of Fynora, and, if you open a pass from a friend,
-          its code until the pass is in your account.
+          reloaded itself to pick up a new version of Fynora, if you open a pass from a friend, its
+          code until the pass is in your account, and, while you verify your mobile number, a
+          reference to the last code we texted you with the last digits of your number, so reloading
+          the page doesn't send you another text.
         </p>
       </PublicSection>
 
