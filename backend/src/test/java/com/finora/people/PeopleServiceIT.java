@@ -1536,6 +1536,80 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         assertThat(people.person(userId, "vpa:friend.k").owedToUser()).isEqualByComparingTo("2000");
     }
 
+    private void cash(String amount, String owed) {
+        people.payCash(userId, new PeopleDtos.CashRequest("vpa:friend.k", new BigDecimal(amount), new BigDecimal(owed)));
+    }
+
+    private String owed() {
+        return people.person(userId, "vpa:friend.k").owedToUser().setScale(2).toPlainString();
+    }
+
+    private void refused(String amount, String owed, ErrorCode code) {
+        String before = owed();
+        assertThatThrownBy(() -> cash(amount, owed)).satisfies(e -> assertThat(codeOf(e)).isEqualTo(code));
+        assertThat(owed()).isEqualTo(before);
+    }
+
+    /** Owed 12,000, given 1,500: the rest stays open, it is no spending, and each cash line undoes alone. */
+    @Test
+    void cashForPartOfWhatTheyOweLeavesTheRestOpen() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 12000, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        BigDecimal spend = monthSpend();
+
+        cash("1500", "12000");
+        assertThat(owed()).isEqualTo("10500.00");
+        cash("0.01", "10500");
+        assertThat(owed()).isEqualTo("10499.99");
+        assertThat(monthSpend()).isEqualByComparingTo(spend);
+
+        UUID first = people.person(userId, "vpa:friend.k").timeline().stream()
+                .filter(i -> i.kind().equals("CASH_SETTLED") && i.amount().compareTo(BigDecimal.valueOf(1500)) == 0)
+                .findFirst().orElseThrow().entryId();
+        people.deleteEntry(userId, first);
+        assertThat(owed()).isEqualTo("11999.99");
+
+        cash("11999.99", "11999.99");
+        assertThat(people.people(userId)).isEmpty();
+    }
+
+    /** A second tap, or a page left open while the balance moved, saves nothing. */
+    @Test
+    void cashTypedAgainstAnOldBalanceIsRefused() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        cash("500", "2000");
+        refused("500", "2000", ErrorCode.PEOPLE_BALANCE_CHANGED);
+        refused("500", "-1500", ErrorCode.PEOPLE_BALANCE_CHANGED);
+        refused("1500.01", "1500", ErrorCode.PEOPLE_CASH_MORE_THAN_OWED);
+        cash("1500", "1500");
+        refused("1", "0", ErrorCode.PEOPLE_NOTHING_OWED);
+    }
+
+    /** The user owes 500 and hands over 200: 300 is still owed, and nothing flips to them owing. */
+    @Test
+    void cashForPartOfWhatTheUserOwesLeavesTheRestOpen() {
+        Transaction borrowed = txn(Transaction.Type.INCOME, 500, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(borrowed.getId(), LoanEntry.Direction.BORROWED));
+        cash("200", "-500");
+        assertThat(owed()).isEqualTo("-300.00");
+        refused("300.01", "-300", ErrorCode.PEOPLE_CASH_MORE_THAN_OWED);
+        cash("300", "-300");
+        assertThat(owed()).isEqualTo("0.00");
+    }
+
+    /** Some paid in cash, the rest let go: only the rest becomes a gift. */
+    @Test
+    void lettingTheRestGoAfterPartCashCountsOnlyTheRest() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        BigDecimal spend = monthSpend();
+        cash("1500", "2000");
+        people.settle(userId, new PeopleDtos.SettleRequest("vpa:friend.k", PeopleDtos.SettleHow.LET_GO));
+        assertThat(people.people(userId)).isEmpty();
+        assertThat(monthSpend()).isEqualByComparingTo(spend.add(BigDecimal.valueOf(500)));
+    }
+
     @Test
     void ownUpiIdIsSaved() {
         people.setPreferences(userId, new PeopleDtos.PreferencesRequest("someone@upi"));

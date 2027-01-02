@@ -8,6 +8,7 @@ import com.finora.service.FlowClassifier;
 import com.finora.util.CounterpartyIdentity;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -43,11 +44,12 @@ public final class PeopleLedger {
             com.finora.util.PayeeJoins.NONE, Map.of(), Map.of(), List.of(), Map.of(), List.of(), MonthLines.NONE, FriendBills.NONE);
 
     /** A bill someone else paid (V377, Part 16 §6), as the ledger reads it: only {@code userPart}, the user's
-     *  own part, moves a balance -- money the user owes {@code payerKey}, on the bill's day. */
+     *  own part, moves a balance -- money the user owes {@code payerKey}, on the bill's day. {@code savedAt}:
+     *  when the user added the bill; null when not known. */
     public record OtherBillView(UUID otherBillId, String payerKey, LocalDate date, UUID categoryId, BigDecimal userPart,
-                                String note) {
+                                String note, Instant savedAt) {
         public OtherBillView(UUID otherBillId, String payerKey, LocalDate date, UUID categoryId, BigDecimal userPart) {
-            this(otherBillId, payerKey, date, categoryId, userPart, null);
+            this(otherBillId, payerKey, date, categoryId, userPart, null, null);
         }
     }
 
@@ -89,10 +91,14 @@ public final class PeopleLedger {
     public record OpenPart(UUID partId, UUID billId, String personKey, LocalDate billDate, BigDecimal left) {}
 
     /** A bill split among people (V353, spec Part 7), as the ledger reads it. {@code reimburse}: an office
-     *  reimbursement (V359, Part 12): its one part, the employer's, lowers the bill but opens no balance. */
-    public record SplitView(UUID splitId, UUID billId, List<PartView> parts, boolean reimburse) {
+     *  reimbursement (V359, Part 12): its one part, the employer's, lowers the bill but opens no balance.
+     *  {@code savedAt}: when the user split the bill; null when not known. A part added later has no time of its own. */
+    public record SplitView(UUID splitId, UUID billId, List<PartView> parts, boolean reimburse, Instant savedAt) {
         public SplitView(UUID splitId, UUID billId, List<PartView> parts) {
-            this(splitId, billId, parts, false);
+            this(splitId, billId, parts, false, null);
+        }
+        public SplitView(UUID splitId, UUID billId, List<PartView> parts, boolean reimburse) {
+            this(splitId, billId, parts, reimburse, null);
         }
     }
 
@@ -124,12 +130,12 @@ public final class PeopleLedger {
      *  {@code paidBackOnPersonPage}: money in answered "paid back", or filed so by the always-paid-back
      *  rule, that closed it the same way (Sid 2026-12-04, Part 7b). */
     public record PartStatus(BigDecimal counted, BigDecimal paid, BigDecimal left, BigDecimal cashOnPersonPage,
-                             BigDecimal letGoOnPersonPage, BigDecimal paidBackOnPersonPage, BigDecimal coveredByFriendBill) {
+                             BigDecimal letGoOnPersonPage, BigDecimal paidBackOnPersonPage, BigDecimal cancelledOut) {
         PartStatus(BigDecimal counted, BigDecimal paid, BigDecimal left) {
             this(counted, paid, left, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
         }
-        /** {@code coveredByFriendBill} (Part 16, D3): what of it a bill the person paid for the user cancelled
-         *  out. Not in {@code paid} -- no money moved -- and not in {@code left}. */
+        /** {@code cancelledOut} (Part 16, D3): what of it money the user owed the person cancelled out: a bill
+         *  they paid for the user, or money the user borrowed from them. Not in {@code paid} -- no money moved -- and not in {@code left}. */
         public PartStatus(BigDecimal counted, BigDecimal paid, BigDecimal left, BigDecimal cashOnPersonPage,
                           BigDecimal letGoOnPersonPage, BigDecimal paidBackOnPersonPage) {
             this(counted, paid, left, cashOnPersonPage, letGoOnPersonPage, paidBackOnPersonPage, BigDecimal.ZERO);
@@ -399,7 +405,8 @@ public final class PeopleLedger {
         // Each part's own Event, so the balance walk can say what person-page cash and let-go closed of it.
         Map<UUID, Event> partEvents = new HashMap<>();
         // A part's own payments: money in, but not "paid back on their page" -- the part counts them itself.
-        Set<Event> partPayments = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        // Each payment of a part, with the event that opened the part.
+        Map<Event, Event> partPayments = new IdentityHashMap<>();
         // Part 12: what credits paid of office reimbursements, and the credits that also paid a friend's part.
         Map<UUID, BigDecimal> reimbursedByCredit = new HashMap<>();
         // Part 14: what credits paid of friends' parts, and each part's bill and whether it is the office's.
@@ -417,6 +424,7 @@ public final class PeopleLedger {
                 if (split.reimburse()) officeParts.add(part.partId());
                 BigDecimal cap = part.amount().min(left(billLeft, bill)).max(BigDecimal.ZERO);
                 BigDecimal paid = BigDecimal.ZERO;
+                List<Event> ownPayments = new ArrayList<>();
                 for (PayView pay : part.payments()) {
                     BigDecimal room = cap.subtract(paid);
                     if (room.signum() <= 0) break;
@@ -447,7 +455,7 @@ public final class PeopleLedger {
                     Event payment = new Event(joins.mainOf(part.personKey()), day, amount.negate(), Cap.NONE, false, creditId,
                             LoanEntry.Direction.PAID_BACK.name());
                     splitEvents.add(payment);
-                    partPayments.add(payment);
+                    ownPayments.add(payment);
                 }
                 // Let go: what was paid, its own payments and what the person's page had closed of it then.
                 BigDecimal counted = part.letGo() ? paid.add(part.letGoPageClosed()).min(cap) : cap;
@@ -463,9 +471,10 @@ public final class PeopleLedger {
                     continue;
                 }
                 Event opened = new Event(joins.mainOf(part.personKey()), bill.getTxnDate(), counted, Cap.NONE, false, bill.getId(),
-                        LoanEntry.Direction.LENT.name(), null, part.partId(), part.dueDate());
+                        LoanEntry.Direction.LENT.name(), null, part.partId(), part.dueDate(), split.savedAt());
                 splitEvents.add(opened);
                 partEvents.put(part.partId(), opened);
+                ownPayments.forEach(payment -> partPayments.put(payment, opened));
             }
         }
         // A credit that paid a part is answered: no rule reads it as a share, and the repayment rule skips it.
@@ -560,7 +569,7 @@ public final class PeopleLedger {
             boolean takesDue = e.getDirection() == LoanEntry.Direction.LENT || e.getDirection() == LoanEntry.Direction.BORROWED;
             events.add(new Event(joins.mainOf(e.getPersonKey()), when, signed, cap,
                     e.getDirection() == LoanEntry.Direction.LET_GO, t == null ? null : t.getId(), e.getDirection().name(),
-                    e.getId(), null, takesDue ? e.getDueDate() : null));
+                    e.getId(), null, takesDue ? e.getDueDate() : null, e.getCreatedAt()));
         }
         for (LoanEntry e : entries) {
             Transaction t = e.getTxnId() == null ? null : live.get(e.getTxnId());
@@ -590,7 +599,7 @@ public final class PeopleLedger {
             if (b.userPart() == null || b.userPart().signum() <= 0) continue;
             otherById.put(b.otherBillId(), b);
             events.add(new Event(joins.mainOf(b.payerKey()), b.date(), b.userPart().negate(), Cap.NONE, false, null,
-                    LoanEntry.Direction.BORROWED.name(), null, null, null, b.otherBillId()));
+                    LoanEntry.Direction.BORROWED.name(), null, null, null, b.otherBillId(), b.savedAt()));
         }
 
         Map<UUID, BigDecimal> reclaimed = new HashMap<>();
@@ -599,7 +608,7 @@ public final class PeopleLedger {
         partEvents.values().forEach(ev -> closedOnPersonPage.put(ev,
                 new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO}));
         List<FriendSpend> covers = new ArrayList<>();
-        Map<String, Balance> balances = balances(events, reclaimed, openItems, closedOnPersonPage, partPayments, otherById, covers);
+        Map<String, Balance> balances = balances(events, reclaimed, openItems, closedOnPersonPage, partPayments, otherById, covers, zone);
         // A part's own payments come first; what person-page cash, paid-back money and let-go reached of it
         // closes the rest.
         partEvents.forEach((partId, ev) -> {
@@ -789,15 +798,16 @@ public final class PeopleLedger {
      *  (null for the part no lent payment carries). {@code kind}: the direction that made it. */
     /** {@code entryId} / {@code partId}: the loan entry or split part that made it; {@code dueDate} (Part 13):
      *  when that LENT or BORROWED entry, or part, is due. */
-    /** {@code otherBillId} (Part 16): the friend-paid bill whose user part this is; null for every other. */
+    /** {@code otherBillId} (Part 16): the friend-paid bill whose user part this is; null for every other.
+     *  {@code savedAt}: when the user saved the entry or split that made it; null when not known. */
     private record Event(String personKey, LocalDate date, BigDecimal amount, Cap cap, boolean letGo, UUID txnId, String kind,
-                         UUID entryId, UUID partId, LocalDate dueDate, UUID otherBillId) {
+                         UUID entryId, UUID partId, LocalDate dueDate, UUID otherBillId, Instant savedAt) {
         Event(String personKey, LocalDate date, BigDecimal amount, Cap cap, boolean letGo, UUID txnId, String kind) {
-            this(personKey, date, amount, cap, letGo, txnId, kind, null, null, null, null);
+            this(personKey, date, amount, cap, letGo, txnId, kind, null, null, null, null, null);
         }
         Event(String personKey, LocalDate date, BigDecimal amount, Cap cap, boolean letGo, UUID txnId, String kind,
-              UUID entryId, UUID partId, LocalDate dueDate) {
-            this(personKey, date, amount, cap, letGo, txnId, kind, entryId, partId, dueDate, null);
+              UUID entryId, UUID partId, LocalDate dueDate, Instant savedAt) {
+            this(personKey, date, amount, cap, letGo, txnId, kind, entryId, partId, dueDate, null, savedAt);
         }
     }
 
@@ -809,41 +819,171 @@ public final class PeopleLedger {
     }
 
     /**
+     * The day an event takes its turn in the running balance: its own date, except for a close the user saved
+     * while a debt it could close was dated ahead ({@link com.finora.service.ReportableDates} allows tomorrow).
+     * "Paid in cash", a let-go no lent payment carries, and money marked paid back then wait for the latest such
+     * payment; on their own day they would find nothing owed and count for nothing. A debt dated by the day the
+     * close was saved is not waited for: money that came before it did not pay it.
+     */
+    private static LocalDate turn(Event e, List<Event> ofPerson, java.time.ZoneId zone) {
+        boolean paidBack = e.cap() == Cap.WHILE_OWED || e.cap() == Cap.WHILE_OWING;
+        if (!(closesWithoutPayment(e) || paidBack) || e.savedAt() == null) return e.date();
+        LocalDate savedOn = e.savedAt().atZone(zone).toLocalDate();
+        LocalDate day = e.date();
+        for (Event o : ofPerson) {
+            if (o.cap() != Cap.NONE || o.letGo() || o.savedAt() == null || o.savedAt().isAfter(e.savedAt())) continue;
+            if (o.amount().signum() != e.amount().signum() && o.date().isAfter(savedOn) && o.date().isAfter(day)) day = o.date();
+        }
+        return day;
+    }
+
+    /** "Paid in cash", or a let-go no lent payment carries. */
+    private static boolean closesWithoutPayment(Event e) {
+        return e.txnId() == null && (e.cap() == Cap.TO_ZERO || e.cap() == Cap.UP_TO_ZERO);
+    }
+
+    /**
+     * The most a close may take of {@code total} without closing what later events close too. Before events
+     * waited for their turn such a close could do nothing, so the user may have closed the same debt again
+     * another way (the real repayment, the part's own payment, a let-go), and the two together would say the
+     * user owes them. Walks on from the close at {@code at} as if it took nothing: the least then left open is
+     * what no later close needs.
+     */
+    private static BigDecimal notClosedLater(int at, List<Event> list, BigDecimal total, Map<Event, Event> partPayments) {
+        BigDecimal left = total;
+        BigDecimal least = total;
+        for (Event o : list.subList(at + 1, list.size())) {
+            boolean closes = partPayments.containsKey(o) || o.letGo() || o.cap() == Cap.TO_ZERO || o.cap() == Cap.WHILE_OWED;
+            if (closes) {
+                if (o.cap() != Cap.NONE && left.signum() <= 0) continue;
+                left = left.subtract(o.cap() == Cap.TO_ZERO ? o.amount().abs().min(left) : o.amount().abs());
+                least = least.min(left);
+            } else if (o.cap() == Cap.NONE && o.amount().signum() > 0) {
+                left = left.add(o.amount());
+            }
+        }
+        return least.max(BigDecimal.ZERO);
+    }
+
+    /** The mirror of {@link #notClosedLater} for the {@code owed} the user owes: what no later repayment needs. */
+    private static BigDecimal notRepaidLater(int at, List<Event> list, BigDecimal owed, Map<Event, Event> partPayments) {
+        BigDecimal left = owed;
+        BigDecimal least = owed;
+        for (Event o : list.subList(at + 1, list.size())) {
+            if (o.cap().whileUserOwes()) {
+                if (left.signum() <= 0) continue;
+                left = left.subtract(o.cap() == Cap.UP_TO_ZERO ? o.amount().min(left) : o.amount());
+                least = least.min(left);
+            } else if (o.cap() == Cap.NONE && o.amount().signum() < 0 && !o.letGo() && !partPayments.containsKey(o)) {
+                left = left.add(o.amount().abs());
+            }
+        }
+        return least.max(BigDecimal.ZERO);
+    }
+
+    /**
+     * The debt a close says it is for, or null when it names none: a part's own payment is that part's, and a
+     * let-go on a lent payment is that loan's.
+     */
+    private static Event namedDebt(Event e, List<Event> ofPerson, Map<Event, Event> partPayments) {
+        Event part = partPayments.get(e);
+        if (part != null || !e.letGo() || e.txnId() == null) return part;
+        return ofPerson.stream().filter(o -> e.txnId().equals(o.txnId()) && o.partId() == null
+                && LoanEntry.Direction.LENT.name().equals(o.kind())).findFirst().orElse(null);
+    }
+
+    /**
+     * How much of each debt the closes that name it take, and how much of each such close goes there. Only what
+     * is left of either meets the person's other debts, oldest first. Otherwise something else, such as money
+     * the user borrowed, could use up a part its own payment closes, and the person's page would call one debt
+     * open and the bill another.
+     */
+    private static Map<Event, BigDecimal> metByName(List<Event> ofPerson, Map<Event, Event> partPayments) {
+        Map<Event, BigDecimal> met = new IdentityHashMap<>();
+        for (Event e : ofPerson) {
+            Event debt = namedDebt(e, ofPerson, partPayments);
+            if (debt == null) continue;
+            BigDecimal take = e.amount().abs().min(debt.amount().subtract(met.getOrDefault(debt, BigDecimal.ZERO)));
+            if (take.signum() <= 0) continue;
+            met.merge(debt, take, BigDecimal::add);
+            met.put(e, take);
+        }
+        return met;
+    }
+
+    /**
      * Running balance per person in date order, with the oldest open side's date (first in, first
-     * out). On one day, what is owed comes before what closes it, so a close capped to the balance
-     * sees the loan it closes. Money back with nothing owed takes back that much of an earlier let-go
-     * of the person's -- the part no lent payment carries first, then the newest lent payment's --
-     * and {@code reclaimed} gets, per lent payment, how much of its let-go came back.
+     * out, but for a close that names its debt: {@link #metByName}). On one day, what is owed comes
+     * before what closes it, so a close capped to the balance sees the loan it closes. Money back with
+     * nothing owed takes back that much of an earlier let-go of the person's -- the part no lent payment
+     * carries first, then the newest lent payment's -- and {@code reclaimed} gets, per lent payment, how
+     * much of its let-go came back.
      */
     private static Map<String, Balance> balances(List<Event> events, Map<UUID, BigDecimal> reclaimed,
                                                  Map<String, List<OpenItem>> openItems,
                                                  Map<Event, BigDecimal[]> closedOnPersonPage,
-                                                 Set<Event> partPayments, Map<UUID, OtherBillView> otherBills,
-                                                 List<FriendSpend> covers) {
+                                                 Map<Event, Event> partPayments, Map<UUID, OtherBillView> otherBills,
+                                                 List<FriendSpend> covers, java.time.ZoneId zone) {
         Map<String, List<Event>> byPerson = new LinkedHashMap<>();
         for (Event e : events) byPerson.computeIfAbsent(e.personKey(), k -> new ArrayList<>()).add(e);
         Map<String, Balance> out = new LinkedHashMap<>();
         byPerson.forEach((person, list) -> {
             // Same day: what opens a balance (lent, borrowed) before what closes one, so a loan and its
-            // repayment on one day meet; then money out before money in, as before.
-            list.sort(Comparator.comparing(Event::date).thenComparing(e -> e.cap() == Cap.NONE && !e.letGo() ? 0 : 1)
+            // repayment on one day meet; then money out before money in, as before. Cash from the user comes last:
+            // it settles what they owe once the day's money back and let-go are in.
+            Map<Event, LocalDate> turns = new IdentityHashMap<>();
+            for (Event e : list) turns.put(e, turn(e, list, zone));
+            // A part's own payment can be dated before its bill: it waits for it, or it would pay another debt
+            // and leave less for the cash that closed that one.
+            partPayments.forEach((payment, part) -> turns.computeIfPresent(payment,
+                    (p, day) -> part.date().isAfter(day) ? part.date() : day));
+            // Whether anything had to wait: the extra care below is for such a history only.
+            boolean waited = list.stream().anyMatch(e -> turns.get(e).isAfter(e.date()));
+            list.sort(Comparator.comparing((Event e) -> turns.get(e))
+                    .thenComparing(e -> e.cap() == Cap.NONE && !e.letGo() ? 0
+                            : e.cap() == Cap.UP_TO_ZERO ? 3
+                            : waited && closesWithoutPayment(e) || turns.get(e).isAfter(e.date()) ? 1 : 2)
                     .thenComparing(e -> -e.amount().signum()));
+            Map<Event, BigDecimal> met = metByName(list, partPayments);
             // Open amounts on each side: what they owe the user (+) and what the user owes them (-).
             // {LocalDate date, BigDecimal amount, Event made it, BigDecimal its amount as counted}, one sign at a time
             Deque<Object[]> open = new ArrayDeque<>();
             // Let-go seen so far that money back could still take back: {Event, BigDecimal left}.
             List<Object[]> letGoLeft = new ArrayList<>();
             BigDecimal total = BigDecimal.ZERO;
-            for (Event e : list) {
+            for (int at = 0; at < list.size(); at++) {
+                Event e = list.get(at);
                 BigDecimal amount = e.amount();
                 if (e.cap().whileUserOwes()) {
                     if (total.signum() >= 0) continue;
                     if (e.cap() == Cap.UP_TO_ZERO) amount = amount.min(total.negate());
+                    // What waited, or cash beside something that did, leaves open what the user repaid later.
+                    if (e.cap() == Cap.UP_TO_ZERO ? waited : turns.get(e).isAfter(e.date())) {
+                        BigDecimal room = notRepaidLater(at, list, total.negate(), partPayments);
+                        if (room.compareTo(total.negate()) < 0) amount = amount.min(room);
+                    }
                 } else if (e.cap() != Cap.NONE && total.signum() <= 0) {
                     if (e.cap() == Cap.WHILE_OWED) reclaim(amount.abs(), letGoLeft, reclaimed);
                     continue;
                 }
-                if (e.cap() == Cap.TO_ZERO) amount = amount.abs().min(total).negate();
+                if (e.cap() == Cap.TO_ZERO) {
+                    BigDecimal room = total;
+                    if (waited && closesWithoutPayment(e)) room = notClosedLater(at, list, total, partPayments);
+                    amount = amount.abs().min(room.max(BigDecimal.ZERO)).negate();
+                }
+                // Money marked paid back that waited leaves open what was then closed another way, as cash does.
+                if (e.cap() == Cap.WHILE_OWED && turns.get(e).isAfter(e.date())) {
+                    BigDecimal room = notClosedLater(at, list, total, partPayments);
+                    if (room.compareTo(total) < 0) amount = amount.abs().min(room).negate();
+                    else {
+                        // Nor does it count again what the parts' own payments closed that day; more than that is
+                        // money over what was owed, and still counts.
+                        BigDecimal onParts = BigDecimal.ZERO;
+                        for (Event o : list.subList(0, at))
+                            if (partPayments.containsKey(o) && turns.get(o).equals(turns.get(e))) onParts = onParts.add(o.amount().abs());
+                        if (onParts.signum() > 0) amount = amount.abs().min(total.max(amount.abs().subtract(onParts))).negate();
+                    }
+                }
                 // More back than is owed: the excess takes back a let-go before it flips the balance.
                 if (e.cap() == Cap.WHILE_OWED && amount.abs().compareTo(total) > 0) {
                     BigDecimal back = reclaim(amount.abs().subtract(total), letGoLeft, reclaimed);
@@ -851,23 +991,37 @@ public final class PeopleLedger {
                 }
                 if (e.letGo()) letGoLeft.add(new Object[]{e, amount.abs()});
                 total = total.add(amount);
-                BigDecimal rest = amount;
+                // A debt and the closes that name it meet each other first, whatever else came between them.
+                BigDecimal rest = amount.signum() < 0 ? amount.add(met.getOrDefault(e, BigDecimal.ZERO))
+                        : amount.subtract(met.getOrDefault(e, BigDecimal.ZERO));
                 while (rest.signum() != 0 && !open.isEmpty()
                         && ((BigDecimal) open.peekFirst()[1]).signum() != rest.signum()) {
                     Object[] head = open.peekFirst();
                     BigDecimal headAmt = (BigDecimal) head[1];
                     // Person-page cash (from them), a let-go, or money answered paid back closing a watched
-                    // part: {cash, let go, paid back}. A part's own payment is not one: the part counts it.
+                    // part: {cash, let go, paid back, cancelled out}. A part's own payment is not one: the part counts it.
                     BigDecimal[] watched = closedOnPersonPage.get((Event) head[2]);
                     if (watched != null && rest.signum() < 0) {
                         BigDecimal take = headAmt.abs().min(rest.abs());
                         if (e.letGo()) watched[1] = watched[1].add(take);
                         else if (LoanEntry.Direction.CASH_SETTLED.name().equals(e.kind())) watched[0] = watched[0].add(take);
-                        else if (LoanEntry.Direction.PAID_BACK.name().equals(e.kind()) && !partPayments.contains(e))
+                        else if (LoanEntry.Direction.PAID_BACK.name().equals(e.kind()) && !partPayments.containsKey(e))
                             watched[2] = watched[2].add(take);
-                        else if (e.otherBillId() != null) watched[3] = watched[3].add(take);
+                        else if (LoanEntry.Direction.BORROWED.name().equals(e.kind())) watched[3] = watched[3].add(take);
                     }
-                    cover((Event) head[2], e, headAmt.abs().min(rest.abs()), closedOnPersonPage, otherBills, covers);
+                    // A part opens while the user owes them: money or cash left over from before paid that much of
+                    // it, a let-go left over lets that much go, and what the user borrowed, or a bill they paid
+                    // for the user, cancels it out.
+                    BigDecimal[] opening = closedOnPersonPage.get(e);
+                    if (opening != null) {
+                        String owedFor = ((Event) head[2]).kind();
+                        BigDecimal take = headAmt.abs().min(rest.abs());
+                        if (LoanEntry.Direction.PAID_BACK.name().equals(owedFor)) opening[2] = opening[2].add(take);
+                        else if (LoanEntry.Direction.BORROWED.name().equals(owedFor)) opening[3] = opening[3].add(take);
+                        else if (LoanEntry.Direction.CASH_SETTLED.name().equals(owedFor)) opening[0] = opening[0].add(take);
+                        else if (LoanEntry.Direction.LET_GO.name().equals(owedFor)) opening[1] = opening[1].add(take);
+                    }
+                    cover((Event) head[2], e, headAmt.abs().min(rest.abs()), otherBills, covers);
                     BigDecimal sum = headAmt.add(rest);
                     if (sum.signum() == headAmt.signum()) { head[1] = sum; rest = BigDecimal.ZERO; }
                     else { open.pollFirst(); rest = sum; }
@@ -908,19 +1062,13 @@ public final class PeopleLedger {
      * Part 16 (D3, D5): {@code take} of an open movement {@code head} met {@code e} going the other way. When
      * exactly one of them is a friend-paid bill's user part, that much of it is covered, on {@code e}'s date --
      * the later of the two -- by what the other one is: a repayment, cash from the user, or else money the
-     * payer owed the user. A split part a friend-paid bill closes counts it as covered.
+     * payer owed the user.
      */
-    private static void cover(Event head, Event e, BigDecimal take, Map<Event, BigDecimal[]> closedOnPersonPage,
+    private static void cover(Event head, Event e, BigDecimal take,
                               Map<UUID, OtherBillView> otherBills, List<FriendSpend> covers) {
         if (take.signum() <= 0 || (head.otherBillId() == null) == (e.otherBillId() == null)) return;
         Event friend = head.otherBillId() != null ? head : e;
         Event other = friend == head ? e : head;
-        // The friend-paid bill came first and a split part arrives to meet it: the part is covered that much.
-        // (A part already open when a friend-paid bill closes it is counted where the walk watches it.)
-        if (friend == head) {
-            BigDecimal[] watched = closedOnPersonPage.get(e);
-            if (watched != null) watched[3] = watched[3].add(take);
-        }
         CoverKind via;
         UUID source;
         if (LoanEntry.Direction.REPAID.name().equals(other.kind())) {
@@ -934,7 +1082,9 @@ public final class PeopleLedger {
             source = other.partId() != null ? other.partId() : other.txnId() != null ? other.txnId() : other.entryId();
         }
         OtherBillView bill = otherBills.get(friend.otherBillId());
-        covers.add(new FriendSpend(friend.otherBillId(), bill == null ? null : bill.categoryId(), e.date(), take, via, source));
+        // Cash that waited for its turn is dated before the bill it covers.
+        LocalDate day = e.date().isBefore(head.date()) ? head.date() : e.date();
+        covers.add(new FriendSpend(friend.otherBillId(), bill == null ? null : bill.categoryId(), day, take, via, source));
     }
 
     /** Bills a rule may fill for this credit: same identity, within the window, the ones before the

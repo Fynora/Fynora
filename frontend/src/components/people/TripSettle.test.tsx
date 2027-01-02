@@ -8,7 +8,7 @@ import type { TripScope } from '../../lib/personSummary';
 
 // Every name and amount here is invented.
 vi.mock('../../api/endpoints', () => ({
-  peopleApi: { person: vi.fn(), settle: vi.fn(), preferences: vi.fn(), setOwnUpiId: vi.fn() },
+  peopleApi: { person: vi.fn(), settle: vi.fn(), payCash: vi.fn(), preferences: vi.fn(), setOwnUpiId: vi.fn() },
 }));
 // The QR card draws on a canvas, which jsdom has not got; PaymentCard.test.tsx covers it.
 vi.mock('./PaymentCard', () => ({ PaymentCard: () => <div data-testid="card" /> }));
@@ -18,6 +18,7 @@ vi.mock('../../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: 
 
 const person = vi.mocked(peopleApi.person);
 const settle = vi.mocked(peopleApi.settle);
+const payCash = vi.mocked(peopleApi.payCash);
 const preferences = vi.mocked(peopleApi.preferences);
 
 const TRIP: TripScope = { name: 'Sample Goa trip', billIds: new Set(['t-hotel']), otherBillIds: new Set(['ob-cab']) };
@@ -51,6 +52,7 @@ function show(p: EventPerson = row()) {
 beforeEach(() => {
   person.mockReset().mockResolvedValue(detail());
   settle.mockReset().mockResolvedValue(undefined);
+  payCash.mockReset().mockResolvedValue(undefined);
   preferences.mockReset().mockResolvedValue({ ownUpiId: null });
   refreshed.mockReset();
   onClose.mockReset();
@@ -62,7 +64,7 @@ describe('TripSettle (Part 16 PR 4)', () => {
     const panel = screen.getByRole('dialog', { name: 'Settle with Sample Priya' });
     expect(within(panel).getByText('On this trip: owes you ₹2,000')).toBeInTheDocument();
     expect(await within(panel).findByText('Owes you ₹2,500 in all')).toBeInTheDocument();
-    expect(within(panel).getByText('Settles everything with Sample Priya: ₹2,500.')).toBeInTheDocument();
+    expect(within(panel).getByText('This is everything with Sample Priya, not only this trip: ₹2,500.')).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Ask for ₹2,500' })).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Let it go' })).toBeInTheDocument();
   });
@@ -73,10 +75,11 @@ describe('TripSettle (Part 16 PR 4)', () => {
     expect(screen.getByText('On this trip: owes you ₹3,000, you owe ₹2,000')).toBeInTheDocument();
     expect(await screen.findByText('Owes you ₹1,000 in all')).toBeInTheDocument();
     // The trip's net is the whole balance here: nothing more to warn about.
-    expect(screen.queryByText(/^Settles everything/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^This is everything/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Paid in cash' }));
-    expect(settle).toHaveBeenCalledTimes(1);
-    expect(settle).toHaveBeenCalledWith('vpa:priya.k', 'CASH');
+    await userEvent.click(screen.getByRole('button', { name: 'All ₹1,000' }));
+    expect(payCash).toHaveBeenCalledTimes(1);
+    expect(payCash).toHaveBeenCalledWith('vpa:priya.k', 1000, 1000);
   });
 
   it('user owes: no Ask, no Let it go', async () => {
@@ -98,16 +101,28 @@ describe('TripSettle (Part 16 PR 4)', () => {
     }
   });
 
+  it('cash with no answer from the server: says it may be saved, and reads what is owed again', async () => {
+    payCash.mockRejectedValueOnce(new Error('Network Error'));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Paid in cash' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'All ₹2,500' }));
+    expect(await screen.findByText("We couldn't tell if that was saved. Check what's owed before you try again.")).toBeInTheDocument();
+    expect(refreshed).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('button', { name: 'Paid in cash' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
   it('settles once on a double tap', async () => {
     let finish: () => void = () => {};
-    settle.mockImplementation(() => new Promise<undefined>((resolve) => { finish = () => resolve(undefined); }));
+    payCash.mockImplementation(() => new Promise<undefined>((resolve) => { finish = () => resolve(undefined); }));
     show();
-    const cash = await screen.findByRole('button', { name: 'Paid in cash' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Paid in cash' }));
+    const cash = screen.getByRole('button', { name: 'All ₹2,500' });
     await userEvent.click(cash);
     await userEvent.click(cash);
     finish();
     expect(await screen.findByText('Settled in cash.')).toBeInTheDocument();
-    expect(settle).toHaveBeenCalledTimes(1);
+    expect(payCash).toHaveBeenCalledTimes(1);
   });
 
   it('read failure offers retry, no buttons', async () => {
@@ -123,6 +138,7 @@ describe('TripSettle (Part 16 PR 4)', () => {
   it('cash refreshes people and money figures', async () => {
     show();
     await userEvent.click(await screen.findByRole('button', { name: 'Paid in cash' }));
+    await userEvent.click(screen.getByRole('button', { name: 'All ₹2,500' }));
     expect(await screen.findByText('Settled in cash.')).toBeInTheDocument();
     // MONEY_FIGURE_KEYS includes 'people': the trip, the person page and the list read again.
     expect(refreshed).toHaveBeenCalledTimes(1);
@@ -134,6 +150,7 @@ describe('TripSettle (Part 16 PR 4)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Ask for ₹2,500' }));
     expect(await screen.findByRole('dialog', { name: 'Ask Sample Priya' })).toBeInTheDocument();
     expect(settle).not.toHaveBeenCalled();
+    expect(payCash).not.toHaveBeenCalled();
   });
 
   it("shares only the trip's lines", async () => {
@@ -157,9 +174,10 @@ describe('TripSettle (Part 16 PR 4)', () => {
 
   it('cannot be closed while a settle is saving', async () => {
     let finish: () => void = () => {};
-    settle.mockImplementation(() => new Promise<undefined>((resolve) => { finish = () => resolve(undefined); }));
+    payCash.mockImplementation(() => new Promise<undefined>((resolve) => { finish = () => resolve(undefined); }));
     show();
     await userEvent.click(await screen.findByRole('button', { name: 'Paid in cash' }));
+    await userEvent.click(screen.getByRole('button', { name: 'All ₹2,500' }));
     await userEvent.keyboard('{Escape}');
     expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled();
     expect(onClose).not.toHaveBeenCalled();

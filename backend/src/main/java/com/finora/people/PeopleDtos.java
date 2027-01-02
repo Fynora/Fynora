@@ -79,6 +79,15 @@ public final class PeopleDtos {
 
     public record SettleRequest(@NotBlank @Size(max = 200) String personKey, @NotNull SettleHow how) {}
 
+    /** Some or all of an open balance, paid in cash. {@code owed}: the balance the amount was typed against,
+     *  signed as {@code owedToUser} is (negative: the user owes them). Cash leaves no bank row to tell a
+     *  second tap from a second payment, so a balance that has moved since refuses the save. */
+    public record CashRequest(@NotBlank @Size(max = 200) String personKey,
+                              @NotNull @DecimalMin("0.01")
+                              @DecimalMax(value = MoneyLimits.MAX_AMOUNT_TEXT, message = "Amount" + MoneyLimits.TOO_LARGE)
+                              @WholePaise(message = "Amount" + MoneyLimits.FINER_THAN_PAISA) BigDecimal amount,
+                              @NotNull BigDecimal owed) {}
+
     /** The credit and the bill the rule is made from: its sender, its bill's category and payee. */
     public record SplitRuleRequest(@NotNull UUID creditId, @NotNull UUID billId) {}
 

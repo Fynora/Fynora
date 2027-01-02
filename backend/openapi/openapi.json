@@ -4787,6 +4787,36 @@
                 }
             }
         },
+        "/api/v1/people/cash": {
+            "post": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleCash",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CashRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/payees/joins": {
             "get": {
                 "tags": [
@@ -26061,6 +26091,29 @@
                 "required": [
                     "direction",
                     "txnId"
+                ]
+            },
+            "CashRequest": {
+                "type": "object",
+                "properties": {
+                    "personKey": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    },
+                    "amount": {
+                        "type": "number",
+                        "maximum": 999999999999.99,
+                        "minimum": 0.01
+                    },
+                    "owed": {
+                        "type": "number"
+                    }
+                },
+                "required": [
+                    "amount",
+                    "owed",
+                    "personKey"
                 ]
             },
             "JoinRequest": {

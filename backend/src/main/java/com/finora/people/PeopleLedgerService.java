@@ -87,7 +87,7 @@ public class PeopleLedgerService {
                     p.getLetGoPageClosed() == null ? java.math.BigDecimal.ZERO : p.getLetGoPageClosed(), p.getDueDate()));
         }
         return splits.stream().map(s -> new PeopleLedger.SplitView(s.getId(), s.getBillTxnId(), parts.getOrDefault(s.getId(), List.of()),
-                s.isReimburse()))
+                s.isReimburse(), s.getCreatedAt()))
                 .toList();
     }
 
@@ -114,7 +114,7 @@ public class PeopleLedgerService {
             if (p.isUsers()) userPart.put(p.getOtherBillId(), p.getAmount());
         }
         return bills.stream().map(b -> new PeopleLedger.OtherBillView(b.getId(), b.getPayerKey(), b.getBillDate(),
-                b.getCategoryId(), userPart.getOrDefault(b.getId(), java.math.BigDecimal.ZERO), b.getNote())).toList();
+                b.getCategoryId(), userPart.getOrDefault(b.getId(), java.math.BigDecimal.ZERO), b.getNote(), b.getCreatedAt())).toList();
     }
 
     /** Payee joins; setter-injected so nothing that builds this service changes. Unset reads none. */

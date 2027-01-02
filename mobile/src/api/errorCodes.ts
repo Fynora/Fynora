@@ -113,6 +113,8 @@ export const PEOPLE_EVENT_NOT_A_BILL = 'TXN_033';
 export const NOT_FOUND = 'NOT_FOUND';
 // An edit sent with the version that was open, after the payment changed: read it again and keep what was typed.
 export const TXN_CHANGED_SINCE = 'TXN_037';
+// Cash typed against a balance that has moved since: read the balance again, nothing was saved.
+export const PEOPLE_BALANCE_CHANGED = 'TXN_039';
 // An account changed since the form that edits it was opened: read it again and keep what was typed.
 export const ACCOUNT_CHANGED_SINCE = 'ACC_004';
 // An account was already added with this key, and its details are not the ones sent now.

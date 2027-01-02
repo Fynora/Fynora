@@ -16,7 +16,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 jest.mock('../api/endpoints', () => ({
   peopleApi: {
-    person: jest.fn(), setRelationship: jest.fn(), relationshipPreview: jest.fn(), undoRelationship: jest.fn(), removeSplitRule: jest.fn(), deleteEntry: jest.fn(), settle: jest.fn(), renamePerson: jest.fn(),
+    person: jest.fn(), setRelationship: jest.fn(), relationshipPreview: jest.fn(), undoRelationship: jest.fn(), removeSplitRule: jest.fn(), deleteEntry: jest.fn(), settle: jest.fn(), payCash: jest.fn(), renamePerson: jest.fn(),
     setEntryDueDate: jest.fn(), setPartDueDate: jest.fn(),
     preferences: jest.fn(), setOwnUpiId: jest.fn(),
   },
@@ -39,6 +39,7 @@ const undoRelationship = peopleApi.undoRelationship as jest.Mock;
 const removeSplitRule = peopleApi.removeSplitRule as jest.Mock;
 const deleteEntry = peopleApi.deleteEntry as jest.Mock;
 const settle = peopleApi.settle as jest.Mock;
+const payCash = peopleApi.payCash as jest.Mock;
 const renamePerson = peopleApi.renamePerson as jest.Mock;
 const preferences = peopleApi.preferences as jest.Mock;
 
@@ -71,6 +72,7 @@ beforeEach(() => {
   removeSplitRule.mockReset().mockResolvedValue(undefined);
   deleteEntry.mockReset().mockResolvedValue(undefined);
   settle.mockReset().mockResolvedValue(undefined);
+  payCash.mockReset().mockResolvedValue(undefined);
   renamePerson.mockReset().mockResolvedValue({ personKey: 'vpa:friend.k', label: 'Kiran' });
   (invalidateFinancialData as jest.Mock).mockReset();
   preferences.mockReset().mockResolvedValue({ ownUpiId: null });
@@ -221,7 +223,8 @@ describe('PersonScreen: settling up here, without waiting for Insights', () => {
   it('when they owe the user: paid in cash, or let it go', async () => {
     show();
     fireEvent.press(await screen.findByRole('button', { name: 'Paid in cash' }));
-    await waitFor(() => expect(settle).toHaveBeenCalledWith('vpa:friend.k', 'CASH'));
+    fireEvent.press(screen.getByRole('button', { name: 'All ₹500' }));
+    await waitFor(() => expect(payCash).toHaveBeenCalledWith('vpa:friend.k', 500, 500));
     expect(await screen.findByText('Settled in cash.')).toBeTruthy();
     expect(invalidateFinancialData).toHaveBeenCalled();
     fireEvent.press(screen.getByRole('button', { name: 'Let it go' }));
@@ -232,8 +235,64 @@ describe('PersonScreen: settling up here, without waiting for Insights', () => {
     person.mockResolvedValue(detail({ owedToUser: -800 }));
     show();
     fireEvent.press(await screen.findByRole('button', { name: 'Paid them in cash' }));
-    await waitFor(() => expect(settle).toHaveBeenCalledWith('vpa:friend.k', 'CASH'));
+    fireEvent.changeText(screen.getByLabelText('How much did you give Friend K in cash?'), '300');
+    fireEvent.press(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(payCash).toHaveBeenCalledWith('vpa:friend.k', 300, -800));
     expect(screen.queryByRole('button', { name: 'Let it go' })).not.toBeOnTheScreen();
+  });
+
+  it('cash for part of it: starts empty, takes an amount, and leaves the rest open', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Paid in cash' }));
+    expect(screen.getByLabelText('How much did Friend K give you in cash?').props.value).toBe('');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(payCash).not.toHaveBeenCalled();
+    fireEvent.changeText(screen.getByLabelText('How much did Friend K give you in cash?'), '150.50');
+    fireEvent.press(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(payCash).toHaveBeenCalledWith('vpa:friend.k', 150.5, 500));
+    expect(await screen.findByText('₹150.50 saved as cash.')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
+  it('cash for more than is owed, or nothing, is not sent', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Paid in cash' }));
+    fireEvent.changeText(screen.getByLabelText('How much did Friend K give you in cash?'), '500.01');
+    fireEvent.press(await screen.findByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Only ₹500 is owed.')).toBeOnTheScreen();
+    fireEvent.changeText(screen.getByLabelText('How much did Friend K give you in cash?'), '0');
+    fireEvent.press(await screen.findByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Enter an amount, like 500.')).toBeOnTheScreen();
+    fireEvent.press(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('button', { name: 'Paid in cash' })).toBeOnTheScreen();
+    expect(payCash).not.toHaveBeenCalled();
+  });
+
+  it('a balance that changed meanwhile: says so, reads it again and closes the form', async () => {
+    payCash.mockRejectedValueOnce(Object.assign(new Error('x'), { isAxiosError: true, response: { status: 409, data: { message: "What's owed has changed since you opened this. Check it before you save this.", errorCode: 'TXN_039' } } }));
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Paid in cash' }));
+    fireEvent.changeText(screen.getByLabelText('How much did Friend K give you in cash?'), '500');
+    fireEvent.press(await screen.findByRole('button', { name: 'Save' }));
+    expect(await screen.findByText("What's owed has changed since you opened this. Check it before you save this.")).toBeOnTheScreen();
+    expect(invalidateFinancialData).toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: 'Paid in cash' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
+  it('no answer from the server: says it may be saved, reads it again and closes the form', async () => {
+    payCash.mockRejectedValueOnce(new Error('Network Error'));
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Paid in cash' }));
+    fireEvent.changeText(screen.getByLabelText('How much did Friend K give you in cash?'), '500');
+    fireEvent.press(await screen.findByRole('button', { name: 'Save' }));
+    expect(await screen.findByText("We couldn't tell if that was saved. Check what's owed before you try again.")).toBeOnTheScreen();
+    expect(invalidateFinancialData).toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: 'Paid in cash' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    // Said beside the cash, not at the foot of the page where it can be off the screen.
+    const drawn = screen.getAllByText(/^(We couldn't tell if that was saved\.|History$)/).map((t) => t.props.children);
+    expect(drawn).toEqual(["We couldn't tell if that was saved. Check what's owed before you try again.", 'History']);
   });
 
   it('offers nothing to settle when all is settled', async () => {

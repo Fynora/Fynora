@@ -9,6 +9,7 @@ import { rupees, serverMessage } from '../../lib/people';
 import { tripItems, tripSummaryText, type TripScope } from '../../lib/personSummary';
 import { upiPayUrl, UPI_PAYMENT_LIMIT_PAISE } from '../../lib/upiPay';
 import { ActionTile, ActionTiles } from './ActionTile';
+import { CashForm, cashInDoubt, cashSaved, cashUnsure } from './CashForm';
 import { handOver, useAskForMoney } from './AskForMoney';
 import { SummaryPreview } from './SummaryPreview';
 
@@ -37,6 +38,7 @@ export function TripSettle({ person, trip, onClose }: { person: EventPerson; tri
   const { ask, prompt: askPrompt } = useAskForMoney();
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [cashOpen, setCashOpen] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
@@ -47,20 +49,26 @@ export function TripSettle({ person, trip, onClose }: { person: EventPerson; tri
 
   const p = personQ.data;
 
-  async function settle(how: 'CASH' | 'LET_GO', done: string) {
+  async function settle(write: () => Promise<unknown>, done: string, cash = false) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setSaved(null);
     setFailed(null);
     try {
-      await peopleApi.settle(key, how);
+      await write();
+      setCashOpen(false);
       // MONEY_FIGURE_KEYS includes 'people': this person, the trip and the list are read again, and a cash
       // settle that covers a friend's bill moves spending (D5).
       refreshFigures();
       setSaved(done);
     } catch (err) {
-      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
+      setFailed((cash ? cashUnsure(err) : null) ?? serverMessage(err, "We couldn't save that. Please try again."));
+      // The balance here may be an old one: read it again before anything more is typed against it.
+      if (cash && cashInDoubt(err)) {
+        refreshFigures();
+        setCashOpen(false);
+      }
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -139,7 +147,11 @@ export function TripSettle({ person, trip, onClose }: { person: EventPerson; tri
               <p className={`text-base font-semibold ${p.owedToUser > 0 ? 'text-success' : p.owedToUser < 0 ? 'text-danger' : 'text-ink'}`}>
                 {p.owedToUser > 0 ? `Owes you ${rupees(p.owedToUser)} in all` : p.owedToUser < 0 ? `You owe ${rupees(-p.owedToUser)} in all` : 'All settled'}
               </p>
-              {p.owedToUser !== 0 && (
+              {p.owedToUser !== 0 && cashOpen && (
+                <CashForm label={p.label} owed={p.owedToUser} busy={busy} onCancel={() => setCashOpen(false)}
+                  onSave={(amount) => void settle(() => peopleApi.payCash(key, amount, p.owedToUser), cashSaved(amount, p.owedToUser), true)} />
+              )}
+              {p.owedToUser !== 0 && !cashOpen && (
                 <>
                   {p.owedToUser > 0 && (
                     <Button className="w-full" onClick={() => ask({ label: p.label, owed: p.owedToUser })}>
@@ -152,13 +164,13 @@ export function TripSettle({ person, trip, onClose }: { person: EventPerson; tri
                       <ActionTile icon={Share2} label="Share summary" onClick={() => void openSummary()} />
                     )}
                     <ActionTile icon={Banknote} label={p.owedToUser > 0 ? 'Paid in cash' : 'Paid them in cash'} disabled={busy}
-                      onClick={() => void settle('CASH', 'Settled in cash.')} />
+                      onClick={() => { setSaved(null); setFailed(null); setCashOpen(true); }} />
                     {p.owedToUser > 0 && (
-                      <ActionTile icon={Hand} label="Let it go" disabled={busy} onClick={() => void settle('LET_GO', 'Let go.')} />
+                      <ActionTile icon={Hand} label="Let it go" disabled={busy} onClick={() => void settle(() => peopleApi.settle(key, 'LET_GO'), 'Let go.')} />
                     )}
                   </ActionTiles>
                   {whole !== net && (
-                    <p className="text-xs text-muted">{`Settles everything with ${person.name}: ${rupees(Math.abs(p.owedToUser))}.`}</p>
+                    <p className="text-xs text-muted">{`This is everything with ${person.name}, not only this trip: ${rupees(Math.abs(p.owedToUser))}.`}</p>
                   )}
                 </>
               )}

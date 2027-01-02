@@ -5,6 +5,7 @@ import { Button } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { GOT_CASH, GOT_CASH_HINT, fileAsCash } from '../../lib/gotCash';
 import { dayMonth, daysBetween, rupees, serverMessage } from '../../lib/people';
+import { CashForm, cashInDoubt, cashUnsure } from './CashForm';
 
 /** The system category a lent payment the user calls a gift goes under (spec §5, "Let it go"). For
  *  this payment only: one gift says nothing about the person's other payments, so nothing is learned. */
@@ -65,6 +66,8 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
   const [failed, setFailed] = useState<string | null>(null);
   // "No, it's not a share": what the credit was, asked in place (spec §6 D).
   const [notAShare, setNotAShare] = useState(false);
+  // SETTLE and SETTLE_OWED, after "Paid in cash": how much, asked in place.
+  const [cashOpen, setCashOpen] = useState(false);
   // PART_CHECK, after Yes on money from another id than the typed-in person's: "Same person?", asked once.
   // Nothing is saved until that answer: a saved payment would let any reload of the questions (a poll,
   // the tab coming back) drop this one before it is answered.
@@ -75,6 +78,8 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
   const amount = rupees(item.amount);
   const label = item.label;
   const txnId = item.txnId ?? '';
+  // Signed as a balance is: a SETTLE_OWED question carries what the user owes as a plain amount.
+  const owed = (item.kind === 'SETTLE_OWED' ? -1 : 1) * (item.owed ?? item.amount);
   const on = item.date ? ` on ${dayMonth(item.date)}` : '';
 
   async function answer(write: () => Promise<unknown>) {
@@ -87,10 +92,13 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
       refreshFigures();
       onAnswered?.();
     } catch (err) {
-      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
+      setFailed((cashOpen ? cashUnsure(err) : null) ?? serverMessage(err, "We couldn't save that. Please try again."));
       // The server refused because things changed since this question was asked (answered in another
       // tab, say): reload the questions, so a stale one is replaced instead of refusing every tap.
-      if (refusedByServer(err)) refreshFigures();
+      // Cash with no answer may be saved already: what is owed is read again before more is typed.
+      const cashDoubt = cashOpen && cashInDoubt(err) !== null;
+      if (cashDoubt) setCashOpen(false);
+      if (cashDoubt || refusedByServer(err)) refreshFigures();
     } finally {
       saving.current = false;
       setBusy(false);
@@ -212,7 +220,7 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
       line = `${label} owes you ${rupees(item.owed ?? item.amount)}${when}.`;
       choices = [
         { text: `Ask ${label}`, primary: true, onClick: () => onAsk(item) },
-        { text: 'Paid in cash', write: () => peopleApi.settle(item.personKey, 'CASH') },
+        { text: 'Paid in cash', onClick: () => setCashOpen(true) },
         { text: 'Let it go', write: () => peopleApi.settle(item.personKey, 'LET_GO') },
         gotIt('Keep waiting'),
       ];
@@ -236,7 +244,7 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
       line = `You owe ${label} ${rupees(item.owed ?? item.amount)}${when}.`;
       // "They let it go" is not offered for what the user owes (D2).
       choices = [
-        { text: 'Paid them in cash', primary: true, write: () => peopleApi.settle(item.personKey, 'CASH') },
+        { text: 'Paid them in cash', primary: true, onClick: () => setCashOpen(true) },
         gotIt('Keep it open'),
       ];
       break;
@@ -285,7 +293,10 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
             <p className="text-ink">{line}</p>
             {question && <p className="font-medium text-ink">{question}</p>}
           </div>
-          <div className="flex flex-wrap gap-2">
+          {cashOpen ? (
+            <CashForm label={label} owed={owed} busy={busy} onCancel={() => setCashOpen(false)}
+              onSave={(cash) => void answer(async () => { await peopleApi.payCash(item.personKey, cash, owed); setCashOpen(false); })} />
+          ) : <div className="flex flex-wrap gap-2">
             {choices.map((c) => (
               <Button
                 key={c.text}
@@ -298,8 +309,8 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
                 {c.text}
               </Button>
             ))}
-          </div>
-          {choices.some((c) => c.text === GOT_CASH) && <p className="text-xs text-muted">{GOT_CASH_HINT}</p>}
+          </div>}
+          {!cashOpen && choices.some((c) => c.text === GOT_CASH) && <p className="text-xs text-muted">{GOT_CASH_HINT}</p>}
           {failed && <p role="alert" className="text-danger text-xs">{failed}</p>}
         </div>
       </div>

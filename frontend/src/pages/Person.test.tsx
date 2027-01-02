@@ -9,7 +9,7 @@ import Person from './Person';
 // Every name and amount here is invented.
 vi.mock('../api/endpoints', () => ({
   peopleApi: {
-    person: vi.fn(), setRelationship: vi.fn(), relationshipPreview: vi.fn(), undoRelationship: vi.fn(), removeSplitRule: vi.fn(), deleteEntry: vi.fn(), settle: vi.fn(), renamePerson: vi.fn(),
+    person: vi.fn(), setRelationship: vi.fn(), relationshipPreview: vi.fn(), undoRelationship: vi.fn(), removeSplitRule: vi.fn(), deleteEntry: vi.fn(), settle: vi.fn(), payCash: vi.fn(), renamePerson: vi.fn(),
     setEntryDueDate: vi.fn(), setPartDueDate: vi.fn(),
     preferences: vi.fn(), setOwnUpiId: vi.fn(),
   },
@@ -29,6 +29,7 @@ const undoRelationship = vi.mocked(peopleApi.undoRelationship);
 const removeSplitRule = vi.mocked(peopleApi.removeSplitRule);
 const deleteEntry = vi.mocked(peopleApi.deleteEntry);
 const settle = vi.mocked(peopleApi.settle);
+const payCash = vi.mocked(peopleApi.payCash);
 const renamePerson = vi.mocked(peopleApi.renamePerson);
 const preferences = vi.mocked(peopleApi.preferences);
 const setEntryDueDate = vi.mocked(peopleApi.setEntryDueDate);
@@ -65,6 +66,7 @@ beforeEach(() => {
   removeSplitRule.mockReset().mockResolvedValue(undefined);
   deleteEntry.mockReset().mockResolvedValue(undefined);
   settle.mockReset().mockResolvedValue(undefined);
+  payCash.mockReset().mockResolvedValue(undefined);
   renamePerson.mockReset().mockResolvedValue({ personKey: 'vpa:friend.k', label: 'Kiran' });
   refreshed.mockReset();
   preferences.mockReset().mockResolvedValue({ ownUpiId: null });
@@ -262,7 +264,8 @@ describe('Person: settling up here, without waiting for Insights', () => {
   it('when they owe the user: paid in cash, or let it go', async () => {
     show();
     await userEvent.click(await screen.findByRole('button', { name: 'Paid in cash' }));
-    await waitFor(() => expect(settle).toHaveBeenCalledWith('vpa:friend.k', 'CASH'));
+    await userEvent.click(screen.getByRole('button', { name: 'All ₹500' }));
+    await waitFor(() => expect(payCash).toHaveBeenCalledWith('vpa:friend.k', 500, 500));
     expect(await screen.findByRole('status')).toHaveTextContent('Settled in cash.');
     expect(refreshed).toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Let it go' }));
@@ -273,8 +276,65 @@ describe('Person: settling up here, without waiting for Insights', () => {
     person.mockResolvedValue(detail({ owedToUser: -800 }));
     show();
     await userEvent.click(await screen.findByRole('button', { name: 'Paid them in cash' }));
-    await waitFor(() => expect(settle).toHaveBeenCalledWith('vpa:friend.k', 'CASH'));
+    await userEvent.type(screen.getByLabelText('How much did you give Friend K in cash?'), '300');
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(payCash).toHaveBeenCalledWith('vpa:friend.k', 300, -800));
     expect(screen.queryByRole('button', { name: 'Let it go' })).toBeNull();
+  });
+
+  it('cash for part of it: starts empty, takes an amount, and leaves the rest open', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Paid in cash' }));
+    expect(screen.getByLabelText('How much did Friend K give you in cash?')).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(payCash).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText('How much did Friend K give you in cash?'), '150.50');
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(payCash).toHaveBeenCalledWith('vpa:friend.k', 150.5, 500));
+    expect(await screen.findByText('₹150.50 saved as cash.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
+  it('cash for more than is owed, or nothing, is not sent', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Paid in cash' }));
+    await userEvent.type(screen.getByLabelText('How much did Friend K give you in cash?'), '500.01');
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Only ₹500 is owed.')).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText('How much did Friend K give you in cash?'));
+    await userEvent.type(screen.getByLabelText('How much did Friend K give you in cash?'), '0');
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Enter an amount, like 500.')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('button', { name: 'Paid in cash' })).toBeInTheDocument();
+    expect(payCash).not.toHaveBeenCalled();
+  });
+
+  it('a balance that changed meanwhile: says so, reads it again and closes the form', async () => {
+    payCash.mockRejectedValueOnce(Object.assign(new Error('x'), { response: { status: 409, data: { message: "What's owed has changed since you opened this. Check it before you save this.", errorCode: 'TXN_039' } } }));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Paid in cash' }));
+    await userEvent.type(screen.getByLabelText('How much did Friend K give you in cash?'), '500');
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    expect(await screen.findByText("What's owed has changed since you opened this. Check it before you save this.")).toBeInTheDocument();
+    expect(refreshed).toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: 'Paid in cash' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
+  it('no answer from the server: says it may be saved, reads it again and closes the form', async () => {
+    payCash.mockRejectedValueOnce(new Error('Network Error'));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Paid in cash' }));
+    await userEvent.type(screen.getByLabelText('How much did Friend K give you in cash?'), '500');
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    expect(await screen.findByText("We couldn't tell if that was saved. Check what's owed before you try again.")).toBeInTheDocument();
+    expect(refreshed).toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: 'Paid in cash' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    // Said beside the cash, not at the foot of the page where it can be off the screen.
+    expect(screen.getByText("We couldn't tell if that was saved. Check what's owed before you try again.").compareDocumentPosition(screen.getByText('History')))
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('offers nothing to settle when all is settled', async () => {
@@ -285,9 +345,10 @@ describe('Person: settling up here, without waiting for Insights', () => {
   });
 
   it('says why when the server refuses', async () => {
-    settle.mockRejectedValueOnce(Object.assign(new Error('x'), { response: { status: 422, data: { message: 'Nothing is owed here.' } } }));
+    payCash.mockRejectedValueOnce(Object.assign(new Error('x'), { response: { status: 422, data: { message: 'Nothing is owed here.' } } }));
     show();
     await userEvent.click(await screen.findByRole('button', { name: 'Paid in cash' }));
+    await userEvent.click(screen.getByRole('button', { name: 'All ₹500' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Nothing is owed here.');
   });
 });

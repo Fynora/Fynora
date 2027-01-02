@@ -213,6 +213,9 @@ export function InsightsScreen() {
         <TabScrollView
           ref={scrollRef}
           contentContainerStyle={padForTabBar(styles.content, tabBar)}
+          // "Paid in cash" under Worth a look has a field: one tap reaches its Save, and it stays above the keyboard.
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
           scrollIndicatorInsets={{ bottom: tabBar }}
           refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.primary} />}
         >
