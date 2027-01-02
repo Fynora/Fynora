@@ -518,6 +518,28 @@ class BillSplitIT extends AbstractIntegrationTest {
         assertThat(spend()).isEqualByComparingTo(spendSplit);
     }
 
+    /** Borrowed 300 from Priya before her 800 part: 500 is left, and letting that go leaves nothing between them. */
+    @Test
+    void lettingGoTheRestKeepsWhatBorrowedMoneyCancelledOut() {
+        Transaction borrowed = txn(Transaction.Type.INCOME, 300, PRIYA, null, 1);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(borrowed.getId(), com.finora.entity.LoanEntry.Direction.BORROWED));
+        Transaction bill = dinner(3000);
+        PeopleDtos.SplitDto s = splits.save(userId, bill.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null, List.of(amount(PRIYA, "800"))));
+        UUID part = partOf(s, PRIYA).partId();
+        assertThat(owes(PRIYA)).isEqualByComparingTo("500");
+        assertThat(partOf(s, PRIYA).left()).isEqualByComparingTo("500");
+        BigDecimal spendSplit = spend();
+
+        s = splits.letGo(userId, part);
+        assertThat(owes(PRIYA)).isEqualByComparingTo("0");
+        assertThat(partOf(s, PRIYA).left()).isEqualByComparingTo("0");
+        assertThat(spend().subtract(spendSplit)).isEqualByComparingTo("500");
+
+        splits.undoLetGo(userId, part);
+        assertThat(owes(PRIYA)).isEqualByComparingTo("500");
+    }
+
     @Test
     void undoTakesEveryPartAway_andThePaymentIsUnansweredAgain() {
         Transaction bill = dinner(3000);

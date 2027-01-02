@@ -315,6 +315,62 @@ class PeopleLedgerTest {
         assertThat(l.partStatus().get(rahul.partId()).left()).isEqualByComparingTo("0");
     }
 
+    /** The newer part was paid on its bill, the older one in cash on his page: nothing is left of either. */
+    @Test
+    void aPartsOwnPaymentClosesThatPartNotAnOlderOne() {
+        Transaction older = dinner(600, d(11, 17));
+        Transaction newer = dinner(700, d(11, 20));
+        PeopleLedger.PartView first = part(RAHUL, 0, 300, false);
+        PeopleLedger.PartView second = part(RAHUL, 0, 400, false, new PeopleLedger.PayView(null, BigDecimal.valueOf(400), d(11, 20)));
+
+        PeopleLedger before = buildSplits(List.of(), List.of(), split(older, first), split(newer, second));
+        assertThat(before.openItems(RAHUL)).singleElement().satisfies(o -> {
+            assertThat(o.partId()).isEqualTo(first.partId());
+            assertThat(o.left()).isEqualByComparingTo("300");
+        });
+        assertThat(before.balances().get(RAHUL).since()).isEqualTo(d(11, 17));
+
+        LoanEntry cash = savedAt(entryFor(RAHUL, null, LoanEntry.Direction.CASH_SETTLED, 300), "2026-11-20T09:00:00Z");
+        PeopleLedger after = buildSplits(List.of(), List.of(cash), split(older, first), split(newer, second));
+        assertThat(after.balances()).doesNotContainKey(RAHUL);
+        assertThat(after.openParts()).isEmpty();
+        assertThat(after.partStatus().get(first.partId()).cashOnPersonPage()).isEqualByComparingTo("300");
+        assertThat(after.partStatus().get(second.partId()).paid()).isEqualByComparingTo("400");
+    }
+
+    /** Rahul sent more than he owed: the extra pays his part of the next bill, on the bill as on his page. */
+    @Test
+    void moneyLeftOverPaysTheNextPart() {
+        Transaction lent = row(Transaction.Type.EXPENSE, 300, d(11, 1), RAHUL, null);
+        PeopleLedger.PartView next = part(RAHUL, 0, 200, false);
+        PeopleLedger.PartView bigger = part(RAHUL, 0, 350, false);
+        List<LoanEntry> entries = List.of(entryFor(RAHUL, lent, LoanEntry.Direction.LENT, 300),
+                entryFor(RAHUL, from(RAHUL, 500, d(11, 5)), LoanEntry.Direction.PAID_BACK, 500));
+        PeopleLedger l = buildSplits(List.of(), entries, split(dinner(900, d(11, 10)), next));
+        assertThat(l.balances()).doesNotContainKey(RAHUL);
+        assertThat(l.openParts()).isEmpty();
+        assertThat(l.partStatus().get(next.partId()).paidBackOnPersonPage()).isEqualByComparingTo("200");
+
+        PeopleLedger some = buildSplits(List.of(), entries, split(dinner(900, d(11, 10)), bigger));
+        assertThat(owedBy(some, RAHUL)).isEqualByComparingTo("150");
+        assertThat(some.partStatus().get(bigger.partId()).left()).isEqualByComparingTo("150");
+    }
+
+    /** A loan let go closes that loan: an older part he then paid in cash is paid, not let go. */
+    @Test
+    void lettingALoanGoClosesThatLoanNotAnOlderPart() {
+        Transaction older = dinner(600, d(11, 1));
+        Transaction lent = row(Transaction.Type.EXPENSE, 500, d(11, 10), RAHUL, null);
+        PeopleLedger.PartView part = part(RAHUL, 0, 300, false);
+        PeopleLedger l = buildSplits(List.of(), List.of(
+                savedAt(entryFor(RAHUL, lent, LoanEntry.Direction.LENT, 500), "2026-11-10T06:00:00Z"),
+                savedAt(entryFor(RAHUL, lent, LoanEntry.Direction.LET_GO, 500), "2026-11-12T06:00:00Z"),
+                savedAt(entryFor(RAHUL, null, LoanEntry.Direction.CASH_SETTLED, 300), "2026-11-15T06:00:00Z")), split(older, part));
+        assertThat(l.balances()).doesNotContainKey(RAHUL);
+        assertThat(l.partStatus().get(part.partId()).cashOnPersonPage()).isEqualByComparingTo("300");
+        assertThat(l.partStatus().get(part.partId()).letGoOnPersonPage()).isEqualByComparingTo("0");
+    }
+
     /** Rahul paid his part before the bill's date: that money is his part's, not his older loan's. */
     @Test
     void aPartPaidBeforeItsBillLeavesTheCashForTheOlderLoan() {
@@ -349,6 +405,16 @@ class PeopleLedgerTest {
         LoanEntry back = savedAt(entryFor(RAHUL, from(RAHUL, 500, d(11, 26)), LoanEntry.Direction.PAID_BACK, 500), "2026-11-26T06:00:00Z");
         assertThat(buildSplits(List.of(), List.of(cash, back), splitOn("2026-11-22T05:00:00Z", dinner(1000, d(11, 23)), one),
                 splitOn("2026-11-24T05:00:00Z", dinner(1000, d(11, 25)), two)).balances()).doesNotContainKey(RAHUL);
+    }
+
+    /** Money marked paid back did nothing, so 100 of it was marked on the bill too: he paid 500, not 600. */
+    @Test
+    void moneyMarkedPaidBackAndOnItsPartTheSameDayCountsOnce() {
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 500, false, new PeopleLedger.PayView(null, BigDecimal.valueOf(100), d(11, 21)));
+        LoanEntry back = savedAt(entryFor(RAHUL, from(RAHUL, 500, d(11, 21)), LoanEntry.Direction.PAID_BACK, 500), "2026-11-21T06:00:00Z");
+        PeopleLedger l = buildSplits(List.of(), List.of(back), splitOn("2026-11-21T05:00:00Z", dinner(1000, d(11, 22)), rahul));
+        assertThat(l.balances()).doesNotContainKey(RAHUL);
+        assertThat(l.openParts()).isEmpty();
     }
 
     /** The same for a loan let go after the cash tap, whichever order the entries are read in. */
@@ -848,6 +914,10 @@ class PeopleLedgerTest {
     }
     private static PeopleLedger.SplitView splitOn(String savedAt, Transaction bill, PeopleLedger.PartView... parts) {
         return new PeopleLedger.SplitView(UUID.randomUUID(), bill.getId(), List.of(parts), false, java.time.Instant.parse(savedAt));
+    }
+    private static BigDecimal owedBy(PeopleLedger l, String key) {
+        PeopleLedger.Balance b = l.balances().get(key);
+        return b == null ? BigDecimal.ZERO : b.owedToUser();
     }
     private PeopleLedger buildSplits(Collection<ShareLink> links, Collection<LoanEntry> entries, PeopleLedger.SplitView... splits) {
         return PeopleLedger.build(rows, links, List.of(), entries, List.of(splits), Set.of(),

@@ -384,8 +384,10 @@ public class BillSplitService {
             PeopleLedger.PartStatus status = ledgers.forUser(userId).partStatus().get(part.getId());
             if (status == null || status.left().signum() <= 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_OWED);
             part.setLetGoAt(java.time.Instant.now());
-            // Cash and let go on the person's page stay counted; only the rest comes back to the user.
-            part.setLetGoPageClosed(status.cashOnPersonPage().add(status.letGoOnPersonPage()).add(status.paidBackOnPersonPage()));
+            // What the person's page closed of it stays counted, and what money the user owed them cancelled
+            // out, or the user would owe that again; only the rest comes back to the user.
+            part.setLetGoPageClosed(status.cashOnPersonPage().add(status.letGoOnPersonPage()).add(status.paidBackOnPersonPage())
+                    .add(status.cancelledOut()));
             parts.save(part);
             audit.record(userId, "SPLIT_PART_LET_GO", "Transaction", split.getBillTxnId(), Map.of());
         }
