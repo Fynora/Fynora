@@ -4,6 +4,8 @@ import './entry-opening.css';
 
 /** Longer than either version takes. Nothing may leave the cover over the app. */
 const GIVE_UP_MS = 5_000;
+/** Past the edge of any window, so the cover reaches the bottom however tall the window gets. */
+const FAR = 20_000;
 
 const clamp = (t: number) => Math.max(0, Math.min(1, t));
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
@@ -15,8 +17,9 @@ const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 
  *
  * It sits beside the routes, not in a page, because it starts on one page and ends on another. It
  * covers the page, opens the app underneath, and then the cover gets an F-shaped hole that grows past
- * the window. The app itself is never touched. Any click or key skips it; so does anything that would
- * make it wrong (the tab hidden, the window resized) or stuck. lib/entryOpening.ts starts it.
+ * the window. The app itself is never touched. A click skips it, and so does a key once the page is
+ * covered, or anything that would make it wrong (the tab hidden, the window made wider or narrower)
+ * or stuck. lib/entryOpening.ts starts it.
  */
 export function EntryOpening() {
   const [entry, setEntry] = useState<Entry | null>(null);
@@ -51,8 +54,12 @@ function Opening({ entry, onDone }: { entry: Entry; onDone: () => void }) {
       // The page underneath must not act on a key meant for this.
       e.preventDefault();
       e.stopPropagation();
-      finish();
+      // Enter pressed out of habit after the last digit, or a key still held, is not asking to skip.
+      if (gone.current && !e.repeat) finish();
     }
+    // Only the width: a phone's keyboard closing, or its address bar moving, changes the height.
+    const startWidth = window.innerWidth;
+    const onResize = () => { if (window.innerWidth !== startWidth) finish(); };
     const onHidden = () => { if (document.hidden) finish(); };
 
     const wait = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); });
@@ -83,7 +90,7 @@ function Opening({ entry, onDone }: { entry: Entry; onDone: () => void }) {
         return;
       }
 
-      const width = window.innerWidth;
+      const width = startWidth;
       const height = window.innerHeight;
       const scale = width >= 640 ? 1.3 : 1.08;
       const middle = { x: width / 2, y: height * 0.43 };
@@ -130,7 +137,7 @@ function Opening({ entry, onDone }: { entry: Entry; onDone: () => void }) {
       const cut = (place: Place, strokes: [number, number, number] = [1, 1, 1]) => {
         const letter = letterPath(place, ...strokes);
         square.style.clipPath = `path(evenodd, "${squarePath(place)}${letter}")`;
-        cover.style.clipPath = `path(evenodd, "M0 0H${width}V${height}H0Z${letter}")`;
+        cover.style.clipPath = `path(evenodd, "M0 0H${FAR}V${FAR}H0Z${letter}")`;
       };
       cut(mark, [0, 0, 0]);
       glass.style.visibility = square.style.visibility = 'visible';
@@ -146,20 +153,22 @@ function Opening({ entry, onDone }: { entry: Entry; onDone: () => void }) {
       // 4. Through the F, into the app.
       move(words, [{ opacity: 1 }, { opacity: 0 }], 220);
       move(glass, [{ opacity: 1 }, { opacity: 0 }], short ? 240 : 320, { delay: short ? 120 : 200, easing: 'ease-in-out' });
-      const end = throughScale(width, height);
+      // The height again: see onResize.
+      const fullHeight = window.innerHeight;
+      const end = throughScale(width, fullHeight);
       await draw(short ? 520 : 720, (t) => {
         const q = easeInOut(t);
         cut({
           scale: scale * (end / scale) ** q,
           x: mark.x + (width / 2 - mark.x) * q,
-          y: mark.y + (height / 2 - mark.y) * q,
+          y: mark.y + (fullHeight / 2 - mark.y) * q,
         });
       });
     }
 
     const giveUp = setTimeout(finish, GIVE_UP_MS);
     window.addEventListener('keydown', onKey, true);
-    window.addEventListener('resize', finish);
+    window.addEventListener('resize', onResize);
     document.addEventListener('visibilitychange', onHidden);
     stage.addEventListener('click', finish);
     // A browser without the animation calls still gets into the app.
@@ -169,7 +178,7 @@ function Opening({ entry, onDone }: { entry: Entry; onDone: () => void }) {
       live = false;
       clearTimeout(giveUp);
       window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('resize', finish);
+      window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onHidden);
       stage.removeEventListener('click', finish);
     };

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetAccountValues } from './accountStorage';
-import { PENDING_CODE_MS, forgetPendingPhoneCode, pendingPhoneCode, rememberPhoneCode } from './pendingPhoneCode';
+import { PENDING_CODE_MS, forgetPendingPhoneCode, pendingNumberChange, pendingPhoneCode, rememberPhoneCode } from './pendingPhoneCode';
 
 const NUMBER = '+919876543705'; // synthetic-ok
 
@@ -17,6 +17,16 @@ describe('the code already sent', () => {
   it('is not used for another number', () => {
     rememberPhoneCode('ref-1', NUMBER);
     expect(pendingPhoneCode('+919888888888')).toBeNull(); // synthetic-ok
+  });
+
+  it('keeps a code for a changed number apart from one for the number on the account', () => {
+    rememberPhoneCode('ref-1', NUMBER);
+    expect(pendingNumberChange()).toBeNull();
+    rememberPhoneCode('ref-2', NUMBER, 'change-1');
+    expect(pendingPhoneCode(NUMBER)).toBeNull();
+    expect(pendingNumberChange()).toEqual({ verificationId: 'ref-2', sentAt: 1_000_000, maskedPhone: '+•••••••••705', changeSessionId: 'change-1' });
+    vi.setSystemTime(1_000_000 + PENDING_CODE_MS);
+    expect(pendingNumberChange()).toBeNull();
   });
 
   it('is used up to five minutes, and not at five minutes', () => {

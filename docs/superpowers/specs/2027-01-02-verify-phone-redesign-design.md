@@ -13,7 +13,8 @@ through the F into the app.
 
 - **First clean entry:** about 2.5 seconds, with "Welcome to Fynora, Asha" and "Number verified".
 - **Coming back, or after any trouble with a code:** about 1.3 seconds and no words.
-- A click or a key skips it. With reduced motion it is a plain fade.
+- A click skips it, and so does a key once the page is covered: many people press Enter after a code,
+  and that is not a wish to skip. With reduced motion it is a plain fade.
 
 ## Rules
 
@@ -24,10 +25,12 @@ through the F into the app.
 4. **Reloading does not send another text** within five minutes of the last one, because a new text
    stops the earlier code. Firebase's reference for the text is kept in session storage, beside the
    masked number. It goes when the number is verified, when the code has expired and on sign-out.
-   The Cookie Policy lists it.
+   The Cookie Policy lists it. The same holds for a number being added (every Google sign-up) or
+   changed; another code then needs the number typed again, because only its last digits are kept.
 5. **A new code can be asked for after 60 seconds**, counted from the last text, reload or not.
 6. **Change, Sign out and Send a new code are hidden while a code is being checked**, so the answer
    cannot arrive for something the person has left.
+   If our server has not answered in 20 seconds, the page comes back with "Try again".
 7. New sign-ups see their whole number, so a typing mistake shows. People signing in again see it
    masked.
 8. A number that is on another account offers "Sign in instead".
@@ -45,4 +48,4 @@ and now use this rule.
 `EntryOpening` sits beside the routes in `App.tsx`, so it outlives the page it starts on. It covers the
 page, the app is opened underneath, and then the cover (the page's white, and the square) gets an
 F-shaped hole that grows past the edges of the window. The app is never clipped or moved. If the tab
-is hidden, the window is resized, or anything stalls, it goes straight into the app.
+is hidden, the window's width changes, or anything stalls, it goes straight into the app.

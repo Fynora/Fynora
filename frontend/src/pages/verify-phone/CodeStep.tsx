@@ -38,10 +38,10 @@ export function CodeStep({
   const canRetry = stage === 'ready' && code.length === CODE_LENGTH && !problem?.wrong;
 
   const retryRef = useRef<HTMLButtonElement>(null);
-  // The Try again that was pressed is gone by the time its answer comes, and focus with it.
+  // The button that was pressed is gone by the time its answer comes, and focus with it.
   useLayoutEffect(() => {
-    if (problem && document.activeElement === document.body) (retryRef.current ?? codeRef.current)?.focus();
-  }, [problem, codeRef]);
+    if ((problem || sendError) && document.activeElement === document.body) (retryRef.current ?? codeRef.current)?.focus();
+  }, [problem, sendError, codeRef]);
 
   let status: ReactNode = 'Use the code from our latest text.';
   if (sending) status = 'This can take a few seconds.';

@@ -16,6 +16,7 @@ describe('EntryOpening', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     delete (Element.prototype as Partial<Element>).animate;
   });
@@ -49,8 +50,7 @@ describe('EntryOpening', () => {
 
   it.each([
     ['a click', () => fireEvent.click(cover()!)],
-    ['a key', () => fireEvent.keyDown(document.body, { key: 'Enter' })],
-    ['the window being resized', () => fireEvent(window, new Event('resize'))],
+    ['the window being made narrower', () => { vi.stubGlobal('innerWidth', 500); fireEvent(window, new Event('resize')); }],
   ])('goes straight in on %s', async (_what, doIt) => {
     render(<EntryOpening />);
     const e = entry();
@@ -63,13 +63,33 @@ describe('EntryOpening', () => {
     expect(e.go).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the key that skips it from the page underneath, but not a shortcut', () => {
+  it('is skipped by a key once the page is covered, not by Enter straight after the code or a held key', async () => {
     render(<EntryOpening />);
     const e = entry();
     act(() => playEntry(e));
+    await pass(100);
+    // Kept from the page underneath all the same; a shortcut is not.
+    expect(fireEvent.keyDown(document.body, { key: 'Enter' })).toBe(false);
     expect(fireEvent.keyDown(document.body, { key: 'r', metaKey: true })).toBe(true);
     expect(e.go).not.toHaveBeenCalled();
-    expect(fireEvent.keyDown(document.body, { key: 'Enter' })).toBe(false);
+    await pass(900);
+    fireEvent.keyDown(document.body, { key: '0', repeat: true });
+    expect(cover()).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    expect(cover()).not.toBeInTheDocument();
+    expect(e.go).toHaveBeenCalledTimes(1);
+  });
+
+  it("plays on when only the height changes, as when a phone's keyboard closes", async () => {
+    render(<EntryOpening />);
+    act(() => playEntry(entry()));
+    await pass(100);
+    vi.stubGlobal('innerHeight', 1_200);
+    fireEvent(window, new Event('resize'));
+    await pass(1_000);
+    expect(cover()).toBeInTheDocument();
+    await pass(2_000);
+    expect(cover()).not.toBeInTheDocument();
   });
 
   it('goes straight in when the tab is hidden, before or during', () => {

@@ -955,7 +955,108 @@ describe('VerifyPhone', () => {
       renderVerifyPhone();
       await waitFor(() => expect(sendPhoneVerificationCode).toHaveBeenCalledTimes(2));
     }));
+
+    describe('while waiting for the code to an added or changed number', () => {
+      const own = (phoneNumber: string | null) => vi.mocked(userApi.get).mockResolvedValue({
+        email: 'jane@example.com', fullName: 'Jane', lowBalanceThreshold: 2000, theme: 'system',
+        timezone: 'Asia/Kolkata', phoneNumber, phoneVerified: false,
+        createdAt: '2026-01-01T00:00:00Z', passwordChangedAt: null, signInMethod: 'GOOGLE',
+        onboardingCompleted: true, termsAcceptanceRequired: false, currentTermsVersion: '2026-10', aiProcessingConsent: true,
+      });
+      const resumed = { verificationId: 'ref-1', confirm: vi.fn() } as any;
+
+      async function addNumberThenReload(user: ReturnType<typeof userEvent.setup>) {
+        vi.mocked(resumePhoneVerification).mockReset().mockReturnValue(resumed);
+        const first = renderVerifyPhone();
+        if (!screen.queryByLabelText('Mobile number')) {
+          const change = await screen.findByText(/Add your mobile number|\+91 98765 43705/);
+          if (change.tagName !== 'H1') await user.click(screen.getByRole('button', { name: 'Change number' }));
+        }
+        await user.type(screen.getByLabelText('Mobile number'), '9888888888'); // synthetic-ok
+        await user.click(screen.getByRole('button', { name: 'Send code' }));
+        await screen.findByText('+91 98888 88888'); // synthetic-ok
+        first.unmount();
+        vi.mocked(sendPhoneVerificationCode).mockClear();
+        renderVerifyPhone();
+        await screen.findByText('Enter the code we sent you');
+      }
+
+      it('goes on with that code, for an account with no number yet', async () => {
+        own(null);
+        const user = userEvent.setup();
+        await addNumberThenReload(user);
+        expect(screen.getByText(/888$/)).toBeInTheDocument();
+        await user.type(screen.getByLabelText(SIX), '123456');
+        await waitFor(() => expect(confirmPhoneVerificationCode).toHaveBeenCalledWith(resumed, '123456'));
+        await waitFor(() => expect(phoneChangeApi.complete).toHaveBeenCalledWith('change-session-1'));
+        expect(sendPhoneVerificationCode).not.toHaveBeenCalled();
+        expect(phoneApi.verify).not.toHaveBeenCalled();
+      });
+
+      it('asks for the number again when another code is wanted', () => onFakeClock(async (user) => {
+        own(null);
+        await addNumberThenReload(user);
+        await waitAMinute();
+        await user.click(screen.getByRole('button', { name: 'Send a new code' }));
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Add your mobile number');
+        expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
+      }));
+
+      it('does not text the old number, until the person goes back to it', async () => {
+        own('+919876543705'); // synthetic-ok
+        const user = userEvent.setup();
+        await addNumberThenReload(user);
+        expect(sendPhoneVerificationCode).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Change number' }));
+        await user.click(screen.getByRole('button', { name: 'Back' }));
+        await waitFor(() => expect(sendPhoneVerificationCode).toHaveBeenCalledWith('+919876543705', expect.any(String))); // synthetic-ok
+        expect(await screen.findByText('+91 98765 43705')).toBeInTheDocument(); // synthetic-ok
+      });
+    });
+
+    it('does not go on with a code already used', async () => {
+      vi.mocked(phoneApi.verify).mockRejectedValue({ code: 'ERR_NETWORK' });
+      const user = userEvent.setup();
+      const first = renderVerifyPhone();
+      await screen.findByText('Enter the code we sent you');
+      await user.type(screen.getByLabelText(SIX), '123456');
+      await screen.findByRole('alert');
+      first.unmount();
+      renderVerifyPhone();
+      await waitFor(() => expect(sendPhoneVerificationCode).toHaveBeenCalledTimes(2));
+    });
+
+    it('keeps nothing when someone signs out while the code is being sent', async () => {
+      let sent = (_: any) => {};
+      vi.mocked(sendPhoneVerificationCode).mockReturnValueOnce(new Promise((done) => { sent = done; }));
+      const user = userEvent.setup();
+      renderVerifyPhone();
+      await waitFor(() => expect(sendPhoneVerificationCode).toHaveBeenCalled());
+      await user.click(screen.getByRole('button', { name: 'Sign out' }));
+      await act(async () => sent(FAKE_CONFIRMATION));
+      expect(sessionStorage.getItem('finora_phone_code')).toBeNull();
+    });
   });
+
+  it.each(['the account number', 'a changed number'])('gives the page back when our server never answers, for %s', (which) => onFakeClock(async (user) => {
+    vi.mocked(phoneApi.verify).mockReturnValueOnce(new Promise(() => {}));
+    vi.mocked(phoneChangeApi.verifyOtp).mockReturnValueOnce(new Promise(() => {}));
+    renderVerifyPhone();
+    await screen.findByText('+91 98765 43705'); // synthetic-ok
+    if (which === 'a changed number') {
+      await user.click(screen.getByRole('button', { name: 'Change number' }));
+      await user.type(screen.getByLabelText('Mobile number'), '9888888888'); // synthetic-ok
+      await user.click(screen.getByRole('button', { name: 'Send code' }));
+      await screen.findByText('+91 98888 88888'); // synthetic-ok
+    }
+    await user.type(screen.getByLabelText(SIX), '123456');
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(screen.getByRole('alert')).toHaveTextContent(/still here/);
+    const { setPhoneVerified } = vi.mocked(useAuth)();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(setPhoneVerified).toHaveBeenCalledWith(true));
+    expect(confirmPhoneVerificationCode).toHaveBeenCalledTimes(1);
+  }));
 
   describe('the way into the app', () => {
     const played: Entry[] = [];

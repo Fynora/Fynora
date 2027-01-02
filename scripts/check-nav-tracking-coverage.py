@@ -94,7 +94,7 @@ EXCLUSIONS = [
      "await accountAggregatorApi.confirmNewAccount(linkId);"),
     ("frontend/src/pages/VerifyPhone.tsx",
      "// Not reported to navigation analytics -- nor is the redirect once a number is verified."),
-    ("frontend/src/pages/VerifyPhone.tsx", "await phoneApi.verify(idToken);"),
+    ("frontend/src/pages/VerifyPhone.tsx", "await withTimeLimit(phoneApi.verify(idToken), ANSWER_WITHIN_MS);"),
     ("mobile/src/navigation/usePushNotificationNavigation.ts",
      "// Not reported to navigation analytics: a notification tap enters from outside the app, so"),
     ("mobile/src/navigation/usePushNotificationNavigation.ts",

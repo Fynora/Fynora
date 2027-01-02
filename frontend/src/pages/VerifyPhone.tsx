@@ -15,10 +15,11 @@ import {
 } from '../lib/phoneAuth';
 import { playEntry } from '../lib/entryOpening';
 import { firstNameOf } from '../lib/firstName';
-import { forgetPendingPhoneCode, pendingPhoneCode, rememberPhoneCode } from '../lib/pendingPhoneCode';
+import { forgetPendingPhoneCode, pendingNumberChange, pendingPhoneCode, rememberPhoneCode } from '../lib/pendingPhoneCode';
 import { friendlyCodeError } from '../lib/phoneCodeError';
 import { reportHandledError } from '../lib/monitoring';
 import { maskPhone } from '../lib/maskPhone';
+import { withTimeLimit } from '../lib/timeLimit';
 import { PHONE_PATTERN, sanitizeLocalPhoneNumber, sanitizePastedPhoneNumber } from '../lib/localPhoneNumber';
 import { returnToFromState } from '../lib/returnTo';
 import { useRestoreFocus } from '../lib/useRestoreFocus';
@@ -37,6 +38,9 @@ const RECAPTCHA_CONTAINER_ID = 'verify-phone-recaptcha';
 const RESEND_AFTER_MS = 60_000;
 // After a send that failed, where there is no earlier text to wait for.
 const RETRY_SEND_AFTER_MS = 30_000;
+// How long our own server gets to answer. Everything else on the page is out of reach while a code is
+// being checked, so without a limit a dead connection would leave no way on but a reload.
+const ANSWER_WITHIN_MS = 20_000;
 
 /** What to say about a code that did not get through, and whether the code itself was the trouble. */
 function codeProblem(err: any): CodeProblem {
@@ -88,6 +92,8 @@ export default function VerifyPhone() {
   const [sending, setSending] = useState(false);
   const [secondsToResend, allowResendAt] = useCountdown();
   const startedRef = useRef(false);
+  // Signing out clears the code kept for a reload. One still being sent must not put it back.
+  const signedOutRef = useRef(false);
 
   // The "Change Number" detour: for a user whose account phone number is wrong or unreachable
   // (mistyped at sign-up, or a lost SIM), with no other self-service way to fix it. A separate
@@ -124,6 +130,8 @@ export default function VerifyPhone() {
     if (acceptedProof?.from === from) return { idToken: acceptedProof.idToken, isSecondTry: true };
     const idToken = await confirmPhoneVerificationCode(from, code);
     setAcceptedProof({ from, idToken });
+    // Used now: a reload must not go on with it.
+    forgetPendingPhoneCode();
     return { idToken, isSecondTry: false };
   }
 
@@ -131,7 +139,7 @@ export default function VerifyPhone() {
   // request of ours whose answer was lost. Asked when the server refuses something, because then
   // there is nothing left to do here and its reason would only confuse.
   function isVerifiedByNow(): Promise<boolean> {
-    return userApi.get().then((settings) => settings.phoneVerified, () => false);
+    return withTimeLimit(userApi.get(), ANSWER_WITHIN_MS).then((settings) => settings.phoneVerified, () => false);
   }
 
   function enterApp() {
@@ -144,6 +152,8 @@ export default function VerifyPhone() {
   /** The number is verified: from the boxes on the page into the app. */
   function walkIn(digits: string) {
     setChecking('done');
+    // So a phone puts its keyboard away now, and not in the middle of the way in.
+    codeRef.current?.blur();
     playEntry({
       digits,
       boxes: [...(boxesRef.current?.children ?? [])].map((box) => box.getBoundingClientRect()),
@@ -189,12 +199,25 @@ export default function VerifyPhone() {
       // The account's real phone number is never carried through router state -- fetched fresh
       // here (this page is only ever reached authenticated, right after register() or login())
       // and handed straight to Firebase, which sends the code itself; this backend never does.
-      const settings = await userApi.get();
+      const settings = await withTimeLimit(userApi.get(), ANSWER_WITHIN_MS);
       if (settings.phoneVerified) {
         enterApp();
         return;
       }
       setPhoneNumber(settings.phoneNumber);
+      const change = isUserInitiated ? null : pendingNumberChange();
+      if (change) {
+        // Reloaded while waiting for the code to a number being added or changed. Before the checks
+        // below: the number on the account is missing, or is the wrong one.
+        setNumberMissing(!settings.phoneNumber);
+        setChangeSessionId(change.changeSessionId);
+        setChangeMaskedPhone(change.maskedPhone);
+        setChangeConfirmation(resumePhoneVerification(change.verificationId));
+        allowChangeResendAt(change.sentAt + RESEND_AFTER_MS);
+        setMode('confirmNewNumber');
+        setCodesSent((n) => n + 1);
+        return;
+      }
       // Bug fix (review): a Google Sign-In account reaches this page with NO phone number on
       // file at all (AuthService.createGoogleUserRecord leaves it null) -- there is nothing to
       // send a code to yet. Unconditionally calling sendPhoneVerificationCode(null, ...) used to
@@ -213,7 +236,7 @@ export default function VerifyPhone() {
         allowResendAt(pending.sentAt + RESEND_AFTER_MS);
       } else {
         const result = await sendPhoneVerificationCode(settings.phoneNumber, RECAPTCHA_CONTAINER_ID);
-        rememberPhoneCode(result.verificationId, settings.phoneNumber);
+        if (!signedOutRef.current) rememberPhoneCode(result.verificationId, settings.phoneNumber);
         setConfirmation(result);
         allowResendAt(Date.now() + RESEND_AFTER_MS);
       }
@@ -271,11 +294,14 @@ export default function VerifyPhone() {
   // send failed, which left out the commonest case -- a number mistyped at sign-up, where the code
   // is sent, but to someone else.
   function handleLogout() {
+    signedOutRef.current = true;
     logout();
     void navigate('/auth');
   }
 
   function startChangingNumber() {
+    // That number is being left, so a reload must not come back to it.
+    if (mode === 'confirmNewNumber') forgetPendingPhoneCode();
     setMode('enterNewNumber');
     // Deliberately does NOT touch numberMissing: this is also the handler for confirmNewNumber's
     // own "Change" link, which is reachable from EITHER the
@@ -294,6 +320,12 @@ export default function VerifyPhone() {
     allowChangeResendAt(0);
   }
 
+  function backToVerify() {
+    setMode('verify');
+    // After a reload straight into the step above, nothing has been sent to the account's own number.
+    if (!confirmation && !sending && !sendError) void startVerification();
+  }
+
   /** Step 1 of the detour: open a PhoneChangeSession server-side, then have Firebase send a code
    *  to the NEW number directly -- same pattern as startVerification() above, just against
    *  phoneChangeApi.start() instead of userApi.get(). Also what Resend on the next step does: the
@@ -310,12 +342,14 @@ export default function VerifyPhone() {
     setProblem(null);
     setChangeOtp('');
     try {
-      const start = await phoneChangeApi.start(requestedNumber);
+      const start = await withTimeLimit(phoneChangeApi.start(requestedNumber), ANSWER_WITHIN_MS);
       // Kept before the code is sent: starting again has ended the session before this one, so if
       // this send fails, a code from the earlier message must be confirmed against this session.
       setChangeSessionId(start.sessionId);
       setChangeMaskedPhone(start.maskedPhone);
+      if (mode === 'confirmNewNumber') forgetPendingPhoneCode();
       const result = await sendPhoneVerificationCode(requestedNumber, RECAPTCHA_CONTAINER_ID);
+      if (!signedOutRef.current) rememberPhoneCode(result.verificationId, requestedNumber, start.sessionId);
       setChangeConfirmation(result);
       setCodesSent((n) => n + 1);
       allowChangeResendAt(Date.now() + RESEND_AFTER_MS);
@@ -373,10 +407,13 @@ export default function VerifyPhone() {
     setChecking('checking');
     try {
       const { idToken, isSecondTry } = await proveCode(changeConfirmation, code);
-      await finishPhoneChange(changeSessionId, idToken, isSecondTry);
+      await withTimeLimit(finishPhoneChange(changeSessionId, idToken, isSecondTry), ANSWER_WITHIN_MS);
       walkIn(code);
     } catch (err: any) {
-      if (err.code === 'auth/code-expired') allowChangeResendAt(0);
+      if (err.code === 'auth/code-expired') {
+        forgetPendingPhoneCode();
+        allowChangeResendAt(0);
+      }
       codeFailed(err, 'verify-phone-change-number-confirm-otp');
     }
   }
@@ -389,7 +426,7 @@ export default function VerifyPhone() {
     try {
       const { idToken } = await proveCode(confirmation, code);
       try {
-        await phoneApi.verify(idToken);
+        await withTimeLimit(phoneApi.verify(idToken), ANSWER_WITHIN_MS);
       } catch (err: any) {
         // The server takes a proof once, so a refusal can also mean the try before this one worked
         // and only its answer was lost.
@@ -497,7 +534,7 @@ export default function VerifyPhone() {
                 there is no code step to return to: there was never a number to send a code to in the
                 first place (see startVerification's own comment). */}
             {!numberMissing && (
-              <button type="button" onClick={() => setMode('verify')} disabled={changeSubmitting} className={`${LINK} mt-2`}>Back</button>
+              <button type="button" onClick={backToVerify} disabled={changeSubmitting} className={`${LINK} mt-2`}>Back</button>
             )}
           </>
         )}
@@ -505,7 +542,7 @@ export default function VerifyPhone() {
         {mode === 'confirmNewNumber' && (
           <CodeStep
             {...refs}
-            number={fromLogin ? changeMaskedPhone : spacedNumber(`+91${newLocalNumber}`)}
+            number={fromLogin || !newLocalNumber ? changeMaskedPhone : spacedNumber(`+91${newLocalNumber}`)}
             code={changeOtp}
             onCode={(code) => { setChangeOtp(code); setProblem(null); if (code.length === CODE_LENGTH) void confirmChange(code); }}
             stage={changeSubmitting ? 'sending' : stage}
@@ -513,7 +550,8 @@ export default function VerifyPhone() {
             sendError={changeError}
             accepted={acceptedProof !== null && acceptedProof.from === changeConfirmation}
             onRetry={() => void confirmChange(changeOtp)}
-            onResend={() => void sendCodeToNewNumber()}
+            // After a reload the whole number is not known here, and has to be typed again.
+            onResend={() => { if (newLocalNumber) void sendCodeToNewNumber(); else startChangingNumber(); }}
             secondsToResend={secondsToChangeResend}
             onChangeNumber={startChangingNumber}
           />
