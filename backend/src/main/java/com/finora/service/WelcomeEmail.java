@@ -6,6 +6,8 @@ import com.finora.util.AfterCommit;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executor;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 /**
@@ -21,9 +23,10 @@ import org.springframework.stereotype.Service;
  * Google or Apple sign-up, and for every later change. {@code users.welcome_email_at} (V404) is
  * what makes it once: a later change, or two requests at the same moment, finds it already set.
  *
- * <p>Claimed in the caller's transaction and sent after it commits. A send that then fails is not
- * tried again; the audit row says so. That is how it was at sign-up too, and a missed welcome costs
- * less than a second one.
+ * <p>Claimed in the caller's transaction and sent after it commits, off the request thread: the
+ * customer is waiting on the verify screen, and a slow email provider must not keep them there. A
+ * send that then fails is not tried again; the audit row says so. That is how it was at sign-up too,
+ * and a missed welcome costs less than a second one.
  */
 @Service
 public class WelcomeEmail {
@@ -31,11 +34,14 @@ public class WelcomeEmail {
     private final UserRepository userRepository;
     private final EmailProvider emailProvider;
     private final AuditService auditService;
+    private final Executor authEmailExecutor;
 
-    public WelcomeEmail(UserRepository userRepository, EmailProvider emailProvider, AuditService auditService) {
+    public WelcomeEmail(UserRepository userRepository, EmailProvider emailProvider, AuditService auditService,
+                        @Qualifier("authEmailExecutor") Executor authEmailExecutor) {
         this.userRepository = userRepository;
         this.emailProvider = emailProvider;
         this.auditService = auditService;
+        this.authEmailExecutor = authEmailExecutor;
     }
 
     /** Call inside the transaction that marks the number verified. */
@@ -47,11 +53,11 @@ public class WelcomeEmail {
         if (userRepository.claimWelcome(userId, Instant.now()) == 0) return;
         String email = user.getEmail();
         String fullName = user.getFullName();
-        AfterCommit.run("welcome email", () -> {
+        AfterCommit.run("welcome email", () -> authEmailExecutor.execute(() -> {
             EmailResult result = emailProvider.sendWelcomeEmail(email, fullName);
             // recordEvenOnRollback, not record: see PasswordChangedNotice.
             auditService.recordEvenOnRollback(userId, "EMAIL_SENT", "User", userId, Map.of(
                     "type", "welcome", "provider", result.provider().name(), "success", result.success()));
-        });
+        }));
     }
 }

@@ -15,7 +15,8 @@ import org.springframework.web.util.HtmlUtils;
  * <p>Tables, with every style inline: the layout that holds up in Outlook's Word engine and in Gmail,
  * which drops {@code <style>} for some accounts. The inline sizes are the phone ones, and the
  * {@code <style>} block only adds room on a wider screen, so a client that ignores it still shows a
- * tidy page. No web fonts.
+ * tidy page. No web fonts. Outlook on Windows ignores max-width and a link's padding, so it gets its
+ * own fixed-width table and font here, and its own button padding in {@link EmailBody#button}.
  *
  * <p>The logo is the one picture. It carries no words: the name beside it is text, so an email with
  * pictures blocked still says who it is from.
@@ -123,11 +124,13 @@ public final class EmailLayout {
                 .f-dark { padding:28px !important; }
                 }
                 </style>
+                <!--[if mso]><style>body,table,td,p,a,span,li,h1,h2{font-family:'Segoe UI',Arial,sans-serif !important;}</style><![endif]-->
                 </head>
                 <body style="margin:0;padding:0;background:%s;">
                 %s<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" bgcolor="%s" \
                 style="background:%s;font-family:%s;">
                 <tr><td class="f-page" align="center" style="padding:0 0 32px 0;">
+                <!--[if mso]><table role="presentation" width="560" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
                 <table role="presentation" width="560" cellpadding="0" cellspacing="0" \
                 style="width:100%%;max-width:560px;text-align:left;">
                 <tr><td class="f-card" bgcolor="#FFFFFF" style="background:#FFFFFF;border-bottom:1px solid %s;">
@@ -140,7 +143,7 @@ public final class EmailLayout {
                 <td align="right" style="font-size:14px;line-height:28px;color:%s;">%s</td>
                 </tr></table>
                 </td></tr>
-                <tr><td class="f-main" style="padding:36px 24px 16px 24px;font-size:16px;line-height:1.6;color:%s;">
+                <tr><td class="f-main" style="padding:36px 24px 16px 24px;font-size:16px;line-height:1.6;word-break:break-word;color:%s;">
                 <h1 class="f-h1" style="margin:0 0 16px 0;font-size:26px;line-height:1.2;letter-spacing:-0.022em;\
                 font-weight:600;color:%s;">%s</h1>
                 %s</td></tr>
@@ -149,6 +152,7 @@ public final class EmailLayout {
                 <tr><td class="f-foot" style="padding:24px 24px 0 24px;">
                 %s</td></tr>
                 </table>
+                <!--[if mso]></td></tr></table><![endif]-->
                 </td></tr>
                 </table>
                 </body>

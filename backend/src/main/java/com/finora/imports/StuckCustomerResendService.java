@@ -174,7 +174,7 @@ public class StuckCustomerResendService {
     }
 
     private String importUrl() {
-        return emailProperties.resolveBaseUrl(null) + "/app/import";
+        return emailProperties.resolveBaseUrl(null) + "/app/imports/new";
     }
 
     private Blocked blocked(Target t, Instant lastAsked) {

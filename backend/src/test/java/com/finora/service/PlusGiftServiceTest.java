@@ -7,7 +7,7 @@ import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** PlusGiftService's date and name helpers. The full flow runs against the database in AdminPlusGiftIT. */
+/** PlusGiftService's date helpers. The full flow runs against the database in AdminPlusGiftIT. */
 class PlusGiftServiceTest {
 
     private static ReferralGrant gift(Instant start, Instant end) {
@@ -41,14 +41,5 @@ class PlusGiftServiceTest {
                         .as("%s + %d", start, months).isEqualTo(months);
             }
         }
-    }
-
-    @Test
-    void firstName_isTheFirstWord_orNull() {
-        assertThat(PlusGiftService.firstName("Asha Rao")).isEqualTo("Asha");
-        assertThat(PlusGiftService.firstName("  Asha  ")).isEqualTo("Asha");
-        assertThat(PlusGiftService.firstName("Asha")).isEqualTo("Asha");
-        assertThat(PlusGiftService.firstName(" ")).isNull();
-        assertThat(PlusGiftService.firstName(null)).isNull();
     }
 }

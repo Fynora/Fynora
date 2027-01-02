@@ -30,7 +30,7 @@ INSERT INTO notification_templates (id, type, channel, title_template, body_temp
     (gen_random_uuid(), 'SIGN_IN_CODE_PAUSED', 'EMAIL',
      'Sign-in by emailed code is paused on your Fynora account',
      'Too many incorrect codes were entered, so we paused this way of signing in to keep anyone from '
-     'guessing one. It will work again within 24 hours. Your password still works, and so does '
-     'signing in with Google or Apple if you use them. {{count}} incorrect codes in 24 hours, the '
-     'last one on {{time}} from IP address {{ip}}. Wasn''t you? Someone may be trying to get in to '
+     'guessing one. It will work again within 24 hours. You can still sign in any other way you use, '
+     'such as your password, Google or Apple. {{count}} incorrect codes in 24 hours, the last one on '
+     '{{time}} from IP address {{ip}}. Wasn''t you? Someone may be trying to get in to '
      'your account. Change your password, then sign out any device you don''t know.');

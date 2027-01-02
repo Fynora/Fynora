@@ -264,7 +264,7 @@ public class EmailNotificationProvider implements NotificationChannelProvider {
             case REFERRAL_FRIEND_SUBSCRIBED, REFERRAL_MILESTONE_REACHED, REFERRAL_REVERSED, SEALED_PASS_USED ->
                     content.button("Open Refer and earn", baseUrl + "/app/referrals");
             case REFERRAL_GRANT_ACTIVATED, SEALED_PASS_PLUS_STARTED ->
-                    content.button("Open Fynora", baseUrl + "/app/dashboard");
+                    content.button("Open Fynora", baseUrl + "/app");
             case SUPPORT_TICKET_DUPLICATE -> content.button("View your requests", baseUrl + "/app/support");
             default -> { }
         }

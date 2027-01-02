@@ -14,6 +14,8 @@ import com.finora.entity.ClientPlatform;
 import com.finora.entity.User;
 import com.finora.support.ClientIdentity;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,7 +30,7 @@ class PasswordChangedNoticeTest {
     private final RequestMetadata requestMetadata = mock(RequestMetadata.class);
     private final ClientIdentity clientIdentity = mock(ClientIdentity.class);
     private final PasswordChangedNotice notice =
-            new PasswordChangedNotice(emailProvider, auditService, new SignInLabels(requestMetadata, clientIdentity));
+            new PasswordChangedNotice(emailProvider, auditService, new SignInLabels(requestMetadata, clientIdentity), Runnable::run);
     private final Instant at = Instant.parse("2026-12-09T10:15:00Z");
     private User user;
 
@@ -61,6 +63,18 @@ class PasswordChangedNoticeTest {
         notice.send(user, at);
 
         verify(emailProvider).sendPasswordChangedEmail("owner@example.test", at, "iPhone", "Fynora app", true);
+    }
+
+    /** A slow email provider must not keep the person who changed the password waiting. */
+    @Test
+    void isHandedToTheEmailThread_notSentOnTheRequestThread() {
+        List<Runnable> handedOver = new ArrayList<>();
+        new PasswordChangedNotice(emailProvider, auditService, new SignInLabels(requestMetadata, clientIdentity),
+                handedOver::add).send(user, at);
+
+        verify(emailProvider, never()).sendPasswordChangedEmail(any(), any(), any(), any(), anyBoolean());
+        handedOver.forEach(Runnable::run);
+        verify(emailProvider).sendPasswordChangedEmail("owner@example.test", at, "Mac", "Chrome", false);
     }
 
     /** It must never report a change that then rolled back. */

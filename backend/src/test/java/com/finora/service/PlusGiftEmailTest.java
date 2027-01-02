@@ -37,7 +37,7 @@ class PlusGiftEmailTest {
         assertThat(m.sender()).isEqualTo(EmailMessage.Sender.DEFAULT);
         assertThat(m.text()).contains("Hi Asha,", "We've added 3 months of Plus to your account.",
                 "Yours until 5 March 2027.", "Nothing to pay and nothing to cancel.", "goes back to the Free plan",
-                "Open Fynora: https://app.fynora.net/app/dashboard", "support@example.test");
+                "Open Fynora: https://app.fynora.net/app\n", "support@example.test");
         assertThat(m.html()).contains("5 March 2027", "On now").doesNotContain(".gif");
     }
 

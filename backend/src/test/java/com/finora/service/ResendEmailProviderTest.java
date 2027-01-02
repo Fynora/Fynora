@@ -138,13 +138,13 @@ class ResendEmailProviderTest {
     }
 
     @Test
-    void signInCodePaused_saysHowManyWhenAndThatThePasswordStillWorks() {
+    void signInCodePaused_saysHowManyWhenAndThatOtherWaysInStillWork() {
         EmailMessage message = provider.buildSignInCodePausedMessage("user@example.test", "15", "203.0.113.4",
                 "9 Dec 2026, 3:45 pm IST", false);
 
         assertThat(message.subject()).isEqualTo("Sign-in by emailed code is paused on your Fynora account");
         assertThat(message.text()).contains("15 incorrect in 24 hours", "Last one: 9 Dec 2026, 3:45 pm IST",
-                "Your password still works", "within 24 hours");
+                "You can still sign in any other way you use", "within 24 hours");
     }
 
     // --- FYN-20: notices sent when a contact detail changes ---
@@ -377,6 +377,30 @@ class ResendEmailProviderTest {
         }
     }
 
+    /** "bank" is what the caller passes when no name was detected: "Bank: bank" would say nothing. */
+    @Test
+    void statementReady_withNoDetectedBank_hasNoBankRow() {
+        for (String none : new String[] {"bank", null, " "}) {
+            assertThat(provider.buildStatementReadyMessage("user@example.test", none,
+                    "11111111-1111-1111-1111-111111111111").text()).doesNotContain("Bank:", "null");
+        }
+    }
+
+    /** The labels for a user agent that names nothing would read "Device: Other". */
+    @Test
+    void newSignIn_leavesOutADeviceOrBrowserNobodyCouldName() {
+        for (String unnamed : List.of("Other", "Unknown")) {
+            assertThat(provider.buildNewSignInMessage("u@example.test", unnamed, unnamed, unnamed, "now", false).text())
+                    .contains("When: now").doesNotContain("Device:", "Browser:", "IP address:");
+        }
+    }
+
+    @Test
+    void invoice_saysHowToAskAboutIt() {
+        assertThat(provider.buildInvoiceMessage("user@example.test", "Jordan Lee", "Plus").text())
+                .contains("Reply to this email");
+    }
+
     @Test
     void statementReady_escapesTheBankName() {
         String html = provider.buildStatementReadyMessage("user@example.test", "J&K <u>Bank</u>",
@@ -542,7 +566,7 @@ class ResendEmailProviderTest {
         assertThat(message.subject()).isEqualTo("Your statement is waiting to be confirmed");
         assertThat(message.text()).contains("Your statement is ready and waiting for you.")
                 .contains("less than a day left").contains("upload it again later")
-                .contains("https://app.fynora.net/app/import\n").contains("Review and confirm")
+                .contains("https://app.fynora.net/app/imports/new\n").contains("Review and confirm")
                 .contains("https://app.fynora.net/app/settings?tab=notifications");
         assertThat(message.sender()).isEqualTo(EmailMessage.Sender.SUPPORT);
     }
@@ -634,7 +658,7 @@ class ResendEmailProviderTest {
                 .contains("1. Open Fynora, go to Import, and choose the same statement.")
                 .contains("2. If it asks for a password, enter it, then tap Upload statement.")
                 .contains("tap Keep password and send for review.")
-                .contains("Open Import").contains("https://app.fynora.net/app/import\n")
+                .contains("Open Import").contains("https://app.fynora.net/app/imports/new\n")
                 .contains("Team Fynora");
     }
 

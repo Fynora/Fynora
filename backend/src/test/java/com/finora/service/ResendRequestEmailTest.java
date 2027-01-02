@@ -70,7 +70,7 @@ class ResendRequestEmailTest {
     @Test
     void content_carriesTheDayTheUploadFailed_theFourSteps_andTheWebLink() {
         ResendRequestEmail.ResendEmailContent c = ResendRequestEmail.content("Asha", LocalDate.of(2026, 11, 29),
-                "https://app.fynora.net/app/import");
+                "https://app.fynora.net/app/imports/new");
 
         assertThat(c.subject()).isEqualTo("Please send us your statement again");
         assertThat(c.greeting()).isEqualTo("Hi Asha,");
@@ -79,7 +79,7 @@ class ResendRequestEmailTest {
         assertThat(c.steps().get(1)).isEqualTo("If it asks for a password, enter it, then tap Upload statement.");
         assertThat(c.steps().get(2)).contains("tap Keep password and send for review");
         assertThat(c.steps().get(3)).contains("within 48 hours");
-        assertThat(c.after()).anySatisfy(p -> assertThat(p).contains("https://app.fynora.net/app/import"));
+        assertThat(c.after()).anySatisfy(p -> assertThat(p).contains("https://app.fynora.net/app/imports/new"));
         assertThat(c.signOff()).isEqualTo("Team Fynora");
     }
 

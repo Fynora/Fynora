@@ -156,9 +156,11 @@ public class ResendEmailProvider implements EmailProvider {
         return facts.add("Device", known(device)).add("IP address", known(ip), IP_NOTE);
     }
 
-    /** The notification rows store "Unknown" where the request said nothing ({@link SignInAlertNotifier}). */
+    /** Left out: "Unknown", stored where the request said nothing ({@link SignInAlertNotifier}), and
+     *  "Other", the label for a browser or device the user agent does not name. Neither tells the owner
+     *  anything about who it was. */
     private static String known(String value) {
-        return SignInAlertNotifier.UNKNOWN.equals(value) ? null : value;
+        return SignInAlertNotifier.UNKNOWN.equals(value) || "Other".equals(value) ? null : value;
     }
 
     private static EmailBody.Facts facts() {
@@ -298,11 +300,11 @@ public class ResendEmailProvider implements EmailProvider {
 
     EmailMessage buildSignInCodePausedMessage(String toEmail, String count, String ip, String time, boolean adminAccount) {
         return fromNoReply(toEmail, "Sign-in by emailed code is paused on your Fynora account", EmailLayout.Kind.SECURITY,
-                "It will work again within 24 hours. Your password still works.", "Sign-in by emailed code is paused",
+                "It will work again within 24 hours. Other ways to sign in still work.", "Sign-in by emailed code is paused",
                 new EmailBody()
                         .p("Too many incorrect codes were entered, so we paused this way of signing in to keep anyone "
                                 + "from guessing one. It will work again within 24 hours.")
-                        .p("Your password still works, and so does signing in with Google or Apple if you use them.")
+                        .p("You can still sign in any other way you use, such as your password, Google or Apple.")
                         .facts(facts().add("Last one", time).add("Codes", count == null ? null : count + " incorrect in 24 hours")
                                 .add("IP address", known(ip), IP_NOTE))
                         .section("Wasn't you?", "Someone may be trying to get in to your account. Change your password, "
@@ -620,7 +622,7 @@ public class ResendEmailProvider implements EmailProvider {
                 .heading("What you can do now")
                 .bullets(List.of("Add as many accounts as you like", "Upload statements longer than one month",
                         "See spending trends, top merchants and year by year", "Ask Fyn with no daily limit (fair use)"))
-                .button("Open Fynora", web("/app/dashboard"))
+                .button("Open Fynora", web("/app"))
                 .small("Nothing to pay and nothing to cancel. When Plus ends, your account goes back to the Free plan "
                         + "and everything you've added stays.");
         return fromNoReply(toEmail, length + " of Fynora Plus, from us", EmailLayout.Kind.GIFT,
@@ -642,7 +644,7 @@ public class ResendEmailProvider implements EmailProvider {
                         .facts(facts().add("Plan", "Fynora " + planName))
                         .button("Open Billing", web("/app/billing"))
                         .small("You can also view or download it any time from Billing in the app."),
-                EmailMessage.Sender.BILLING, EmailLayout.Footer.NONE, null);
+                EmailMessage.Sender.BILLING, EmailLayout.Footer.SUPPORT_REPLY, null);
     }
 
     @Override
@@ -650,12 +652,13 @@ public class ResendEmailProvider implements EmailProvider {
         return send(buildStatementReadyMessage(toEmail, bankName, jobId));
     }
 
-    /** The bank is named inside only: a subject shows on a locked phone. */
+    /** The bank is named inside only: a subject shows on a locked phone. {@code "bank"} is the template
+     *  row's stand-in for a name nobody detected (StatementStatusNotifier.notifyReady), not a name. */
     EmailMessage buildStatementReadyMessage(String toEmail, String bankName, String jobId) {
         return aboutStatements(toEmail, "Your statement is ready to review", "We've finished double-checking it.",
                 "Your statement is ready to review", new EmailBody()
                         .p("We've finished double-checking it. Look through the transactions, then confirm to add them to Fynora.")
-                        .facts(facts().add("Bank", bankName))
+                        .facts(facts().add("Bank", "bank".equals(bankName) ? null : bankName))
                         .button("Review statement", web("/app/imports/" + jobId)));
     }
 
@@ -702,7 +705,8 @@ public class ResendEmailProvider implements EmailProvider {
         return aboutStatements(toEmail, heading, "There's less than a day left.", heading, new EmailBody()
                 .p(waiting + " ready and waiting for you. There's less than a day left. Confirm in Fynora, or upload "
                         + (one ? "it" : "them") + " again later.")
-                .button(one ? "Review and confirm" : "Review statements", web("/app/import"))
+                // Like the first-statement email's button: the phone app opens /app/imports links only.
+                .button(one ? "Review and confirm" : "Review statements", web("/app/imports/new"))
                 .small("Transactions are added to your accounts only when you review and confirm them, and statements that "
                         + "aren't confirmed are removed 48 hours after they're ready. Statements you've already imported "
                         + "aren't affected."));
@@ -743,7 +747,8 @@ public class ResendEmailProvider implements EmailProvider {
     }
 
     EmailMessage buildResendRequestMessage(String toEmail, String firstName, java.time.LocalDate failedOn) {
-        String importUrl = web("/app/import");
+        // Under /app/imports, which the phone app opens; it leaves /app/import to the browser.
+        String importUrl = web("/app/imports/new");
         ResendRequestEmail.ResendEmailContent c = ResendRequestEmail.content(firstName, failedOn, importUrl);
         EmailBody body = new EmailBody().p(c.greeting());
         c.intro().forEach(body::p);

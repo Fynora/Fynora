@@ -7,16 +7,19 @@ import com.finora.dto.AuthDtos.RegisterRequest;
 import com.finora.entity.User;
 import com.finora.repository.AuditLogRepository;
 import com.finora.repository.UserRepository;
+import com.finora.testsupport.EmailThread;
 import com.finora.testsupport.FakePhoneVerificationProvider;
 import com.finora.testsupport.TestPhoneVerificationConfig;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -31,8 +34,10 @@ class WelcomeEmailIT extends AbstractIntegrationTest {
     @Autowired private UserRepository userRepository;
     @Autowired private AuditLogRepository auditLogRepository;
     @Autowired private PlatformTransactionManager transactionManager;
+    @Autowired @Qualifier("authEmailExecutor") private Executor authEmailExecutor;
 
     private long welcomes(UUID userId) {
+        EmailThread.waitUntilDone(authEmailExecutor);
         return auditLogRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
                 .filter(a -> "EMAIL_SENT".equals(a.getAction()) && "welcome".equals(a.getMetadata().get("type"))).count();
     }

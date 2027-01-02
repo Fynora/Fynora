@@ -105,6 +105,12 @@ class EmailLayoutTest {
         assertThat(render(new EmailBody().button("Open", null)).html()).isEqualTo(render(new EmailBody()).html());
     }
 
+    /** A long link in a support reply would otherwise push the whole email wider than a phone's screen. */
+    @Test
+    void aVeryLongWord_wraps() {
+        assertThat(render(new EmailBody().p("x")).html()).containsPattern("class=\"f-main\" style=\"[^\"]*word-break:break-word;");
+    }
+
     @Test
     void writtenText_keepsItsParagraphsAndLineBreaks() {
         EmailLayout.Rendered r = render(new EmailBody().paragraphs("One\nTwo\r\n\r\nThree"));

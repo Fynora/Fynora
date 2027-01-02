@@ -116,7 +116,7 @@ public final class EmailBody {
         if (url == null) return this;
         html.append("""
                 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 24px 0;">
-                <tr><td bgcolor="%s" style="border-radius:9px;background:%s;">\
+                <tr><td bgcolor="%s" style="border-radius:9px;background:%s;mso-padding-alt:13px 22px;">\
                 <a href="%s" style="display:inline-block;padding:13px 22px;font-size:15px;line-height:20px;\
                 font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:9px;">%s</a></td></tr></table>
                 """.formatted(EmailLayout.GRAPHITE, EmailLayout.GRAPHITE, HtmlUtils.htmlEscape(url), esc(label)));
