@@ -1,4 +1,4 @@
-import { getAuth, signInWithPhoneNumber, signOut } from '@react-native-firebase/auth';
+import { getAuth, onAuthStateChanged, signInWithPhoneNumber, signOut } from '@react-native-firebase/auth';
 import { reportHandledEvent } from './monitoring';
 
 // @react-native-firebase/auth doesn't re-export ConfirmationResult from its package root (it
@@ -58,13 +58,36 @@ type SendRecord = {
   startedWithNoFirebaseUser: boolean;
   /** Set when a confirm failed but Firebase had already signed the person in by reading the SMS. */
   recoveredViaAutoVerification: boolean;
+  /** Set when Firebase read the SMS itself and the app went on without the person typing a code. */
+  verifiedWithoutTyping: boolean;
+  /** The proof this send ended in, once there is one: from a typed code or from Firebase reading
+   *  the SMS. Kept so that a second confirm (a retry after the server could not be reached, or a
+   *  typed code racing the automatic path) gets the same proof back instead of asking Firebase
+   *  again with a code it has already used up. Held in memory only, never put in diagnostics or
+   *  reports. The server refuses a proof older than ten minutes, so an old one cannot be reused. */
+  idToken: string | null;
+  /** Running while watchForAutoVerification() is taking the automatically verified user's proof,
+   *  so a confirm that fails at the same moment can wait for it instead of reporting a failure. */
+  taking: Promise<void> | null;
 };
 
-// Module state, so it spans every screen that sends a code and resets with the app process. Holds
-// numbers and booleans only: never a phone number, a code, or an error message.
+// Module state, so it spans every screen that sends a code and resets with the app process. The
+// counters hold numbers only. A send's record also holds its phone number and, once there is one,
+// its proof; neither ever leaves this file except as the proof confirmPhoneVerificationCode()
+// returns, and phoneAuthDiagnostics() reads numbers, booleans and fixed labels only.
 let sendsThisSession = 0;
 let nativeSendsOutstanding = 0;
 let lastSend: SendRecord | null = null;
+// Which send a confirmation handle came from, so a proof is only ever handed back for its own send.
+const recordByConfirmation = new WeakMap<object, SendRecord>();
+// Typed-code confirms running right now. Firebase signs the person in during a confirm too, and
+// the watcher must not mistake that for Firebase having read the SMS itself.
+let confirmsInFlight = 0;
+
+function recordFor(confirmation: unknown): SendRecord | null {
+  if (typeof confirmation !== 'object' || confirmation === null) return null;
+  return recordByConfirmation.get(confirmation) ?? null;
+}
 
 function firebaseUserPresent(): boolean | null {
   try {
@@ -103,6 +126,7 @@ export function phoneAuthDiagnostics(): Record<string, string | number | boolean
     firebaseUserPresentWhenSendAnswered: send ? send.userPresentOnAnswer : null,
     startedWithNoFirebaseUser: send ? send.startedWithNoFirebaseUser : null,
     recoveredViaAutoVerification: send ? send.recoveredViaAutoVerification : false,
+    verifiedWithoutTyping: send ? send.verifiedWithoutTyping : false,
   };
 }
 
@@ -144,6 +168,9 @@ export function sendPhoneVerificationCode(
       phoneNumber,
       startedWithNoFirebaseUser: false,
       recoveredViaAutoVerification: false,
+      verifiedWithoutTyping: false,
+      idToken: null,
+      taking: null,
     };
     sendsThisSession += 1;
     nativeSendsOutstanding += 1;
@@ -175,6 +202,9 @@ export function sendPhoneVerificationCode(
           record.endedAt = Date.now();
         } else {
           record.lateAnswerAt = Date.now();
+        }
+        if (typeof confirmation === 'object' && confirmation !== null) {
+          recordByConfirmation.set(confirmation, record);
         }
         resolve(confirmation);
       },
@@ -209,11 +239,86 @@ async function idTokenFromAutoVerifiedUser(send: SendRecord | null): Promise<str
     if (!user || !user.phoneNumber || user.phoneNumber !== send.phoneNumber) return null;
     const idToken = await user.getIdToken();
     await signOut(getAuth()).catch(() => {});
-    send.recoveredViaAutoVerification = true;
     return idToken;
   } catch {
     return null;
   }
+}
+
+/** Watches for Firebase verifying this send by itself, and calls onVerified() once it has.
+ *
+ *  On Android, Firebase listens for its own SMS for 60 seconds (react-native-firebase's native
+ *  signInWithPhoneNumber passes that timeout). When the text arrives it signs the person in without
+ *  any code being typed, and says so only through the auth-state listener: the promise from the
+ *  send has usually resolved long before. Some phones are verified instantly, with no SMS at all;
+ *  then the user is already there when the send answers, which the check at the end covers.
+ *  iOS never does this, so there the listener simply never reports a user.
+ *
+ *  The proof is kept on the send (see SendRecord.idToken): after onVerified(), call
+ *  confirmPhoneVerificationCode() with this same confirmation and any code, and it returns that
+ *  proof without asking Firebase again. The same rules as the rescue in
+ *  confirmPhoneVerificationCode() decide whether a signed-in user may be trusted.
+ *
+ *  Returns a function that stops watching. A proof taken before the stop is still kept. */
+export function watchForAutoVerification(
+  confirmation: PhoneConfirmation,
+  onVerified: () => void
+): () => void {
+  const send = recordFor(confirmation);
+  if (!send) return () => {};
+  let stopped = false;
+  let told = false;
+  let unsubscribe: () => void = () => {};
+
+  const tell = () => {
+    if (stopped || told) return;
+    told = true;
+    onVerified();
+  };
+
+  const check = () => {
+    if (stopped || send.taking) return;
+    if (send.idToken !== null) {
+      // Taken by an earlier watcher on this same send (the screen stopped watching and started
+      // again): the person still has not typed anything, so go on for them.
+      if (send.verifiedWithoutTyping) tell();
+      return;
+    }
+    // A user that appears during a typed confirm is that confirm's own sign-in. A user that
+    // appears after a newer send began belongs to that send, whose own watcher will take it.
+    if (confirmsInFlight > 0 || lastSend !== send) return;
+    send.taking = (async () => {
+      try {
+        const idToken = await idTokenFromAutoVerifiedUser(send);
+        if (idToken === null) return;
+        send.idToken = idToken;
+        send.verifiedWithoutTyping = true;
+      } finally {
+        send.taking = null;
+      }
+      // Not an error, so nothing else would ever record that this path ran.
+      reportHandledEvent(
+        'Phone number verified without typing the code',
+        'phone-auto-verification-used',
+        phoneAuthDiagnostics()
+      );
+      tell();
+    })();
+  };
+
+  try {
+    unsubscribe = onAuthStateChanged(getAuth(), (user) => {
+      if (user) check();
+    });
+  } catch {
+    return () => {};
+  }
+  // Promise.resolve().then, so onVerified() never runs inside the caller's own subscribe call.
+  void Promise.resolve().then(check);
+  return () => {
+    stopped = true;
+    unsubscribe();
+  };
 }
 
 /** Confirms the code against the handle from sendPhoneVerificationCode() and returns the resulting
@@ -224,29 +329,43 @@ export async function confirmPhoneVerificationCode(
   confirmation: PhoneConfirmation,
   code: string
 ): Promise<string> {
-  const send = lastSend;
+  const own = recordFor(confirmation);
+  const send = own ?? lastSend;
   if (send) send.confirmAttempts += 1;
-  let user: NonNullable<Awaited<ReturnType<PhoneConfirmation['confirm']>>>['user'];
+  // The watcher may be part-way through taking an automatic verification of this same send. The
+  // code is used up by then, so asking Firebase now could only fail: wait for the watcher instead.
+  if (own?.taking) await own.taking;
+  // Already proven for this send (see SendRecord.idToken).
+  if (own && own.idToken !== null) return own.idToken;
+  confirmsInFlight += 1;
   try {
-    const credential = await confirmation.confirm(code);
-    if (!credential?.user) {
-      throw new Error('Phone verification did not return a user credential.');
+    let user: NonNullable<Awaited<ReturnType<PhoneConfirmation['confirm']>>>['user'];
+    try {
+      const credential = await confirmation.confirm(code);
+      if (!credential?.user) {
+        throw new Error('Phone verification did not return a user credential.');
+      }
+      user = credential.user;
+    } catch (err) {
+      const recovered = await idTokenFromAutoVerifiedUser(send);
+      if (recovered !== null) {
+        if (send) send.recoveredViaAutoVerification = true;
+        if (own) own.idToken = recovered;
+        // Not an error, so nothing else would ever record that this path ran.
+        reportHandledEvent(
+          'Phone code confirm recovered through automatic verification',
+          'phone-auto-verification-recovered',
+          phoneAuthDiagnostics()
+        );
+        return recovered;
+      }
+      throw err;
     }
-    user = credential.user;
-  } catch (err) {
-    const recovered = await idTokenFromAutoVerifiedUser(send);
-    if (recovered !== null) {
-      // Not an error, so nothing else would ever record that this path ran.
-      reportHandledEvent(
-        'Phone code confirm recovered through automatic verification',
-        'phone-auto-verification-recovered',
-        phoneAuthDiagnostics()
-      );
-      return recovered;
-    }
-    throw err;
+    const idToken = await user.getIdToken();
+    await signOut(getAuth()).catch(() => {});
+    if (own) own.idToken = idToken;
+    return idToken;
+  } finally {
+    confirmsInFlight -= 1;
   }
-  const idToken = await user.getIdToken();
-  await signOut(getAuth()).catch(() => {});
-  return idToken;
 }

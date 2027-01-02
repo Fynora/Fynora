@@ -207,6 +207,9 @@ jest.mock('@react-native-firebase/auth', () => ({
   getAuth: jest.fn(() => ({})),
   signInWithPhoneNumber: jest.fn(),
   signOut: jest.fn(async () => {}),
+  // Never reports a user unless a test makes it: the listener is registered and returns its
+  // unsubscribe function, as the real one does.
+  onAuthStateChanged: jest.fn(() => () => {}),
 }));
 
 // Task 14. Same posture as '@react-native-firebase/auth' just above -- needs a real native app
