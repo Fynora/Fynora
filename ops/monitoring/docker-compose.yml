@@ -43,7 +43,8 @@ services:
       - "host.docker.internal:host-gateway"
 
   grafana:
-    image: grafana/grafana:11.2.0
+    # Same build as grafana/Dockerfile, so a panel checked here is checked on what production runs.
+    image: grafana/grafana:11.2.10-security-01
     container_name: finora-grafana
     # 3001 because 3000 is commonly taken by a dev server, and a port clash here reads as a broken
     # stack rather than as a port clash.
