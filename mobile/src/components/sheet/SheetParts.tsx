@@ -1,10 +1,11 @@
-import { useEffect, type ReactNode } from 'react';
-import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useKeyboardVisible } from '../../lib/useKeyboardVisible';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import { withAlpha } from '../../theme/glass';
+import { focusedBox } from '../TextInput';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -105,21 +106,57 @@ export function useSheetBottom(): number {
   return (useKeyboardVisible() ? 0 : bottom) + spacing.sm;
 }
 
-/** What a face shows under the header, when it has no list of its own. */
-export function FaceBody({ children }: { children: ReactNode }) {
+/** Keeps the field being typed in in sight when the keyboard takes room from what scrolls: neither phone does it inside a sheet. */
+function useFieldInSight() {
+  const scroller = useRef<ScrollViewInstance>(null);
+  const scrolled = useRef(0);
+  const reveal = () => {
+    const field = focusedBox();
+    const shown = scroller.current?.getNativeScrollRef();
+    if (!field || !shown) return;
+    shown.measureInWindow((_x, top, _width, height) => field.measureInWindow((_fx, fieldTop, _fw, fieldHeight) => {
+      const above = fieldTop - top;
+      const below = above + fieldHeight + spacing.sm - height;
+      // One taller than the room shows its start.
+      const by = above < 0 ? above : Math.min(Math.max(below, 0), above);
+      const y = Math.max(0, scrolled.current + by);
+      if (y !== scrolled.current) scroller.current?.scrollTo({ y, animated: true });
+    }));
+  };
+  const latest = useRef(reveal);
+  useEffect(() => { latest.current = reveal; });
+  // An iPhone is still moving the sheet when the new room is known, and would stop the scroll at where it used to end.
+  const waits = Platform.OS === 'ios';
+  useEffect(() => {
+    if (!waits) return undefined;
+    const opened = Keyboard.addListener('keyboardDidShow', () => latest.current());
+    return () => opened.remove();
+  }, [waits]);
+  return { scroller, onLayout: waits ? undefined : reveal, onScroll: (y: number) => { scrolled.current = y; } };
+}
+
+/** What a face shows under the header, when it has no list of its own. `foot` stays in sight below what scrolls. */
+export function FaceBody({ children, foot }: { children: ReactNode; foot?: ReactNode }) {
   const bottom = useSheetBottom();
-  // It scrolls under the home bar: stopping above it can hide a whole row and look like the end.
+  const { scroller, onLayout, onScroll } = useFieldInSight();
+  // Without a foot it scrolls under the home bar: stopping above it can hide a whole row and look like the end.
+  const under = foot ? 0 : bottom;
   return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled" style={[styles.scroll, { marginBottom: -bottom }]}
-      contentContainerStyle={[styles.body, { paddingBottom: bottom + spacing.sm }]}
-    >
-      {children}
-    </ScrollView>
+    <>
+      <ScrollView
+        testID="face-scroll" keyboardShouldPersistTaps="handled" style={[styles.scroll, { marginBottom: -under }]}
+        contentContainerStyle={[styles.body, { paddingBottom: under + spacing.sm }]}
+        ref={scroller} onLayout={onLayout} onScroll={(e) => onScroll(e.nativeEvent.contentOffset.y)} scrollEventThrottle={16}
+      >
+        {children}
+      </ScrollView>
+      {foot ? <View style={styles.foot}>{foot}</View> : null}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  foot: { paddingTop: spacing.sm },
   icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   off: { opacity: 0.35 },
   pressed: { opacity: 0.75 },

@@ -15,7 +15,7 @@ import { scopeQuestion, TAG_NOT_SAVED, takeTagOff, type ScopeQuestion } from '..
 import { hapticError, hapticSuccess } from '../../lib/haptics';
 import { rowTitle } from '../../lib/ledgerRows';
 import { reportTransportFailure, requestStartedAt } from '../../lib/monitoring';
-import { isGone } from '../../lib/paymentGone';
+import { isGone, notFoundElsewhere } from '../../lib/paymentGone';
 import { readPayment } from '../../lib/readPayment';
 import { sentOrFound } from '../../lib/sentOrFound';
 import { spacing, typography, useTheme } from '../../theme';
@@ -277,7 +277,7 @@ function Sheet({ payment: t, open, entry, place, total, canStep, onStep, account
   }
 
   const openPerson = () => guarded(() => void run(async () => {
-    const { personKey } = await peopleApi.personOf(t.id);
+    const { personKey } = await peopleApi.personOf(t.id).catch(notFoundElsewhere);
     links(t).onOpenPerson(personKey);
   }, "Couldn't open this person. Try again.", 'ledger:open-person', true));
 
@@ -322,7 +322,7 @@ function Sheet({ payment: t, open, entry, place, total, canStep, onStep, account
             question={flow.ask.question} busy={busy} onAnswer={flow.ask.answer}
             onTagOff={() => void (async () => {
               const { question, answer } = flow.ask!;
-              if (question.kind === 'tag' && await run(() => takeTagOff(question, queryClient), TAG_NOT_SAVED, 'ledger:take-tag-off', true)) answer('SIMILAR');
+              if (question.kind === 'tag' && await run(() => takeTagOff(question, queryClient).catch(notFoundElsewhere), TAG_NOT_SAVED, 'ledger:take-tag-off', true)) answer('SIMILAR');
             })()}
           />
         ) : face === 'look' ? (

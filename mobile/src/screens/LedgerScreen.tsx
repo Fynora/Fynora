@@ -65,7 +65,7 @@ export function LedgerScreen() {
   const { data: adjustments } = useQuery({ queryKey: ['people', 'spending-adjustments'], queryFn: () => peopleApi.spendingAdjustments(), retry: false });
   const others = adjustments?.sharedByBill ?? NO_SHARES;
   const { open, changeCategory, confirmDelete, add, deletingId, anyOpen, windows } = usePaymentWindows({
-    rows: list.rows, accounts, categories, others, total: figures?.count, onNearEnd: list.showMore,
+    rows: list.rows, accounts, categories, others, total: figures?.count, tabBar, onNearEnd: list.showMore,
   });
   // Under the payments' key, so an answer counts again.
   const { data: questions } = useQuery({

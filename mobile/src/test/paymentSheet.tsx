@@ -37,6 +37,7 @@ export function answerPlainly(api: typeof import('../api/endpoints')) {
 
 function Screen({ rows, share }: { rows: Transaction[]; share?: number }) {
   const { open, changeCategory, confirmDelete, anyOpen, windows } = usePaymentWindows({
+    tabBar: 0,
     rows, accounts: theAccounts, categories: theCategories, others: share === undefined ? {} : { [rows[0].id]: share }, total: 120, onNearEnd: () => {},
   });
   return (
@@ -78,3 +79,6 @@ export function answerAlert(alert: jest.SpyInstance<void, Parameters<typeof AppA
   if (!found) throw new Error(`no "${text}" among ${buttons.map((b) => b.text).join(', ')}`);
   return found.onPress?.();
 }
+
+/** How a request fails when the server answers with this. */
+export const refused = (status: number, errorCode: string) => Object.assign(new Error('no'), { isAxiosError: true, response: { status, data: { errorCode, message: 'server words' } } });

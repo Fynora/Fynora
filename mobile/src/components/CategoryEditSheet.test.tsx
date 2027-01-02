@@ -71,6 +71,14 @@ describe('CategoryEditSheet — create mode', () => {
     await waitFor(() => expect(api.create).toHaveBeenCalledWith('Subscriptions', 'home', 'blue'));
   });
 
+  it.each(['blue', 'Home'])('gives %s a full-size tap area', async (label) => {
+    renderSheet({ mode: 'create', initialName: 'Subscriptions', onClose, onSaved });
+    const { width, height } = StyleSheet.flatten((await screen.findByLabelText(label)).props.style);
+    const slop = (await screen.findByLabelText(label)).props.hitSlop ?? 0;
+    expect(width + 2 * slop).toBeGreaterThanOrEqual(44);
+    expect(height + 2 * slop).toBeGreaterThanOrEqual(44);
+  });
+
   it('ticks only when the icon or the colour changes', async () => {
     renderSheet({ mode: 'create', initialName: 'Subscriptions', onClose, onSaved });
     await settle();
@@ -143,7 +151,7 @@ describe('CategoryEditSheet — icons that share a drawing', () => {
   it('gives every colour an edge, as slate and navy are close to the dark sheet', async () => {
     renderSheet({ mode: 'create', initialName: 'Vet', onClose, onSaved });
     await settle();
-    const dot = StyleSheet.flatten((await screen.findByLabelText('blue')).props.style);
+    const dot = StyleSheet.flatten((await screen.findByTestId('color-blue')).props.style);
     expect(dot.borderWidth).toBeGreaterThan(0);
   });
 

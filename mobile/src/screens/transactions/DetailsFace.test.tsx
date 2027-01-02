@@ -6,7 +6,7 @@ import { MerchantLogo, logoDevUrl } from '../../components/MerchantLogo';
 import { AppAlert } from '../../lib/appAlert';
 import { expectHaptics } from '../../test/haptics';
 import { aPage, aPayment, someTotals } from '../../test/ledgerData';
-import { answerAlert, answerPlainly, button, isClosed, openRow, press, showRows, unmountAll } from '../../test/paymentSheet';
+import { answerAlert, answerPlainly, button, isClosed, openRow, press, refused, showRows, unmountAll } from '../../test/paymentSheet';
 import type { Transaction, TransactionExplanation } from '../../types';
 
 const mockNavigate = jest.fn();
@@ -28,7 +28,6 @@ const show = (over: Partial<Transaction> = {}, share?: number) => {
   openRow('p');
   return { t, ...drawn };
 };
-const refused = (status: number, errorCode: string) => Object.assign(new Error('no'), { isAxiosError: true, response: { status, data: { errorCode } } });
 const why = (over: Partial<TransactionExplanation>): TransactionExplanation => ({ decisionSource: 'RULE', summary: 'Because.', evidence: [], ...over });
 
 describe('the card', () => {
@@ -168,6 +167,8 @@ describe('with this payee', () => {
     expect(await screen.findByText('12 payments, ₹4,520 spent')).toBeTruthy();
     expect(api.summary).toHaveBeenCalledWith({ payeeOf: 'p' }, 'month');
     expect(screen.getAllByTestId(/^payee-month-/, { includeHiddenElements: true })).toHaveLength(2);
+    // In one line under the first bar: a month at the far edge sat under no bar when there were only a few.
+    expect(screen.getByText('Nov 2026 to Dec 2026', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('says what was received for money in', async () => {

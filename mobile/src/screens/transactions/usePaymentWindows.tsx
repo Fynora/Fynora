@@ -18,7 +18,6 @@ import { isGone } from '../../lib/paymentGone';
 import { payeeChip } from '../../lib/payeePattern';
 import { readPayment } from '../../lib/readPayment';
 import type { AppTabParamList } from '../../navigation/types';
-import { useTabBarSpace } from '../../navigation/useTabBarSpace';
 import { spacing } from '../../theme';
 import type { Account, Transaction } from '../../types';
 import { AddTransactionSheet } from '../AddTransactionSheet';
@@ -35,7 +34,7 @@ const NEAR_END = 5;
  * is open at a time: a window opened from the sheet waits until that has gone. `open`, `changeCategory` and
  * `confirmDelete` stay the same while the accounts do, for the memoised rows.
  */
-export function usePaymentWindows({ rows, accounts, categories, others, total, onNearEnd }: {
+export function usePaymentWindows({ rows, accounts, categories, others, total, tabBar, onNearEnd }: {
   rows: Transaction[];
   accounts: Account[];
   categories: CategoryOption[] | undefined;
@@ -43,11 +42,12 @@ export function usePaymentWindows({ rows, accounts, categories, others, total, o
   others: Record<string, number>;
   /** How many payments the list is part of. Undefined while that is not known. */
   total: number | undefined;
+  /** The room the tab bar takes, which the line about a change stays above. */
+  tabBar: number;
   onNearEnd: () => void;
 }) {
   const navigation = useNavigation<BottomTabNavigationProp<AppTabParamList>>();
   const queryClient = useQueryClient();
-  const tabBar = useTabBarSpace();
   const fyn = useFynOn();
   const openFyn = useOpenFyn();
 
@@ -131,6 +131,7 @@ export function usePaymentWindows({ rows, accounts, categories, others, total, o
           onSeeAll: () => {
             const incoming = t.type === 'INCOME';
             close();
+            // Not reported to navigation analytics: this page is open already, and only its filters change.
             navigation.navigate('Transactions', { filters: { payeeOf: t.id, incoming, label: payeeChip(rowTitle(t), incoming ? 'from' : 'to'), nonce: Date.now() } });
           },
           onAskFyn: fyn.on ? () => leave(() => openFyn({ ask: spendingIn(t.date.slice(0, 7), t.categoryName) })) : undefined,

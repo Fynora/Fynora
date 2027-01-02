@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as endpoints from '../../api/endpoints';
 import { aPage, aPayment } from '../../test/ledgerData';
-import { answerPlainly, button, isClosed, openRow, openTile, press, showRows, theCategories, unmountAll } from '../../test/paymentSheet';
+import { answerPlainly, button, isClosed, openRow, openTile, press, refused, showRows, theCategories, unmountAll } from '../../test/paymentSheet';
 import { expectHaptics } from '../../test/haptics';
 import type { Transaction } from '../../types';
 
@@ -160,8 +160,8 @@ describe('a person with a tag', () => {
     expect(api.updateCategory).toHaveBeenCalledWith('a', 'Travel', 'SIMILAR');
   });
 
-  it('asks again when the tag could not be taken off', async () => {
-    people.setRelationship.mockRejectedValue(new Error('down'));
+  it.each([['there was no reply', new Error('down')], ['the person was not found', refused(404, 'NOT_FOUND')]])('asks again when the tag could not be taken off: %s', async (_, failure) => {
+    people.setRelationship.mockRejectedValue(failure);
     await ask();
     press('No');
     expect(await screen.findByText("We couldn't save that. Please try again.")).toBeTruthy();
@@ -313,6 +313,8 @@ it('is a list at large text, and tiles otherwise', async () => {
   await fromTile();
   expect(screen.queryByTestId('category-tiles')).toBeNull();
   expect(button('Edit Chess club')).toBeTruthy();
+  // The name alone: an iPhone read the icon's own character before it.
+  expect(screen.getByTestId('category-Travel').props.accessibilityLabel).toBe('Travel');
 });
 
 it('undoes from the screen', async () => {

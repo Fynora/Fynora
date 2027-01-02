@@ -147,6 +147,7 @@ export function CategoryList({ selectedName, query, onQuery, onPick, excludeCate
                   onPress={() => onPick(item)}
                   style={styles.rowMain}
                   accessibilityRole="button"
+                  accessibilityLabel={item.aiCreationReason ? `${item.name}. Created by Fynora: ${item.aiCreationReason}` : item.name}
                   accessibilityState={{ selected: isSelected }}
                   testID={`category-${item.name}`}
                 >
@@ -157,7 +158,7 @@ export function CategoryList({ selectedName, query, onQuery, onPick, excludeCate
                     {item.name}
                   </Text>
                   {item.aiCreationReason ? (
-                    <View accessibilityLabel={`Created by Fynora: ${item.aiCreationReason}`}>
+                    <View>
                       <Ionicons name="sparkles" size={12} color={c.primary} />
                     </View>
                   ) : null}

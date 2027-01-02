@@ -143,13 +143,12 @@ export function CategoryLookForm({ mode, initialName, category, suggest = false,
                 accessibilityRole="button"
                 accessibilityLabel={col.token}
                 accessibilityState={{ selected: isSelected }}
-                style={[
-                  styles.colorDot,
-                  // The edge keeps slate and navy visible on the dark sheet.
-                  { backgroundColor: col.label, borderWidth: isSelected ? 2 : 1, borderColor: isSelected ? c.ink : c.muted },
-                ]}
+                style={styles.colorCell}
               >
-                {isSelected ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : null}
+                {/* The edge keeps slate and navy visible on the dark sheet. */}
+                <View testID={`color-${col.token}`} style={[styles.colorDot, { backgroundColor: col.label, borderWidth: isSelected ? 2 : 1, borderColor: isSelected ? c.ink : c.muted }]}>
+                  {isSelected ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : null}
+                </View>
               </Pressable>
             );
           })}
@@ -165,6 +164,7 @@ export function CategoryLookForm({ mode, initialName, category, suggest = false,
                 onPress={() => { hapticSelectionIfChanged(icon, i.token); setIcon(i.token); }}
                 accessibilityRole="button"
                 accessibilityLabel={i.label}
+                hitSlop={spacing.xs / 2}
                 accessibilityState={{ selected: isSelected }}
                 style={[
                   styles.iconCell,
@@ -202,7 +202,9 @@ const styles = StyleSheet.create({
     width: 40, height: 40, borderRadius: radius.md, borderWidth: 1,
     alignItems: 'center', justifyContent: 'center',
   },
-  colorRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  // The dots line up with the heading; their cells reach past it.
+  colorRow: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -spacing.sm },
+  colorCell: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   colorDot: {
     width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
   },

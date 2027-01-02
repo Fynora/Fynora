@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
-import { AccessibilityInfo, Dimensions, Keyboard, Modal, ScrollView, StyleSheet, Text } from 'react-native';
+import { AccessibilityInfo, Dimensions, Keyboard, Modal, Platform, ScrollView, StyleSheet, Text } from 'react-native';
 import { act, fireEvent, render, screen as view, within } from '@testing-library/react-native';
+import * as inputs from '../TextInput';
 import { FaceSheet, SHEET_CLOSE_MS } from './FaceSheet';
 import { FaceBody } from './SheetParts';
 
@@ -39,6 +40,24 @@ it('says its title and its words the way they are spoken', async () => {
   await show({ heading: 'Card ••4821', spokenHeading: 'Card ending 4821', sub: 'Bank ••4821', spokenSub: 'Bank ending 4821' });
   expect(view.getByRole('header').props.accessibilityLabel).toBe('Card ending 4821');
   expect(view.getByLabelText('Bank ending 4821')).toHaveTextContent('Bank ••4821');
+});
+it('draws a new title for a new spoken one, as an iPhone keeps saying the first while the words stay the same', async () => {
+  await show({ heading: 'Payment', spokenHeading: 'Sample Shop' });
+  const first = view.getByRole('header');
+  view.rerender(sheet({ heading: 'Payment', spokenHeading: 'Sample Shop' }));
+  expect(view.getByRole('header') === first).toBe(true);
+  view.rerender(sheet({ heading: 'Payment', spokenHeading: 'Sample Bakery' }));
+  expect(view.getByRole('header') === first).toBe(false);
+  expect(view.getByRole('header').props.accessibilityLabel).toBe('Sample Bakery');
+});
+
+it('keeps one title on Android, which reads out its change in place', async () => {
+  const os = jest.replaceProperty(Platform, 'OS', 'android');
+  await show({ heading: 'Payment', spokenHeading: 'Sample Shop' });
+  const first = view.getByRole('header');
+  view.rerender(sheet({ heading: 'Payment', spokenHeading: 'Sample Bakery' }));
+  expect(view.getByRole('header') === first).toBe(true);
+  os.restore();
 });
 it('has no empty line when there are no words under the title', async () => {
   await show();
@@ -172,5 +191,48 @@ describe('the header', () => {
     expect(direction()).toBe('column-reverse');
     expect(buttons()).toEqual(['Back', 'Next', 'Close']);
     expect(view.getByRole('header').props.maxFontSizeMultiplier).toBe(1.8);
+  });
+});
+
+describe.each(['ios', 'android'] as const)('the field being typed in, on %s', (os) => {
+  const own = Platform.OS;
+  beforeEach(() => { Platform.OS = os; });
+  afterEach(() => { Platform.OS = own; });
+  /** A field at these places on the screen, in a body that shows from 100 down to 400 and is scrolled by 50. */
+  const shrinkWith = async (field: { y: number; height: number } | null, scrolled = 50) => {
+    const at = (y: number, height: number) => ({ measureInWindow: (then: (...box: number[]) => void) => then(0, y, 300, height) });
+    const opened: (() => void)[] = [];
+    jest.spyOn(Keyboard, 'addListener').mockImplementation(((event: string, then: () => void) => {
+      if (event === 'keyboardDidShow') opened.push(then);
+      return { remove: jest.fn() };
+    }) as never);
+    jest.spyOn(inputs, 'focusedBox').mockReturnValue((field && at(field.y, field.height)) as never);
+    await show({ children: <FaceBody foot={<Text>Save</Text>}><Text>Fields</Text></FaceBody> });
+    const body = view.UNSAFE_getByType(ScrollView).instance as unknown as { getNativeScrollRef: jest.Mock; scrollTo: jest.Mock };
+    body.getNativeScrollRef.mockReturnValue(at(100, 300));
+    body.scrollTo.mockClear();
+    fireEvent.scroll(view.getByTestId('face-scroll'), { nativeEvent: { contentOffset: { y: scrolled } } });
+    fireEvent(view.getByTestId('face-scroll'), 'layout', { persist: () => {}, nativeEvent: { layout: { height: 300 } } });
+    // An iPhone is still moving the sheet then, and would stop the scroll at where it used to end.
+    if (os === 'ios') {
+      expect(body.scrollTo).not.toHaveBeenCalled();
+      act(() => opened.forEach((tell) => tell()));
+    }
+    return body.scrollTo;
+  };
+  it('comes up above what stays at the bottom when the keyboard leaves less room', async () => {
+    // Its end is at 480, 80 below what shows, and it gets 8 of air.
+    expect(await shrinkWith({ y: 400, height: 80 })).toHaveBeenCalledWith({ y: 138, animated: true });
+  });
+  it('shows its start when it is taller than the room', async () => {
+    expect(await shrinkWith({ y: 200, height: 500 })).toHaveBeenCalledWith({ y: 150, animated: true });
+  });
+  it('comes down when it is hidden above', async () => {
+    expect(await shrinkWith({ y: 70, height: 40 })).toHaveBeenCalledWith({ y: 20, animated: true });
+  });
+  it('stays where it is when all of it shows, and when nothing is being typed', async () => {
+    expect(await shrinkWith({ y: 120, height: 80 })).not.toHaveBeenCalled();
+    view.unmount();
+    expect(await shrinkWith(null)).not.toHaveBeenCalled();
   });
 });

@@ -1,9 +1,9 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import * as endpoints from '../../api/endpoints';
 import { AppAlert } from '../../lib/appAlert';
 import { expectHaptics } from '../../test/haptics';
 import { aPage, aPayment } from '../../test/ledgerData';
-import { answerAlert, answerPlainly, button, isClosed, openRow, press, showRows, unmountAll } from '../../test/paymentSheet';
+import { answerAlert, answerPlainly, button, isClosed, openRow, press, refused, showRows, unmountAll } from '../../test/paymentSheet';
 import type { Transaction } from '../../types';
 
 const mockNavigate = jest.fn();
@@ -28,7 +28,6 @@ const edit = (over: Partial<Transaction> = {}) => {
 const type = (label: string, text: string) => fireEvent.changeText(screen.getByLabelText(label), text);
 const save = () => act(async () => { press('Save'); });
 const sent = () => api.update.mock.calls[0][1];
-const refused = (status: number, errorCode: string) => Object.assign(new Error('no'), { isAxiosError: true, response: { status, data: { errorCode, message: 'server words' } } });
 const noReply = () => Object.assign(new Error('Network Error'), { isAxiosError: true });
 
 it('shows the payment as it is, in the order of the design', () => {
@@ -41,6 +40,14 @@ it('shows the payment as it is, in the order of the design', () => {
   const at = ['"Amount"', '"Money out"', '"Name"', '"Date"', '"Category', '"Note"', '"Tags"', '"What the bank wrote"'].map((w) => drawn.indexOf(w));
   expect(at).not.toContain(-1);
   expect([...at].sort((x, y) => x - y)).toEqual(at);
+});
+
+it('keeps Save in sight, below what scrolls', () => {
+  edit();
+  const scrolls = within(screen.getByTestId('face-scroll'));
+  expect(scrolls.getByLabelText('What the bank wrote')).toBeTruthy();
+  expect(scrolls.queryByLabelText('Save')).toBeNull();
+  expect(button('Save')).toBeTruthy();
 });
 
 it('can be saved only once something changed and everything is valid', () => {
@@ -109,6 +116,15 @@ it("does not let a person's name be typed, and leads to that person", async () =
   expect(screen.getByText('Asha')).toBeTruthy();
   press('Change it in People');
   await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Person', params: { personKey: 'k' }, initial: false }));
+});
+
+// The server answers "not found" for a payment that is with no one person: the payment itself is still there.
+it('stays when the person cannot be found', async () => {
+  jest.mocked(endpoints.peopleApi.personOf).mockRejectedValue(refused(404, 'NOT_FOUND'));
+  edit({ personName: 'Asha', counterpartyType: 'PERSON' });
+  press('Change it in People');
+  expect(await screen.findByText("Couldn't open this person. Try again.")).toBeTruthy();
+  expect(screen.queryByText('This payment is no longer here.')).toBeNull();
 });
 
 describe('leaving', () => {

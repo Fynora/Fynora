@@ -30,7 +30,9 @@ export function EditFace({ draft, categories, busy, saving, onType, onCategory, 
   const { personName } = draft.base;
   const category = categories?.find((own) => own.name === now.category);
   return (
-    <FaceBody>
+    <FaceBody
+      foot={<SheetButton main icon="checkmark" label={saving ? 'Saving…' : 'Save'} spoken="Save" disabled={busy || !canSave} busy={saving} onPress={onSave} />}
+    >
       <Part>
         <TextField
           label="Amount" value={now.amount} onChangeText={(text) => onType({ amount: text })} keyboardType="decimal-pad" prefix="₹" editable={!busy}
@@ -79,7 +81,6 @@ export function EditFace({ draft, categories, busy, saving, onType, onCategory, 
       <TextField label="Tags" value={now.tags} onChangeText={(tags) => onType({ tags })} placeholder="e.g. shared, recurring" autoCapitalize="none" editable={!busy} />
       <TextField label="What the bank wrote" value={now.bankText} onChangeText={(bankText) => onType({ bankText })} multiline editable={!busy} />
       <Text style={[typography.bodyS, { color: c.mutedInk }]}>Changing this can change who the payment is matched to.</Text>
-      <SheetButton main icon="checkmark" label={saving ? 'Saving…' : 'Save'} spoken="Save" disabled={busy || !canSave} busy={saving} onPress={onSave} />
     </FaceBody>
   );
 }

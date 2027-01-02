@@ -11,6 +11,7 @@ import { Part } from './Parts';
 import { totalsQuery } from './useLedgerTotals';
 
 const HEIGHT = 44;
+const monthOf = (period: string) => formatDate(`${period}-01`, { month: 'short', year: 'numeric' });
 
 /** How often and how much with this payee, the way this payment went. Nothing is shown for one payment, or when the
  *  totals could not be read. */
@@ -41,11 +42,7 @@ export function PayeeHistory({ payment: t, title, disabled, onSeeAll }: { paymen
               </View>
             ))}
           </View>
-          <View style={styles.ends}>
-            {[bars[0], bars[bars.length - 1]].map((b) => (
-              <Text key={b.period} maxFontSizeMultiplier={1.6} style={[typography.caption, { color: c.mutedInk }]}>{formatDate(`${b.period}-01`, { month: 'short', year: 'numeric' })}</Text>
-            ))}
-          </View>
+          <Text style={[typography.caption, styles.months, { color: c.mutedInk }]}>{`${monthOf(bars[0].period)} to ${monthOf(bars[bars.length - 1].period)}`}</Text>
         </View>
       ) : null}
       <TextLink label="See all" spoken={`See all payments ${received ? 'from' : 'to'} ${title}`} disabled={disabled} onPress={onSeeAll} />
@@ -57,5 +54,5 @@ const styles = StyleSheet.create({
   bars: { flexDirection: 'row', alignItems: 'flex-end', height: HEIGHT, gap: spacing.xs },
   slot: { flex: 1, maxWidth: 40 },
   bar: { borderRadius: 3 },
-  ends: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.xs },
+  months: { marginTop: spacing.xs },
 });

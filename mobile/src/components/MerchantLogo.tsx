@@ -112,7 +112,7 @@ export function MerchantLogo({ merchant, domain = null, size = 32, fallback, sty
       ]}
       accessibilityLabel={merchant}
     >
-      <Text style={[styles.fallbackText, { fontSize: Math.max(9, size * 0.34) }]}>
+      <Text style={[styles.fallbackText, { fontSize: Math.max(9, size * 0.34) }]} maxFontSizeMultiplier={1}>
         {initialsOf(merchant || '')}
       </Text>
     </View>

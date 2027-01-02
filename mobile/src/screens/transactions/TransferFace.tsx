@@ -9,7 +9,7 @@ import { SkeletonGroup, SkeletonListRow } from '../../components/skeletons/Skele
 import { TextInput } from '../../components/TextInput';
 import { formatDate } from '../../lib/calendar';
 import { rowTitle } from '../../lib/ledgerRows';
-import { isGone } from '../../lib/paymentGone';
+import { notFoundElsewhere } from '../../lib/paymentGone';
 import { exactPaise } from '../../lib/rupees';
 import { canJoin, likelyMatches, matchFilters } from '../../lib/transferMatch';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
@@ -50,8 +50,7 @@ export function TransferFace({ tools: { payment: t, busy, run, changed, done }, 
         <SheetButton
           main icon="checkmark" label="Yes, join them" disabled={busy}
           onPress={() => void run(async () => {
-            // "Not found" can be the other one here, so it does not say that this payment is gone.
-            changed(await transactionsApi.markTransfer(t.id, chosen.id).catch((e) => { throw isGone(e) ? new Error('not found') : e; }));
+            changed(await transactionsApi.markTransfer(t.id, chosen.id).catch(notFoundElsewhere));
             done();
           }, NOT_JOINED, 'mark-transfer:pick')}
         />

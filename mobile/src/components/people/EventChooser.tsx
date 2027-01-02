@@ -4,6 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { eventsApi, type EventRef, type EventRequest } from '../../api/endpoints';
 import { Button } from '../Button';
+import { useStacked } from '../sheet/SheetParts';
 import { EventForm } from './EventForm';
 import { toUserMessage } from '../../lib/apiError';
 import { isTaken } from '../../lib/events';
@@ -22,6 +23,7 @@ interface Move { to: { id: string; name: string }; from: string | null }
  */
 export function EventChooser({ billId, onOpen }: { billId: string; onOpen?: (eventId: string) => void }) {
   const c = useTheme();
+  const stacked = useStacked();
   const queryClient = useQueryClient();
   const currentQ = useQuery({ queryKey: ['people', 'events', 'of-bill', billId], queryFn: () => eventsApi.ofBill(billId) });
   const [open, setOpen] = useState(false);
@@ -77,18 +79,20 @@ export function EventChooser({ billId, onOpen }: { billId: string; onOpen?: (eve
 
   return (
     <View style={[styles.box, { borderColor: c.border }]}>
-      <View style={styles.line}>
-        <Ionicons name="calendar-outline" size={16} color={c.mutedInk} />
-        {current && onOpen ? (
-          <Pressable style={styles.grow} onPress={() => onOpen(current.id)} accessibilityRole="button" accessibilityLabel={`In ${current.name}`}>
-            <Text numberOfLines={1} style={[typography.labelM, { color: c.primary }]}>{`In ${current.name}`}</Text>
-          </Pressable>
-        ) : (
-          <Text numberOfLines={1} style={[typography.labelM, styles.grow, { color: current ? c.ink : c.mutedInk }]}>
-            {/* Not knowing is not the same as "Not in an event", and offering to add could move it unasked. */}
-            {current ? `In ${current.name}` : currentQ.isError ? "We couldn't check which event this is in." : 'Not in an event'}
-          </Text>
-        )}
+      <View testID="event-line" style={stacked ? styles.stack : styles.line}>
+        <View style={[styles.now, !stacked && styles.words]}>
+          <Ionicons name="calendar-outline" size={16} color={c.mutedInk} />
+          {current && onOpen ? (
+            <Pressable style={styles.words} onPress={() => onOpen(current.id)} accessibilityRole="button" accessibilityLabel={`In ${current.name}`}>
+              <Text style={[typography.labelM, { color: c.primary }]}>{`In ${current.name}`}</Text>
+            </Pressable>
+          ) : (
+            <Text style={[typography.labelM, styles.words, { color: current ? c.ink : c.mutedInk }]}>
+              {/* Not knowing is not the same as "Not in an event", and offering to add could move it unasked. */}
+              {current ? `In ${current.name}` : currentQ.isError ? "We couldn't check which event this is in." : 'Not in an event'}
+            </Text>
+          )}
+        </View>
         {!open && !currentQ.isError ? (
           <Pressable onPress={() => setOpen(true)} disabled={busy} hitSlop={8}
             accessibilityRole="button" accessibilityState={{ disabled: busy }}>
@@ -144,7 +148,9 @@ export function EventChooser({ billId, onOpen }: { billId: string; onOpen?: (eve
 const styles = StyleSheet.create({
   box: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm },
   line: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 32 },
-  grow: { flex: 1 },
+  stack: { flexDirection: 'column', gap: spacing.sm },
+  now: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  words: { flex: 1 },
   list: { gap: spacing.xs },
   option: { borderWidth: 1, borderRadius: radius.md, minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.sm },
   links: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.md, paddingTop: spacing.xs },

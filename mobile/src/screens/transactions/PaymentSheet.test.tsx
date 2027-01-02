@@ -116,7 +116,7 @@ it('draws every face in one window', async () => {
   await act(async () => {});
   expect(windows()).toBe(1);
   press('Back');
-  press('Edit your categories');
+  fireEvent.press(await screen.findByRole('button', { name: 'Edit your categories' }));
   press('Delete Chess club');
   fireEvent.press(await screen.findByText('Choose a category…'));
   expect(windows()).toBe(1);
