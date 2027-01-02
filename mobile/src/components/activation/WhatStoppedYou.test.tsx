@@ -35,24 +35,24 @@ describe('WhatStoppedYou', () => {
 
   it('rendersEachMomentsExactCopy', async () => {
     const { unmount } = render(<WhatStoppedYou moment="NO_FILE" />);
-    expect(await screen.findByText('Last time you looked at adding a statement. What stopped you?')).toBeOnTheScreen();
+    expect(await screen.findByText('What got in the way when you tried to add a statement earlier?')).toBeOnTheScreen();
     expect(buttonLabels()).toEqual([
-      "I don't have my statement", "I'm not comfortable uploading it", "I didn't know how",
-      "I didn't see the point yet", 'Not now', 'Skip',
+      "I don't have a statement to add", "I'm not comfortable uploading it", "I wasn't sure how to do it",
+      "I didn't see how it would help", "I don't want to do it now", 'Skip',
     ]);
     unmount();
 
     const refused = render(<WhatStoppedYou moment="REFUSED" />);
-    expect(await screen.findByText('What will you do now?')).toBeOnTheScreen();
+    expect(await screen.findByText('What would you like to do now?')).toBeOnTheScreen();
     expect(buttonLabels()).toEqual([
-      'Try another file', "I don't have another statement", "I don't understand why it failed", 'Leave it for now', 'Skip',
+      "I'll try another file", "I don't have another statement", "I don't understand what went wrong", "I'll leave it for now", 'Skip',
     ]);
     refused.unmount();
 
     render(<WhatStoppedYou moment="NOT_CONFIRMED" />);
-    expect(await screen.findByText('What made you stop?')).toBeOnTheScreen();
+    expect(await screen.findByText('What made it difficult to save your statement?')).toBeOnTheScreen();
     expect(buttonLabels()).toEqual([
-      'The transactions looked wrong', 'I uploaded the wrong file', "I'm not ready to save it", "I'll come back to it", 'Skip',
+      "The transactions didn't look right", 'I chose the wrong file', "I'm not ready to save it yet", "I'll come back to it later", 'Skip',
     ]);
   });
 
@@ -60,11 +60,11 @@ describe('WhatStoppedYou', () => {
     const onDone = jest.fn();
     render(<WhatStoppedYou moment="REFUSED" onDone={onDone} />);
 
-    fireEvent.press(await screen.findByText("I don't understand why it failed"));
+    fireEvent.press(await screen.findByText("I don't understand what went wrong"));
 
     expect(answer).toHaveBeenCalledWith('REFUSED', 'DONT_UNDERSTAND_FAILURE');
     expect(await screen.findByText('Thanks.')).toBeOnTheScreen();
-    expect(screen.queryByText('What will you do now?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What would you like to do now?')).not.toBeOnTheScreen();
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
@@ -81,10 +81,10 @@ describe('WhatStoppedYou', () => {
     const onDone = jest.fn();
     render(<WhatStoppedYou moment="NO_FILE" onDone={onDone} />);
 
-    fireEvent.press(await screen.findByText('Not now'));
+    fireEvent.press(await screen.findByText("I don't want to do it now"));
 
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText('Last time you looked at adding a statement. What stopped you?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What got in the way when you tried to add a statement earlier?')).not.toBeOnTheScreen();
     expect(screen.queryByText('Thanks.')).not.toBeOnTheScreen();
   });
 
@@ -92,21 +92,21 @@ describe('WhatStoppedYou', () => {
     answer.mockImplementation(() => new Promise(() => {}));
     render(<WhatStoppedYou moment="NO_FILE" />);
 
-    fireEvent.press(await screen.findByText('Not now'));
-    fireEvent.press(screen.getByText("I didn't know how"));
+    fireEvent.press(await screen.findByText("I don't want to do it now"));
+    fireEvent.press(screen.getByText("I wasn't sure how to do it"));
 
     expect(answer).toHaveBeenCalledTimes(1);
   });
 
   it('shows no further question today once one was answered', async () => {
     const first = render(<WhatStoppedYou moment="REFUSED" />);
-    fireEvent.press(await screen.findByText('Try another file'));
+    fireEvent.press(await screen.findByText("I'll try another file"));
     expect(await screen.findByText('Thanks.')).toBeOnTheScreen();
     first.unmount();
 
     question.mockClear();
     render(<WhatStoppedYou moment="NOT_CONFIRMED" />);
-    expect(screen.queryByText('What made you stop?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What made it difficult to save your statement?')).not.toBeOnTheScreen();
     expect(question).not.toHaveBeenCalled();
   });
 
@@ -114,21 +114,21 @@ describe('WhatStoppedYou', () => {
     answer.mockRejectedValueOnce({ response: { status: 409 } });
     const first = render(<WhatStoppedYou moment="REFUSED" />);
     fireEvent.press(await screen.findByText('Skip'));
-    await waitFor(() => expect(screen.queryByText('What will you do now?')).not.toBeOnTheScreen());
+    await waitFor(() => expect(screen.queryByText('What would you like to do now?')).not.toBeOnTheScreen());
     first.unmount();
     const second = render(<WhatStoppedYou moment="REFUSED" />);
-    expect(screen.queryByText('What will you do now?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What would you like to do now?')).not.toBeOnTheScreen();
     second.unmount();
 
     resetActivationAnsweredForTests();
     answer.mockRejectedValueOnce(new Error('Network Error'));
     const third = render(<WhatStoppedYou moment="NO_FILE" />);
-    fireEvent.press(await screen.findByText('Not now'));
-    await waitFor(() => expect(screen.queryByText('Not now')).not.toBeOnTheScreen());
+    fireEvent.press(await screen.findByText("I don't want to do it now"));
+    await waitFor(() => expect(screen.queryByText("I don't want to do it now")).not.toBeOnTheScreen());
     third.unmount();
 
     render(<WhatStoppedYou moment="NO_FILE" />);
-    expect(await screen.findByText('Last time you looked at adding a statement. What stopped you?')).toBeOnTheScreen();
+    expect(await screen.findByText('What got in the way when you tried to add a statement earlier?')).toBeOnTheScreen();
   });
 
   // Spec §4.3: a moment answered or skipped is not asked again for 30 days. Only the server knows
@@ -139,7 +139,7 @@ describe('WhatStoppedYou', () => {
 
     await settle();
     expect(question).toHaveBeenCalledWith('REFUSED');
-    expect(screen.queryByText('What will you do now?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What would you like to do now?')).not.toBeOnTheScreen();
     expect(answer).not.toHaveBeenCalled();
   });
 
@@ -148,27 +148,27 @@ describe('WhatStoppedYou', () => {
     render(<WhatStoppedYou moment="NOT_CONFIRMED" />);
 
     await settle();
-    expect(screen.queryByText('What made you stop?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What made it difficult to save your statement?')).not.toBeOnTheScreen();
   });
 
   it('shows nothing while the server is being asked, framed or not', () => {
     question.mockReturnValue(new Promise(() => {}));
     render(<WhatStoppedYou moment="REFUSED" framed />);
 
-    expect(screen.queryByText('What will you do now?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What would you like to do now?')).not.toBeOnTheScreen();
     expect(screen.queryByTestId('what-stopped-you-frame')).not.toBeOnTheScreen();
   });
 
   it('a question the server chose shows at once, without asking again', () => {
     render(<WhatStoppedYou moment="NO_FILE" chosenByServer />);
 
-    expect(screen.getByText('Last time you looked at adding a statement. What stopped you?')).toBeOnTheScreen();
+    expect(screen.getByText('What got in the way when you tried to add a statement earlier?')).toBeOnTheScreen();
     expect(question).not.toHaveBeenCalled();
   });
 
   it('noTextInput', async () => {
     render(<WhatStoppedYou moment="NO_FILE" />);
-    await screen.findByText('Last time you looked at adding a statement. What stopped you?');
+    await screen.findByText('What got in the way when you tried to add a statement earlier?');
     expect(screen.UNSAFE_queryAllByType(TextInput)).toHaveLength(0);
   });
 });

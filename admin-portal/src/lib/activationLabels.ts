@@ -20,26 +20,26 @@ export const STEP_ORDER = Object.keys(STEP_LABELS) as FunnelStep[];
 
 /** Each moment's question, word for word as the apps ask it (spec §4.1). */
 export const MOMENT_QUESTIONS: Record<ActivationMomentName, string> = {
-  NO_FILE: 'Last time you looked at adding a statement. What stopped you?',
-  REFUSED: 'What will you do now?',
-  NOT_CONFIRMED: 'What made you stop?',
+  NO_FILE: 'What got in the way when you tried to add a statement earlier?',
+  REFUSED: 'What would you like to do now?',
+  NOT_CONFIRMED: 'What made it difficult to save your statement?',
 };
 
 /** The answers as the apps show them (spec §4.1); SKIPPED is the visible "Skip". */
 export const ANSWER_LABELS: Record<ActivationAnswerName, string> = {
-  NO_STATEMENT: "I don't have my statement",
+  NO_STATEMENT: "I don't have a statement to add",
   NOT_COMFORTABLE: "I'm not comfortable uploading it",
-  DIDNT_KNOW_HOW: "I didn't know how",
-  NO_POINT_YET: "I didn't see the point yet",
-  NOT_NOW: 'Not now',
-  TRY_ANOTHER_FILE: 'Try another file',
+  DIDNT_KNOW_HOW: "I wasn't sure how to do it",
+  NO_POINT_YET: "I didn't see how it would help",
+  NOT_NOW: "I don't want to do it now",
+  TRY_ANOTHER_FILE: "I'll try another file",
   NO_OTHER_STATEMENT: "I don't have another statement",
-  DONT_UNDERSTAND_FAILURE: "I don't understand why it failed",
-  LEAVE_FOR_NOW: 'Leave it for now',
-  ROWS_LOOKED_WRONG: 'The rows looked wrong',
-  WRONG_FILE: 'I uploaded the wrong file',
-  NOT_READY_TO_SAVE: "I'm not ready to save it",
-  COME_BACK_LATER: "I'll come back to it",
+  DONT_UNDERSTAND_FAILURE: "I don't understand what went wrong",
+  LEAVE_FOR_NOW: "I'll leave it for now",
+  ROWS_LOOKED_WRONG: "The transactions didn't look right",
+  WRONG_FILE: 'I chose the wrong file',
+  NOT_READY_TO_SAVE: "I'm not ready to save it yet",
+  COME_BACK_LATER: "I'll come back to it later",
   SKIPPED: 'Skip',
 };
 

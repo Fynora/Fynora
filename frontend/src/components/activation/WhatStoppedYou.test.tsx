@@ -23,24 +23,24 @@ describe('WhatStoppedYou', () => {
 
   it('rendersEachMomentsExactCopy', async () => {
     const { unmount } = render(<WhatStoppedYou moment="NO_FILE" />);
-    expect(await screen.findByText('Last time you looked at adding a statement. What stopped you?')).toBeInTheDocument();
+    expect(await screen.findByText('What got in the way when you tried to add a statement earlier?')).toBeInTheDocument();
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
-      "I don't have my statement", "I'm not comfortable uploading it", "I didn't know how",
-      "I didn't see the point yet", 'Not now', 'Skip',
+      "I don't have a statement to add", "I'm not comfortable uploading it", "I wasn't sure how to do it",
+      "I didn't see how it would help", "I don't want to do it now", 'Skip',
     ]);
     unmount();
 
     const refused = render(<WhatStoppedYou moment="REFUSED" />);
-    expect(await screen.findByText('What will you do now?')).toBeInTheDocument();
+    expect(await screen.findByText('What would you like to do now?')).toBeInTheDocument();
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'Try another file', "I don't have another statement", "I don't understand why it failed", 'Leave it for now', 'Skip',
+      "I'll try another file", "I don't have another statement", "I don't understand what went wrong", "I'll leave it for now", 'Skip',
     ]);
     refused.unmount();
 
     render(<WhatStoppedYou moment="NOT_CONFIRMED" />);
-    expect(await screen.findByText('What made you stop?')).toBeInTheDocument();
+    expect(await screen.findByText('What made it difficult to save your statement?')).toBeInTheDocument();
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'The transactions looked wrong', 'I uploaded the wrong file', "I'm not ready to save it", "I'll come back to it", 'Skip',
+      "The transactions didn't look right", 'I chose the wrong file', "I'm not ready to save it yet", "I'll come back to it later", 'Skip',
     ]);
   });
 
@@ -48,7 +48,7 @@ describe('WhatStoppedYou', () => {
     const onDone = vi.fn();
     render(<WhatStoppedYou moment="REFUSED" onDone={onDone} />);
 
-    await userEvent.click(await screen.findByRole('button', { name: "I don't understand why it failed" }));
+    await userEvent.click(await screen.findByRole('button', { name: "I don't understand what went wrong" }));
 
     expect(answer).toHaveBeenCalledWith('REFUSED', 'DONT_UNDERSTAND_FAILURE');
     expect(await screen.findByText('Thanks.')).toBeInTheDocument();
@@ -69,7 +69,7 @@ describe('WhatStoppedYou', () => {
     const onDone = vi.fn();
     const { container } = render(<WhatStoppedYou moment="NO_FILE" onDone={onDone} />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
+    await userEvent.click(await screen.findByRole('button', { name: "I don't want to do it now" }));
 
     await waitFor(() => expect(container).toBeEmptyDOMElement());
     expect(onDone).toHaveBeenCalledTimes(1);
@@ -80,8 +80,8 @@ describe('WhatStoppedYou', () => {
     answer.mockImplementation(() => new Promise<undefined>((r) => { resolve = () => r(undefined); }));
     render(<WhatStoppedYou moment="NO_FILE" />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
-    await userEvent.click(screen.getByRole('button', { name: "I didn't know how" }));
+    await userEvent.click(await screen.findByRole('button', { name: "I don't want to do it now" }));
+    await userEvent.click(screen.getByRole('button', { name: "I wasn't sure how to do it" }));
     resolve();
 
     expect(answer).toHaveBeenCalledTimes(1);
@@ -90,7 +90,7 @@ describe('WhatStoppedYou', () => {
   // The server takes one answer a day; a question it would refuse is not worth showing.
   it('shows no further question today once one was answered', async () => {
     const first = render(<WhatStoppedYou moment="REFUSED" />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Try another file' }));
+    await userEvent.click(await screen.findByRole('button', { name: "I'll try another file" }));
     expect(await screen.findByText('Thanks.')).toBeInTheDocument();
     first.unmount();
 
@@ -111,12 +111,12 @@ describe('WhatStoppedYou', () => {
     resetActivationAnsweredForTests();
     answer.mockRejectedValueOnce(new Error('Network Error'));
     const third = render(<WhatStoppedYou moment="NO_FILE" />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
+    await userEvent.click(await screen.findByRole('button', { name: "I don't want to do it now" }));
     await waitFor(() => expect(third.container).toBeEmptyDOMElement());
     third.unmount();
 
     render(<WhatStoppedYou moment="NO_FILE" />);
-    expect(await screen.findByText('Last time you looked at adding a statement. What stopped you?')).toBeInTheDocument();
+    expect(await screen.findByText('What got in the way when you tried to add a statement earlier?')).toBeInTheDocument();
   });
 
   // Spec §4.3: a moment answered or skipped is not asked again for 30 days. Only the server knows
@@ -150,13 +150,13 @@ describe('WhatStoppedYou', () => {
   it('a question the server chose shows at once, without asking again', () => {
     render(<WhatStoppedYou moment="NO_FILE" chosenByServer />);
 
-    expect(screen.getByText('Last time you looked at adding a statement. What stopped you?')).toBeInTheDocument();
+    expect(screen.getByText('What got in the way when you tried to add a statement earlier?')).toBeInTheDocument();
     expect(question).not.toHaveBeenCalled();
   });
 
   it('noTextInput', async () => {
     const { container } = render(<WhatStoppedYou moment="NO_FILE" />);
-    await screen.findByText('Last time you looked at adding a statement. What stopped you?');
+    await screen.findByText('What got in the way when you tried to add a statement earlier?');
     expect(container.querySelector('input, textarea, [contenteditable]')).toBeNull();
   });
 });

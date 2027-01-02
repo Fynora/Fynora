@@ -475,11 +475,11 @@ describe('discarding', () => {
     await choose();
     await checking();
     await discard();
-    expect(await screen.findByText('What made you stop?')).toBeInTheDocument();
+    expect(await screen.findByText('What made it difficult to save your statement?')).toBeInTheDocument();
     expect(importApi.discardSession).toHaveBeenCalledWith('s1', null, true);
     vi.mocked(importApi.stageCsv).mockReturnValue(new Promise(() => {}));
     await choose();
-    await waitFor(() => expect(screen.queryByText('What made you stop?')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('What made it difficult to save your statement?')).toBeNull());
   });
   it('stays, says so and asks nothing when it did not work', async () => {
     vi.mocked(importApi.discardSession).mockRejectedValue(new Error('boom'));
@@ -487,7 +487,7 @@ describe('discarding', () => {
     await checking();
     await discard();
     expect(await screen.findByText("We couldn't discard this unfinished import. Please try again.")).toBeInTheDocument();
-    expect(screen.queryByText('What made you stop?')).toBeNull();
+    expect(screen.queryByText('What made it difficult to save your statement?')).toBeNull();
   });
   it('leaving for another statement keeps it and asks nothing', async () => {
     localStorage.setItem('finora_name', 'Asha Rao');
@@ -500,7 +500,7 @@ describe('discarding', () => {
     expect(await button('Finish checking')).toBeInTheDocument();
     expect(importApi.discardSession).not.toHaveBeenCalled();
     expect(importApi.confirm).not.toHaveBeenCalled();
-    expect(screen.queryByText('What made you stop?')).toBeNull();
+    expect(screen.queryByText('What made it difficult to save your statement?')).toBeNull();
   });
 });
 

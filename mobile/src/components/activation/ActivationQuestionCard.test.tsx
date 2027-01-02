@@ -52,7 +52,7 @@ describe('ActivationQuestionCard', () => {
     question.mockResolvedValue('NO_FILE');
     renderCard();
 
-    expect(await screen.findByText('Last time you looked at adding a statement. What stopped you?')).toBeOnTheScreen();
+    expect(await screen.findByText('What got in the way when you tried to add a statement earlier?')).toBeOnTheScreen();
   });
 
   it('never shows a question cached from an earlier visit', async () => {
@@ -60,13 +60,13 @@ describe('ActivationQuestionCard', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     question.mockResolvedValue('NO_FILE');
     const first = render(<QueryClientProvider client={client}><ActivationQuestionCard /></QueryClientProvider>);
-    expect(await screen.findByText('Last time you looked at adding a statement. What stopped you?')).toBeOnTheScreen();
+    expect(await screen.findByText('What got in the way when you tried to add a statement earlier?')).toBeOnTheScreen();
     first.unmount();
 
     question.mockReturnValue(new Promise(() => {}));
     render(<QueryClientProvider client={client}><ActivationQuestionCard /></QueryClientProvider>);
 
-    expect(screen.queryByText('Last time you looked at adding a statement. What stopped you?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What got in the way when you tried to add a statement earlier?')).not.toBeOnTheScreen();
   });
 
   it('renders nothing once today is answered, whatever the server says', async () => {
@@ -84,7 +84,7 @@ describe('ActivationQuestionCard', () => {
     answer.mockRejectedValue({ response: { status: 409 } });
     renderCard();
 
-    fireEvent.press(await screen.findByText('Not now'));
+    fireEvent.press(await screen.findByText("I don't want to do it now"));
 
     await waitFor(() => expect(screen.queryByTestId('activation-question-card')).not.toBeOnTheScreen());
   });
@@ -93,7 +93,7 @@ describe('ActivationQuestionCard', () => {
     question.mockResolvedValue('NO_FILE');
     renderCard();
 
-    fireEvent.press(await screen.findByText('Not now'));
+    fireEvent.press(await screen.findByText("I don't want to do it now"));
 
     expect(await screen.findByText('Thanks.')).toBeOnTheScreen();
   });
@@ -121,7 +121,7 @@ describe('ActivationQuestionCard', () => {
   it('closing after an answer sends nothing more', async () => {
     question.mockResolvedValue('NO_FILE');
     renderCard();
-    fireEvent.press(await screen.findByText('Not now'));
+    fireEvent.press(await screen.findByText("I don't want to do it now"));
     await screen.findByText('Thanks.');
 
     fireEvent.press(screen.getByLabelText('Close'));
@@ -135,7 +135,7 @@ describe('ActivationQuestionCard', () => {
     question.mockResolvedValue('NO_FILE');
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     const view = render(<QueryClientProvider client={client}><ActivationQuestionCard /></QueryClientProvider>);
-    await screen.findByText('Last time you looked at adding a statement. What stopped you?');
+    await screen.findByText('What got in the way when you tried to add a statement earlier?');
 
     markActivationAnsweredToday();
     view.rerender(<QueryClientProvider client={client}><ActivationQuestionCard /></QueryClientProvider>);
@@ -147,7 +147,7 @@ describe('ActivationQuestionCard', () => {
     question.mockResolvedValue('NO_FILE');
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     const view = render(<QueryClientProvider client={client}><ActivationQuestionCard /></QueryClientProvider>);
-    fireEvent.press(await screen.findByText('Not now'));
+    fireEvent.press(await screen.findByText("I don't want to do it now"));
     await screen.findByText('Thanks.');
 
     view.rerender(<QueryClientProvider client={client}><ActivationQuestionCard /></QueryClientProvider>);

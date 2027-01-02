@@ -85,7 +85,7 @@ export const AUTH_ACCOUNT_SUSPENDED = 'AUTH_018';
 export const AUTH_REAUTH_REQUIRED = 'AUTH_019';
 
 // Gate 2a: two import codes that are not the statement being refused. BUSY means the file was never
-// judged (try again shortly); HELD means it went to the team for a look. "What will you do now?"
+// judged (try again shortly); HELD means it went to the team for a look. "What would you like to do now?"
 // is asked about neither -- see isStatementRefusal in importFailureMessages.ts.
 export const IMPORT_SYSTEM_BUSY = 'IMPORT_006';
 export const IMPORT_SESSION_HELD_FOR_REVIEW = 'IMPORT_016';
