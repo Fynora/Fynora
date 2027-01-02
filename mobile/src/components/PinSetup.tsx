@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,6 +25,10 @@ export const SAVED_MS = 800;
 
 const STEPS = 2;
 const NOTE = 'Your PIN stays on this phone.';
+const CHOOSE = 'Choose a 4-digit PIN';
+const AGAIN = 'Enter it once more';
+const SAVED = 'PIN set';
+const OFFER = 'Unlock with Face ID or fingerprint?';
 
 /**
  * Required PIN setup: shown before the app on any signed-in phone that has no PIN yet (right after
@@ -56,21 +60,38 @@ export function PinSetup({
   const [busy, setBusy] = useState(false);
 
   // The PIN is saved before "PIN set" shows. If this page goes away while it is up (Cancel on Change
-  // PIN, say), whoever opened it is still told, at once: the PIN did change.
+  // PIN, say), whoever opened it is still told, at once: the PIN did change. The same if it goes
+  // away while the PIN is still being written: they are told as soon as it is.
   const onDoneRef = useRef(onDone);
   useEffect(() => {
     onDoneRef.current = onDone;
   }, [onDone]);
+  const gone = useRef(false);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
       if (savedTimer.current === null) return;
       clearTimeout(savedTimer.current);
       savedTimer.current = null;
       onDoneRef.current();
-    },
-    []
-  );
+    };
+  }, []);
+
+  // Each page after the first is said aloud: nothing else tells a screen reader that the four digits
+  // were taken and what is wanted next. The first is found by reading the screen, like any page.
+  // Queued behind a message the pad is reading out (a PIN that could not be saved), not over it.
+  const page = step.kind;
+  const saidPage = useRef(page);
+  useEffect(() => {
+    if (saidPage.current === page) return;
+    saidPage.current = page;
+    AccessibilityInfo.announceForAccessibilityWithOptions(
+      { enter: CHOOSE, confirm: AGAIN, saved: SAVED, offer: OFFER }[page],
+      { queue: true }
+    );
+  }, [page]);
 
   async function shouldOffer(): Promise<boolean> {
     if (!offerBiometrics) return false;
@@ -95,6 +116,11 @@ export function PinSetup({
     } finally {
       setBusy(false);
     }
+    // The page went away while the PIN was being written: no "PIN set" to show, only its owner to tell.
+    if (gone.current) {
+      onDoneRef.current();
+      return;
+    }
     setStep({ kind: 'saved' });
     const shown = new Promise<void>((resolve) => {
       savedTimer.current = setTimeout(resolve, SAVED_MS);
@@ -104,7 +130,7 @@ export function PinSetup({
     if (savedTimer.current === null) return;
     savedTimer.current = null;
     if (offer) setStep({ kind: 'offer' });
-    else onDone();
+    else onDoneRef.current();
   }
 
   async function turnOnBiometrics() {
@@ -116,7 +142,7 @@ export function PinSetup({
     } finally {
       setBusy(false);
     }
-    onDone();
+    onDoneRef.current();
   }
 
   if (step.kind === 'offer') {
@@ -151,7 +177,7 @@ export function PinSetup({
             style={[typography.screenTitle, styles.offerTitle, { color: c.ink }]}
             accessibilityRole="header"
           >
-            Unlock with Face ID or fingerprint?
+            {OFFER}
           </Text>
           <Text maxFontSizeMultiplier={OFFER_TEXT_MAX_SCALE} style={[typography.bodyM, styles.offerText, { color: c.muted }]}>
             You can also unlock with your PIN, and change this in Settings.
@@ -159,7 +185,7 @@ export function PinSetup({
         </View>
         <View style={styles.actions}>
           <Button label="Turn on" onPress={() => void turnOnBiometrics()} loading={busy} />
-          <Button label="Not now" onPress={onDone} variant="link" disabled={busy} />
+          <Button label="Not now" onPress={() => onDoneRef.current()} variant="link" disabled={busy} />
         </View>
       </ScrollView>
     );
@@ -171,7 +197,7 @@ export function PinSetup({
         key="enter"
         brand={brand}
         progress={{ step: 1, of: STEPS }}
-        title="Choose a 4-digit PIN"
+        title={CHOOSE}
         subtitle="You'll use it each time you open Fynora on this phone."
         error={step.error}
         note={NOTE}
@@ -195,7 +221,7 @@ export function PinSetup({
       key="confirm"
       brand={brand}
       progress={{ step: 2, of: STEPS }}
-      title={step.kind === 'saved' ? 'PIN set' : 'Enter it once more'}
+      title={step.kind === 'saved' ? SAVED : AGAIN}
       subtitle={
         step.kind === 'saved'
           ? 'Fynora on this phone now opens with your PIN.'
@@ -203,7 +229,7 @@ export function PinSetup({
       }
       error={step.kind === 'confirm' ? step.error : null}
       errorAction={{ label: 'Choose a different PIN', onPress: chooseAgain }}
-      onBack={step.kind === 'confirm' && !busy ? chooseAgain : undefined}
+      onBack={chooseAgain}
       note={NOTE}
       busy={busy}
       done={step.kind === 'saved'}

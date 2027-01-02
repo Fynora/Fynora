@@ -13,7 +13,7 @@ import { SAVED_MS } from './PinSetup';
 import { AppAlert, getCurrentAppAlert, __resetAppAlertForTests } from '../lib/appAlert';
 import { AppBanner, __resetAppBannerForTests } from '../lib/appBanner';
 import { AuthProvider, useAuth } from '../context/AuthContext';
-import { ThemeProvider } from '../theme';
+import { FontsReadyProvider, ThemeProvider } from '../theme';
 import App from '../../App';
 import { setLaunchAnimationPlayedForTests } from './LaunchAnimation';
 
@@ -138,22 +138,28 @@ async function signInNow() {
   });
 }
 
-function renderGate(children = <Text>protected content</Text>, { launching = false } = {}) {
+function renderGate(children = <Text>protected content</Text>, { launching = false, fontsReady = true } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  const tree = (isLaunching: boolean) => (
+  const tree = (isLaunching: boolean, ready: boolean) => (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider>
-        <LaunchCoveredProvider value={isLaunching}>
-          <AuthProvider>
-            <LogoutHandle />
-            <AppLockGate>{children}</AppLockGate>
-          </AuthProvider>
-        </LaunchCoveredProvider>
-      </ThemeProvider>
+      <FontsReadyProvider value={ready}>
+        <ThemeProvider>
+          <LaunchCoveredProvider value={isLaunching}>
+            <AuthProvider>
+              <LogoutHandle />
+              <AppLockGate>{children}</AppLockGate>
+            </AuthProvider>
+          </LaunchCoveredProvider>
+        </ThemeProvider>
+      </FontsReadyProvider>
     </QueryClientProvider>
   );
-  const result = render(tree(launching));
-  return { ...result, setLaunching: (value: boolean) => result.rerender(tree(value)) };
+  const result = render(tree(launching, fontsReady));
+  return {
+    ...result,
+    setLaunching: (value: boolean) => result.rerender(tree(value, fontsReady)),
+    setFontsReady: (value: boolean) => result.rerender(tree(launching, value)),
+  };
 }
 
 let mounts = 0;
@@ -400,6 +406,43 @@ describe('AppLockGate', () => {
       expect(mockedAuthenticateAsync).not.toHaveBeenCalled();
       expect(screen.queryByText(LOCK_TEXT)).toBeNull();
       expect(screen.getByText('protected content')).toBeTruthy();
+    });
+  });
+
+  // The PIN pages draw in the app's own fonts. On iOS a line laid out before its font is registered
+  // keeps the system font for as long as it stays on screen, and these pages are up before the
+  // navigator, which is the only other thing that waits for the fonts.
+  describe('the fonts', () => {
+    it('holds the lock screen back until the fonts are in, with nothing of the app shown meanwhile', async () => {
+      await signInWithPin();
+      const { setFontsReady } = renderGate(undefined, { fontsReady: false });
+      await waitFor(() => expect(appLock.isLocked()).toBe(true));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+
+      expect(screen.queryByText(LOCK_TEXT, { includeHiddenElements: true })).toBeNull();
+      expect(screen.queryByText('protected content', { includeHiddenElements: true })).toBeNull();
+
+      setFontsReady(true);
+      expect(await screen.findByText(LOCK_TEXT)).toBeTruthy();
+      await typePin(PIN);
+      expect(await screen.findByText('protected content')).toBeTruthy();
+    });
+
+    it('holds PIN setup back until the fonts are in', async () => {
+      await signIn();
+      const { setFontsReady } = renderGate(undefined, { fontsReady: false });
+      await waitFor(() => expect(appLock.isLocked()).toBe(true));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+
+      expect(screen.queryByText('Choose a 4-digit PIN', { includeHiddenElements: true })).toBeNull();
+      expect(screen.queryByText('protected content', { includeHiddenElements: true })).toBeNull();
+
+      setFontsReady(true);
+      expect(await screen.findByText('Choose a 4-digit PIN')).toBeTruthy();
     });
   });
 

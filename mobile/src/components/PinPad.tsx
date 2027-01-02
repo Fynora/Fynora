@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   Animated,
+  BackHandler,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -60,8 +62,12 @@ export function PinBrand() {
  * marker (`progress`), a link under the error (`errorAction`), a line under the keys (`note`), a
  * Face ID / fingerprint key in the bottom-left (`onBiometric`) and the finished look (`done`).
  *
+ * The Back key is also what the Android back button does. It does nothing while `busy` and is not
+ * drawn once `done`, but its row keeps its height either way, so nothing under it moves.
+ *
  * When a PIN is turned away the boxes turn red and shake once; the red clears at the next digit. The
- * message stays, since it can carry how many tries are left.
+ * message stays, since it can carry how many tries are left. It is read aloud each time a PIN comes
+ * back with one: iOS has no live regions, and Android reads one only when its wording changes.
  *
  * At large text sizes the Fynora mark makes way for the wording, and whatever still does not fit
  * scrolls: every key has to be reachable, or the phone cannot be unlocked.
@@ -102,17 +108,29 @@ export function PinPad({
   const largeText = useLargeFontScale();
   const compact = useWindowDimensions().height < COMPACT_BELOW;
   const [digits, setDigits] = useState('');
+  // The same digits, for the keys to read. Two taps can arrive before the pad has drawn the first,
+  // and the second would then add itself to digits that are one short: a lost digit is a wrong PIN.
+  const typed = useRef('');
   // PINs handed over so far, and whether a digit has been typed since the last one.
   const [submitted, setSubmitted] = useState(0);
   const [typedSince, setTypedSince] = useState(false);
   const [offset] = useState(() => new Animated.Value(0));
-  const shakenFor = useRef(0);
+  // Which handed-over PIN the message on screen was last shaken and read aloud for, and what it
+  // said. None yet, so a pad that opens with a message already (a PIN that could not be saved)
+  // gives it too.
+  const answeredFor = useRef(-1);
+  const lastMessage = useRef<string | null>(null);
 
   // Once per PIN that comes back with a message. While `busy` the answer is not in yet, and the
   // message on screen is still the one for the PIN before.
   useEffect(() => {
-    if (!error || busy || submitted === shakenFor.current) return;
-    shakenFor.current = submitted;
+    if (!error || busy || submitted === answeredFor.current) return;
+    answeredFor.current = submitted;
+    const repeated = error === lastMessage.current;
+    lastMessage.current = error;
+    // Android reads the live region below by itself, but only when its wording changes.
+    // Queued, so a page change said at the same moment does not cut it off.
+    if (Platform.OS === 'ios' || repeated) AccessibilityInfo.announceForAccessibilityWithOptions(error, { queue: true });
     void Promise.resolve(AccessibilityInfo.isReduceMotionEnabled())
       .then((still) => {
         if (still) return;
@@ -123,14 +141,33 @@ export function PinPad({
       .catch(() => {});
   }, [error, busy, submitted, offset]);
 
+  // Android's back button is the Back key. Taken for as long as there is one, so that it cannot
+  // leave the app halfway through saving a PIN either; it just does nothing then.
+  const onBackRef = useRef(onBack);
+  useEffect(() => {
+    onBackRef.current = onBack;
+  }, [onBack]);
+  const hasBack = onBack !== undefined;
+  const canGoBack = !busy && !done;
+  useEffect(() => {
+    if (!hasBack) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (canGoBack) onBackRef.current?.();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [hasBack, canGoBack]);
+
   function pressDigit(d: string) {
     if (busy || done) return;
-    const next = digits + d;
+    const next = typed.current + d;
     if (next.length < PIN_LENGTH) {
+      typed.current = next;
       setDigits(next);
       setTypedSince(true);
       return;
     }
+    typed.current = '';
     setDigits('');
     setTypedSince(false);
     setSubmitted((n) => n + 1);
@@ -139,7 +176,8 @@ export function PinPad({
 
   function pressDelete() {
     if (busy || done) return;
-    setDigits((current) => current.slice(0, -1));
+    typed.current = typed.current.slice(0, -1);
+    setDigits(typed.current);
   }
 
   const turnedAway = !!error && !busy && !typedSince && !done;
@@ -153,40 +191,16 @@ export function PinPad({
     return { borderColor, backgroundColor: c.card }; // glass-exempt: PIN boxes sit on the opaque PIN page, which is never translucent
   }
 
-  const key = (
-    label: string,
-    onPress: () => void,
-    content: ReactNode,
-    accessibilityLabel = label,
-    tile = true
-  ) => (
-    <Pressable
-      key={accessibilityLabel}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.key,
-        { height: keyHeight },
-        tile
-          ? { borderWidth: 1, borderColor: c.border, backgroundColor: pressed ? c.border : c.card }
-          : { backgroundColor: pressed ? c.border : 'transparent' },
-      ]}
-    >
-      {content}
-    </Pressable>
-  );
-  const digitKey = (d: string) =>
-    key(
-      d,
-      () => pressDigit(d),
+  const digitKey = (d: string) => (
+    <PadKey key={d} label={d} height={keyHeight} off={done} onPress={() => pressDigit(d)}>
       <Text
         maxFontSizeMultiplier={TEXT_MAX_SCALE}
         style={[typography.numberL, compact ? styles.keyTextCompact : null, { color: c.ink }]}
       >
         {d}
       </Text>
-    );
+    </PadKey>
+  );
 
   return (
     <ScrollView
@@ -202,12 +216,13 @@ export function PinPad({
       alwaysBounceVertical={false}
     >
       {onBack || (brand && !largeText) ? (
-        <View style={styles.header}>
-          {onBack ? (
+        <View testID="pin-pad-header" style={styles.header}>
+          {onBack && !done ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Back"
               onPress={onBack}
+              disabled={busy}
               style={({ pressed }) => [
                 styles.back,
                 { borderColor: c.border, backgroundColor: pressed ? c.border : c.card },
@@ -286,12 +301,17 @@ export function PinPad({
           <View key={row.join('')} style={styles.row}>{row.map(digitKey)}</View>
         ))}
         <View style={styles.row}>
-          {onBiometric
-            ? key('biometric', onBiometric, <Ionicons name="finger-print" size={28} color={c.ink} />,
-                'Unlock with Face ID or fingerprint', false)
-            : <View style={styles.keySpacer} />}
+          {onBiometric ? (
+            <PadKey label="Unlock with Face ID or fingerprint" height={keyHeight} off={done} plain onPress={onBiometric}>
+              <Ionicons name="finger-print" size={28} color={c.ink} />
+            </PadKey>
+          ) : (
+            <View style={styles.keySpacer} />
+          )}
           {digitKey('0')}
-          {key('Delete', pressDelete, <Ionicons name="backspace-outline" size={26} color={c.ink} />, 'Delete', false)}
+          <PadKey label="Delete" height={keyHeight} off={done} plain onPress={() => pressDelete()}>
+            <Ionicons name="backspace-outline" size={26} color={c.ink} />
+          </PadKey>
         </View>
       </View>
 
@@ -305,6 +325,43 @@ export function PinPad({
       ) : null}
       {footer ? <View style={styles.footer}>{footer}</View> : null}
     </ScrollView>
+  );
+}
+
+/** One key of the pad. The digits are tiles; the Face ID / fingerprint and Delete keys are `plain`. */
+function PadKey({
+  label,
+  height,
+  onPress,
+  off,
+  plain = false,
+  children,
+}: {
+  label: string;
+  height: number;
+  onPress: () => void;
+  /** Faded by the pad once it is done, and said to be off as well. */
+  off: boolean;
+  plain?: boolean;
+  children: ReactNode;
+}) {
+  const c = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      disabled={off}
+      style={({ pressed }) => [
+        styles.key,
+        { height },
+        plain
+          ? { backgroundColor: pressed ? c.border : 'transparent' }
+          : { borderWidth: 1, borderColor: c.border, backgroundColor: pressed ? c.border : c.card },
+      ]}
+    >
+      {children}
+    </Pressable>
   );
 }
 

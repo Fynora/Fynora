@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { Dimensions } from 'react-native';
+import { AccessibilityInfo, BackHandler, Dimensions } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { PinSetup, SAVED_MS } from './PinSetup';
@@ -95,6 +95,117 @@ describe('PinSetup', () => {
       await new Promise((resolve) => setTimeout(resolve, SAVED_MS + 200));
     });
     expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  // Change PIN has no Fynora name above the pad, so the Back key is all that holds the top row open.
+  it('keeps the heading and boxes where they were when it says the PIN is set', async () => {
+    renderSetup({ brand: false, offerBiometrics: false });
+
+    await type('4821');
+    await screen.findByText(AGAIN);
+    expect(screen.getByTestId('pin-pad-header')).toBeTruthy();
+    await type('4821');
+    await screen.findByText('PIN set');
+
+    expect(screen.getByTestId('pin-pad-header')).toBeTruthy();
+    expect(screen.queryByLabelText('Back')).toBeNull();
+  });
+
+  it('tells the owner it has now, not the one it had when the PIN was typed', async () => {
+    const first = jest.fn();
+    const second = jest.fn();
+    const view = render(
+      <ThemeProvider>
+        <PinSetup onDone={first} offerBiometrics={false} />
+      </ThemeProvider>
+    );
+
+    await type('4821');
+    await screen.findByText(AGAIN);
+    await type('4821');
+    await screen.findByText('PIN set');
+    view.rerender(
+      <ThemeProvider>
+        <PinSetup onDone={second} offerBiometrics={false} />
+      </ThemeProvider>
+    );
+
+    await waitFor(() => expect(second).toHaveBeenCalledTimes(1), AFTER_PIN_SET);
+    expect(first).not.toHaveBeenCalled();
+  });
+
+  // Cancel on Change PIN can land while the PIN is being written. It is saved all the same, so the
+  // owner hears of it as soon as it is, not after a "PIN set" that nobody is shown.
+  it('tells its owner as soon as the PIN is saved when it went away while saving', async () => {
+    let finishSaving: () => void = () => {};
+    const setPin = jest.spyOn(pinLock, 'setPin').mockImplementation(
+      () => new Promise<void>((resolve) => { finishSaving = resolve; })
+    );
+    try {
+      const { onDone, unmount } = renderSetup({ offerBiometrics: false });
+      await type('4821');
+      await screen.findByText(AGAIN);
+      await type('4821');
+      expect(setPin).toHaveBeenCalledWith('4821');
+      unmount();
+      expect(onDone).not.toHaveBeenCalled();
+
+      await act(async () => {
+        finishSaving();
+      });
+
+      expect(onDone).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, SAVED_MS + 200));
+      });
+      expect(onDone).toHaveBeenCalledTimes(1);
+    } finally {
+      setPin.mockRestore();
+    }
+  });
+
+  it('says each new page aloud for a screen reader', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => {});
+    try {
+      renderSetup({ offerBiometrics: false });
+      expect(announce).not.toHaveBeenCalled();
+
+      await type('4821');
+      await screen.findByText(AGAIN);
+      expect(announce).toHaveBeenLastCalledWith(AGAIN, { queue: true });
+
+      await type('4821');
+      await screen.findByText('PIN set');
+      expect(announce).toHaveBeenLastCalledWith('PIN set', { queue: true });
+    } finally {
+      announce.mockRestore();
+    }
+  });
+
+  it('goes back to the first step on the Android back button', async () => {
+    const handlers: (() => boolean)[] = [];
+    const listen = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, listener) => {
+      const entry = listener as () => boolean;
+      handlers.push(entry);
+      return { remove: jest.fn(() => handlers.splice(handlers.indexOf(entry), 1)) };
+    });
+    try {
+      renderSetup();
+      // Nothing to go back to on the first step: the button does what it does everywhere else.
+      expect(handlers).toHaveLength(0);
+      await type('4821');
+      await screen.findByText(AGAIN);
+
+      let handled = false;
+      await act(async () => {
+        handled = [...handlers].reverse().some((handler) => handler());
+      });
+
+      expect(handled).toBe(true);
+      expect(await screen.findByText(CHOOSE)).toBeTruthy();
+    } finally {
+      listen.mockRestore();
+    }
   });
 
   it('tells its owner nothing when it goes away before a PIN is saved', async () => {

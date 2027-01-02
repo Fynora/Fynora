@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
-import { Dimensions, StyleSheet, Text } from 'react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { AccessibilityInfo, BackHandler, Dimensions, Platform, StyleSheet, Text } from 'react-native';
 import { PinPad } from './PinPad';
 import { ThemeProvider } from '../theme';
 
@@ -88,6 +88,84 @@ describe('PinPad', () => {
     expect(screen.getByLabelText('4 of 4 digits entered')).toBeTruthy();
   });
 
+  // Two taps can reach the pad before it has drawn the first one. Neither may be lost: a PIN one
+  // digit short is a wrong PIN, and wrong PINs are counted.
+  it('counts every digit when keys land before the pad is drawn again', () => {
+    const { onComplete } = renderPad();
+
+    act(() => {
+      press('1', '2');
+    });
+    expect(screen.getByLabelText('2 of 4 digits entered')).toBeTruthy();
+
+    act(() => {
+      press('3', '4', '5');
+    });
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete).toHaveBeenCalledWith('1234');
+    expect(screen.getByLabelText('1 of 4 digits entered')).toBeTruthy();
+  });
+
+  describe('the Back key', () => {
+    let handlers: (() => boolean)[];
+    const pressAndroidBack = () => [...handlers].reverse().some((handler) => handler());
+
+    let listen: jest.SpyInstance;
+
+    beforeEach(() => {
+      handlers = [];
+      listen = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, listener) => {
+        const entry = listener as () => boolean;
+        handlers.push(entry);
+        return { remove: jest.fn(() => handlers.splice(handlers.indexOf(entry), 1)) };
+      });
+    });
+
+    afterEach(() => listen.mockRestore());
+
+    it('keeps its room but goes away once done, so nothing under it moves', () => {
+      const onBack = jest.fn();
+      renderPad({ onBack, done: true });
+      expect(screen.getByTestId('pin-pad-header')).toBeTruthy();
+      expect(screen.queryByLabelText('Back')).toBeNull();
+    });
+
+    it('stays where it is but does nothing while busy', () => {
+      const onBack = jest.fn();
+      renderPad({ onBack, busy: true });
+      fireEvent.press(screen.getByLabelText('Back'));
+      expect(onBack).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('Back').props.accessibilityState).toMatchObject({ disabled: true });
+    });
+
+    it('is what the Android back button does', () => {
+      const onBack = jest.fn();
+      renderPad({ onBack });
+      let handled = false;
+      act(() => {
+        handled = pressAndroidBack();
+      });
+      expect(handled).toBe(true);
+      expect(onBack).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the Android back button from leaving the app while busy or done, and goes nowhere', () => {
+      const onBack = jest.fn();
+      renderPad({ onBack, busy: true });
+      expect(pressAndroidBack()).toBe(true);
+      screen.unmount();
+
+      renderPad({ onBack, done: true });
+      expect(pressAndroidBack()).toBe(true);
+      expect(onBack).not.toHaveBeenCalled();
+    });
+
+    it('leaves the Android back button alone on a pad with no Back key', () => {
+      renderPad();
+      expect(handlers).toHaveLength(0);
+    });
+  });
+
   describe('when a PIN is turned away', () => {
     const border = (i: number) => StyleSheet.flatten(screen.getByTestId(`pin-box-${i}`).props.style).borderColor;
 
@@ -135,6 +213,56 @@ describe('PinPad', () => {
 
       renderPad({ error: "We couldn't save your PIN. Please try again." });
       expect(border(3)).not.toBe(plain);
+    });
+
+    describe('for a screen reader', () => {
+      let announce: jest.SpyInstance;
+
+      beforeEach(() => {
+        announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => {});
+      });
+
+      afterEach(() => announce.mockRestore());
+
+      // iOS has no live regions: the message is read only if it is announced.
+      it('reads the message aloud on an iPhone, each time a PIN comes back', () => {
+        render(<Harness />);
+        expect(announce).not.toHaveBeenCalled();
+
+        press('1', '2', '3', '4');
+        expect(announce).toHaveBeenCalledTimes(1);
+        expect(announce).toHaveBeenLastCalledWith('Wrong PIN.', { queue: true });
+
+        press('5', '6', '7', '8');
+        expect(announce).toHaveBeenCalledTimes(2);
+      });
+
+      // Android reads a live region when its wording changes, so only a repeat needs saying.
+      it('reads only a repeated message aloud on Android, where the first is read by itself', () => {
+        const android = jest.replaceProperty(Platform, 'OS', 'android');
+        try {
+          render(<Harness />);
+          press('1', '2', '3', '4');
+          expect(announce).not.toHaveBeenCalled();
+
+          press('5', '6', '7', '8');
+          expect(announce).toHaveBeenCalledTimes(1);
+          expect(announce).toHaveBeenLastCalledWith('Wrong PIN.', { queue: true });
+        } finally {
+          android.restore();
+        }
+      });
+
+      it('reads a message the pad opens with', () => {
+        renderPad({ error: "We couldn't save your PIN. Please try again." });
+        expect(announce).toHaveBeenCalledWith("We couldn't save your PIN. Please try again.", { queue: true });
+      });
+
+      it('says nothing while the answer is not in yet', () => {
+        const view = render(<Harness busy />);
+        view.rerender(<Harness busy />);
+        expect(announce).not.toHaveBeenCalled();
+      });
     });
   });
 
