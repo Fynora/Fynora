@@ -243,12 +243,18 @@ throwaway and holds nothing — and copying those values into Railway is the obv
 so it is refused by name.
 
 Anonymous access and sign-up are disabled in the image rather than left to Railway variables, so
-they cannot be lost by someone recreating the service.
+they cannot be lost by someone recreating the service. So is Grafana's own `/metrics` page
+(`GF_METRICS_ENABLED=false`): it needs no sign-in, and it tells any caller the exact version and
+how many users and dashboards exist.
 
 **A public domain is a real choice, not a formality.** Grafana holds no customer data — the same
 counters, queue depths and JVM internals the scrape carries — but it is still reconnaissance, and a
 domain puts a login page on the internet. Skip the domain and reach it through Railway's own console
 if the weekly review is rare enough to make that bearable.
+
+With a domain, the admin password is the only thing between the internet and the dashboards, so
+the Grafana build matters: keep the `FROM` line in `grafana/Dockerfile` on a build that carries
+Grafana's published security fixes, and check a running service's build at `/api/health`.
 
 If you do generate one, set `GF_SERVER_ROOT_URL` to `https://<that domain>` so login redirects
 resolve correctly behind Railway's proxy.

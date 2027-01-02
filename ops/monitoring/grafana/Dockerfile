@@ -40,7 +40,11 @@ RUN set -eux; \
     ! grep -q "http://prometheus:9090" provisioning/datasources/prometheus.yml; \
     test -f dashboards/navigation-usage.json
 
-FROM grafana/grafana:11.2.0
+# The newest build of the 11.2 line. 11.2.0 was below the fixed builds for two published Grafana
+# advisories (CVE-2024-9264, fixed from 11.2.1+security-01; CVE-2025-4123, fixed from
+# 11.2.9+security-01), on a service that can carry a public domain. Staying on the same minor line
+# keeps Grafana's own database schema where it is, so this is a restart and not a migration.
+FROM grafana/grafana:11.2.10-security-01
 
 USER root
 COPY --from=config /render/provisioning /etc/grafana/provisioning
@@ -57,12 +61,17 @@ USER 472
 # The admin PASSWORD is deliberately NOT set here: a password baked into an image is in the registry
 # and in this repository's build logs. It arrives as a Railway variable, and
 # require-admin-password.sh refuses to start without one.
+#
+# GF_METRICS_ENABLED=false: Grafana serves its own /metrics page to anyone, with no sign-in, and on
+# a public domain that page gave the exact version, the user count and the dashboard count to
+# whoever asked. Nothing scrapes it -- Prometheus' only scrape job is the backend.
 ENV GF_AUTH_ANONYMOUS_ENABLED=false \
     GF_USERS_ALLOW_SIGN_UP=false \
     GF_SECURITY_ADMIN_USER=admin \
     GF_SECURITY_COOKIE_SECURE=true \
     GF_SECURITY_CONTENT_TYPE_PROTECTION=true \
     GF_ANALYTICS_REPORTING_ENABLED=false \
-    GF_ANALYTICS_CHECK_FOR_UPDATES=false
+    GF_ANALYTICS_CHECK_FOR_UPDATES=false \
+    GF_METRICS_ENABLED=false
 
 ENTRYPOINT [ "/usr/local/bin/require-admin-password.sh" ]
