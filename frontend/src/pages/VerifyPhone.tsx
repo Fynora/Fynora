@@ -201,9 +201,9 @@ export default function VerifyPhone() {
   useEffect(() => {
     if (startedRef.current) return;
     startedRef.current = true;
-    // Found in review while widening how this page gets linked to (the welcome email now points
-    // here directly instead of via /app): this route is `allowUnverified`, so ProtectedRoute lets
-    // an ALREADY-verified user land on it too -- e.g. reopening the welcome email after finishing
+    // Found in review while widening how this page gets linked to (welcome emails sent
+    // before 2027 link here): this route is `allowUnverified`, so ProtectedRoute lets
+    // an ALREADY-verified user land on it too -- e.g. reopening one of those after finishing
     // verification some other way, or a stale bookmark. Nothing else links here for a verified
     // user (no Settings entry point re-uses this page), so there's no legitimate reason to be here
     // once phoneVerified is true. Without this guard, mount would auto-fire startVerification()

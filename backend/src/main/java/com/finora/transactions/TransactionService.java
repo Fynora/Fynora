@@ -737,7 +737,7 @@ public class TransactionService {
         SmsResult result = smsProvider.sendTransactionAlert(
                 user.getPhoneNumber(), t.getDescription(), t.getAmount(), t.getTxnType().name());
         // recordEvenOnRollback, not record: this runs inside afterCommit(), on the thread that
-        // just committed create()'s transaction -- see AuthService.register()'s welcome-email
+        // just committed create()'s transaction -- see AuthService.register()'s verification-email
         // block and AuditService#recordEvenOnRollback's own doc comment for why a plain record()
         // silently loses the write there.
         auditService.recordEvenOnRollback(userId, "SMS_SENT", "User", userId, Map.of(

@@ -33,6 +33,7 @@ class AuthServiceVerifyPhoneTest {
     private UserRepository userRepository;
     private PhoneVerificationProvider phoneVerificationProvider;
     private AuthService authService;
+    private final WelcomeEmail welcomeEmail = mock(WelcomeEmail.class);
     private final UUID userId = UUID.randomUUID();
 
     @BeforeEach
@@ -63,6 +64,7 @@ class AuthServiceVerifyPhoneTest {
                 mock(com.finora.service.AccountRequestThrottle.class),
                 mock(com.finora.service.TermsConsentService.class)
         );
+        authService.setWelcomeEmail(welcomeEmail);
     }
 
     private User userWith(String phoneNumber) {
@@ -74,12 +76,14 @@ class AuthServiceVerifyPhoneTest {
 
     @Test
     void verifyPhoneWithFirebase_withAMatchingPhoneNumber_marksThePhoneVerified() {
-        when(userRepository.findById(userId)).thenReturn(Optional.of(userWith("+919876500001")));
+        User user = userWith("+919876500001");
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(phoneVerificationProvider.verifyPhone("valid-firebase-token")).thenReturn(new PhoneVerificationProvider.VerifiedPhone("+919876500001", "test-proof"));
 
         var response = authService.verifyPhoneWithFirebase(userId, "valid-firebase-token");
 
         assertThat(response.message()).containsIgnoringCase("verified");
+        org.mockito.Mockito.verify(welcomeEmail).phoneVerified(user);
     }
 
     @Test
@@ -103,6 +107,7 @@ class AuthServiceVerifyPhoneTest {
         assertThatThrownBy(() -> authService.verifyPhoneWithFirebase(userId, "someone-elses-token"))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("doesn't match");
+        org.mockito.Mockito.verifyNoInteractions(welcomeEmail);
     }
 
     /**

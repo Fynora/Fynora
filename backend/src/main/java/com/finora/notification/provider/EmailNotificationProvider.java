@@ -7,6 +7,7 @@ import com.finora.notification.domain.NotificationCategory;
 import com.finora.notification.domain.NotificationChannel;
 import com.finora.notification.domain.NotificationType;
 import com.finora.repository.UserRepository;
+import com.finora.service.EmailBody;
 import com.finora.service.EmailLayout;
 import com.finora.service.EmailMessage;
 import com.finora.service.EmailProvider;
@@ -151,7 +152,7 @@ public class EmailNotificationProvider implements NotificationChannelProvider {
                 result = emailProvider.sendFirstStatementEmail(
                         u.getEmail(), ResendRequestEmail.firstNameOf(u.getFullName()), sealedQuestionOf(u.getId()));
             } else {
-                result = sendFor(u.getEmail(), notification);
+                result = sendFor(u, notification);
             }
             return result.success()
                     ? ChannelSendResult.success(PROVIDER_NAME, result.provider().name())
@@ -173,9 +174,15 @@ public class EmailNotificationProvider implements NotificationChannelProvider {
      * into plain title/message strings -- {@code bank}/{@code jobId} are never present in a
      * rendered {@code notification.getTitle()}/{@code getMessage()} otherwise.
      */
-    private EmailResult sendFor(String to, Notification notification) {
+    private EmailResult sendFor(User user, Notification notification) {
+        String to = user.getEmail();
+        boolean admin = User.SCOPE_ADMIN.equalsIgnoreCase(user.getAccountScope());
         Map<String, String> params = notification.getParams();
         return switch (notification.getType()) {
+            case NEW_SIGN_IN -> emailProvider.sendNewSignInEmail(to, params.get("device"), params.get("browser"),
+                    params.get("ip"), params.get("time"), admin);
+            case SIGN_IN_CODE_PAUSED -> emailProvider.sendSignInCodePausedEmail(to, params.get("count"),
+                    params.get("ip"), params.get("time"), admin);
             case IMPORT_STATEMENT_READY -> emailProvider.sendStatementReadyEmail(
                     to, params.get("bank"), params.get("jobId"));
             case IMPORT_STATEMENT_HELD -> emailProvider.sendStatementHeldEmail(to);
@@ -215,10 +222,8 @@ public class EmailNotificationProvider implements NotificationChannelProvider {
         }
     }
 
-    // Every DB-template email now goes out as branded HTML (EmailLayout), not the bare plain-text
-    // sentence this used to send verbatim -- found live in testing: "this one line is looking
-    // very bad". `text` still carries the original plain sentence as a fallback for clients that
-    // strip HTML entirely, which is cheap correctness EmailLayout's own escaping doesn't cost us.
+    // The types with no builder of their own: the template's words in the same frame as every other
+    // email, with a button where there is one obvious place to go.
     //
     // A FINANCIAL email carries the "turn these off" line (NotificationPreferenceService is where
     // that switch lives); SECURITY never does, since the resolver forces those on regardless.
@@ -226,16 +231,42 @@ public class EmailNotificationProvider implements NotificationChannelProvider {
             String subject, String body) {
         EmailMessage.Sender sender = SUPPORT_SENDER_TYPES.contains(type)
                 ? EmailMessage.Sender.SUPPORT : EmailMessage.Sender.DEFAULT;
-        String manageUrl = category == NotificationCategory.FINANCIAL
-                ? emailProperties.resolveBaseUrl(null) + EmailLayout.NOTIFICATION_SETTINGS_PATH
-                : null;
-        String html = EmailLayout.wrap(subject, body, sender == EmailMessage.Sender.SUPPORT,
-                emailProperties.getSupportFromAddress(), manageUrl);
-        // The plain-text part is what a text-only client shows instead of the HTML, so it needs the
-        // same opt-out line or that reader is never told how to stop these emails.
-        String text = manageUrl == null ? body
-                : body + "\n\nDon't want emails like this? Turn them off in your notification settings: "
-                        + manageUrl;
-        return new EmailMessage(to, subject, html, text, null, null, sender);
+        String baseUrl = emailProperties.resolveBaseUrl(null);
+        EmailLayout.Kind kind = kindOf(type);
+        String manageUrl = category == NotificationCategory.FINANCIAL && kind != EmailLayout.Kind.SECURITY
+                ? baseUrl + EmailLayout.NOTIFICATION_SETTINGS_PATH : null;
+        EmailBody content = new EmailBody().paragraphs(body);
+        addButton(content, type, baseUrl);
+        EmailLayout.Rendered email = EmailLayout.render(new EmailLayout.Frame(kind, null,
+                sender == EmailMessage.Sender.SUPPORT ? EmailLayout.Footer.SUPPORT_REPLY : EmailLayout.Footer.SUPPORT_LINK,
+                baseUrl, emailProperties.getSupportFromAddress(), manageUrl), subject, content);
+        return new EmailMessage(to, subject, email.html(), email.text(), null, null, sender);
+    }
+
+    static EmailLayout.Kind kindOf(NotificationType type) {
+        String name = type.name();
+        if (name.startsWith("IMPORT_") || name.startsWith("STATEMENT_")) return EmailLayout.Kind.STATEMENTS;
+        if (name.startsWith("SUPPORT_")) return EmailLayout.Kind.SUPPORT;
+        if (name.startsWith("REFERRAL_") || name.startsWith("SEALED_PASS_")) return EmailLayout.Kind.REWARDS;
+        if (name.startsWith("PEOPLE_")) return EmailLayout.Kind.PEOPLE;
+        return switch (type) {
+            case PASSWORD_CHANGED, NEW_SIGN_IN, SIGN_IN_CODE_PAUSED -> EmailLayout.Kind.SECURITY;
+            default -> EmailLayout.Kind.ACCOUNT;
+        };
+    }
+
+    /** None for the locked-statement password emails: they tell the reader to open Fynora themselves, and
+     *  a button in an email that asks for a password is what a fake one would have. */
+    private static void addButton(EmailBody content, NotificationType type, String baseUrl) {
+        switch (type) {
+            case STATEMENT_REFRESH_AVAILABLE, STATEMENT_CORRECTED_BY_SUPPORT ->
+                    content.button("Open your statements", baseUrl + "/app/statements");
+            case REFERRAL_FRIEND_SUBSCRIBED, REFERRAL_MILESTONE_REACHED, REFERRAL_REVERSED, SEALED_PASS_USED ->
+                    content.button("Open Refer and earn", baseUrl + "/app/referrals");
+            case REFERRAL_GRANT_ACTIVATED, SEALED_PASS_PLUS_STARTED ->
+                    content.button("Open Fynora", baseUrl + "/app/dashboard");
+            case SUPPORT_TICKET_DUPLICATE -> content.button("View your requests", baseUrl + "/app/support");
+            default -> { }
+        }
     }
 }

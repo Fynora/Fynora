@@ -4,32 +4,32 @@ import java.time.Year;
 import org.springframework.web.util.HtmlUtils;
 
 /**
- * The one branded HTML shell for every transactional email Fynora sends. Originally scoped to
- * just the two DB-template notification emails (IMPORT_STATEMENT_HELD, IMPORT_STATEMENT_READY,
- * "make the email beautiful", 2026-09-06); generalized here (premium redesign, 2026-09-11) to
- * also back every hardcoded email in {@link ResendEmailProvider}, so a customer recognizes a
- * Fynora email by its shell regardless of which send path produced it.
+ * The one frame every email Fynora sends is drawn in, so a customer recognises a Fynora email
+ * whichever part of the system sent it. The content goes in as an {@link EmailBody}.
  *
- * <p>Table-based layout with every style attribute inlined, not a {@code <style>} block or
- * external stylesheet -- the only layout approach that renders consistently across Outlook's Word
- * rendering engine, Gmail's stripped {@code <head>}, and everything in between. No web fonts
- * either (unreliable in mail clients); the font stack falls through to whatever system UI font
- * each client already has.
+ * <p>The look (approved by Sid, 2027-01-02): white card on a light grey page, the logo and name on
+ * the left, what kind of email it is on the right, generous space, and very little colour. Most of
+ * these are security emails, and a calm page reads as more trustworthy than a decorated one. Only the
+ * welcome and the Plus gift carry a dark card ({@link EmailCards}).
  *
- * <p>Colors are the product's actual brand palette (graphite/cream), not invented ones -- see
- * {@code frontend/src/index.css}'s {@code --color-primary}/{@code --color-primary-light} custom
- * properties, the source of truth this hardcodes hex equivalents of (a mail client cannot read a
- * CSS custom property, so there is no way to reference that file directly).
+ * <p>Tables, with every style inline: the layout that holds up in Outlook's Word engine and in Gmail,
+ * which drops {@code <style>} for some accounts. The inline sizes are the phone ones, and the
+ * {@code <style>} block only adds room on a wider screen, so a client that ignores it still shows a
+ * tidy page. No web fonts.
+ *
+ * <p>The logo is the one picture. It carries no words: the name beside it is text, so an email with
+ * pictures blocked still says who it is from.
  */
 public final class EmailLayout {
 
     private EmailLayout() {}
 
-    private static final String GRAPHITE = "#262A33";
-    private static final String CREAM = "#F4F1EC";
-    private static final String PAGE_BACKGROUND = "#F8FAFC";
-    private static final String BORDER = "#E5E7EB";
-    private static final String MUTED_TEXT = "#6B7280";
+    static final String GRAPHITE = "#1F232B";
+    static final String INK = "#1B1E24";
+    static final String MUTED = "#5B626D";
+    static final String LINE = "#E4E7EB";
+    static final String MINT = "#CDEBDC";
+    private static final String PAGE = "#F4F6F8";
     private static final String FONT_STACK =
             "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
@@ -37,23 +37,25 @@ public final class EmailLayout {
      *  (BILLING_INVOICE_ENTITY_NAME) before use -- not invented. */
     private static final String LEGAL_ENTITY = "Fynora Technovation LLP";
 
-    /**
-     * A call-to-action button, rendered as a table-based, Outlook-safe button rather than a bare
-     * {@code <a>} (several mail clients render a bare link as plain underlined text with no
-     * visual affordance). {@code url} is never escaped -- every caller today builds it from a
-     * backend-generated token link or a hardcoded in-app route, never from raw user input.
-     */
-    public record CtaButton(String label, String url) {}
+    /** In the web app's static files (frontend/public/email/). */
+    static final String LOGO_PATH = "/email/logo.png";
+
+    /** What kind of email this is, named at the top right. */
+    public enum Kind {
+        SECURITY("Security"), ACCOUNT("Your account"), WELCOME("Welcome"), GIFT("A gift"), BILLING("Billing"),
+        STATEMENTS("Statements"), PEOPLE("People"), REWARDS("Refer and earn"), SUPPORT("Support"), STAFF("Admin alert");
+
+        final String label;
+
+        Kind(String label) { this.label = label; }
+    }
 
     /**
-     * Which closing line appears above the always-present legal line.
+     * How a reader reaches a person.
      * <ul>
-     *   <li>{@code SUPPORT_REPLY}: this message went out from {@code support@} and a reply
-     *       reaches a person.</li>
-     *   <li>{@code SUPPORT_LINK}: this message went out from {@code noreply@}; a mailto link is
-     *       the real way to reach a person instead.</li>
-     *   <li>{@code NONE}: the body copy already covers how to get help (e.g. a billing email that
-     *       says "just reply to this email" inline), so no separate line is added.</li>
+     *   <li>{@code SUPPORT_REPLY}: sent from {@code support@}; a reply reaches a person.</li>
+     *   <li>{@code SUPPORT_LINK}: sent from {@code noreply@}; the support address is given instead.</li>
+     *   <li>{@code NONE}: the body already says, or the reader is staff.</li>
      * </ul>
      */
     public enum Footer { SUPPORT_REPLY, SUPPORT_LINK, NONE }
@@ -63,134 +65,145 @@ public final class EmailLayout {
     public static final String NOTIFICATION_SETTINGS_PATH = "/app/settings?tab=notifications";
 
     /**
-     * Legacy entry point -- unchanged behavior from the original single-purpose shell, still used
-     * by {@code EmailNotificationProvider} for any future {@code notification_templates}-driven
-     * email. {@code bodyText} is operator-authored plain text, HTML-escaped before insertion since
-     * a stray angle bracket in a database row must never corrupt the layout around it. See
-     * {@link #wrap(String, String, CtaButton, Footer, String)} for the trusted-HTML entry point
-     * every hardcoded Java email uses instead.
+     * Everything around the content.
+     *
+     * @param preview   the line an inbox shows after the subject; null for none
+     * @param baseUrl   the customer website, where the logo is served from
+     * @param supportAddress the configured support address, so a deployment that overrides it does
+     *                  not tell customers the old one
+     * @param manageUrl where the reader switches this kind of email off, or null for one that cannot
+     *                  be switched off. A security email must never carry it.
      */
-    public static String wrap(String heading, String bodyText, boolean supportSender, String supportAddress) {
-        return wrap(heading, bodyText, supportSender, supportAddress, null);
+    public record Frame(Kind kind, String preview, Footer footer, String baseUrl, String supportAddress, String manageUrl) {
+        public Frame {
+            if (kind == Kind.SECURITY && manageUrl != null) {
+                throw new IllegalArgumentException("A security email cannot offer an opt-out that does not exist");
+            }
+        }
     }
 
-    /** Legacy entry point plus {@code manageNotificationsUrl} -- see the trusted-HTML overload's
-     *  parameter doc. */
-    public static String wrap(String heading, String bodyText, boolean supportSender, String supportAddress,
-            String manageNotificationsUrl) {
-        String safeBody = HtmlUtils.htmlEscape(bodyText).replace("\n", "<br>");
-        Footer footer = supportSender ? Footer.SUPPORT_REPLY : Footer.SUPPORT_LINK;
-        String paragraph = "<p style=\"margin:0;font-size:15px;line-height:1.6;color:" + GRAPHITE
-                + ";\">" + safeBody + "</p>";
-        return wrap(heading, paragraph, null, footer, supportAddress, manageNotificationsUrl);
+    /** The finished email: the page, and the same words as plain text. */
+    public record Rendered(String html, String text) {}
+
+    public static Rendered render(Frame frame, String heading, EmailBody body) {
+        return new Rendered(page(frame, heading, body.html()),
+                heading + "\n\n" + body.plainText() + "\n\n--\n" + footerText(frame));
     }
 
     /**
-     * Wraps trusted, caller-built HTML (a heading plus body paragraphs, and an optional CTA
-     * button) in the branded shell every transactional email shares.
+     * An email to our own staff: the same frame around HTML the alert service wrote and escaped.
      *
-     * @param heading rendered large -- a customer's inbox already shows the subject line once, so
-     *                this restates the point of the email in plain language, not a page title.
-     * @param bodyHtml TRUSTED HTML the caller already built (a Java text block of {@code <p>}
-     *                 paragraphs) -- unlike the legacy overload above, this is never escaped.
-     *                 Every caller today is a hardcoded Java string literal, not operator- or
-     *                 user-authored markup; a caller that interpolates a dynamic value into it is
-     *                 responsible for escaping that value itself if it ever needs to.
-     * @param cta optional call-to-action button; {@code null} renders no button.
-     * @param footer which closing line appears above the always-present legal line.
-     * @param supportAddress the live, configured support address ({@code EmailProperties
-     *                       .getSupportFromAddress()}) -- passed in, not hardcoded, so a
-     *                       deployment that overrides {@code EMAIL_FROM_SUPPORT} doesn't leave
-     *                       this shell telling customers the old address.
+     * @param trustedHtml never escaped here
      */
-    public static String wrap(String heading, String bodyHtml, CtaButton cta, Footer footer,
-            String supportAddress) {
-        return wrap(heading, bodyHtml, cta, footer, supportAddress, null);
+    public static String staffAlert(String heading, String trustedHtml, String baseUrl) {
+        return page(new Frame(Kind.STAFF, null, Footer.NONE, baseUrl, "", null), heading, trustedHtml);
     }
 
-    /**
-     * As above, plus an opt-out line for an email the user can turn off.
-     *
-     * @param manageNotificationsUrl where the user switches this kind of email off (the settings
-     *                               screen's notification section), or {@code null} for an email
-     *                               that cannot be switched off -- security and account emails
-     *                               (password changed, sign-in code, account deleted), which must
-     *                               not carry a line promising an opt-out that does not exist.
-     */
-    public static String wrap(String heading, String bodyHtml, CtaButton cta, Footer footer,
-            String supportAddress, String manageNotificationsUrl) {
-        String safeHeading = HtmlUtils.htmlEscape(heading);
-        String safeSupportAddress = HtmlUtils.htmlEscape(supportAddress);
-        String footerLine = switch (footer) {
-            case SUPPORT_REPLY -> "Questions? Reply to this email.";
-            case SUPPORT_LINK -> "Need help? Email <a href=\"mailto:" + safeSupportAddress
-                    + "\" style=\"color:" + GRAPHITE + ";\">" + safeSupportAddress + "</a>.";
-            case NONE -> "";
-        };
-        String buttonHtml = cta == null ? "" : """
-                <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 0 0;">
-                  <tr>
-                    <td style="border-radius:8px;background:%s;">
-                      <a href="%s" style="display:inline-block;padding:12px 24px;font-size:14px;\
-                font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">%s</a>
-                    </td>
-                  </tr>
-                </table>
-                """.formatted(GRAPHITE, cta.url(), HtmlUtils.htmlEscape(cta.label()));
-        String manageLine = manageNotificationsUrl == null ? "" : "<p style=\"margin:0 0 6px 0;font-size:12px;color:"
-                + MUTED_TEXT + ";\">Don't want emails like this? Turn them off in your <a href=\""
-                + HtmlUtils.htmlEscape(manageNotificationsUrl) + "\" style=\"color:" + MUTED_TEXT
-                + ";\">notification settings</a>.</p>";
-        String legalLine = "&copy; " + Year.now().getValue() + " " + LEGAL_ENTITY + ". All rights reserved.";
-        String footerBlock = (footerLine.isEmpty()
-                ? ""
-                : "<p style=\"margin:0 0 6px 0;font-size:13px;color:" + MUTED_TEXT + ";\">" + footerLine + "</p>")
-                + manageLine
-                + "<p style=\"margin:0;font-size:12px;color:" + MUTED_TEXT + ";\">" + legalLine + "</p>";
-
+    /** @param trustedHtml never escaped here; the heading is */
+    static String page(Frame f, String heading, String trustedHtml) {
+        String title = HtmlUtils.htmlEscape(heading);
         return """
-                <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" \
-                style="background:%s;padding:32px 16px;font-family:%s;">
-                  <tr>
-                    <td align="center">
-                      <table role="presentation" width="480" cellpadding="0" cellspacing="0" \
-                style="max-width:480px;width:100%%;background:#ffffff;border-radius:12px;\
-                border:1px solid %s;overflow:hidden;">
-                        <tr>
-                          <td style="height:4px;background:%s;font-size:0;line-height:0;">&nbsp;</td>
-                        </tr>
-                        <tr>
-                          <td style="padding:20px 32px;background:%s;">
-                            <p style="margin:0;font-size:13px;font-weight:700;letter-spacing:0.08em;\
-                color:%s;text-transform:uppercase;">FYNORA</p>
-                          </td>
-                        </tr>
-                        <tr>
-                          <td style="padding:24px 32px 0 32px;">
-                            <h1 style="margin:0 0 16px 0;font-size:20px;line-height:1.3;color:%s;\
-                font-weight:600;">%s</h1>
-                            %s
-                            %s
-                          </td>
-                        </tr>
-                        <tr>
-                          <td style="padding:28px 32px 32px 32px;">
-                            <table role="presentation" width="100%%" cellpadding="0" cellspacing="0">
-                              <tr><td style="border-top:1px solid %s;padding-top:16px;">
-                                %s
-                              </td></tr>
-                            </table>
-                          </td>
-                        </tr>
-                      </table>
-                    </td>
-                  </tr>
+                <!DOCTYPE html>
+                <html lang="en">
+                <head>
+                <meta charset="utf-8">
+                <meta name="viewport" content="width=device-width">
+                <meta name="color-scheme" content="light">
+                <meta name="supported-color-schemes" content="light">
+                <title>%s</title>
+                <style>
+                .f-main a { color:#1B1E24; }
+                @media (min-width:600px) {
+                .f-page { padding:40px 20px !important; }
+                .f-card { border:1px solid %s !important; border-radius:16px !important; }
+                .f-top { padding:32px 48px 0 48px !important; }
+                .f-main { padding:44px 48px 28px 48px !important; }
+                .f-foot { padding:24px 48px 0 48px !important; }
+                .f-h1 { font-size:30px !important; }
+                .f-dark { padding:28px !important; }
+                }
+                </style>
+                </head>
+                <body style="margin:0;padding:0;background:%s;">
+                %s<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" bgcolor="%s" \
+                style="background:%s;font-family:%s;">
+                <tr><td class="f-page" align="center" style="padding:0 0 32px 0;">
+                <table role="presentation" width="560" cellpadding="0" cellspacing="0" \
+                style="width:100%%;max-width:560px;text-align:left;">
+                <tr><td class="f-card" bgcolor="#FFFFFF" style="background:#FFFFFF;border-bottom:1px solid %s;">
+                <table role="presentation" width="100%%" cellpadding="0" cellspacing="0">
+                <tr><td class="f-top" style="padding:24px 24px 0 24px;">
+                <table role="presentation" width="100%%" cellpadding="0" cellspacing="0"><tr>
+                <td width="38" style="width:38px;"><img src="%s" width="28" height="28" alt="" \
+                style="display:block;border:0;width:28px;height:28px;"></td>
+                <td style="font-size:17px;line-height:28px;font-weight:600;letter-spacing:-0.01em;color:%s;">Fynora</td>
+                <td align="right" style="font-size:14px;line-height:28px;color:%s;">%s</td>
+                </tr></table>
+                </td></tr>
+                <tr><td class="f-main" style="padding:36px 24px 16px 24px;font-size:16px;line-height:1.6;color:%s;">
+                <h1 class="f-h1" style="margin:0 0 16px 0;font-size:26px;line-height:1.2;letter-spacing:-0.022em;\
+                font-weight:600;color:%s;">%s</h1>
+                %s</td></tr>
                 </table>
-                """.formatted(
-                PAGE_BACKGROUND, FONT_STACK, BORDER,
-                GRAPHITE,
-                CREAM, GRAPHITE,
-                GRAPHITE, safeHeading, bodyHtml, buttonHtml,
-                BORDER, footerBlock);
+                </td></tr>
+                <tr><td class="f-foot" style="padding:24px 24px 0 24px;">
+                %s</td></tr>
+                </table>
+                </td></tr>
+                </table>
+                </body>
+                </html>
+                """.formatted(title, LINE, PAGE, previewHtml(f.preview()), PAGE, PAGE, FONT_STACK, LINE,
+                HtmlUtils.htmlEscape(f.baseUrl() + LOGO_PATH), INK, MUTED, f.kind().label, INK, INK, title,
+                trustedHtml, footerHtml(f));
+    }
+
+    /** Read by the inbox list and shown nowhere else. The filler after it stops the inbox from
+     *  filling the rest of the line with the top of the page. */
+    private static String previewHtml(String preview) {
+        if (preview == null || preview.isBlank()) return "";
+        return "<div style=\"display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:"
+                + PAGE + ";\">" + HtmlUtils.htmlEscape(preview) + "&#847;&zwnj;&nbsp;".repeat(60) + "</div>\n";
+    }
+
+    private static final String SECURITY_LINE = "This is a security email, so it can't be switched off.";
+
+    private static String footerHtml(Frame f) {
+        String address = HtmlUtils.htmlEscape(f.supportAddress() == null ? "" : f.supportAddress());
+        StringBuilder out = new StringBuilder();
+        switch (f.footer()) {
+            case SUPPORT_REPLY -> footerLine(out, "Questions? Reply to this email.");
+            case SUPPORT_LINK -> footerLine(out, "Need help? Email <a href=\"mailto:" + address + "\" style=\"color:"
+                    + INK + ";\">" + address + "</a>.");
+            case NONE -> { }
+        }
+        if (f.kind() == Kind.SECURITY) footerLine(out, SECURITY_LINE);
+        if (f.manageUrl() != null) {
+            footerLine(out, "Don't want emails like this? Turn them off in your <a href=\""
+                    + HtmlUtils.htmlEscape(f.manageUrl()) + "\" style=\"color:" + INK + ";\">notification settings</a>.");
+        }
+        out.append("<p style=\"margin:8px 0 0 0;font-size:13px;line-height:1.55;color:").append(MUTED).append(";\">&copy; ")
+                .append(Year.now().getValue()).append(" ").append(LEGAL_ENTITY).append("</p>\n");
+        return out.toString();
+    }
+
+    private static void footerLine(StringBuilder out, String trustedHtml) {
+        out.append("<p style=\"margin:0 0 4px 0;font-size:14px;line-height:1.55;color:").append(MUTED).append(";\">")
+                .append(trustedHtml).append("</p>\n");
+    }
+
+    private static String footerText(Frame f) {
+        StringBuilder out = new StringBuilder();
+        switch (f.footer()) {
+            case SUPPORT_REPLY -> out.append("Questions? Reply to this email.\n");
+            case SUPPORT_LINK -> out.append("Need help? Email ").append(f.supportAddress()).append(".\n");
+            case NONE -> { }
+        }
+        if (f.kind() == Kind.SECURITY) out.append(SECURITY_LINE).append("\n");
+        if (f.manageUrl() != null) {
+            out.append("Don't want emails like this? Turn them off in your notification settings: ")
+                    .append(f.manageUrl()).append("\n");
+        }
+        return out.append("© ").append(Year.now().getValue()).append(" ").append(LEGAL_ENTITY).toString();
     }
 }

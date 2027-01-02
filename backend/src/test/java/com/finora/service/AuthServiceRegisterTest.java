@@ -36,6 +36,7 @@ class AuthServiceRegisterTest {
     private UserRepository userRepository;
     private PlatformSettingsService platformSettingsService;
     private AuditService auditService;
+    private EmailProvider emailProvider;
     private AuthService authService;
     private TermsConsentService termsConsentService;
 
@@ -63,12 +64,8 @@ class AuthServiceRegisterTest {
 
         // Same class of bug as refreshTokenService above: register()'s success path now also
         // calls auditService.record(..., emailResult.provider().name(), ...) right after sending
-        // the welcome email, dereferencing whatever sendWelcomeEmail() returns.
-        EmailProvider emailProvider = mock(EmailProvider.class);
-        when(emailProvider.sendWelcomeEmail(any(), any()))
-                .thenReturn(EmailResult.success(ProviderType.RESEND, "test-message-id"));
-        // D-23. register() now also sends a verification email the same way, right after the
-        // welcome email -- same dereferencing hazard the comment above already covers.
+        // the verification email (D-23), dereferencing whatever it returns.
+        emailProvider = mock(EmailProvider.class);
         when(emailProvider.sendEmailVerificationEmail(any(), any()))
                 .thenReturn(EmailResult.success(ProviderType.RESEND, "test-message-id"));
 
@@ -153,7 +150,9 @@ class AuthServiceRegisterTest {
 
         verify(userRepository).save(any(User.class));
         verify(auditService).recordEvenOnRollback(any(), eq("EMAIL_SENT"), eq("User"), any(),
-                argThat(metadata -> "welcome".equals(metadata.get("type")) && Boolean.TRUE.equals(metadata.get("success"))));
+                argThat(metadata -> "email_verification".equals(metadata.get("type")) && Boolean.TRUE.equals(metadata.get("success"))));
+        // The welcome waits for the phone number to be verified.
+        verify(emailProvider, never()).sendWelcomeEmail(any(), any());
     }
 
     /**

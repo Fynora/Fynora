@@ -451,7 +451,8 @@ public class HeldItemAdminAlertService {
         int sent = 0;
         for (User recipient : recipients) {
             try {
-                EmailResult result = emailProvider.send(EmailMessage.html(recipient.getEmail(), subject, html));
+                EmailResult result = emailProvider.send(EmailMessage.html(recipient.getEmail(), subject,
+                        EmailLayout.staffAlert(subject, html, emailProperties.resolveBaseUrl(null))));
                 if (result.success()) {
                     sent++;
                 } else {

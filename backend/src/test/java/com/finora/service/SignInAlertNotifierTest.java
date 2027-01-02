@@ -63,7 +63,7 @@ class SignInAlertNotifierTest {
     void asksForASecurityAlertOnBothChannels_keyedOnTheSession() {
         User user = user(true);
 
-        new SignInAlertNotifier(notificationService, requestMetadata, clientIdentity, knownBrowsers, true).signedIn(user, sessionId);
+        new SignInAlertNotifier(notificationService, requestMetadata, new SignInLabels(requestMetadata, clientIdentity), knownBrowsers, true).signedIn(user, sessionId);
 
         NotificationRequest request = requested();
         assertThat(request.userId()).isEqualTo(user.getId());
@@ -82,7 +82,7 @@ class SignInAlertNotifierTest {
 
     @Test
     void anUnverifiedAddressIsNotEmailed() {
-        new SignInAlertNotifier(notificationService, requestMetadata, clientIdentity, knownBrowsers, true).signedIn(user(false), sessionId);
+        new SignInAlertNotifier(notificationService, requestMetadata, new SignInLabels(requestMetadata, clientIdentity), knownBrowsers, true).signedIn(user(false), sessionId);
 
         assertThat(requested().channels()).containsExactly(NotificationChannel.PUSH);
     }
@@ -94,7 +94,7 @@ class SignInAlertNotifierTest {
         when(requestMetadata.browser()).thenReturn("  ");
         when(requestMetadata.ip()).thenReturn(null);
 
-        new SignInAlertNotifier(notificationService, requestMetadata, clientIdentity, knownBrowsers, true).signedIn(user(true), sessionId);
+        new SignInAlertNotifier(notificationService, requestMetadata, new SignInLabels(requestMetadata, clientIdentity), knownBrowsers, true).signedIn(user(true), sessionId);
 
         assertThat(requested().params())
                 .containsEntry("device", "Unknown")
@@ -114,7 +114,7 @@ class SignInAlertNotifierTest {
         when(requestMetadata.device()).thenReturn("Other");
         when(requestMetadata.browser()).thenReturn("Other");
 
-        new SignInAlertNotifier(notificationService, requestMetadata, clientIdentity, knownBrowsers, true).signedIn(user(true), sessionId);
+        new SignInAlertNotifier(notificationService, requestMetadata, new SignInLabels(requestMetadata, clientIdentity), knownBrowsers, true).signedIn(user(true), sessionId);
 
         assertThat(requested().params())
                 .containsEntry("device", expectedDevice)
@@ -126,14 +126,14 @@ class SignInAlertNotifierTest {
     void whenThePlatformCannotBeRead_theAlertStillGoes_withTheBrowsersOwnLabels() {
         when(clientIdentity.platform()).thenThrow(new IllegalStateException("no request bound"));
 
-        new SignInAlertNotifier(notificationService, requestMetadata, clientIdentity, knownBrowsers, true).signedIn(user(true), sessionId);
+        new SignInAlertNotifier(notificationService, requestMetadata, new SignInLabels(requestMetadata, clientIdentity), knownBrowsers, true).signedIn(user(true), sessionId);
 
         assertThat(requested().params()).containsEntry("device", "Windows").containsEntry("browser", "Chrome");
     }
 
     @Test
     void switchedOff_itAsksForNothing() {
-        new SignInAlertNotifier(notificationService, requestMetadata, clientIdentity, knownBrowsers, false).signedIn(user(true), sessionId);
+        new SignInAlertNotifier(notificationService, requestMetadata, new SignInLabels(requestMetadata, clientIdentity), knownBrowsers, false).signedIn(user(true), sessionId);
 
         verify(notificationService, never()).request(any());
     }
@@ -142,7 +142,7 @@ class SignInAlertNotifierTest {
     @Test
     void aFailureWhileBuildingTheAlertNeverReachesTheSignIn() {
         when(requestMetadata.device()).thenThrow(new IllegalStateException("no request bound"));
-        SignInAlertNotifier notifier = new SignInAlertNotifier(notificationService, requestMetadata, clientIdentity, knownBrowsers, true);
+        SignInAlertNotifier notifier = new SignInAlertNotifier(notificationService, requestMetadata, new SignInLabels(requestMetadata, clientIdentity), knownBrowsers, true);
 
         assertThatCode(() -> notifier.signedIn(user(true), sessionId)).doesNotThrowAnyException();
 
@@ -157,7 +157,7 @@ class SignInAlertNotifierTest {
         User user = user(true);
         when(knownBrowsers.signedIn(user.getId(), user.getAccountScope(), sessionId)).thenReturn(true);
 
-        new SignInAlertNotifier(notificationService, requestMetadata, clientIdentity, knownBrowsers, true).signedIn(user, sessionId);
+        new SignInAlertNotifier(notificationService, requestMetadata, new SignInLabels(requestMetadata, clientIdentity), knownBrowsers, true).signedIn(user, sessionId);
 
         verify(notificationService, never()).request(any());
     }
@@ -168,7 +168,7 @@ class SignInAlertNotifierTest {
         User user = user(true);
         when(knownBrowsers.signedIn(user.getId(), user.getAccountScope(), sessionId)).thenReturn(false);
 
-        new SignInAlertNotifier(notificationService, requestMetadata, clientIdentity, knownBrowsers, true).signedIn(user, sessionId);
+        new SignInAlertNotifier(notificationService, requestMetadata, new SignInLabels(requestMetadata, clientIdentity), knownBrowsers, true).signedIn(user, sessionId);
 
         verify(knownBrowsers).signedIn(user.getId(), user.getAccountScope(), sessionId);
         assertThat(requested().channels()).containsExactlyInAnyOrder(NotificationChannel.EMAIL, NotificationChannel.PUSH);
@@ -178,7 +178,7 @@ class SignInAlertNotifierTest {
     @Test
     void whenTheKnownBrowserCheckFails_theAlertStillGoes() {
         when(knownBrowsers.signedIn(any(), any(), any())).thenThrow(new IllegalStateException("database down"));
-        SignInAlertNotifier notifier = new SignInAlertNotifier(notificationService, requestMetadata, clientIdentity, knownBrowsers, true);
+        SignInAlertNotifier notifier = new SignInAlertNotifier(notificationService, requestMetadata, new SignInLabels(requestMetadata, clientIdentity), knownBrowsers, true);
 
         assertThatCode(() -> notifier.signedIn(user(true), sessionId)).doesNotThrowAnyException();
 
@@ -188,7 +188,7 @@ class SignInAlertNotifierTest {
     /** Switched off, nothing is remembered either: there is nothing to decide. */
     @Test
     void switchedOff_noBrowserIsRemembered() {
-        new SignInAlertNotifier(notificationService, requestMetadata, clientIdentity, knownBrowsers, false).signedIn(user(true), sessionId);
+        new SignInAlertNotifier(notificationService, requestMetadata, new SignInLabels(requestMetadata, clientIdentity), knownBrowsers, false).signedIn(user(true), sessionId);
 
         verify(knownBrowsers, never()).signedIn(any(), any(), any());
     }
@@ -197,9 +197,9 @@ class SignInAlertNotifierTest {
     @Test
     void theTimeIsIndiaTime() {
         assertThat(SignInAlertNotifier.formatted(Instant.parse("2031-03-04T16:35:00Z")))
-                .isEqualTo("4 Mar 2031, 10:05 PM IST");
+                .isEqualTo("4 Mar 2031, 10:05 pm IST");
         assertThat(SignInAlertNotifier.formatted(Instant.parse("2031-03-04T19:00:00Z")))
                 .as("past midnight in India it is the next day there")
-                .isEqualTo("5 Mar 2031, 12:30 AM IST");
+                .isEqualTo("5 Mar 2031, 12:30 am IST");
     }
 }

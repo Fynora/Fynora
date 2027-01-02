@@ -39,6 +39,7 @@ class PhoneChangeServiceTest {
     private GoogleReauthVerifier googleReauthVerifier;
     private AccountRequestThrottle accountRequestThrottle;
     private ContactChangeNotifier contactChangeNotifier;
+    private final WelcomeEmail welcomeEmail = mock(WelcomeEmail.class);
     private PhoneChangeService service;
     private final UUID userId = UUID.randomUUID();
     private final UUID thisDevicesSession = UUID.randomUUID();
@@ -74,7 +75,7 @@ class PhoneChangeServiceTest {
 
         service = new PhoneChangeService(userRepository, sessionRepository, phoneVerificationProvider,
                 auditService, refreshTokenService, googleReauthVerifier, accountRequestThrottle,
-                contactChangeNotifier, twoStep);
+                contactChangeNotifier, twoStep, welcomeEmail);
         ReflectionTestUtils.setField(service, "sessionTtlMinutes", 15L);
         ReflectionTestUtils.setField(service, "recentSignInMinutes", 30L);
     }
@@ -353,6 +354,8 @@ class PhoneChangeServiceTest {
         verify(contactChangeNotifier).phoneChanged(eq(userId), eq("jane@example.com"), eq("+919888888888"),
                 eq(false), eq("+919999999999"), any(Instant.class));
         verifyNoMoreInteractions(contactChangeNotifier);
+        // How a Google or Apple sign-up's first number becomes verified: the welcome goes then.
+        verify(welcomeEmail).phoneVerified(user);
     }
 
     /** FYN-20. An account with no number yet (a new Google or Apple account) adds its first one. */

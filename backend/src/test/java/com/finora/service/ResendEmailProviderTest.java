@@ -5,7 +5,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,9 +30,9 @@ class ResendEmailProviderTest {
                 "user@example.test", "https://app.fynora.net/reset-password?token=abc");
 
         assertThat(message.subject()).isEqualTo("Reset your Fynora password");
-        assertThat(message.html()).contains("https://app.fynora.net/reset-password?token=abc");
-        assertThat(message.html()).contains("Reset password");
-        assertThat(message.html()).contains("expires in 30 minutes");
+        assertThat(message.text()).contains("https://app.fynora.net/reset-password?token=abc");
+        assertThat(message.text()).contains("Reset password");
+        assertThat(message.text()).contains("expires in 30 minutes");
     }
 
     @Test
@@ -42,9 +41,9 @@ class ResendEmailProviderTest {
                 "user@example.test", "https://app.fynora.net/verify-email?token=abc");
 
         assertThat(message.subject()).isEqualTo("Verify your email address");
-        assertThat(message.html()).contains("https://app.fynora.net/verify-email?token=abc");
-        assertThat(message.html()).contains("Verify email");
-        assertThat(message.html()).contains("expires in 24 hours");
+        assertThat(message.text()).contains("https://app.fynora.net/verify-email?token=abc");
+        assertThat(message.text()).contains("Verify email");
+        assertThat(message.text()).contains("expires in 24 hours");
     }
 
     @Test
@@ -53,13 +52,13 @@ class ResendEmailProviderTest {
                 "admin@example.test", "https://admin.fynora.net/verify-email?token=abc");
 
         assertThat(message.subject()).isEqualTo("Verify your Fynora admin email address");
-        assertThat(message.html()).contains("https://admin.fynora.net/verify-email?token=abc");
-        assertThat(message.html()).contains("Verify email");
-        assertThat(message.html()).contains("expires in 24 hours");
-        assertThat(message.html()).contains("security emails about your admin account");
-        assertThat(message.html()).contains("Send the link again");
+        assertThat(message.text()).contains("https://admin.fynora.net/verify-email?token=abc");
+        assertThat(message.text()).contains("Verify email");
+        assertThat(message.text()).contains("expires in 24 hours");
+        assertThat(message.text()).contains("security emails about your admin account");
+        assertThat(message.text()).contains("Send the link again");
         // The customer email's "you can safely ignore this" would tell a new admin to ignore it.
-        assertThat(message.html()).doesNotContain("ignore");
+        assertThat(message.text()).doesNotContain("ignore");
     }
 
     @Test
@@ -68,34 +67,84 @@ class ResendEmailProviderTest {
                 "new@example.test", "https://app.fynora.net/email-change-verify?token=abc");
 
         assertThat(message.subject()).isEqualTo("Confirm your new email address");
-        assertThat(message.html()).contains("https://app.fynora.net/email-change-verify?token=abc");
-        assertThat(message.html()).contains("Confirm email");
-        assertThat(message.html()).contains("expires in 15 minutes");
+        assertThat(message.text()).contains("https://app.fynora.net/email-change-verify?token=abc");
+        assertThat(message.text()).contains("Confirm email");
+        assertThat(message.text()).contains("expires in 15 minutes");
     }
 
     @Test
-    void welcome_greetsByNameAndPointsToPhoneVerificationNotTheApp() {
-        // Found live: a new signup got this email promising "Your account is ready" while stuck
-        // behind phone verification (ProtectedRoute redirects every route but /verify-phone until
-        // phoneVerified is true) -- misleading whenever Firebase's OTP is slow to arrive. The copy
-        // must not claim readiness, and the CTA should send them straight to the actual next step
-        // rather than bouncing through /app.
+    void welcome_isSentToAReadyAccount_soItSaysSoAndOpensImport() {
+        // Sent after the phone number is verified (WelcomeEmail), so this is true and the button opens.
         EmailMessage message = provider.buildWelcomeMessage("user@example.test", "Jordan Lee");
 
         assertThat(message.subject()).isEqualTo("Welcome to Fynora");
-        assertThat(message.html()).contains("Hi Jordan Lee");
-        assertThat(message.html()).doesNotContain("account is ready");
-        assertThat(message.html()).contains("https://app.fynora.net/verify-phone");
-        assertThat(message.html()).contains("Verify phone number");
+        assertThat(message.text()).contains("Hi Jordan,", "Your account is ready.",
+                "Add a statement: https://app.fynora.net/app/imports/new", "Fynora never asks for your bank login");
+        // Made-up amounts, and the card says so.
+        assertThat(message.html()).contains(">Example<");
+        assertThat(message.text()).contains("An example month");
+        assertThat(message.text()).doesNotContain("verify-phone").doesNotContain("Verify phone");
     }
 
     @Test
-    void passwordChanged_linksToAccountSecurity() {
-        EmailMessage message = provider.buildPasswordChangedMessage("user@example.test");
+    void passwordChanged_saysWhenAndFromWhat_andItsButtonResetsThePassword() {
+        EmailMessage message = provider.buildPasswordChangedMessage("user@example.test",
+                Instant.parse("2026-12-09T10:15:00Z"), "Mac", "Chrome", false);
 
         assertThat(message.subject()).isEqualTo("Your Fynora password was changed");
-        assertThat(message.html()).contains("https://app.fynora.net/app/settings");
-        assertThat(message.html()).contains("Review account security");
+        assertThat(message.text()).contains("When: 9 Dec 2026, 3:45 pm IST", "Device: Mac", "Browser: Chrome",
+                "Reset password: https://app.fynora.net/forgot-password");
+    }
+
+    /** An admin-portal account cannot use the customer website's pages. */
+    @Test
+    void securityEmails_toAnAdminAccount_linkToTheAdminPortal() {
+        Instant at = Instant.parse("2026-12-09T10:15:00Z");
+        EmailProperties props = new EmailProperties();
+        props.setSupportFromAddress("support@example.test");
+        props.setAppBaseUrl("https://app.fynora.net");
+        props.setAdminAppBaseUrl("https://admin.example.test/");
+        ResendEmailProvider admin = new ResendEmailProvider(props);
+
+        assertThat(admin.buildPasswordChangedMessage("a@example.test", at, null, null, true).text())
+                .contains("https://admin.example.test/forgot-password");
+        assertThat(admin.buildAccountLockedMessage("a@example.test", at, at, null, null, true, true).text())
+                .contains("https://admin.example.test/forgot-password");
+        assertThat(admin.buildNewSignInMessage("a@example.test", "Mac", "Chrome", "203.0.113.4", "now", true).text())
+                .contains("https://admin.example.test/settings").doesNotContain("app.fynora.net/app");
+        assertThat(admin.buildNewSignInMessage("a@example.test", "Mac", "Chrome", "203.0.113.4", "now", false).text())
+                .contains("https://app.fynora.net/app/settings?tab=security");
+    }
+
+    @Test
+    void newSignIn_showsWhatIsKnown_andLeavesOutWhatIsNot() {
+        EmailMessage message = provider.buildNewSignInMessage("user@example.test", "Android phone", "Fynora app",
+                "203.0.113.4", "9 Dec 2026, 3:45 pm IST", false);
+        assertThat(message.subject()).isEqualTo("New sign-in to your Fynora account");
+        assertThat(message.text()).contains("When: 9 Dec 2026, 3:45 pm IST", "Device: Android phone", "App: Fynora app",
+                "IP address: 203.0.113.4", "Change your password, then sign out any device you don't know.");
+
+        String unknown = provider.buildNewSignInMessage("user@example.test", "Unknown", "Unknown", "Unknown", "t", false).text();
+        assertThat(unknown).doesNotContain("Unknown").doesNotContain("Device:").doesNotContain("IP address:");
+    }
+
+    @Test
+    void newSignInAndCodePaused_escapeEveryValue() {
+        String bad = "<img src=x>";
+        assertThat(provider.buildNewSignInMessage("u@example.test", bad, bad, bad, bad, false).html())
+                .doesNotContain(bad).contains("&lt;img src=x&gt;");
+        assertThat(provider.buildSignInCodePausedMessage("u@example.test", bad, bad, bad, false).html())
+                .doesNotContain(bad).contains("&lt;img src=x&gt;");
+    }
+
+    @Test
+    void signInCodePaused_saysHowManyWhenAndThatThePasswordStillWorks() {
+        EmailMessage message = provider.buildSignInCodePausedMessage("user@example.test", "15", "203.0.113.4",
+                "9 Dec 2026, 3:45 pm IST", false);
+
+        assertThat(message.subject()).isEqualTo("Sign-in by emailed code is paused on your Fynora account");
+        assertThat(message.text()).contains("15 incorrect in 24 hours", "Last one: 9 Dec 2026, 3:45 pm IST",
+                "Your password still works", "within 24 hours");
     }
 
     // --- FYN-20: notices sent when a contact detail changes ---
@@ -108,12 +157,12 @@ class ResendEmailProviderTest {
         assertThat(message.to()).isEqualTo("old@example.test");
         assertThat(message.subject()).isEqualTo("The email address on your Fynora account was changed");
         assertThat(message.sender()).isEqualTo(EmailMessage.Sender.SUPPORT);
-        assertThat(message.html()).contains("9 Dec 2026, 15:45 (IST)");
-        assertThat(message.html()).contains("reply to this email straight away");
+        assertThat(message.text()).contains("9 Dec 2026, 3:45 pm IST");
+        assertThat(message.text()).contains("Reply to this email straight away");
         // The reader may no longer be able to sign in: no button sends them to the app.
-        assertThat(message.html()).doesNotContain("/app/settings");
+        assertThat(message.text()).doesNotContain("/app/settings");
         // The reader may not be the customer: nothing about the device or network is shown.
-        assertThat(message.html()).doesNotContain("Device:").doesNotContain("IP address:");
+        assertThat(message.text()).doesNotContain("Device:").doesNotContain("IP address:");
     }
 
     @Test
@@ -132,10 +181,10 @@ class ResendEmailProviderTest {
 
         assertThat(message.subject()).isEqualTo("The phone number on your Fynora account was changed");
         assertThat(message.sender()).isEqualTo(EmailMessage.Sender.SUPPORT);
-        assertThat(message.html()).contains("changed to one ending in 002 on 9 Dec 2026, 15:45 (IST)");
-        assertThat(message.html()).doesNotContain("9876500002").doesNotContain("98765");
-        assertThat(message.html()).contains("Chrome on macOS").contains("203.0.113.4");
-        assertThat(message.html()).contains("change your password and reply to this email");
+        assertThat(message.text()).contains("Number: Ending in 002", "When: 9 Dec 2026, 3:45 pm IST");
+        assertThat(message.text()).doesNotContain("9876500002").doesNotContain("98765");
+        assertThat(message.text()).contains("Chrome on macOS").contains("203.0.113.4");
+        assertThat(message.text()).contains("Change your password, then reply to this email");
     }
 
     @Test
@@ -144,8 +193,8 @@ class ResendEmailProviderTest {
                 false, false, Instant.parse("2026-12-09T10:15:00Z"), null, null);
 
         assertThat(message.subject()).isEqualTo("A phone number was added to your Fynora account");
-        assertThat(message.html()).contains("A phone number ending in 002 was added to your Fynora account");
-        assertThat(message.html()).doesNotContain("was changed");
+        assertThat(message.text()).contains("A phone number was added", "Number: Ending in 002");
+        assertThat(message.text()).doesNotContain("was changed");
     }
 
     /** An admin's device and address are never shown to the customer, even if a caller passes them. */
@@ -154,10 +203,10 @@ class ResendEmailProviderTest {
         EmailMessage message = provider.buildPhoneNumberChangedMessage("user@example.test", "+919876500002",  // synthetic-ok: sequential test number, not a real subscriber
                 true, true, Instant.parse("2026-12-09T10:15:00Z"), "Admin Mac", "198.51.100.7");
 
-        assertThat(message.html()).contains("The change was made by Fynora support.");
-        assertThat(message.html()).contains("If you didn't ask for this, reply to this email");
-        assertThat(message.html()).doesNotContain("Admin Mac").doesNotContain("198.51.100.7");
-        assertThat(message.html()).doesNotContain("Device:").doesNotContain("IP address:");
+        assertThat(message.text()).contains("Changed by: Fynora support");
+        assertThat(message.text()).contains("Didn't ask for this?\nReply to this email");
+        assertThat(message.text()).doesNotContain("Admin Mac").doesNotContain("198.51.100.7");
+        assertThat(message.text()).doesNotContain("Device:").doesNotContain("IP address:");
     }
 
     @Test
@@ -166,8 +215,8 @@ class ResendEmailProviderTest {
         assertThat(ResendEmailProvider.lastDigits("123456")).isEmpty();
         assertThat(ResendEmailProvider.lastDigits(null)).isEmpty();
         assertThat(provider.buildPhoneNumberChangedMessage("user@example.test", null, true, false,
-                Instant.parse("2026-12-09T10:15:00Z"), null, null).html())
-                .contains("was changed on 9 Dec 2026, 15:45 (IST)");
+                Instant.parse("2026-12-09T10:15:00Z"), null, null).text())
+                .contains("When: 9 Dec 2026, 3:45 pm IST").doesNotContain("Number:");
     }
 
     @Test
@@ -177,9 +226,9 @@ class ResendEmailProviderTest {
                 "user@example.test", when, "Chrome on macOS", "203.0.113.4");
 
         assertThat(message.subject()).isEqualTo("Your Fynora account was deactivated");
-        assertThat(message.html()).contains("15 Aug 2026, 01:45 (IST)");
-        assertThat(message.html()).contains("Chrome on macOS");
-        assertThat(message.html()).contains("203.0.113.4");
+        assertThat(message.text()).contains("15 Aug 2026, 1:45 am IST");
+        assertThat(message.text()).contains("Chrome on macOS");
+        assertThat(message.text()).contains("203.0.113.4");
     }
 
     @Test
@@ -187,31 +236,31 @@ class ResendEmailProviderTest {
         EmailMessage message = provider.buildAccountDeactivatedMessage(
                 "user@example.test", Instant.now(), null, "");
 
-        assertThat(message.html()).doesNotContain("Device:");
-        assertThat(message.html()).doesNotContain("IP address:");
+        assertThat(message.text()).doesNotContain("Device:");
+        assertThat(message.text()).doesNotContain("IP address:");
     }
 
     @Test
     void accountLocked_saysWhenItLockedWhenItUnlocksAndWhereTheAttemptCameFrom() {
         EmailMessage message = provider.buildAccountLockedMessage("user@example.test",
                 Instant.parse("2026-10-24T00:55:00Z"), Instant.parse("2026-10-24T01:10:00Z"),
-                "Chrome on macOS", "203.0.113.4");
+                "Chrome on macOS", "203.0.113.4", false, true);
 
         assertThat(message.subject()).isEqualTo("Your Fynora account is locked for now");
-        assertThat(message.html()).contains("24 Oct 2026, 06:25 (IST)");
-        assertThat(message.html()).contains("24 Oct 2026, 06:40 (IST)");
-        assertThat(message.html()).contains("Device: Chrome on macOS");
-        assertThat(message.html()).contains("IP address: 203.0.113.4");
-        assertThat(message.html()).contains("shared networks and VPNs can make an address look unfamiliar");
+        assertThat(message.text()).contains("24 Oct 2026, 6:25 am IST");
+        assertThat(message.text()).contains("24 Oct 2026, 6:40 am IST");
+        assertThat(message.text()).contains("Device: Chrome on macOS");
+        assertThat(message.text()).contains("IP address: 203.0.113.4");
+        assertThat(message.text()).contains("Can look unfamiliar on shared networks and VPNs");
         // States only what the lock knows: those attempts failed. No claim about the rest of the account.
-        assertThat(message.html()).contains("None of those attempts got in");
+        assertThat(message.text()).contains("None of those attempts got in");
     }
 
     @Test
     void accountLocked_escapesTheDeviceAndIp_becauseTheyDescribeSomeoneElsesRequest() {
         EmailMessage message = provider.buildAccountLockedMessage("user@example.test",
                 Instant.now(), Instant.now().plusSeconds(900),
-                "<script>alert(1)</script>", "1.2.3.4\"><img src=x>");
+                "<script>alert(1)</script>", "1.2.3.4\"><img src=x>", false, true);
 
         assertThat(message.html()).doesNotContain("<script>alert(1)</script>");
         assertThat(message.html()).doesNotContain("<img src=x>");
@@ -225,12 +274,12 @@ class ResendEmailProviderTest {
                 "Chrome on macOS", "203.0.113.4");
 
         assertThat(message.subject()).isEqualTo("Two-step sign-in for your Fynora account was paused");
-        assertThat(message.html()).contains("10 Dec 2026, 13:00 (IST)");
-        assertThat(message.html()).contains("10 Dec 2026, 14:00 (IST)");
-        assertThat(message.html()).contains("Device: Chrome on macOS");
-        assertThat(message.html()).contains("IP address: 203.0.113.4");
-        assertThat(message.html()).contains("None of those codes worked");
-        assertThat(message.html()).contains("change your password");
+        assertThat(message.text()).contains("10 Dec 2026, 1:00 pm IST");
+        assertThat(message.text()).contains("10 Dec 2026, 2:00 pm IST");
+        assertThat(message.text()).contains("Device: Chrome on macOS");
+        assertThat(message.text()).contains("IP address: 203.0.113.4");
+        assertThat(message.text()).contains("None of those codes worked");
+        assertThat(message.text()).contains("Change your password");
     }
 
     @Test
@@ -251,11 +300,11 @@ class ResendEmailProviderTest {
                 Instant.parse("2026-12-10T07:30:00Z"), "Chrome on macOS", "203.0.113.4");
 
         assertThat(message.subject()).isEqualTo("A sign-in to your Fynora account skipped the two-step code");
-        assertThat(message.html()).contains("10 Dec 2026, 13:00 (IST)");
-        assertThat(message.html()).contains("Device: Chrome on macOS");
-        assertThat(message.html()).contains("IP address: 203.0.113.4");
-        assertThat(message.html()).contains("Your two-step setting hasn't changed");
-        assertThat(message.html()).contains("change your password");
+        assertThat(message.text()).contains("10 Dec 2026, 1:00 pm IST");
+        assertThat(message.text()).contains("Device: Chrome on macOS");
+        assertThat(message.text()).contains("IP address: 203.0.113.4");
+        assertThat(message.text()).contains("Your two-step setting hasn't changed");
+        assertThat(message.text()).contains("Change your password");
     }
 
     @Test
@@ -275,29 +324,29 @@ class ResendEmailProviderTest {
         EmailMessage on = provider.buildTwoStepChangedMessage("user@example.test",
                 EmailProvider.TwoStepChange.TURNED_ON, at, "Chrome on macOS", "203.0.113.4");
         assertThat(on.subject()).isEqualTo("Two-step sign-in is now on for your Fynora account");
-        assertThat(on.html()).contains("turned on").contains("10 Dec 2026, 13:00 (IST)")
-                .contains("every other device was signed out").contains("Device: Chrome on macOS");
+        assertThat(on.text()).contains("is on").contains("10 Dec 2026, 1:00 pm IST")
+                .contains("Every other device was signed out").contains("Device: Chrome on macOS");
 
         EmailMessage off = provider.buildTwoStepChangedMessage("user@example.test",
                 EmailProvider.TwoStepChange.TURNED_OFF, at, null, null);
         assertThat(off.subject()).isEqualTo("Two-step sign-in was turned off for your Fynora account");
-        assertThat(off.html()).contains("turned off").doesNotContain("Device:").contains("change your password");
+        assertThat(off.text()).contains("is off").doesNotContain("Device:").contains("Change your password");
 
         EmailMessage codes = provider.buildTwoStepChangedMessage("user@example.test",
                 EmailProvider.TwoStepChange.NEW_RECOVERY_CODES, at, null, null);
         assertThat(codes.subject()).isEqualTo("New two-step recovery codes for your Fynora account");
-        assertThat(codes.html()).contains("The old ones no longer work");
+        assertThat(codes.text()).contains("The old ones no longer work");
 
         EmailMessage added = provider.buildTwoStepChangedMessage("user@example.test",
                 EmailProvider.TwoStepChange.PASSKEY_ADDED, at, "Chrome on macOS", null);
         assertThat(added.subject()).isEqualTo("A passkey was added to your Fynora account");
-        assertThat(added.html()).contains("10 Dec 2026, 13:00 (IST)").contains("signs in on its own")
+        assertThat(added.text()).contains("10 Dec 2026, 1:00 pm IST").contains("signs in on its own")
                 .contains("remove it under Settings").contains("Device: Chrome on macOS");
 
         EmailMessage removed = provider.buildTwoStepChangedMessage("user@example.test",
                 EmailProvider.TwoStepChange.PASSKEY_REMOVED, at, null, null);
         assertThat(removed.subject()).isEqualTo("A passkey was removed from your Fynora account");
-        assertThat(removed.html()).contains("can no longer be used to sign in");
+        assertThat(removed.text()).contains("can no longer be used to sign in");
     }
 
     @Test
@@ -309,12 +358,10 @@ class ResendEmailProviderTest {
     }
 
     @Test
-    void welcome_escapesTheName_soItShowsAsTyped_neverAsMarkup() {
-        String html = provider.buildWelcomeMessage("user@example.test", "Asha <b>K</b> & Co").html();
-
-        assertThat(html).contains("Hi Asha &lt;b&gt;K&lt;/b&gt; &amp; Co,").doesNotContain("<b>K</b>");
-        assertThat(provider.buildWelcomeMessage("user@example.test", "Riya D'Souza").html())
-                .contains("Hi Riya D&#39;Souza,");
+    void welcome_greetsPlainlyWhenTheNameIsNotOneToUse_soMarkupNeverShows() {
+        assertThat(provider.buildWelcomeMessage("user@example.test", "<b>K</b> Rao").html())
+                .contains("Hi there,").doesNotContain("<b>K</b>");
+        assertThat(provider.buildWelcomeMessage("user@example.test", "D'Souza Riya").html()).contains("Hi D&#39;Souza,");
     }
 
     @Test
@@ -326,8 +373,7 @@ class ResendEmailProviderTest {
 
         for (String html : List.of(activated, invoice)) {
             assertThat(html).doesNotContain("<img src=x").doesNotContain("<i>More</i>")
-                    .contains("Hi Jordan &lt;img src=x onerror=alert(1)&gt;,")
-                    .contains("<strong>Plus &amp; &lt;i&gt;More&lt;/i&gt;</strong>");
+                    .contains("Hi Jordan,").contains("Fynora Plus &amp; &lt;i&gt;More&lt;/i&gt;");
         }
     }
 
@@ -336,7 +382,7 @@ class ResendEmailProviderTest {
         String html = provider.buildStatementReadyMessage("user@example.test", "J&K <u>Bank</u>",
                 "11111111-1111-1111-1111-111111111111").html();
 
-        assertThat(html).contains("your J&amp;K &lt;u&gt;Bank&lt;/u&gt; statement").doesNotContain("<u>Bank</u>");
+        assertThat(html).contains("J&amp;K &lt;u&gt;Bank&lt;/u&gt;").doesNotContain("<u>Bank</u>");
     }
 
     @Test
@@ -345,7 +391,7 @@ class ResendEmailProviderTest {
                 "<script>alert(1)</script>", "1.2.3.4\"><img src=x>").html();
 
         assertThat(html).doesNotContain("<script>alert(1)</script>").doesNotContain("<img src=x>")
-                .contains("Device: &lt;script&gt;").contains("IP address: 1.2.3.4&quot;&gt;&lt;img src=x&gt;");
+                .contains("&lt;script&gt;").contains("1.2.3.4&quot;&gt;&lt;img src=x&gt;");
     }
 
     @Test
@@ -356,20 +402,14 @@ class ResendEmailProviderTest {
     }
 
     @Test
-    void escaped_showsNullAsNothing() {
-        assertThat(ResendEmailProvider.escaped(null)).isEmpty();
-        assertThat(ResendEmailProvider.escaped("a<b")).isEqualTo("a&lt;b");
-    }
-
-    @Test
     void accountLocked_omitsDeviceAndIpLinesWhenUnavailable() {
         EmailMessage message = provider.buildAccountLockedMessage("user@example.test",
-                Instant.now(), Instant.now().plusSeconds(900), null, " ");
+                Instant.now(), Instant.now().plusSeconds(900), null, " ", false, true);
 
-        assertThat(message.html()).doesNotContain("Device:");
-        assertThat(message.html()).doesNotContain("IP address:");
+        assertThat(message.text()).doesNotContain("Device:");
+        assertThat(message.text()).doesNotContain("IP address:");
         // No address, no caveat about addresses.
-        assertThat(message.html()).doesNotContain("shared networks");
+        assertThat(message.text()).doesNotContain("shared networks");
     }
 
     // --- Privacy workstream 10: the suspension notice and the lifted notice ---
@@ -380,13 +420,13 @@ class ResendEmailProviderTest {
                 "We found activity on your account that looks like fraud.", "  Chargebacks on synthetic cards.  ", null);
 
         assertThat(message.subject()).isEqualTo("Your Fynora account has been suspended");
-        assertThat(message.html()).contains("We found activity on your account that looks like fraud.");
-        assertThat(message.html()).contains("Message from Fynora: Chargebacks on synthetic cards.");
-        assertThat(message.html()).contains("appeal", "download a copy of your data", "ask us to delete your account");
+        assertThat(message.text()).contains("We found activity on your account that looks like fraud.");
+        assertThat(message.text()).contains("Message from Fynora\nChargebacks on synthetic cards.");
+        assertThat(message.text()).contains("appeal", "download a copy of your data", "ask us to delete your account");
         // The apps in the stores cannot show the suspended screen yet: the button goes to the website.
-        assertThat(message.html()).contains("https://app.fynora.net/auth");
-        assertThat(message.html()).contains("won't renew");
-        assertThat(message.html()).doesNotContain("App Store").doesNotContain("Google Play");
+        assertThat(message.text()).contains("https://app.fynora.net/auth");
+        assertThat(message.text()).contains("won't renew");
+        assertThat(message.text()).doesNotContain("App Store").doesNotContain("Google Play");
     }
 
     @Test
@@ -403,9 +443,9 @@ class ResendEmailProviderTest {
     void accountSuspended_namesTheStoreThatKeepsCharging() {
         EmailMessage message = provider.buildAccountSuspendedMessage("user@example.test", "Reason.", null, "the App Store");
 
-        assertThat(message.html()).contains("You pay for Fynora Plus through the App Store")
+        assertThat(message.text()).contains("You pay for Fynora Plus through the App Store")
                 .contains("so cancel it in the App Store if you don't want to be charged again");
-        assertThat(provider.buildAccountSuspendedMessage("user@example.test", "Reason.", null, "Google Play").html())
+        assertThat(provider.buildAccountSuspendedMessage("user@example.test", "Reason.", null, "Google Play").text())
                 .contains("so cancel it in Google Play if you don't want to be charged again");
     }
 
@@ -414,8 +454,8 @@ class ResendEmailProviderTest {
         EmailMessage message = provider.buildSuspensionLiftedMessage("user@example.test");
 
         assertThat(message.subject()).isEqualTo("Your Fynora account is active again");
-        assertThat(message.html()).contains("You can sign in and use Fynora again.");
-        assertThat(message.html()).doesNotContain("If you didn't do this");
+        assertThat(message.text()).contains("You can sign in and use Fynora again.");
+        assertThat(message.text()).doesNotContain("If you didn't do this");
     }
 
     @Test
@@ -423,7 +463,7 @@ class ResendEmailProviderTest {
         EmailMessage message = provider.buildAccountReactivatedMessage("user@example.test");
 
         assertThat(message.subject()).isEqualTo("Your Fynora account was reactivated");
-        assertThat(message.html()).contains("Welcome back");
+        assertThat(message.text()).contains("Welcome back");
     }
 
     @Test
@@ -432,8 +472,8 @@ class ResendEmailProviderTest {
         EmailMessage message = provider.buildAccountDeletedMessage("user@example.test", when);
 
         assertThat(message.subject()).isEqualTo("Your Fynora account has been deleted");
-        assertThat(message.html()).contains("15 Aug 2026, 01:45 (IST)");
-        assertThat(message.html()).contains("cannot be undone");
+        assertThat(message.text()).contains("15 Aug 2026, 1:45 am IST");
+        assertThat(message.text()).contains("cannot be undone");
     }
 
     @Test
@@ -442,8 +482,8 @@ class ResendEmailProviderTest {
                 "user@example.test", "Jordan Lee", "Premium", "YEARLY");
 
         assertThat(message.subject()).isEqualTo("Your Fynora Premium subscription is active");
-        assertThat(message.html()).contains("Premium");
-        assertThat(message.html()).contains("billed yearly");
+        assertThat(message.text()).contains("Premium");
+        assertThat(message.text()).contains("Billed: Yearly");
         assertThat(message.sender()).isEqualTo(EmailMessage.Sender.BILLING);
     }
 
@@ -453,8 +493,8 @@ class ResendEmailProviderTest {
                 "user@example.test", "Jordan Lee", "Premium");
 
         assertThat(message.subject()).isEqualTo("Your Fynora invoice");
-        assertThat(message.html()).contains("https://app.fynora.net/app/billing");
-        assertThat(message.html()).contains("Open Billing");
+        assertThat(message.text()).contains("https://app.fynora.net/app/billing");
+        assertThat(message.text()).contains("Open Billing");
         assertThat(message.sender()).isEqualTo(EmailMessage.Sender.BILLING);
     }
 
@@ -463,10 +503,10 @@ class ResendEmailProviderTest {
         EmailMessage message = provider.buildStatementReadyMessage(
                 "user@example.test", "HDFC Bank", "11111111-1111-1111-1111-111111111111");
 
-        assertThat(message.subject()).isEqualTo("Your HDFC Bank statement is ready");
-        assertThat(message.html())
+        assertThat(message.subject()).isEqualTo("Your statement is ready to review");
+        assertThat(message.text())
                 .contains("https://app.fynora.net/app/imports/11111111-1111-1111-1111-111111111111");
-        assertThat(message.html()).contains("Review statement");
+        assertThat(message.text()).contains("Review statement", "Bank: HDFC Bank");
         assertThat(message.sender()).isEqualTo(EmailMessage.Sender.SUPPORT);
     }
 
@@ -476,7 +516,7 @@ class ResendEmailProviderTest {
 
         assertThat(message.subject()).isEqualTo("We're double-checking your statement");
         // The two promises the held screen makes too: a person, and a time.
-        assertThat(message.html()).contains("by hand").contains("48 hours")
+        assertThat(message.text()).contains("by hand").contains("48 hours")
                 .contains("keep using Fynora");
         assertThat(message.sender()).isEqualTo(EmailMessage.Sender.SUPPORT);
     }
@@ -486,13 +526,13 @@ class ResendEmailProviderTest {
         EmailMessage message = provider.buildStatementRejectedMessage("user@example.test");
 
         assertThat(message.subject()).isEqualTo("Your statement wasn't imported");
-        assertThat(message.html()).contains("Nothing was added to your accounts.");
-        assertThat(message.html()).doesNotContain("Review statement");
+        assertThat(message.text()).contains("Nothing was added to your accounts.");
+        assertThat(message.text()).doesNotContain("Review statement");
         assertThat(message.sender()).isEqualTo(EmailMessage.Sender.SUPPORT);
         // It never promises a later import (nothing reopens a rejected statement), and the support
         // footer is its one invitation to reply -- not a second line in the body saying the same.
-        assertThat(message.html()).doesNotContain("import it later");
-        assertThat(message.html().toLowerCase().split("reply to this email", -1)).hasSize(2);
+        assertThat(message.text()).doesNotContain("import it later");
+        assertThat(message.text().toLowerCase().split("reply to this email", -1)).hasSize(2);
     }
 
     @Test
@@ -500,9 +540,9 @@ class ResendEmailProviderTest {
         EmailMessage message = provider.buildStatementConfirmReminderMessage("user@example.test", 1);
 
         assertThat(message.subject()).isEqualTo("Your statement is waiting to be confirmed");
-        assertThat(message.html()).contains("Your statement is ready and waiting for you.")
+        assertThat(message.text()).contains("Your statement is ready and waiting for you.")
                 .contains("less than a day left").contains("upload it again later")
-                .contains("https://app.fynora.net/app/import\"").contains("Review and confirm")
+                .contains("https://app.fynora.net/app/import\n").contains("Review and confirm")
                 .contains("https://app.fynora.net/app/settings?tab=notifications");
         assertThat(message.sender()).isEqualTo(EmailMessage.Sender.SUPPORT);
     }
@@ -512,7 +552,7 @@ class ResendEmailProviderTest {
         EmailMessage message = provider.buildStatementConfirmReminderMessage("user@example.test", 3);
 
         assertThat(message.subject()).isEqualTo("Your statements are waiting to be confirmed");
-        assertThat(message.html()).contains("3 of your statements are ready and waiting for you.")
+        assertThat(message.text()).contains("3 of your statements are ready and waiting for you.")
                 .contains("upload them again later").contains("Review statements");
     }
 
@@ -522,9 +562,9 @@ class ResendEmailProviderTest {
                 "11111111-1111-1111-1111-111111111111");
 
         assertThat(message.subject()).isEqualTo("We received your support request SUP-000123");
-        assertThat(message.html()).contains("reference <strong>SUP-000123</strong>")
+        assertThat(message.text()).contains("reference SUP-000123.")
                 .contains("We'll email you when")
-                .contains("https://app.fynora.net/app/support/11111111-1111-1111-1111-111111111111\"")
+                .contains("https://app.fynora.net/app/support/11111111-1111-1111-1111-111111111111\n")
                 .contains("View your request");
         assertThat(message.sender()).isEqualTo(EmailMessage.Sender.SUPPORT);
     }
@@ -534,7 +574,7 @@ class ResendEmailProviderTest {
     @Test
     void ticketReceived_saysReplyOnceAndCarriesNoOptOutLine() {
         String html = provider.buildSupportTicketReceivedMessage("user@example.test", "SUP-000123",
-                "11111111-1111-1111-1111-111111111111").html();
+                "11111111-1111-1111-1111-111111111111").text();
 
         assertThat(html.split("Reply to this email", -1)).hasSize(2);
         assertThat(html).doesNotContain("notification settings").doesNotContain("Turn them off");
@@ -552,9 +592,9 @@ class ResendEmailProviderTest {
     @Test
     void statementEmails_linkToTheNotificationSettingsWhereTheyCanBeTurnedOff() {
         String ready = provider.buildStatementReadyMessage(
-                "user@example.test", "HDFC Bank", "11111111-1111-1111-1111-111111111111").html();
-        String held = provider.buildStatementHeldMessage("user@example.test").html();
-        String rejected = provider.buildStatementRejectedMessage("user@example.test").html();
+                "user@example.test", "HDFC Bank", "11111111-1111-1111-1111-111111111111").text();
+        String held = provider.buildStatementHeldMessage("user@example.test").text();
+        String rejected = provider.buildStatementRejectedMessage("user@example.test").text();
 
         assertThat(ready).contains("https://app.fynora.net/app/settings?tab=notifications");
         assertThat(held).contains("https://app.fynora.net/app/settings?tab=notifications");
@@ -565,9 +605,9 @@ class ResendEmailProviderTest {
     /** A security email cannot be switched off, so it must not claim it can. */
     @Test
     void securityEmails_carryNoOptOutLine() {
-        String otp = provider.buildLoginOtpMessage("jane@example.com", "482913").html();
+        String otp = provider.buildLoginOtpMessage("jane@example.com", "482913").text();
         String reset = provider.buildPasswordResetMessage(
-                "user@example.test", "https://app.fynora.net/reset-password?token=abc").html();
+                "user@example.test", "https://app.fynora.net/reset-password?token=abc").text();
 
         assertThat(otp).doesNotContain("notification settings");
         assertThat(reset).doesNotContain("notification settings");
@@ -579,8 +619,8 @@ class ResendEmailProviderTest {
 
         assertThat(message.to()).isEqualTo("jane@example.com");
         assertThat(message.subject()).contains("code");
-        assertThat(message.html()).contains("482913");
-        assertThat(message.html()).contains("5 minutes");
+        assertThat(message.text()).contains("482913");
+        assertThat(message.text()).contains("5 minutes");
     }
     @Test
     void resendRequest_greetsByName_numbersTheSteps_linksToImport_andSendsFromSupport() {
@@ -589,22 +629,46 @@ class ResendEmailProviderTest {
 
         assertThat(message.subject()).isEqualTo("Please send us your statement again");
         assertThat(message.sender()).isEqualTo(EmailMessage.Sender.SUPPORT);
-        assertThat(message.html()).contains("<p>Hi Asha,</p>")
-                .contains("upload on 29 November didn&#39;t go through")
-                .contains("<li>Open Fynora, go to Import, and choose the same statement.</li>")
-                .contains("<li>If it asks for a password, enter it, then tap Upload statement.</li>")
-                .contains("tap Keep password and send for review.</li>")
-                .contains("Open Import").contains("https://app.fynora.net/app/import\"")
-                .contains("<p>Team Fynora</p>");
-        assertThat(message.html().indexOf("<ol>")).isLessThan(message.html().indexOf("Open Fynora, go to Import"));
+        assertThat(message.text()).contains("Hi Asha,")
+                .contains("upload on 29 November didn't go through")
+                .contains("1. Open Fynora, go to Import, and choose the same statement.")
+                .contains("2. If it asks for a password, enter it, then tap Upload statement.")
+                .contains("tap Keep password and send for review.")
+                .contains("Open Import").contains("https://app.fynora.net/app/import\n")
+                .contains("Team Fynora");
     }
 
     @Test
     void resendRequest_withoutAName_greetsThere_andEscapesWhateverItIsGiven() {
         assertThat(provider.buildResendRequestMessage("user@example.test", null,
-                java.time.LocalDate.of(2026, 11, 29)).html()).contains("<p>Hi there,</p>");
+                java.time.LocalDate.of(2026, 11, 29)).html()).contains("Hi there,");
         assertThat(provider.buildResendRequestMessage("user@example.test", "<b>x</b>",
                 java.time.LocalDate.of(2026, 11, 29)).html())
                 .contains("Hi &lt;b&gt;x&lt;/b&gt;,").doesNotContain("<b>x</b>");
+    }
+
+    /** The code shows on a locked phone if it is in the subject or the line an inbox previews. */
+    @Test
+    void loginOtp_codeIsOnlyInTheBody() {
+        EmailMessage message = provider.buildLoginOtpMessage("jane@example.com", "482913");
+
+        assertThat(message.subject()).doesNotContain("482913");
+        assertThat(message.html().split("482913", -1)).hasSize(2);
+        assertThat(message.html().indexOf("482913")).isGreaterThan(message.html().indexOf("Enter this code"));
+    }
+
+    @Test
+    void accountLocked_withNoPhoneNumberOnTheAccount_offersNoReset() {
+        String text = provider.buildAccountLockedMessage("user@example.test", Instant.now(), Instant.now(), null, null,
+                false, false).text();
+
+        assertThat(text).doesNotContain("Reset").doesNotContain("forgot-password").contains("unlocks by itself");
+    }
+
+    @Test
+    void times_areIndiaTime_writtenOneWay() {
+        assertThat(ResendEmailProvider.when(Instant.parse("2031-03-04T16:35:00Z"))).isEqualTo("4 Mar 2031, 10:05 pm IST");
+        assertThat(ResendEmailProvider.when(Instant.parse("2031-03-04T18:30:00Z"))).isEqualTo("5 Mar 2031, 12:00 am IST");
+        assertThat(ResendEmailProvider.when(Instant.parse("2031-03-04T06:30:00Z"))).isEqualTo("4 Mar 2031, 12:00 pm IST");
     }
 }

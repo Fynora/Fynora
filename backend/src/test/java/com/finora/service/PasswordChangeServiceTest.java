@@ -45,7 +45,7 @@ class PasswordChangeServiceTest {
     private PhoneVerificationProvider phoneVerificationProvider;
     private RefreshTokenService refreshTokenService;
     private AuditService auditService;
-    private EmailProvider emailProvider;
+    private PasswordChangedNotice passwordChangedNotice;
     private PasswordChangeService service;
     private final UUID userId = UUID.randomUUID();
 
@@ -64,12 +64,7 @@ class PasswordChangeServiceTest {
         phoneVerificationProvider = mock(PhoneVerificationProvider.class);
         refreshTokenService = mock(RefreshTokenService.class);
         auditService = mock(AuditService.class);
-        // complete()'s success path calls emailProvider.sendPasswordChangedEmail(...) and now
-        // immediately dereferences the EmailResult it returns -- an unstubbed mock returns null,
-        // which would NPE both complete() success tests below.
-        emailProvider = mock(EmailProvider.class);
-        when(emailProvider.sendPasswordChangedEmail(any()))
-                .thenReturn(EmailResult.success(ProviderType.RESEND, "test-message-id"));
+        passwordChangedNotice = mock(PasswordChangedNotice.class);
 
         // Mirrors real JPA behavior: a save() assigns the generated id the first time a
         // never-persisted (id == null) entity is saved.
@@ -84,7 +79,7 @@ class PasswordChangeServiceTest {
 
         service = new PasswordChangeService(userRepository, sessionRepository, passwordEncoder,
                 new GoogleReauthVerifier(passwordEncoder, googleIdTokenVerifierService, appleIdTokenVerifierService),
-                phoneVerificationProvider, refreshTokenService, auditService, emailProvider,
+                phoneVerificationProvider, refreshTokenService, auditService, passwordChangedNotice,
                 mock(PasswordHistoryService.class), twoStep);
     }
 
@@ -535,8 +530,7 @@ class PasswordChangeServiceTest {
         verify(refreshTokenService, never()).revokeAllForUser(any());
         verify(auditService).record(userId, "OTHER_SESSIONS_REVOKED", "User", userId);
         verify(auditService, never()).record(any(), eq("OTHER_SESSIONS_PRESERVED"), any(), any());
-        verify(auditService).recordEvenOnRollback(eq(userId), eq("EMAIL_SENT"), eq("User"), eq(userId),
-                argThat(metadata -> "password_changed".equals(metadata.get("type")) && Boolean.TRUE.equals(metadata.get("success"))));
+        verify(passwordChangedNotice).send(eq(user), eq(user.getPasswordChangedAt()));
     }
 
     @Test

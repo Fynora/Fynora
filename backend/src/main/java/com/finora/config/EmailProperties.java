@@ -70,6 +70,13 @@ public class EmailProperties {
         return appBaseUrl != null ? appBaseUrl : "";
     }
 
+    /** The website an account signs in to: the admin portal for an admin-portal account (the customer
+     *  website when none is configured), the customer website otherwise. */
+    public String accountBaseUrl(boolean adminAccount) {
+        return adminAccount && adminAppBaseUrl != null && !adminAppBaseUrl.isBlank()
+                ? stripTrailingSlash(adminAppBaseUrl) : resolveBaseUrl(null);
+    }
+
     private static String stripTrailingSlash(String s) {
         return s.endsWith("/") ? s.substring(0, s.length() - 1) : s;
     }
