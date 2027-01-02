@@ -210,7 +210,8 @@ public class TransactionExplanationService {
         };
 
         java.util.Map<String, Object> reason = reasonMap(t);
-        String summary = reconciliationSummary(status, reason);
+        String summary = status == Transaction.ReconciliationStatus.DUPLICATE && isGmailReceiptMatch(t)
+                ? gmailReceiptSummary(t.getReconciliationExplanation()) : reconciliationSummary(status, reason);
         List<String> evidence = reason.isEmpty() ? List.of() : reconciliationEvidence(status, reason);
         return new TransactionExplanationDto.ReconciliationExplanationDto(
                 status.name(), matchedId, summary, evidence);
@@ -221,6 +222,18 @@ public class TransactionExplanationService {
         java.util.Map<String, Object> envelope = t.getReconciliationExplanation();
         Object reason = envelope == null ? null : envelope.get("reason");
         return reason instanceof java.util.Map<?, ?> m ? (java.util.Map<String, Object>) m : java.util.Map.of();
+    }
+
+    /** ReconciliationService's pass that sets a Gmail receipt aside for a bank payment. It matches on amount and
+     *  a similar name within a few days, and stores what it found beside {@code type}, with no {@code reason}. */
+    private static boolean isGmailReceiptMatch(Transaction t) {
+        return t.getReconciliationExplanation() != null
+                && "ACCOUNT_AGGREGATOR_GMAIL_AUTO_EXCLUDE".equals(t.getReconciliationExplanation().get("type"));
+    }
+
+    private static String gmailReceiptSummary(java.util.Map<String, Object> stored) {
+        return "Matched as a duplicate: this Gmail receipt and a bank payment have the same amount and a similar name"
+                + apartClause(stored, "daysApart") + ".";
     }
 
     private String reconciliationSummary(Transaction.ReconciliationStatus status, java.util.Map<String, Object> reason) {
@@ -236,14 +249,17 @@ public class TransactionExplanationService {
                     String who = "PAYEE".equals(reason.get("direction")) ? "paid to" : "sent from";
                     yield "Money moved between your own accounts: it was " + who + " your own UPI ID, your mobile number.";
                 }
-                Long days = wholeNumber(reason, "dateDifferenceDays");
-                String apart = days == null ? "" : days == 0 ? ", on the same day" : ", " + daysApart(days);
+                String apart = apartClause(reason, "dateDifferenceDays");
+                if (Boolean.TRUE.equals(reason.get("manuallyMarkedByUser"))) {
+                    yield "You marked this as a transfer between your own accounts" + apart + ".";
+                }
                 if (reason.get("sharedReference") != null) {
                     yield "Matched as a transfer between your own accounts: both sides carry the same reference" + apart + ".";
                 }
                 yield "Matched as a transfer between your own accounts" + apart + ".";
             }
             case REFUND -> {
+                if (isUserConfirmed(reason)) yield "You told us this is a refund of an earlier purchase.";
                 boolean sameMerchant = Boolean.TRUE.equals(reason.get("sameMerchant"));
                 boolean keyword = Boolean.TRUE.equals(reason.get("refundKeyword"));
                 if (reason.get("sharedReference") != null && !keyword && !sameMerchant) {
@@ -252,6 +268,11 @@ public class TransactionExplanationService {
                 yield "Matched as a refund of an earlier purchase" + reasonClause(keyword, sameMerchant) + ".";
             }
             case REVERSAL -> {
+                if (isUserConfirmed(reason)) yield "You told us this is a reversal of an earlier purchase.";
+                // Found by the card's EMI conversion, not by a reversal word: its text has none.
+                if (Boolean.TRUE.equals(reason.get("emiConversion")) && !Boolean.TRUE.equals(reason.get("reversalKeyword"))) {
+                    yield "Matched as a reversal of an earlier purchase, because your card changed that purchase to EMI.";
+                }
                 boolean sameMerchant = Boolean.TRUE.equals(reason.get("sameMerchant"));
                 yield "Matched as a reversal of an earlier purchase, based on the wording of this "
                         + "transaction's description" + (sameMerchant ? " and a matching merchant" : "") + ".";
@@ -344,6 +365,16 @@ public class TransactionExplanationService {
         if (ref == null) return;
         String s = ref.toString();
         lines.add("Same reference on both sides, ending " + s.substring(Math.max(0, s.length() - 4)));
+    }
+
+    private static boolean isUserConfirmed(java.util.Map<String, Object> reason) {
+        return "USER_CONFIRMED".equals(reason.get("evidence"));
+    }
+
+    /** ", 2 days apart" to end a summary with, or nothing when the days were not stored. */
+    private static String apartClause(java.util.Map<String, Object> stored, String key) {
+        Long days = wholeNumber(stored, key);
+        return days == null ? "" : days == 0 ? ", on the same day" : ", " + daysApart(days);
     }
 
     private static String daysApart(long days) {

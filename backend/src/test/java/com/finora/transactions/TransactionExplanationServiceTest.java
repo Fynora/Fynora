@@ -737,6 +737,54 @@ class TransactionExplanationServiceTest {
         assertThat(matched(status, "sameMerchant", true).evidence()).isEmpty();
     }
 
+    /** The customer chose the other side themselves, so Fynora matched nothing. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"0 | , on the same day", "1 | , 1 day apart", "45 | , 45 days apart", " | ''"})
+    void aTransferTheCustomerMarkedSaysSo(Integer days, String apart) {
+        var match = matched(Transaction.ReconciliationStatus.TRANSFER,
+                "manuallyMarkedByUser", true, "dateDifferenceDays", days);
+
+        assertThat(match.summary()).isEqualTo("You marked this as a transfer between your own accounts" + apart + ".");
+    }
+
+    /** A card's EMI conversion is stored as a reversal although its text has no reversal word. */
+    @Test
+    void anEmiConversionDoesNotClaimTheWordingMatched() {
+        var status = Transaction.ReconciliationStatus.REVERSAL;
+
+        assertThat(matched(status, "emiConversion", true, "reversalKeyword", false).summary()).isEqualTo(
+                "Matched as a reversal of an earlier purchase, because your card changed that purchase to EMI.");
+        assertThat(matched(status, "reversalKeyword", true, "sameMerchant", true).summary()).isEqualTo(
+                "Matched as a reversal of an earlier purchase, based on the wording of this transaction's "
+                        + "description and a matching merchant.");
+    }
+
+    @Test
+    void aRefundOrReversalTheCustomerConfirmedSaysSo() {
+        assertThat(matched(Transaction.ReconciliationStatus.REFUND, "evidence", "USER_CONFIRMED", "refundKeyword", true)
+                .summary()).isEqualTo("You told us this is a refund of an earlier purchase.");
+        assertThat(matched(Transaction.ReconciliationStatus.REVERSAL, "evidence", "USER_CONFIRMED", "reversalKeyword", true)
+                .summary()).isEqualTo("You told us this is a reversal of an earlier purchase.");
+    }
+
+    /** Matched on the amount and a similar name within a few days, not on the same date and description. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"0 | , on the same day", "1 | , 1 day apart", "3 | , 3 days apart", " | ''"})
+    void aGmailReceiptMatchedToABankPaymentDoesNotClaimTheSameDateAndDescription(Integer days, String apart) {
+        Transaction t = transaction(Transaction.DecisionSource.MANUAL, null, Transaction.Source.GMAIL_IMPORT);
+        t.setReconciliationStatus(Transaction.ReconciliationStatus.DUPLICATE);
+        t.setIsDuplicateOf(UUID.randomUUID());
+        java.util.Map<String, Object> stored = new java.util.HashMap<>();
+        stored.put("type", "ACCOUNT_AGGREGATOR_GMAIL_AUTO_EXCLUDE");
+        stored.put("daysApart", days);
+        t.setReconciliationExplanation(stored);
+        when(transactionRepository.findById(txnId)).thenReturn(Optional.of(t));
+
+        assertThat(service.explain(userId, txnId).reconciliation().summary()).isEqualTo(
+                "Matched as a duplicate: this Gmail receipt and a bank payment have the same amount and a similar name"
+                        + apart + ".");
+    }
+
     @Test
     void investmentLeavesOutAnAmountThatWasNotStored() {
         var status = Transaction.ReconciliationStatus.INVESTMENT_TRANSFER;
