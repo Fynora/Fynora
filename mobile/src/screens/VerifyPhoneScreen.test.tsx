@@ -804,7 +804,7 @@ describe('VerifyPhoneScreen -- the code without typing it', () => {
 
     await firebaseReadsTheTextMessage();
 
-    expect(screen.getByText(`We read the code from the text message sent to ${MASKED_PHONE}. Nothing to type.`)).toBeTruthy();
+    expect(screen.getByText(`We confirmed ${MASKED_PHONE} automatically. Nothing to type.`)).toBeTruthy();
     expect(screen.getByText("We couldn't verify the code. Please try again.")).toBeTruthy();
     expect(mockSetPhoneVerified).not.toHaveBeenCalled();
 
@@ -853,6 +853,55 @@ describe('VerifyPhoneScreen -- the code without typing it', () => {
     expect(watch).toHaveBeenCalledTimes(2);
     expect(watch.mock.calls[1][0]).toBe(second);
     expect(stopFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not carry "nothing to type" over to a later send', async () => {
+    await renderWithCodeSent();
+    confirmCode.mockResolvedValue('auto-id-token');
+    phoneApiMock.verify.mockRejectedValue(new Error('offline'));
+    userApiMock.get.mockResolvedValue({ phoneNumber: PHONE, phoneVerified: false } as never);
+    await firebaseReadsTheTextMessage();
+    const reportFromFirstSend = watch.mock.calls[0][1];
+
+    sendCode.mockResolvedValue({ confirm: jest.fn() } as never);
+    fireEvent.press(screen.getByText("Didn't get a code? Resend"));
+    await settle();
+    confirmCode.mockClear();
+
+    // A late report about the first send must not mark the second one as confirmed, and must not
+    // ask Firebase about an empty code on the second one.
+    await act(async () => { reportFromFirstSend(); });
+
+    expect(confirmCode).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(`Enter the 6-digit code we sent to ${MASKED_PHONE}. This can take a minute or two to arrive.`)
+    ).toBeTruthy();
+    // With no code typed for the second send there is nothing for Verify to send.
+    fireEvent.press(screen.getByText('Verify'));
+    await settle();
+    expect(confirmCode).not.toHaveBeenCalled();
+  });
+
+  it('does not check six digits by itself while another code is being sent', async () => {
+    const first = await renderWithCodeSent();
+    let resolveSend!: (v: unknown) => void;
+    sendCode.mockReturnValue(new Promise((r) => { resolveSend = r; }) as never);
+    fireEvent.press(screen.getByText("Didn't get a code? Resend"));
+    await settle();
+
+    fireEvent.changeText(screen.getByPlaceholderText('123456'), '123456');
+    await settle();
+    expect(confirmCode).not.toHaveBeenCalled();
+
+    // The digits stay, and the person can still send them with Verify.
+    confirmCode.mockResolvedValue('id-token');
+    phoneApiMock.verify.mockResolvedValue({ message: 'ok' } as never);
+    fireEvent.press(screen.getByText('Verify'));
+    await settle();
+    expect(confirmCode).toHaveBeenCalledTimes(1);
+    expect(confirmCode).toHaveBeenCalledWith(first, '123456');
+
+    await act(async () => { resolveSend({ confirm: jest.fn() }); });
   });
 
   it('stops watching when the person leaves to change the number', async () => {
@@ -949,6 +998,64 @@ describe('VerifyPhoneScreen -- the code without typing it', () => {
       expect(mockSetPhoneVerified).toHaveBeenCalledWith(true);
     });
 
+    it('does not send an accepted proof again when only the last step failed', async () => {
+      await renderWithNewNumberCodeSent();
+      confirmCode.mockResolvedValue('id-token-2');
+      phoneChangeApiMock.verifyOtp.mockResolvedValue({ message: 'ok' } as never);
+      phoneChangeApiMock.complete.mockRejectedValueOnce(new Error('offline'));
+      fireEvent.changeText(screen.getByPlaceholderText('123456'), '654321');
+      await settle();
+      expect(mockSetPhoneVerified).not.toHaveBeenCalled();
+
+      phoneChangeApiMock.complete.mockResolvedValue({ message: 'ok', phoneNumber: PHONE } as never);
+      fireEvent.press(screen.getByText('Confirm number'));
+      await settle();
+
+      // The server accepts a proof once: a second verifyOtp would be refused as already done.
+      expect(phoneChangeApiMock.verifyOtp).toHaveBeenCalledTimes(1);
+      expect(phoneChangeApiMock.complete).toHaveBeenCalledTimes(2);
+      expect(mockSetPhoneVerified).toHaveBeenCalledWith(true);
+    });
+
+    it('finishes when the first try was accepted but its answer never came back', async () => {
+      await renderWithNewNumberCodeSent();
+      confirmCode.mockResolvedValue('id-token-2');
+      phoneChangeApiMock.verifyOtp.mockRejectedValueOnce(new Error('offline'));
+      fireEvent.changeText(screen.getByPlaceholderText('123456'), '654321');
+      await settle();
+      expect(phoneChangeApiMock.complete).not.toHaveBeenCalled();
+
+      // What the server answers to a proof it already accepted.
+      phoneChangeApiMock.verifyOtp.mockRejectedValueOnce(new Error('This step is already done or has expired.'));
+      phoneChangeApiMock.complete.mockResolvedValue({ message: 'ok', phoneNumber: PHONE } as never);
+      fireEvent.press(screen.getByText('Confirm number'));
+      await settle();
+
+      expect(phoneChangeApiMock.complete).toHaveBeenCalledWith('sess-1');
+      expect(mockSetPhoneVerified).toHaveBeenCalledWith(true);
+    });
+
+    it('shows the refusal of the proof when a second try is refused and was never accepted', async () => {
+      await renderWithNewNumberCodeSent();
+      confirmCode.mockResolvedValue('id-token-2');
+      phoneChangeApiMock.verifyOtp.mockRejectedValue(
+        Object.assign(new Error('refused'), { isAxiosError: true, response: { status: 400, data: { message: 'The proof was refused.' } } })
+      );
+      phoneChangeApiMock.complete.mockRejectedValue(
+        Object.assign(new Error('not yet'), { isAxiosError: true, response: { status: 400, data: { message: 'Verify the code first.' } } })
+      );
+      fireEvent.changeText(screen.getByPlaceholderText('123456'), '654321');
+      await settle();
+      expect(phoneChangeApiMock.complete).not.toHaveBeenCalled();
+
+      fireEvent.press(screen.getByText('Confirm number'));
+      await settle();
+
+      expect(screen.getByText('The proof was refused.')).toBeTruthy();
+      expect(screen.queryByText('Verify the code first.')).toBeNull();
+      expect(mockSetPhoneVerified).not.toHaveBeenCalled();
+    });
+
     it('says the code was read, and offers another try, when the server cannot be reached', async () => {
       await renderWithNewNumberCodeSent();
       confirmCode.mockResolvedValue('auto-id-token');
@@ -956,7 +1063,7 @@ describe('VerifyPhoneScreen -- the code without typing it', () => {
 
       await firebaseReadsTheTextMessage();
 
-      expect(screen.getByText(`We read the code from the text message sent to ${MASKED_PHONE}. Nothing to type.`)).toBeTruthy();
+      expect(screen.getByText(`We confirmed ${MASKED_PHONE} automatically. Nothing to type.`)).toBeTruthy();
       expect(mockSetPhoneVerified).not.toHaveBeenCalled();
 
       phoneChangeApiMock.verifyOtp.mockResolvedValue({ message: 'ok' } as never);

@@ -1,6 +1,7 @@
+import { Platform } from 'react-native';
 import { getAuth, onAuthStateChanged, signInWithPhoneNumber, signOut } from '@react-native-firebase/auth';
 import {
-  PHONE_SEND_TIMEOUT_CODE, PHONE_SEND_TIMEOUT_MS, confirmPhoneVerificationCode,
+  PHONE_CODE_REPLACED_CODE, PHONE_SEND_TIMEOUT_CODE, PHONE_SEND_TIMEOUT_MS, confirmPhoneVerificationCode,
   phoneAuthDiagnostics, sendPhoneVerificationCode, watchForAutoVerification,
 } from './phoneAuth';
 import { toUserMessage } from './apiError';
@@ -408,6 +409,15 @@ describe('watchForAutoVerification', () => {
 
   type Listener = (user: unknown) => void;
   let listeners: Listener[];
+  let stops: (() => void)[];
+
+  /** watchForAutoVerification, stopped again after the test: the helper keeps every running
+   *  watcher, and one left over would look at a later test's Firebase user. */
+  const watch: typeof watchForAutoVerification = (confirmation, onVerified) => {
+    const stop = watchForAutoVerification(confirmation, onVerified);
+    stops.push(stop);
+    return stop;
+  };
   let unsubscribes: jest.Mock[];
   let auth: { currentUser: unknown };
 
@@ -434,6 +444,7 @@ describe('watchForAutoVerification', () => {
 
   beforeEach(() => {
     listeners = [];
+    stops = [];
     unsubscribes = [];
     auth = { currentUser: null };
     nativeSend.mockReset();
@@ -453,6 +464,7 @@ describe('watchForAutoVerification', () => {
   });
 
   afterEach(() => {
+    stops.forEach((stop) => stop());
     (getAuth as jest.Mock).mockReset();
     (getAuth as jest.Mock).mockImplementation(() => ({}));
     signOutMock.mockReset();
@@ -464,7 +476,7 @@ describe('watchForAutoVerification', () => {
   it('tells the screen when Firebase signs the person in with the number the code went to', async () => {
     const handle = await send();
     const onVerified = jest.fn();
-    watchForAutoVerification(handle, onVerified);
+    watch(handle, onVerified);
     await flush();
     expect(onVerified).not.toHaveBeenCalled();
 
@@ -476,7 +488,7 @@ describe('watchForAutoVerification', () => {
   it('then hands back that proof for any code, without asking Firebase about a code', async () => {
     const confirmation = { confirm: jest.fn() };
     const handle = await send(confirmation);
-    watchForAutoVerification(handle, jest.fn());
+    watch(handle, jest.fn());
     await firebaseSignsIn(autoUser());
 
     await expect(confirmPhoneVerificationCode(handle, '')).resolves.toBe('auto-id-token');
@@ -485,7 +497,7 @@ describe('watchForAutoVerification', () => {
 
   it('signs Firebase out again once it has the proof', async () => {
     const handle = await send();
-    watchForAutoVerification(handle, jest.fn());
+    watch(handle, jest.fn());
 
     await firebaseSignsIn(autoUser());
 
@@ -494,7 +506,7 @@ describe('watchForAutoVerification', () => {
 
   it('records that it ran, with numbers and labels only', async () => {
     const handle = await send();
-    watchForAutoVerification(handle, jest.fn());
+    watch(handle, jest.fn());
 
     await firebaseSignsIn(autoUser());
 
@@ -518,7 +530,7 @@ describe('watchForAutoVerification', () => {
     const handle = await sendPhoneVerificationCode(NUMBER);
     const onVerified = jest.fn();
 
-    watchForAutoVerification(handle, onVerified);
+    watch(handle, onVerified);
     // Never inside the caller's own subscribe call.
     expect(onVerified).not.toHaveBeenCalled();
     await flush();
@@ -529,7 +541,7 @@ describe('watchForAutoVerification', () => {
   it('ignores a signed-in user whose number is a different number', async () => {
     const handle = await send();
     const onVerified = jest.fn();
-    watchForAutoVerification(handle, onVerified);
+    watch(handle, onVerified);
 
     await firebaseSignsIn(autoUser({ phoneNumber: '+919876543211' })); // synthetic-ok: invented test number
 
@@ -539,7 +551,7 @@ describe('watchForAutoVerification', () => {
   it('ignores a signed-in user with no phone number', async () => {
     const handle = await send();
     const onVerified = jest.fn();
-    watchForAutoVerification(handle, onVerified);
+    watch(handle, onVerified);
 
     await firebaseSignsIn(autoUser({ phoneNumber: null }));
 
@@ -549,7 +561,7 @@ describe('watchForAutoVerification', () => {
   it('ignores sign-outs', async () => {
     const handle = await send();
     const onVerified = jest.fn();
-    watchForAutoVerification(handle, onVerified);
+    watch(handle, onVerified);
 
     await firebaseSignsIn(null);
 
@@ -562,7 +574,7 @@ describe('watchForAutoVerification', () => {
     const handle = await send();
     const onVerified = jest.fn();
 
-    watchForAutoVerification(handle, onVerified);
+    watch(handle, onVerified);
     await flush();
     await firebaseSignsIn(autoUser());
 
@@ -575,7 +587,7 @@ describe('watchForAutoVerification', () => {
     const confirmation = { confirm: jest.fn(() => new Promise((r) => { finishConfirm = r; })) };
     const handle = await send(confirmation);
     const onVerified = jest.fn();
-    watchForAutoVerification(handle, onVerified);
+    watch(handle, onVerified);
     await flush();
 
     const typed = confirmPhoneVerificationCode(handle, '123456');
@@ -595,7 +607,7 @@ describe('watchForAutoVerification', () => {
     const confirmation = { confirm: jest.fn().mockRejectedValue(new Error('code already used')) };
     const handle = await send(confirmation);
     const onVerified = jest.fn();
-    watchForAutoVerification(handle, onVerified);
+    watch(handle, onVerified);
     await firebaseSignsIn(user);
 
     const typed = confirmPhoneVerificationCode(handle, '123456');
@@ -610,7 +622,7 @@ describe('watchForAutoVerification', () => {
   it('tries again on the next sign-in when the proof could not be fetched', async () => {
     const handle = await send();
     const onVerified = jest.fn();
-    watchForAutoVerification(handle, onVerified);
+    watch(handle, onVerified);
 
     await firebaseSignsIn(autoUser({ getIdToken: jest.fn().mockRejectedValue(new Error('offline')) }));
     expect(onVerified).not.toHaveBeenCalled();
@@ -622,7 +634,7 @@ describe('watchForAutoVerification', () => {
   it('tells the screen once, however many times Firebase repeats itself', async () => {
     const handle = await send();
     const onVerified = jest.fn();
-    watchForAutoVerification(handle, onVerified);
+    watch(handle, onVerified);
     const user = autoUser();
 
     auth.currentUser = user;
@@ -637,7 +649,7 @@ describe('watchForAutoVerification', () => {
   it('stops listening, and says nothing more, once stopped', async () => {
     const handle = await send();
     const onVerified = jest.fn();
-    const stop = watchForAutoVerification(handle, onVerified);
+    const stop = watch(handle, onVerified);
     await flush();
 
     stop();
@@ -653,7 +665,7 @@ describe('watchForAutoVerification', () => {
     const confirmation = { confirm: jest.fn() };
     const handle = await send(confirmation);
     const onVerified = jest.fn();
-    const stop = watchForAutoVerification(handle, onVerified);
+    const stop = watch(handle, onVerified);
     await firebaseSignsIn(user);
 
     stop();
@@ -667,12 +679,12 @@ describe('watchForAutoVerification', () => {
 
   it('tells a watcher started again on a send that was already verified without typing', async () => {
     const handle = await send();
-    const stop = watchForAutoVerification(handle, jest.fn());
+    const stop = watch(handle, jest.fn());
     await firebaseSignsIn(autoUser());
     stop();
 
     const again = jest.fn();
-    watchForAutoVerification(handle, again);
+    watch(handle, again);
     await flush();
 
     expect(again).toHaveBeenCalledTimes(1);
@@ -684,7 +696,7 @@ describe('watchForAutoVerification', () => {
     await confirmPhoneVerificationCode(handle, '123456');
 
     const onVerified = jest.fn();
-    watchForAutoVerification(handle, onVerified);
+    watch(handle, onVerified);
     await flush();
 
     expect(onVerified).not.toHaveBeenCalled();
@@ -693,10 +705,10 @@ describe('watchForAutoVerification', () => {
   it('leaves a sign-in alone once a newer send has started: it belongs to that send', async () => {
     const first = await send();
     const onFirst = jest.fn();
-    watchForAutoVerification(first, onFirst);
+    watch(first, onFirst);
     const second = await send();
     const onSecond = jest.fn();
-    watchForAutoVerification(second, onSecond);
+    watch(second, onSecond);
 
     await firebaseSignsIn(autoUser());
 
@@ -705,10 +717,81 @@ describe('watchForAutoVerification', () => {
     await expect(confirmPhoneVerificationCode(second, '')).resolves.toBe('auto-id-token');
   });
 
+  it('takes the sign-in for the older send when the newer send failed', async () => {
+    // Resend was refused, so no watcher ever starts for it: the first text can still be read.
+    const first = await send();
+    const onFirst = jest.fn();
+    watch(first, onFirst);
+    nativeSend.mockRejectedValueOnce(Object.assign(new Error('too many'), { code: 'auth/too-many-requests' }));
+    await expect(sendPhoneVerificationCode(NUMBER)).rejects.toMatchObject({ code: 'auth/too-many-requests' });
+
+    await firebaseSignsIn(autoUser());
+
+    expect(onFirst).toHaveBeenCalledTimes(1);
+    await expect(confirmPhoneVerificationCode(first, '')).resolves.toBe('auto-id-token');
+  });
+
+  it('waits while a newer send is on its way, and takes the sign-in when that send fails', async () => {
+    const first = await send();
+    const onFirst = jest.fn();
+    watch(first, onFirst);
+    let failSend!: (e: unknown) => void;
+    nativeSend.mockImplementationOnce(() => new Promise((_resolve, reject) => { failSend = reject; }));
+    const second = sendPhoneVerificationCode(NUMBER);
+    await flush();
+
+    const user = autoUser();
+    await firebaseSignsIn(user);
+    expect(onFirst).not.toHaveBeenCalled();
+    expect(user.getIdToken).not.toHaveBeenCalled();
+
+    failSend(new Error('no'));
+    await expect(second).rejects.toThrow('no');
+    await flush();
+
+    expect(onFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes the sign-in for the older send when the newer send timed out', async () => {
+    const first = await send();
+    const onFirst = jest.fn();
+    watch(first, onFirst);
+    nativeSend.mockImplementationOnce(() => new Promise(() => {}));
+    const second = sendPhoneVerificationCode(NUMBER, 20);
+    await flush();
+    await firebaseSignsIn(autoUser());
+    expect(onFirst).not.toHaveBeenCalled();
+
+    await expect(second).rejects.toMatchObject({ code: PHONE_SEND_TIMEOUT_CODE });
+    await flush();
+
+    expect(onFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells a watcher that started while another watcher of the same send was taking the proof', async () => {
+    let finishToken!: (v: string) => void;
+    const user = autoUser({ getIdToken: jest.fn(() => new Promise<string>((r) => { finishToken = r; })) });
+    const handle = await send();
+    const stopFirst = watch(handle, jest.fn());
+    await firebaseSignsIn(user);
+    stopFirst();
+
+    const again = jest.fn();
+    watch(handle, again);
+    await flush();
+    expect(again).not.toHaveBeenCalled();
+
+    finishToken('auto-id-token');
+    await flush();
+
+    expect(again).toHaveBeenCalledTimes(1);
+    expect(user.getIdToken).toHaveBeenCalledTimes(1);
+  });
+
   it('does nothing for a handle that did not come from a send', () => {
     const onVerified = jest.fn();
 
-    const stop = watchForAutoVerification({ confirm: jest.fn() } as never, onVerified);
+    const stop = watch({ confirm: jest.fn() } as never, onVerified);
 
     expect(listen).not.toHaveBeenCalled();
     expect(() => stop()).not.toThrow();
@@ -718,7 +801,7 @@ describe('watchForAutoVerification', () => {
     const handle = await send();
     listen.mockImplementationOnce(() => { throw new Error('no native app'); });
 
-    expect(() => watchForAutoVerification(handle, jest.fn())()).not.toThrow();
+    expect(() => watch(handle, jest.fn())()).not.toThrow();
   });
 });
 
@@ -779,5 +862,116 @@ describe('confirmPhoneVerificationCode: one proof per send', () => {
     const second = await sendPhoneVerificationCode(NUMBER);
 
     await expect(confirmPhoneVerificationCode(second, '654321')).resolves.toBe('token-b');
+  });
+});
+
+/**
+ * react-native-firebase keeps one verification id for the whole app, not one per handle: Android
+ * forgets it when a new send starts, both platforms replace it when a send is answered. A code
+ * typed for an older handle is then checked against the newer send, or against nothing, and
+ * Firebase's answer ("wrong code", or an unnamed failure) sends the person round in circles.
+ */
+describe('confirmPhoneVerificationCode: a code whose send was replaced', () => {
+  const NUMBER = '+919876543210'; // synthetic-ok: invented test number
+  const wrongCode = () => Object.assign(new Error('wrong'), { code: 'auth/invalid-verification-code' });
+  const refusing = (err: unknown = wrongCode()) => ({ confirm: jest.fn().mockRejectedValue(err) });
+  let os: { restore: () => void } | null;
+
+  const onAndroid = () => { os = jest.replaceProperty(Platform, 'OS', 'android'); };
+
+  async function send(confirmation: unknown) {
+    nativeSend.mockResolvedValueOnce(confirmation);
+    return sendPhoneVerificationCode(NUMBER);
+  }
+
+  async function failedSend() {
+    nativeSend.mockRejectedValueOnce(Object.assign(new Error('too many'), { code: 'auth/too-many-requests' }));
+    await expect(sendPhoneVerificationCode(NUMBER)).rejects.toMatchObject({ code: 'auth/too-many-requests' });
+  }
+
+  beforeEach(() => {
+    os = null;
+    nativeSend.mockReset();
+    (getAuth as jest.Mock).mockReset();
+    (getAuth as jest.Mock).mockReturnValue({ currentUser: null });
+  });
+
+  afterEach(() => {
+    os?.restore();
+    (getAuth as jest.Mock).mockReset();
+    (getAuth as jest.Mock).mockImplementation(() => ({}));
+  });
+
+  it('says the code can no longer be used once a newer send was answered', async () => {
+    const original = wrongCode();
+    const first = await send(refusing(original));
+    await send(refusing());
+
+    await expect(confirmPhoneVerificationCode(first, '123456')).rejects.toMatchObject({
+      code: PHONE_CODE_REPLACED_CODE,
+      cause: original,
+    });
+  });
+
+  it('still asks Firebase: a code the newer send accepts goes through on the older handle', async () => {
+    // Never a refusal of our own. Only the wording of Firebase's refusal changes.
+    const user = { getIdToken: jest.fn().mockResolvedValue('id-token') };
+    const first = await send({ confirm: jest.fn().mockResolvedValue({ user }) });
+    await send(refusing());
+
+    await expect(confirmPhoneVerificationCode(first, '123456')).resolves.toBe('id-token');
+  });
+
+  it('keeps Firebase\'s own answer for the newest send', async () => {
+    await send(refusing());
+    const second = await send(refusing());
+
+    await expect(confirmPhoneVerificationCode(second, '000000')).rejects.toMatchObject({
+      code: 'auth/invalid-verification-code',
+    });
+  });
+
+  it('on Android, says so as soon as a newer send has started, even one that failed', async () => {
+    onAndroid();
+    const first = await send(refusing(new Error('Given String is empty or null')));
+    await failedSend();
+
+    await expect(confirmPhoneVerificationCode(first, '123456')).rejects.toMatchObject({
+      code: PHONE_CODE_REPLACED_CODE,
+    });
+  });
+
+  it('on Android, also while the newer send is still on its way', async () => {
+    onAndroid();
+    const first = await send(refusing(new Error('Given String is empty or null')));
+    nativeSend.mockImplementationOnce(() => new Promise(() => {}));
+    void sendPhoneVerificationCode(NUMBER, 60_000).catch(() => {});
+
+    await expect(confirmPhoneVerificationCode(first, '123456')).rejects.toMatchObject({
+      code: PHONE_CODE_REPLACED_CODE,
+    });
+  });
+
+  it('on an iPhone, a failed newer send changes nothing: the older code can still be checked', async () => {
+    const first = await send(refusing());
+    await failedSend();
+
+    await expect(confirmPhoneVerificationCode(first, '000000')).rejects.toMatchObject({
+      code: 'auth/invalid-verification-code',
+    });
+  });
+
+  it('never rewords a failure that says nothing about the code', async () => {
+    const offline = Object.assign(new Error('offline'), { code: 'auth/network-request-failed' });
+    const first = await send(refusing(offline));
+    await send(refusing());
+
+    await expect(confirmPhoneVerificationCode(first, '123456')).rejects.toBe(offline);
+  });
+
+  it('tells the person what to do', () => {
+    expect(toUserMessage({ code: PHONE_CODE_REPLACED_CODE }, 'fallback')).toBe(
+      'That code can no longer be used. Use the newest code we sent, or request a new one.'
+    );
   });
 });

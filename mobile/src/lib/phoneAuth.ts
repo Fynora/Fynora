@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { getAuth, onAuthStateChanged, signInWithPhoneNumber, signOut } from '@react-native-firebase/auth';
 import { reportHandledEvent } from './monitoring';
 
@@ -38,6 +39,15 @@ export const PHONE_SEND_TIMEOUT_CODE = 'auth/phone-send-timeout';
  *  back can take a while, and timing out mid-challenge would report a failure for a check that is
  *  still working. Chosen as a bound, not measured -- Sentry will now show real timings. */
 export const PHONE_SEND_TIMEOUT_MS = 90_000;
+
+/** Ours, like PHONE_SEND_TIMEOUT_CODE. The typed code was for a send the phone can no longer check,
+ *  because a later send took its place (see `nativeHolds`). Firebase's own error in that case is a
+ *  plain "wrong code" or an unnamed failure, and a person told only "try again" retypes a correct
+ *  code for ever. */
+export const PHONE_CODE_REPLACED_CODE = 'auth/phone-code-replaced';
+
+/** Failures that say nothing about the code itself, so they are never reworded as "replaced". */
+const NOT_ABOUT_THE_CODE = new Set(['auth/network-request-failed', 'auth/too-many-requests']);
 
 type SendRecord = {
   startedAt: number;
@@ -83,6 +93,22 @@ const recordByConfirmation = new WeakMap<object, SendRecord>();
 // Typed-code confirms running right now. Firebase signs the person in during a confirm too, and
 // the watcher must not mistake that for Firebase having read the SMS itself.
 let confirmsInFlight = 0;
+// Which send's code the native side can check right now. react-native-firebase keeps ONE
+// verification id for the whole app, not one per confirmation handle (read in its source: a field
+// on the Android module, a UserDefaults key on iOS). Android forgets it the moment a new send
+// starts and sets it when a send is answered; iOS replaces it only when a send is answered. So
+// confirm() on an older handle is checked against the newer send, or on Android against nothing.
+// Used only to word a failure (PHONE_CODE_REPLACED_CODE), never to refuse a confirm.
+let nativeHolds: SendRecord | null = null;
+// The check of every watcher that is running (see watchForAutoVerification), so that a send which
+// fails can hand the question back to the watcher of the send before it.
+const watcherChecks = new Set<() => void>();
+
+function recheckWatchers(): void {
+  void Promise.resolve().then(() => {
+    for (const check of Array.from(watcherChecks)) check();
+  });
+}
 
 function recordFor(confirmation: unknown): SendRecord | null {
   if (typeof confirmation !== 'object' || confirmation === null) return null;
@@ -175,10 +201,12 @@ export function sendPhoneVerificationCode(
     sendsThisSession += 1;
     nativeSendsOutstanding += 1;
     lastSend = record;
+    if (Platform.OS === 'android') nativeHolds = null;
 
     const timer = setTimeout(() => {
       record.outcome = 'timed-out';
       record.endedAt = Date.now();
+      recheckWatchers();
       reject(Object.assign(
         new Error(`Firebase did not answer the phone verification send within ${timeoutMs}ms.`),
         { code: PHONE_SEND_TIMEOUT_CODE }
@@ -203,6 +231,8 @@ export function sendPhoneVerificationCode(
         } else {
           record.lateAnswerAt = Date.now();
         }
+        // Also for an answer that came after our timeout: the native side holds it all the same.
+        nativeHolds = record;
         if (typeof confirmation === 'object' && confirmation !== null) {
           recordByConfirmation.set(confirmation, record);
         }
@@ -215,6 +245,7 @@ export function sendPhoneVerificationCode(
           record.outcome = 'failed';
           record.endedAt = Date.now();
         }
+        recheckWatchers();
         reject(err);
       }
     );
@@ -277,16 +308,30 @@ export function watchForAutoVerification(
   };
 
   const check = () => {
-    if (stopped || send.taking) return;
+    if (stopped) return;
+    if (send.taking) {
+      // Another watcher of this same send is taking the proof (the screen stopped watching and
+      // started again within that moment). Look again once it is done, or this watcher would
+      // never tell anyone: Firebase sends no second sign-in.
+      void send.taking.then(check);
+      return;
+    }
     if (send.idToken !== null) {
       // Taken by an earlier watcher on this same send (the screen stopped watching and started
       // again): the person still has not typed anything, so go on for them.
       if (send.verifiedWithoutTyping) tell();
       return;
     }
-    // A user that appears during a typed confirm is that confirm's own sign-in. A user that
-    // appears after a newer send began belongs to that send, whose own watcher will take it.
-    if (confirmsInFlight > 0 || lastSend !== send) return;
+    // A user that appears during a typed confirm is that confirm's own sign-in.
+    if (confirmsInFlight > 0) return;
+    // A user that appears while a newer send is on its way, or after it was answered, is left for
+    // that send's own watcher, which looks the moment it starts. A newer send that failed or timed
+    // out gets no watcher, so then this one still takes the user (the number must match this send
+    // either way), and recheckWatchers() brings it back here when the newer send gives up.
+    const newest = lastSend;
+    if (newest !== send && newest !== null && (newest.outcome === 'pending' || newest.outcome === 'answered')) {
+      return;
+    }
     send.taking = (async () => {
       try {
         const idToken = await idTokenFromAutoVerifiedUser(send);
@@ -313,10 +358,12 @@ export function watchForAutoVerification(
   } catch {
     return () => {};
   }
+  watcherChecks.add(check);
   // Promise.resolve().then, so onVerified() never runs inside the caller's own subscribe call.
   void Promise.resolve().then(check);
   return () => {
     stopped = true;
+    watcherChecks.delete(check);
     unsubscribe();
   };
 }
@@ -358,6 +405,13 @@ export async function confirmPhoneVerificationCode(
           phoneAuthDiagnostics()
         );
         return recovered;
+      }
+      const code = (err as { code?: unknown } | null)?.code;
+      if (own && nativeHolds !== own && !(typeof code === 'string' && NOT_ABOUT_THE_CODE.has(code))) {
+        throw Object.assign(
+          new Error('The typed code was for a send that a later send has replaced.'),
+          { code: PHONE_CODE_REPLACED_CODE, cause: err }
+        );
       }
       throw err;
     }
