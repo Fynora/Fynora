@@ -31,6 +31,13 @@ describe('PlusOpening', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Plus is on');
   });
 
+  // What the server saves as the name when Google or Apple gave none.
+  it('never greets anyone by their email address', () => {
+    show({ confirmed: true, fullName: 'asha@example.com' });
+    expect(screen.getByText('It’s yours.')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('asha@');
+  });
+
   it('keeps the keyboard inside', async () => {
     const user = userEvent.setup();
     show({ confirmed: true });

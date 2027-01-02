@@ -1,3 +1,4 @@
+import { forgetPendingPhoneCode } from './pendingPhoneCode';
 import { forgetReadNotifications } from './readNotifications';
 import { safeStorage } from './safeStorage';
 
@@ -15,5 +16,6 @@ export function forgetAccountValues(): void {
   safeStorage.removeItem('finora_phone_verified');
   safeStorage.removeItem('finora_onboarding_completed');
   safeStorage.removeItem(REFERRAL_PROMPT_KEY);
+  forgetPendingPhoneCode();
   forgetReadNotifications();
 }

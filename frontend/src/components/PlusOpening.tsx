@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDialogA11y } from '../design-system';
+import { firstNameOf } from '../lib/firstName';
 import { trackNavigation } from '../lib/trackNavigation';
 import { formatDate } from '../utils/date';
 
@@ -22,7 +23,7 @@ export function PlusOpening({ confirmed, fullName, renewsOn, onClose }: {
 }) {
   const navigate = useNavigate();
   const panelRef = useDialogA11y({ onClose });
-  const firstName = fullName?.trim().split(/\s+/)[0];
+  const firstName = firstNameOf(fullName);
 
   // The page behind must not scroll under a full-screen moment.
   useEffect(() => {

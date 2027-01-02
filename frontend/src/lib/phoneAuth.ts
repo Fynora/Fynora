@@ -1,4 +1,6 @@
-import { RecaptchaVerifier, signInWithPhoneNumber, signOut, type ConfirmationResult } from 'firebase/auth';
+import {
+  PhoneAuthProvider, RecaptchaVerifier, signInWithCredential, signInWithPhoneNumber, signOut, type ConfirmationResult,
+} from 'firebase/auth';
 import { getFirebaseAuth } from './firebase';
 
 /**
@@ -32,6 +34,15 @@ function getRecaptchaVerifier(containerId: string): RecaptchaVerifier {
 export function sendPhoneVerificationCode(phoneNumber: string, containerId: string): Promise<ConfirmationResult> {
   const verifier = getRecaptchaVerifier(containerId);
   return signInWithPhoneNumber(getFirebaseAuth(), phoneNumber, verifier);
+}
+
+/** The same thing sendPhoneVerificationCode() returned, rebuilt from its verificationId after a reload,
+ *  so a code already on its way still works and no second text is needed. */
+export function resumePhoneVerification(verificationId: string): ConfirmationResult {
+  return {
+    verificationId,
+    confirm: (code) => signInWithCredential(getFirebaseAuth(), PhoneAuthProvider.credential(verificationId, code)),
+  };
 }
 
 /** Confirms the code against the ConfirmationResult from sendPhoneVerificationCode(), and returns

@@ -1,69 +1,92 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { CODE_LENGTH } from '../components/CodeBoxes';
+import { useCountdown } from '../hooks/useCountdown';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { phoneApi, phoneChangeApi, userApi } from '../api/endpoints';
-import { AUTH_REAUTH_REQUIRED } from '../api/errorCodes';
+import { AUTH_PHONE_ALREADY_REGISTERED, AUTH_REAUTH_REQUIRED } from '../api/errorCodes';
 import { useAuth } from '../context/AuthContext';
 import {
   sendPhoneVerificationCode,
   confirmPhoneVerificationCode,
   resetPhoneVerification,
+  resumePhoneVerification,
   friendlySendError,
 } from '../lib/phoneAuth';
+import { playEntry } from '../lib/entryOpening';
+import { firstNameOf } from '../lib/firstName';
+import { forgetPendingPhoneCode, pendingPhoneCode, rememberPhoneCode } from '../lib/pendingPhoneCode';
 import { friendlyCodeError } from '../lib/phoneCodeError';
 import { reportHandledError } from '../lib/monitoring';
 import { maskPhone } from '../lib/maskPhone';
 import { PHONE_PATTERN, sanitizeLocalPhoneNumber, sanitizePastedPhoneNumber } from '../lib/localPhoneNumber';
 import { returnToFromState } from '../lib/returnTo';
 import { useRestoreFocus } from '../lib/useRestoreFocus';
-import { AuthShell } from './auth-entry/AuthShell';
+import { BrandLink } from './auth-entry/AuthBrandPanel';
 import { useFocusOnChange } from './auth-entry/useFocusOnChange';
+import { CodeStep, type CodeProblem } from './verify-phone/CodeStep';
+import { HEADING, LINK, PRIMARY, SUB } from './verify-phone/styles';
+import '../components/entry-opening.css';
 import type { ConfirmationResult } from 'firebase/auth';
 
 const RECAPTCHA_CONTAINER_ID = 'verify-phone-recaptcha';
 
-// Purely a client-side courtesy against accidental double-clicks -- Firebase's own
-// auth/too-many-requests is the real rate limit, this just avoids racking those up needlessly.
-const RESEND_COOLDOWN_SECONDS = 30;
+// How long until another code can be asked for. A new text stops the code in the one before it, and
+// texts can take a minute or two, so asking again at once usually made things worse. Firebase's own
+// auth/too-many-requests is the real limit.
+const RESEND_AFTER_MS = 60_000;
+// After a send that failed, where there is no earlier text to wait for.
+const RETRY_SEND_AFTER_MS = 30_000;
 
-const HEADING = 'font-display text-2xl font-bold text-ink mb-1 focus:outline-none';
-const PRIMARY = 'w-full bg-primary hover:bg-primary-dark active:scale-[0.98] transition-transform text-on-primary rounded-lg py-2.5 text-sm font-semibold disabled:opacity-50';
-const CODE_FIELD = 'bg-card text-ink w-full border border-border rounded-lg px-3 py-2.5 mb-4 text-center text-lg tracking-[0.5em] font-mono focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50';
-const TEXT_BUTTON = 'text-primary font-medium disabled:text-muted disabled:cursor-not-allowed';
+/** What to say about a code that did not get through, and whether the code itself was the trouble. */
+function codeProblem(err: any): CodeProblem {
+  const answer = err.response?.data?.message;
+  if (answer) return { text: answer, wrong: false };
+  switch (err.code) {
+    case 'auth/invalid-verification-code':
+      return { text: "That code doesn't match. Please type it again.", wrong: true };
+    case 'auth/code-expired':
+      return { text: friendlyCodeError(err), wrong: true };
+    case 'auth/network-request-failed':
+    case 'ERR_NETWORK':
+    case 'ECONNABORTED':
+    case 'ETIMEDOUT':
+      return { text: `${friendlyCodeError(err)} Your code is still here.`, wrong: false };
+    default:
+      return { text: friendlyCodeError(err), wrong: false };
+  }
+}
 
-/** Under every step that asks for a number or a code sent to it. */
-const NUMBER_USE_NOTE = (
-  <p className="text-xs text-muted mt-6 text-center">
-    We use this number for sign-in codes and account security, never for marketing.
-  </p>
-);
+/** The whole number, spaced to be read: a new sign-up checks it for typing mistakes. */
+function spacedNumber(phone: string): string {
+  return phone.replace(/^(\+91)(\d{5})(\d{5})$/, '$1 $2 $3');
+}
 
 export default function VerifyPhone() {
   useDocumentTitle('Verify your mobile number — Fynora');
   const navigate = useNavigate();
   const location = useLocation();
-  // Distinguishes a RETURNING user who still hasn't verified (Login.tsx's own navigate call sets
-  // this) from a brand-new registration landing here for the first time (Register.tsx's own
-  // identical navigate call never does) -- greeting a fresh signup with "Welcome back" would be
-  // backwards.
+  // Someone signing in again who still hasn't verified, not a new sign-up (AuthEntry.tsx sets it for
+  // the first only). They see the number masked, and the quick way into the app.
   const fromLogin = Boolean((location.state as { fromLogin?: boolean } | null)?.fromLogin);
   // Where to go once verified: the /app page the user originally asked for (forwarded here by
   // AuthEntry or ProtectedRoute, validated in lib/returnTo.ts), else the dashboard.
   const afterVerifiedPath = returnToFromState(location.state) ?? '/app';
-  const { phoneVerified, setPhoneVerified, logout } = useAuth();
+  const { fullName, phoneVerified, setPhoneVerified, logout } = useAuth();
   const [otp, setOtp] = useState('');
   // Kept as two separate states rather than one -- a failed *send* (Firebase down, bad config,
   // quota) means the user has no code at all and can only try again, change the number or sign
   // out; a failed *verify* (mistyped/expired code) means a code did arrive and the fix is retyping.
   const [sendError, setSendError] = useState<string | null>(null);
-  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<CodeProblem | null>(null);
   const [phoneNumber, setPhoneNumber] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<ConfirmationResult | null>(null);
-  const [loading, setLoading] = useState(false);
+  // `done` from the moment our server has confirmed a number until the app is open.
+  const [checking, setChecking] = useState<'no' | 'checking' | 'done'>('no');
+  // Anything went wrong on the way: the way into the app is then the quick one.
+  const [hadTrouble, setHadTrouble] = useState(false);
   const [sending, setSending] = useState(false);
-  const [resendCooldown, setResendCooldown] = useState(0);
+  const [secondsToResend, allowResendAt] = useCountdown();
   const startedRef = useRef(false);
 
   // The "Change Number" detour: for a user whose account phone number is wrong or unreachable
@@ -87,20 +110,20 @@ export default function VerifyPhone() {
   const [changeConfirmation, setChangeConfirmation] = useState<ConfirmationResult | null>(null);
   const [changeOtp, setChangeOtp] = useState('');
   const [changeError, setChangeError] = useState<string | null>(null);
+  const [numberTaken, setNumberTaken] = useState(false);
   const [changeSubmitting, setChangeSubmitting] = useState(false);
-  const [changeResendCooldown, setChangeResendCooldown] = useState(0);
-  const [confirmingChange, setConfirmingChange] = useState(false);
+  const [secondsToChangeResend, allowChangeResendAt] = useCountdown();
 
   // The proof Firebase gave for the code, kept once the code has been accepted. Firebase accepts a
   // code once, so when our own server then fails, the next try sends this again instead of having
   // the used code refused as expired. Kept with the message it came from, so it is never used for
   // a later code or another number. The reset password page does much the same.
-  const acceptedProof = useRef<{ from: ConfirmationResult; idToken: string } | null>(null);
+  const [acceptedProof, setAcceptedProof] = useState<{ from: ConfirmationResult; idToken: string } | null>(null);
 
   async function proveCode(from: ConfirmationResult, code: string) {
-    if (acceptedProof.current?.from === from) return { idToken: acceptedProof.current.idToken, isSecondTry: true };
+    if (acceptedProof?.from === from) return { idToken: acceptedProof.idToken, isSecondTry: true };
     const idToken = await confirmPhoneVerificationCode(from, code);
-    acceptedProof.current = { from, idToken };
+    setAcceptedProof({ from, idToken });
     return { idToken, isSecondTry: false };
   }
 
@@ -112,46 +135,55 @@ export default function VerifyPhone() {
   }
 
   function enterApp() {
+    forgetPendingPhoneCode();
     setPhoneVerified(true);
     // Untracked redirect -- see the mount effect below.
     void navigate(afterVerifiedPath);
   }
 
+  /** The number is verified: from the boxes on the page into the app. */
+  function walkIn(digits: string) {
+    setChecking('done');
+    playEntry({
+      digits,
+      boxes: [...(boxesRef.current?.children ?? [])].map((box) => box.getBoundingClientRect()),
+      name: firstNameOf(fullName),
+      short: fromLogin || hadTrouble,
+      go: enterApp,
+    });
+  }
+
+  function codeFailed(err: any, context: string) {
+    // Same !err.response distinction as the sends below: a refusal by our own server has its own
+    // trail there, a failure on Firebase's side has none anywhere else.
+    if (!err.response) reportHandledError(err, context);
+    setProblem(codeProblem(err));
+    setHadTrouble(true);
+    setChecking('no');
+  }
+
   const headingRef = useRef<HTMLHeadingElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
-  // Counts the codes sent because the person asked for another one, which is when the code field
-  // takes focus: the button they pressed is now counting down.
-  const [resends, setResends] = useState(0);
-  useRestoreFocus(loading || sending || changeSubmitting || confirmingChange);
-  useFocusOnChange(mode, () => headingRef.current?.focus());
-  useFocusOnChange(String(resends), () => codeRef.current?.focus());
+  const boxesRef = useRef<HTMLDivElement>(null);
+  // Counts the codes sent. The code field takes focus when one is ready, unless the person has gone
+  // to something else meanwhile.
+  const [codesSent, setCodesSent] = useState(0);
+  // Nothing has ever been sent, so there is no code to type: a page of its own.
+  const couldNotSend = mode === 'verify' && sendError !== null && !confirmation && !sending;
+  useRestoreFocus(changeSubmitting);
+  useFocusOnChange(`${mode} ${couldNotSend}`, () => headingRef.current?.focus());
+  useFocusOnChange(String(codesSent), () => {
+    const now = document.activeElement;
+    if (now === document.body || now === headingRef.current) codeRef.current?.focus();
+  });
 
-  // Ticks the resend cooldown down to 0 once a second. Only runs while there's actually a
-  // cooldown in progress, so this is a no-op for almost the entire life of the page.
-  useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const id = setInterval(() => setResendCooldown((s) => Math.max(0, s - 1)), 1000);
-    return () => clearInterval(id);
-  }, [resendCooldown]);
-
-  // Same cooldown mechanism, scoped separately to the Change Number sub-flow's own "Send code"
-  // button -- a distinct piece of state rather than reusing resendCooldown above, since the two
-  // buttons are independent controls that can each be mid-cooldown on their own schedule.
-  useEffect(() => {
-    if (changeResendCooldown <= 0) return;
-    const id = setInterval(() => setChangeResendCooldown((s) => Math.max(0, s - 1)), 1000);
-    return () => clearInterval(id);
-  }, [changeResendCooldown]);
-
-  // isUserInitiated distinguishes an explicit "Resend"/"Try again" click from the automatic send
-  // on mount -- only a click starts the cooldown below. The auto-send isn't something the user
-  // did, so there's nothing to protect against hammering yet; the cooldown exists to stop rapid
-  // repeated clicks of the resend control itself, not to make a user wait out an arbitrary timer
-  // before their very first chance to ask for a code.
+  // isUserInitiated distinguishes asking for another code from the automatic send on opening the
+  // page. Opening it goes on with a code sent in the last few minutes (see pendingPhoneCode.ts), and
+  // if that first send fails, the person can try again at once.
   async function startVerification(isUserInitiated = false) {
     setSending(true);
     setSendError(null);
-    setVerifyError(null);
+    setProblem(null);
     setOtp('');
     try {
       // The account's real phone number is never carried through router state -- fetched fresh
@@ -175,9 +207,17 @@ export default function VerifyPhone() {
         setMode('enterNewNumber');
         return;
       }
-      const result = await sendPhoneVerificationCode(settings.phoneNumber, RECAPTCHA_CONTAINER_ID);
-      setConfirmation(result);
-      if (isUserInitiated) setResends((n) => n + 1);
+      const pending = isUserInitiated ? null : pendingPhoneCode(settings.phoneNumber);
+      if (pending) {
+        setConfirmation(resumePhoneVerification(pending.verificationId));
+        allowResendAt(pending.sentAt + RESEND_AFTER_MS);
+      } else {
+        const result = await sendPhoneVerificationCode(settings.phoneNumber, RECAPTCHA_CONTAINER_ID);
+        rememberPhoneCode(result.verificationId, settings.phoneNumber);
+        setConfirmation(result);
+        allowResendAt(Date.now() + RESEND_AFTER_MS);
+      }
+      setCodesSent((n) => n + 1);
     } catch (err: any) {
       // Logged, not just displayed -- a Firebase Auth error here (e.g. auth/too-many-requests,
       // auth/invalid-app-credential) previously vanished into one generic string with zero trace
@@ -190,9 +230,10 @@ export default function VerifyPhone() {
       // needs a fresh verifier or it fails for a reason that has nothing to do with the retry.
       resetPhoneVerification();
       setSendError(friendlySendError(err));
+      setHadTrouble(true);
+      if (isUserInitiated) allowResendAt(Date.now() + RETRY_SEND_AFTER_MS);
     } finally {
       setSending(false);
-      if (isUserInitiated) setResendCooldown(RESEND_COOLDOWN_SECONDS);
     }
   }
 
@@ -211,11 +252,11 @@ export default function VerifyPhone() {
     //
     // phoneVerified/navigate are listed as deps (satisfying exhaustive-deps honestly rather than
     // suppressing it) but startedRef still makes this effectively mount-only: if phoneVerified
-    // later flips true mid-page (handleVerify's own setPhoneVerified call), this re-runs, hits the
+    // later flips true mid-page (enterApp's own setPhoneVerified call), this re-runs, hits the
     // startedRef guard first, and exits with no cleanup and no double-navigate -- the redirect
     // only ever fires from a true initial mount with phoneVerified already true.
     if (phoneVerified) {
-      // Not reported to navigation analytics -- nor are the two post-verification redirects below.
+      // Not reported to navigation analytics -- nor is the redirect once a number is verified.
       // A redirect is not an affordance: there is no NavEntryPointId that describes it, and
       // counting it would credit Home with arrivals nobody navigated to.
       void navigate(afterVerifiedPath, { replace: true });
@@ -237,7 +278,7 @@ export default function VerifyPhone() {
   function startChangingNumber() {
     setMode('enterNewNumber');
     // Deliberately does NOT touch numberMissing: this is also the handler for confirmNewNumber's
-    // own "Wrong number? Change it" link, which is reachable from EITHER the
+    // own "Change" link, which is reachable from EITHER the
     // ordinary Change number entry (numberMissing already false, nothing to do) or the Google
     // Sign-In first-time-set flow (numberMissing already true -- and must stay true, or the form
     // wrongly claims a prior number exists and offers a "Back" button into a `verify` state that
@@ -246,17 +287,18 @@ export default function VerifyPhone() {
     setNewNumberTouched(false);
     setChangeError(null);
     // Not carried over from a previous attempt -- a fresh trip into this form is either the
-    // first attempt, or the user explicitly asking to target a different number (see "Wrong
-    // number? Change it" below), neither of which is the repeated-click the cooldown guards
-    // against.
-    setChangeResendCooldown(0);
+    // first attempt, or the user explicitly asking to target a different number, neither of which is
+    // the repeated-click the cooldown guards against.
+    setNumberTaken(false);
+    setProblem(null);
+    allowChangeResendAt(0);
   }
 
   /** Step 1 of the detour: open a PhoneChangeSession server-side, then have Firebase send a code
    *  to the NEW number directly -- same pattern as startVerification() above, just against
    *  phoneChangeApi.start() instead of userApi.get(). Also what Resend on the next step does: the
    *  number typed here is kept until Change number is pressed. */
-  async function sendCodeToNewNumber(isResend = false) {
+  async function sendCodeToNewNumber() {
     if (!PHONE_PATTERN.test(newLocalNumber)) {
       setNewNumberTouched(true);
       return;
@@ -264,6 +306,8 @@ export default function VerifyPhone() {
     const requestedNumber = `+91${newLocalNumber}`;
     setChangeSubmitting(true);
     setChangeError(null);
+    setNumberTaken(false);
+    setProblem(null);
     setChangeOtp('');
     try {
       const start = await phoneChangeApi.start(requestedNumber);
@@ -273,8 +317,8 @@ export default function VerifyPhone() {
       setChangeMaskedPhone(start.maskedPhone);
       const result = await sendPhoneVerificationCode(requestedNumber, RECAPTCHA_CONTAINER_ID);
       setChangeConfirmation(result);
-      if (isResend) setResends((n) => n + 1);
-      setChangeResendCooldown(RESEND_COOLDOWN_SECONDS);
+      setCodesSent((n) => n + 1);
+      allowChangeResendAt(Date.now() + RESEND_AFTER_MS);
       setMode('confirmNewNumber');
     } catch (err: any) {
       // A rejected number (already claimed, or identical to the one already on file) carries
@@ -287,7 +331,7 @@ export default function VerifyPhone() {
       if (!err.response) {
         console.error('VerifyPhone: sendCodeToNewNumber failed', err);
         reportHandledError(err, 'verify-phone-change-number-send-otp');
-        setChangeResendCooldown(RESEND_COOLDOWN_SECONDS);
+        allowChangeResendAt(Date.now() + RETRY_SEND_AFTER_MS);
       }
       resetPhoneVerification();
       // Wanting a password, which this page has no field for, is what the server answers once the
@@ -296,7 +340,12 @@ export default function VerifyPhone() {
         enterApp();
         return;
       }
-      setChangeError(err.response?.data?.message ?? friendlySendError(err));
+      const taken = err.response?.data?.errorCode === AUTH_PHONE_ALREADY_REGISTERED;
+      setNumberTaken(taken);
+      setHadTrouble(true);
+      setChangeError(taken
+        ? 'This number is already on another Fynora account. If that is you, sign in to it instead.'
+        : err.response?.data?.message ?? friendlySendError(err));
     } finally {
       setChangeSubmitting(false);
     }
@@ -317,39 +366,28 @@ export default function VerifyPhone() {
     return phoneChangeApi.complete(sessionId);
   }
 
-  async function handleConfirmPhoneChange(e: FormEvent) {
-    e.preventDefault();
-    if (!changeConfirmation || !changeSessionId) return;
+  async function confirmChange(code: string) {
+    if (!changeConfirmation || !changeSessionId || checking !== 'no') return;
+    setProblem(null);
     setChangeError(null);
-    setConfirmingChange(true);
+    setChecking('checking');
     try {
-      const { idToken, isSecondTry } = await proveCode(changeConfirmation, changeOtp);
-      const completed = await finishPhoneChange(changeSessionId, idToken, isSecondTry);
-      setPhoneNumber(completed.phoneNumber);
-      enterApp();
+      const { idToken, isSecondTry } = await proveCode(changeConfirmation, code);
+      await finishPhoneChange(changeSessionId, idToken, isSecondTry);
+      walkIn(code);
     } catch (err: any) {
-      // Bug fix (found on review, same gap mobile's VerifyPhoneScreen just had): this catch
-      // never reported to Sentry, unlike its sibling sendCodeToNewNumber above -- every
-      // confirm-step failure (a genuinely expired/wrong code from Firebase) was invisible to
-      // monitoring. Same !err.response distinction sendCodeToNewNumber already documents: an
-      // ordinary backend rejection has its own server-side trail and doesn't need duplicating
-      // here, a Firebase-side failure has none anywhere else.
-      if (!err.response) {
-        reportHandledError(err, 'verify-phone-change-number-confirm-otp');
-      }
-      setChangeError(err.response?.data?.message ?? friendlyCodeError(err));
-    } finally {
-      setConfirmingChange(false);
+      if (err.code === 'auth/code-expired') allowChangeResendAt(0);
+      codeFailed(err, 'verify-phone-change-number-confirm-otp');
     }
   }
 
-  async function handleVerify(e: FormEvent) {
-    e.preventDefault();
-    if (!confirmation) return;
-    setVerifyError(null);
-    setLoading(true);
+  async function verify(code: string) {
+    if (!confirmation || checking !== 'no') return;
+    setProblem(null);
+    setSendError(null);
+    setChecking('checking');
     try {
-      const { idToken } = await proveCode(confirmation, otp);
+      const { idToken } = await proveCode(confirmation, code);
       try {
         await phoneApi.verify(idToken);
       } catch (err: any) {
@@ -357,87 +395,53 @@ export default function VerifyPhone() {
         // and only its answer was lost.
         if (!err.response || !(await isVerifiedByNow())) throw err;
       }
-      enterApp();
+      walkIn(code);
     } catch (err: any) {
-      // Same gap, same fix as handleConfirmPhoneChange's catch above.
-      if (!err.response) {
-        reportHandledError(err, 'verify-phone-confirm-otp');
+      if (err.code === 'auth/code-expired') {
+        forgetPendingPhoneCode();
+        allowResendAt(0);
       }
-      setVerifyError(err.response?.data?.message ?? friendlyCodeError(err));
-    } finally {
-      setLoading(false);
+      codeFailed(err, 'verify-phone-confirm-otp');
     }
   }
 
+  const numberInvalid = newNumberTouched && !PHONE_PATTERN.test(newLocalNumber);
+  const stage = checking === 'no' ? 'ready' as const : checking;
+  const refs = { headingRef, codeRef, boxesRef };
+
   return (
-    <AuthShell formIsMain>
-      <div className="w-full max-w-[400px] mx-auto">
-        {mode === 'verify' && (
+    <div className="verify-page min-h-dvh flex flex-col">
+      <header className="flex items-center justify-between px-5 sm:px-8 pt-4 sm:pt-6">
+        <BrandLink size={30} className="" />
+        <button type="button" onClick={handleLogout} className={`${LINK} ${checking === 'no' ? '' : 'invisible'}`}>Sign out</button>
+      </header>
+
+      <main className="w-full max-w-[32rem] mx-auto px-5 pt-[clamp(2rem,9vh,6.5rem)] pb-10 text-center">
+        {mode === 'verify' && !couldNotSend && (
+          <CodeStep
+            {...refs}
+            number={phoneNumber && (fromLogin ? maskPhone(phoneNumber) : spacedNumber(phoneNumber))}
+            code={otp}
+            onCode={(code) => { setOtp(code); setProblem(null); if (code.length === CODE_LENGTH) void verify(code); }}
+            stage={sending || !confirmation ? 'sending' : stage}
+            problem={problem}
+            sendError={sendError}
+            accepted={acceptedProof !== null && acceptedProof.from === confirmation}
+            onRetry={() => void verify(otp)}
+            onResend={() => void startVerification(true)}
+            secondsToResend={secondsToResend}
+            onChangeNumber={startChangingNumber}
+          />
+        )}
+
+        {couldNotSend && (
           <>
-            {fromLogin && <p className="text-sm font-medium text-ink mb-1">Welcome back</p>}
-            <h1 ref={headingRef} tabIndex={-1} className={HEADING}>Verify your mobile number</h1>
-            <p role="status" className="text-sm text-muted mb-6">
-              {confirmation ? (
-                // "This can take a minute or two" found live: Firebase's OTP send/delivery can be
-                // slow (reCAPTCHA + phone-auth latency, worse for +91 numbers), and this screen
-                // had nothing telling a waiting user that was expected rather than broken.
-                <>Enter the 6-digit code we sent to {phoneNumber ? maskPhone(phoneNumber) : 'your mobile number'}.
-                {' '}This can take a minute or two to arrive.</>
-              ) : sendError && !sending ? (
-                "We haven't sent a code yet."
-              ) : (
-                <>
-                  <Loader2 size={13} className="inline-block animate-spin mr-1.5 -mt-0.5" aria-hidden="true" />
-                  Sending a verification code to your mobile number…
-                </>
-              )}
-            </p>
-
-            {(verifyError ?? sendError) && <p role="alert" className="text-danger text-sm mb-4">{verifyError ?? sendError}</p>}
-
-            <form onSubmit={handleVerify}>
-              <label htmlFor="verify-phone-otp" className="block text-xs font-medium text-muted mb-1">Verification code</label>
-              <input
-                ref={codeRef}
-                id="verify-phone-otp"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                required
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="123456"
-                disabled={!confirmation}
-                readOnly={loading}
-                className={CODE_FIELD}
-              />
-
-              <button type="submit" disabled={loading || !confirmation || otp.length !== 6} className={PRIMARY}>
-                {loading ? 'Verifying…' : 'Verify'}
-              </button>
-            </form>
-
-            <p className="text-sm mt-4 text-center">
-              <button
-                type="button"
-                onClick={() => startVerification(true)}
-                disabled={sending || loading || resendCooldown > 0}
-                className={TEXT_BUTTON}
-              >
-                {sending
-                  ? 'Sending…'
-                  : resendCooldown > 0
-                    ? `${sendError ? 'Try again' : 'Resend'} in ${resendCooldown}s`
-                    : sendError
-                      ? 'Try again'
-                      : "Didn't get a code? Resend"}
-              </button>
-            </p>
-            <p className="text-sm mt-3 flex items-center justify-center gap-3">
-              <button type="button" onClick={startChangingNumber} disabled={loading} className={TEXT_BUTTON}>Change number</button>
-              <span aria-hidden="true" className="text-muted">·</span>
-              <button type="button" onClick={handleLogout} className="text-muted hover:text-ink font-medium">Sign out</button>
-            </p>
-            {NUMBER_USE_NOTE}
+            <h1 ref={headingRef} tabIndex={-1} className={HEADING}>We couldn't send the code</h1>
+            <p role="alert" className="text-[0.9375rem] text-muted mb-6">{sendError}</p>
+            <button type="button" onClick={() => void startVerification(true)} disabled={secondsToResend > 0} className={PRIMARY}>
+              {secondsToResend > 0 ? `Try again in ${secondsToResend}s` : 'Try again'}
+            </button>
+            <button type="button" onClick={startChangingNumber} className={`${LINK} mt-2`}>Use a different number</button>
           </>
         )}
 
@@ -446,23 +450,12 @@ export default function VerifyPhone() {
             <h1 ref={headingRef} tabIndex={-1} className={HEADING}>
               {numberMissing ? 'Add your mobile number' : 'Change your number'}
             </h1>
-            <p className="text-sm text-muted mb-6">
-              {numberMissing
-                ? "Your account doesn't have a mobile number on file yet. We'll send a code to confirm it's yours."
-                : "Enter the mobile number you'd like to use instead. We'll send a code to confirm it's yours before updating your account."}
-            </p>
+            <p className={SUB}>We'll text a 6-digit code to check it's yours.</p>
 
-            {changeError && <p role="alert" className="text-danger text-sm mb-4">{changeError}</p>}
-
-            <form onSubmit={(e) => { e.preventDefault(); void sendCodeToNewNumber(); }} noValidate>
-              <label htmlFor="new-phone-number" className="block text-xs font-medium text-muted mb-1">
-                {numberMissing ? 'Mobile number' : 'New mobile number'}
-              </label>
-              <div className="relative mb-1">
-                <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-sm text-ink pointer-events-none select-none">
-                  <span>+91</span>
-                  <span className="w-px h-4 bg-border" />
-                </div>
+            <form onSubmit={(e) => { e.preventDefault(); void sendCodeToNewNumber(); }} noValidate className="max-w-[21.875rem] mx-auto mt-4 text-left">
+              <label htmlFor="new-phone-number" className="block text-sm font-semibold text-ink mb-2">Mobile number</label>
+              <div className="flex items-center gap-2.5 h-[3.875rem] px-4 rounded-xl2 border-2 border-ink/60 focus-within:border-ink bg-card font-display font-bold text-[1.375rem] text-ink">
+                <span className="text-muted select-none" aria-hidden="true">+91</span>
                 <input
                   id="new-phone-number"
                   type="tel"
@@ -470,107 +463,79 @@ export default function VerifyPhone() {
                   inputMode="numeric"
                   readOnly={changeSubmitting}
                   value={newLocalNumber}
-                  onChange={(e) => setNewLocalNumber(sanitizeLocalPhoneNumber(e.target.value))}
+                  onChange={(e) => { setNewLocalNumber(sanitizeLocalPhoneNumber(e.target.value)); setNumberTaken(false); setChangeError(null); }}
                   onPaste={(e) => {
                     e.preventDefault();
                     if (changeSubmitting) return;
                     setNewLocalNumber(sanitizePastedPhoneNumber(e.clipboardData.getData('text')));
+                    setNumberTaken(false);
+                    setChangeError(null);
                   }}
                   onBlur={() => setNewNumberTouched(true)}
-                  placeholder="XXXXXXXXXX"
+                  placeholder="10 digits"
                   maxLength={10}
-                  className="w-full border border-border rounded-lg pl-[3.75rem] pr-3 py-2.5 text-sm bg-card text-ink focus:outline-none focus:ring-2 focus:ring-primary/30"
+                  aria-describedby="new-phone-number-hint"
+                  aria-invalid={numberInvalid || numberTaken || undefined}
+                  className="w-full min-w-0 bg-transparent tracking-wide focus:outline-none placeholder:font-medium placeholder:text-muted"
                 />
               </div>
-              <p className="text-2xs mb-4 min-h-3.5">
-                {newNumberTouched && !PHONE_PATTERN.test(newLocalNumber) && (
-                  <span className="text-danger">Enter a 10-digit mobile number starting with 6, 7, 8 or 9.</span>
-                )}
+              <p id="new-phone-number-hint" className="text-xs text-danger mt-1.5 min-h-4">
+                {numberInvalid && 'Enter a 10-digit mobile number starting with 6, 7, 8 or 9.'}
               </p>
+              {changeError && <p role="alert" className="text-sm font-medium text-danger mb-3">{changeError}</p>}
 
-              <button type="submit" disabled={changeSubmitting || changeResendCooldown > 0} className={PRIMARY}>
-                {changeSubmitting
-                  ? 'Sending…'
-                  : changeResendCooldown > 0
-                    ? `Send code in ${changeResendCooldown}s`
-                    : 'Send code'}
-              </button>
+              {numberTaken ? (
+                <button type="button" onClick={handleLogout} className={`${PRIMARY} mt-2`}>Sign in instead</button>
+              ) : (
+                <button type="submit" disabled={changeSubmitting || secondsToChangeResend > 0} className={`${PRIMARY} mt-2`}>
+                  {changeSubmitting ? 'Sending…' : secondsToChangeResend > 0 ? `Send code in ${secondsToChangeResend}s` : 'Send code'}
+                </button>
+              )}
             </form>
 
-            <p className="text-sm mt-4 flex items-center justify-center gap-3">
-              {/* No "Back" for an account with no number -- unlike the ordinary Change Number entry,
-                  there is no working `verify` mode to return to: there was never a number to send a
-                  code to in the first place (see startVerification's own comment). */}
-              {!numberMissing && (
-                <>
-                  <button type="button" onClick={() => setMode('verify')} disabled={changeSubmitting} className={TEXT_BUTTON}>Back</button>
-                  <span aria-hidden="true" className="text-muted">·</span>
-                </>
-              )}
-              {/* Half an hour after signing in, the server asks for a new sign-in before it takes a
-                  number, and says so in the message above. */}
-              <button type="button" onClick={handleLogout} className="text-muted hover:text-ink font-medium">Sign out</button>
-            </p>
-            {NUMBER_USE_NOTE}
+            {/* No "Back" for an account with no number -- unlike the ordinary Change number entry,
+                there is no code step to return to: there was never a number to send a code to in the
+                first place (see startVerification's own comment). */}
+            {!numberMissing && (
+              <button type="button" onClick={() => setMode('verify')} disabled={changeSubmitting} className={`${LINK} mt-2`}>Back</button>
+            )}
           </>
         )}
 
         {mode === 'confirmNewNumber' && (
-          <>
-            <h1 ref={headingRef} tabIndex={-1} className={HEADING}>Confirm your number</h1>
-            <p className="text-sm text-muted mb-6">
-              Enter the 6-digit code we sent to {changeMaskedPhone ?? 'your new number'}. This can take a minute or two to arrive.
-            </p>
-
-            {changeError && <p role="alert" className="text-danger text-sm mb-4">{changeError}</p>}
-
-            <form onSubmit={handleConfirmPhoneChange}>
-              <label htmlFor="confirm-new-number-otp" className="block text-xs font-medium text-muted mb-1">Verification code</label>
-              <input
-                ref={codeRef}
-                id="confirm-new-number-otp"
-                value={changeOtp}
-                onChange={(e) => setChangeOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                required
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="123456"
-                readOnly={confirmingChange}
-                className={CODE_FIELD}
-              />
-
-              <button type="submit" disabled={confirmingChange || changeSubmitting || changeOtp.length !== 6} className={PRIMARY}>
-                {confirmingChange ? 'Confirming…' : 'Confirm number'}
-              </button>
-            </form>
-
-            <p className="text-sm mt-4 text-center">
-              <button
-                type="button"
-                onClick={() => void sendCodeToNewNumber(true)}
-                disabled={changeSubmitting || confirmingChange || changeResendCooldown > 0}
-                className={TEXT_BUTTON}
-              >
-                {changeSubmitting
-                  ? 'Sending…'
-                  : changeResendCooldown > 0
-                    ? `Resend in ${changeResendCooldown}s`
-                    : "Didn't get a code? Resend"}
-              </button>
-            </p>
-            <p className="text-sm mt-3 text-center">
-              <button type="button" onClick={startChangingNumber} disabled={changeSubmitting || confirmingChange} className={TEXT_BUTTON}>
-                Wrong number? Change it
-              </button>
-            </p>
-          </>
+          <CodeStep
+            {...refs}
+            number={fromLogin ? changeMaskedPhone : spacedNumber(`+91${newLocalNumber}`)}
+            code={changeOtp}
+            onCode={(code) => { setChangeOtp(code); setProblem(null); if (code.length === CODE_LENGTH) void confirmChange(code); }}
+            stage={changeSubmitting ? 'sending' : stage}
+            problem={problem}
+            sendError={changeError}
+            accepted={acceptedProof !== null && acceptedProof.from === changeConfirmation}
+            onRetry={() => void confirmChange(changeOtp)}
+            onResend={() => void sendCodeToNewNumber()}
+            secondsToResend={secondsToChangeResend}
+            onChangeNumber={startChangingNumber}
+          />
         )}
 
         {/* Anchor for Firebase's invisible reCAPTCHA -- shared by the original verify flow above
             and the Change Number detour, never visibly rendered, but must exist in the DOM before
             sendPhoneVerificationCode() runs. */}
         <div id={RECAPTCHA_CONTAINER_ID} />
-      </div>
-    </AuthShell>
+      </main>
+
+      <footer className="mt-auto px-8 pb-6 text-center text-muted">
+        <p className="text-[0.8125rem] leading-relaxed">
+          For sign-in codes and account security, never marketing. Google's service sends the text.
+        </p>
+        <p className="mt-3 text-2xs flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+          <span>© {new Date().getFullYear()} Fynora Technovation LLP</span>
+          <Link to="/terms" className="hover:text-ink">Terms</Link>
+          <Link to="/privacy" className="hover:text-ink">Privacy</Link>
+          <Link to="/trust" className="hover:text-ink">Trust &amp; Security</Link>
+        </p>
+      </footer>
+    </div>
   );
 }

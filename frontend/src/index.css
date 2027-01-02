@@ -32,6 +32,11 @@
      step between `bg` and `card`: for an inset panel sitting *inside* a card (comparison rows,
      skeleton placeholder blocks), `card` itself would have no contrast against its own background. */
   --color-surface: #EFEEEB;
+  /* The verify-phone page and the way from it into the app (components/entry-opening.css): white, not
+     the app's off-white. The line is the edge of an empty code box, stronger than --color-border
+     because it is all there is to see of the field. */
+  --color-entry: #ffffff;
+  --color-code-line: color-mix(in srgb, rgb(var(--color-ink)) 28%, var(--color-border));
 
   --color-ink: 22 21 19;
   --color-muted: #6B6A65;
@@ -178,6 +183,7 @@
      at ~1.06 -- statistically the same subtle separation the old tokens already had (1.09), not
      a new regression. */
   --color-bg: #15171C;
+  --color-entry: #15171C;
   --color-card: #262A33;
   --color-border: #414757;
   --color-surface: #2A2E37;

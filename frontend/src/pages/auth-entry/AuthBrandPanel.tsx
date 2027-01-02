@@ -16,7 +16,7 @@ import { StatementScene } from './StatementScene';
  * (AuthShell.tsx). What they show never depends on the step or on the person signing in.
  */
 
-function BrandLink({ size, className }: { size: number; className: string }) {
+export function BrandLink({ size, className }: { size: number; className: string }) {
   return (
     <Link
       to="/"
