@@ -6,6 +6,7 @@ import { inflowApi, payeeJoinsApi, peopleApi, transactionsApi, type PeopleSugges
 import { toUserMessage } from '../../lib/apiError';
 import { fmtCurrency, fromLocalDateString, withSep } from '../../lib/format';
 import { hapticError, hapticSuccess } from '../../lib/haptics';
+import { GOT_CASH, GOT_CASH_HINT, fileAsCash } from '../../lib/gotCash';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import { CashForm, cashInDoubt, cashUnsure } from '../people/CashForm';
@@ -164,6 +165,7 @@ export function PeopleLookAtRow({
         { text: `Lent to ${label}`, primary: true, write: (() => ask(txnId, 'LENT')) },
         { text: 'Paid for something', onPress: () => { onOpenPayment(item); onAck(); } },
         { text: 'Gift', write: (async () => { await transactionsApi.updateCategory(txnId, GIFT_CATEGORY, 'ONLY_THIS'); onAck(); }) },
+        { text: GOT_CASH, write: async () => { await fileAsCash(txnId); onAck(); } },
         gotIt(),
       ];
       break;
@@ -254,6 +256,7 @@ export function PeopleLookAtRow({
         : 'Paying back what you borrowed?';
       chips = [
         { text: 'Yes, paid back', primary: true, write: (() => ask(txnId, 'REPAID')) },
+        { text: GOT_CASH, write: async () => { await fileAsCash(txnId); onAck(); } },
         gotIt('Something else'),
       ];
       break;
@@ -348,6 +351,9 @@ export function PeopleLookAtRow({
           </Pressable>
         ))}
       </View>}
+      {!cashOpen && chips.some((chip) => chip.text === GOT_CASH) ? (
+        <Text style={[typography.bodyS, styles.hint, { color: c.mutedInk }]}>{GOT_CASH_HINT}</Text>
+      ) : null}
       {failed ? (
         <Text accessibilityRole="alert" style={[typography.bodyS, styles.error, { color: c.dangerInk }]}>
           {failed}
@@ -370,5 +376,6 @@ const styles = StyleSheet.create({
   },
   cash: { paddingLeft: 28 + spacing.sm },
   busy: { opacity: 0.5 },
+  hint: { paddingLeft: 28 + spacing.sm },
   error: { paddingLeft: 28 + spacing.sm },
 });
