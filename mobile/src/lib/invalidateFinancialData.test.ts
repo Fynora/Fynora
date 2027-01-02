@@ -109,20 +109,12 @@ const NON_FINANCIAL_KEYS = new Set([
   // account or confirm write -- and a new job comes from an upload on the Import tab. The screen
   // refetches it on every visit, and polls while any listed job is still running.
   'import-jobs-recent',
-  // Phase 6. MarkTransferModal's paired-transaction picker -- keyed by the exact search keyword
-  // (['transfer-candidates', debouncedKeyword]), so a genuinely new search term always fires a
-  // fresh network call rather than reusing a stale entry; a transaction write elsewhere while the
-  // SAME keyword's results are still cached is a low-stakes, transient staleness (you're choosing
-  // which other transaction to pair with, not reading your own historical figures) the modal's own
-  // short lifetime already bounds. Same reasoning as 'transaction-source' above.
-  'transfer-candidates',
-  // Plan 6, Track B mobile parity. BankCorrectionModal's own AuditLog history for ONE
+  // Plan 6, Track B mobile parity. BankCorrectionFace's AuditLog history for ONE
   // transaction, keyed by its id -- an unrelated transaction/account/import write can never
   // change this row's own correction history, and the only thing that CAN (a bank-side sync
   // detecting a new correction) happens server-side, not as a mobile-triggered write this
-  // cascade exists to catch up. Acknowledging closes the modal immediately afterward
-  // (LedgerScreen.tsx's onAcknowledged), so the modal's own short lifetime already bounds any
-  // staleness -- same reasoning as 'transaction-source'/'transfer-candidates' above.
+  // cascade exists to catch up. Acknowledging goes back to the
+  // payment's details, which then no longer lead to it -- same reasoning as 'transaction-source' above.
   'correction-history',
   // Fynora's own billing payments (SubscriptionScreen). A row appears only when a Razorpay
   // webhook lands a charge -- never as a side effect of a transaction, account or import write.

@@ -17,7 +17,6 @@ const KEEP: Record<string, { count: number; why: string }> = {
   'screens/CategoryReviewScreen.tsx': { count: 1, why: 'the refetch after a review action' },
   'screens/GmailReviewScreen.tsx': { count: 1, why: 'an approve or reject running' },
   'screens/SettingsBankSyncConfirmScreen.tsx': { count: 1, why: 'the account-link step' },
-  'screens/TransactionDetailSheet.tsx': { count: 1, why: 'a transaction action row running' },
   'screens/import/ImportScreen.tsx': { count: 1, why: 'resuming an unfinished import' },
   'screens/settings/DeviceSessionsSection.tsx': { count: 1, why: 'a device being signed out' },
   'screens/settings/GmailConnectionSection.tsx': { count: 1, why: 'Gmail syncing' },

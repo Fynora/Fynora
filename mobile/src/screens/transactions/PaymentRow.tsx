@@ -16,7 +16,7 @@ import type { Transaction } from '../../types';
 const ACTIONS = [{ name: 'category', label: 'Change category' }, { name: 'delete', label: 'Delete' }];
 
 /** The logo of the shop, its initials, or a person, whose name is never looked up as a brand. */
-function PayeeMark({ transaction: t, size }: { transaction: Transaction; size: number }) {
+export function PayeeMark({ transaction: t, size }: { transaction: Transaction; size: number }) {
   const c = useTheme();
   if (!isPerson(t)) return <MerchantLogo merchant={rowTitle(t)} domain={t.logoDomain} size={size} />;
   return (

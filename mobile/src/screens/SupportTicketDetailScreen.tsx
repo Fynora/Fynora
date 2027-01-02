@@ -62,7 +62,7 @@ export function SupportTicketDetailScreen({ route }: Props) {
     retry: false,
   });
 
-  // No startedAt -- see TransactionSourceModal's identical comment for why. Placed above the
+  // No startedAt -- react-query started the request, so this does not know when. Placed above the
   // early returns below: hooks can't follow a conditional return.
   useEffect(() => {
     if (ticketQuery.isError) reportTransportFailure(ticketQuery.error, 'support-ticket-detail:load');

@@ -58,13 +58,15 @@ export function LedgerScreen() {
   const list = useLedgerList(filters);
   const totals = useLedgerTotals(view, filters, list.rows, list.old);
   const { figures, dayTotals, everyPayment } = totals;
-  const { open, changeCategory, confirmDelete, add, deletingId, anyOpen, windows } = usePaymentWindows();
   const [sheet, setSheet] = useState<FilterFace | null>(null);
 
   const { data: accounts = NO_ACCOUNTS } = useQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list() });
   // An older server has no such call, and a failed one says nothing: the rows then show the amount alone.
   const { data: adjustments } = useQuery({ queryKey: ['people', 'spending-adjustments'], queryFn: () => peopleApi.spendingAdjustments(), retry: false });
   const others = adjustments?.sharedByBill ?? NO_SHARES;
+  const { open, changeCategory, confirmDelete, add, deletingId, anyOpen, windows } = usePaymentWindows({
+    rows: list.rows, accounts, categories, others, total: figures?.count, onNearEnd: list.showMore,
+  });
   // Under the payments' key, so an answer counts again.
   const { data: questions } = useQuery({
     queryKey: ['transactions', 'quick-sort-waiting'], queryFn: () => transactionsApi.quickSort(true), enabled: !view.payeeOf && !view.personOf, retry: false,

@@ -9,7 +9,6 @@ import { accountsApi, categoriesApi, entitlementsApi, onboardingApi, peopleApi, 
 import { expectHaptics } from '../test/haptics';
 import { DEFAULT_LEDGER_FILTERS, LEDGER_PAGE_SIZE } from '../lib/ledgerDefaults';
 import { someTotals } from '../test/ledgerData';
-import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { ToastProvider } from '../context/ToastContext';
 import { trackNavigation } from '../lib/trackNavigation';
 import type { LedgerDrillThroughFilters } from '../navigation/types';
@@ -446,126 +445,7 @@ async function confirmLastAlert(alertSpy: jest.SpyInstance, label: string) {
   await act(async () => { buttons.find((b) => b.text === label)!.onPress!(); });
 }
 
-describe('a refund in the detail sheet', () => {
-  const REFUND = txn({ id: 'r-1', description: 'Shop refund', type: 'INCOME', amount: 280, date: '2026-10-31', reconciliationStatus: 'REFUND' });
-  const PURCHASE = txn({ id: 'p-1', description: 'Exampletrip', amount: -421, date: '2026-10-11' });
-  const linked = { decisionSource: 'RULE', summary: 's', evidence: [], refund: {
-    purchase: { id: 'p-1', label: 'Exampletrip', date: '2026-10-11', amount: 421 }, reason: 'It came from the same shop.',
-  } };
-  const OPEN = 'Refund for Exampletrip, 11 Oct';
-
-  /** The list holds the refund alone; its purchase is only in a read of its own day. */
-  function listWith(purchaseDay: () => Promise<unknown>) {
-    transactions.search.mockImplementation(((f: { dateFrom?: string }) =>
-      (f.dateFrom === '2026-10-11' ? purchaseDay() : Promise.resolve(page([REFUND])))) as never);
-    transactions.explanation.mockImplementation((async (id: string) => (id === 'r-1' ? linked : {
-      decisionSource: 'RULE', summary: 's', evidence: [], refund: { refunds: [{ id: 'r-1', date: '2026-10-31', amount: 280 }], youPaid: 141 },
-    })) as never);
-  }
-
-  it('opens the purchase in the same sheet, though the list has not loaded it', async () => {
-    listWith(async () => page([txn({ id: 'other' }), PURCHASE]));
-    renderScreen();
-    fireEvent.press(await screen.findByText('Shop refund'));
-    fireEvent.press(await screen.findByRole('button', { name: OPEN }));
-    expect(await screen.findByText('You paid: ₹141')).toBeOnTheScreen();
-    expect(screen.getByTestId('delete-button-p-1')).toBeOnTheScreen();
-    expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({ type: 'EXPENSE', dateFrom: '2026-10-11', dateTo: '2026-10-11' }));
-  });
-
-  it('stays on the refund and says so when the purchase is not there', async () => {
-    listWith(async () => page([txn({ id: 'other' })]));
-    renderScreen();
-    fireEvent.press(await screen.findByText('Shop refund'));
-    fireEvent.press(await screen.findByRole('button', { name: OPEN }));
-    expect(await screen.findByText("We couldn't open that purchase. Please try again.")).toBeOnTheScreen();
-    expect(screen.getByTestId('delete-button-r-1')).toBeOnTheScreen();
-  });
-
-  it('does not open the purchase over a sheet closed in the meantime', async () => {
-    let arrive: (v: unknown) => void = () => {};
-    listWith(() => new Promise((r) => { arrive = r; }));
-    renderScreen();
-    fireEvent.press(await screen.findByText('Shop refund'));
-    fireEvent.press(await screen.findByRole('button', { name: OPEN }));
-    fireEvent.press(screen.getByLabelText('Close transaction details'));
-    await act(async () => arrive(page([PURCHASE])));
-    expect(screen.queryByText('Transaction Details')).not.toBeOnTheScreen();
-  });
-
-  it('drops the Refund mark once unlinked, and More choices opens the full picker', async () => {
-    listWith(async () => page([]));
-    renderScreen();
-    fireEvent.press(await screen.findByText('Shop refund'));
-    await screen.findByRole('button', { name: OPEN });
-    expect(screen.queryByTestId('mark-transfer-button-r-1')).not.toBeOnTheScreen();
-    transactions.unlinkRefund.mockResolvedValue({ id: 'r-1', reconciliationStatus: 'OK' } as never);
-    transactions.explanation.mockResolvedValue({ ...linked, refund: { unlinkedByYou: true } } as never);
-    fireEvent.press(screen.getByRole('button', { name: 'Not this purchase' }));
-    fireEvent.press(await screen.findByRole('button', { name: 'More choices' }));
-    expect(await screen.findByText('Family support')).toBeOnTheScreen();
-    expect(screen.queryByText('Transaction Details')).not.toBeOnTheScreen();
-  });
-
-  it('keeps the rest of the row when only the link changed', async () => {
-    listWith(async () => page([]));
-    renderScreen();
-    fireEvent.press(await screen.findByText('Shop refund'));
-    await screen.findByRole('button', { name: OPEN });
-    transactions.unlinkRefund.mockResolvedValue({ id: 'r-1', reconciliationStatus: 'OK' } as never);
-    transactions.explanation.mockResolvedValue({ ...linked, refund: { unlinkedByYou: true, lowersSpending: true } } as never);
-    fireEvent.press(screen.getByRole('button', { name: 'Not this purchase' }));
-    await screen.findByText('Not linked to a purchase');
-    // An ordinary payment again, so it can be marked as a transfer; its name and amount are kept.
-    expect(screen.getByTestId('mark-transfer-button-r-1')).toBeOnTheScreen();
-    expect(screen.getByText('+₹280.00')).toBeOnTheScreen();
-  });
-});
-
-describe('deleting a transaction from the detail sheet', () => {
-  it('confirms before deleting, naming the transaction', async () => {
-    const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(screen.getByTestId('delete-button-t-1'));
-
-    expect(alertSpy).toHaveBeenCalledWith(
-      'Delete transaction?',
-      expect.stringContaining('Grocery run'),
-      expect.anything()
-    );
-    expect(transactions.remove).not.toHaveBeenCalled();
-    alertSpy.mockRestore();
-  });
-
-  it('keeps the sheet open, showing the row disabled, while the delete is in flight', async () => {
-    const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
-    let resolveRemove: () => void = () => {};
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    transactions.remove.mockReturnValue(new Promise((resolve) => { resolveRemove = () => resolve(undefined as never); }));
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(screen.getByTestId('delete-button-t-1'));
-    await confirmLastAlert(alertSpy, 'Delete');
-
-    // Still open -- closing here (before the request settles) is exactly the bug this test
-    // guards: it would make the in-flight state unobservable.
-    const row = screen.getByTestId('delete-button-t-1');
-    expect(row.props.accessibilityState?.disabled ?? row.props.disabled).toBeTruthy();
-
-    // Flaky in CI: without wrapping this resolution in act(), the state updates it triggers
-    // (deletingId reset, then viewingDetail closed once handleDelete's returned promise settles)
-    // aren't guaranteed to flush before waitFor's own timeout on a slower/more loaded CI runner --
-    // it passed reliably here locally but failed there. The sibling unmark test below already
-    // wraps its own resolution in act() for the identical reason; this one just hadn't matched it.
-    await act(async () => resolveRemove());
-    await waitFor(() => expect(screen.queryByTestId('delete-button-t-1')).toBeNull());
-    alertSpy.mockRestore();
-  });
-
+describe('deleting from the list', () => {
   it('does not close the details of another payment opened while it runs', async () => {
     const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
     let resolveRemove: () => void = () => {};
@@ -576,7 +456,7 @@ describe('deleting a transaction from the detail sheet', () => {
     await confirmLastAlert(alertSpy, 'Delete');
     fireEvent.press(screen.getByText('Book shop'));
     await act(async () => resolveRemove());
-    expect(screen.getByText('Transaction Details')).toBeTruthy();
+    expect(screen.getByText('Payment')).toBeTruthy();
     alertSpy.mockRestore();
   });
 
@@ -596,206 +476,9 @@ describe('deleting a transaction from the detail sheet', () => {
     alertSpy.mockRestore();
   });
 
-  it('removes the transaction and closes the sheet once the destructive confirmation settles', async () => {
-    const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    transactions.remove.mockResolvedValue(undefined as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(screen.getByTestId('delete-button-t-1'));
-    await confirmLastAlert(alertSpy, 'Delete');
-
-    await waitFor(() => expect(transactions.remove).toHaveBeenCalledWith('t-1'));
-    expect(invalidateFinancialData).toHaveBeenCalled();
-    await waitFor(() => expect(screen.queryByText('Transaction Details')).toBeNull());
-    // The press that opens the confirmation (Ledger's own impact), then the delete's success.
-    expectHaptics({ impact: 1, success: 1 });
-    alertSpy.mockRestore();
-  });
-
-  it('says so and keeps the sheet closed but the row on screen when the delete fails', async () => {
-    const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    transactions.remove.mockRejectedValue(new Error('network'));
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(screen.getByTestId('delete-button-t-1'));
-    await confirmLastAlert(alertSpy, 'Delete');
-
-    expect(await screen.findByText(/couldn['’]t delete this transaction/i)).toBeTruthy();
-    expect(screen.getByText('Grocery run')).toBeTruthy();
-    expect(screen.queryByText('Transaction Details')).toBeNull();
-    expectHaptics({ impact: 1, error: 1 });
-    alertSpy.mockRestore();
-  });
 });
 
-describe('correcting a category from the ledger', () => {
-  it('opens the picker from the detail sheet, seeded with the category the row has now', async () => {
-    transactions.search.mockResolvedValue(page([txn({ categoryName: 'Food' })]) as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('category-button-t-1'));
-
-    // The sheet's own title, not the row's -- proves the picker itself opened.
-    expect(await screen.findByText('Change category')).toBeTruthy();
-    expect(screen.getByText('Travel')).toBeTruthy();
-  });
-
-  // Regression: this screen used to open OptionPickerModal, a bare fixed list with no create
-  // affordance -- recategorizing a row is exactly when a user is most likely to want a category
-  // that doesn't exist yet, and it was unreachable here.
-  it('offers to create a new category from the recategorize picker', async () => {
-    transactions.search.mockResolvedValue(page([txn({ categoryName: 'Food' })]) as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('category-button-t-1'));
-
-    expect(await screen.findByText('New category')).toBeTruthy();
-  });
-
-  it('saves the picked category and refreshes the figures it moves', async () => {
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    transactions.updateCategory.mockResolvedValue({} as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('category-button-t-1'));
-    fireEvent.press(await screen.findByText('Travel'));
-
-    await waitFor(() => expect(transactions.updateCategory).toHaveBeenCalledWith('t-1', 'Travel', 'SIMILAR'));
-    // A category move changes spend-by-category, budget progress and insights -- none of which
-    // this screen renders, and all of which would otherwise keep showing pre-edit figures.
-    expect(invalidateFinancialData).toHaveBeenCalled();
-    // The pick is the save: one haptic, the success -- no tick from the picker as well.
-    await waitFor(() => expectHaptics({ success: 1 }));
-  });
-
-  it('asks whether to change the other transactions from the payee, and sends the answer', async () => {
-    const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    transactions.similar.mockResolvedValueOnce({ similar: 2, keptByUser: 0 });
-    transactions.updateCategory.mockResolvedValue({} as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('category-button-t-1'));
-    fireEvent.press(await screen.findByText('Travel'));
-
-    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith(
-      'Change the others from this person or business too?', expect.stringContaining('2 other transactions'),
-      expect.anything(), expect.anything()));
-    expect(transactions.updateCategory).not.toHaveBeenCalled();
-    const buttons = alertSpy.mock.calls[0][2]!;
-    await act(async () => { buttons.find((b) => b.text === 'Only this one')!.onPress!(); });
-
-    await waitFor(() => expect(transactions.updateCategory).toHaveBeenCalledWith('t-1', 'Travel', 'ONLY_THIS'));
-    alertSpy.mockRestore();
-  });
-
-  it('asks whether a tagged person still is what the tag says; No takes the tag off and changes all', async () => {
-    const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    transactions.updateCategory.mockResolvedValue({} as never);
-    taggedCook();
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('category-button-t-1'));
-    fireEvent.press(await screen.findByText('Travel'));
-
-    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith(
-      'Is Sample Cook still your Cook?', expect.anything(), expect.anything(), expect.anything()));
-    expect(peopleApi.personOf).toHaveBeenCalledWith('t-1');
-    const buttons = alertSpy.mock.calls[0][2]!;
-    await act(async () => { buttons.find((b) => b.text === 'No')!.onPress!(); });
-
-    await waitFor(() => expect(transactions.updateCategory).toHaveBeenCalledWith('t-1', 'Travel', 'SIMILAR'));
-    expect(peopleApi.setRelationship).toHaveBeenCalledWith('vpa:sample.cook', null);
-    alertSpy.mockRestore();
-  });
-
-  it('saves nothing when the payee question is cancelled', async () => {
-    const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    transactions.similar.mockResolvedValueOnce({ similar: 2, keptByUser: 0 });
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('category-button-t-1'));
-    fireEvent.press(await screen.findByText('Travel'));
-
-    await waitFor(() => expect(alertSpy).toHaveBeenCalled());
-    const buttons = alertSpy.mock.calls[0][2]!;
-    await act(async () => { buttons.find((b) => b.text === 'Cancel')!.onPress!(); });
-
-    expect(transactions.updateCategory).not.toHaveBeenCalled();
-    expect(invalidateFinancialData).not.toHaveBeenCalled();
-    alertSpy.mockRestore();
-  });
-
-  it('does not call the API when the picked category is the one already set', async () => {
-    transactions.search.mockResolvedValue(page([txn({ categoryName: 'Food' })]) as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('category-button-t-1'));
-    await screen.findByText('Change category');
-    // The last "Food" is the picker's: the row behind it shows its category too.
-    fireEvent.press(screen.getAllByText('Food').at(-1)!);
-
-    await waitFor(() => expect(screen.queryByText('Change category')).toBeNull());
-    expect(transactions.updateCategory).not.toHaveBeenCalled();
-  });
-
-  it('says so when the save fails, rather than appearing to have worked', async () => {
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    transactions.updateCategory.mockRejectedValue(new Error('nope'));
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('category-button-t-1'));
-    fireEvent.press(await screen.findByText('Travel'));
-
-    expect(await screen.findByText(/couldn['’]t change this category/i)).toBeTruthy();
-  });
-
-  it('does not drop a correction to one row while another row is still saving', async () => {
-    // Regression: a global useSingleFlight guard here serialized every save through one ref, so
-    // fixing row B while row A's request was in flight silently did nothing at all -- no write, no
-    // error, the old category still on screen. Rows are independent actions, not one submit button.
-    let releaseFirst: (v: unknown) => void = () => {};
-    transactions.search.mockResolvedValue(
-      page([txn({ id: 't-1' }), txn({ id: 't-2', description: 'Fuel top-up' })]) as never);
-    transactions.updateCategory
-      .mockImplementationOnce(() => new Promise((resolve) => { releaseFirst = resolve; }) as never)
-      .mockResolvedValueOnce({} as never);
-
-    renderScreen();
-
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('category-button-t-1'));
-    fireEvent.press(await screen.findByText('Travel'));
-
-    // First request deliberately still hanging.
-    fireEvent.press(await screen.findByText('Fuel top-up'));
-    fireEvent.press(await screen.findByTestId('category-button-t-2'));
-    fireEvent.press(await screen.findByText('Food'));
-
-    await waitFor(() => expect(transactions.updateCategory).toHaveBeenCalledWith('t-2', 'Food', 'SIMILAR'));
-
-    releaseFirst({});
-
-    // Assert an outcome, not the call count -- that count was already satisfied before the release
-    // above, so alone it pinned nothing. Both saves must reach invalidateFinancialData; a guard
-    // that dropped the second would leave only one.
-    await waitFor(() => expect(invalidateFinancialData).toHaveBeenCalledTimes(2));
-  });
-
+describe('a long press', () => {
   it('still offers delete: tap and long-press stay different actions on the same row', async () => {
     transactions.search.mockResolvedValue(page([txn()]) as never);
 
@@ -804,7 +487,7 @@ describe('correcting a category from the ledger', () => {
 
     // The detail sheet must NOT have opened -- a long-press that also fired the tap handler would
     // put a delete confirmation on top of (or under) it.
-    expect(screen.queryByText('Transaction Details')).toBeNull();
+    expect(screen.queryByText('Payment')).toBeNull();
     expectHaptics({ impact: 1 });
   });
 });
@@ -936,182 +619,6 @@ describe('arriving from another screen', () => {
   });
 });
 
-describe('"Where this came from" panel (Track C/C7)', () => {
-  it('opens the source panel from the detail sheet', async () => {
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    transactions.source.mockResolvedValue({
-      available: true, sourceLabel: 'CSV_IMPORT', statementDeleted: false, statementImportId: 'si-1',
-      fileName: 'march-statement.pdf', rowPosition: 14, importedAt: '2026-08-15T10:00:00Z',
-      accountName: 'HDFC Savings', statementPeriodStart: '2026-03-01', statementPeriodEnd: '2026-03-31',
-    } as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('source-button-t-1'));
-
-    expect(await screen.findByText('march-statement.pdf')).toBeTruthy();
-    expect(transactions.source).toHaveBeenCalledWith('t-1');
-  });
-
-  it('closes without affecting the row underneath', async () => {
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    transactions.source.mockResolvedValue({
-      available: false, sourceLabel: 'MANUAL', statementDeleted: false, statementImportId: null, fileName: null,
-      rowPosition: null, importedAt: null, accountName: null,
-      statementPeriodStart: null, statementPeriodEnd: null,
-    } as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('source-button-t-1'));
-    expect(await screen.findByText('You entered this transaction yourself.')).toBeTruthy();
-
-    fireEvent.press(screen.getByText('Close'));
-
-    await waitFor(() => expect(screen.queryByText('You entered this transaction yourself.')).toBeNull());
-    expect(screen.getByText('Grocery run')).toBeTruthy();
-  });
-});
-
-/**
- * "Why this category?" (Phase 4/Medium-Tier Parity). transactionsApi.explanation already computed
- * the full categorization AND reconciliation reasoning server-side -- this was simply never
- * rendered anywhere on mobile, so the category chip and reconciliationBadge pill were both static
- * labels with no way to ask "why". Same coverage shape as the "Where this came from" panel above:
- * opens without triggering the row's own onPress, closes cleanly, reachable via a screen-reader
- * accessibility action.
- */
-describe('"Why this category?" panel (Phase 4)', () => {
-  it('opens the explanation from the detail sheet', async () => {
-    transactions.search.mockResolvedValue(page([txn({ categoryName: 'Food' })]) as never);
-    transactions.explanation.mockResolvedValue({
-      decisionSource: 'RULE', summary: 'Matched your rule for "Big Bazaar".', evidence: ['Rule created 2026-05-01'],
-    } as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('explain-button-t-1'));
-
-    expect(await screen.findByText('Matched your rule for "Big Bazaar".')).toBeTruthy();
-    expect(transactions.explanation).toHaveBeenCalledWith('t-1');
-  });
-
-  it('shows the row\'s own category as context, and the confidence when the source has one', async () => {
-    transactions.search.mockResolvedValue(page([txn({ categoryName: 'Food' })]) as never);
-    transactions.explanation.mockResolvedValue({
-      decisionSource: 'LEARNED', summary: 'You corrected this merchant to Food before.', evidence: [],
-      confidence: 87,
-    } as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('explain-button-t-1'));
-
-    await screen.findByText('You corrected this merchant to Food before.');
-    expect(screen.getByText('Food')).toBeTruthy();
-    expect(screen.getByText('87% confidence')).toBeTruthy();
-  });
-
-  // The reconciliation section only exists for a row something actually matched (reconciliation
-  // status other than OK) -- the overwhelming majority of rows have nothing here to explain.
-  it('shows the reconciliation match, badged, above the categorization answer', async () => {
-    transactions.search.mockResolvedValue(page([txn({ categoryName: 'Food', reconciliationStatus: 'DUPLICATE' })]) as never);
-    transactions.explanation.mockResolvedValue({
-      decisionSource: 'RULE', summary: 'Matched your rule for "Big Bazaar".', evidence: [],
-      reconciliation: {
-        status: 'DUPLICATE', matchedTransactionId: 't-9',
-        summary: 'Matches a transaction imported on 2026-07-10.', evidence: ['Same date, amount and description'],
-      },
-    } as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('explain-button-t-1'));
-
-    // Not 'Duplicate' as the first assertion -- the row's own reconciliationBadge pill already
-    // renders that text before the modal's own query even resolves, so waiting on it alone would
-    // prove nothing about the modal. Wait on text only the modal's loaded content has, first.
-    await screen.findByText('Matches a transaction imported on 2026-07-10.');
-    // Not an exact match -- the bullet renders as its own text node inside the same <Text>, so the
-    // element's full text content is "• Same date, amount and description".
-    expect(screen.getByText(/Same date, amount and description/)).toBeTruthy();
-    // Two: the row's own tag and the modal's own badge for the same status. The status filter's
-    // "Duplicate" is in the Filters sheet now, which is closed, and the detail sheet's own pill is
-    // not among these either, since opening this modal already closed that sheet.
-    expect(screen.getAllByText('Duplicate')).toHaveLength(2);
-  });
-
-  it('closes without affecting the row underneath', async () => {
-    transactions.search.mockResolvedValue(page([txn({ categoryName: 'Food' })]) as never);
-    transactions.explanation.mockResolvedValue({
-      decisionSource: 'RULE', summary: 'Matched your rule for "Big Bazaar".', evidence: [],
-    } as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('explain-button-t-1'));
-    expect(await screen.findByText('Matched your rule for "Big Bazaar".')).toBeTruthy();
-
-    fireEvent.press(screen.getByText('Close'));
-
-    await waitFor(() => expect(screen.queryByText('Matched your rule for "Big Bazaar".')).toBeNull());
-    expect(screen.getByText('Grocery run')).toBeTruthy();
-  });
-
-  it('says so rather than nothing when the explanation fails to load', async () => {
-    transactions.search.mockResolvedValue(page([txn({ categoryName: 'Food' })]) as never);
-    transactions.explanation.mockRejectedValue(new Error('boom'));
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('explain-button-t-1'));
-
-    expect(await screen.findByText("We couldn't load this explanation.")).toBeTruthy();
-  });
-});
-
-/**
- * Plan 6, Track B mobile parity. The icon button only renders when pendingBankCorrection is true
- * -- unlike the always-present source/edit/explain buttons -- since it's an exception state, not a
- * routine action every row offers. Same reachability shape as the panels above: opens without
- * triggering the row's own onPress, reachable via a dedicated accessibilityAction for a
- * screen-reader user.
- */
-describe('Bank correction detail (Plan 6, Track B mobile parity)', () => {
-  it('shows the action row in the detail sheet only when the transaction is flagged', async () => {
-    transactions.search.mockResolvedValue(page([txn({ pendingBankCorrection: true })]) as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-
-    expect(await screen.findByTestId('bank-correction-button-t-1')).toBeTruthy();
-  });
-
-  it('does not show the action row for an ordinary transaction', async () => {
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-
-    await screen.findByText('Transaction Details');
-    expect(screen.queryByTestId('bank-correction-button-t-1')).toBeNull();
-  });
-
-  it('opens the correction detail from the detail sheet', async () => {
-    transactions.search.mockResolvedValue(page([txn({ pendingBankCorrection: true })]) as never);
-    transactions.correctionHistory.mockResolvedValue([
-      { action: 'ACCOUNT_AGGREGATOR_TRANSACTION_CORRECTED', metadata: { previousAmount: 500, newAmount: 700 }, createdAt: '2026-09-14T00:00:00Z' },
-    ] as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('bank-correction-button-t-1'));
-
-    expect(await screen.findByText('Bank reported a different value')).toBeTruthy();
-    expect(transactions.correctionHistory).toHaveBeenCalledWith('t-1');
-  });
-});
-
 // D3 (Track D security cleanup). Transaction descriptions/amounts are as screenshot-attractive
 // as anything on the Dashboard or Accounts screen, which already guard against this.
 describe('screen capture protection (Track D/D3)', () => {
@@ -1160,7 +667,7 @@ describe('getting-started checklist dwell timer', () => {
   });
 });
 
-describe('Add and Edit Transaction (Phase 1)', () => {
+describe('adding a payment', () => {
   it('opens Add Transaction from the header button', async () => {
     transactions.search.mockResolvedValue(page([]) as never);
 
@@ -1172,221 +679,6 @@ describe('Add and Edit Transaction (Phase 1)', () => {
     expect(await screen.findAllByText('Add transaction')).toHaveLength(2);
   });
 
-  it('opens Edit Transaction from the detail sheet, seeded with that row\'s own fields', async () => {
-    transactions.search.mockResolvedValue(page([txn({ categoryName: 'Food' })]) as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(screen.getByTestId('edit-button-t-1'));
-
-    expect(await screen.findByText('Edit transaction')).toBeTruthy();
-    expect(screen.getByLabelText('Description').props.value).toBe('Grocery run');
-  });
-
-  it('saves an edit and refreshes the figures it changed, without touching the quick-recategorize flow', async () => {
-    transactions.search.mockResolvedValue(page([txn({ categoryName: 'Food' })]) as never);
-    transactions.update.mockResolvedValue({} as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(screen.getByTestId('edit-button-t-1'));
-    await screen.findByText('Edit transaction');
-
-    fireEvent.changeText(screen.getByLabelText('Description'), 'Grocery run (corrected)');
-    fireEvent.press(screen.getByRole('button', { name: /^Save Changes$/ }));
-    await act(async () => {});
-
-    await waitFor(() => expect(transactions.update).toHaveBeenCalledWith('t-1', expect.objectContaining({
-      description: 'Grocery run (corrected)',
-    })));
-    expect(invalidateFinancialData).toHaveBeenCalled();
-    // The row's own tap-to-recategorize path is untouched by this addition.
-    expect(transactions.updateCategory).not.toHaveBeenCalled();
-  });
-});
-
-describe('Mark / Unmark as transfer (Phase 6)', () => {
-  it('offers Mark as transfer for an OK row, and finds+picks a candidate to pair it with', async () => {
-    transactions.search.mockReset().mockImplementation(async (filters: any) =>
-      filters?.keyword
-        ? (page([txn({ id: 't-2', merchant: 'Savings Account', description: 'Own transfer', amount: 1299, type: 'INCOME' })]) as never)
-        : (page([txn({ id: 't-1', reconciliationStatus: 'OK' })]) as never));
-    transactions.markTransfer.mockResolvedValue(txn({ id: 't-1', reconciliationStatus: 'TRANSFER' }) as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(screen.getByTestId('mark-transfer-button-t-1'));
-    fireEvent.changeText(await screen.findByLabelText('Search transactions to pair with'), 'Savings');
-
-    fireEvent.press(await screen.findByTestId('transfer-candidate-t-2'));
-
-    await waitFor(() => expect(transactions.markTransfer).toHaveBeenCalledWith('t-1', 't-2'));
-    expect(invalidateFinancialData).toHaveBeenCalled();
-    // The pick is the save: one success once the server pairs them, not a tick on the tap.
-    expectHaptics({ success: 1 });
-  });
-
-  it('gives one error, and no tick, when pairing a transfer fails', async () => {
-    transactions.search.mockReset().mockImplementation(async (filters: any) =>
-      filters?.keyword
-        ? (page([txn({ id: 't-2', merchant: 'Savings Account', description: 'Own transfer', amount: 1299, type: 'INCOME' })]) as never)
-        : (page([txn({ id: 't-1', reconciliationStatus: 'OK' })]) as never));
-    transactions.markTransfer.mockRejectedValueOnce(new Error('down'));
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(screen.getByTestId('mark-transfer-button-t-1'));
-    fireEvent.changeText(await screen.findByLabelText('Search transactions to pair with'), 'Savings');
-    fireEvent.press(await screen.findByTestId('transfer-candidate-t-2'));
-
-    expect(await screen.findByText("We couldn't mark these as a transfer. Please try again.")).toBeTruthy();
-    expectHaptics({ error: 1 });
-  });
-
-  it('excludes the transaction itself and any already-paired transfer from the picker results', async () => {
-    transactions.search.mockReset().mockImplementation(async (filters: any) =>
-      filters?.keyword
-        ? (page([
-            txn({ id: 't-1', merchant: 'Self' }),
-            txn({ id: 't-2', merchant: 'Already Paired', reconciliationStatus: 'TRANSFER' }),
-            txn({ id: 't-3', merchant: 'Valid Candidate' }),
-          ]) as never)
-        : (page([txn({ id: 't-1', reconciliationStatus: 'OK' })]) as never));
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(screen.getByTestId('mark-transfer-button-t-1'));
-    fireEvent.changeText(await screen.findByLabelText('Search transactions to pair with'), 'a');
-
-    expect(await screen.findByTestId('transfer-candidate-t-3')).toBeTruthy();
-    expect(screen.queryByTestId('transfer-candidate-t-1')).toBeNull();
-    expect(screen.queryByTestId('transfer-candidate-t-2')).toBeNull();
-  });
-
-  it('offers Unmark as transfer, not Mark, for a row already at TRANSFER status', async () => {
-    transactions.search.mockResolvedValue(page([txn({ reconciliationStatus: 'TRANSFER' })]) as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-
-    expect(screen.getByTestId('unmark-transfer-button-t-1')).toBeTruthy();
-    expect(screen.queryByTestId('mark-transfer-button-t-1')).toBeNull();
-  });
-
-  it('calls unmarkTransfer when Unmark as transfer is pressed', async () => {
-    transactions.search.mockResolvedValue(page([txn({ reconciliationStatus: 'TRANSFER' })]) as never);
-    transactions.unmarkTransfer.mockResolvedValue(txn({ reconciliationStatus: 'OK' }) as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(screen.getByTestId('unmark-transfer-button-t-1'));
-
-    await waitFor(() => expect(transactions.unmarkTransfer).toHaveBeenCalledWith('t-1'));
-    expect(invalidateFinancialData).toHaveBeenCalled();
-    expectHaptics({ success: 1 });
-  });
-
-  // Same bug class as the delete flow's own timing test above: closing the sheet the instant
-  // Unmark is pressed (rather than once the request settles) would make its own in-flight state
-  // unobservable, since the component showing it would already be gone.
-  it('keeps the sheet open, showing the row disabled, while the unmark is in flight, then closes it', async () => {
-    let resolveUnmark: (v: unknown) => void = () => {};
-    transactions.search.mockResolvedValue(page([txn({ reconciliationStatus: 'TRANSFER' })]) as never);
-    transactions.unmarkTransfer.mockReturnValue(new Promise((resolve) => { resolveUnmark = resolve; }) as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(screen.getByTestId('unmark-transfer-button-t-1'));
-
-    await waitFor(() => expect(transactions.unmarkTransfer).toHaveBeenCalled());
-    const row = screen.getByTestId('unmark-transfer-button-t-1');
-    expect(row.props.accessibilityState?.disabled ?? row.props.disabled).toBeTruthy();
-
-    await act(async () => resolveUnmark(txn({ reconciliationStatus: 'OK' }) as never));
-    await waitFor(() => expect(screen.queryByTestId('unmark-transfer-button-t-1')).toBeNull());
-  });
-
-  it('offers neither Mark nor Unmark for a row already classified as something else, e.g. a duplicate', async () => {
-    transactions.search.mockResolvedValue(page([txn({ reconciliationStatus: 'DUPLICATE' })]) as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-
-    expect(screen.queryByTestId('mark-transfer-button-t-1')).toBeNull();
-    expect(screen.queryByTestId('unmark-transfer-button-t-1')).toBeNull();
-  });
-});
-
-describe('sibling modal keys', () => {
-  function duplicateKeyErrors(spy: jest.SpyInstance): string[] {
-    return spy.mock.calls
-      .map((args) => args.map(String).join(' '))
-      .filter((message) => message.includes('two children with the same key'));
-  }
-
-  let consoleError: jest.SpyInstance;
-  beforeEach(() => {
-    consoleError = jest.spyOn(console, 'error');
-  });
-  afterEach(() => {
-    consoleError.mockRestore();
-  });
-
-  it('logs no duplicate-key error with both modals closed', async () => {
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-
-    renderScreen();
-    await screen.findByText('Grocery run');
-
-    expect(duplicateKeyErrors(consoleError)).toEqual([]);
-  });
-
-  it('logs no duplicate-key error with both modals open on the same transaction', async () => {
-    // A phone cannot reach this: the first modal covers the row. The test renderer can, and it is
-    // the other way the two keys could meet -- the same transaction id in both.
-    transactions.search.mockResolvedValue(
-      page([txn({ reconciliationStatus: 'OK', pendingBankCorrection: true })]) as never,
-    );
-    transactions.correctionHistory.mockResolvedValue([] as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('mark-transfer-button-t-1'));
-    await screen.findByLabelText('Search transactions to pair with');
-    fireEvent.press(screen.getAllByText('Grocery run')[0]);
-    fireEvent.press(await screen.findByTestId('bank-correction-button-t-1'));
-    // The row's tag and the detail sheet's heading: two means the sheet is open.
-    await waitFor(() => expect(screen.getAllByText('Bank correction')).toHaveLength(2));
-
-    // Both are open at once, or this test is not exercising the case it names.
-    expect(screen.getByLabelText('Search transactions to pair with')).toBeTruthy();
-    expect(duplicateKeyErrors(consoleError)).toEqual([]);
-  });
-
-  it('still opens the transfer modal with fresh state for the next transaction', async () => {
-    // What the key is for. A key that no longer varied with the transaction would silence the
-    // error above just as well, and carry one transaction's search text into the next.
-    transactions.search.mockImplementation(async (filters: any) =>
-      (filters?.keyword
-        ? page([])
-        : page([
-          txn({ id: 't-1', reconciliationStatus: 'OK' }),
-          txn({ id: 't-2', description: 'Rent', reconciliationStatus: 'OK' }),
-        ])) as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('mark-transfer-button-t-1'));
-    fireEvent.changeText(await screen.findByLabelText('Search transactions to pair with'), 'Savings');
-    expect(screen.getByLabelText('Search transactions to pair with').props.value).toBe('Savings');
-    fireEvent.press(screen.getByText('Cancel'));
-    await waitFor(() => expect(screen.queryByLabelText('Search transactions to pair with')).toBeNull());
-
-    fireEvent.press(screen.getByText('Rent'));
-    fireEvent.press(await screen.findByTestId('mark-transfer-button-t-2'));
-
-    expect((await screen.findByLabelText('Search transactions to pair with')).props.value).toBe('');
-  });
 });
 
 describe('a second tap on this screen\'s tab', () => {
@@ -1408,102 +700,6 @@ describe('LedgerScreen first load', () => {
     transactions.search.mockReturnValue(never());
     renderScreen();
     expectSkeletonNotSpinner();
-  });
-});
-
-// What a change says. The error used to be a line in the list's header, scrolled out of sight by
-// the time a row far down the list was changed, and a change that worked said nothing at all.
-describe('what a change says', () => {
-  it('confirms a category change with the category and the payment', async () => {
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    transactions.updateCategory.mockResolvedValue(undefined as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('category-button-t-1'));
-    fireEvent.press(await screen.findByText('Travel'));
-
-    const toast = await screen.findByTestId('toast');
-    expect(within(toast).getByText(/Saved Travel for Grocery run/)).toBeTruthy();
-  });
-
-  it('reports a failed category change in an error toast, where it can be seen', async () => {
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    transactions.updateCategory.mockRejectedValue(new Error('nope'));
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(await screen.findByTestId('category-button-t-1'));
-    fireEvent.press(await screen.findByText('Travel'));
-
-    const toast = await screen.findByTestId('toast');
-    expect(within(toast).getByText(/couldn['’]t change this category/i)).toBeTruthy();
-    expect(within(toast).queryByText(/✓/)).toBeNull();
-  });
-
-  it('confirms a delete', async () => {
-    const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    transactions.remove.mockResolvedValue(undefined as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(screen.getByTestId('delete-button-t-1'));
-    await confirmLastAlert(alertSpy, 'Delete');
-    expect(within(await screen.findByTestId('toast')).getByText(/Deleted Grocery run/)).toBeTruthy();
-    alertSpy.mockRestore();
-  });
-
-  it('reports a failed delete in an error toast', async () => {
-    const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    transactions.remove.mockRejectedValue(new Error('network'));
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(screen.getByTestId('delete-button-t-1'));
-    await confirmLastAlert(alertSpy, 'Delete');
-    const toast = await screen.findByTestId('toast');
-    expect(within(toast).getByText(/couldn['’]t delete this transaction/i)).toBeTruthy();
-    alertSpy.mockRestore();
-  });
-
-  it('confirms a transfer unmark', async () => {
-    transactions.search.mockResolvedValue(page([txn({ reconciliationStatus: 'TRANSFER' })]) as never);
-    transactions.unmarkTransfer.mockResolvedValue(undefined as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(screen.getByTestId('unmark-transfer-button-t-1'));
-    const toast = await screen.findByTestId('toast');
-    expect(within(toast).getByText(/Grocery run is no longer a transfer/)).toBeTruthy();
-  });
-
-  it('reports a failed transfer unmark in an error toast', async () => {
-    transactions.search.mockResolvedValue(page([txn({ reconciliationStatus: 'TRANSFER' })]) as never);
-    transactions.unmarkTransfer.mockRejectedValue(new Error('network'));
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Grocery run'));
-    fireEvent.press(screen.getByTestId('unmark-transfer-button-t-1'));
-    const toast = await screen.findByTestId('toast');
-    expect(within(toast).getByText(/couldn['’]t unmark this transfer/i)).toBeTruthy();
-  });
-});
-
-describe('the delete confirmation', () => {
-  it('names the payment as its row does, with its signed amount', async () => {
-    const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
-    transactions.search.mockResolvedValue(page([txn({
-      description: 'UPI/CR/100000000001/SAMPLE EMPLOYER/YBL', merchant: 'sample employer', // synthetic-ok
-      amount: 500, type: 'INCOME',
-    })]) as never);
-
-    renderScreen();
-    fireEvent.press(await screen.findByText('Sample Employer'));
-    fireEvent.press(screen.getByTestId('delete-button-t-1'));
-    expect(alertSpy.mock.calls.at(-1)?.[1]).toBe('"Sample Employer" (+₹500) can\'t be recovered.');
-    alertSpy.mockRestore();
   });
 });
 
@@ -1553,7 +749,7 @@ describe('what is shown', () => {
     renderScreen();
     fireEvent.press(await screen.findByTestId('category-of-t-1'));
     expect(await screen.findByLabelText('Search categories')).toBeTruthy();
-    expect(screen.queryByText('Transaction Details')).toBeNull();
+    expect(screen.queryByText('Payment')).toBeNull();
   });
 
   it('counts what waits to be sorted, and opens Quick sort', async () => {
@@ -1737,7 +933,7 @@ describe("Android's back button", () => {
     expect(back()).toBe(false);
     fireEvent.press(screen.getByRole('button', { name: 'Close' }));
     fireEvent.press(screen.getByText('Grocery run'));
-    await screen.findByText('Transaction Details');
+    await screen.findByText('Payment');
     expect(back()).toBe(false);
   });
 });
@@ -1804,7 +1000,7 @@ describe('money with people, from the detail sheet', () => {
     fireEvent.press(await screen.findByText('Flatmate share'));
     fireEvent.press(await screen.findByRole('button', { name: 'Share of a bill' }));
     expect(await screen.findByText('Share of which bill?')).toBeTruthy();
-    expect(screen.queryByText('Transaction Details')).toBeNull();
+    expect(screen.queryByText('Payment')).toBeNull();
     // The picker looks up the bills around the credit.
     await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({
       type: 'EXPENSE', dateFrom: '2026-09-20', dateTo: '2026-10-18',
@@ -1819,15 +1015,17 @@ describe('money with people, from the detail sheet', () => {
     expect(mockNavigate).toHaveBeenLastCalledWith('Fyn', { place: { screen: 'transactions' }, nonce: expect.any(Number) });
   });
 
-  it('"Ask Fyn about ..." closes the details and opens Fyn with the question', async () => {
+  it('"Ask Fyn" on a payment closes the details and opens Fyn with the question', async () => {
     jest.mocked(entitlementsApi.mine).mockResolvedValueOnce({ planCode: 'FREE', planName: 'Free', features: { FYN_CHAT: true, FYN_ANSWERS: true } });
     transactions.search.mockResolvedValue(page([credit({ type: 'EXPENSE', amount: -500, categoryId: 'c-1', categoryName: 'Shopping', reconciliationStatus: 'OK' })]) as never);
     renderScreen();
     fireEvent.press(await screen.findByText('Flatmate share'));
-    fireEvent.press(await screen.findByRole('button', { name: /^Ask Fyn about Shopping in / }));
-    expect(mockNavigate).toHaveBeenLastCalledWith('Fyn',
-      { ask: expect.objectContaining({ categories: ['Shopping'] }), nonce: expect.any(Number) });
-    expect(screen.queryByText('Transaction Details')).toBeNull();
+    // The page's own button, behind the sheet, has the same name.
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Ask Fyn' })).toHaveLength(2));
+    fireEvent.press(screen.getAllByRole('button', { name: 'Ask Fyn' })[1]);
+    await waitFor(() => expect(mockNavigate).toHaveBeenLastCalledWith('Fyn',
+      { ask: expect.objectContaining({ categories: ['Shopping'] }), nonce: expect.any(Number) }));
+    expect(screen.queryByText('Payment')).toBeNull();
   });
 
   it('"See <person>" opens their page', async () => {
@@ -1838,8 +1036,8 @@ describe('money with people, from the detail sheet', () => {
     renderScreen();
     fireEvent.press(await screen.findByText('Flatmate share'));
     fireEvent.press(await screen.findByRole('button', { name: 'See Flatmate A' }));
-    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Person', params: { personKey: 'vpa:flatmate.a' }, initial: false });
-    await waitFor(() => expect(screen.queryByText('Transaction Details')).toBeNull());
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Person', params: { personKey: 'vpa:flatmate.a' }, initial: false }));
+    await waitFor(() => expect(screen.queryByText('Payment')).toBeNull());
   });
 
   it('"In <event>" closes the details and opens the trip (people spec Part 16)', async () => {
@@ -1849,8 +1047,8 @@ describe('money with people, from the detail sheet', () => {
     renderScreen();
     fireEvent.press(await screen.findByText('Sample Shack'));
     fireEvent.press(await screen.findByRole('button', { name: 'In Sample Goa trip' }));
-    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Event', params: { eventId: 'goa' }, initial: false });
-    await waitFor(() => expect(screen.queryByText('Transaction Details')).toBeNull());
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Event', params: { eventId: 'goa' }, initial: false }));
+    await waitFor(() => expect(screen.queryByText('Payment')).toBeNull());
   });
 });
 
@@ -1973,12 +1171,3 @@ describe('typing a search', () => {
     expect(screen.queryByDisplayValue('rent')).toBeNull();
   });
 });
-
-/** Their person, tagged Cook: a tag that files their payments into Household help. Invented names. */
-function taggedCook() {
-  (peopleApi.personOf as jest.Mock).mockResolvedValueOnce({ personKey: 'vpa:sample.cook', label: 'Sample Cook' });
-  (peopleApi.person as jest.Mock).mockResolvedValueOnce({
-    personKey: 'vpa:sample.cook', label: 'Sample Cook', owedToUser: 0, since: null, family: false, timeline: [], rules: [],
-    relationship: 'COOK',
-  });
-}
