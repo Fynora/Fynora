@@ -11,6 +11,8 @@ import com.finora.repository.MerchantRepository;
 import com.finora.repository.TransactionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Optional;
@@ -543,7 +545,9 @@ class TransactionExplanationServiceTest {
 
         assertThat(reconciliation.status()).isEqualTo("TRANSFER");
         assertThat(reconciliation.matchedTransactionId()).isEqualTo(pairId);
-        assertThat(reconciliation.summary()).contains("2 day(s) apart");
+        assertThat(reconciliation.summary()).isEqualTo("Matched as a transfer between your own accounts, 2 days apart.");
+        assertThat(reconciliation.evidence()).containsExactly("One payment went out and the other came in",
+                "Same amount on both sides", "2 days apart. A match can be up to 4 days apart.");
     }
 
     @Test
@@ -648,6 +652,98 @@ class TransactionExplanationServiceTest {
 
         assertThat(reconciliation.status()).isEqualTo("DUPLICATE");
         assertThat(reconciliation.evidence()).isEmpty();
+    }
+
+    /** The match block for a payment whose stored reason is {@code pairs}: key, value, key, value. */
+    private TransactionExplanationDto.ReconciliationExplanationDto matched(
+            Transaction.ReconciliationStatus status, Object... pairs) {
+        java.util.Map<String, Object> reason = new java.util.HashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) reason.put((String) pairs[i], pairs[i + 1]);
+        Transaction t = transaction(Transaction.DecisionSource.MANUAL, null, Transaction.Source.CSV_IMPORT);
+        t.setReconciliationStatus(status);
+        t.setReconciliationExplanation(java.util.Map.of("type", status.name(), "reason", reason));
+        when(transactionRepository.findById(txnId)).thenReturn(Optional.of(t));
+        return service.explain(userId, txnId).reconciliation();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "0  | 4 | on the same day | On the same day. A match can be up to 4 days apart.",
+            "1  | 4 | 1 day apart     | 1 day apart. A match can be up to 4 days apart.",
+            "10 | 10 | 10 days apart  | 10 days apart. A match can be up to 10 days apart.",
+            "1  | 1 | 1 day apart     | 1 day apart. A match can be up to 1 day apart.",
+            "0  | 0 | on the same day | On the same day"})
+    void transferDaysReadAsEnglish(int days, int limit, String inSummary, String line) {
+        var match = matched(Transaction.ReconciliationStatus.TRANSFER, "dateDifferenceDays", days, "dayWindowApplied", limit);
+
+        assertThat(match.summary()).isEqualTo("Matched as a transfer between your own accounts, " + inSummary + ".");
+        assertThat(match.evidence()).containsExactly(line);
+    }
+
+    /** A transfer the customer marked stores no day limit; older rows may lack any of these. */
+    @Test
+    void transferLeavesOutWhatWasNotStored() {
+        var status = Transaction.ReconciliationStatus.TRANSFER;
+
+        assertThat(matched(status, "dateDifferenceDays", 1).evidence()).containsExactly("1 day apart");
+        assertThat(matched(status, "oppositeDirection", true).evidence())
+                .containsExactly("One payment went out and the other came in");
+        assertThat(matched(status, "amountDifference", "0.00").evidence()).containsExactly("Same amount on both sides");
+
+        var noDays = matched(status, "dayWindowApplied", 4, "dateDifferenceDays", null);
+        assertThat(noDays.summary()).isEqualTo("Matched as a transfer between your own accounts.");
+        assertThat(noDays.evidence()).isEmpty();
+    }
+
+    @Test
+    void transferSaysHowFarTheAmountsDifferAndWhenBothWentTheSameWay() {
+        assertThat(matched(Transaction.ReconciliationStatus.TRANSFER,
+                "amountDifference", "1250.50", "oppositeDirection", false).evidence())
+                .containsExactly("Both payments went in the same direction", "The amounts differ by ₹1,250.50");
+    }
+
+    @Test
+    void transferWithASharedReferenceOnTheSameDay() {
+        var match = matched(Transaction.ReconciliationStatus.TRANSFER,
+                "dateDifferenceDays", 0, "sharedReference", "111111111111");
+
+        assertThat(match.summary()).isEqualTo(
+                "Matched as a transfer between your own accounts: both sides carry the same reference, on the same day.");
+        assertThat(match.evidence()).containsExactly("On the same day", "Same reference on both sides, ending 1111");
+    }
+
+    @Test
+    void ownAccountTransferLeavesOutANameOrNumberThatWasNotStored() {
+        var status = Transaction.ReconciliationStatus.TRANSFER;
+
+        assertThat(matched(status, "rule", "OWN_ACCOUNT_NAME", "direction", "SENDER", "nameOnPayment", "ASHA VER").evidence())
+                .containsExactly("Name on the payment: ASHA VER");
+        assertThat(matched(status, "rule", "OWN_ACCOUNT_NAME", "direction", "SENDER", "holderName", "ASHA VERMA").evidence())
+                .containsExactly("Your account holder name: ASHA VERMA");
+        assertThat(matched(status, "rule", "OWN_ACCOUNT_PHONE", "direction", "PAYEE").evidence()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"REFUND, refundAmount, partialRefund, Refund amount, refund",
+            "REVERSAL, reversalAmount, partialReversal, Reversal amount, reversal"})
+    void moneyBackLinesLeaveOutWhatWasNotStored(Transaction.ReconciliationStatus status, String amountKey,
+                                                String partialKey, String amountLabel, String word) {
+        assertThat(matched(status, amountKey, "500.00", "purchaseAmount", "120000.00", partialKey, true).evidence())
+                .containsExactly(amountLabel + ": ₹500", "Original purchase: ₹1,20,000", "This is a partial " + word);
+        assertThat(matched(status, amountKey, "99.50").evidence()).containsExactly(amountLabel + ": ₹99.50");
+        assertThat(matched(status, "purchaseAmount", "99.50").evidence()).containsExactly("Original purchase: ₹99.50");
+        assertThat(matched(status, partialKey, false).evidence()).containsExactly("Full " + word);
+        // Without the flag, nothing says whether all of the money came back.
+        assertThat(matched(status, "sameMerchant", true).evidence()).isEmpty();
+    }
+
+    @Test
+    void investmentLeavesOutAnAmountThatWasNotStored() {
+        var status = Transaction.ReconciliationStatus.INVESTMENT_TRANSFER;
+
+        assertThat(matched(status, "amount", "2500.00", "category", "Investments").evidence())
+                .containsExactly("Amount: ₹2,500", "Category: Investments");
+        assertThat(matched(status, "category", "Investments").evidence()).containsExactly("Category: Investments");
     }
 
     @Test

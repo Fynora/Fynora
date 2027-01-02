@@ -236,8 +236,8 @@ public class TransactionExplanationService {
                     String who = "PAYEE".equals(reason.get("direction")) ? "paid to" : "sent from";
                     yield "Money moved between your own accounts: it was " + who + " your own UPI ID, your mobile number.";
                 }
-                Object days = reason.get("dateDifferenceDays");
-                String apart = days != null ? ", " + days + " day(s) apart" : "";
+                Long days = wholeNumber(reason, "dateDifferenceDays");
+                String apart = days == null ? "" : days == 0 ? ", on the same day" : ", " + daysApart(days);
                 if (reason.get("sharedReference") != null) {
                     yield "Matched as a transfer between your own accounts: both sides carry the same reference" + apart + ".";
                 }
@@ -271,51 +271,93 @@ public class TransactionExplanationService {
         return "";
     }
 
+    /** One line per stored fact. A fact that was not stored gets no line, never a placeholder. */
     private List<String> reconciliationEvidence(Transaction.ReconciliationStatus status, java.util.Map<String, Object> reason) {
-        return switch (status) {
+        List<String> lines = new java.util.ArrayList<>();
+        switch (status) {
             case TRANSFER -> {
                 if ("OWN_ACCOUNT_NAME".equals(reason.get("rule"))) {
-                    yield List.of("Name on the payment: " + reason.getOrDefault("nameOnPayment", "?"),
-                            "Your account holder name: " + reason.getOrDefault("holderName", "?"));
+                    addText(lines, "Name on the payment: ", reason, "nameOnPayment");
+                    addText(lines, "Your account holder name: ", reason, "holderName");
+                } else if ("OWN_ACCOUNT_PHONE".equals(reason.get("rule"))) {
+                    addText(lines, "UPI ID on the payment: your mobile number, ending ", reason, "phoneLast4");
+                } else {
+                    addFlag(lines, reason, "oppositeDirection",
+                            "One payment went out and the other came in", "Both payments went in the same direction");
+                    java.math.BigDecimal difference = amount(reason, "amountDifference");
+                    if (difference != null) {
+                        lines.add(difference.signum() == 0 ? "Same amount on both sides"
+                                : "The amounts differ by " + rupees(difference));
+                    }
+                    addDaysApart(lines, reason);
+                    addSharedReference(lines, reason);
                 }
-                if ("OWN_ACCOUNT_PHONE".equals(reason.get("rule"))) {
-                    yield List.of("UPI ID on the payment: your mobile number, ending " + reason.getOrDefault("phoneLast4", "?"));
-                }
-                List<String> lines = new java.util.ArrayList<>(List.of(
-                        "Opposite direction: " + reason.getOrDefault("oppositeDirection", "?"),
-                        "Amount difference: ₹" + reason.getOrDefault("amountDifference", "0"),
-                        "Days apart: " + reason.getOrDefault("dateDifferenceDays", "?")
-                                + " (window: " + reason.getOrDefault("dayWindowApplied", "?") + ")"));
-                Object ref = reason.get("sharedReference");
-                if (ref != null) {
-                    String s = ref.toString();
-                    lines.add("Same reference on both sides, ending " + s.substring(Math.max(0, s.length() - 4)));
-                }
-                yield lines;
             }
-            case REFUND -> withSharedReference(reason, List.of(
-                    "Refund amount: ₹" + reason.getOrDefault("refundAmount", "?"),
-                    "Original purchase: ₹" + reason.getOrDefault("purchaseAmount", "?"),
-                    Boolean.TRUE.equals(reason.get("partialRefund")) ? "This is a partial refund" : "Full refund"));
-            case REVERSAL -> withSharedReference(reason, List.of(
-                    "Reversal amount: ₹" + reason.getOrDefault("reversalAmount", "?"),
-                    "Original purchase: ₹" + reason.getOrDefault("purchaseAmount", "?"),
-                    Boolean.TRUE.equals(reason.get("partialReversal")) ? "This is a partial reversal" : "Full reversal"));
-            case INVESTMENT_TRANSFER -> List.of(
-                    "Amount: ₹" + reason.getOrDefault("amount", "?"),
-                    "Category: " + reason.getOrDefault("category", "Investments"));
-            case DUPLICATE, OK, SUPERSEDED -> List.of();
-        };
+            case REFUND -> {
+                addAmount(lines, "Refund amount: ", reason, "refundAmount");
+                addAmount(lines, "Original purchase: ", reason, "purchaseAmount");
+                addFlag(lines, reason, "partialRefund", "This is a partial refund", "Full refund");
+                addSharedReference(lines, reason);
+            }
+            case REVERSAL -> {
+                addAmount(lines, "Reversal amount: ", reason, "reversalAmount");
+                addAmount(lines, "Original purchase: ", reason, "purchaseAmount");
+                addFlag(lines, reason, "partialReversal", "This is a partial reversal", "Full reversal");
+                addSharedReference(lines, reason);
+            }
+            case INVESTMENT_TRANSFER -> {
+                addAmount(lines, "Amount: ", reason, "amount");
+                addText(lines, "Category: ", reason, "category");
+            }
+            case DUPLICATE, OK, SUPERSEDED -> { }
+        }
+        return lines;
+    }
+
+    private static void addText(List<String> lines, String label, java.util.Map<String, Object> reason, String key) {
+        Object value = reason.get(key);
+        if (value != null && !value.toString().isBlank()) lines.add(label + value);
+    }
+
+    private static void addAmount(List<String> lines, String label, java.util.Map<String, Object> reason, String key) {
+        java.math.BigDecimal value = amount(reason, key);
+        if (value != null) lines.add(label + rupees(value));
+    }
+
+    private static void addFlag(List<String> lines, java.util.Map<String, Object> reason, String key,
+                                String whenTrue, String whenFalse) {
+        if (reason.get(key) instanceof Boolean value) lines.add(value ? whenTrue : whenFalse);
+    }
+
+    /** How far apart the two sides are, and the most days this match was allowed (not stored when the user marked it). */
+    private static void addDaysApart(List<String> lines, java.util.Map<String, Object> reason) {
+        Long days = wholeNumber(reason, "dateDifferenceDays");
+        if (days == null) return;
+        Long limit = wholeNumber(reason, "dayWindowApplied");
+        lines.add((days == 0 ? "On the same day" : daysApart(days))
+                + (limit == null || limit <= 0 ? "" : ". A match can be up to " + daysApart(limit) + "."));
     }
 
     /** Adds "Same reference on both sides, ending NNNN" when a shared reference linked the pair. */
-    private static List<String> withSharedReference(java.util.Map<String, Object> reason, List<String> lines) {
+    private static void addSharedReference(List<String> lines, java.util.Map<String, Object> reason) {
         Object ref = reason.get("sharedReference");
-        if (ref == null) return lines;
+        if (ref == null) return;
         String s = ref.toString();
-        List<String> out = new java.util.ArrayList<>(lines);
-        out.add("Same reference on both sides, ending " + s.substring(Math.max(0, s.length() - 4)));
-        return out;
+        lines.add("Same reference on both sides, ending " + s.substring(Math.max(0, s.length() - 4)));
+    }
+
+    private static String daysApart(long days) {
+        return days + (days == 1 ? " day apart" : " days apart");
+    }
+
+    private static Long wholeNumber(java.util.Map<String, Object> reason, String key) {
+        return reason.get(key) instanceof Number n ? n.longValue() : null;
+    }
+
+    /** Amounts are stored as plain decimal text ({@code BigDecimal.toPlainString}). */
+    private static java.math.BigDecimal amount(java.util.Map<String, Object> reason, String key) {
+        Object value = reason.get(key);
+        return value == null ? null : new java.math.BigDecimal(value.toString());
     }
 
     private String merchantPhrase(Transaction t) {
