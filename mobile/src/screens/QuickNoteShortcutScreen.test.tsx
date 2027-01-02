@@ -3,6 +3,8 @@ import { Platform } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import * as Linking from 'expo-linking';
+import * as SecureStore from 'expo-secure-store';
+import { __resetNoteWithoutUnlockForTests } from '../lib/noteWithoutUnlock';
 import { ThemeProvider } from '../theme';
 import { TabBarSpaceContext } from '../navigation/useTabBarSpace';
 import { QuickNoteShortcutScreen, quickNoteAppLink } from './QuickNoteShortcutScreen';
@@ -137,6 +139,39 @@ describe('the Back Tap page', () => {
   it('says what to answer when the iPhone asks whether the shortcut may open the app', () => {
     show();
     expect(screen.getByText('If your iPhone asks whether the shortcut may open Fynora, tap Allow.')).toBeOnTheScreen();
+  });
+
+  // Design: docs/superpowers/specs/2027-01-02-note-without-unlock-design.md.
+  describe('writing a note without unlocking', () => {
+    const STILL_ASKS = 'Fynora still asks for your PIN or Face ID first.';
+    const SWITCH = 'Write notes without unlocking';
+    beforeEach(() => __resetNoteWithoutUnlockForTests());
+    afterEach(async () => {
+      await SecureStore.deleteItemAsync('finora_note_without_unlock');
+    });
+
+    it('says Fynora still asks for the PIN or Face ID, and offers the switch that changes that, off', async () => {
+      show();
+      await act(async () => {});
+      expect(screen.getByText(STILL_ASKS)).toBeOnTheScreen();
+      expect(screen.getByLabelText(SWITCH)).toHaveProp('value', false);
+    });
+
+    it('stops saying so once the switch is on', async () => {
+      show();
+      await act(async () => {});
+      await act(async () => fireEvent(screen.getByLabelText(SWITCH), 'valueChange', true));
+      expect(screen.getByLabelText(SWITCH)).toHaveProp('value', true);
+      expect(screen.queryByText(STILL_ASKS)).toBeNull();
+    });
+
+    it('does not say so to a person who turned the switch on before', async () => {
+      await SecureStore.setItemAsync('finora_note_without_unlock', 'true');
+      show();
+      await act(async () => {});
+      expect(screen.getByLabelText(SWITCH)).toHaveProp('value', true);
+      expect(screen.queryByText(STILL_ASKS)).toBeNull();
+    });
   });
 
   it('shows the link itself, so it can be read and copied by hand', () => {

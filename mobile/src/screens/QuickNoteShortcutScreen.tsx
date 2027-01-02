@@ -5,6 +5,7 @@ import * as Linking from 'expo-linking';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { GlassScreen } from '../components/GlassScreen';
+import { NoteWithoutUnlockSwitch, useNoteWithoutUnlockOn } from '../components/notes/NoteWithoutUnlockSwitch';
 import { hapticSuccess } from '../lib/haptics';
 import { useTransientFlag } from '../lib/useTransientFlag';
 import { TabScrollView } from '../navigation/TabScroll';
@@ -70,6 +71,11 @@ function steps(): string[] {
  * runs a Shortcut, and only the person can make one, so this page hands over the link and the steps.
  * Reached from the typing screen, on iPhone only. Nothing about any note is on it.
  * Design: docs/superpowers/specs/2026-12-31-quick-note-design.md.
+ *
+ * Under the steps is the switch "Write notes without unlocking" (design 2027-01-02), the same one as in
+ * Settings > Security: two taps on the back are of little use if Face ID comes first every time, and
+ * this is the page a person is on when they find that out. While it is off the page says that Fynora
+ * still asks for the PIN or Face ID.
  */
 export function QuickNoteShortcutScreen() {
   const c = useTheme();
@@ -77,6 +83,7 @@ export function QuickNoteShortcutScreen() {
   const link = useMemo(() => quickNoteAppLink(), []);
   const [copied, showCopied] = useTransientFlag();
   const [failed, setFailed] = useState(false);
+  const withoutUnlock = useNoteWithoutUnlockOn();
 
   async function copy() {
     let done = false;
@@ -127,7 +134,12 @@ export function QuickNoteShortcutScreen() {
         </Card>
         {/* The first time the shortcut runs, the iPhone asks whether it may open the app (seen on the same simulator). */}
         <Text style={[typography.bodyM, { color: c.mutedInk }]}>If your iPhone asks whether the shortcut may open Fynora, tap Allow.</Text>
-        <Text style={[typography.bodyM, { color: c.mutedInk }]}>Fynora still asks for your PIN or Face ID first.</Text>
+        {withoutUnlock ? null : (
+          <Text style={[typography.bodyM, { color: c.mutedInk }]}>Fynora still asks for your PIN or Face ID first.</Text>
+        )}
+        <Card>
+          <NoteWithoutUnlockSwitch />
+        </Card>
       </TabScrollView>
     </GlassScreen>
   );

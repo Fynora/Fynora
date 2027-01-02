@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { entitlementsApi, notesApi, type QuickNote, type QuickNoteSave } from '../api/endpoints';
 import { AppCoveredProvider, AppModal } from '../components/AppModal';
 import { todayForNote } from '../lib/quickNote';
-import { clearDraft, loadDraft, loadUnsent, saveDraft, saveUnsent, type UnsentNote } from '../lib/quickNoteDraft';
+import { clearDraft, loadDraft, loadUnsent, saveDraft, keepUnsent, type UnsentNote } from '../lib/quickNoteDraft';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import { QuickNoteScreen } from './QuickNoteScreen';
 
@@ -54,6 +54,11 @@ const DAY_BEFORE = (() => {
 const LIMIT = 'You have 1,000 notes. Remove some to add more.';
 const NOT_SAVED = 'Not saved. Your note is still here. Try again.';
 const GO_FIRST = 'Not saved. Your note is still here. The notes above go first.';
+
+/** Puts these lines on the phone as kept, one after another. */
+async function saveUnsent(lines: UnsentNote[]) {
+  for (const line of lines) await keepUnsent(line);
+}
 
 const note = (over: Partial<QuickNote> = {}): QuickNote => ({
   id: 'n1', amount: 250, words: 'chai', paidWith: 'BANK', noteDate: todayForNote(), createdAt: '2026-12-31T06:00:00Z',

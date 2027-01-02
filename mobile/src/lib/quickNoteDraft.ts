@@ -72,9 +72,9 @@ export async function saveDraft(text: string, paidWith: PaidWith, given?: GivenB
  * with the day it was typed, so a line sent a day late is still dated the day it was typed.
  *
  * Each has a place of its own in the store, because together they could pass what a phone takes in one
- * value. The typing screen takes no line until it has read the ones already kept, and lets no more than
- * `UNSENT_MAX` wait at once, so no more than that are ever kept. There are twice as many places as that:
- * room to spare, which the typing screen never needs.
+ * value. A box takes no line until it has read the ones already kept, and lets no more than `UNSENT_MAX`
+ * wait at once. There are twice as many places as that, because two boxes can hold lines at once: the
+ * one in front of the app lock, and the typing screen left open underneath it.
  */
 export const UNSENT_MAX = 3;
 const UNSENT_PLACES = UNSENT_MAX * 2;
@@ -106,34 +106,98 @@ function asUnsent(raw: string | null): UnsentNote | null {
   }
 }
 
-/** Oldest first. Anything stored that is not such a line is left out. */
-export async function loadUnsent(): Promise<UnsentNote[]> {
-  const kept = await Promise.all(UNSENT_KEYS.map(async (slot) => asUnsent(await safeStorage.getItem(slot))));
-  return kept.filter((line): line is UnsentNote => line !== null);
+/**
+ * One change to the kept lines at a time, whoever asks for it. The box in front of the app lock and the
+ * typing screen underneath it can both be open, each with lines of its own, and a change reads the places
+ * before it writes one: two at once could each miss what the other wrote.
+ *
+ * Only changes wait here. Reading the lines and clearing them at the end of a session do not: a store
+ * that has gone silent under one change must not hold up a sign-in, or a screen that only wants to read.
+ */
+let turn: Promise<unknown> = Promise.resolve();
+// How many times the lines have been cleared. A line being kept while they are cleared is not kept.
+let cleared = 0;
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const done = turn.then(work, work);
+  turn = done.catch(() => undefined);
+  return done;
 }
 
-/** Keeps these lines and forgets any other. */
-export async function saveUnsent(lines: UnsentNote[]): Promise<void> {
-  await Promise.all(UNSENT_KEYS.map((slot, at) => {
-    const line = lines[at];
-    if (!line) return safeStorage.removeItem(slot);
+/** One place in the store: the line kept there, if it holds one, and when it came (a higher number is later). */
+interface Place { slot: string; line: UnsentNote | null; at: number }
+
+async function readPlaces(): Promise<Place[]> {
+  return Promise.all(UNSENT_KEYS.map(async (slot) => {
+    const raw = await safeStorage.getItem(slot);
+    const line = asUnsent(raw);
+    // A line kept before lines carried their order has none: it is older than any that does.
+    let at = 0;
+    if (line && raw) {
+      const stored = (JSON.parse(raw) as { at?: unknown }).at;
+      if (typeof stored === 'number' && Number.isFinite(stored)) at = stored;
+    }
+    return { slot, line, at };
+  }));
+}
+
+/** Oldest first. Anything stored that is not such a line is left out. */
+export async function loadUnsent(): Promise<UnsentNote[]> {
+  const places = await readPlaces();
+  // Equal only among lines that carry no order, and those stay as they are placed.
+  return places
+    .filter((place): place is Place & { line: UnsentNote } => place.line !== null)
+    .sort((one, other) => one.at - other.at)
+    .map((place) => place.line);
+}
+
+/**
+ * Keeps this one line and leaves every other kept line as it is. Whoever keeps a line knows only its own:
+ * the box in front of the app lock and the typing screen underneath can both be open, and a writer that
+ * kept "these lines and no others" wiped a line the other had kept (a note that could not be sent from
+ * in front of the lock was lost when the typing screen next saved one of its own).
+ *
+ * A line already kept under this key is written over where it is. So is the line kept under `inPlaceOf`,
+ * for a line whose key has changed. Any other line takes a free place, after the ones already kept.
+ * Answers false when the line was not kept: there is no free place, or the lines were cleared (a session
+ * ended) while it was being kept. Nothing else is touched either way.
+ */
+export function keepUnsent(line: UnsentNote, inPlaceOf?: string): Promise<boolean> {
+  const asked = cleared;
+  return inTurn(async () => {
+    const places = await readPlaces();
+    if (asked !== cleared) return false;
+    const under = (key: string) => places.find((place) => place.line?.key === key);
+    const had = under(line.key) ?? (inPlaceOf === undefined ? undefined : under(inPlaceOf));
+    const place = had ?? places.find((free) => free.line === null);
+    if (!place) return false;
+    const at = had ? had.at : Math.max(0, ...places.map((kept) => kept.at)) + 1;
     const { key, paidWith, noteDate } = line;
     const edited = line.edited === true ? { edited: true } : {};
-    return safeStorage.setItem(slot, JSON.stringify({ key, line: line.line, paidWith, noteDate, ...edited }));
-  }));
+    await safeStorage.setItem(place.slot, JSON.stringify({ key, line: line.line, paidWith, noteDate, ...edited, at }));
+    if (asked === cleared) return true;
+    // Cleared while this was being written: the write may have landed after the clearing.
+    await safeStorage.removeItem(place.slot);
+    return false;
+  });
 }
 
 /**
  * Forgets the one line sent under this key, once the server has it. It only ever takes away, so it is safe
  * after the typing screen has closed or the session has ended: it can never put a line back.
  */
-export async function forgetUnsent(key: string): Promise<void> {
-  await Promise.all(UNSENT_KEYS.map(async (slot) => {
-    if (asUnsent(await safeStorage.getItem(slot))?.key === key) await safeStorage.removeItem(slot);
-  }));
+export function forgetUnsent(key: string): Promise<void> {
+  return inTurn(async () => {
+    const places = await readPlaces();
+    await Promise.all(places.map((place) => (place.line?.key === key ? safeStorage.removeItem(place.slot) : undefined)));
+  });
 }
 
-/** Forgets the half-typed note and every line that is not a note yet. */
+/**
+ * Forgets the half-typed note and every line that is not a note yet. At once, whatever else is under way:
+ * the end of a session and the next sign-in wait for this. A line that was being kept meanwhile is not
+ * kept (see keepUnsent), so it cannot be there for the next person on this phone.
+ */
 export async function clearDraft(): Promise<void> {
+  cleared += 1;
   await Promise.all([KEY, ...UNSENT_KEYS].map((key) => safeStorage.removeItem(key)));
 }

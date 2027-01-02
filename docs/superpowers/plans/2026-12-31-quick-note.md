@@ -397,6 +397,8 @@ export function loadUnsent(): Promise<UnsentNote[]>;                    // oldes
 export function saveUnsent(lines: UnsentNote[]): Promise<void>;         // keeps these and forgets any other; room for twice UNSENT_MAX, because a line saved as the screen opens, before the kept ones are read, is not counted against them
 export function forgetUnsent(key: string): Promise<void>;               // only ever takes away, so it is safe after the screen has closed
 // clearDraft() now forgets these too (sign-out); saveDraft('') forgets only the half-typed line
+// Since 2 January 2027 saveUnsent is gone: keepUnsent(line, inPlaceOf?) keeps one line and leaves every other as it is, because two
+// boxes can hold lines at once (docs/superpowers/specs/2027-01-02-note-without-unlock-design.md, section 10).
 ```
 
 What the screen does (the look is the mock-up's "Typing" board; glass and type come from `mobile/src/theme`, no new colours):

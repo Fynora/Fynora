@@ -10,10 +10,13 @@ export const NOTES_QUERY_KEY = ['quick-notes'] as const;
  * way or the other. It stays false while the plan could not be read: a screen then cannot tell "off"
  * from "no signal", and must not act as if it were off. `failed` is true when it could not be read and
  * there is no earlier answer to go by.
+ *
+ * With `ask` false the server is not asked: the answer is whatever the app already holds, if anything.
+ * That is for the box in front of the app lock, which reads nothing as it opens.
  */
-export function useQuickNotesOn(): { on: boolean; known: boolean; failed: boolean } {
+export function useQuickNotesOn(ask = true): { on: boolean; known: boolean; failed: boolean } {
   // The same key PremiumFeatureGate and Ask Fyn read, so the plan is asked for once.
-  const { data, isError } = useQuery({ queryKey: ['entitlements'], queryFn: () => entitlementsApi.mine() });
+  const { data, isError } = useQuery({ queryKey: ['entitlements'], queryFn: () => entitlementsApi.mine(), enabled: ask });
   return { on: data?.features?.QUICK_NOTES === true, known: data !== undefined, failed: isError && data === undefined };
 }
 

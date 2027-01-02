@@ -3,6 +3,7 @@ import { Linking } from 'react-native';
 import type { NavigationContainerRefWithCurrent } from '@react-navigation/native';
 import { createLaunchUrlGuard, parseAppLink, pathIsUnder } from '../lib/appLinks';
 import { reportHandledError } from '../lib/monitoring';
+import { offerNoteLink, setWaitingLink } from '../lib/noteWithoutUnlock';
 import type { RootParamList } from './types';
 
 // See createLaunchUrlGuard: a remount (RootErrorBoundary "Try again") must not replay the launch link.
@@ -80,6 +81,13 @@ let navigatorsListening = 0;
  * So App mounts this above the lock. It listens only while no navigator does, keeps the newest
  * link, and the navigator's hook takes it from here once the app is on the screen. A sign-out drops
  * a waiting link here too: five wrong PINs sign the phone out with no navigator there to see it.
+ *
+ * The quick-note link has one more stop. A person who turned on "Write notes without unlocking" gets
+ * a box for writing a note in front of the lock (lib/noteWithoutUnlock), so that link is offered to
+ * the lock first, and a link the lock took is not kept for the navigator. The link the app was OPENED
+ * with is read here for that alone: the lock is not up yet when it is read, so it waits, and the lock
+ * asks for it once it is. A link the lock does not take is left exactly as it was: the navigator
+ * reads the launch link itself once it is mounted.
  */
 export function useAppPathLinkInbox(signedIn: boolean) {
   const wasSignedInRef = useRef(signedIn);
@@ -91,11 +99,45 @@ export function useAppPathLinkInbox(signedIn: boolean) {
       if (navigatorsListening > 0) return;
       const target = parseAppPathDeepLink(event.url);
       if (!target) return;
-      own.pending = target;
       own.sinceLaunch = true;
+      // The lock took it for its box: it is used up, and whatever was waiting before it still waits.
+      if (target.screen === 'QuickNote' && offerNoteLink()) return;
+      own.pending = target;
     });
+
+    // The link the app was opened with, when it is the quick-note link. Not claimed here: only the
+    // lock taking it claims it (the guard), so a link the lock leaves is still the navigator's to open.
+    let launchNote: string | null = null;
+    let gone = false;
+    void Linking.getInitialURL()
+      .then((url) => {
+        if (gone || !url || parseAppPathDeepLink(url)?.screen !== 'QuickNote') return;
+        launchNote = url;
+        // The lock may be up already, and then it is not going to ask.
+        if (navigatorsListening === 0 && !own.sinceLaunch && offerNoteLink() && isFirstLaunchDelivery(url)) launchNote = null;
+      })
+      .catch((error: unknown) => reportHandledError(error, 'app-path-deep-link:inbox-initial-url'));
+    const waiting = () => {
+      // Only while no navigator is there to open links itself: after that the launch link is its.
+      if (navigatorsListening > 0) return false;
+      if (own.pending?.screen === 'QuickNote') {
+        // Kept here by a navigator that has gone since (the one shown while the session was being
+        // read). If that was the launch link, it is the same link, and it is used up with this.
+        own.pending = null;
+        launchNote = null;
+        return true;
+      }
+      // A link that arrived since is newer than the one the app was opened with.
+      if (launchNote === null || own.sinceLaunch) return false;
+      const url = launchNote;
+      launchNote = null;
+      return isFirstLaunchDelivery(url);
+    };
+    setWaitingLink(waiting);
     return () => {
+      gone = true;
       subscription.remove();
+      setWaitingLink(null);
       if (inbox === own) inbox = null;
     };
   }, []);
@@ -169,6 +211,9 @@ export function useAppPathDeepLink(
     function handleUrl(url: string) {
       const target = parseAppPathDeepLink(url);
       if (!target) return;
+      // The lock is over the app, or is about to be, and took the link for its box in front of the
+      // lock (lib/noteWithoutUnlock). The typing screen is then not opened underneath as well.
+      if (target.screen === 'QuickNote' && offerNoteLink()) return;
       hold(target);
       tryConsume();
     }

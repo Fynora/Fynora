@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import {
-  clearDraft, DRAFT_MAX_TEXT, forgetUnsent, loadDraft, loadUnsent, saveDraft, saveUnsent, UNSENT_MAX, type UnsentNote,
+  clearDraft, DRAFT_MAX_TEXT, forgetUnsent, keepUnsent, loadDraft, loadUnsent, saveDraft, UNSENT_MAX, type UnsentNote,
 } from './quickNoteDraft';
 
 const KEY = 'quick_note_draft';
@@ -91,6 +91,9 @@ describe('lines that are not notes yet', () => {
     { key: `key-${n}`, line: `${n}0 chai`, paidWith: 'BANK', noteDate: '2026-12-31', ...over }
   );
   const SLOT = (n: number) => `quick_note_unsent_${n}`;
+  const keepAll = async (lines: UnsentNote[]) => {
+    for (const line of lines) await keepUnsent(line);
+  };
 
   it('has nothing to give before anything is kept', async () => {
     expect(await loadUnsent()).toEqual([]);
@@ -98,21 +101,53 @@ describe('lines that are not notes yet', () => {
 
   it('gives back what was kept, in order, each with its key, how it was paid and its day', async () => {
     const lines = [unsent(1), unsent(2, { paidWith: 'CASH', noteDate: '2026-12-30' })];
-    await saveUnsent(lines);
+    await keepAll(lines);
     expect(await loadUnsent()).toEqual(lines);
   });
 
-  it('forgets a line that is no longer waiting', async () => {
-    await saveUnsent([unsent(1), unsent(2), unsent(3)]);
-    await saveUnsent([unsent(2)]);
-    expect(await loadUnsent()).toEqual([unsent(2)]);
-    await saveUnsent([]);
-    expect(await loadUnsent()).toEqual([]);
-    expect(Object.keys(stored)).toEqual([]);
+  it('keeps one line and leaves every other kept line as it is', async () => {
+    await keepUnsent(unsent(1));
+    await keepUnsent(unsent(2));
+    expect(await loadUnsent()).toEqual([unsent(1), unsent(2)]);
+    // Two boxes can be open at once, each knowing only its own lines: keeping one never forgets another.
+    await keepUnsent(unsent(3));
+    expect(await loadUnsent()).toEqual([unsent(1), unsent(2), unsent(3)]);
+  });
+
+  it('does not keep a line twice when it is kept again under the same key', async () => {
+    await keepAll([unsent(1), unsent(2)]);
+    await keepUnsent(unsent(1, { paidWith: 'CASH' }));
+    expect(await loadUnsent()).toEqual([unsent(1, { paidWith: 'CASH' }), unsent(2)]);
+  });
+
+  it('gives them back oldest first, also once a place has come free and been taken again', async () => {
+    await keepAll([unsent(1), unsent(2), unsent(3)]);
+    await forgetUnsent('key-1');
+    await keepUnsent(unsent(4));
+    expect(await loadUnsent()).toEqual([unsent(2), unsent(3), unsent(4)]);
+    expect(Object.keys(stored).sort()).toEqual([SLOT(0), SLOT(1), SLOT(2)]);
+  });
+
+  it('keeps a line whose key has changed where the old key was, and not a second time', async () => {
+    await keepAll([unsent(1), unsent(2)]);
+    await keepUnsent(unsent(1, { key: 'key-9' }), 'key-1');
+    expect(await loadUnsent()).toEqual([unsent(1, { key: 'key-9' }), unsent(2)]);
+  });
+
+  it('puts a line kept by an older version of the app, which carried no order, before the newer ones', async () => {
+    stored[SLOT(4)] = JSON.stringify(unsent(7));
+    await keepUnsent(unsent(1));
+    expect(await loadUnsent()).toEqual([unsent(7), unsent(1)]);
+  });
+
+  it('loses nothing when changes are asked for at the same moment', async () => {
+    await keepUnsent(unsent(0));
+    await Promise.all([keepUnsent(unsent(1)), keepUnsent(unsent(2)), forgetUnsent('key-0'), keepUnsent(unsent(3))]);
+    expect(await loadUnsent()).toEqual([unsent(1), unsent(2), unsent(3)]);
   });
 
   it('forgets one line by its key and leaves the others, and only ever takes away', async () => {
-    await saveUnsent([unsent(1), unsent(2), unsent(3)]);
+    await keepAll([unsent(1), unsent(2), unsent(3)]);
     await forgetUnsent('key-2');
     expect(await loadUnsent()).toEqual([unsent(1), unsent(3)]);
     await forgetUnsent('no-such-key');
@@ -142,7 +177,7 @@ describe('lines that are not notes yet', () => {
 
   it('keeps that a line was changed after being given back, and says nothing of it otherwise', async () => {
     const plain: UnsentNote = { key: 'k1', line: '250 chai', paidWith: 'BANK', noteDate: '2026-12-31' };
-    await saveUnsent([{ ...plain, edited: true }, { ...plain, key: 'k2', edited: false }, { ...plain, key: 'k3' }]);
+    await keepAll([{ ...plain, edited: true }, { ...plain, key: 'k2', edited: false }, { ...plain, key: 'k3' }]);
     expect(await loadUnsent()).toEqual([{ ...plain, edited: true }, { ...plain, key: 'k2' }, { ...plain, key: 'k3' }]);
     expect((await loadUnsent()).map((line) => 'edited' in line)).toEqual([true, false, false]);
   });
@@ -150,18 +185,64 @@ describe('lines that are not notes yet', () => {
   it('lets three lines wait, and has room for as many again', async () => {
     expect(UNSENT_MAX).toBe(3);
     const seven = [1, 2, 3, 4, 5, 6, 7].map((n) => unsent(n));
-    await saveUnsent(seven);
+    const keptEach: boolean[] = [];
+    for (const line of seven) keptEach.push(await keepUnsent(line));
+    // The seventh has no place, and is not kept in place of another.
+    expect(keptEach).toEqual([true, true, true, true, true, true, false]);
     expect(await loadUnsent()).toEqual(seven.slice(0, 6));
   });
 
+  it('does not keep a line that was being kept while the lines were cleared, as the end of a session clears them', async () => {
+    // The phone is slow to write: the session ends, and the lines are cleared, before the write lands.
+    let land: () => void = () => {};
+    jest.mocked(SecureStore.setItemAsync).mockImplementationOnce((k, v) => new Promise<void>((done) => {
+      land = () => { stored[k] = v; done(); };
+    }));
+    const keeping = keepUnsent(unsent(1));
+    await new Promise((soon) => setTimeout(soon, 0));
+    await clearDraft();
+    land();
+    expect(await keeping).toBe(false);
+    expect(stored).toEqual({});
+  });
+
+  it('does not keep a line whose keeping had not begun when the lines were cleared', async () => {
+    let read: () => void = () => {};
+    jest.mocked(SecureStore.getItemAsync).mockImplementationOnce(() => new Promise<string | null>((done) => {
+      read = () => done(null);
+    }));
+    const keeping = keepUnsent(unsent(1));
+    await clearDraft();
+    read();
+    expect(await keeping).toBe(false);
+    // Not written and taken away again: for that moment it would be there to be read.
+    expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+    expect(stored).toEqual({});
+  });
+
+  it('clears and reads at once, even while the store is silent under a line being kept', async () => {
+    // A copy of its own: the change left waiting here would hold up every later change in this file.
+    await jest.isolateModulesAsync(async () => {
+      const own = require('./quickNoteDraft') as typeof import('./quickNoteDraft');
+      await own.keepUnsent(unsent(1));
+      jest.mocked(SecureStore.getItemAsync).mockImplementationOnce(() => new Promise<string | null>(() => {}));
+      void own.keepUnsent(unsent(2));
+      // Until that change has begun its read, which never answers.
+      await new Promise((soon) => setTimeout(soon, 0));
+      expect(await own.loadUnsent()).toEqual([unsent(1)]);
+      await own.clearDraft();
+      expect(await own.loadUnsent()).toEqual([]);
+    });
+  });
+
   it('forgets every place at sign-out, the spare ones too', async () => {
-    await saveUnsent([1, 2, 3, 4, 5, 6].map((n) => unsent(n)));
+    await keepAll([1, 2, 3, 4, 5, 6].map((n) => unsent(n)));
     await clearDraft();
     expect(stored).toEqual({});
   });
 
   it('keeps each line in a place of its own, so no stored value grows past what a phone takes', async () => {
-    await saveUnsent([unsent(1, { line: 'क'.repeat(DRAFT_MAX_TEXT) }), unsent(2)]);
+    await keepAll([unsent(1, { line: 'क'.repeat(DRAFT_MAX_TEXT) }), unsent(2)]);
     for (const value of Object.values(stored)) expect(new TextEncoder().encode(value).length).toBeLessThan(2048);
     expect(Object.keys(stored).sort()).toEqual([SLOT(0), SLOT(1)]);
   });
@@ -179,21 +260,21 @@ describe('lines that are not notes yet', () => {
     ['no day', '{"key":"k","line":"250 chai","paidWith":"BANK"}'],
     ['a day that is not a day', '{"key":"k","line":"250 chai","paidWith":"BANK","noteDate":"yesterday"}'],
   ])('skips stored text that is not such a line, and keeps the rest: %s', async (_name, value) => {
-    await saveUnsent([unsent(1), unsent(2)]);
+    await keepAll([unsent(1), unsent(2)]);
     stored[SLOT(0)] = value;
     expect(await loadUnsent()).toEqual([unsent(2)]);
   });
 
   it('is cleared with the half-typed note, so the next person on this phone is never offered it', async () => {
     await saveDraft('250 chai', 'BANK');
-    await saveUnsent([unsent(1), unsent(2), unsent(3)]);
+    await keepAll([unsent(1), unsent(2), unsent(3)]);
     await clearDraft();
     expect(await loadUnsent()).toEqual([]);
     expect(Object.keys(stored)).toEqual([]);
   });
 
   it('stays when the box is emptied: an empty box forgets only the half-typed note', async () => {
-    await saveUnsent([unsent(1)]);
+    await keepUnsent(unsent(1));
     await saveDraft('250 chai', 'BANK');
     await saveDraft('', 'BANK');
     expect(await loadDraft()).toBeNull();
@@ -204,9 +285,8 @@ describe('lines that are not notes yet', () => {
     jest.spyOn(SecureStore, 'setItemAsync').mockRejectedValue(new Error('no'));
     jest.spyOn(SecureStore, 'getItemAsync').mockRejectedValue(new Error('no'));
     jest.spyOn(SecureStore, 'deleteItemAsync').mockRejectedValue(new Error('no'));
-    await expect(saveUnsent([unsent(1)])).resolves.toBeUndefined();
+    await expect(keepUnsent(unsent(1))).resolves.toEqual(expect.any(Boolean));
     await expect(loadUnsent()).resolves.toEqual([]);
-    await expect(saveUnsent([])).resolves.toBeUndefined();
     await expect(forgetUnsent('key-1')).resolves.toBeUndefined();
   });
 });
