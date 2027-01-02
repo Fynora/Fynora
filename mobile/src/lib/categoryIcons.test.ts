@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { COLOR_HEX, ICON_NAMES, categoryInk, colorHexFor, iconNameFor } from './categoryIcons';
+import { COLOR_HEX, ICON_NAMES, categoryInk, categoryTile, colorHexFor, iconNameFor } from './categoryIcons';
 import { dark, light } from '../theme/palette';
 
 /** The server's own list. A token this app does not know would be drawn as a grey tag. */
@@ -46,5 +46,12 @@ describe('category icons and colours', () => {
     expect(categoryInk(token, light)).toBe(COLOR_HEX[token]);
     expect(contrast(categoryInk(token, light), light.card)).toBeGreaterThanOrEqual(3);
     expect(contrast(categoryInk(token, dark), dark.card)).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(Object.keys(COLOR_HEX))('keeps %s readable on its own pale tile', (token) => {
+    for (const on of [light, dark, 'hero'] as const) {
+      const { ink, tile } = categoryTile(token, on);
+      expect(contrast(ink, tile)).toBeGreaterThanOrEqual(3);
+    }
   });
 });

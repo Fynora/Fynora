@@ -1,5 +1,5 @@
 import {
-  DAY_PIECE_SIZE, buildDayPieces, dayHeading, mergePagesById, rowSpokenLabel, rowTags, rowTitle, softenCapitals,
+  DAY_PIECE_SIZE, buildDayPieces, dayHeading, mergePagesById, rowSpokenLabel, rowTitle, softenCapitals,
 } from './ledgerRows';
 import type { Transaction } from '../types';
 
@@ -119,51 +119,10 @@ describe('rowTitle', () => {
   });
 });
 
-describe('rowTags', () => {
-  it('gives no tag to an ordinary row, reviewed or not', () => {
-    expect(rowTags(txn())).toEqual([]);
-    expect(rowTags(txn({ categoryManuallySet: true }))).toEqual([]);
-  });
-
-  it('orders match, bank correction, needs review, recurring, international, card instalment', () => {
-    const tags = rowTags(txn({
-      reconciliationStatus: 'TRANSFER', pendingBankCorrection: true, needsCategoryReview: true,
-      recurring: true, international: true, cardInstalment: true,
-    }));
-    expect(tags.map((t) => t.label)).toEqual(['Transfer', 'Bank correction', 'Needs review', 'Recurring', 'International', 'EMI instalment']);
-    expect(tags.map((t) => t.key)).toEqual(['match', 'bank-correction', 'needs-review', 'recurring', 'international', 'card-instalment']);
-  });
-
-  it('marks a card instalment only when the server says so', () => {
-    expect(rowTags(txn({ cardInstalment: false }))).toEqual([]);
-    // A server that predates the flag sends none.
-    expect(rowTags(txn())).toEqual([]);
-  });
-
-  it.each([
-    ['DUPLICATE', 'Duplicate', 'danger'],
-    ['TRANSFER', 'Transfer', 'neutral'],
-    ['REFUND', 'Refund', 'success'],
-    ['REVERSAL', 'Reversed', 'warning'],
-    ['INVESTMENT_TRANSFER', 'Investment', 'neutral'],
-    ['SUPERSEDED', 'Replaced', 'neutral'],
-  ] as const)('colours the %s match tag', (status, label, tone) => {
-    expect(rowTags(txn({ reconciliationStatus: status }))).toEqual([{ key: 'match', label, tone }]);
-  });
-
-  it('colours the review tags', () => {
-    expect(rowTags(txn({ pendingBankCorrection: true }))[0].tone).toBe('danger');
-    expect(rowTags(txn({ needsCategoryReview: true }))[0].tone).toBe('warning');
-    expect(rowTags(txn({ recurring: true }))[0].tone).toBe('neutral');
-    expect(rowTags(txn({ international: true }))[0].tone).toBe('neutral');
-    expect(rowTags(txn({ cardInstalment: true }))[0].tone).toBe('neutral');
-  });
-});
-
 describe('rowSpokenLabel', () => {
-  it('starts with the title a sighted person sees and keeps the date', () => {
-    const label = rowSpokenLabel(txn({ description: 'UPI/DR/600000000001/RAHUL SH/YESB', merchant: 'rahul sh', counterpartyType: 'PERSON' }));
-    expect(label).toBe('Rahul Sh, expense ₹1,250, Food, 14 Jul 2026, Sent to a person');
+  it('starts with the title a sighted person sees and ends with the date', () => {
+    const label = rowSpokenLabel(txn({ description: 'UPI/DR/600000000001/RAHUL SH/YESB', merchant: 'rahul sh', counterpartyType: 'PERSON' }), { account: 'HDFC Savings' });
+    expect(label).toBe('Rahul Sh, ₹1,250 paid, Food, HDFC Savings, Sent to a person, 14 Jul 2026');
   });
 
   it("says who a tagged person is to the user (ideas 5)", () => {
@@ -171,44 +130,39 @@ describe('rowSpokenLabel', () => {
     expect(label).toContain('Sent to your cook');
   });
 
-  it('adds the match explanation and the tags shown, with international last', () => {
-    const label = rowSpokenLabel(txn({ reconciliationStatus: 'DUPLICATE', recurring: true, international: true }));
-    expect(label).toBe('Grocery run, expense ₹1,250, Food, 14 Jul 2026, Matched as a repeat of another transaction, Recurring, international');
+  it('says what each mark on the row means', () => {
+    const label = rowSpokenLabel(txn({ needsCategoryReview: true, reconciliationStatus: 'DUPLICATE', international: true }));
+    expect(label).toBe('Grocery run, ₹1,250 paid, Check category, Matched as a repeat of another transaction, International, Food, 14 Jul 2026');
   });
 
   it('speaks the instalment mark as its full note, not its two words', () => {
-    const label = rowSpokenLabel(txn({ cardInstalment: true }));
-    expect(label).toBe(
-      'Grocery run, expense ₹1,250, Food, 14 Jul 2026, A monthly instalment on an earlier card purchase. '
-        + 'If that purchase is also in Fynora, your spending totals count both the purchase and its instalments.'
+    expect(rowSpokenLabel(txn({ cardInstalment: true }))).toBe(
+      'Grocery run, ₹1,250 paid, A monthly instalment on an earlier card purchase. '
+        + 'If that purchase is also in Fynora, your spending totals count both the purchase and its instalments., Food, 14 Jul 2026',
     );
   });
 
-  it('does not say Reviewed or Categorized', () => {
-    expect(rowSpokenLabel(txn({ categoryManuallySet: true }))).not.toMatch(/Reviewed|Categorized/);
-    expect(rowSpokenLabel(txn())).not.toMatch(/Reviewed|Categorized/);
-  });
-
-  it('says income for money in', () => {
-    expect(rowSpokenLabel(txn({ type: 'INCOME', amount: 500 }))).toContain('income ₹500');
+  it('says received for money in, and a share that is nothing', () => {
+    expect(rowSpokenLabel(txn({ type: 'INCOME', amount: 500 }))).toContain('₹500 received');
+    expect(rowSpokenLabel(txn(), { share: 0 })).toContain('Your share ₹0');
   });
 });
 
 describe('dayHeading', () => {
   const today = new Date(2026, 9, 12); // 12 Oct 2026, local
+  beforeEach(() => { jest.useFakeTimers({ now: today }); });
+  afterEach(() => { jest.useRealTimers(); });
 
   it('says Today and Yesterday', () => {
     expect(dayHeading('2026-10-12', today)).toBe('Today');
     expect(dayHeading('2026-10-11', today)).toBe('Yesterday');
+    expect(dayHeading('2026-10-13', today)).toBe('Tuesday, 13 October');
+    expect(dayHeading('2026-09-30', new Date(2026, 9, 1))).toBe('Yesterday');
   });
 
-  it('writes a short day and month for the current year', () => {
-    expect(dayHeading('2026-09-30', today)).toBe('Wed, 30 Sep');
-    expect(dayHeading('2026-01-01', today)).toBe('Thu, 1 Jan');
-  });
-
-  it('adds the year when it is not the current year', () => {
-    expect(dayHeading('2025-12-31', today)).toBe('Wed, 31 Dec 2025');
+  it('writes the day out, with the year when it is not this one', () => {
+    expect(dayHeading('2026-09-30', today)).toBe('Wednesday, 30 September');
+    expect(dayHeading('2025-12-31', today)).toBe('Wednesday, 31 December 2025');
   });
 });
 
@@ -232,26 +186,27 @@ describe('mergePagesById', () => {
 
 describe('buildDayPieces', () => {
   const today = new Date(2026, 9, 12);
+  beforeEach(() => { jest.useFakeTimers({ now: today }); });
+  afterEach(() => { jest.useRealTimers(); });
   const many = (n: number, date: string) => Array.from({ length: n }, (_, i) => txn({ id: `${date}-${i}`, date, amount: -10 }));
 
-  it('makes one piece per ordinary day, with its heading and whole-day total', () => {
-    const pieces = buildDayPieces([
-      txn({ id: 'a', date: '2026-10-12', amount: -100 }),
-      txn({ id: 'b', date: '2026-10-12', type: 'INCOME', amount: 40 }),
-      txn({ id: 'c', date: '2026-10-10', amount: -5 }),
-    ], today);
+  it('makes one piece per ordinary day, even when a row of it is out of place', () => {
+    const pieces = buildDayPieces([txn({ id: 'a', date: '2026-10-12' }), txn({ id: 'c', date: '2026-10-10' }), txn({ id: 'b', date: '2026-10-12' })], today);
     expect(pieces).toHaveLength(2);
-    expect(pieces[0]).toMatchObject({ key: '2026-10-12#0', heading: 'Today', subtotal: -60, first: true, last: true });
+    expect(pieces[0]).toMatchObject({ key: '2026-10-12#0', heading: 'Today', first: true, last: true });
     expect(pieces[0].rows.map((t) => t.id)).toEqual(['a', 'b']);
-    expect(pieces[1]).toMatchObject({ key: '2026-10-10#0', heading: 'Sat, 10 Oct', subtotal: -5 });
+    expect(pieces[1]).toMatchObject({ key: '2026-10-10#0', heading: 'Saturday, 10 October' });
   });
 
-  it('cuts a long day into pieces of 25, heading on the first, total on all', () => {
+  it('turns Today into Yesterday when the day changes', () => {
+    expect(buildDayPieces([txn({ date: '2026-10-12' })], new Date(2026, 9, 13))[0].heading).toBe('Yesterday');
+  });
+
+  it('cuts a long day into pieces of 25, with the heading on the first', () => {
     const pieces = buildDayPieces(many(60, '2026-09-01'), today);
     expect(pieces.map((p) => p.rows.length)).toEqual([25, 25, 10]);
-    expect(pieces.map((p) => p.heading)).toEqual(['Tue, 1 Sep', null, null]);
+    expect(pieces.map((p) => p.heading)).toEqual(['Tuesday, 1 September', null, null]);
     expect(pieces.map((p) => [p.first, p.last])).toEqual([[true, false], [false, false], [false, true]]);
-    expect(pieces.every((p) => p.subtotal === -600)).toBe(true);
     expect(new Set(pieces.map((p) => p.key)).size).toBe(3);
   });
 
@@ -260,15 +215,6 @@ describe('buildDayPieces', () => {
     expect(pieces).toHaveLength(n / DAY_PIECE_SIZE);
     expect(pieces.at(-1)).toMatchObject({ last: true });
     expect(pieces.every((p) => p.rows.length === DAY_PIECE_SIZE)).toBe(true);
-  });
-
-  it('leaves duplicate and superseded rows out of the total, as the old grouping did', () => {
-    const pieces = buildDayPieces([
-      txn({ id: 'a', date: '2026-09-01', amount: -100 }),
-      txn({ id: 'b', date: '2026-09-01', amount: -100, reconciliationStatus: 'DUPLICATE' }),
-    ], today);
-    expect(pieces[0].subtotal).toBe(-100);
-    expect(pieces[0].rows).toHaveLength(2);
   });
 
   it('returns no pieces for no transactions', () => {

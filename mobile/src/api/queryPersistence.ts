@@ -29,8 +29,10 @@ export const PERSISTED_QUERY_KEY_PREFIXES = [
   'categories',
 ] as const;
 
-/** The cache hash of the Ledger list as it opens: the one transactions query that is persisted. */
+/** The cache hash of the Ledger list as it opens. */
 const DEFAULT_LEDGER_QUERY_HASH = hashKey(['transactions', DEFAULT_LEDGER_FILTERS]);
+/** The totals it opens with, so the card above that list is not empty offline. */
+const ALL_TOTALS_QUERY_HASH = hashKey(['transactions', 'summary', 'month', {}]);
 
 /**
  * Passed as dehydrateOptions.shouldDehydrateQuery to persistQueryClient (queryClient.ts). Starts
@@ -42,12 +44,14 @@ export function shouldPersistQuery(query: Query): boolean {
   if (!defaultShouldDehydrateQuery(query)) return false;
   const [prefix] = query.queryKey;
   if (typeof prefix !== 'string' || !(PERSISTED_QUERY_KEY_PREFIXES as readonly string[]).includes(prefix)) return false;
-  // Of the transactions queries, only the Ledger list as it opens. Every debounced search keyword
+  // Of the transactions queries, only the Ledger list as it opens, with its totals. Every debounced search keyword
   // and every filter is its own cache entry; saving them all made the blob grow with each search
   // and each save slower (measured 2026-10-30). A cold start only needs the list a user lands on.
   // Compared by query hash, which ignores undefined fields the same way the cache itself does.
   // And the six newest payments of a month opened on the dashboard, so a saved month is whole offline.
-  if (prefix === 'transactions') return query.queryHash === DEFAULT_LEDGER_QUERY_HASH || query.queryKey[1] === 'month';
+  if (prefix === 'transactions') {
+    return [DEFAULT_LEDGER_QUERY_HASH, ALL_TOTALS_QUERY_HASH].includes(query.queryHash) || query.queryKey[1] === 'month';
+  }
   return true;
 }
 

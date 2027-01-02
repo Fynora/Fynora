@@ -1,17 +1,14 @@
-import { FlatList, Keyboard, Platform, RefreshControl, StyleSheet } from 'react-native';
+import { BackHandler, FlatList, Keyboard, RefreshControl, StyleSheet } from 'react-native';
 import { AppAlert } from '../lib/appAlert';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { usePreventScreenCapture } from '../lib/screenCapture';
-import {
-  DEFAULT_LEDGER_FILTERS, LEDGER_PAGE_SIZE, LedgerScreen, SEARCH_DEBOUNCE_MS, differsOnlyInKeyword,
-  getLedgerNextPageParam, groupTransactionsByDay, ledgerPageRequest,
-} from './LedgerScreen';
-import * as titleBar from '../components/ledger/LedgerTitleBar';
-import { categoriesApi, dashboardApi, entitlementsApi, onboardingApi, peopleApi, reportsApi, transactionsApi } from '../api/endpoints';
+import { LedgerScreen } from './LedgerScreen';
+import * as titleBar from './transactions/TitleBar';
+import { accountsApi, categoriesApi, entitlementsApi, onboardingApi, peopleApi, transactionsApi } from '../api/endpoints';
 import { expectHaptics } from '../test/haptics';
-import { dayHeading } from '../lib/ledgerRows';
+import { DEFAULT_LEDGER_FILTERS, LEDGER_PAGE_SIZE } from '../lib/ledgerDefaults';
+import { someTotals } from '../test/ledgerData';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { ToastProvider } from '../context/ToastContext';
 import { trackNavigation } from '../lib/trackNavigation';
@@ -28,14 +25,17 @@ jest.mock('@react-navigation/native', () => ({
   useRoute: () => ({ params: mockRouteParams }),
   useScrollToTop: jest.fn(),
   useNavigation: () => ({ navigate: mockNavigate }),
+  // Runs again when the effect changes, as the real one does while the screen is in front.
+  useFocusEffect: (effect: () => void | (() => void)) => jest.requireActual('react').useEffect(effect, [effect]),
 }));
+jest.mock('../lib/useReduceTransparency', () => ({ useReduceTransparency: () => false }));
 
 /**
  * Three outcomes of the same request must stay visibly different:
  *
- *   succeeded, no rows  -> "No transactions yet. Import a statement to get started."
+ *   succeeded, no rows  -> "No payments yet", and the way to import
  *   succeeded, has rows -> the rows
- *   failed              -> "Couldn't load your transactions." + a retry that re-requests
+ *   failed              -> "We couldn't load your transactions" + a retry that re-requests
  *
  * Before this, the first and third were identical. A failed search left `data` undefined, so
  * `txns` was [] and FlatList fell through to ListEmptyComponent -- telling someone who may have
@@ -56,6 +56,7 @@ jest.mock('../api/endpoints', () => ({
     markTransfer: jest.fn(), unmarkTransfer: jest.fn(),
     acknowledgeBankCorrection: jest.fn(), correctionHistory: jest.fn(),
     linkRefund: jest.fn(), unlinkRefund: jest.fn(),
+    summary: jest.fn(), quickSort: jest.fn(),
   },
   inflowApi: {
     countsAs: jest.fn().mockResolvedValue({
@@ -67,11 +68,8 @@ jest.mock('../api/endpoints', () => ({
   },
   accountsApi: { list: jest.fn().mockResolvedValue([{ id: 'a-1', name: 'HDFC Savings' }]) },
   categoriesApi: { list: jest.fn(), options: jest.fn().mockResolvedValue({ icons: [], colors: [] }) },
-  dashboardApi: { summary: jest.fn() },
   // Ask Fyn's ready answers are off unless a test says so.
   entitlementsApi: { mine: jest.fn().mockResolvedValue({ planCode: 'FREE', features: {} }) },
-  // Part 16 PR 3: a month with no bills friends paid unless a test says so.
-  reportsApi: { forMonth: jest.fn().mockResolvedValue({ month: '2026-08', withPeople: null }) },
   // Getting-started checklist dwell timer (D-onboarding) -- default to "no REVIEW_TRANSACTIONS
   // item in the response" so it never fires in tests that don't care about it.
   onboardingApi: {
@@ -88,6 +86,7 @@ jest.mock('../api/endpoints', () => ({
     // The tag question (relationships spec §5.6): no one person unless a test says so.
     personOf: jest.fn().mockRejectedValue(new Error('not one payee')), person: jest.fn(),
     setRelationship: jest.fn().mockResolvedValue({ filed: 0, undoId: null }),
+    spendingAdjustments: jest.fn(),
   },
 }));
 
@@ -99,12 +98,11 @@ jest.mock('../lib/trackNavigation', () => ({ trackNavigation: jest.fn() }));
 // React Native's jest setup reports a font scale of 2, which is "large text" to this screen: rows
 // lose their avatar and the controls stack. These tests describe the ordinary layout; the one that
 // is about large text turns it on.
-jest.mock('../lib/useLargeFontScale', () => ({ useLargeFontScale: jest.fn(() => false) }));
+jest.mock('../lib/useLargeFontScale', () => ({ ...jest.requireActual('../lib/useLargeFontScale'), useLargeFontScale: jest.fn(() => false) }));
 const { useLargeFontScale } = jest.requireMock('../lib/useLargeFontScale');
 
 const transactions = transactionsApi as jest.Mocked<typeof transactionsApi>;
 const categories = categoriesApi as jest.Mocked<typeof categoriesApi>;
-const dashboard = dashboardApi as jest.Mocked<typeof dashboardApi>;
 
 function txn(over: Partial<Transaction> = {}): Transaction {
   const description = over.description ?? 'Grocery run';
@@ -167,10 +165,19 @@ function renderScreen() {
   return result;
 }
 
-/** Status, date range and International live in the Filters sheet. */
-function openFilters() {
-  fireEvent.press(screen.getByLabelText(/^Filters/));
+/** Opens the search box, and types into it unless it is only to be opened. */
+function searchFor(text?: string) {
+  fireEvent.press(screen.getByRole('button', { name: 'Search transactions' }));
+  if (text !== undefined) fireEvent.changeText(screen.getByLabelText('Search transactions'), text);
 }
+
+/** Puts on a filter that only the sheet behind "More" has. */
+function showInternational() {
+  fireEvent.press(screen.getByRole('button', { name: /^More filters/ }));
+  fireEvent.press(screen.getByText('International'));
+}
+
+const asked = () => transactions.search.mock.calls.map(([f]) => f);
 
 /** A scroll event with everything the list reads from one. */
 function scrollListTo(y: number) {
@@ -191,17 +198,17 @@ beforeEach(() => {
     { id: 'c-1', name: 'Food', isSystem: true, icon: 'utensils', color: 'orange' },
     { id: 'c-2', name: 'Travel', isSystem: true, icon: 'plane', color: 'blue' },
   ] as never);
-  // Never resolves by default, so pre-existing tests that don't care about the summary card see
-  // it stay permanently absent (the screen renders nothing extra until `summary` resolves) --
-  // NOT mockResolvedValue(undefined), which TanStack Query logs a "Query data cannot be
-  // undefined" console.error for on every affected test.
-  dashboard.summary.mockReturnValue(new Promise(() => {}));
+  transactions.summary.mockResolvedValue(someTotals());
+  transactions.quickSort.mockResolvedValue({ questions: [], waitingTotal: 0, rest: { questions: 0 } } as never);
+  jest.mocked(accountsApi.list).mockResolvedValue([{ id: 'a-1', name: 'HDFC Savings', bank: { shortName: 'HDFC' } }] as never);
+  jest.mocked(peopleApi.spendingAdjustments).mockResolvedValue({ sharedByBill: {} } as never);
 });
 
 afterEach(() => {
   // .unmount() is safe to call again on the one test that already unmounts one of its two screens
   // mid-test -- react-test-renderer no-ops on an already-unmounted tree.
   activeScreens.splice(0).forEach((r) => r.unmount());
+  onlineManager.setOnline(true);
 });
 
 describe('the three outcomes stay distinguishable', () => {
@@ -210,9 +217,9 @@ describe('the three outcomes stay distinguishable', () => {
 
     renderScreen();
 
-    expect(await screen.findByText(/No transactions yet/i)).toBeTruthy();
+    expect(await screen.findByText('No payments yet')).toBeTruthy();
     // A genuine zero is not a failure and must never be dressed as one.
-    expect(screen.queryByText(/couldn['’]t load your transactions/i)).toBeNull();
+    expect(screen.queryByText("We couldn't load your transactions")).toBeNull();
   });
 
   it('succeeded with rows: shows them', async () => {
@@ -222,8 +229,8 @@ describe('the three outcomes stay distinguishable', () => {
 
     expect(await screen.findByText('Grocery run')).toBeTruthy();
     expect(screen.getByText('Salary')).toBeTruthy();
-    expect(screen.queryByText(/No transactions yet/i)).toBeNull();
-    expect(screen.queryByText(/couldn['’]t load your transactions/i)).toBeNull();
+    expect(screen.queryByText('No payments yet')).toBeNull();
+    expect(screen.queryByText("We couldn't load your transactions")).toBeNull();
   });
 
   it('failed: says so, and never claims the ledger is empty', async () => {
@@ -231,9 +238,9 @@ describe('the three outcomes stay distinguishable', () => {
 
     renderScreen();
 
-    expect(await screen.findByText(/couldn['’]t load your transactions/i)).toBeTruthy();
+    expect(await screen.findByText("We couldn't load your transactions")).toBeTruthy();
     // The regression this file exists for.
-    expect(screen.queryByText(/No transactions yet/i)).toBeNull();
+    expect(screen.queryByText('No payments yet')).toBeNull();
     expect(screen.queryByText(/Import a statement to get started/i)).toBeNull();
   });
 
@@ -242,171 +249,17 @@ describe('the three outcomes stay distinguishable', () => {
     // them fails here even when each branch looks individually reasonable.
     transactions.search.mockResolvedValue(page([]) as never);
     const ok = renderScreen();
-    await screen.findByText(/No transactions yet/i);
-    const emptyShowedError = screen.queryByText(/couldn['’]t load your transactions/i) !== null;
+    await screen.findByText('No payments yet');
+    const emptyShowedError = screen.queryByText("We couldn't load your transactions") !== null;
     ok.unmount();
 
     transactions.search.mockRejectedValue(new Error('Network Error'));
     renderScreen();
-    await screen.findByText(/couldn['’]t load your transactions/i);
-    const failureShowedEmpty = screen.queryByText(/No transactions yet/i) !== null;
+    await screen.findByText("We couldn't load your transactions");
+    const failureShowedEmpty = screen.queryByText('No payments yet') !== null;
 
     expect(emptyShowedError).toBe(false);
     expect(failureShowedEmpty).toBe(false);
-  });
-});
-
-describe('counterparty label', () => {
-  it('reads the same stored type two different ways depending on direction', async () => {
-    transactions.search.mockResolvedValue(
-      page([
-        txn({ id: 't-out', description: 'PAID SUNIL', type: 'EXPENSE', counterpartyType: 'PERSON' }),
-        txn({ id: 't-in', description: 'GOT FROM SUNIL', type: 'INCOME', counterpartyType: 'PERSON' }),
-      ]) as never,
-    );
-
-    renderScreen();
-
-    // The counterparty type stored is identical on both rows; the accessibility announcement
-    // differs because direction is composed in at render time, never stored. This is the guard
-    // against the V123 mistake -- a category literally named "Paid a Person" that turned out to be
-    // money RECEIVED on 99 of 434 rows it was applied to.
-    await waitFor(() => {
-      expect(screen.getByLabelText(/Sent to a person/)).toBeTruthy();
-      expect(screen.getByLabelText(/Received from a person/)).toBeTruthy();
-    });
-  });
-
-  it('says nothing about the counterparty when it is unknown', async () => {
-    // Roughly a fifth of real rows, plus everything a server backfill has not reached yet. Padding
-    // every row in five with "unknown" would make the announcement slower to listen to for zero
-    // information gained.
-    transactions.search.mockResolvedValue(
-      page([txn({ id: 't-1', description: 'Grocery run', counterpartyType: 'UNKNOWN' })]) as never,
-    );
-
-    renderScreen();
-
-    await screen.findByText('Grocery run');
-    expect(screen.queryByText(/unknown/i)).toBeNull();
-  });
-});
-
-/**
- * `t.reconciliationStatus` used to be checked only for the 'DUPLICATE' case, appended as a plain
- * ' · Duplicate' string with no visual distinction and no accessibility exposure. The other five
- * non-OK values (TRANSFER, REFUND, REVERSAL, INVESTMENT_TRANSFER, SUPERSEDED) rendered nothing at
- * all -- silently indistinguishable from an ordinary OK transaction. Mirrors the web's
- * reconciliationBadge (frontend/src/pages/Ledger.tsx): OK gets no badge, every other status gets a
- * short label and an explanatory hint, tone-matched to what the status means.
- */
-describe('reconciliation status indicator', () => {
-  it('shows no badge for an ordinary OK transaction', async () => {
-    transactions.search.mockResolvedValue(page([txn({ reconciliationStatus: 'OK' })]) as never);
-
-    renderScreen();
-
-    await screen.findByText('Grocery run');
-    expect(screen.queryByTestId('reconciliation-badge-t-1')).toBeNull();
-  });
-
-  it.each([
-    ['DUPLICATE', 'Duplicate'],
-    ['TRANSFER', 'Transfer'],
-    ['REFUND', 'Refund'],
-    ['REVERSAL', 'Reversed'],
-    ['INVESTMENT_TRANSFER', 'Investment'],
-    ['SUPERSEDED', 'Replaced'],
-  ] as const)('shows a %s badge labeled %s', async (status, label) => {
-    transactions.search.mockResolvedValue(page([txn({ reconciliationStatus: status })]) as never);
-
-    renderScreen();
-
-    expect(await screen.findByText(label)).toBeTruthy();
-  });
-
-  it('names the status in the row\'s accessibility label, since a screen reader groups the badge into the row as one atomic element and would otherwise never announce it', async () => {
-    transactions.search.mockResolvedValue(page([txn({ reconciliationStatus: 'DUPLICATE' })]) as never);
-
-    renderScreen();
-
-    expect(await screen.findByLabelText(/Matched as a repeat of another transaction/)).toBeTruthy();
-  });
-});
-
-/**
- * Phase 5 (Low-Priority Polish). needsCategoryReview/recurring/categoryManuallySet were fetched
- * (every fixture in this file already sets them) but never rendered -- this row was silent about
- * review state entirely, independent of the reconciliation badge above (which is about a MATCH,
- * not review state).
- */
-describe('row tags', () => {
-  it('shows no tag for an ordinary row: Categorized and Reviewed are the normal state', async () => {
-    transactions.search.mockResolvedValue(page([txn(), txn({ id: 't-2', description: 'Salary', categoryManuallySet: true })]) as never);
-
-    renderScreen();
-
-    await screen.findByText('Grocery run');
-    expect(screen.queryByText('Categorized')).toBeNull();
-    expect(screen.queryByText('Reviewed')).toBeNull();
-  });
-
-  it('marks an international transaction, and says so to a screen reader', async () => {
-    transactions.search.mockResolvedValue(page([
-      txn({ id: 't-intl', international: true, foreignCurrency: 'USD', foreignAmount: 12.5 }),
-      txn({ id: 't-home', description: 'Salary' }),
-    ]) as never);
-
-    renderScreen();
-
-    expect(await screen.findByTestId('international-badge-t-intl')).toBeTruthy();
-    expect(screen.queryByTestId('international-badge-t-home')).toBeNull();
-    expect(screen.getByLabelText(/Grocery run.*, international$/)).toBeTruthy();
-  });
-
-  it('marks a card instalment, and reads out in full what the mark means', async () => {
-    transactions.search.mockResolvedValue(page([
-      txn({ id: 't-emi', description: 'FP EMI 02/06', cardInstalment: true }),
-      txn({ id: 't-plain', description: 'Salary', cardInstalment: false }),
-      // A server that predates the flag sends none: not marked.
-      txn({ id: 't-old', description: 'Old row' }),
-    ]) as never);
-
-    renderScreen();
-
-    expect(await screen.findByTestId('card-instalment-badge-t-emi')).toHaveTextContent('EMI instalment');
-    expect(screen.queryByTestId('card-instalment-badge-t-plain')).toBeNull();
-    expect(screen.queryByTestId('card-instalment-badge-t-old')).toBeNull();
-    // The whole note, not the pill's two words: a listener has no details sheet open yet.
-    expect(screen.getByLabelText(/^FP EMI 02\/06.*A monthly instalment on an earlier card purchase\..*count both the purchase and its instalments\.$/i)).toBeTruthy();
-    expect(screen.getByLabelText(/^Salary/).props.accessibilityLabel).not.toMatch(/instalment/i);
-  });
-
-  it('shows Needs Review and Recurring at once: independent facts, not a priority chain', async () => {
-    transactions.search.mockResolvedValue(page([txn({ needsCategoryReview: true, recurring: true })]) as never);
-
-    renderScreen();
-
-    await screen.findByText('Needs review');
-    expect(screen.getByText('Recurring')).toBeTruthy();
-  });
-
-  it('shows Bank correction only when the bank changed the row', async () => {
-    transactions.search.mockResolvedValue(page([
-      txn({ pendingBankCorrection: true }), txn({ id: 't-2', description: 'Salary' }),
-    ]) as never);
-
-    renderScreen();
-
-    expect(await screen.findAllByText('Bank correction')).toHaveLength(1);
-  });
-
-  it("names every tag in the row's spoken name", async () => {
-    transactions.search.mockResolvedValue(page([txn({ recurring: true })]) as never);
-
-    renderScreen();
-
-    expect(await screen.findByLabelText(/Recurring/)).toBeTruthy();
   });
 });
 
@@ -415,7 +268,7 @@ describe('retry', () => {
     transactions.search.mockRejectedValueOnce(new Error('Network Error'));
 
     renderScreen();
-    await screen.findByText(/couldn['’]t load your transactions/i);
+    await screen.findByText("We couldn't load your transactions");
     expect(transactions.search).toHaveBeenCalledTimes(1);
 
     transactions.search.mockResolvedValue(page([txn({ description: 'Recovered row' })]) as never);
@@ -425,7 +278,7 @@ describe('retry', () => {
     // error state is worse than no button, because it looks like it did something.
     await waitFor(() => expect(transactions.search).toHaveBeenCalledTimes(2));
     expect(await screen.findByText('Recovered row')).toBeTruthy();
-    expect(screen.queryByText(/couldn['’]t load your transactions/i)).toBeNull();
+    expect(screen.queryByText("We couldn't load your transactions")).toBeNull();
   });
 });
 
@@ -442,11 +295,11 @@ describe('a failure while paging', () => {
 
     fireEvent(screen.getByTestId('ledger-list'), 'onEndReached');
 
-    await waitFor(() => expect(screen.getByText(/Couldn't load more transactions/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Couldn't load more payments.")).toBeTruthy());
     // The whole point of separating this from the empty-state branch: what the user was already
     // reading must survive a failed page.
     expect(screen.getByText('First page row')).toBeTruthy();
-    expect(screen.queryByText(/No transactions yet/i)).toBeNull();
+    expect(screen.queryByText('No payments yet')).toBeNull();
   });
 });
 
@@ -475,17 +328,8 @@ describe('DEFAULT_LEDGER_FILTERS export (for Dashboard prefetch)', () => {
 
     renderScreen();
 
-    await screen.findByText(/No transactions yet/i);
+    await screen.findByText('No payments yet');
     expect(transactions.search).toHaveBeenCalledWith({ ...DEFAULT_LEDGER_FILTERS, page: 0 });
-  });
-
-  it('exposes the page size and pagination cursor logic LedgerScreen itself uses', () => {
-    expect(LEDGER_PAGE_SIZE).toBe(20);
-    expect(DEFAULT_LEDGER_FILTERS).toEqual({ size: 20, sortField: 'date', sortDir: 'desc' });
-    const first = { content: [], page: 0, size: 20, totalElements: 40, totalPages: 2 };
-    const last = { content: [], page: 1, size: 20, totalElements: 40, totalPages: 2 };
-    expect(getLedgerNextPageParam(first, [first])).toBe(1);
-    expect(getLedgerNextPageParam(last, [first, last])).toBeUndefined();
   });
 });
 
@@ -527,143 +371,6 @@ describe('paging continues from the last row held', () => {
 
     await waitFor(() => expect(transactions.search).toHaveBeenCalledTimes(2));
   });
-
-  it('names the last row of the last page, and counts pages itself', () => {
-    const p0 = { content: [txn({ id: 'a' }), txn({ id: 'b' })], page: 0, size: 2, totalElements: 6, totalPages: 3 };
-    // What a server that understands `after` sends back for the second request.
-    const rest = { content: [txn({ id: 'c' }), txn({ id: 'd' })], page: 0, size: 2, totalElements: 4, totalPages: 2 };
-    const end = { content: [txn({ id: 'e' }), txn({ id: 'f' })], page: 0, size: 2, totalElements: 2, totalPages: 1 };
-
-    expect(getLedgerNextPageParam(p0, [p0])).toEqual({ page: 1, after: 'b' });
-    expect(getLedgerNextPageParam(rest, [p0, rest])).toEqual({ page: 2, after: 'd' });
-    expect(getLedgerNextPageParam(end, [p0, rest, end])).toBeUndefined();
-  });
-
-  it('still works against a server that pages by number only', () => {
-    const p0 = { content: [txn({ id: 'a' })], page: 0, size: 1, totalElements: 3, totalPages: 3 };
-    const p1 = { content: [txn({ id: 'b' })], page: 1, size: 1, totalElements: 3, totalPages: 3 };
-    const p2 = { content: [txn({ id: 'c' })], page: 2, size: 1, totalElements: 3, totalPages: 3 };
-
-    expect(getLedgerNextPageParam(p0, [p0])).toEqual({ page: 1, after: 'a' });
-    expect(getLedgerNextPageParam(p1, [p0, p1])).toEqual({ page: 2, after: 'b' });
-    expect(getLedgerNextPageParam(p2, [p0, p1, p2])).toBeUndefined();
-  });
-
-  it('turns a page param into request params, including a bare number from an older saved cache', () => {
-    expect(ledgerPageRequest(0)).toEqual({ page: 0 });
-    expect(ledgerPageRequest(3)).toEqual({ page: 3 });
-    expect(ledgerPageRequest({ page: 2, after: 'd' })).toEqual({ page: 2, after: 'd' });
-  });
-});
-
-/**
- * Phase 4 (Medium-Tier Parity). Backs TransactionController.search's own `status` param -- present
- * on the backend since before this session (its doc comment names Ledger's Status column as the
- * reason it exists), unused by any client until now.
- */
-describe('status filter (Phase 4)', () => {
-  it('sends no status param by default', async () => {
-    transactions.search.mockResolvedValue(page([]) as never);
-
-    renderScreen();
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ status: undefined })
-    ));
-  });
-
-  it('filters by a real reconciliation status when its chip is picked', async () => {
-    transactions.search.mockResolvedValue(page([]) as never);
-
-    renderScreen();
-    await waitFor(() => expect(transactions.search).toHaveBeenCalled());
-    openFilters();
-    fireEvent.press(screen.getByLabelText('Filter by status: Duplicate'));
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'DUPLICATE' })
-    ));
-  });
-
-  // OK gets its own chip (unlike reconciliationBadge, which returns null for it, since there's
-  // nothing to badge or explain about the ordinary case) -- "show me only the unflagged rows" is
-  // still a real filter someone reviewing a batch of flagged rows might reach for.
-  it('offers OK as its own filter, worded separately from the badge-derived labels', async () => {
-    transactions.search.mockResolvedValue(page([]) as never);
-
-    renderScreen();
-    await waitFor(() => expect(transactions.search).toHaveBeenCalled());
-    openFilters();
-    fireEvent.press(screen.getByLabelText('Filter by status: OK'));
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'OK' })
-    ));
-  });
-
-  it('filters to international transactions when the International chip is on, and back off again', async () => {
-    transactions.search.mockResolvedValue(page([]) as never);
-
-    renderScreen();
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ international: undefined })
-    ));
-    openFilters();
-    fireEvent.press(screen.getByLabelText('Show only international transactions'));
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ international: true })
-    ));
-    expect(await screen.findByText('No transactions match these filters.')).toBeTruthy();
-
-    fireEvent.press(screen.getByLabelText('Show only international transactions'));
-    await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(
-      expect.objectContaining({ international: undefined })
-    ));
-  });
-
-  it('clears the status filter when Any status is picked again', async () => {
-    transactions.search.mockResolvedValue(page([]) as never);
-
-    renderScreen();
-    await waitFor(() => expect(transactions.search).toHaveBeenCalled());
-    openFilters();
-    fireEvent.press(screen.getByLabelText('Filter by status: Duplicate'));
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'DUPLICATE' })
-    ));
-
-    fireEvent.press(screen.getByLabelText('Filter by status: Any status'));
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ status: undefined })
-    ));
-  });
-
-  it('combines with the type filter rather than replacing it', async () => {
-    transactions.search.mockResolvedValue(page([]) as never);
-
-    renderScreen();
-    await waitFor(() => expect(transactions.search).toHaveBeenCalled());
-    fireEvent.press(screen.getByLabelText('Filter: expense'));
-    openFilters();
-    fireEvent.press(screen.getByLabelText('Filter by status: Transfer'));
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'EXPENSE', status: 'TRANSFER' })
-    ));
-  });
-
-  it('says "no transactions match these filters" when a status filter narrows the list to nothing, not the fresh-account empty state', async () => {
-    transactions.search.mockResolvedValue(page([]) as never);
-
-    renderScreen();
-    await waitFor(() => expect(transactions.search).toHaveBeenCalled());
-    openFilters();
-    fireEvent.press(screen.getByLabelText('Filter by status: Replaced'));
-
-    expect(await screen.findByText('No transactions match these filters.')).toBeTruthy();
-    expect(screen.queryByText(/Import a statement to get started/)).toBeNull();
-  });
 });
 
 describe('long-press haptic', () => {
@@ -679,64 +386,66 @@ describe('long-press haptic', () => {
 });
 
 describe('pull to refresh', () => {
-  it('a pull to refresh gives one impact', async () => {
+  const pull = () => act(async () => { await screen.UNSAFE_getByType(RefreshControl).props.onRefresh(); });
+
+  it('asks for the payments and for what they add up to, with one impact', async () => {
     transactions.search.mockResolvedValue(page([txn()]) as never);
     renderScreen();
-    await waitFor(() => screen.getByText('Grocery run'));
-    const control = screen.UNSAFE_getByType(RefreshControl);
-    act(() => control.props.onRefresh());
+    await screen.findByText('Grocery run');
+    transactions.search.mockClear();
+    transactions.summary.mockClear();
+    await pull();
+    expect(transactions.search).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(transactions.summary.mock.calls.map(([, by]) => by).sort()).toEqual(['day', 'month']));
     expectHaptics({ impact: 1 });
   });
-});
 
-describe('the header count', () => {
-  it('does not print "0 total" for a search that failed', async () => {
-    // totalElements falls back to 0 when there are no pages, so a cold failure asserted a confident
-    // zero directly above this screen's own "Couldn't load your transactions." -- contradicting, in
-    // the header, the rule the error branch states explicitly.
-    transactions.search.mockReset().mockRejectedValue(new Error('500'));
-
-    renderScreen();
-
-    expect(await screen.findByText(/couldn['’]t load your transactions/i)).toBeTruthy();
-    expect(screen.queryByText(/^0 /)).toBeNull();
-  });
-
-  it('counts in words, singular for one', async () => {
-    transactions.search.mockResolvedValue(page([txn()], { totalElements: 392 }) as never);
-    const many = renderScreen();
-    expect(await screen.findByText('392 transactions')).toBeTruthy();
-    many.unmount();
-
+  it('says so when it failed, and keeps the payments', async () => {
     transactions.search.mockResolvedValue(page([txn()]) as never);
     renderScreen();
-    expect(await screen.findByText('1 transaction')).toBeTruthy();
+    await screen.findByText('Grocery run');
+    transactions.search.mockRejectedValue(new Error('down'));
+    await pull();
+    expect(within(await screen.findByTestId('toast')).getByText("We couldn't refresh. Showing what was last loaded.")).toBeTruthy();
+    expect(screen.getByText('Grocery run')).toBeTruthy();
+  });
+
+  it('says so when only the totals failed: they no longer fit the payments', async () => {
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    renderScreen();
+    await screen.findByText('Grocery run');
+    transactions.summary.mockRejectedValue(new Error('down'));
+    await pull();
+    expect(await screen.findByTestId('toast')).toBeTruthy();
+  });
+
+  it('with no connection ends at once and says so', async () => {
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    renderScreen();
+    await screen.findByText('Grocery run');
+    onlineManager.setOnline(false);
+    await act(async () => { screen.UNSAFE_getByType(RefreshControl).props.onRefresh(); });
+    expect(await screen.findByTestId('toast')).toBeTruthy();
+    expect(screen.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(false);
+  });
+
+  it('reads the rest of what the screen shows again too', async () => {
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    renderScreen();
+    await screen.findByText('Grocery run');
+    const rest = [jest.mocked(accountsApi.list), jest.mocked(peopleApi.spendingAdjustments), transactions.quickSort];
+    rest.forEach((m) => m.mockClear());
+    await pull();
+    await waitFor(() => rest.forEach((m) => expect(m).toHaveBeenCalledTimes(1)));
   });
 });
 
-/**
- * The half of the correction loop the review queue cannot reach.
- *
- * `/transactions/needs-review` only returns transactions the engine KNEW it was unsure about. One
- * it categorized confidently and wrongly never appears there -- so before this the ledger offered
- * no way to fix it at all: long-press-to-delete was the row's only write, which made "delete it
- * and re-enter it by hand" the sole route to correcting a category.
- */
 /** Confirms the last Alert.alert(...) call and runs its destructive button's onPress. */
 async function confirmLastAlert(alertSpy: jest.SpyInstance, label: string) {
   const buttons = alertSpy.mock.calls.at(-1)?.[2] as { text: string; onPress?: () => void }[];
   await act(async () => { buttons.find((b) => b.text === label)!.onPress!(); });
 }
 
-/**
- * Bug found in review: the sheet's own "Delete Transaction" row used to close the sheet the
- * instant Delete was confirmed, in the exact same render deletingId first became true -- so the
- * row's own "Deleting…" state (the `deleting` prop TransactionDetailSheet shows a spinner for)
- * could never actually be observed, since the component holding it was already unmounted. Fixed
- * to defer closing until handleDelete settles. These tests exercise that through the real
- * LedgerScreen wiring, not just TransactionDetailSheet's own isolated unit tests -- there was
- * previously no test anywhere in this app that drove a transaction delete to completion.
- */
 describe('a refund in the detail sheet', () => {
   const REFUND = txn({ id: 'r-1', description: 'Shop refund', type: 'INCOME', amount: 280, date: '2026-10-31', reconciliationStatus: 'REFUND' });
   const PURCHASE = txn({ id: 'p-1', description: 'Exampletrip', amount: -421, date: '2026-10-11' });
@@ -854,6 +563,36 @@ describe('deleting a transaction from the detail sheet', () => {
     // wraps its own resolution in act() for the identical reason; this one just hadn't matched it.
     await act(async () => resolveRemove());
     await waitFor(() => expect(screen.queryByTestId('delete-button-t-1')).toBeNull());
+    alertSpy.mockRestore();
+  });
+
+  it('does not close the details of another payment opened while it runs', async () => {
+    const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
+    let resolveRemove: () => void = () => {};
+    transactions.search.mockResolvedValue(page([txn(), txn({ id: 't-2', description: 'Book shop' })]) as never);
+    transactions.remove.mockReturnValue(new Promise((resolve) => { resolveRemove = () => resolve(undefined as never); }));
+    renderScreen();
+    fireEvent(await screen.findByTestId('payment-t-1'), 'longPress');
+    await confirmLastAlert(alertSpy, 'Delete');
+    fireEvent.press(screen.getByText('Book shop'));
+    await act(async () => resolveRemove());
+    expect(screen.getByText('Transaction Details')).toBeTruthy();
+    alertSpy.mockRestore();
+  });
+
+  it('keeps showing a second delete after the first one ends', async () => {
+    const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
+    const ends: (() => void)[] = [];
+    transactions.search.mockResolvedValue(page([txn(), txn({ id: 't-2', description: 'Book shop' })]) as never);
+    transactions.remove.mockImplementation(() => new Promise((resolve) => { ends.push(() => resolve(undefined as never)); }));
+    renderScreen();
+    fireEvent(await screen.findByTestId('payment-t-1'), 'longPress');
+    await confirmLastAlert(alertSpy, 'Delete');
+    fireEvent(screen.getByTestId('payment-t-2'), 'longPress');
+    await confirmLastAlert(alertSpy, 'Delete');
+    await act(async () => ends[0]());
+    expect(screen.getByTestId('row-deleting-t-2')).toBeTruthy();
+    await act(async () => ends[1]());
     alertSpy.mockRestore();
   });
 
@@ -1076,528 +815,124 @@ describe('correcting a category from the ledger', () => {
  * nonce/re-arrival tests below matter for the same reason ImportScreen's own reimport-arrival
  * tests do -- a second drill-through must be told apart from the first still sitting in state.
  */
-describe('drill-through filters (Track C/C4)', () => {
-  function filters(over: Partial<LedgerDrillThroughFilters> = {}): LedgerDrillThroughFilters {
-    return { label: 'Dining', nonce: 1, ...over };
-  }
+// What each link asks for is in transactions/useLedgerView.test.tsx; these are what the screen shows of it.
+describe('arriving from another screen', () => {
+  const link = (over: Partial<LedgerDrillThroughFilters> = {}): LedgerDrillThroughFilters => ({ label: 'Dining', nonce: 1, ...over });
+  const AUGUST = { dateFrom: '2026-08-01', dateTo: '2026-08-31' };
+  const again = (view: ReturnType<typeof renderScreen>) => view.rerender(
+    <QueryClientProvider client={lastQueryClient}><ToastProvider><LedgerScreen /></ToastProvider></QueryClientProvider>
+  );
 
-  beforeEach(() => {
-    transactions.search.mockResolvedValue(page([]) as never);
-  });
-
-  it('applies an incoming categoryId directly, with no lookup needed', async () => {
-    mockRouteParams = { filters: filters({ categoryId: 'c-9' }) };
-
+  it('asks only for what the link names, and says so on the card and the filters', async () => {
+    mockRouteParams = { filters: link({ categoryId: 'c-2', ...AUGUST }) };
+    transactions.search.mockResolvedValue(page([txn()]) as never);
     renderScreen();
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ categoryId: 'c-9' })
-    ));
+    expect(await screen.findByRole('button', { name: 'Category: Travel' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'August 2026. Choose dates' })).toBeTruthy();
+    expect(asked()).toEqual([{ ...DEFAULT_LEDGER_FILTERS, categoryId: 'c-2', ...AUGUST, page: 0 }]);
   });
 
-  // A category named in the link is resolved to an id from the category list. If the list has not
-  // arrived, a search now would be the month WITHOUT its category: a wrong list on screen until the
-  // right one replaced it. (The plain, date-less search a first mount makes before the link is read
-  // is never shown, and is not what this is about.)
-  const monthWithoutCategory = () => transactions.search.mock.calls
-    .map(([f]) => f as { categoryId?: string; dateFrom?: string })
-    .filter((f) => f.dateFrom && !f.categoryId);
-
-  it('never searches the month without its category when the category list is already known', async () => {
-    mockRouteParams = { filters: filters({ categoryName: 'Travel', dateFrom: '2026-08-01', dateTo: '2026-08-31' }) };
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    queryClient.setQueryData(['categories'], [{ id: 'c-2', name: 'Travel', isSystem: true, icon: 'plane', color: 'blue' }]);
-    const result = render(<QueryClientProvider client={queryClient}><ToastProvider><LedgerScreen /></ToastProvider></QueryClientProvider>);
-    activeScreens.push(result);
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({ categoryId: 'c-2' })));
-    expect(monthWithoutCategory()).toHaveLength(0);
-  });
-
-  it('categoryDrillNamesFriendBills: a category opened from Reports says what of its total no payment here shows', async () => {
-    (reportsApi.forMonth as jest.Mock).mockResolvedValueOnce({ month: '2026-08', withPeople: { notSpending: [], cameBack: [], letGo: null, settledInCash: null,
-      friendBills: { kind: 'FRIEND_BILL', amount: 1500, items: [
-        { txnId: null, date: '2026-08-08', label: 'Sample Priya: Sample dinner', amount: 1000, fromUser: null, categoryId: 'c-2' },
-        { txnId: null, date: '2026-08-09', label: 'Sample Rahul: Sample lunch', amount: 500, fromUser: null, categoryId: 'c-9' },
-      ] } } });
-    mockRouteParams = { filters: filters({ categoryName: 'Travel', dateFrom: '2026-08-01', dateTo: '2026-08-31' }) };
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    queryClient.setQueryData(['categories'], [{ id: 'c-2', name: 'Travel', isSystem: true, icon: 'plane', color: 'blue' }]);
-    const result = render(<QueryClientProvider client={queryClient}><ToastProvider><LedgerScreen /></ToastProvider></QueryClientProvider>);
-    activeScreens.push(result);
-    expect(await screen.findByText('Also counts ₹1,000, your part of bills friends paid.')).toBeTruthy();
-    expect(reportsApi.forMonth).toHaveBeenCalledWith('2026-08');
-  });
-
-  it('holds the list, showing none of the month, until the category list arrives', async () => {
-    mockRouteParams = { filters: filters({ categoryName: 'Travel', dateFrom: '2026-08-01', dateTo: '2026-08-31' }) };
+  // A search now would be the month WITHOUT its category: a wrong list on screen until the right one replaced it.
+  it('holds the list, showing none of the month, until a category given by name is known', async () => {
+    mockRouteParams = { filters: link({ categoryName: 'Travel', ...AUGUST }) };
     transactions.search.mockImplementation((async (f: { categoryId?: string }) => page([
       txn({ id: f.categoryId ? 't-cat' : 't-month', description: f.categoryId ? 'Flight to Goa' : 'Month wide row' }),
     ])) as never);
     let resolveList!: (v: unknown) => void;
     categories.list.mockReturnValue(new Promise((res) => { resolveList = res; }) as never);
-
     renderScreen();
     await act(async () => {});
-    expect(monthWithoutCategory()).toHaveLength(0);
-    expect(screen.queryByText('Month wide row')).toBeNull();
+    expect(asked()).toEqual([]);
+    expect(screen.getByLabelText('Loading the totals')).toBeTruthy();
 
-    await act(async () => {
-      resolveList([{ id: 'c-2', name: 'Travel', isSystem: true, icon: 'plane', color: 'blue' }]);
-    });
+    await act(async () => resolveList([{ id: 'c-2', name: 'Travel', isSystem: true, icon: 'plane', color: 'blue' }]));
     expect(await screen.findByText('Flight to Goa')).toBeTruthy();
-    expect(monthWithoutCategory()).toHaveLength(0);
-    expect(screen.queryByText('Month wide row')).toBeNull();
+    expect(asked().every((f) => f.categoryId === 'c-2')).toBe(true);
   });
 
-  it('searches the month anyway when the category list cannot be had', async () => {
-    mockRouteParams = { filters: filters({ categoryName: 'Travel', dateFrom: '2026-08-01', dateTo: '2026-08-31' }) };
-    categories.list.mockRejectedValue(new Error('down'));
-
+  it('takes a filter off from its chip', async () => {
+    mockRouteParams = { filters: link({ payeeOf: 'txn-1', label: 'Payments to RAVI K' }) };
+    transactions.search.mockResolvedValue(page([txn()]) as never);
     renderScreen();
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ categoryId: undefined, dateFrom: '2026-08-01', dateTo: '2026-08-31' })
-    ));
-  });
-
-  // Track C/C6: ImportScreen's "View in Ledger" is the one caller that sets this.
-  it('applies an incoming accountId, alongside a category or on its own', async () => {
-    mockRouteParams = { filters: filters({ accountId: 'acct-1', categoryId: undefined, label: 'HDFC Savings' }) };
-
-    renderScreen();
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ accountId: 'acct-1' })
-    ));
-  });
-
-  it('resolves a categoryName against the category list already fetched for the picker', async () => {
-    mockRouteParams = { filters: filters({ categoryName: 'Travel' }) };
-
-    renderScreen();
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ categoryId: 'c-2' })
-    ));
-  });
-
-  // A category renamed or deleted since the caller last saw it -- degrades to no category filter
-  // rather than a search built from an id that doesn't exist, which could never match anything.
-  it('drops the category filter rather than search for an unresolvable name', async () => {
-    mockRouteParams = { filters: filters({ categoryName: 'Nonexistent', dateFrom: '2026-08-01', dateTo: '2026-08-31' }) };
-
-    renderScreen();
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ categoryId: undefined, dateFrom: '2026-08-01', dateTo: '2026-08-31' })
-    ));
-  });
-
-  it('applies the date range and shows the active filter so the result is not a silent mystery', async () => {
-    mockRouteParams = { filters: filters({ categoryId: 'c-1', dateFrom: '2026-08-01', dateTo: '2026-08-31', label: 'Food · August 2026' }) };
-
-    renderScreen();
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ categoryId: 'c-1', dateFrom: '2026-08-01', dateTo: '2026-08-31' })
-    ));
-    expect(await screen.findByText('Food · August 2026')).toBeTruthy();
-  });
-
-  it('clears the filter on request and searches again without it', async () => {
-    mockRouteParams = { filters: filters({ categoryId: 'c-1', label: 'Food' }) };
-    renderScreen();
-    await screen.findByText('Food');
-    transactions.search.mockClear();
-
-    fireEvent.press(screen.getByLabelText('Clear filter: Food'));
-
-    expect(screen.queryByText('Food')).toBeNull();
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ categoryId: undefined })
-    ));
-  });
-
-  it("narrows the list to one payee from Quick sort's See all, and clearing it shows every payment", async () => {
-    mockRouteParams = { filters: filters({ payeeOf: 'txn-1', label: 'Payments to RAVI K' }) };
-    renderScreen();
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ payeeOf: 'txn-1', keyword: undefined })
-    ));
-    transactions.search.mockClear();
-    fireEvent.press(screen.getByLabelText('Clear filter: Payments to RAVI K'));
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ payeeOf: undefined })
-    ));
+    fireEvent.press(await screen.findByLabelText('Remove filter: Payments to RAVI K'));
+    await waitFor(() => expect(asked().at(-1)).toEqual({ ...DEFAULT_LEDGER_FILTERS, page: 0 }));
+    expect(screen.queryByLabelText('Remove filter: Payments to RAVI K')).toBeNull();
   });
 
   // This tab stays mounted under the person page, so its chip must follow a rename made there.
-  it("the See all chip takes a name given to that person after it was set", async () => {
-    mockRouteParams = { filters: filters({
-      payeeOf: 'txn-1', payeeKey: 'vpa:ravi', incoming: false, label: 'Payments to RAVI K', nonce: Date.now(),
-    }) };
+  it.each([
+    ['one payee', { payeeOf: 'txn-1', incoming: false, label: 'Payments to RAVI K' }, 'Payments to Bablu'],
+    ['one person', { personOf: 'txn-9', label: 'Payments with RAVI K' }, 'Payments with Bablu'],
+  ])('the chip of %s takes a name given after it was set', async (_, over, after) => {
+    mockRouteParams = { filters: link({ payeeKey: 'vpa:ravi', nonce: Date.now(), ...over }) };
+    transactions.search.mockResolvedValue(page([]) as never);
     renderScreen();
-    await screen.findByLabelText('Clear filter: Payments to RAVI K');
+    await screen.findByLabelText(`Remove filter: ${over.label}`);
     const read = (label: string, at: number) => act(async () => {
       lastQueryClient.setQueryData(['people', 'person', 'vpa:ravi'], { personKey: 'vpa:ravi', label }, { updatedAt: at });
       await new Promise((r) => setTimeout(r, 20)); // react-query tells its watchers on a later tick
     });
-
     await read('Old name', Date.now() - 60_000);
-    expect(screen.getByLabelText('Clear filter: Payments to RAVI K')).toBeOnTheScreen();
-
+    expect(screen.getByLabelText(`Remove filter: ${over.label}`)).toBeOnTheScreen();
     await read('Bablu', Date.now() + 1000);
-    expect(screen.getByLabelText('Clear filter: Payments to Bablu')).toBeOnTheScreen();
-    expect(screen.queryByLabelText('Clear filter: Payments to RAVI K')).toBeNull();
+    expect(screen.getByLabelText(`Remove filter: ${after}`)).toBeOnTheScreen();
   });
 
-  // Home's search and "See all" mean every payment: still narrowed to the last person, a search said
-  // a payment did not exist. A tap on the tab itself keeps the list as it was left.
-  it('arriving for everything drops what an earlier visit left on, once', async () => {
-    transactions.search.mockResolvedValue(page([]) as never);
-    mockRouteParams = { filters: filters({ personOf: 'txn-9', payeeKey: 'vpa:ravi', label: 'Payments with Ravi', nonce: 1 }) };
+  // "See all 14" promises exactly that payee's 14 payments, so a filter left on must not narrow them further.
+  it('drops filters left on from before', async () => {
+    transactions.search.mockResolvedValue(page([txn()]) as never);
     const view = renderScreen();
-    const again = () => view.rerender(
-      <QueryClientProvider client={lastQueryClient}>
-        <ToastProvider>
-          <LedgerScreen />
-        </ToastProvider>
-      </QueryClientProvider>
-    );
-    await screen.findByLabelText('Clear filter: Payments with Ravi');
-    openFilters();
-    fireEvent.press(screen.getByLabelText('Show only international transactions'));
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({ international: true })));
+    await screen.findByText('Grocery run');
+    showInternational();
+    await waitFor(() => expect(asked().at(-1)).toMatchObject({ international: true }));
+
+    mockRouteParams = { filters: link({ personOf: 'txn-9', nonce: 2 }) };
+    again(view);
+    await waitFor(() => expect(asked().at(-1)).toEqual({ ...DEFAULT_LEDGER_FILTERS, personOf: 'txn-9', page: 0 }));
+  });
+
+  // Home's "See all" means every payment. A tap on the tab itself keeps the list as it was left.
+  it('for everything drops what an earlier visit left on, once', async () => {
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    mockRouteParams = { filters: link({ personOf: 'txn-9', label: 'Payments with Ravi' }) };
+    const view = renderScreen();
+    await screen.findByLabelText('Remove filter: Payments with Ravi');
 
     mockRouteParams = { everything: 2 };
-    again();
-
-    await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(
-      expect.objectContaining({ personOf: undefined, international: undefined })
-    ));
-    expect(screen.queryByLabelText('Clear filter: Payments with Ravi')).toBeNull();
+    again(view);
+    await waitFor(() => expect(asked().at(-1)).toEqual({ ...DEFAULT_LEDGER_FILTERS, page: 0 }));
 
     // The same params stay on the tab: they are not a new arrival.
-    openFilters();
-    fireEvent.press(screen.getByLabelText('Show only international transactions'));
-    again();
-    await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(expect.objectContaining({ international: true })));
+    fireEvent.press(screen.getByRole('button', { name: 'Money in' }));
+    again(view);
+    await waitFor(() => expect(asked().at(-1)).toMatchObject({ type: 'INCOME' }));
   });
 
-  describe('everything with one person, from the person page', () => {
-    const arrival = (over: Partial<LedgerDrillThroughFilters> = {}) =>
-      filters({ personOf: 'txn-9', payeeKey: 'vpa:ravi', label: 'Payments with Ravi', nonce: Date.now(), ...over });
-
-    it('narrows the list, follows a rename, and clearing it shows every payment', async () => {
-      mockRouteParams = { filters: arrival() };
-      renderScreen();
-      await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-        expect.objectContaining({ personOf: 'txn-9', payeeOf: undefined })
-      ));
-
-      await act(async () => {
-        lastQueryClient.setQueryData(['people', 'person', 'vpa:ravi'], { personKey: 'vpa:ravi', label: 'Bablu' }, { updatedAt: Date.now() + 1000 });
-        await new Promise((r) => setTimeout(r, 20));
-      });
-      transactions.search.mockClear();
-      fireEvent.press(screen.getByLabelText('Clear filter: Payments with Bablu'));
-
-      await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-        expect.objectContaining({ personOf: undefined })
-      ));
-    });
-
-    it('drops filters left on from before, which would show fewer', async () => {
-      transactions.search.mockResolvedValue(page([]) as never);
-      const view = renderScreen();
-      openFilters();
-      fireEvent.press(screen.getByLabelText('Show only international transactions'));
-      await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({ international: true })));
-
-      mockRouteParams = { filters: arrival({ nonce: 2 }) };
-      view.rerender(
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-          <ToastProvider>
-            <LedgerScreen />
-          </ToastProvider>
-        </QueryClientProvider>
-      );
-
-      await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(
-        expect.objectContaining({ personOf: 'txn-9', international: undefined, type: undefined, status: undefined })
-      ));
-    });
-  });
-
-  // "See all 14" promises exactly that payee's 14 payments, so a filter left on from an earlier
-  // visit to this still-mounted tab must not narrow them further.
-  it("a payee arriving from Quick sort's See all drops filters left on from before", async () => {
-    transactions.search.mockResolvedValue(page([]) as never);
+  it('starts the list at its top', async () => {
+    const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+    transactions.search.mockResolvedValue(page([txn()]) as never);
     const view = renderScreen();
-    openFilters();
-    fireEvent.press(screen.getByLabelText('Show only international transactions'));
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ international: true })
-    ));
-
-    mockRouteParams = { filters: filters({ payeeOf: 'txn-1', label: 'Payments to RAVI K', nonce: 2 }) };
-    view.rerender(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-        <ToastProvider>
-          <LedgerScreen />
-        </ToastProvider>
-      </QueryClientProvider>
-    );
-
-    await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(
-      expect.objectContaining({ payeeOf: 'txn-1', international: undefined, type: undefined, status: undefined })
-    ));
+    await screen.findByText('Grocery run');
+    scrollToOffset.mockClear();
+    mockRouteParams = { filters: link({ categoryId: 'c-1', nonce: 2 }) };
+    again(view);
+    expect(scrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: false });
+    scrollToOffset.mockRestore();
   });
 
-  // Regression: clearing a keyword-only drill-through (Insights' Top Merchant) used to only
-  // dismiss the banner -- the search box and the actual results stayed silently narrowed to the
-  // merchant, looking cleared while still filtering.
-  it('clears the seeded keyword too when a keyword-only drill-through is cleared', async () => {
-    mockRouteParams = { filters: filters({ keyword: 'Myntra', label: 'Myntra' }) };
-    renderScreen();
-    await screen.findByDisplayValue('Myntra');
-    transactions.search.mockClear();
+  it('fills the search box from a search, without bringing up the keyboard, and empties it for a link with none', async () => {
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    mockRouteParams = { filters: link({ keyword: 'Myntra' }) };
+    const view = renderScreen();
+    const box = screen.getByDisplayValue('Myntra');
+    expect(box.props.autoFocus).toBe(false);
+    await waitFor(() => expect(asked()).toEqual([{ ...DEFAULT_LEDGER_FILTERS, keyword: 'Myntra', page: 0 }]));
 
-    fireEvent.press(screen.getByLabelText('Clear filter: Myntra'));
-
+    mockRouteParams = { filters: link({ categoryId: 'c-1', nonce: 2 }) };
+    again(view);
+    await waitFor(() => expect(asked().at(-1)).toEqual({ ...DEFAULT_LEDGER_FILTERS, categoryId: 'c-1', page: 0 }));
     expect(screen.queryByDisplayValue('Myntra')).toBeNull();
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ keyword: undefined })
-    ));
-  });
-
-  // A search that arrived from another screen is what its chip names. Once the person types over
-  // it the chip no longer describes the list, so it goes, and what they typed stays.
-  it('drops the arrived chip, and keeps what was typed, when the person types over the arrived search', async () => {
-    mockRouteParams = { filters: filters({ keyword: 'Myntra', label: 'Myntra' }) };
-    renderScreen();
-    await screen.findByDisplayValue('Myntra');
-    fireEvent.changeText(screen.getByLabelText('Search transactions'), 'Amazon');
-
-    expect(screen.queryByLabelText('Clear filter: Myntra')).toBeNull();
-    expect(screen.getByDisplayValue('Amazon')).toBeTruthy();
-  });
-
-  // Reports' biggest spend arrives as a word and a day under one chip ("Swiggy · 12 Oct"). Clearing
-  // the search with its × used to leave that chip on screen over a list no longer narrowed by the
-  // word: the chip said one thing and the list showed another.
-  it('drops an arrived search-and-dates chip when its search is cleared, so the chip never names a filter that is off', async () => {
-    mockRouteParams = {
-      filters: filters({ keyword: 'Swiggy', dateFrom: '2026-10-12', dateTo: '2026-10-12', label: 'Swiggy · 12 Oct' }),
-    };
-    renderScreen();
-    await screen.findByDisplayValue('Swiggy');
-    expect(screen.getByLabelText('Clear filter: Swiggy · 12 Oct')).toBeTruthy();
-
-    fireEvent.press(screen.getByLabelText('Clear search'));
-
-    expect(screen.queryByLabelText('Clear filter: Swiggy · 12 Oct')).toBeNull();
-    await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(expect.objectContaining({
-      keyword: undefined, dateFrom: undefined, dateTo: undefined,
-    })));
-  });
-
-  it('keeps an arrived chip that carried no search when the person searches within it', async () => {
-    mockRouteParams = { filters: filters({ categoryId: 'c-1', label: 'Food' }) };
-    renderScreen();
-    await screen.findByLabelText('Clear filter: Food');
-    fireEvent.changeText(screen.getByLabelText('Search transactions'), 'Amazon');
-
-    expect(screen.getByLabelText('Clear filter: Food')).toBeTruthy();
-  });
-
-  // The tab stays mounted (React Navigation's default), so its local state survives a visit to
-  // History and back -- the nonce is what tells a genuinely new arrival apart from the same old
-  // params still sitting in route.params.filters.
-  it('recognises a second drill-through even though the tab never unmounted between the two', async () => {
-    mockRouteParams = { filters: filters({ categoryId: 'c-1', label: 'Food', nonce: 1 }) };
-    const view = renderScreen();
-    await screen.findByText('Food');
-
-    mockRouteParams = { filters: filters({ categoryId: 'c-2', label: 'Travel', nonce: 2 }) };
-    view.rerender(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-        <ToastProvider>
-          <LedgerScreen />
-        </ToastProvider>
-      </QueryClientProvider>
-    );
-
-    expect(await screen.findByText('Travel')).toBeTruthy();
-    expect(screen.queryByText('Food')).toBeNull();
-  });
-
-  // Insights' "Top Merchant" row -- a merchant isn't a category, so this is the one drill-through
-  // that has to reach the search box directly rather than the activeDrillThrough-derived filters.
-  it('seeds the search box from an incoming keyword-only drill-through', async () => {
-    mockRouteParams = { filters: filters({ keyword: 'Myntra', label: 'Myntra' }) };
-    renderScreen();
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ keyword: 'Myntra' })
-    ));
-    expect(screen.getByDisplayValue('Myntra')).toBeTruthy();
-  });
-
-  // React's own render-phase-update mechanism (the pattern this file already uses for
-  // activeDrillThrough/manualDateFrom/manualDateTo, and now for drillThroughKeyword too) discards
-  // the stale-state render before it ever paints -- confirmed directly, not assumed: mocking a
-  // DIFFERENT search result per keyword shows only the correctly-filtered row ever reaches the
-  // screen. A background query for the stale, pre-correction filters can still fire (TanStack
-  // Query's observer isn't tied to React's commit timing the way an effect is), but that's an
-  // extra, wasted request, not a wrong answer the user ever sees -- the same pre-existing
-  // trade-off every OTHER drill-through field on this screen (category/account/date) already
-  // accepts, not something this keyword addition makes worse.
-  it('never shows the unfiltered result set on screen, even transiently, once a keyword drill-through arrives', async () => {
-    mockRouteParams = { filters: filters({ keyword: 'Myntra', label: 'Myntra' }) };
-    transactions.search.mockImplementation((args: any) =>
-      Promise.resolve(args?.keyword === 'Myntra'
-        ? page([txn({ id: 't-myntra', description: 'Myntra order' })])
-        : page([txn({ id: 't-other', description: 'Unrelated row' })])) as never);
-
-    renderScreen();
-    await screen.findByText('Myntra order');
-    expect(screen.queryByText('Unrelated row')).toBeNull();
-  });
-
-  it('clears a keyword left over from an earlier drill-through when a new, keyword-less one arrives', async () => {
-    mockRouteParams = { filters: filters({ keyword: 'Myntra', label: 'Myntra', nonce: 1 }) };
-    const view = renderScreen();
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ keyword: 'Myntra' })
-    ));
-
-    mockRouteParams = { filters: filters({ categoryId: 'c-1', label: 'Food', nonce: 2 }) };
-    view.rerender(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-        <ToastProvider>
-          <LedgerScreen />
-        </ToastProvider>
-      </QueryClientProvider>
-    );
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ categoryId: 'c-1', keyword: undefined })
-    ));
-    expect(screen.queryByDisplayValue('Myntra')).toBeNull();
-  });
-});
-
-/**
- * Phase 5 (Low-Priority Polish). A manual pick, independent of the drill-through's own dateFrom/
- * dateTo tested above -- that one arrives already scoped FROM another screen; this is the user
- * picking a range by hand on the Ledger itself, which previously had no control for it at all.
- * DateField's real picker only has a testable path on Android in this suite (the iOS branch
- * renders an inline @react-native-community/datetimepicker mocked to `null`) -- same
- * Platform.OS-mutation convention AppleSignInButton.test.tsx already established for the reverse
- * case.
- */
-describe('manual date-range filter (Phase 5)', () => {
-  const originalOS = Platform.OS;
-
-  beforeEach(() => {
-    Platform.OS = 'android';
-    transactions.search.mockResolvedValue(page([]) as never);
-  });
-
-  afterEach(() => {
-    Platform.OS = originalOS;
-  });
-
-  it('sends the picked From date to the search, alongside whatever To is already set', async () => {
-    renderScreen();
-    await screen.findByText(/No transactions yet/i);
-    transactions.search.mockClear();
-
-    jest.mocked(DateTimePickerAndroid.open).mockImplementation(({ onChange }) => {
-      onChange?.({ type: 'set' } as never, new Date(2026, 6, 1)); // July 1, 2026 local
-    });
-    openFilters();
-    fireEvent.press(screen.getByLabelText(/From: not set\. Choose a date/));
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ dateFrom: '2026-07-01' })
-    ));
-  });
-
-  it('wins over an incoming drill-through\'s own date range once picked', async () => {
-    mockRouteParams = {
-      filters: { label: 'August 2026', nonce: 1, dateFrom: '2026-08-01', dateTo: '2026-08-31' },
-    };
-    renderScreen();
-    await screen.findByText(/No transactions match these filters/i);
-    expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ dateFrom: '2026-08-01' })
-    );
-    transactions.search.mockClear();
-
-    jest.mocked(DateTimePickerAndroid.open).mockImplementation(({ onChange }) => {
-      onChange?.({ type: 'set' } as never, new Date(2026, 6, 15)); // July 15, 2026 local
-    });
-    openFilters();
-    fireEvent.press(screen.getByLabelText(/From: not set\. Choose a date/));
-
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ dateFrom: '2026-07-15' })
-    ));
-  });
-
-  it('has nothing to clear before a pick is made', async () => {
-    renderScreen();
-    await screen.findByText(/No transactions yet/i);
-
-    openFilters();
-    expect(screen.getByLabelText(/From: not set\. Choose a date/)).toBeTruthy();
-    expect(screen.queryByLabelText('Clear From')).toBeNull();
-    expect(screen.queryByLabelText('Clear To')).toBeNull();
-  });
-
-  // Bug fix: a manual pick used to survive a brand new drill-through arriving later on this
-  // still-mounted tab (the nonce pattern from the drill-through describe block above), since
-  // manualDateFrom/manualDateTo won over activeDrillThrough's own dates unconditionally with no
-  // reset on a new arrival. The banner would show the new drill-through's label while the actual
-  // search silently stayed scoped to the stale manual range from a previous, unrelated visit.
-  it('is cleared by a brand new drill-through arriving later on this still-mounted tab', async () => {
-    mockRouteParams = {
-      filters: { label: 'August 2026', nonce: 1, dateFrom: '2026-08-01', dateTo: '2026-08-31' },
-    };
-    const view = renderScreen();
-    await screen.findByText(/No transactions match these filters/i);
-
-    jest.mocked(DateTimePickerAndroid.open).mockImplementation(({ onChange }) => {
-      onChange?.({ type: 'set' } as never, new Date(2026, 6, 15)); // July 15, 2026 local
-    });
-    openFilters();
-    fireEvent.press(screen.getByLabelText(/From: not set\. Choose a date/));
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ dateFrom: '2026-07-15' })
-    ));
-    transactions.search.mockClear();
-
-    mockRouteParams = {
-      filters: { label: 'September 2026', nonce: 2, dateFrom: '2026-09-01', dateTo: '2026-09-30' },
-    };
-    view.rerender(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-        <ToastProvider>
-          <LedgerScreen />
-        </ToastProvider>
-      </QueryClientProvider>
-    );
-
-    expect(await screen.findByText('September 2026')).toBeTruthy();
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ dateFrom: '2026-09-01', dateTo: '2026-09-30' })
-    ));
-    expect(screen.getByLabelText(/From: not set\. Choose a date/)).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Transactions' })).toBeTruthy();
   });
 });
 
@@ -1673,8 +1008,7 @@ describe('"Why this category?" panel (Phase 4)', () => {
     fireEvent.press(await screen.findByTestId('explain-button-t-1'));
 
     await screen.findByText('You corrected this merchant to Food before.');
-    // Two: the row's own category line, and the panel's echo of it.
-    expect(screen.getAllByText('Food')).toHaveLength(2);
+    expect(screen.getByText('Food')).toBeTruthy();
     expect(screen.getByText('87% confidence')).toBeTruthy();
   });
 
@@ -1834,8 +1168,8 @@ describe('Add and Edit Transaction (Phase 1)', () => {
     await screen.findByText('Transactions');
     fireEvent.press(screen.getByLabelText('Add transaction'));
 
-    // The sheet's own title, not the header's -- proves the sheet itself opened.
-    expect(await screen.findByText('Add transaction')).toBeTruthy();
+    // The sheet's own title and its button; the header's has no words.
+    expect(await screen.findAllByText('Add transaction')).toHaveLength(2);
   });
 
   it('opens Edit Transaction from the detail sheet, seeded with that row\'s own fields', async () => {
@@ -1983,186 +1317,6 @@ describe('Mark / Unmark as transfer (Phase 6)', () => {
   });
 });
 
-describe('LedgerScreen "This month" summary', () => {
-  it('shows Income and Expenses from the shared dashboard-summary query', async () => {
-    transactions.search.mockResolvedValue(page([]) as never);
-    dashboard.summary.mockResolvedValue({
-      monthlyIncome: 145000, monthlyExpense: 18672, incomeDeltaPct: 12, expenseDeltaPct: -8,
-      netCashFlow: 126328, netDeltaPct: 15, savingsRatePct: 87, currentBalance: 50000,
-      reportingMonth: '2026-09', reportingMonthIsCurrent: true,
-    } as never);
-    renderScreen();
-
-    expect(await screen.findByText('This month')).toBeTruthy();
-    expect(screen.getByTestId('kpi-Income')).toBeTruthy();
-    expect(screen.getByTestId('kpi-Expenses')).toBeTruthy();
-  });
-
-  it('says the month is "so far" under the card when a statement stops short of it, and keeps the figures', async () => {
-    transactions.search.mockResolvedValue(page([]) as never);
-    dashboard.summary.mockResolvedValue({
-      monthlyIncome: 145000, monthlyExpense: 18672, incomeDeltaPct: 12, expenseDeltaPct: -8,
-      netCashFlow: 126328, netDeltaPct: 15, savingsRatePct: 87, currentBalance: 50000,
-      reportingMonth: '2026-09', reportingMonthIsCurrent: true,
-      statementBehind: { accountName: 'HDFC Card', coveredThrough: '2026-09-11', accountCount: 1 },
-    } as never);
-    renderScreen();
-
-    expect((await screen.findByTestId('so-far-note')).props.children).toContain('September is partial so far');
-    expect(screen.getByTestId('kpi-Income')).toBeTruthy();
-    expect(screen.getByTestId('kpi-Expenses')).toBeTruthy();
-  });
-
-  it('names the month instead of "This month" when the figures are from an earlier month', async () => {
-    transactions.search.mockResolvedValue(page([]) as never);
-    dashboard.summary.mockResolvedValue({
-      monthlyIncome: 145000, monthlyExpense: 18672, incomeDeltaPct: null, expenseDeltaPct: null,
-      netCashFlow: 126328, netDeltaPct: null, savingsRatePct: 87, currentBalance: 50000,
-      reportingMonth: '2026-08', reportingMonthIsCurrent: false,
-    } as never);
-    renderScreen();
-
-    // "Aug 2026", not "Aug 26", which read as the 26th of August (break-test 2026-11-13).
-    expect(await screen.findByText('Aug 2026')).toBeTruthy();
-    expect(screen.queryByText('This month')).toBeNull();
-  });
-
-  it('renders nothing extra while the summary is still loading', async () => {
-    transactions.search.mockResolvedValue(page([]) as never);
-    dashboard.summary.mockReturnValue(new Promise(() => {})); // never resolves
-    renderScreen();
-    await screen.findByText(/No transactions yet/i);
-    expect(screen.queryByText('This month')).toBeNull();
-  });
-});
-
-describe('groupTransactionsByDay', () => {
-  it('returns one header per distinct date, in the order the input already carries', () => {
-    const rows = groupTransactionsByDay([
-      txn({ id: 't1', date: '2026-09-10' }),
-      txn({ id: 't2', date: '2026-09-10' }),
-      txn({ id: 't3', date: '2026-09-08' }),
-    ]);
-    const headers = rows.filter((r) => r.kind === 'header');
-    expect(headers.map((h) => (h as { date: string }).date)).toEqual(['2026-09-10', '2026-09-08']);
-  });
-
-  it("sums a day's subtotal as income minus expense, signed", () => {
-    const rows = groupTransactionsByDay([
-      txn({ id: 't1', date: '2026-09-10', type: 'INCOME', amount: 1000 }),
-      txn({ id: 't2', date: '2026-09-10', type: 'EXPENSE', amount: 300 }),
-    ]);
-    const header = rows.find((r) => r.kind === 'header') as { subtotal: number };
-    expect(header.subtotal).toBe(700);
-  });
-
-  it('returns an empty array for an empty input', () => {
-    expect(groupTransactionsByDay([])).toEqual([]);
-  });
-
-  it('merges non-adjacent rows sharing the same date into one header, not two', () => {
-    // The backend's own sort (TransactionService.java) orders by txnDate alone with no secondary
-    // tiebreaker, so same-date rows are not guaranteed to stay contiguous. A grouping that only
-    // starts a new header when the date differs from the row right before it would render the
-    // same day twice, with a split (and wrong) subtotal on each half.
-    const rows = groupTransactionsByDay([
-      txn({ id: 't1', date: '2026-09-10', type: 'INCOME', amount: 1000 }),
-      txn({ id: 't2', date: '2026-09-08', type: 'EXPENSE', amount: 200 }),
-      txn({ id: 't3', date: '2026-09-10', type: 'EXPENSE', amount: 300 }),
-    ]);
-    const headers = rows.filter((r) => r.kind === 'header') as { date: string; subtotal: number }[];
-    expect(headers.map((h) => h.date)).toEqual(['2026-09-10', '2026-09-08']);
-    expect(headers.find((h) => h.date === '2026-09-10')?.subtotal).toBe(700);
-    // Both 09-10 rows sit under the single 09-10 header, not split across two.
-    const rowsUnderFirstHeader = rows.slice(0, rows.findIndex((r) => r.kind === 'header' && r.date === '2026-09-08'));
-    expect(rowsUnderFirstHeader.filter((r) => r.kind === 'row')).toHaveLength(2);
-  });
-
-  it('labels a row dated today as "Today" and yesterday as "Yesterday", against a supplied clock', () => {
-    const rows = groupTransactionsByDay(
-      [
-        txn({ id: 't1', date: '2026-09-12' }),
-        txn({ id: 't2', date: '2026-09-11' }),
-        txn({ id: 't3', date: '2026-09-01' }),
-      ],
-      new Date('2026-09-12T15:00:00')
-    );
-    const headers = rows.filter((r) => r.kind === 'header') as { date: string; label: string }[];
-    // en-IN's short-month form for September is "Sept", not "Sep" -- matches the same
-    // toLocaleDateString('en-IN', { month: 'short' }) convention already used elsewhere in this
-    // app (DashboardScreen.tsx, GmailReviewScreen.tsx).
-    expect(headers.map((h) => h.label)).toEqual(['Today', 'Yesterday', 'Tuesday, 1 Sep 2026']);
-  });
-
-  it("relabels the same rows correctly once the caller's clock advances a day", () => {
-    // Guards the staleness bug this function's `today` parameter exists to prevent: a caller that
-    // always reuses a stale clock would keep calling the row dated 2026-09-12 "Today" forever.
-    const txns = [txn({ id: 't1', date: '2026-09-12' })];
-    const day1 = groupTransactionsByDay(txns, new Date('2026-09-12T09:00:00'));
-    const day2 = groupTransactionsByDay(txns, new Date('2026-09-13T09:00:00'));
-    expect((day1[0] as { label: string }).label).toBe('Today');
-    expect((day2[0] as { label: string }).label).toBe('Yesterday');
-  });
-
-  it('excludes a DUPLICATE-flagged row from the day subtotal', () => {
-    // The default status filter is 'ALL' (see LedgerScreen's own statusFilter state), so a
-    // DUPLICATE row is ordinarily present in `txns` alongside everything else, shown inline with
-    // its own badge -- not hidden the way DashboardService/ReportService already hide it from
-    // every total on the backend (RefundNetting.reportable). Summing it into the day header here
-    // would double-count money the app itself has already flagged as the same real purchase
-    // recorded twice, the identical defect RefundNetting exists to prevent on the backend -- just
-    // one layer up, in a client-side aggregate the backend never computes or sees.
-    const rows = groupTransactionsByDay([
-      txn({ id: 't1', date: '2026-09-10', type: 'EXPENSE', amount: 300, reconciliationStatus: 'OK' }),
-      txn({ id: 't2', date: '2026-09-10', type: 'EXPENSE', amount: 300, reconciliationStatus: 'DUPLICATE' }),
-    ]);
-    const header = rows.find((r) => r.kind === 'header') as { subtotal: number };
-    expect(header.subtotal).toBe(-300);
-  });
-
-  it('excludes a SUPERSEDED row from the day subtotal', () => {
-    // Same reasoning as the DUPLICATE case above -- a superseded row is the account's history
-    // before a later re-upload of the exact same period replaced it (see
-    // RefundNetting.reportable's own comment on SUPERSEDED), not a second real transaction.
-    const rows = groupTransactionsByDay([
-      txn({ id: 't1', date: '2026-09-10', type: 'EXPENSE', amount: 300, reconciliationStatus: 'OK' }),
-      txn({ id: 't2', date: '2026-09-10', type: 'EXPENSE', amount: 300, reconciliationStatus: 'SUPERSEDED' }),
-    ]);
-    const header = rows.find((r) => r.kind === 'header') as { subtotal: number };
-    expect(header.subtotal).toBe(-300);
-  });
-
-  it('still includes TRANSFER/REFUND/REVERSAL/INVESTMENT_TRANSFER rows in the day subtotal', () => {
-    // Unlike DUPLICATE/SUPERSEDED, these represent real money that genuinely moved on this
-    // account today -- the same convention Account.balance itself uses (see
-    // RefundNetting.reportable's own class doc: those classifications only affect expense/income
-    // REPORTING, not the balance, because the cash really moved). This pins the boundary so a
-    // future change doesn't widen the exclusion by accident.
-    const rows = groupTransactionsByDay([
-      txn({ id: 't1', date: '2026-09-10', type: 'EXPENSE', amount: 100, reconciliationStatus: 'TRANSFER' }),
-      txn({ id: 't2', date: '2026-09-10', type: 'EXPENSE', amount: 100, reconciliationStatus: 'REFUND' }),
-      txn({ id: 't3', date: '2026-09-10', type: 'EXPENSE', amount: 100, reconciliationStatus: 'REVERSAL' }),
-      txn({ id: 't4', date: '2026-09-10', type: 'EXPENSE', amount: 100, reconciliationStatus: 'INVESTMENT_TRANSFER' }),
-    ]);
-    const header = rows.find((r) => r.kind === 'header') as { subtotal: number };
-    expect(header.subtotal).toBe(-400);
-  });
-});
-
-describe('merchant logo on each row', () => {
-  it('renders a MerchantLogo for each transaction row, keyed by merchant', async () => {
-    transactions.search.mockResolvedValue(page([txn({ id: 't1', merchant: 'Swiggy' })]) as never);
-    renderScreen();
-    expect(await screen.findByLabelText('Swiggy')).toBeTruthy();
-  });
-});
-
-/**
- * The transfer modal and the bank-correction modal are siblings, and each is keyed by the
- * transaction it is showing so that it remounts with fresh state when that transaction changes.
- * Both used the same fallback key while closed, so the screen rendered two siblings with one key
- * and React logged "Encountered two children with the same key" on every render of this tab.
- */
 describe('sibling modal keys', () => {
   function duplicateKeyErrors(spy: jest.SpyInstance): string[] {
     return spy.mock.calls
@@ -2232,255 +1386,6 @@ describe('sibling modal keys', () => {
     fireEvent.press(await screen.findByTestId('mark-transfer-button-t-2'));
 
     expect((await screen.findByLabelText('Search transactions to pair with')).props.value).toBe('');
-  });
-});
-
-describe('the redesigned list', () => {
-  it('titles a row by the payee name with softened capitals, not by the narration', async () => {
-    transactions.search.mockResolvedValue(page([
-      txn({ description: 'UPI/DR/600000000001/RAHUL SH/YESB/rahulsh@ybl', merchant: 'rahul sh' }),
-    ]) as never);
-
-    renderScreen();
-
-    expect(await screen.findByText('Rahul Sh')).toBeTruthy();
-    expect(screen.queryByText(/UPI\/DR/)).toBeNull();
-  });
-
-  it('heads each day with a short date and no longer prints the date on rows', async () => {
-    transactions.search.mockResolvedValue(page([txn({ date: '2026-07-14' })]) as never);
-
-    renderScreen();
-
-    expect(await screen.findByRole('header', { name: dayHeading('2026-07-14', new Date()) })).toBeTruthy();
-    expect(screen.queryByText(/2026-07-14/)).toBeNull();
-  });
-
-  it('drops the line under the title and the arrow at the end of a row', async () => {
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-
-    renderScreen();
-
-    await screen.findByText('Grocery run');
-    expect(screen.queryByText('All your financial activity in one place.')).toBeNull();
-    // The icon stand-in in these tests renders an icon as its name.
-    expect(screen.queryByText('chevron-forward')).toBeNull();
-  });
-
-  it('lists and counts once a row the server returned on two pages', async () => {
-    const repeated = txn({ id: 't-rep', description: 'Rent', amount: -100 });
-    transactions.search
-      .mockResolvedValueOnce(page([txn({ id: 't-a', description: 'Tea', amount: -10 }), repeated], { totalPages: 2, totalElements: 3 }) as never)
-      .mockResolvedValueOnce(page([repeated, txn({ id: 't-b', description: 'Bus', amount: -5 })], { page: 1, totalPages: 2, totalElements: 3 }) as never);
-
-    renderScreen();
-    await screen.findByText('Rent');
-    fireEvent(screen.getByTestId('ledger-list'), 'endReached');
-
-    expect(await screen.findByText('Bus')).toBeTruthy();
-    expect(screen.getAllByText('Rent')).toHaveLength(1);
-    // 10 + 100 + 5, the repeated 100 counted once.
-    expect(screen.getByText('-₹115')).toBeTruthy();
-  });
-
-  it('says on the Filters button how many of its filters are on, and shows a chip for each', async () => {
-    transactions.search.mockResolvedValue(page([]) as never);
-    renderScreen();
-    await waitFor(() => expect(transactions.search).toHaveBeenCalled());
-
-    openFilters();
-    fireEvent.press(screen.getByLabelText('Filter by status: Transfer'));
-    fireEvent.press(screen.getByLabelText('Show only international transactions'));
-
-    expect(screen.getByLabelText('Filters, 2 on')).toBeTruthy();
-    expect(screen.getByLabelText('Clear filter: Transfer')).toBeTruthy();
-    expect(screen.getByLabelText('Clear filter: International')).toBeTruthy();
-  });
-
-  it('turns a filter off from its chip', async () => {
-    transactions.search.mockResolvedValue(page([]) as never);
-    renderScreen();
-    await waitFor(() => expect(transactions.search).toHaveBeenCalled());
-    openFilters();
-    fireEvent.press(screen.getByLabelText('Filter by status: Transfer'));
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({ status: 'TRANSFER' })));
-
-    fireEvent.press(screen.getByLabelText('Clear filter: Transfer'));
-
-    await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(expect.objectContaining({ status: undefined })));
-    expect(screen.getByLabelText('Filters')).toBeTruthy();
-  });
-
-  it('shows a picked date range as one chip that clears both dates', async () => {
-    const originalOS = Platform.OS;
-    Platform.OS = 'android';
-    try {
-      transactions.search.mockResolvedValue(page([]) as never);
-      renderScreen();
-      await waitFor(() => expect(transactions.search).toHaveBeenCalled());
-      jest.mocked(DateTimePickerAndroid.open).mockImplementation(({ onChange }) => {
-        onChange?.({ type: 'set' } as never, new Date(2026, 6, 1));
-      });
-      openFilters();
-      fireEvent.press(screen.getByLabelText(/From: not set\. Choose a date/));
-
-      const clear = await screen.findByLabelText(/^Clear filter: From /);
-      expect(screen.getByLabelText('Filters, 1 on')).toBeTruthy();
-      fireEvent.press(clear);
-
-      await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(expect.objectContaining({ dateFrom: undefined })));
-      expect(screen.queryByLabelText(/^Clear filter: From /)).toBeNull();
-    } finally {
-      Platform.OS = originalOS;
-    }
-  });
-
-  it('Clear all turns off status, dates and international, and leaves search, type and an arriving filter alone', async () => {
-    mockRouteParams = { filters: { label: 'Dining', nonce: 7, categoryId: 'c-1' } };
-    transactions.search.mockResolvedValue(page([]) as never);
-    renderScreen();
-    await waitFor(() => expect(transactions.search).toHaveBeenCalled());
-    fireEvent.changeText(screen.getByLabelText('Search transactions'), 'tea');
-    fireEvent.press(screen.getByLabelText('Filter: expense'));
-    openFilters();
-    fireEvent.press(screen.getByLabelText('Filter by status: Refund'));
-    fireEvent.press(screen.getByLabelText('Show only international transactions'));
-
-    fireEvent.press(screen.getByLabelText('Clear all filters'));
-
-    await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(expect.objectContaining({
-      status: undefined, international: undefined, dateFrom: undefined, dateTo: undefined,
-      type: 'EXPENSE', keyword: 'tea', categoryId: 'c-1',
-    })));
-    expect(screen.getByLabelText('Clear filter: Dining')).toBeTruthy();
-  });
-
-  it('closes the sheet from a button that says how many match', async () => {
-    transactions.search.mockResolvedValue(page([txn(), txn({ id: 't-2', description: 'Salary' })]) as never);
-    renderScreen();
-    await screen.findByText('Grocery run');
-    openFilters();
-
-    expect(screen.getByTestId('filters-done')).toHaveTextContent('Show 2 transactions');
-    fireEvent.press(screen.getByTestId('filters-done'));
-
-    expect(screen.queryByTestId('filters-done')).toBeNull();
-  });
-
-  it('says Done on that button while the count is loading', async () => {
-    transactions.search.mockReturnValue(new Promise(() => {}));
-    renderScreen();
-    openFilters();
-    expect(screen.getByTestId('filters-done')).toHaveTextContent('Done');
-  });
-
-  it('shows the pinned title and its buttons as soon as the list has moved under the bar', async () => {
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    renderScreen();
-    await screen.findByText('Grocery run');
-    expect(screen.getAllByLabelText('Add transaction')).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: 'Search transactions' })).toBeNull();
-
-    // Still inside the space above the large title: nothing has reached the bar yet.
-    scrollListTo(8);
-    expect(screen.getAllByLabelText('Add transaction')).toHaveLength(1);
-
-    // The large title is still on its way out. The bar covers it from here on, so its own title
-    // and buttons have to be there already.
-    scrollListTo(20);
-
-    expect(screen.getAllByLabelText('Add transaction')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Search transactions' })).toBeTruthy();
-  });
-
-  it('puts the pinned bar away again at the top, and during a pull to refresh', async () => {
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    renderScreen();
-    await screen.findByText('Grocery run');
-
-    scrollListTo(300);
-    expect(screen.getAllByLabelText('Add transaction')).toHaveLength(2);
-    scrollListTo(0);
-    expect(screen.getAllByLabelText('Add transaction')).toHaveLength(1);
-
-    scrollListTo(-80);
-    expect(screen.getAllByLabelText('Add transaction')).toHaveLength(1);
-  });
-
-  // "Never while scrolling" (haptics table): scrolling, even past the pull-to-refresh point,
-  // gives nothing. The impact belongs to the committed pull (RefreshControl's onRefresh).
-  it('gives nothing while scrolling', async () => {
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    renderScreen();
-    await screen.findByText('Grocery run');
-
-    scrollListTo(300);
-    scrollListTo(0);
-    scrollListTo(-80);
-
-    expectHaptics({});
-  });
-
-  it('scrolls to the top from the pinned search button', async () => {
-    const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    renderScreen();
-    await screen.findByText('Grocery run');
-    scrollListTo(300);
-
-    fireEvent.press(screen.getByRole('button', { name: 'Search transactions' }));
-
-    expect(scrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: true });
-    scrollToOffset.mockRestore();
-  });
-
-  it('opens Add from the pinned bar too', async () => {
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    renderScreen();
-    await screen.findByText('Grocery run');
-    scrollListTo(300);
-
-    fireEvent.press(screen.getAllByLabelText('Add transaction')[1]);
-
-    expect(await screen.findByText('Add transaction')).toBeTruthy();
-  });
-
-  it('at large text drops the row avatar and stacks the controls', async () => {
-    useLargeFontScale.mockReturnValue(true);
-    transactions.search.mockResolvedValue(page([txn({ merchant: 'Swiggy' })]) as never);
-
-    renderScreen();
-
-    await screen.findByText('Swiggy');
-    expect(screen.queryByLabelText('Swiggy')).toBeNull();
-    expect(screen.getByTestId('ledger-controls-row')).toHaveStyle({ flexDirection: 'column' });
-  });
-
-  it('starts the list below the status bar, so the refresh spinner is not hidden under it', async () => {
-    // Found on an iPhone 17 Pro simulator: with the list running under the status bar, the
-    // pull-to-refresh spinner sat centred under the camera cut-out and could not be seen. The
-    // pinned bar is what covers the status bar area; the list itself begins under it.
-    const insets = require('react-native-safe-area-context').useSafeAreaInsets() as { top: number };
-    insets.top = 59;
-    try {
-      transactions.search.mockResolvedValue(page([txn()]) as never);
-      renderScreen();
-      await screen.findByText('Grocery run');
-
-      const list = screen.getByTestId('ledger-list');
-      expect(list).toHaveStyle({ marginTop: 59 });
-      expect(StyleSheet.flatten(list.props.contentContainerStyle).paddingTop).toBeUndefined();
-      expect(screen.getByTestId('ledger-pinned-bar')).toHaveStyle({ top: 0, height: 59 + 54 });
-    } finally {
-      insets.top = 0;
-    }
-  });
-
-  it('puts the loading, failed and empty states in a card', async () => {
-    transactions.search.mockResolvedValue(page([]) as never);
-    renderScreen();
-    await screen.findByText(/No transactions yet/i);
-    expect(screen.getByTestId('ledger-state-card')).toBeTruthy();
   });
 });
 
@@ -2602,6 +1507,241 @@ describe('the delete confirmation', () => {
   });
 });
 
+describe('what is shown', () => {
+  const OCTOBER = { dateFrom: '2026-10-01', dateTo: '2026-10-31' };
+
+  it('opens on all dates, with one set of filters for the list, the card and the days', async () => {
+    transactions.search.mockResolvedValue(page([txn({ date: '2026-07-14' }), txn({ id: 't-2', date: '2026-07-02', description: 'Tea' })]) as never);
+    renderScreen();
+    await screen.findByText('Grocery run');
+    expect(screen.getByRole('button', { name: 'All dates. Choose dates' })).toBeTruthy();
+    expect(asked()).toEqual([{ ...DEFAULT_LEDGER_FILTERS, page: 0 }]);
+    await waitFor(() => expect(transactions.summary.mock.calls).toEqual([[{}, 'month'], [{ dateFrom: '2026-07-02', dateTo: '2026-07-14' }, 'day']]));
+  });
+
+  it('asks for the list and every total again when one filter changes', async () => {
+    mockRouteParams = { filters: { label: 'x', nonce: 1, ...OCTOBER } };
+    transactions.search.mockResolvedValue(page([txn({ date: '2026-10-14' })]) as never);
+    renderScreen();
+    await screen.findByText('Grocery run');
+    transactions.summary.mockClear();
+    fireEvent.press(screen.getByRole('button', { name: 'Money out' }));
+    await waitFor(() => expect(asked().at(-1)).toMatchObject({ type: 'EXPENSE', ...OCTOBER }));
+    await waitFor(() => expect(transactions.summary).toHaveBeenCalled());
+    for (const [f] of transactions.summary.mock.calls) expect(f).toMatchObject({ type: 'EXPENSE', ...OCTOBER });
+  });
+
+  it('says how far the statements go', async () => {
+    jest.mocked(accountsApi.list).mockResolvedValue([
+      { id: 'a-1', name: 'HDFC Savings', bank: { shortName: 'HDFC' }, lastStatementPeriodEnd: '2026-10-12' },
+    ] as never);
+    mockRouteParams = { filters: { label: 'x', nonce: 1, ...OCTOBER } };
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    renderScreen();
+    expect(await screen.findByText(/^October is not complete\. Statements go up to 12 Oct( 2026)? for HDFC Savings\.$/)).toBeTruthy();
+  });
+
+  it("writes the row's own share of a bill from the server", async () => {
+    jest.mocked(peopleApi.spendingAdjustments).mockResolvedValue({ sharedByBill: { 't-1': 800 } } as never);
+    transactions.search.mockResolvedValue(page([txn({ amount: 1250 })]) as never);
+    renderScreen();
+    expect(await screen.findByText(/Your share ₹450/)).toBeTruthy();
+  });
+
+  it('opens the category picker from the tile, without the details', async () => {
+    transactions.search.mockResolvedValue(page([txn({ categoryId: 'c-1' } as never)]) as never);
+    renderScreen();
+    fireEvent.press(await screen.findByTestId('category-of-t-1'));
+    expect(await screen.findByLabelText('Search categories')).toBeTruthy();
+    expect(screen.queryByText('Transaction Details')).toBeNull();
+  });
+
+  it('counts what waits to be sorted, and opens Quick sort', async () => {
+    transactions.quickSort.mockResolvedValue({ questions: [{}, {}], waitingTotal: 0, rest: { questions: 3 } } as never);
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    renderScreen();
+    fireEvent.press(await screen.findByRole('button', { name: '5 payees to sort' }));
+    expect(transactions.quickSort).toHaveBeenCalledWith(true);
+    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'CategoryReview', initial: false });
+  });
+
+  it('explains what is counted from the card', async () => {
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    renderScreen();
+    fireEvent.press(await screen.findByRole('button', { name: 'What is counted?' }));
+    expect(screen.getByRole('header', { name: 'What is counted?' })).toBeTruthy();
+  });
+
+  it('puts the loading, failed and empty states in a card', async () => {
+    transactions.search.mockResolvedValue(page([]) as never);
+    renderScreen();
+    expect(screen.getByTestId('ledger-state-card')).toBeTruthy();
+    await screen.findByText('No payments yet');
+    expect(screen.getByTestId('ledger-state-card')).toBeTruthy();
+  });
+
+  it('starts the list below the status bar, so the refresh spinner is not hidden under it', async () => {
+    const insets = require('react-native-safe-area-context').useSafeAreaInsets() as { top: number };
+    insets.top = 59;
+    try {
+      transactions.search.mockResolvedValue(page([txn()]) as never);
+      renderScreen();
+      await screen.findByText('Grocery run');
+      expect(screen.getByTestId('ledger-list')).toHaveStyle({ marginTop: 59 });
+      expect(StyleSheet.flatten(screen.getByTestId('ledger-list').props.contentContainerStyle).paddingTop).toBeUndefined();
+      expect(screen.getByTestId('ledger-pinned-bar')).toHaveStyle({ top: 0, height: 59 + 54 });
+    } finally {
+      insets.top = 0;
+    }
+  });
+
+  it('lists once a row the server returned on two pages', async () => {
+    const repeated = txn({ id: 't-rep', description: 'Rent' });
+    transactions.search
+      .mockResolvedValueOnce(page([txn({ id: 't-a', description: 'Tea' }), repeated], { totalPages: 2, totalElements: 3 }) as never)
+      .mockResolvedValueOnce(page([repeated, txn({ id: 't-b', description: 'Bus' })], { page: 1, totalPages: 2, totalElements: 3 }) as never);
+    renderScreen();
+    await screen.findByText('Rent');
+    fireEvent(screen.getByTestId('ledger-list'), 'endReached');
+    expect(await screen.findByText('Bus')).toBeTruthy();
+    expect(screen.getAllByText('Rent')).toHaveLength(1);
+  });
+
+  it('writes the headings again once the day has changed', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 6, 14, 23, 59), doNotFake: ['queueMicrotask', 'setTimeout', 'setInterval', 'setImmediate'] });
+    try {
+      transactions.search.mockResolvedValue(page([txn({ date: '2026-07-14' })]) as never);
+      renderScreen();
+      expect(await screen.findByText('Today')).toBeTruthy();
+      jest.setSystemTime(new Date(2026, 6, 15, 0, 1));
+      scrollListTo(300); // anything that draws the screen
+      expect(await screen.findByText('Yesterday')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
+describe('the small bar', () => {
+  const shownBar = () => screen.queryByRole('button', { name: /^October 2026, Travel/ });
+  async function openOctober() {
+    mockRouteParams = { filters: { label: 'x', nonce: 1, categoryId: 'c-2', dateFrom: '2026-10-01', dateTo: '2026-10-31' } };
+    transactions.summary.mockResolvedValue(someTotals({ spending: 6240 }));
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    renderScreen();
+    await screen.findByText('Grocery run');
+  }
+
+  it('says what is shown and what it adds up to once the title is under it, and goes to the top', async () => {
+    const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+    await openOctober();
+    scrollListTo(8);
+    expect(shownBar()).toBeNull();
+    scrollListTo(20);
+    expect(screen.getByText('October 2026, Travel')).toBeTruthy();
+    expect(within(shownBar()!).getByText('₹6,240 spent')).toBeTruthy();
+    scrollToOffset.mockClear();
+    fireEvent.press(shownBar()!);
+    expect(scrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: true });
+    scrollToOffset.mockRestore();
+  });
+
+  it('goes away at the top, and during a pull to refresh', async () => {
+    await openOctober();
+    scrollListTo(300);
+    expect(shownBar()).toBeTruthy();
+    scrollListTo(0);
+    expect(shownBar()).toBeNull();
+    scrollListTo(-80);
+    expect(shownBar()).toBeNull();
+    // "Never while scrolling" (haptics table).
+    expectHaptics({});
+  });
+
+  it('opens the search box at the top of the list', async () => {
+    const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+    await openOctober();
+    scrollListTo(300);
+    fireEvent.press(screen.getAllByRole('button', { name: 'Search transactions' }).at(-1)!);
+    expect(scrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: true });
+    expect(screen.getByPlaceholderText('Name, amount or reference')).toBeTruthy();
+    scrollToOffset.mockRestore();
+  });
+
+  it('has no amount while the totals are not known', async () => {
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    transactions.summary.mockRejectedValue(new Error('down'));
+    renderScreen();
+    await screen.findByText('Grocery run');
+    scrollListTo(300);
+    expect(screen.getByTestId('ledger-pinned-bar')).toHaveTextContent(/^All dates[^₹]*$/);
+  });
+});
+
+describe("Android's back button", () => {
+  const pressed: Parameters<typeof BackHandler.addEventListener>[1][] = [];
+  const back = () => { let used: unknown = false; act(() => { used = pressed.at(-1)?.({} as never) ?? false; }); return used; };
+  beforeEach(() => {
+    pressed.length = 0;
+    jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_, run) => {
+      pressed.push(run);
+      return { remove: () => { pressed.splice(pressed.indexOf(run), 1); } } as never;
+    });
+  });
+  afterEach(() => jest.mocked(BackHandler.addEventListener).mockRestore());
+
+  it('goes up one period at a time, then leaves the tab', async () => {
+    mockRouteParams = { filters: { label: 'x', nonce: 1, dateFrom: '2026-10-12', dateTo: '2026-10-12' } };
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    renderScreen();
+    await screen.findByText('Grocery run');
+    expect(back()).toBe(true);
+    expect(screen.getByRole('button', { name: 'October 2026. Choose dates' })).toBeTruthy();
+    expect(back()).toBe(true);
+    expect(screen.getByRole('button', { name: 'All dates. Choose dates' })).toBeTruthy();
+    expect(back()).toBe(false);
+    await waitFor(() => expect(asked().at(-1)).toEqual({ ...DEFAULT_LEDGER_FILTERS, page: 0 }));
+  });
+
+  it('starts what it goes back to at its top', async () => {
+    const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+    mockRouteParams = { filters: { label: 'x', nonce: 1, dateFrom: '2026-10-01', dateTo: '2026-10-31' } };
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    renderScreen();
+    await screen.findByText('Grocery run');
+    scrollListTo(900);
+    scrollToOffset.mockClear();
+    back();
+    expect(scrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: false });
+    scrollToOffset.mockRestore();
+  });
+
+  it('first closes a search opened by hand, and puts its dates back', async () => {
+    mockRouteParams = { filters: { label: 'x', nonce: 1, dateFrom: '2026-10-01', dateTo: '2026-10-31' } };
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    renderScreen();
+    await screen.findByText('Grocery run');
+    searchFor('swiggy');
+    await waitFor(() => expect(asked().at(-1)).toMatchObject({ keyword: 'swiggy' }));
+    expect(back()).toBe(true);
+    expect(screen.getByRole('header', { name: 'Transactions' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'October 2026. Choose dates' })).toBeTruthy();
+  });
+
+  it('is left to a sheet that is open', async () => {
+    mockRouteParams = { filters: { label: 'x', nonce: 1, dateFrom: '2026-10-01', dateTo: '2026-10-31' } };
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    renderScreen();
+    await screen.findByText('Grocery run');
+    fireEvent.press(screen.getByRole('button', { name: /^More filters/ }));
+    expect(back()).toBe(false);
+    fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.press(screen.getByText('Grocery run'));
+    await screen.findByText('Transaction Details');
+    expect(back()).toBe(false);
+  });
+});
+
 describe('searching', () => {
   // With the keyboard up, the list's default swallowed the first tap on a result to close the
   // keyboard (seen on the iOS simulator): finding a payment took two taps.
@@ -2625,21 +1765,28 @@ describe('searching', () => {
     dismiss.mockRestore();
   });
 
-  it('labels the keyboard key Search', async () => {
-    transactions.search.mockResolvedValue(page([txn()]) as never);
-    renderScreen();
-    expect((await screen.findByLabelText('Search transactions')).props.returnKeyType).toBe('search');
-  });
-
-  it('offers a clear button once something is typed, which empties the search', async () => {
+  it('opens the box with the keyboard, and Cancel puts the title and the dates back', async () => {
+    mockRouteParams = { filters: { label: 'x', nonce: 1, dateFrom: '2026-10-01', dateTo: '2026-10-31' } };
     transactions.search.mockResolvedValue(page([txn()]) as never);
     renderScreen();
     await screen.findByText('Grocery run');
-    expect(screen.queryByLabelText('Clear search')).toBeNull();
+    searchFor();
+    const box = screen.getByLabelText('Search transactions');
+    expect(box.props).toMatchObject({ autoFocus: true, returnKeyType: 'search' });
+    fireEvent.changeText(box, 'swiggy');
+    await waitFor(() => expect(asked().at(-1)).toEqual({ ...DEFAULT_LEDGER_FILTERS, keyword: 'swiggy', page: 0 }));
+    fireEvent.press(screen.getByRole('button', { name: 'Cancel search' }));
+    expect(screen.getByRole('header', { name: 'Transactions' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'October 2026. Choose dates' })).toBeTruthy();
+  });
 
-    fireEvent.changeText(screen.getByLabelText('Search transactions'), 'swiggy');
+  it('stays open when the words are cleared, whether typed here or brought by a link', async () => {
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    mockRouteParams = { filters: { label: 'x', nonce: 1, keyword: 'Myntra' } };
+    renderScreen();
+    await screen.findByText('Grocery run');
     fireEvent.press(screen.getByLabelText('Clear search'));
-
+    await waitFor(() => expect(asked().at(-1)).toEqual({ ...DEFAULT_LEDGER_FILTERS, page: 0 }));
     expect(screen.getByLabelText('Search transactions').props.value).toBe('');
     expect(screen.queryByLabelText('Clear search')).toBeNull();
   });
@@ -2708,42 +1855,29 @@ describe('money with people, from the detail sheet', () => {
 });
 
 describe('empty states that offer the next step', () => {
-  it('offers Clear filters when the filters match nothing, and it clears every one of them', async () => {
+  it('offers Show everything when the filters match nothing, and it takes every one of them off', async () => {
     transactions.search.mockResolvedValue(page([]) as never);
     renderScreen();
-    await waitFor(() => expect(transactions.search).toHaveBeenCalled());
-    fireEvent.changeText(screen.getByLabelText('Search transactions'), 'swiggy');
-    fireEvent.press(screen.getByLabelText('Filter: expense'));
-    openFilters();
-    fireEvent.press(screen.getByLabelText('Show only international transactions'));
-    fireEvent.press(screen.getByLabelText('Filter by status: OK'));
-    // The sheet closes on its own Done/close; the empty state sits behind it either way.
-    fireEvent.press(await screen.findByRole('button', { name: 'Clear filters' }));
-
-    await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(expect.objectContaining({
-      keyword: undefined, type: undefined, status: undefined, international: undefined,
-      dateFrom: undefined, dateTo: undefined,
-    })));
-    expect(screen.getByLabelText('Search transactions').props.value).toBe('');
+    fireEvent.press(await screen.findByRole('button', { name: 'Money out' }));
+    showInternational();
+    await waitFor(() => expect(asked().at(-1)).toMatchObject({ type: 'EXPENSE', international: true }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Show everything' }));
+    await waitFor(() => expect(screen.queryByText('No payments match these filters')).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Import a statement' })).toBeNull();
   });
 
-  it('offers Import a statement on an empty ledger, which opens the Import tab', async () => {
+  it('offers Import a statement on an empty ledger, which opens the Import tab, and no card or filters', async () => {
     transactions.search.mockResolvedValue(page([]) as never);
-    mockNavigate.mockClear();
+    transactions.summary.mockResolvedValue(someTotals({ count: 0, spending: 0, received: 0 }));
     renderScreen();
     fireEvent.press(await screen.findByRole('button', { name: 'Import a statement' }));
     expect(mockNavigate).toHaveBeenCalledWith('Import');
     // Recorded as every chosen route to Import is (scripts/check-nav-tracking-coverage.py).
     expect(trackNavigation).toHaveBeenCalledWith('import-statement', 'contextual');
-  });
-
-  it('does not offer Import when the list is empty only because of filters', async () => {
-    transactions.search.mockResolvedValue(page([]) as never);
-    renderScreen();
-    await waitFor(() => expect(transactions.search).toHaveBeenCalled());
-    fireEvent.press(screen.getByLabelText('Filter: expense'));
-    await screen.findByText('No transactions match these filters.');
-    expect(screen.queryByRole('button', { name: 'Import a statement' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'What is counted?' })).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Money out' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Search transactions' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add transaction' })).toBeTruthy();
   });
 });
 
@@ -2757,25 +1891,25 @@ describe('typing a search', () => {
     transactions.search.mockResolvedValue(page([txn()]) as never);
     renderScreen();
     await screen.findByText('Grocery run');
-    const titleRenders = jest.spyOn(titleBar, 'LedgerTitleBlock');
+    searchFor('g');
+    const barRenders = jest.spyOn(titleBar, 'PinnedBar');
     jest.useFakeTimers({ doNotFake: ['queueMicrotask'] });
     transactions.search.mockClear();
 
     const box = screen.getByLabelText('Search transactions');
-    fireEvent.changeText(box, 'g');
     fireEvent.changeText(box, 'gr');
     fireEvent.changeText(box, 'gro');
 
     expect(screen.getByDisplayValue('gro')).toBeTruthy();
-    expect(titleRenders).not.toHaveBeenCalled();
-    await act(async () => { await jest.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS - 1); });
+    expect(barRenders).not.toHaveBeenCalled();
+    await act(async () => { await jest.advanceTimersByTimeAsync(titleBar.SEARCH_DEBOUNCE_MS - 1); });
     expect(transactions.search).not.toHaveBeenCalled();
 
     await act(async () => { await jest.advanceTimersByTimeAsync(1); });
-    expect(titleRenders).toHaveBeenCalled();
-    // One search for what was typed, not one per keystroke: the list's page and the card's totals.
-    expect(transactions.search.mock.calls.map(([f]) => [f.keyword, f.size])).toEqual([['gro', LEDGER_PAGE_SIZE], ['gro', 100]]);
-    titleRenders.mockRestore();
+    expect(barRenders).toHaveBeenCalled();
+    // One search for what was typed, not one per keystroke.
+    expect(asked().map((f) => [f.keyword, f.size])).toEqual([['gro', LEDGER_PAGE_SIZE]]);
+    barRenders.mockRestore();
   });
 
   it('keeps the rows on screen while a typed search loads, then shows its results', async () => {
@@ -2784,24 +1918,19 @@ describe('typing a search', () => {
     await screen.findByText('Grocery run');
     let resolveSearch: (value: unknown) => void = () => {};
     transactions.search.mockReturnValue(new Promise((resolve) => { resolveSearch = resolve as typeof resolveSearch; }));
+    transactions.summary.mockReturnValue(never());
 
-    fireEvent.changeText(screen.getByLabelText('Search transactions'), 'rent');
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({ keyword: 'rent' })));
+    searchFor('rent');
+    await waitFor(() => expect(asked().at(-1)).toMatchObject({ keyword: 'rent' }));
 
     expect(screen.getByText('Grocery run')).toBeTruthy();
-    // The list keeps its rows rather than dropping to its loading state. Only the totals card waits.
     expect(screen.queryByTestId('ledger-state-card')).toBeNull();
-    expect(within(screen.getByTestId('ledger-filtered-card')).getByLabelText('Loading')).toBeTruthy();
-    // The kept rows' count belongs to the previous search, so the count waits for the new one.
-    expect(screen.queryByText('1 transaction')).toBeNull();
+    // The kept rows are the previous search's, but no figure of it stays.
+    expect(screen.getByLabelText('Loading the totals')).toBeTruthy();
 
-    await act(async () => resolveSearch(page([
-      txn({ id: 't-2', description: 'Rent October' }),
-      txn({ id: 't-3', description: 'Rent September' }),
-    ])));
+    await act(async () => resolveSearch(page([txn({ id: 't-2', description: 'Rent October' })])));
     expect(await screen.findByText('Rent October')).toBeTruthy();
     expect(screen.queryByText('Grocery run')).toBeNull();
-    expect(screen.getByText('2 transactions')).toBeTruthy();
   });
 
   it('does not keep a search that found nothing: the next one loads instead of showing its empty state', async () => {
@@ -2809,230 +1938,39 @@ describe('typing a search', () => {
     renderScreen();
     await screen.findByText('Grocery run');
     transactions.search.mockResolvedValue(page([]) as never);
-    fireEvent.changeText(screen.getByLabelText('Search transactions'), 'zzz');
-    await screen.findByText('No transactions match these filters.');
+    searchFor('zzz');
+    await screen.findByText('Nothing found for “zzz”');
     transactions.search.mockReturnValue(never());
 
     fireEvent.changeText(screen.getByLabelText('Search transactions'), 'zz');
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({ keyword: 'zz' })));
+    await waitFor(() => expect(asked().at(-1)).toMatchObject({ keyword: 'zz' }));
 
-    expect(screen.queryByText('No transactions match these filters.')).toBeNull();
+    expect(screen.queryByText(/Nothing found/)).toBeNull();
     expectSkeletonNotSpinner();
   });
 
-  it('still shows the loading state for any change other than the typed search', async () => {
+  it('shows the loading state for any change other than the typed search', async () => {
     transactions.search.mockResolvedValue(page([txn()]) as never);
     renderScreen();
     await screen.findByText('Grocery run');
     transactions.search.mockReturnValue(never());
-
-    fireEvent.press(screen.getByLabelText('Filter: income'));
-
+    fireEvent.press(screen.getByRole('button', { name: 'Money in' }));
     await waitFor(() => expect(screen.queryByText('Grocery run')).toBeNull());
     expectSkeletonNotSpinner();
   });
 
-  it('does not page on from rows kept from the previous search', async () => {
-    transactions.search.mockResolvedValue(page([txn()], { totalPages: 3, totalElements: 60 }) as never);
-    renderScreen();
-    await screen.findByText('Grocery run');
-    transactions.search.mockReturnValue(never());
-    fireEvent.changeText(screen.getByLabelText('Search transactions'), 'rent');
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({ keyword: 'rent' })));
-    transactions.search.mockClear();
-
-    fireEvent(screen.getByTestId('ledger-list'), 'onEndReached', { distanceFromEnd: 0 });
-
-    expect(transactions.search).not.toHaveBeenCalled();
-  });
-
-  it('searches for a cleared box at once when Clear filters is pressed, with no typing still waiting', async () => {
+  it('drops a search still waiting when everything is asked for', async () => {
     transactions.search.mockResolvedValue(page([]) as never);
     renderScreen();
-    await screen.findByText('No transactions yet. Import a statement to get started.');
-    fireEvent.press(screen.getByLabelText('Filter: expense'));
-    await screen.findByText('No transactions match these filters.');
+    await screen.findByText('No payments yet');
+    fireEvent.press(screen.getByRole('button', { name: 'Money out' }));
+    await screen.findByText('No payments match these filters');
     jest.useFakeTimers({ doNotFake: ['queueMicrotask'] });
-    fireEvent.changeText(screen.getByLabelText('Search transactions'), 'rent');
-    transactions.search.mockClear();
-
-    fireEvent.press(screen.getByRole('button', { name: 'Clear filters' }));
-    await act(async () => { await jest.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS * 2); });
-
-    expect(screen.getByLabelText('Search transactions').props.value).toBe('');
-    expect(transactions.search).toHaveBeenCalled();
-    for (const [request] of transactions.search.mock.calls) {
-      expect(request).toEqual(expect.objectContaining({ keyword: undefined, type: undefined }));
-    }
-  });
-});
-
-describe('differsOnlyInKeyword', () => {
-  const base = { ...DEFAULT_LEDGER_FILTERS, type: 'EXPENSE' };
-  it('holds when only the typed search differs', () => {
-    expect(differsOnlyInKeyword({ ...base, keyword: 'a' }, { ...base, keyword: 'ab' })).toBe(true);
-    expect(differsOnlyInKeyword(base, { ...base, keyword: 'ab' })).toBe(true);
-  });
-  it('fails for any other difference, including one filter present on one side only', () => {
-    expect(differsOnlyInKeyword(base, { ...base, type: 'INCOME' })).toBe(false);
-    expect(differsOnlyInKeyword(base, { ...base, categoryId: 'c-1' })).toBe(false);
-    expect(differsOnlyInKeyword({ ...base, dateFrom: '2026-10-01' }, base)).toBe(false);
-  });
-});
-
-// Found 2026-11-18 following a budget's "See transactions": the chip said "Shopping · Nov 26" and
-// the list held that category's 2 rows (₹8,400), while Expenses still said ₹22,700, the whole
-// month. The card read the dashboard's month figures, which no filter on this screen reaches.
-describe('LedgerScreen summary card follows the filters', () => {
-  const MONTH_SUMMARY = {
-    monthlyIncome: 90000, monthlyExpense: 22700, incomeDeltaPct: null, expenseDeltaPct: null,
-    netCashFlow: 67300, netDeltaPct: null, savingsRatePct: 75, currentBalance: 50000,
-    reportingMonth: '2026-11', reportingMonthIsCurrent: true,
-  };
-  const shopping = [
-    txn({ id: 's1', date: '2026-11-05', description: 'Shoes', amount: 5000, categoryId: 'c-1' }),
-    txn({ id: 's2', date: '2026-11-09', description: 'Jacket', amount: 3400, categoryId: 'c-1' }),
-  ];
-  const everything = [
-    ...shopping,
-    txn({ id: 'o1', date: '2026-11-03', description: 'Rent', amount: 14300, categoryId: 'c-2' }),
-    txn({ id: 'o2', date: '2026-11-01', description: 'Salary', amount: 90000, type: 'INCOME', categoryId: 'c-2' }),
-  ];
-  const shoppingLink: LedgerDrillThroughFilters = {
-    categoryId: 'c-1', dateFrom: '2026-11-01', dateTo: '2026-11-30', label: 'Shopping · Nov 26', nonce: 1,
-  };
-
-  beforeEach(() => {
-    dashboard.summary.mockResolvedValue(MONTH_SUMMARY as never);
-    // Answers like the server: a category narrows the rows, and the count is the narrowed one.
-    transactions.search.mockImplementation((f) => {
-      const rows = f.categoryId ? everything.filter((t) => t.categoryId === f.categoryId) : everything;
-      return Promise.resolve(page(rows)) as never;
-    });
-  });
-
-  it('shows the filtered rows\' totals, not the whole month\'s, after a budget link', async () => {
-    mockRouteParams = { filters: shoppingLink };
-    renderScreen();
-
-    expect(await screen.findByTestId('filtered-money-out')).toHaveTextContent('₹8,400');
-    expect(screen.getByTestId('filtered-money-in')).toHaveTextContent('₹0');
-    expect(screen.queryByTestId('ledger-month-card')).toBeNull();
-    expect(screen.queryByTestId('kpi-Expenses')).toBeNull();
-  });
-
-  it('keeps the month card when no filter is on', async () => {
-    renderScreen();
-
-    expect(await screen.findByTestId('ledger-month-card')).toBeTruthy();
-    expect(screen.queryByTestId('ledger-filtered-card')).toBeNull();
-    // The list's own request is the only one: nothing is added up for a card that is not shown.
-    await screen.findByText('Shoes');
-    expect(transactions.search.mock.calls.every(([f]) => f.size === LEDGER_PAGE_SIZE)).toBe(true);
-  });
-
-  it('goes back to the month card when the filter is cleared', async () => {
-    mockRouteParams = { filters: shoppingLink };
-    renderScreen();
-    await screen.findByTestId('filtered-money-out');
-
-    fireEvent.press(screen.getByLabelText('Clear filter: Shopping · Nov 26'));
-
-    expect(await screen.findByTestId('ledger-month-card')).toBeTruthy();
-    expect(screen.queryByTestId('ledger-filtered-card')).toBeNull();
-  });
-
-  it('follows a filter chosen on this screen too', async () => {
-    renderScreen();
-    await screen.findByTestId('ledger-month-card');
-
-    fireEvent.press(screen.getByLabelText('Filter: income'));
-
-    expect(await screen.findByTestId('ledger-filtered-card')).toBeTruthy();
-    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'INCOME', size: 100 })));
-  });
-
-  it('adds up every matching row, not only the page the list has loaded', async () => {
-    const many = Array.from({ length: 250 }, (_, i) => txn({ id: `m${i}`, date: '2026-11-15', amount: 100, categoryId: 'c-1' }));
-    transactions.search.mockImplementation((f) => {
-      const start = f.after ? many.findIndex((t) => t.id === f.after) + 1 : 0;
-      const rest = many.slice(start);
-      const size = Math.min(f.size ?? 20, 100);
-      return Promise.resolve(page(rest.slice(0, size), { size, totalElements: rest.length, totalPages: Math.ceil(rest.length / size) })) as never;
-    });
-    mockRouteParams = { filters: shoppingLink };
-    renderScreen();
-
-    await waitFor(() => expect(screen.getByTestId('filtered-money-out')).toHaveTextContent('₹25,000'));
-  });
-
-  it('shows a placeholder, never the month\'s figures, while the totals load', async () => {
-    transactions.search.mockImplementation((f) => (f.size === 100 ? never() : Promise.resolve(page(shopping))) as never);
-    mockRouteParams = { filters: shoppingLink };
-    renderScreen();
-
-    expect(await screen.findByTestId('ledger-filtered-card')).toBeTruthy();
-    await screen.findByText('Shoes');
-    expect(screen.queryByTestId('ledger-month-card')).toBeNull();
-    expect(screen.queryByTestId('filtered-money-out')).toBeNull();
-  });
-
-  it('holds the placeholder while a linked category name waits for the category list', async () => {
-    categories.list.mockReturnValue(never());
-    mockRouteParams = { filters: { categoryName: 'Food', dateFrom: '2026-11-01', label: 'Food · Nov 26', nonce: 2 } };
-    renderScreen();
-
-    expect(await screen.findByTestId('ledger-filtered-card')).toBeTruthy();
-    expect(screen.queryByTestId('ledger-month-card')).toBeNull();
-    expect(transactions.search).not.toHaveBeenCalled();
-  });
-
-  it('does not show totals cached for the same dates while a linked category is still resolving', async () => {
-    categories.list.mockReturnValue(never());
-    mockRouteParams = { filters: { dateFrom: '2026-11-01', dateTo: '2026-11-30', label: 'Nov 26', nonce: 3 } };
-    renderScreen();
-    expect(await screen.findByTestId('filtered-money-out')).toHaveTextContent('₹22,700');
-
-    // The same dates, now with a category that cannot be resolved yet: until it is, those totals
-    // are the whole month's, not the category's. Scrolling renders the screen with the new link.
-    mockRouteParams = { filters: { categoryName: 'Food', dateFrom: '2026-11-01', dateTo: '2026-11-30', label: 'Food · Nov 26', nonce: 4 } };
-    scrollListTo(500);
-
-    await waitFor(() => expect(screen.queryByTestId('filtered-money-out')).toBeNull());
-    expect(within(screen.getByTestId('ledger-filtered-card')).getByLabelText('Loading')).toBeTruthy();
-  });
-
-  it('says the totals failed rather than showing zero, and the retry asks again', async () => {
-    let totalsUp = false;
-    transactions.search.mockImplementation((f) => {
-      if (f.size === 100 && !totalsUp) return Promise.reject(new Error('down')) as never;
-      return Promise.resolve(page(shopping)) as never;
-    });
-    mockRouteParams = { filters: shoppingLink };
-    renderScreen();
-
-    expect(await screen.findByText("We couldn't add these up.")).toBeTruthy();
-    expect(screen.queryByTestId('filtered-money-out')).toBeNull();
-
-    totalsUp = true;
-    fireEvent.press(within(screen.getByTestId('ledger-filtered-card')).getByRole('button', { name: 'Try again' }));
-
-    await waitFor(() => expect(screen.getByTestId('filtered-money-out')).toHaveTextContent('₹8,400'));
-  });
-
-  it('asks for the totals again on pull to refresh', async () => {
-    mockRouteParams = { filters: shoppingLink };
-    renderScreen();
-    await screen.findByTestId('filtered-money-out');
-    const totalsRequests = () => transactions.search.mock.calls.filter(([f]) => f.size === 100).length;
-    const before = totalsRequests();
-
-    await act(async () => {
-      screen.UNSAFE_getByType(RefreshControl).props.onRefresh();
-    });
-
-    await waitFor(() => expect(totalsRequests()).toBeGreaterThan(before));
+    searchFor('rent');
+    fireEvent.press(screen.getByRole('button', { name: 'Show everything' }));
+    await act(async () => { await jest.advanceTimersByTimeAsync(titleBar.SEARCH_DEBOUNCE_MS * 2); });
+    expect(asked().some((f) => f.keyword)).toBe(false);
+    expect(screen.queryByDisplayValue('rent')).toBeNull();
   });
 });
 
