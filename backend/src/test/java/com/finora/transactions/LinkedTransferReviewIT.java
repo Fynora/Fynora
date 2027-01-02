@@ -44,6 +44,7 @@ class LinkedTransferReviewIT extends AbstractIntegrationTest {
     @Autowired private TransactionRepository transactionRepository;
     @Autowired private ReconciliationService reconciliationService;
     @Autowired private TransactionService transactionService;
+    @Autowired private TransactionExplanationService explanations;
     @Autowired private JwtService jwtService;
     @Autowired private RefreshTokenRepository refreshTokens;
 
@@ -110,6 +111,31 @@ class LinkedTransferReviewIT extends AbstractIntegrationTest {
         assertThat(reload(in).isNeedsCategoryReview()).as("untouched partner waits again").isTrue();
     }
 
+    /** The reason as it is stored and read back, for both ways a pair is made. */
+    @Test
+    void bothSidesOfATransferSayWhyInPlainEnglish() {
+        UUID out = waiting(savingsA, Transaction.Type.EXPENSE, "NEFT TO SELF TRANSFER 100000000001", "5000.00", 1);
+        UUID in = waiting(savingsB, Transaction.Type.INCOME, "NEFT FROM SELF TRANSFER 100000000001", "5000.00", 2);
+        UUID markedOut = waiting(savingsA, Transaction.Type.EXPENSE, "SAMPLE PAYMENT", "125000.00", 1);
+        UUID markedIn = waiting(savingsB, Transaction.Type.INCOME, "SAMPLE RECEIPT", "124990.50", 20);
+
+        reconciliationService.reconcileForUser(user.getId());
+        transactionService.markTransfer(user.getId(), markedOut, markedIn);
+
+        for (UUID id : new UUID[] {out, in}) {
+            var match = explanations.explain(user.getId(), id).reconciliation();
+            assertThat(match.summary()).startsWith("Matched as a transfer between your own accounts").endsWith(", 1 day apart.");
+            assertThat(match.evidence()).startsWith("One payment went out and the other came in", "Same amount on both sides")
+                    .anyMatch(line -> line.matches("1 day apart\\. A match can be up to \\d+ days apart\\."));
+        }
+        for (UUID id : new UUID[] {markedOut, markedIn}) {
+            var match = explanations.explain(user.getId(), id).reconciliation();
+            assertThat(match.summary()).isEqualTo("You marked this as a transfer between your own accounts, 19 days apart.");
+            assertThat(match.evidence()).containsExactly("One payment went out and the other came in",
+                    "The amounts differ by ₹9.50", "19 days apart");
+        }
+    }
+
     private UUID account(String name) {
         Account a = new Account();
         a.setUserId(user.getId());
@@ -120,12 +146,16 @@ class LinkedTransferReviewIT extends AbstractIntegrationTest {
     }
 
     private UUID waiting(UUID account, Transaction.Type type, String description) {
+        return waiting(account, type, description, "5000", 1);
+    }
+
+    private UUID waiting(UUID account, Transaction.Type type, String description, String amount, int dayOfOctober) {
         Transaction t = new Transaction();
         t.setUserId(user.getId());
         t.setAccountId(account);
         t.setCategoryId(otherId);
-        t.setTxnDate(LocalDate.of(2026, 10, 1));
-        t.setAmount(BigDecimal.valueOf(5000));
+        t.setTxnDate(LocalDate.of(2026, 10, dayOfOctober));
+        t.setAmount(new BigDecimal(amount));
         t.setTxnType(type);
         t.setDescription(description);
         t.setDecisionSource(Transaction.DecisionSource.MERCHANT_DEFAULT);
