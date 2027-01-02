@@ -18,7 +18,7 @@ that amounts are shown only when a statement proves them.
 
 ## 2. What the person sees
 
-Typing screen (opens straight from the link, after the app lock):
+Typing screen (opens straight from the link, after the app lock; rule 8 has the one exception):
 
 ```
   Quick note                              X
@@ -81,6 +81,10 @@ After a statement is imported (step 2 only):
    date are not changed. The join can be undone.
 7. A cash note is never matched to a bank row and is shown apart, as the person's own record.
 8. The link carries no information. It only opens the typing screen, and only after the app lock.
+   One exception, added on 2 January 2027 and off until the person turns it on: with "Write notes
+   without unlocking" on, a link that arrives at the lock screen opens a box for writing a note in
+   front of the lock. The box shows nothing saved before and leads nowhere but back to the lock
+   (`docs/superpowers/specs/2027-01-02-note-without-unlock-design.md`).
 
 ## 4. Ways considered
 
@@ -144,7 +148,9 @@ an import, the yes or no answer, undo.
   link can reach the app a moment before the app locks, and on an iPhone simulator the box then had the
   keyboard again just after the lock came down, over the lock's own number pad.
 - A link that arrives before sign-in, during "Set a PIN", or while only the lock screen is showing is kept
-  until the app is on the screen, then opens the typing screen once. Signing out forgets it.
+  until the app is on the screen, then opens the typing screen once. Signing out forgets it. (With
+  "Write notes without unlocking" on, the lock screen takes the link for its own box instead, and the
+  typing screen does not open afterwards: rule 8.)
 - Half-typed text survives the app closing, and is offered back next time.
 - Free for everyone, not a Plus feature.
 - Phone only. The website does not show notes in this version.
@@ -250,7 +256,8 @@ today.
 
 - The app opens from web links such as `/app/imports`, through one link reader that also
   understands the app's own link form.
-- The app lock (PIN or face) sits in front of every screen.
+- The app lock (PIN or face) sits in front of every screen. (True on that day. Rule 8 has the one
+  exception added since.)
 - Every payment already has a note field. Nothing fills it when a payment is made.
 - Dashboard quick actions hold three rows today: Import statement, Add transaction, Add Goal.
 - A typed payment today is saved as a real payment and changes the account balance.

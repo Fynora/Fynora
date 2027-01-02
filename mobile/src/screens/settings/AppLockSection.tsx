@@ -6,6 +6,8 @@ import { AppSwitch } from '../../components/AppSwitch';
 import { Button } from '../../components/Button';
 import { PinPad } from '../../components/PinPad';
 import { PinSetup } from '../../components/PinSetup';
+import { NoteWithoutUnlockSwitch } from '../../components/notes/NoteWithoutUnlockSwitch';
+import { useQuickNotesOn } from '../../components/notes/useQuickNotes';
 import { SkeletonGroup, SkeletonSettingsRow } from '../../components/skeletons/Skeletons';
 import { useAuth } from '../../context/AuthContext';
 import * as appLock from '../../lib/appLock';
@@ -20,6 +22,10 @@ import { spacing, useTheme } from '../../theme';
  * Turning biometrics ON requires a real successful scan before the setting takes effect -- a bare
  * switch flip would let someone turn it on and never discover their fingerprint is not enrolled
  * until the next time the lock screen tries it.
+ *
+ * Under them, for a person who has quick notes: "Write notes without unlocking", the one thing the
+ * lock can be told to let through (design 2027-01-02). It is off until they turn it on here or on the
+ * page about Back Tap.
  */
 export function AppLockSection() {
   const c = useTheme();
@@ -34,6 +40,8 @@ export function AppLockSection() {
   const [error, setError] = useState<string | null>(null);
   const [changingPin, setChangingPin] = useState(false);
   const [pinChanged, setPinChanged] = useState(false);
+  // Only once the server has said this person has quick notes: without them the link opens nothing.
+  const { on: hasQuickNotes } = useQuickNotesOn();
 
   useEffect(() => {
     let cancelled = false;
@@ -166,6 +174,7 @@ export function AppLockSection() {
     <View>
       {changePinRow}
       {biometricRow}
+      {hasQuickNotes ? <NoteWithoutUnlockSwitch /> : null}
     </View>
   );
 }

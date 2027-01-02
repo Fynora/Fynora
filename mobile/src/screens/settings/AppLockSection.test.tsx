@@ -3,6 +3,8 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppLockSection } from './AppLockSection';
+import { entitlementsApi } from '../../api/endpoints';
+import { __resetNoteWithoutUnlockForTests } from '../../lib/noteWithoutUnlock';
 import { AuthProvider } from '../../context/AuthContext';
 import * as pinLock from '../../lib/pinLock';
 import { ThemeProvider } from '../../theme';
@@ -43,6 +45,44 @@ async function typePin(pin: string) {
     });
   }
 }
+
+const NOTE_SWITCH = 'Write notes without unlocking';
+const planWith = (features: Record<string, boolean>) => ({ planCode: 'FREE', planName: 'Free', features });
+let plan: jest.SpyInstance;
+beforeEach(() => {
+  __resetNoteWithoutUnlockForTests();
+  plan = jest.spyOn(entitlementsApi, 'mine').mockResolvedValue(planWith({}));
+});
+afterEach(() => plan.mockRestore());
+
+// Design: docs/superpowers/specs/2027-01-02-note-without-unlock-design.md.
+describe('Write notes without unlocking, in Settings', () => {
+  it('is offered to a person who has quick notes, off until they turn it on', async () => {
+    plan.mockResolvedValue(planWith({ QUICK_NOTES: true }));
+    renderSection();
+
+    const toggle = await screen.findByLabelText(NOTE_SWITCH);
+    expect(toggle.props.value).toBe(false);
+    await act(async () => fireEvent(toggle, 'valueChange', true));
+    expect(await SecureStore.getItemAsync('finora_note_without_unlock')).toBe('true');
+    expect(screen.getByLabelText(NOTE_SWITCH).props.value).toBe(true);
+  });
+
+  it('is not offered to a person who does not have quick notes', async () => {
+    renderSection();
+    await screen.findByText('Change PIN');
+    await act(async () => {});
+    expect(screen.queryByLabelText(NOTE_SWITCH)).toBeNull();
+  });
+
+  it('is not offered while the plan cannot be read', async () => {
+    plan.mockRejectedValue(new Error('Network Error'));
+    renderSection();
+    await screen.findByText('Change PIN');
+    await act(async () => {});
+    expect(screen.queryByLabelText(NOTE_SWITCH)).toBeNull();
+  });
+});
 
 describe('AppLockSection', () => {
   // Bug found in review (Track D/D1/D6): isEnabled()'s fail-closed `true` is correct for

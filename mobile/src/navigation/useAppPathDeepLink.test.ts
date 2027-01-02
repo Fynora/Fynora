@@ -1,6 +1,7 @@
 import { renderHook } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 import { isClaimedPath, resetLaunchUrlGuards } from '../lib/appLinks';
+import { __resetNoteWithoutUnlockForTests, setLinkTaker, takeWaitingNoteLink } from '../lib/noteWithoutUnlock';
 import { parseAppPathDeepLink, useAppPathDeepLink, useAppPathLinkInbox } from './useAppPathDeepLink';
 
 const getInitialURLSpy = jest.spyOn(Linking, 'getInitialURL');
@@ -602,5 +603,180 @@ describe('a link and the app lock', () => {
     mountNavigator(app, { ready: true, signedIn: true });
 
     expect(app.navigate).not.toHaveBeenCalled();
+  });
+
+  // "Write notes without unlocking" (docs/superpowers/specs/2027-01-02-note-without-unlock-design.md):
+  // the lock may take the quick-note link for a box it draws in front of itself. A link it took opens
+  // nothing else; a link it left is opened exactly as before.
+  describe('the quick note link and the box in front of the lock', () => {
+    const NOTE = 'finora://app/note';
+    const SETTINGS = 'https://app.fynora.net/app/settings';
+    const lockTakes = (takes: boolean) => {
+      const taker = jest.fn(() => takes);
+      setLinkTaker(taker);
+      return taker;
+    };
+
+    beforeEach(() => __resetNoteWithoutUnlockForTests());
+    afterEach(() => __resetNoteWithoutUnlockForTests());
+
+    it('does not open the typing screen under the lock when the lock took the link', async () => {
+      const taker = lockTakes(true);
+      const app = navigator();
+      mountNavigator(app, { ready: true, signedIn: true });
+      await settle();
+
+      arrive(NOTE);
+      expect(taker).toHaveBeenCalledTimes(1);
+      expect(app.navigate).not.toHaveBeenCalled();
+    });
+
+    it('opens the typing screen as before when the lock left the link', async () => {
+      const taker = lockTakes(false);
+      const app = navigator();
+      mountNavigator(app, { ready: true, signedIn: true });
+      await settle();
+
+      arrive(NOTE);
+      expect(taker).toHaveBeenCalledTimes(1);
+      expect(app.navigate).toHaveBeenCalledTimes(1);
+      expect(app.navigate).toHaveBeenCalledWith('QuickNote', { nonce: expect.any(Number) });
+    });
+
+    it('never offers the lock any other link', async () => {
+      const taker = lockTakes(true);
+      mountInbox(true);
+      arrive(SETTINGS);
+      const app = navigator();
+      mountNavigator(app, { ready: true, signedIn: true });
+      await settle();
+      arrive(SETTINGS);
+
+      expect(taker).not.toHaveBeenCalled();
+      expect(app.navigate).toHaveBeenCalledTimes(2);
+    });
+
+    it('opens nothing after the unlock when the lock took a link that arrived behind it', async () => {
+      const taker = lockTakes(true);
+      mountInbox(true);
+      arrive(NOTE);
+      expect(taker).toHaveBeenCalledTimes(1);
+
+      const app = navigator();
+      mountNavigator(app, { ready: true, signedIn: true });
+      await settle();
+      expect(app.navigate).not.toHaveBeenCalled();
+    });
+
+    it('still opens, after the unlock, an earlier link that was waiting when the lock took the note link', async () => {
+      lockTakes(true);
+      mountInbox(true);
+      arrive(SETTINGS);
+      arrive(NOTE);
+
+      const app = navigator();
+      mountNavigator(app, { ready: true, signedIn: true });
+      await settle();
+      expect(app.navigate).toHaveBeenCalledTimes(1);
+      expect(app.navigate).toHaveBeenCalledWith('More', { screen: 'Settings', initial: false });
+    });
+
+    it('hands the lock the link the app was opened with, once, and does not open it again after the unlock', async () => {
+      getInitialURLSpy.mockResolvedValue(NOTE);
+      mountInbox(true);
+      await settle();
+
+      expect(takeWaitingNoteLink()).toBe(true);
+      expect(takeWaitingNoteLink()).toBe(false);
+
+      const app = navigator();
+      mountNavigator(app, { ready: true, signedIn: true });
+      await settle();
+      expect(app.navigate).not.toHaveBeenCalled();
+    });
+
+    it('hands it over at once when the lock is already up as the link is read', async () => {
+      const taker = lockTakes(true);
+      getInitialURLSpy.mockResolvedValue(NOTE);
+      mountInbox(true);
+      await settle();
+
+      expect(taker).toHaveBeenCalledTimes(1);
+      expect(takeWaitingNoteLink()).toBe(false);
+      const app = navigator();
+      mountNavigator(app, { ready: true, signedIn: true });
+      await settle();
+      expect(app.navigate).not.toHaveBeenCalled();
+    });
+
+    it('opens the link the app was opened with after the unlock, once, when the lock never asked for it', async () => {
+      lockTakes(false);
+      getInitialURLSpy.mockResolvedValue(NOTE);
+      mountInbox(true);
+      await settle();
+
+      const app = navigator();
+      mountNavigator(app, { ready: true, signedIn: true });
+      await settle();
+      expect(app.navigate).toHaveBeenCalledTimes(1);
+      expect(app.navigate).toHaveBeenCalledWith('QuickNote', { nonce: expect.any(Number) });
+    });
+
+    it('hands the lock a note link that a navigator kept and then left behind', async () => {
+      getInitialURLSpy.mockResolvedValue(NOTE);
+      mountInbox(true);
+      // The navigator that is there while the saved session is read: it reads the launch link, cannot
+      // open it, and goes away when the lock comes up.
+      const early = navigator();
+      const shown = mountNavigator(early, { ready: false, signedIn: true });
+      await settle();
+      expect(takeWaitingNoteLink()).toBe(false);
+      shown.unmount();
+
+      expect(takeWaitingNoteLink()).toBe(true);
+      expect(takeWaitingNoteLink()).toBe(false);
+      const app = navigator();
+      mountNavigator(app, { ready: true, signedIn: true });
+      await settle();
+      expect(early.navigate).not.toHaveBeenCalled();
+      expect(app.navigate).not.toHaveBeenCalled();
+    });
+
+    it('has nothing for the lock when a newer link arrived after the app was opened', async () => {
+      getInitialURLSpy.mockResolvedValue(NOTE);
+      mountInbox(true);
+      await settle();
+      arrive(SETTINGS);
+
+      expect(takeWaitingNoteLink()).toBe(false);
+    });
+
+    it('has nothing for the lock when the app was opened by another link, or by none', async () => {
+      getInitialURLSpy.mockResolvedValue(SETTINGS);
+      const first = mountInbox(true);
+      await settle();
+      expect(takeWaitingNoteLink()).toBe(false);
+      first.unmount();
+
+      getInitialURLSpy.mockResolvedValue(null);
+      mountInbox(true);
+      await settle();
+      expect(takeWaitingNoteLink()).toBe(false);
+    });
+
+    it('has nothing for the lock once the place that keeps links has gone', async () => {
+      getInitialURLSpy.mockResolvedValue(NOTE);
+      const inbox = mountInbox(true);
+      await settle();
+      inbox.unmount();
+      expect(takeWaitingNoteLink()).toBe(false);
+    });
+
+    it('drops a waiting note link at sign-out, so the lock of the next session is not handed it', async () => {
+      const inbox = mountInbox(true);
+      arrive(NOTE);
+      inbox.rerender({ session: false });
+      expect(takeWaitingNoteLink()).toBe(false);
+    });
   });
 });

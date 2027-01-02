@@ -543,6 +543,47 @@ describe('AuthContext referral prompt after a Google/Apple sign-up', () => {
     expect(await SecureStore.getItemAsync('quick_note_unsent_0')).toBeNull();
   });
 
+  // "Write notes without unlocking" is this session's choice on this phone. The next session, which may
+  // be another person's, starts with it off.
+  it('logout turns "Write notes without unlocking" off', async () => {
+    const view = renderAuth();
+    await settle(view);
+    await SecureStore.setItemAsync('finora_note_without_unlock', 'true');
+
+    await act(async () => { auth.logout(); });
+
+    await waitFor(async () => expect(await SecureStore.getItemAsync('finora_note_without_unlock')).toBeNull());
+  });
+
+  it('a sign-in turns "Write notes without unlocking" off before the session starts', async () => {
+    mockedAuthApi.login.mockResolvedValue({ data: SESSION } as never);
+    const view = renderAuth();
+    await settle(view);
+    await SecureStore.setItemAsync('finora_note_without_unlock', 'true');
+
+    await act(async () => { await auth.login('someone@example.com', 'pw'); });
+
+    // No waiting: off by the time signing in has finished.
+    expect(await SecureStore.getItemAsync('finora_note_without_unlock')).toBeNull();
+  });
+
+  it('a session that expires turns "Write notes without unlocking" off too', async () => {
+    const client = require('../api/client');
+    const spy = jest.spyOn(client, 'setSessionCallbacks');
+    mockedAuthApi.login.mockResolvedValue({ data: SESSION } as never);
+    const view = renderAuth();
+    await settle(view);
+    await act(async () => { await auth.login('someone@example.com', 'pw'); });
+    await SecureStore.setItemAsync('finora_note_without_unlock', 'true');
+    const handlers = spy.mock.calls[spy.mock.calls.length - 1][0] as {
+      onSessionExpired: (info: { endedDeliberately: boolean }) => void;
+    };
+
+    await act(async () => { handlers.onSessionExpired({ endedDeliberately: false }); });
+
+    await waitFor(async () => expect(await SecureStore.getItemAsync('finora_note_without_unlock')).toBeNull());
+  });
+
   it('a session that expires forgets a half-typed quick note too', async () => {
     const client = require('../api/client');
     const spy = jest.spyOn(client, 'setSessionCallbacks');

@@ -88,7 +88,9 @@ timeout were not confirmed from an official source.
   call: otherwise anyone who knows the phone's passcode skips the PIN.)
 - **When it asks:** every cold start, and coming back after more than 60 seconds in the background.
   Shorter trips (copying an OTP, a share sheet) do not ask. The existing share and authenticate
-  suppression stays.
+  suppression stays. One thing can be done in front of the lock since 2 January 2027, and only by
+  a person who turned it on: writing a quick note in a box that shows nothing and leads nowhere
+  (`2027-01-02-note-without-unlock-design.md`). The app itself stays locked while that box is up.
 - **Wrong PIN:** 5 wrong PINs in a row sign the user out fully on that phone (same path as the
   existing Sign Out: server logout, local tokens wiped, PIN wiped). The count is stored in
   SecureStore so closing the app does not reset it; a correct PIN or biometric success resets it.

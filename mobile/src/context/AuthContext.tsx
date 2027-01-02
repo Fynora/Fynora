@@ -12,6 +12,7 @@ import { resetChangeSync } from '../lib/changeSync';
 import { forgetActivationAnswered } from '../lib/activationQuestions';
 import { forgetDashboardSwitch } from '../lib/dashboardSwitch';
 import { clearDraft } from '../lib/quickNoteDraft';
+import * as noteWithoutUnlock from '../lib/noteWithoutUnlock';
 import { sweepFileCache } from '../lib/fileCacheSweep';
 import { purgeSharedContainers } from '../lib/sharedContainerSweep';
 import { signOutOfGoogle } from '../lib/googleSession';
@@ -281,6 +282,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // next sign-in on this phone (maybe a different account) sets its own (design 2026-11-10).
     void pinLock.clearPin();
     void appLock.setEnabled(false);
+    // So does the choice to write a note in front of the lock: the next session starts with it off.
+    void noteWithoutUnlock.setOn(false);
   }, [queryClient]);
 
   // The API client can't import navigation or this context (it's imported BY both), so it calls
@@ -503,6 +506,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // here, and waited for, so nothing typed before this sign-in can be offered to, or saved for,
       // the account signing in. A session that ended properly left nothing, so this loses nothing.
       clearDraft(),
+      // "Write notes without unlocking" is turned off at every end of a session too, and for the same
+      // reason it is turned off again here, and waited for: the person signing in never chose it, and
+      // must not find a box in front of their lock because the last person on this phone did.
+      noteWithoutUnlock.setOn(false),
     ]);
     setToken(data.token);
     setEmail(data.email);
