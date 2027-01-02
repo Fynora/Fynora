@@ -50,7 +50,7 @@ describe('ActivationQuestionCard', () => {
     api.question.mockResolvedValue('NO_FILE');
     renderCard();
 
-    expect(await screen.findByText('Last time you looked at adding a statement. What stopped you?')).toBeInTheDocument();
+    expect(await screen.findByText('What got in the way when you tried to add a statement earlier?')).toBeInTheDocument();
   });
 
   // After a first import, NO_FILE no longer applies; coming back to the dashboard must not flash the
@@ -59,13 +59,13 @@ describe('ActivationQuestionCard', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     api.question.mockResolvedValue('NO_FILE');
     const first = render(<QueryClientProvider client={client}><ActivationQuestionCard /></QueryClientProvider>);
-    expect(await screen.findByText('Last time you looked at adding a statement. What stopped you?')).toBeInTheDocument();
+    expect(await screen.findByText('What got in the way when you tried to add a statement earlier?')).toBeInTheDocument();
     first.unmount();
 
     api.question.mockReturnValue(new Promise(() => {}));
     render(<QueryClientProvider client={client}><ActivationQuestionCard /></QueryClientProvider>);
 
-    expect(screen.queryByText('Last time you looked at adding a statement. What stopped you?')).toBeNull();
+    expect(screen.queryByText('What got in the way when you tried to add a statement earlier?')).toBeNull();
   });
 
   // Never an empty card: the question inside would not show once today is answered.
@@ -84,7 +84,7 @@ describe('ActivationQuestionCard', () => {
     api.answer.mockRejectedValue({ response: { status: 409 } });
     const { container } = renderCard();
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
+    await userEvent.click(await screen.findByRole('button', { name: "I don't want to do it now" }));
 
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
@@ -93,7 +93,7 @@ describe('ActivationQuestionCard', () => {
     api.question.mockResolvedValue('NO_FILE');
     renderCard();
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
+    await userEvent.click(await screen.findByRole('button', { name: "I don't want to do it now" }));
 
     expect(await screen.findByText('Thanks.')).toBeInTheDocument();
   });
@@ -121,7 +121,7 @@ describe('ActivationQuestionCard', () => {
   it('closing after an answer sends nothing more', async () => {
     api.question.mockResolvedValue('NO_FILE');
     const { container } = renderCard();
-    await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
+    await userEvent.click(await screen.findByRole('button', { name: "I don't want to do it now" }));
     await screen.findByText('Thanks.');
 
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
@@ -134,7 +134,7 @@ describe('ActivationQuestionCard', () => {
     api.question.mockResolvedValue('NO_FILE');
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const view = render(<QueryClientProvider client={client}><ActivationQuestionCard /></QueryClientProvider>);
-    await screen.findByText('Last time you looked at adding a statement. What stopped you?');
+    await screen.findByText('What got in the way when you tried to add a statement earlier?');
 
     markActivationAnsweredToday();
     view.rerender(<QueryClientProvider client={client}><ActivationQuestionCard /></QueryClientProvider>);
@@ -146,7 +146,7 @@ describe('ActivationQuestionCard', () => {
     api.question.mockResolvedValue('NO_FILE');
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const view = render(<QueryClientProvider client={client}><ActivationQuestionCard /></QueryClientProvider>);
-    await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
+    await userEvent.click(await screen.findByRole('button', { name: "I don't want to do it now" }));
     await screen.findByText('Thanks.');
 
     view.rerender(<QueryClientProvider client={client}><ActivationQuestionCard /></QueryClientProvider>);

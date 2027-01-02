@@ -4529,7 +4529,7 @@ describe('ImportScreen — what stopped you', () => {
     await settle();
 
     expect(await screen.findByText(/too many pages/i)).toBeTruthy();
-    expect(await screen.findByText('What will you do now?')).toBeOnTheScreen();
+    expect(await screen.findByText('What would you like to do now?')).toBeOnTheScreen();
     expect(screen.getByTestId('what-stopped-you-frame')).toBeOnTheScreen();
     expect(question).toHaveBeenCalledWith('REFUSED');
   });
@@ -4548,7 +4548,7 @@ describe('ImportScreen — what stopped you', () => {
 
     // Gate 2b PR 1: a code with curated copy shows that copy (IMPORT_006 now has some).
     expect(await screen.findByText(IMPORT_FAILURE_MESSAGES[errorCode] ?? 'Something went wrong on our side.')).toBeOnTheScreen();
-    expect(screen.queryByText('What will you do now?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What would you like to do now?')).not.toBeOnTheScreen();
     expect(question).not.toHaveBeenCalled();
   });
 
@@ -4596,7 +4596,7 @@ describe('ImportScreen — what stopped you', () => {
     expect(await screen.findByText(/too many pages/i)).toBeTruthy();
     await waitFor(() => expect(question).toHaveBeenCalledWith('REFUSED'));
     await settle();
-    expect(screen.queryByText('What will you do now?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What would you like to do now?')).not.toBeOnTheScreen();
     expect(screen.queryByTestId('what-stopped-you-frame')).not.toBeOnTheScreen();
   });
 
@@ -4609,7 +4609,7 @@ describe('ImportScreen — what stopped you', () => {
     await settle();
 
     await waitFor(() => expect(api.import.stageCsv).toHaveBeenCalled());
-    expect(screen.queryByText('What will you do now?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What would you like to do now?')).not.toBeOnTheScreen();
   });
 
   it('wrongFileTypeDoesNotAsk', async () => {
@@ -4623,7 +4623,7 @@ describe('ImportScreen — what stopped you', () => {
     await settle();
 
     expect(await screen.findByText("This file type isn't supported. Upload your statement as a PDF or CSV.")).toBeOnTheScreen();
-    expect(screen.queryByText('What will you do now?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What would you like to do now?')).not.toBeOnTheScreen();
   });
 
   it('a new file clears the refusal question', async () => {
@@ -4634,11 +4634,11 @@ describe('ImportScreen — what stopped you', () => {
 
     fireEvent.press(await screen.findByText('Choose a file'));
     await settle();
-    expect(await screen.findByText('What will you do now?')).toBeOnTheScreen();
+    expect(await screen.findByText('What would you like to do now?')).toBeOnTheScreen();
 
     fireEvent.press(await screen.findByText('Choose a file'));
     await settle();
-    expect(screen.queryByText('What will you do now?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What would you like to do now?')).not.toBeOnTheScreen();
   });
 
   it('finishingLaterAsksWhatMadeYouStop', async () => {
@@ -4648,13 +4648,13 @@ describe('ImportScreen — what stopped you', () => {
     // Real (not faked) timer -- see "flashes a Completed checkmark" above for why not.toBeOnTheScreen().
     await waitFor(() => expect(screen.queryByTestId('upload-completed')).not.toBeOnTheScreen(), { timeout: 8000 });
     await screen.findByText(/^Import \d+ transaction/);
-    expect(screen.queryByText('What made you stop?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What made it difficult to save your statement?')).not.toBeOnTheScreen();
 
     fireEvent.press(screen.getByText('Finish later'));
     await settle();
 
-    expect(await screen.findByText('What made you stop?')).toBeOnTheScreen();
-    fireEvent.press(screen.getByText('The transactions looked wrong'));
+    expect(await screen.findByText('What made it difficult to save your statement?')).toBeOnTheScreen();
+    fireEvent.press(screen.getByText("The transactions didn't look right"));
     expect(answer).toHaveBeenCalledWith('NOT_CONFIRMED', 'ROWS_LOOKED_WRONG');
   });
 
@@ -4664,13 +4664,13 @@ describe('ImportScreen — what stopped you', () => {
 
     fireEvent.press(await screen.findByText('Choose a file'));
     await settle();
-    fireEvent.press(await screen.findByText('Try another file'));
+    fireEvent.press(await screen.findByText("I'll try another file"));
     expect(await screen.findByText('Thanks.')).toBeOnTheScreen();
 
     fireEvent.press(await screen.findByText('Choose a file'));
     await settle();
     expect(await screen.findByText(/too many pages/i)).toBeTruthy();
-    expect(screen.queryByText('What will you do now?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What would you like to do now?')).not.toBeOnTheScreen();
     // Nor an empty frame where the question would have been.
     expect(screen.queryByTestId('what-stopped-you-frame')).not.toBeOnTheScreen();
   });
@@ -4683,13 +4683,13 @@ describe('ImportScreen — what stopped you', () => {
 
     fireEvent.press(await screen.findByText('Choose a file'));
     await settle();
-    expect(await screen.findByText('What will you do now?')).toBeOnTheScreen();
+    expect(await screen.findByText('What would you like to do now?')).toBeOnTheScreen();
 
     // A second upload starts and never finishes: while it runs, no question shows.
     fireEvent.press(await screen.findByText('Choose a file'));
     await settle();
-    expect(screen.queryByText('What will you do now?')).not.toBeOnTheScreen();
-    expect(screen.queryByText('What made you stop?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What would you like to do now?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What made it difficult to save your statement?')).not.toBeOnTheScreen();
   });
 });
 

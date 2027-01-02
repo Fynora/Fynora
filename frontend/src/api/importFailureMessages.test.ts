@@ -69,7 +69,7 @@ describe('importFailureMessage', () => {
   });
 });
 
-// Gate 2a: "What will you do now?" is asked about a refused statement only.
+// Gate 2a: "What would you like to do now?" is asked about a refused statement only.
 describe('isStatementRefusal', () => {
   it('is true for an import code that judged the file', () => {
     expect(isStatementRefusal(NO_TRANSACTIONS_FOUND)).toBe(true);

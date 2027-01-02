@@ -7,31 +7,31 @@ import type { ActivationAnswer, ActivationMoment, DeletionReason } from '../api/
  */
 export const ACTIVATION_QUESTIONS: Record<ActivationMoment, { question: string; answers: { key: ActivationAnswer; label: string }[] }> = {
   NO_FILE: {
-    question: 'Last time you looked at adding a statement. What stopped you?',
+    question: 'What got in the way when you tried to add a statement earlier?',
     answers: [
-      { key: 'NO_STATEMENT', label: "I don't have my statement" },
+      { key: 'NO_STATEMENT', label: "I don't have a statement to add" },
       { key: 'NOT_COMFORTABLE', label: "I'm not comfortable uploading it" },
-      { key: 'DIDNT_KNOW_HOW', label: "I didn't know how" },
-      { key: 'NO_POINT_YET', label: "I didn't see the point yet" },
-      { key: 'NOT_NOW', label: 'Not now' },
+      { key: 'DIDNT_KNOW_HOW', label: "I wasn't sure how to do it" },
+      { key: 'NO_POINT_YET', label: "I didn't see how it would help" },
+      { key: 'NOT_NOW', label: "I don't want to do it now" },
     ],
   },
   REFUSED: {
-    question: 'What will you do now?',
+    question: 'What would you like to do now?',
     answers: [
-      { key: 'TRY_ANOTHER_FILE', label: 'Try another file' },
+      { key: 'TRY_ANOTHER_FILE', label: "I'll try another file" },
       { key: 'NO_OTHER_STATEMENT', label: "I don't have another statement" },
-      { key: 'DONT_UNDERSTAND_FAILURE', label: "I don't understand why it failed" },
-      { key: 'LEAVE_FOR_NOW', label: 'Leave it for now' },
+      { key: 'DONT_UNDERSTAND_FAILURE', label: "I don't understand what went wrong" },
+      { key: 'LEAVE_FOR_NOW', label: "I'll leave it for now" },
     ],
   },
   NOT_CONFIRMED: {
-    question: 'What made you stop?',
+    question: 'What made it difficult to save your statement?',
     answers: [
-      { key: 'ROWS_LOOKED_WRONG', label: 'The transactions looked wrong' },
-      { key: 'WRONG_FILE', label: 'I uploaded the wrong file' },
-      { key: 'NOT_READY_TO_SAVE', label: "I'm not ready to save it" },
-      { key: 'COME_BACK_LATER', label: "I'll come back to it" },
+      { key: 'ROWS_LOOKED_WRONG', label: "The transactions didn't look right" },
+      { key: 'WRONG_FILE', label: 'I chose the wrong file' },
+      { key: 'NOT_READY_TO_SAVE', label: "I'm not ready to save it yet" },
+      { key: 'COME_BACK_LATER', label: "I'll come back to it later" },
     ],
   },
 };
