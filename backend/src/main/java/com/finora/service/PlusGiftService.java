@@ -184,7 +184,7 @@ public class PlusGiftService {
         User user = userRepository.findById(userId).orElseThrow();
         EmailResult result;
         try {
-            result = emailProvider.sendPlusGiftEmail(user.getEmail(), firstName(user.getFullName()),
+            result = emailProvider.sendPlusGiftEmail(user.getEmail(), ResendRequestEmail.firstNameOf(user.getFullName()),
                     monthsOf(gift), gift.getExpiresAt());
         } catch (RuntimeException e) {
             log.error("Plus gift email failed for user {}", userId, e);
@@ -315,10 +315,5 @@ public class PlusGiftService {
     private User requireUser(UUID userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found."));
-    }
-
-    static String firstName(String fullName) {
-        if (fullName == null || fullName.isBlank()) return null;
-        return fullName.trim().split("\\s+")[0];
     }
 }

@@ -34,7 +34,13 @@ class EmailPropertiesTest {
     @Test
     void isCaseInsensitiveAndIgnoresATrailingSlashOnEitherSide() {
         var props = propsWith("https://app.finoratech.info", "https://admin.finoratech.info/");
-        assertThat(props.resolveBaseUrl("HTTPS://ADMIN.FINORATECH.INFO")).isEqualTo("https://admin.finoratech.info/");
+        assertThat(props.resolveBaseUrl("HTTPS://ADMIN.FINORATECH.INFO")).isEqualTo("https://admin.finoratech.info");
+    }
+
+    /** Every link and the logo in an email is this plus a path: "//email/logo.png" would not load. */
+    @Test
+    void dropsATrailingSlashFromTheUserBaseUrl() {
+        assertThat(propsWith("https://app.example.test/", null).resolveBaseUrl(null)).isEqualTo("https://app.example.test");
     }
 
     @Test

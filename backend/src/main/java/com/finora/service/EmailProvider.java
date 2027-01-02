@@ -11,8 +11,8 @@ import java.time.Instant;
  * provider configured -- a dev-environment convenience, not a production posture).
  *
  * send() is the generic entry point (HTML/plaintext/attachments/template variables -- see
- * EmailMessage); sendPasswordResetEmail/sendWelcomeEmail/sendPasswordChangedEmail are the actual
- * purpose-built emails this app sends today, each building its own EmailMessage internally so
+ * EmailMessage); sendPasswordResetEmail, sendWelcomeEmail and the rest are the purpose-built
+ * emails this app sends today, each building its own EmailMessage internally so
  * callers never construct one by hand for a well-known email type.
  */
 public interface EmailProvider {
@@ -21,6 +21,7 @@ public interface EmailProvider {
     EmailResult send(EmailMessage message);
 
     EmailResult sendPasswordResetEmail(String toEmail, String resetLink);
+    /** Sent once, when the customer's phone number is first verified ({@link WelcomeEmail}). */
     EmailResult sendWelcomeEmail(String toEmail, String fullName);
     /** D-23. Sent at registration, and again if a Google sign-in later finds a matching but
      *  not-yet-verified account (see AuthService.loginWithGoogle) -- the same link either way,
@@ -39,7 +40,18 @@ public interface EmailProvider {
      *  this interface sends, there is no link/button -- the code itself is the credential the user
      *  types back into the app, so the body just displays it prominently. */
     EmailResult sendLoginOtpEmail(String toEmail, String code);
-    EmailResult sendPasswordChangedEmail(String toEmail);
+    /** {@code device}/{@code browser} are the best-effort labels of the request that made the change,
+     *  null-safe like {@link #sendAccountDeactivatedEmail}.
+     *  @param adminAccount an admin-portal account, whose reset page is the portal's own */
+    EmailResult sendPasswordChangedEmail(String toEmail, Instant changedAt, String device, String browser,
+                                         boolean adminAccount);
+    /** {@link SignInAlertNotifier}: a sign-in from a browser or device the account has not recently used.
+     *  Values are the notification row's own params, so {@code time} is already written out and a label
+     *  nobody could work out says "Unknown". */
+    EmailResult sendNewSignInEmail(String toEmail, String device, String browser, String ip, String time,
+                                   boolean adminAccount);
+    /** {@link SignInCodePause}: too many incorrect emailed codes. Same kind of values as above. */
+    EmailResult sendSignInCodePausedEmail(String toEmail, String count, String ip, String time, boolean adminAccount);
     /** Sent to the address an account has just moved AWAY from (ContactChangeNotifier), so its
      *  owner hears about a change they may not have made. It is the last message that address
      *  gets: password reset links go to the new one from here on, which is why the copy asks for a
@@ -66,8 +78,11 @@ public interface EmailProvider {
     /** Sent to the account's owner when repeated wrong passwords lock the account, so someone who
      *  was asleep (or never saw the attempts) still learns that something tried to get in, and from
      *  where. {@code device}/{@code ip} are the best-effort labels of the attempt that tipped the
-     *  account into the lock, null-safe like {@link #sendAccountDeactivatedEmail}. */
-    EmailResult sendAccountLockedEmail(String toEmail, Instant lockedAt, Instant unlocksAt, String device, String ip);
+     *  account into the lock, null-safe like {@link #sendAccountDeactivatedEmail}.
+     *  @param adminAccount     an admin-portal account, whose reset page is the portal's own
+     *  @param canResetPassword false when the account has no phone number, which a reset needs */
+    EmailResult sendAccountLockedEmail(String toEmail, Instant lockedAt, Instant unlocksAt, String device, String ip,
+                                       boolean adminAccount, boolean canResetPassword);
     /** FYN-17. Sent when too many wrong two-step codes pause two-step sign-in for the account.
      *  Reaching the code step needs the first sign-in step (password, a sign-in code, Google or
      *  Apple) to have succeeded, so this tells the owner that step is probably in someone else's

@@ -473,7 +473,10 @@ class EmailNotificationProviderTest {
         verify(emailProvider, org.mockito.Mockito.times(4)).send(captor.capture());
         assertThat(captor.getAllValues()).allSatisfy(m -> {
             assertThat(m.sender()).isEqualTo(EmailMessage.Sender.DEFAULT);
-            assertThat(m.html()).doesNotContain("Reply to this email").contains("First paragraph.<br><br>Second");
+            assertThat(m.html()).doesNotContain("Reply to this email");
+            assertThat(m.text()).contains("First paragraph.\n\nSecond paragraph.");
+            // A button in an email about a password is what a fake one would have.
+            assertThat(m.html()).doesNotContain("bgcolor=\"#1F232B\"");
         });
     }
 
@@ -490,9 +493,8 @@ class EmailNotificationProviderTest {
 
         verify(emailProvider).send(captor.capture());
         EmailMessage sent = captor.getValue();
-        assertThat(sent.html()).contains("FYNORA").contains("We finished importing your statement.");
-        // The fixture is FINANCIAL, so the fallback also carries the opt-out line after the sentence.
-        assertThat(sent.text()).startsWith("We finished importing your statement.\n\n");
+        assertThat(sent.html()).contains("Fynora").contains("We finished importing your statement.");
+        assertThat(sent.text()).startsWith("Statement ready\n\nWe finished importing your statement.\n\n");
     }
 
     /**
@@ -545,7 +547,39 @@ class EmailNotificationProviderTest {
 
         verify(emailProvider).send(captor.capture());
         assertThat(captor.getValue().html()).doesNotContain("notification settings");
-        assertThat(captor.getValue().text()).isEqualTo("Your password was changed.");
+        assertThat(captor.getValue().text()).contains("Your password was changed.").doesNotContain("notification settings");
+    }
+
+    @Test
+    void send_routesTheSignInAlerts_withTheirOwnParams_andSaysWhichSiteTheAccountUses() {
+        User admin = activeUser();
+        admin.setAccountScope(User.SCOPE_ADMIN);
+        when(userRepository.findById(any())).thenReturn(Optional.of(activeUser()), Optional.of(admin));
+        when(emailProvider.sendNewSignInEmail(any(), any(), any(), any(), any(), anyBoolean()))
+                .thenReturn(EmailResult.success(ProviderType.RESEND, "id-1"));
+        when(emailProvider.sendSignInCodePausedEmail(any(), any(), any(), any(), anyBoolean()))
+                .thenReturn(EmailResult.success(ProviderType.RESEND, "id-1"));
+
+        provider.send(notification(NotificationType.NEW_SIGN_IN,
+                Map.of("device", "Mac", "browser", "Chrome", "ip", "203.0.113.4", "time", "t")));
+        provider.send(notification(NotificationType.SIGN_IN_CODE_PAUSED,
+                Map.of("count", "15", "ip", "203.0.113.4", "time", "t")));
+
+        verify(emailProvider).sendNewSignInEmail("user@example.com", "Mac", "Chrome", "203.0.113.4", "t", false);
+        verify(emailProvider).sendSignInCodePausedEmail("user@example.com", "15", "203.0.113.4", "t", true);
+        verify(emailProvider, never()).send(any());
+    }
+
+    /** A type added later must name its kind by its own words, not fall through by accident. */
+    @Test
+    void everyType_hasAKind() {
+        for (NotificationType type : NotificationType.values()) {
+            assertThat(EmailNotificationProvider.kindOf(type)).as(type.name()).isNotNull();
+        }
+        assertThat(EmailNotificationProvider.kindOf(NotificationType.NEW_SIGN_IN))
+                .isEqualTo(com.finora.service.EmailLayout.Kind.SECURITY);
+        assertThat(EmailNotificationProvider.kindOf(NotificationType.STATEMENT_CORRECTED_BY_SUPPORT))
+                .isEqualTo(com.finora.service.EmailLayout.Kind.STATEMENTS);
     }
 
     // --- People Part 17 PR 3: the monthly email, built when it is sent ---

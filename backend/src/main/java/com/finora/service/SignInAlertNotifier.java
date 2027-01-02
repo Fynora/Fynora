@@ -8,18 +8,13 @@ import com.finora.notification.domain.NotificationCategory;
 import com.finora.notification.domain.NotificationChannel;
 import com.finora.notification.domain.NotificationPriority;
 import com.finora.notification.domain.NotificationType;
-import com.finora.entity.ClientPlatform;
-import com.finora.support.ClientIdentity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.EnumSet;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -86,25 +81,21 @@ public class SignInAlertNotifier {
 
     private static final Logger log = LoggerFactory.getLogger(SignInAlertNotifier.class);
 
-    private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
-    private static final DateTimeFormatter WHEN =
-            DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH);
-
     /** What the message says where the request carried nothing to work a label out from. */
     static final String UNKNOWN = "Unknown";
 
     private final NotificationService notificationService;
     private final RequestMetadata requestMetadata;
-    private final ClientIdentity clientIdentity;
+    private final SignInLabels labels;
     private final KnownSignInBrowsers knownSignInBrowsers;
     private final boolean enabled;
 
     public SignInAlertNotifier(NotificationService notificationService, RequestMetadata requestMetadata,
-                               ClientIdentity clientIdentity, KnownSignInBrowsers knownSignInBrowsers,
+                               SignInLabels labels, KnownSignInBrowsers knownSignInBrowsers,
                                @Value("${app.security.sign-in-alert-enabled:true}") boolean enabled) {
         this.notificationService = notificationService;
         this.requestMetadata = requestMetadata;
-        this.clientIdentity = clientIdentity;
+        this.labels = labels;
         this.knownSignInBrowsers = knownSignInBrowsers;
         this.enabled = enabled;
     }
@@ -128,8 +119,8 @@ public class SignInAlertNotifier {
                     NotificationPriority.HIGH,
                     "NEW_SIGN_IN_" + sessionId,
                     channels,
-                    Map.of("device", device(platform()),
-                            "browser", appOrBrowser(platform()),
+                    Map.of("device", orUnknown(labels.device()),
+                            "browser", orUnknown(labels.appOrBrowser()),
                             "ip", orUnknown(requestMetadata.ip()),
                             "time", formatted(Instant.now()))));
         } catch (RuntimeException e) {
@@ -151,41 +142,8 @@ public class SignInAlertNotifier {
         }
     }
 
-    /**
-     * The phone app does not send a browser's user agent, so worked out from that alone a sign-in
-     * from the app read "Device: Other. Browser: Other", which tells the owner nothing. The app says
-     * which platform it is in its own header, and that is used for the label here.
-     *
-     * <p>The header is the client's own claim ({@link ClientIdentity}). That is acceptable for a
-     * label in a message: it decides nothing, and someone who lies about it still causes the alert,
-     * with the real address and time on it.
-     */
-    private ClientPlatform platform() {
-        try {
-            ClientPlatform platform = clientIdentity.platform();
-            return platform == null ? ClientPlatform.WEB : platform;
-        } catch (RuntimeException e) {
-            return ClientPlatform.WEB;
-        }
-    }
-
-    private String device(ClientPlatform platform) {
-        return switch (platform) {
-            case MOBILE_ANDROID -> "Android phone";
-            case MOBILE_IOS -> "iPhone";
-            case WEB -> orUnknown(requestMetadata.device());
-        };
-    }
-
-    private String appOrBrowser(ClientPlatform platform) {
-        return switch (platform) {
-            case MOBILE_ANDROID, MOBILE_IOS -> "Fynora app";
-            case WEB -> orUnknown(requestMetadata.browser());
-        };
-    }
-
     static String formatted(Instant when) {
-        return WHEN.format(when.atZone(INDIA)) + " IST";
+        return ResendEmailProvider.when(when);
     }
 
     private static String orUnknown(String value) {

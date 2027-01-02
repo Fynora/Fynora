@@ -3,7 +3,6 @@ package com.finora.service;
 import com.finora.dto.PasswordChangeDtos.*;
 import com.finora.entity.PasswordChangeSession;
 import com.finora.entity.User;
-import com.finora.util.AfterCommit;
 import com.finora.exception.ApiException;
 import com.finora.repository.PasswordChangeSessionRepository;
 import com.finora.repository.UserRepository;
@@ -55,7 +54,7 @@ public class PasswordChangeService {
     private final PhoneVerificationProvider phoneVerificationProvider;
     private final RefreshTokenService refreshTokenService;
     private final AuditService auditService;
-    private final EmailProvider emailProvider;
+    private final PasswordChangedNotice passwordChangedNotice;
     private final PasswordHistoryService passwordHistoryService;
     private final WeakPasswordGuard weakPasswordGuard = new WeakPasswordGuard();
 
@@ -63,7 +62,7 @@ public class PasswordChangeService {
                                   PasswordEncoder passwordEncoder, GoogleReauthVerifier googleReauthVerifier,
                                   PhoneVerificationProvider phoneVerificationProvider,
                                   RefreshTokenService refreshTokenService, AuditService auditService,
-                                  EmailProvider emailProvider, PasswordHistoryService passwordHistoryService,
+                                  PasswordChangedNotice passwordChangedNotice, PasswordHistoryService passwordHistoryService,
             AdminMfaService twoStep) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
@@ -73,7 +72,7 @@ public class PasswordChangeService {
         this.phoneVerificationProvider = phoneVerificationProvider;
         this.refreshTokenService = refreshTokenService;
         this.auditService = auditService;
-        this.emailProvider = emailProvider;
+        this.passwordChangedNotice = passwordChangedNotice;
         this.passwordHistoryService = passwordHistoryService;
     }
 
@@ -334,18 +333,7 @@ public class PasswordChangeService {
         auditService.record(userId, "OTHER_SESSIONS_REVOKED", "User", userId);
 
         auditService.record(userId, "PASSWORD_CHANGED", "User", userId, Map.of("method", "authenticated_settings_otp_gated"));
-        // BH-016: after commit. Same reasoning as AuthService's three sends -- the provider is an
-        // HTTP call with no read timeout and this method holds a pooled connection, and a
-        // "your password was changed" email for a change that then rolled back is worse than none.
-        String changedEmail = user.getEmail();
-        AfterCommit.run("password changed email", () -> {
-            EmailResult changedEmailResult = emailProvider.sendPasswordChangedEmail(changedEmail);
-            // recordEvenOnRollback, not record: inside an after-commit step a plain record() joins
-            // the transaction that has just committed and the row is never stored.
-            auditService.recordEvenOnRollback(userId, "EMAIL_SENT", "User", userId, Map.of(
-                    "type", "password_changed", "provider", changedEmailResult.provider().name(),
-                    "success", changedEmailResult.success()));
-        });
+        passwordChangedNotice.send(user, now);
 
         return new CompleteResponse(completeMessage(true), true);
     }

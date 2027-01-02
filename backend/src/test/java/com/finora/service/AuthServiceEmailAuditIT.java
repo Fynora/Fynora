@@ -31,8 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * with a same-thread stub, so none of them can see this: a mock records that the call happened, not
  * whether a real transaction would have kept it. Only a real Postgres commit can.
  *
- * <p>Two of the three flows below (welcome + email verification) come from the same
- * {@link AuthService#register} call, so one call proves both. Account reactivation gets its own
+ * <p>The welcome goes out later, when the phone number is verified: {@code WelcomeEmailIT}. Account
+ * reactivation gets its own
  * setup since {@code AuthServiceReactivateTest} never asserted on its {@code EMAIL_SENT} row at
  * all -- a real gap uncovered while investigating this bug, not merely an existing assertion this
  * class had to re-home.
@@ -47,7 +47,7 @@ class AuthServiceEmailAuditIT extends AbstractIntegrationTest {
     @Autowired private PlatformSettingsService platformSettingsService;
 
     @Test
-    void registerRecordsBothTheWelcomeAndVerificationEmailAudits() {
+    void registerRecordsTheVerificationEmailAudit_andTheWelcomeWaitsForThePhone() {
         String email = "register-audit-it-" + UUID.randomUUID() + "@example.com";
         authService.register(new RegisterRequest(
                 email, "Tm9-vexing-Lantern", "Audit IT User", "+919876500011", null)); // synthetic-ok
@@ -57,10 +57,8 @@ class AuthServiceEmailAuditIT extends AbstractIntegrationTest {
         List<AuditLog> rows = auditLogRepository.findByUserIdOrderByCreatedAtDesc(userId);
 
         assertThat(rows)
-                .as("welcome email audit -- must survive AfterCommit.run, not silently vanish")
-                .anySatisfy(a -> assertThat(a.getAction()).isEqualTo("EMAIL_SENT"))
                 .filteredOn(a -> "EMAIL_SENT".equals(a.getAction()) && "welcome".equals(a.getMetadata().get("type")))
-                .hasSize(1);
+                .isEmpty();
         assertThat(rows)
                 .as("email verification audit -- must survive AfterCommit.run, not silently vanish")
                 .filteredOn(a -> "EMAIL_SENT".equals(a.getAction())

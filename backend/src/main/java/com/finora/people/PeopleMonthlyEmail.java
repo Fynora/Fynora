@@ -1,6 +1,7 @@
 package com.finora.people;
 
 import com.finora.config.EmailProperties;
+import com.finora.service.EmailBody;
 import com.finora.service.EmailLayout;
 import com.finora.service.EmailMessage;
 import com.finora.util.Rupees;
@@ -14,7 +15,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.stereotype.Component;
-import org.springframework.web.util.HtmlUtils;
 
 /**
  * People Part 17 PR 3: the monthly "With people" email, built when it is sent (Sid, 2026-12-11), so names
@@ -50,37 +50,35 @@ public class PeopleMonthlyEmail {
         String monthName = s.month().format(MONTH);
         String subject = "Your monthly summary of money with people: " + monthName;
         String peopleUrl = baseUrl + PEOPLE_PATH;
-        String manageUrl = baseUrl + EmailLayout.NOTIFICATION_SETTINGS_PATH;
-        StringBuilder html = new StringBuilder();
-        StringBuilder text = new StringBuilder("Your monthly summary of money with people\n").append(monthName).append("\n");
-        html.append(p(esc(monthName), "color:#6b6b6b;margin:0 0 16px 0;"));
+        String heading = "Your monthly summary of money with people";
+        EmailBody body = new EmailBody().p(monthName);
 
         if (!s.lastMonth().isEmpty()) {
-            heading(html, text, "Last month");
-            list(html, text, s.lastMonth(), r -> new String[] {r.name(), phrase(r.kind()), Rupees.format(r.amount())});
+            body.heading("Last month");
+            list(body, s.lastMonth(), r -> new EmailBody.Row(r.name(), phrase(r.kind()), Rupees.format(r.amount())));
         }
         if (!s.owedToYou().isEmpty() || !s.youOwe().isEmpty() || !s.reimbursements().isEmpty()) {
-            heading(html, text, "Still to settle");
+            body.heading("Still to settle");
             if (!s.owedToYou().isEmpty()) {
-                sub(html, text, "Owed to you: " + Rupees.format(s.owedToYouTotal()) + " from " + count(s.owedToYou().size()));
-                list(html, text, s.owedToYou(), r -> new String[] {r.name(), Rupees.format(r.amount()), when(r)});
+                body.small("Owed to you: " + Rupees.format(s.owedToYouTotal()) + " from " + count(s.owedToYou().size()));
+                list(body, s.owedToYou(), r -> new EmailBody.Row(r.name(), when(r), Rupees.format(r.amount())));
             }
             if (!s.youOwe().isEmpty()) {
-                sub(html, text, "You owe: " + Rupees.format(s.youOweTotal()) + " to " + count(s.youOwe().size()));
-                list(html, text, s.youOwe(), r -> new String[] {r.name(), Rupees.format(r.amount()), when(r)});
+                body.small("You owe: " + Rupees.format(s.youOweTotal()) + " to " + count(s.youOwe().size()));
+                list(body, s.youOwe(), r -> new EmailBody.Row(r.name(), when(r), Rupees.format(r.amount())));
             }
             if (!s.reimbursements().isEmpty()) {
-                sub(html, text, "Office reimbursements still pending: " + Rupees.format(s.reimbursementsTotal()));
-                list(html, text, s.reimbursements(),
-                        r -> new String[] {r.employerName(), Rupees.format(r.left()), "bill of " + r.billDate().format(DAY)});
+                body.small("Office reimbursements still pending: " + Rupees.format(s.reimbursementsTotal()));
+                list(body, s.reimbursements(), r -> new EmailBody.Row(r.employerName(),
+                        "bill of " + r.billDate().format(DAY), Rupees.format(r.left())));
             }
         }
-        text.append("\nOpen People: ").append(peopleUrl).append("\n\n")
-                .append("You get this because you turned on the monthly email about money with people. ")
-                .append("Turn it off in your notification settings: ").append(manageUrl);
-        String body = EmailLayout.wrap("Your monthly summary of money with people", html.toString(),
-                new EmailLayout.CtaButton("Open People", peopleUrl), EmailLayout.Footer.SUPPORT_LINK, supportAddress, manageUrl);
-        return new EmailMessage(to, subject, body, text.toString(), null, null, EmailMessage.Sender.DEFAULT);
+        body.button("Open People", peopleUrl)
+                .small("You get this because you turned on the monthly email about money with people.");
+        EmailLayout.Rendered email = EmailLayout.render(new EmailLayout.Frame(EmailLayout.Kind.PEOPLE,
+                "Your summary for " + monthName + ".", EmailLayout.Footer.SUPPORT_LINK, baseUrl, supportAddress,
+                baseUrl + EmailLayout.NOTIFICATION_SETTINGS_PATH), heading, body);
+        return new EmailMessage(to, subject, email.html(), email.text(), null, null, EmailMessage.Sender.DEFAULT);
     }
 
     private static String phrase(PeopleMonthly.Kind kind) {
@@ -101,40 +99,8 @@ public class PeopleMonthlyEmail {
         return n == 1 ? "1 person" : n + " people";
     }
 
-    private static void heading(StringBuilder html, StringBuilder text, String title) {
-        html.append("<h2 style=\"font-size:16px;margin:24px 0 8px 0;\">").append(esc(title)).append("</h2>");
-        text.append("\n").append(title).append("\n").append("-".repeat(title.length())).append("\n");
-    }
-
-    private static void sub(StringBuilder html, StringBuilder text, String line) {
-        html.append(p("<strong>" + esc(line) + "</strong>", "margin:12px 0 4px 0;"));
-        text.append(line).append("\n");
-    }
-
-    private static <T> void list(StringBuilder html, StringBuilder text, List<T> rows, Function<T, String[]> cells) {
-        html.append("<table role=\"presentation\" style=\"width:100%;border-collapse:collapse;\">");
-        for (T row : rows.subList(0, Math.min(MAX_ROWS, rows.size()))) {
-            String[] c = cells.apply(row);
-            html.append("<tr>");
-            for (String cell : c) {
-                html.append("<td style=\"padding:4px 8px 4px 0;\">").append(esc(cell)).append("</td>");
-            }
-            html.append("</tr>");
-            text.append("  ").append(String.join("   ", c)).append("\n");
-        }
-        html.append("</table>");
-        if (rows.size() > MAX_ROWS) {
-            String more = "and " + (rows.size() - MAX_ROWS) + " more";
-            html.append(p(esc(more), "color:#6b6b6b;margin:4px 0;"));
-            text.append("  ").append(more).append("\n");
-        }
-    }
-
-    private static String p(String inner, String style) {
-        return "<p style=\"" + style + "\">" + inner + "</p>";
-    }
-
-    private static String esc(String s) {
-        return HtmlUtils.htmlEscape(s == null ? "" : s);
+    private static <T> void list(EmailBody body, List<T> rows, Function<T, EmailBody.Row> row) {
+        body.rows(rows.stream().limit(MAX_ROWS).map(row).toList());
+        if (rows.size() > MAX_ROWS) body.small("and " + (rows.size() - MAX_ROWS) + " more");
     }
 }

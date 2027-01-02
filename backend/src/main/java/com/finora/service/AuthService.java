@@ -144,6 +144,21 @@ public class AuthService {
     // handAccountToProvenOwner uses it.
     private com.finora.notification.repository.DeviceTokenRepository deviceTokenRepository;
 
+    // Setter-injected for the same reason, but never skipped when missing: only a test that reaches
+    // verifyPhoneWithFirebase or resetPassword needs to set them.
+    private WelcomeEmail welcomeEmail;
+    private PasswordChangedNotice passwordChangedNotice;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setWelcomeEmail(WelcomeEmail welcomeEmail) {
+        this.welcomeEmail = welcomeEmail;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPasswordChangedNotice(PasswordChangedNotice passwordChangedNotice) {
+        this.passwordChangedNotice = passwordChangedNotice;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     void setDeviceTokenRepository(com.finora.notification.repository.DeviceTokenRepository deviceTokenRepository) {
         this.deviceTokenRepository = deviceTokenRepository;
@@ -401,37 +416,28 @@ public class AuthService {
         // so a registration that rolls back leaves no attribution row behind.
         signupAttributionService.record(user.getId(), request.attribution());
         auditService.record(user.getId(), "USER_REGISTERED", "User", user.getId());
-        // BH-016: sent AFTER this transaction commits, not inside it. The provider is an HTTP call
-        // to Resend with no read timeout, and this method holds one of ten pooled connections --
-        // so a provider that hangs does not degrade signup, it starves every endpoint in the
-        // application of database connections. The same afterCommit treatment TransactionService
-        // already applies to its SMS alert, for the same reason its comment gives.
-        //
-        // The audit row moves with it deliberately: it records what the provider actually
-        // returned, so writing it before the send would be recording a prediction.
+        // No welcome here: the account cannot be opened until the phone number is verified, so the
+        // welcome goes then (WelcomeEmail).
         UUID registeredUserId = user.getId();
         String registeredEmail = user.getEmail();
-        String registeredName = user.getFullName();
-        AfterCommit.run("welcome email", () -> {
-            EmailResult welcomeEmailResult = emailProvider.sendWelcomeEmail(registeredEmail, registeredName);
-            // recordEvenOnRollback, not record: this runs inside afterCommit(), on the thread that
-            // just committed register()'s own transaction -- see that method's own doc comment.
-            auditService.recordEvenOnRollback(registeredUserId, "EMAIL_SENT", "User", registeredUserId, Map.of(
-                    "type", "welcome", "provider", welcomeEmailResult.provider().name(),
-                    "success", welcomeEmailResult.success()));
-        });
         // D-23. Not required to use the app (unlike phone verification, this never gates access --
         // see enforceAccountIsSignable's own doc comment) -- it only ever gates whether a LATER
         // Google sign-in with this same email is allowed to auto-link into this account (see
         // loginWithGoogle). Minted and sent the same as every other token/email pair in this class,
         // regardless of whether a real provider is configured -- see mintEmailVerificationToken and
-        // NoOpEmailProvider's own graceful "no provider" degradation, same as the welcome email
-        // block right above.
+        // NoOpEmailProvider's own graceful "no provider" degradation.
+        //
+        // BH-016: sent AFTER this transaction commits, not inside it. The provider is an HTTP call
+        // to Resend, and this method holds one of ten pooled connections -- so a provider that hangs
+        // does not degrade signup, it starves every endpoint in the application of database
+        // connections. The audit row moves with it deliberately: it records what the provider
+        // actually returned, so writing it before the send would be recording a prediction.
         String verifyLink = emailProperties.resolveBaseUrl(null) + "/verify-email?token="
                 + mintEmailVerificationToken(registeredUserId, EmailVerificationToken.ORIGIN_SIGN_UP);
         AfterCommit.run("email verification email", () -> {
             EmailResult verifyEmailResult = emailProvider.sendEmailVerificationEmail(registeredEmail, verifyLink);
-            // recordEvenOnRollback -- see the welcome-email block just above for why.
+            // recordEvenOnRollback, not record: this runs inside afterCommit(), on the thread that
+            // just committed register()'s own transaction -- see that method's own doc comment.
             auditService.recordEvenOnRollback(registeredUserId, "EMAIL_SENT", "User", registeredUserId, Map.of(
                     "type", "email_verification", "provider", verifyEmailResult.provider().name(),
                     "success", verifyEmailResult.success()));
@@ -1271,7 +1277,7 @@ public class AuthService {
                 String unverifiedEmail = user.getEmail();
                 AfterCommit.run("email verification email (" + provider.label + " sign-in conflict)", () -> {
                     EmailResult result = emailProvider.sendEmailVerificationEmail(unverifiedEmail, verifyLink);
-                    // recordEvenOnRollback -- see register()'s welcome-email block for why.
+                    // recordEvenOnRollback -- see register()'s verification-email block for why.
                     auditService.recordEvenOnRollback(unverifiedUserId, "EMAIL_SENT", "User", unverifiedUserId, Map.of(
                             "type", "email_verification", "provider", result.provider().name(),
                             "success", result.success()));
@@ -1574,7 +1580,7 @@ public class AuthService {
         String reactivatedEmail = user.getEmail();
         AfterCommit.run("account reactivated email", () -> {
             EmailResult result = emailProvider.sendAccountReactivatedEmail(reactivatedEmail);
-            // recordEvenOnRollback -- see register()'s welcome-email block for why.
+            // recordEvenOnRollback -- see register()'s verification-email block for why.
             auditService.recordEvenOnRollback(reactivatedUserId, "EMAIL_SENT", "User", reactivatedUserId, Map.of(
                     "type", "account_reactivated", "provider", result.provider().name(),
                     "success", result.success()));
@@ -1900,6 +1906,7 @@ public class AuthService {
         userRepository.save(user);
 
         auditService.record(userId, "PHONE_VERIFIED", "User", userId, Map.of("method", "firebase"));
+        welcomeEmail.phoneVerified(user);
         return new VerifyPhoneResponse("Phone number verified.");
     }
 
@@ -2038,8 +2045,13 @@ public class AuthService {
         String email = user.getEmail();
         String device = requestMetadata.device();
         String ip = requestMetadata.ip();
+        boolean adminAccount = User.SCOPE_ADMIN.equalsIgnoreCase(user.getAccountScope());
+        // The reset page asks for the account's number (verifyResetPasswordPhone), so without one it
+        // could only refuse.
+        boolean canResetPassword = user.getPhoneNumber() != null && !user.getPhoneNumber().isBlank();
         AfterCommit.run("account locked email", () -> authEmailExecutor.execute(() -> {
-            EmailResult result = emailProvider.sendAccountLockedEmail(email, lockedAt, unlocksAt, device, ip);
+            EmailResult result = emailProvider.sendAccountLockedEmail(email, lockedAt, unlocksAt, device, ip,
+                    adminAccount, canResetPassword);
             auditService.recordEvenOnRollback(userId, "EMAIL_SENT", "User", userId, Map.of(
                     "type", "account_locked", "provider", result.provider().name(), "success", result.success()));
         }));
@@ -2137,7 +2149,7 @@ public class AuthService {
                 EmailResult resetEmailResult = emailProvider.sendPasswordResetEmail(resetEmail, resetLink);
                 // recordEvenOnRollback: authEmailExecutor normally hands this to a dedicated
                 // thread, but CallerRunsPolicy can run it right here, still inside afterCommit() on
-                // the request thread -- see register()'s welcome-email block for why that matters.
+                // the request thread -- see register()'s verification-email block for why that matters.
                 auditService.recordEvenOnRollback(resetUserId, "EMAIL_SENT", "User", resetUserId, Map.of(
                         "type", "password_reset", "provider", resetEmailResult.provider().name(),
                         "success", resetEmailResult.success()));
@@ -2540,19 +2552,7 @@ public class AuthService {
         auditService.record(user.getId(), "PASSWORD_RESET", "User", user.getId(),
                 Map.of("method", "firebase_phone", "sessionsRevoked", true,
                         "otherResetLinksInvalidated", alsoInvalidated));
-        // BH-016: after commit -- see register(). This one matters most of the three: it tells the
-        // user their password changed, and sending it from inside a transaction that could still
-        // roll back would report a change that did not happen, on the one notification a victim
-        // relies on to notice a compromise.
-        UUID changedUserId = user.getId();
-        String changedEmail = user.getEmail();
-        AfterCommit.run("password changed email", () -> {
-            EmailResult changedEmailResult = emailProvider.sendPasswordChangedEmail(changedEmail);
-            // recordEvenOnRollback -- see register()'s welcome-email block for why.
-            auditService.recordEvenOnRollback(changedUserId, "EMAIL_SENT", "User", changedUserId, Map.of(
-                    "type", "password_changed", "provider", changedEmailResult.provider().name(),
-                    "success", changedEmailResult.success()));
-        });
+        passwordChangedNotice.send(user, now);
 
         return new ResetPasswordResponse("Password updated — you can now sign in with your new password.");
     }

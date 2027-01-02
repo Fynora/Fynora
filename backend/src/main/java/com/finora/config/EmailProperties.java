@@ -65,9 +65,16 @@ public class EmailProperties {
     public String resolveBaseUrl(String requestOrigin) {
         if (requestOrigin != null && adminAppBaseUrl != null
                 && stripTrailingSlash(requestOrigin).equalsIgnoreCase(stripTrailingSlash(adminAppBaseUrl))) {
-            return adminAppBaseUrl;
+            return stripTrailingSlash(adminAppBaseUrl);
         }
-        return appBaseUrl != null ? appBaseUrl : "";
+        return appBaseUrl != null ? stripTrailingSlash(appBaseUrl) : "";
+    }
+
+    /** The website an account signs in to: the admin portal for an admin-portal account (the customer
+     *  website when none is configured), the customer website otherwise. */
+    public String accountBaseUrl(boolean adminAccount) {
+        return adminAccount && adminAppBaseUrl != null && !adminAppBaseUrl.isBlank()
+                ? stripTrailingSlash(adminAppBaseUrl) : resolveBaseUrl(null);
     }
 
     private static String stripTrailingSlash(String s) {

@@ -629,7 +629,7 @@ class AuthServiceLoginTest {
         settings.setLockoutDurationMinutes(30);
         when(platformSettingsService.getEntity()).thenReturn(settings);
         when(emailProvider.isConfigured()).thenReturn(true);
-        when(emailProvider.sendAccountLockedEmail(any(), any(), any(), any(), any()))
+        when(emailProvider.sendAccountLockedEmail(any(), any(), any(), any(), any(), anyBoolean(), anyBoolean()))
                 .thenReturn(com.finora.service.EmailResult.success(com.finora.service.ProviderType.RESEND, "m1"));
         User u = user("locksout@example.com", "+919876500077"); // synthetic-ok
         u.setEmailVerified(true);
@@ -640,18 +640,19 @@ class AuthServiceLoginTest {
         try { authService.login(new LoginRequest("locksout@example.com", "wrong", "USER")); } catch (Exception ignored) { }
         // Below the threshold: nothing to tell the owner yet.
         org.mockito.Mockito.verify(emailProvider, org.mockito.Mockito.never())
-                .sendAccountLockedEmail(any(), any(), any(), any(), any());
+                .sendAccountLockedEmail(any(), any(), any(), any(), any(), anyBoolean(), anyBoolean());
 
         try { authService.login(new LoginRequest("locksout@example.com", "wrong", "USER")); } catch (Exception ignored) { }
         org.mockito.Mockito.verify(emailProvider).sendAccountLockedEmail(
                 org.mockito.ArgumentMatchers.eq("locksout@example.com"), any(), any(),
-                org.mockito.ArgumentMatchers.eq("Mac"), org.mockito.ArgumentMatchers.eq("203.0.113.9"));
+                org.mockito.ArgumentMatchers.eq("Mac"), org.mockito.ArgumentMatchers.eq("203.0.113.9"),
+                org.mockito.ArgumentMatchers.eq(false), org.mockito.ArgumentMatchers.eq(true));
 
         // Retrying while locked counts no failure and sends nothing more.
         try { authService.login(new LoginRequest("locksout@example.com", "wrong", "USER")); } catch (Exception ignored) { }
         try { authService.login(new LoginRequest("locksout@example.com", "wrong", "USER")); } catch (Exception ignored) { }
         org.mockito.Mockito.verify(emailProvider, org.mockito.Mockito.times(1))
-                .sendAccountLockedEmail(any(), any(), any(), any(), any());
+                .sendAccountLockedEmail(any(), any(), any(), any(), any(), anyBoolean(), anyBoolean());
     }
 
     /** A provider that fails (or is the no-op one) must neither stop the lock nor surface to the caller:
@@ -661,7 +662,7 @@ class AuthServiceLoginTest {
         var settings = new com.finora.entity.PlatformSettings();
         settings.setMaxFailedLoginAttempts(1);
         when(platformSettingsService.getEntity()).thenReturn(settings);
-        when(emailProvider.sendAccountLockedEmail(any(), any(), any(), any(), any()))
+        when(emailProvider.sendAccountLockedEmail(any(), any(), any(), any(), any(), anyBoolean(), anyBoolean()))
                 .thenReturn(com.finora.service.EmailResult.failure(com.finora.service.ProviderType.RESEND, "boom"));
         User u = user("locksout@example.com", "+919876500077"); // synthetic-ok
         u.setEmailVerified(true);
@@ -699,7 +700,7 @@ class AuthServiceLoginTest {
 
         assertThat(u.getLockedUntil()).isNotNull();
         org.mockito.Mockito.verify(emailProvider, org.mockito.Mockito.never())
-                .sendAccountLockedEmail(any(), any(), any(), any(), any());
+                .sendAccountLockedEmail(any(), any(), any(), any(), any(), anyBoolean(), anyBoolean());
     }
 
     @Test

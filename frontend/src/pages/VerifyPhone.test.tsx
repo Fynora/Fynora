@@ -79,7 +79,7 @@ describe('VerifyPhone', () => {
   });
 
   // Found in review: this route is `allowUnverified`, so ProtectedRoute lets an ALREADY-verified
-  // user land on it -- e.g. the welcome email now links straight here, and re-opening that email
+  // user land on it -- e.g. welcome emails sent before 2027 link straight here, and re-opening one
   // (or a stale bookmark) after finishing verification some other way must not silently request a
   // brand-new OTP SMS nobody asked for.
   it('redirects to /app without requesting a new code when the user is already phone-verified', async () => {

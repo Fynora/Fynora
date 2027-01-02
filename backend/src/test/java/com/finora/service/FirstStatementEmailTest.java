@@ -4,9 +4,6 @@ import com.finora.config.EmailProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The day-after-sign-up email (ResendEmailProvider.buildFirstStatementMessage). */
@@ -25,7 +22,7 @@ class FirstStatementEmailTest {
     }
 
     @Test
-    void saysHowToAddAStatement_andLinksToImportTheBankStepsAndTheOptOut() throws Exception {
+    void saysHowToAddAStatement_andLinksToImportTheBankStepsAndTheOptOut() {
         EmailMessage m = provider.buildFirstStatementMessage("customer@example.test", "Asha", null);
 
         assertThat(m.to()).isEqualTo("customer@example.test");
@@ -41,14 +38,6 @@ class FirstStatementEmailTest {
                 .contains("Nothing is added to your accounts until you do.")
                 .contains("Turn them off in your <a href=\"https://app.fynora.net/app/settings?tab=notifications\"")
                 .doesNotContain("%s");
-
-        // Opt-in local preview for review: -Dfirststatement.preview=<dir>
-        String dir = System.getProperty("firststatement.preview");
-        if (dir != null) {
-            Files.writeString(Path.of(dir, "first-statement-email.html"),
-                    "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>"
-                            + m.subject() + "</title>" + m.html());
-        }
     }
 
     /** Owner decision, 2026-10-31: never how a bank builds a statement password. */
@@ -76,7 +65,7 @@ class FirstStatementEmailTest {
                 .contains("Your friend asked: How much do small payments add up to? Add one statement to see your answer.")
                 .contains("If the PDF is locked, enter the password you use to open it.")
                 .contains("href=\"https://app.fynora.net/app/imports/new\"")
-                .doesNotContain("doesn't have a statement yet");
+                .doesNotContain("have a statement yet");
     }
 
     @Test

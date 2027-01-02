@@ -7,14 +7,17 @@ import com.finora.entity.User;
 import com.finora.repository.AuditLogRepository;
 import com.finora.repository.PasswordChangeSessionRepository;
 import com.finora.repository.UserRepository;
+import com.finora.testsupport.EmailThread;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Executor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -45,6 +48,7 @@ class AccountSecurityEmailAuditIT extends AbstractIntegrationTest {
     @Autowired private EmailChangeService emailChangeService;
     @Autowired private PasswordChangeService passwordChangeService;
     @Autowired private UserAccountLifecycleService lifecycleService;
+    @Autowired @Qualifier("authEmailExecutor") private Executor authEmailExecutor;
 
     private UUID userId;
 
@@ -106,6 +110,7 @@ class AccountSecurityEmailAuditIT extends AbstractIntegrationTest {
     }
 
     private List<AuditLog> emailsRecorded(String type) {
+        EmailThread.waitUntilDone(authEmailExecutor);
         return auditLogRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
                 .filter(log -> "EMAIL_SENT".equals(log.getAction()))
                 .filter(log -> log.getMetadata() != null && type.equals(log.getMetadata().get("type")))

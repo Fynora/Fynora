@@ -81,13 +81,14 @@ public class PhoneChangeService {
     private final AdminMfaService twoStep;
     private final AccountRequestThrottle accountRequestThrottle;
     private final ContactChangeNotifier contactChangeNotifier;
+    private final WelcomeEmail welcomeEmail;
 
     public PhoneChangeService(UserRepository userRepository, PhoneChangeSessionRepository sessionRepository,
                                PhoneVerificationProvider phoneVerificationProvider, AuditService auditService,
                                RefreshTokenService refreshTokenService, GoogleReauthVerifier googleReauthVerifier,
                                AccountRequestThrottle accountRequestThrottle,
                                ContactChangeNotifier contactChangeNotifier,
-            AdminMfaService twoStep) {
+                               AdminMfaService twoStep, WelcomeEmail welcomeEmail) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
         this.phoneVerificationProvider = phoneVerificationProvider;
@@ -97,6 +98,7 @@ public class PhoneChangeService {
         this.twoStep = twoStep;
         this.accountRequestThrottle = accountRequestThrottle;
         this.contactChangeNotifier = contactChangeNotifier;
+        this.welcomeEmail = welcomeEmail;
     }
 
     /** Step 1: check who is asking (see this class's own doc comment), then validate the requested
@@ -359,6 +361,8 @@ public class PhoneChangeService {
         // committed; a retry of a completed session returns above and sends nothing more.
         contactChangeNotifier.phoneChanged(userId, user.getEmail(), replacedNumber, replacedNumberWasVerified,
                 session.getRequestedPhoneNumber(), now);
+        // A Google or Apple sign-up adds its first number here. Later changes find it already sent.
+        welcomeEmail.phoneVerified(user);
 
         return new CompleteResponse(COMPLETE_MESSAGE, session.getRequestedPhoneNumber());
     }

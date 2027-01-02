@@ -63,7 +63,7 @@ class AdminPlusGiftIT extends AbstractIntegrationTest {
         User user = new User();
         user.setEmail("plus-gift-it-" + UUID.randomUUID() + "@example.com");
         user.setPasswordHash("irrelevant-for-this-test");
-        user.setFullName("Gift Tester");
+        user.setFullName("Mr Gift Tester"); // the email greets "Gift", not "Mr"
         user.setRole(role);
         user.setAccountScope("USER".equals(role) ? User.SCOPE_USER : User.SCOPE_ADMIN);
         user.setPhoneVerified(true);
