@@ -30,7 +30,7 @@ interface Props {
 /**
  * Mobile counterpart to frontend/src/components/AddTransactionModal.tsx -- wires
  * transactionsApi.create(), which has existed in this file since Phase 0 with zero call sites.
- * Deliberately close to EditTransactionSheet's own field layout, minus the fields CreateRequest
+ * Deliberately close to the payment sheet's EditFace in its fields, minus the fields CreateRequest
  * doesn't have (merchant is derived server-side from description; notes isn't part of creation)
  * and plus the one it needs that update doesn't: which account this goes on, since a transaction
  * always belongs to one -- see CreateTransactionPayload's own doc comment.

@@ -99,6 +99,8 @@ EXCLUSIONS = [
      "// Not reported to navigation analytics: a notification tap enters from outside the app, so"),
     ("mobile/src/navigation/usePushNotificationNavigation.ts",
      "// Untracked, like every destination here: a reminder tap enters from outside the app (person or People list)."),
+    ("mobile/src/screens/transactions/usePaymentWindows.tsx",
+     "// Not reported to navigation analytics: this page is open already, and only its filters change."),
     ("mobile/src/navigation/useShareIntentDeepLink.ts",
      "// Untracked, same reason as usePushNotificationNavigation: an OS share sheet is not an"),
     ("mobile/src/navigation/useShareIntentDeepLink.ts",

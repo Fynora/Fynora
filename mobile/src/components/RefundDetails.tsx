@@ -30,7 +30,7 @@ export function RefundDetails({ transactionId, date, refund, disabled = false, o
   /** Something was saved, with the payment as it is now when its link changed. Resolves once `refund`
    *  has been read again. */
   onChanged: (transaction?: Transaction) => Promise<unknown>;
-  /** "More choices": the full "Counts as" picker is on another sheet. */
+  /** "More choices": the full "Counts as" picker is a part of its own. */
   onMoreChoices: () => void;
 }) {
   const c = useTheme();

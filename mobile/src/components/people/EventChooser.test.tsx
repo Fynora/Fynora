@@ -1,4 +1,4 @@
-import { Modal } from 'react-native';
+import { Modal, StyleSheet } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { eventsApi, type EventListItem, type TripEvent } from '../../api/endpoints';
@@ -50,6 +50,13 @@ describe('EventChooser', () => {
     show(false);
     expect(await screen.findByText('In Sample Goa trip')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'In Sample Goa trip' })).toBeNull();
+  });
+
+  it('saysItWhole: never cut short beside its button, which goes below it with very large text', async () => {
+    show();
+    const words = await screen.findByText('Not in an event');
+    expect(words.props.numberOfLines).toBeUndefined();
+    expect(StyleSheet.flatten(screen.getByTestId('event-line').props.style).flexDirection).toBe('column');
   });
 
   it('addsToAnEvent: only active events offered', async () => {
