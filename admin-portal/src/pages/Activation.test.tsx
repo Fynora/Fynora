@@ -470,7 +470,7 @@ describe('Activation', () => {
   it('shows answers, steps and deletion reasons in plain words', async () => {
     renderPage();
 
-    expect(await screen.findAllByText("I don't have my statement")).not.toHaveLength(0);
+    expect(await screen.findAllByText("I don't have a statement to add")).not.toHaveLength(0);
     expect(screen.getAllByText('Skip').length).toBeGreaterThan(0);
     expect(screen.getByText("It didn't show me anything useful")).toBeInTheDocument();
     // By step, each item with its count: an unanswered onboarding question reads "No answer", never "NONE".

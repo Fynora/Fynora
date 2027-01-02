@@ -14,12 +14,11 @@ import { PayeeJoinPicker } from '../components/people/PayeeJoinPicker';
 import { RefundDetails } from '../components/RefundDetails';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { fmtDate, fmtForeignAmount, fmtStatementBalance } from '../lib/format';
-import { rowTitle } from '../lib/ledgerRows';
+import { rowTitle, statusBadges } from '../lib/ledgerRows';
 import { reconciliationBadge } from '../lib/reconciliationBadge';
 import { CARD_INSTALMENT_LABEL, CARD_INSTALMENT_NOTE } from '../lib/cardInstalment';
 import { radius, spacing, useTheme } from '../theme';
 import type { RefundPurchase, Transaction } from '../types';
-import { statusBadges } from './LedgerScreen';
 import { GlassSurface } from '../components/GlassSurface';
 
 interface Props {
@@ -247,6 +246,7 @@ export function TransactionDetailSheet({
               onSplitBill={onSplitBill}
               onOpenPerson={onOpenPerson}
               onOpenEvent={onOpenEvent}
+              onChanged={onTransactionChanged}
             />
 
             {/* Bug found in review: every row below gets `disabled={busy}` -- while a delete or

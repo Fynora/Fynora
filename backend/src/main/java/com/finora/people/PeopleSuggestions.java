@@ -220,7 +220,7 @@ public final class PeopleSuggestions {
                         c.getAmount(), c.getTxnDate(), category, List.of(), balance.owedToUser()));
                 continue;
             }
-            Transaction earlier = earlierPaymentTo(live, c, LOOK_BACK_DAYS, entryTxns, in.ledger(), monthsPaid);
+            Transaction earlier = earlierPaymentTo(live.stream().filter(d -> !gotCashFor(in, d)).toList(), c, LOOK_BACK_DAYS, entryTxns, in.ledger(), monthsPaid);
             if (earlier != null) {
                 items.add(new Suggestion("PAYBACK_CHECK", c.getId().toString(), c.getId(), earlier.getId(), key, label(in, c),
                         c.getAmount(), c.getTxnDate(), category, List.of(), null));
@@ -405,6 +405,11 @@ public final class PeopleSuggestions {
 
     private static BigDecimal remaining(Input in, Transaction bill) {
         return bill.getAmount().subtract(in.ledger().sharedByBillId().getOrDefault(bill.getId(), BigDecimal.ZERO));
+    }
+
+    /** "I got cash for this": the user filed the payment as a withdrawal, so nobody owed them for it. */
+    private static boolean gotCashFor(Input in, Transaction d) {
+        return "cash withdrawal".equalsIgnoreCase(name(in, d.getCategoryId())) && FlowClassifier.categoryIsTheUsersChoice(d);
     }
 
     /** The nearest unanswered payment to the same person in the {@code days} before this credit. */

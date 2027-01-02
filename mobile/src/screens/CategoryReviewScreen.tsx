@@ -518,7 +518,7 @@ export function CategoryReviewScreen() {
                   accessibilityHint="Opens the category picker for this transaction"
                 >
                   {logo(t.merchant || t.description, t.logoDomain)}
-                  {/* Titled, dated and signed as the Ledger's rows are (rowTitle, LedgerDayCard):
+                  {/* Titled, dated and signed as the Ledger's rows are (rowTitle, PaymentRow):
                       the bank's raw narration and an ISO date read as noise, and without a sign a
                       salary credit looked exactly like a purchase. */}
                   <View style={styles.rowMain}>

@@ -352,7 +352,7 @@ describe('with the switch on, when it is not the lock screen', () => {
     await SecureStore.setItemAsync('finora_note_without_unlock', 'true');
     await noteWithoutUnlock.isOn();
     renderGate();
-    await screen.findByText('Set a 4-digit PIN');
+    await screen.findByText('Choose a 4-digit PIN');
     expect(await linkArrives()).toBe(false);
     expect(screen.queryByText(BOX_TEXT)).toBeNull();
   });

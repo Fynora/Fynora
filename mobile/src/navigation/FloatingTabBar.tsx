@@ -225,7 +225,7 @@ const styles = StyleSheet.create({
     borderRadius: PILL_HEIGHT / 2,
     paddingHorizontal: PILL_INSET,
   },
-  // Same shadow as the Transactions day card (LedgerDayCard): a shadow on the clipped native glass
+  // Same shadow as the Transactions day card (PaymentDay): a shadow on the clipped native glass
   // never draws on iOS, so it goes on the unclipped wrapper. Android casts the same one there: its
   // elevation shadow on the fill showed through as a grey rim round a white box (2026-10-16).
   shadow: { boxShadow: shadows.card },

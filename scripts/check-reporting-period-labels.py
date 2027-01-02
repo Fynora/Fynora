@@ -87,14 +87,10 @@ DASHBOARD_SCREENS = [
     # mobile/src/screens/DashboardScreen.tsx only chooses between these two.
     "mobile/src/screens/MoneyFlowScreen.tsx",
     "mobile/src/screens/ClassicDashboardScreen.tsx",
-    # Ledger's month card renders the same summary KPIs through useDashboardKpis.
-    "mobile/src/screens/LedgerScreen.tsx",
 ]
 
 # mobile/src/screens/ClassicDashboardScreen.tsx no longer reads reportingMonth/reportingMonthIsCurrent
-# itself as of the 2026-09-12 Ledger passbook redesign -- that logic moved into
-# useDashboardKpis.ts (a shared hook, also consumed by LedgerScreen.tsx's own "This Month" card)
-# so both mobile screens derive the same period label instead of Ledger re-deriving its own copy.
+# itself: that logic is in its hook, useDashboardKpis.ts.
 # REQUIRED_FIELDS is satisfied if either the screen or its companion hook file contains them: the
 # claim this check protects ("the client actually reads the field before labelling a period") is
 # still true, it just now lives one hop away through an explicit, typed import rather than inline.
@@ -122,10 +118,6 @@ COMPANION_FILES = {
         "mobile/src/components/insights/MonthSections.tsx",
         "mobile/src/components/insights/WorthALook.tsx",
         "mobile/src/components/insights/StillToGoOut.tsx",
-    ],
-    "mobile/src/screens/LedgerScreen.tsx": [
-        "mobile/src/lib/useDashboardKpis.ts",
-        "mobile/src/components/ledger/LedgerMonthCard.tsx",
     ],
 }
 

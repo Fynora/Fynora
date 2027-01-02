@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppLockSection } from './AppLockSection';
 import { entitlementsApi } from '../../api/endpoints';
+import { SAVED_MS } from '../../components/PinSetup';
 import { __resetNoteWithoutUnlockForTests } from '../../lib/noteWithoutUnlock';
 import { AuthProvider } from '../../context/AuthContext';
 import * as pinLock from '../../lib/pinLock';
@@ -174,12 +175,13 @@ describe('Change PIN', () => {
     await openChangePin();
 
     await typePin('4821');
-    await screen.findByText('Set a 4-digit PIN');
+    await screen.findByText('Choose a 4-digit PIN');
     await typePin('7350');
-    await screen.findByText('Enter it again');
+    await screen.findByText('Enter it once more');
     await typePin('7350');
 
-    expect(await screen.findByText('PIN changed.')).toBeTruthy();
+    // "PIN set" shows for SAVED_MS first, which is most of the default wait.
+    expect(await screen.findByText('PIN changed.', {}, { timeout: SAVED_MS + 2000 })).toBeTruthy();
     expect(await pinLock.checkPin('7350')).toEqual({ ok: true });
     expect(screen.queryByText('Unlock with Face ID or fingerprint?')).toBeNull();
   });
@@ -190,7 +192,7 @@ describe('Change PIN', () => {
     await typePin('0000');
 
     expect(await screen.findByText('That PIN is incorrect. Try again.')).toBeTruthy();
-    expect(screen.queryByText('Set a 4-digit PIN')).toBeNull();
+    expect(screen.queryByText('Choose a 4-digit PIN')).toBeNull();
     expect(await pinLock.checkPin('4821')).toEqual({ ok: true });
   });
 

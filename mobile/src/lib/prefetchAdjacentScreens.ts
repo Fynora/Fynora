@@ -5,7 +5,7 @@ import { budgetsApi, reportsApi, transactionsApi } from '../api/endpoints';
 import { budgetsQueryKey } from './budgetsQueryKey';
 import {
   DEFAULT_LEDGER_FILTERS, getLedgerNextPageParam, ledgerPageRequest, type LedgerPageParam,
-} from '../screens/LedgerScreen';
+} from './ledgerDefaults';
 import { useOnline } from '../components/OfflineBanner';
 
 /**
@@ -14,8 +14,7 @@ import { useOnline } from '../components/OfflineBanner';
  * real data on the first frame instead of that screen's own loading spinner.
  *
  * Every key/query function below is the SAME one the target screen's own useQuery/useInfiniteQuery
- * uses (see the comments on DEFAULT_LEDGER_FILTERS in lib/ledgerDefaults.ts and on
- * getLedgerNextPageParam in LedgerScreen) -- a
+ * uses (see the comments in lib/ledgerDefaults.ts) -- a
  * prefetch under a key nothing else reads is a wasted network call, not a warm cache.
  *
  * prefetchQuery/prefetchInfiniteQuery/fetchQuery already no-op and skip the network entirely when

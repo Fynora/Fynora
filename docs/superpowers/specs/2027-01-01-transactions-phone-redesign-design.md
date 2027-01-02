@@ -89,7 +89,7 @@ before the first is refused with a message.
 ## 5. The dark card
 
 - The period, with a back arrow when not on All dates: day to month, month or range to All dates. Android's back button does
-  the same before it leaves the tab.
+  the same before it leaves the tab, after first closing a search opened by hand.
 - **Spent**, large, with **Received** beside it. With Money in on, Received is the large one.
 - **Bars:** one per month on All dates (newest 12), one per day inside a month. Each is built from the top four categories'
   colours, with the rest in grey. Tapping a month opens it. Tapping a day shows that day, with arrows to the next day that
@@ -222,7 +222,7 @@ Home, Insights, Budgets, Reports, Money flow, Investments, Import, Accounts, Peo
 | More rows fail | The rows stay, with Try again under them. |
 | No payments at all | What the screen is for, and Import a statement. No card. |
 | Nothing matches | What was searched and over which dates, and Clear. |
-| Offline | The first page of the opening list is kept on the phone today. Its totals are now kept with it. Filtered ones are not. |
+| Offline | The first page of the opening list is kept on the phone today. Its totals are now kept with it. Filtered ones are not: they say they couldn't load, and load once there is a connection. |
 
 The saved totals are wiped with everything else at sign-out.
 

@@ -9,10 +9,10 @@ import { join, relative } from 'path';
  */
 const KEEP: Record<string, { count: number; why: string }> = {
   'components/Button.tsx': { count: 1, why: 'a button whose action is running' },
-  'components/ledger/LedgerDayCard.tsx': { count: 1, why: 'a transaction being deleted' },
   'components/billing/StatusBand.tsx': { count: 1, why: 'a paused plan being resumed' },
   'components/ImportProgressCard.tsx': { count: 1, why: 'import progress' },
   'components/SendFromComputerSheet.tsx': { count: 1, why: 'a send-from-computer code being issued after a tap' },
+  'screens/transactions/PaymentRow.tsx': { count: 1, why: 'a transaction being deleted' },
   'screens/LedgerScreen.tsx': { count: 1, why: 'the next page of transactions' },
   'screens/CategoryReviewScreen.tsx': { count: 1, why: 'the refetch after a review action' },
   'screens/GmailReviewScreen.tsx': { count: 1, why: 'an approve or reject running' },

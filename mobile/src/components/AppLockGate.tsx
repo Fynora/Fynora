@@ -14,7 +14,7 @@ import { useMarkAppInteractive } from '../lib/observe';
 import * as appLock from '../lib/appLock';
 import * as noteWithoutUnlock from '../lib/noteWithoutUnlock';
 import * as pinLock from '../lib/pinLock';
-import { spacing, useTheme } from '../theme';
+import { spacing, useFontsReady, useTheme } from '../theme';
 
 /**
  * The app lock (SEC-09; PIN and biometrics since the 2026-11-10 design). A signed-in phone keeps
@@ -68,6 +68,11 @@ function wrongPinMessage(triesLeft: number): string {
 export function AppLockGate({ children }: { children: ReactNode }) {
   const { bootstrapping, token, logout } = useAuth();
   const c = useTheme();
+  // PIN setup and the cold-start lock screen are up before the navigator, which is the only other
+  // thing that waits for the fonts. They draw in those fonts, and on iOS a line laid out before its
+  // font is registered keeps the system font for as long as it stays on screen. The launch
+  // animation covers the wait, and does not leave before the fonts are in either.
+  const fontsReady = useFontsReady();
 
   // Which token the lock decision applies to, and what it is. A stale value simply stops matching
   // `token` the moment a session ends or a new one starts, so nothing has to be reset by hand.
@@ -400,6 +405,7 @@ export function AppLockGate({ children }: { children: ReactNode }) {
         <QuickNoteBox key={noteBox.visit} locked opening={noteBox.opening} onClose={closeNoteBox} />
       ) : (
         <PinPad
+          brand
           title="Enter your Fynora PIN"
           error={error}
           busy={busy}
@@ -416,12 +422,16 @@ export function AppLockGate({ children }: { children: ReactNode }) {
   // it (src/lib/observe.ts) mount only after the PIN, and the time it took to type would count as
   // start-up time. The lock or setup screen is what the person can use first, so it marks instead;
   // the library keeps only the first mark per launch.
-  useMarkAppInteractive(sessionActive && checked && (phase === 'setup' || (phase === 'locked' && !opened)));
+  useMarkAppInteractive(
+    sessionActive && checked && fontsReady && (phase === 'setup' || (phase === 'locked' && !opened))
+  );
 
   if (sessionActive) {
     // The decision for THIS session is not in yet: render nothing rather than `children`, so the
     // app cannot paint for one commit before a lock or PIN setup replaces it.
     if (!checked) return null;
+    // Nothing of the app is mounted behind either of these, so nothing shows while they wait.
+    if ((phase === 'setup' || (phase === 'locked' && !opened)) && !fontsReady) return null;
     if (phase === 'setup') {
       return (
         <View style={[styles.fill, { backgroundColor: c.bg } /* glass-exempt: PIN setup must hide the app; never translucent */]}>

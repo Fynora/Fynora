@@ -1,100 +1,15 @@
+import { formatDate } from './calendar';
 import { counterpartyLabel } from './counterpartyLabel';
-import { fmtCurrency, fmtDate, fromLocalDateString, toLocalDateString, withSep } from './format';
-import { reconciliationBadge } from './reconciliationBadge';
-import { CARD_INSTALMENT_LABEL, CARD_INSTALMENT_NOTE } from './cardInstalment';
-import type { ReconciliationStatus, Transaction } from '../types';
+import { toLocalDateString } from './format';
+import { dayHeading as dayName, rowWords } from './ledgerRow';
+import { rupees } from './rupees';
+import type { Transaction } from '../types';
 
 /**
  * The Transactions list's row logic, kept apart from the screen so it can be tested as plain
- * functions: how transactions are grouped into days, what a row is titled and tagged, what a
- * screen reader says for it, and how the fetched pages become the list's items.
+ * functions: how transactions are grouped into days, what a row is titled, what a screen reader
+ * says for it, and how the fetched pages become the list's items.
  */
-
-export type GroupedRow =
-  | { kind: 'header'; date: string; label: string; subtotal: number }
-  | { kind: 'row'; transaction: Transaction };
-
-// Bug fix. DUPLICATE and SUPERSEDED rows are still rendered inline (with their own badge --
-// LedgerScreen shows everything, unlike the Dashboard/Reports screens, which is exactly why the
-// default statusFilter is 'ALL' and these rows ordinarily sit in `txns` right alongside everything
-// else), but they are not a second real transaction: DUPLICATE means the app itself believes this
-// is the same purchase recorded twice, and SUPERSEDED means this row is history a later re-upload
-// of the exact same statement period replaced. Summing either into the day's subtotal double-counts
-// money that never actually moved twice -- the identical defect RefundNetting.reportable() exists
-// to keep out of every backend total (Dashboard, Reports), just recreated here in a client-side
-// aggregate the backend never computes. TRANSFER/REFUND/REVERSAL/INVESTMENT_TRANSFER stay included
-// on purpose -- unlike these two, they represent real money that genuinely moved on this account
-// today, the same convention Account.balance itself uses (see RefundNetting's own class doc).
-export const SUBTOTAL_EXCLUDED_STATUSES: ReadonlySet<ReconciliationStatus> = new Set(['DUPLICATE', 'SUPERSEDED']);
-
-/**
- * Groups a merged list of transactions into day sections with a per-day net subtotal (income
- * minus expense for that day, signed the same way a single row's own amount is -- positive shows
- * in c.success, negative in c.danger, same convention as every other signed figure in this app).
- *
- * Runs on the FULLY MERGED txns array (every fetched page flattened), not per-page -- grouping
- * a day that happens to straddle two 20-row server pages still produces one header for that day,
- * since by the time this runs both pages are already concatenated.
- *
- * Groups by date VALUE (a Map, not "does this row's date differ from the one right before it"),
- * deliberately not assuming same-date rows stay contiguous. This was written when the backend
- * sorted by txnDate alone, so two rows sharing a date had no guaranteed relative order across
- * separate page fetches. The backend now breaks ties on createdAt and then id
- * (TransactionService.search), so a day's rows arrive together and in a fixed order; the
- * value-keyed group is kept because it costs nothing and still merges a day into one header if
- * this app is ever pointed at a server that predates that fix.
- *
- * `today` is a parameter, not read internally, so the caller controls how fresh "Today"/
- * "Yesterday" are; see this function's call site for why that matters (a memoized call needs the
- * current date as an explicit dependency, or it goes stale across a long-lived, otherwise-idle
- * mount -- the exact class of bug scripts/check-reporting-period-labels.py exists to catch
- * elsewhere in this app).
- */
-export function groupTransactionsByDay(txns: Transaction[], today: Date = new Date()): GroupedRow[] {
-  const yesterday = new Date(today);
-  yesterday.setDate(yesterday.getDate() - 1);
-  // toLocalDateString, NOT `.toISOString().slice(0, 10)` -- toISOString converts to UTC, which
-  // silently shifts the key by the local UTC offset. In any timezone ahead of UTC (IST included --
-  // this app's default locale is en-IN) that made "today" compare as YESTERDAY's date and
-  // "yesterday" as TODAY's: a row actually dated today fell through to the full formatted-date
-  // branch, and yesterday's row was mislabeled "Today" instead. Caught by this function's own
-  // tests once they asserted on `label` against a fixed clock rather than only on date/subtotal.
-  const todayKey = toLocalDateString(today);
-  const yesterdayKey = toLocalDateString(yesterday);
-
-  function labelFor(dateStr: string): string {
-    if (dateStr === todayKey) return 'Today';
-    if (dateStr === yesterdayKey) return 'Yesterday';
-    const d = fromLocalDateString(dateStr);
-    return withSep(d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }));
-  }
-
-  const order: string[] = [];
-  const byDate = new Map<string, Transaction[]>();
-  for (const t of txns) {
-    let bucket = byDate.get(t.date);
-    if (!bucket) {
-      bucket = [];
-      byDate.set(t.date, bucket);
-      order.push(t.date);
-    }
-    bucket.push(t);
-  }
-
-  const result: GroupedRow[] = [];
-  for (const date of order) {
-    const rows = byDate.get(date)!;
-    const subtotal = rows.reduce(
-      (sum, t) => SUBTOTAL_EXCLUDED_STATUSES.has(t.reconciliationStatus)
-        ? sum
-        : sum + (t.type === 'INCOME' ? t.amount : -Math.abs(t.amount)),
-      0
-    );
-    result.push({ kind: 'header', date, label: labelFor(date), subtotal });
-    for (const t of rows) result.push({ kind: 'row', transaction: t });
-  }
-  return result;
-}
 
 // A word is a run of the letters A to Z; an apostrophe between letters stays inside it, so
 // "DOMINO'S" is one word. Letters outside A to Z are left alone: statements print these names in
@@ -173,86 +88,26 @@ export function rowTitle(t: Pick<Transaction, 'description' | 'merchant'> & { pe
   return softenCapitals(merchant ? printedTitle(description, merchant) : description || 'Transaction');
 }
 
-export type RowTagTone = 'warning' | 'danger' | 'success' | 'neutral';
-export interface RowTag {
-  key: 'match' | 'bank-correction' | 'needs-review' | 'recurring' | 'international' | 'card-instalment';
-  label: string;
-  tone: RowTagTone;
-}
-
-const MATCH_TONE: Record<Exclude<ReconciliationStatus, 'OK'>, RowTagTone> = {
-  DUPLICATE: 'danger',
-  REVERSAL: 'warning',
-  REFUND: 'success',
-  TRANSFER: 'neutral',
-  INVESTMENT_TRANSFER: 'neutral',
-  SUPERSEDED: 'neutral',
-};
-
-/**
- * The tags a row shows, in order. "Reviewed" and "Categorized" are the normal state of a row and
- * are not tags; they stay in the details sheet (statusBadges in LedgerScreen.tsx still makes them
- * for that sheet).
- */
-export function rowTags(t: Transaction): RowTag[] {
-  const tags: RowTag[] = [];
-  const match = reconciliationBadge(t.reconciliationStatus);
-  if (match && t.reconciliationStatus !== 'OK') {
-    tags.push({ key: 'match', label: match.label, tone: MATCH_TONE[t.reconciliationStatus] });
-  }
-  if (t.pendingBankCorrection) tags.push({ key: 'bank-correction', label: 'Bank correction', tone: 'danger' });
-  if (t.needsCategoryReview) tags.push({ key: 'needs-review', label: 'Needs review', tone: 'warning' });
-  if (t.recurring) tags.push({ key: 'recurring', label: 'Recurring', tone: 'neutral' });
-  if (t.international) tags.push({ key: 'international', label: 'International', tone: 'neutral' });
-  // A fact about the row, like international. What it means is in the details sheet, and spoken
-  // in full below.
-  if (t.cardInstalment) tags.push({ key: 'card-instalment', label: CARD_INSTALMENT_LABEL, tone: 'neutral' });
-  return tags;
-}
-
-/** How a tag is spoken: international in lower case, mid-sentence; the instalment mark as its full
- *  note, since its two words alone do not say why it matters and a listener has no tooltip. */
-function spokenTag(tag: RowTag): string {
-  if (tag.key === 'international') return 'international';
-  if (tag.key === 'card-instalment') return CARD_INSTALMENT_NOTE;
-  return tag.label;
-}
-
-/**
- * What a screen reader says for a row: the title as shown, direction and amount, category, the
- * date (the day heading is a separate element), who was on the other side in full, what a match
- * means, then the tags on the row.
- */
-export function rowSpokenLabel(t: Transaction): string {
-  const cp = counterpartyLabel(t.counterpartyType, t.type, t.relationship);
-  const match = reconciliationBadge(t.reconciliationStatus);
-  const parts = [
+/** What a screen reader says for a row, as one sentence: what is on the row, then what a mark on it means,
+ *  who was on the other side, and the date, whose heading is a separate element. */
+export function rowSpokenLabel(t: Transaction, { account, share }: { account?: string; share?: number } = {}): string {
+  return [
     rowTitle(t),
-    `${t.type === 'INCOME' ? 'income' : 'expense'} ${fmtCurrency(Math.abs(t.amount))}`,
-    t.categoryName,
-    // Read out as a date ("14 Jul 2026"), not as the digits and dashes of "2026-07-14".
-    fmtDate(t.date) ?? t.date,
-    cp?.full,
-    match?.hint,
-    ...rowTags(t).filter((tag) => tag.key !== 'match').map(spokenTag),
-  ];
-  return parts.filter(Boolean).join(', ');
+    `${rupees(t.amount)} ${t.type === 'INCOME' ? 'received' : 'paid'}`,
+    share !== undefined && `Your share ${rupees(share)}`,
+    ...rowWords(t).map((w) => w.hint ?? w.word),
+    t.categoryName || 'No category',
+    account,
+    counterpartyLabel(t.counterpartyType, t.type, t.relationship)?.full,
+    formatDate(t.date),
+  ].filter(Boolean).join(', ');
 }
 
-// Written out, not asked of the device: the short month for September differs between the
-// engines this runs on ("Sep" and "Sept"), and a heading must read the same in a test as on a phone.
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** "Today", "Yesterday", or "Wed, 30 Sep"; the year is added when it is not `today`'s year. */
+/** "Today", "Yesterday", or the day as the web says it. */
 export function dayHeading(date: string, today: Date): string {
-  const yesterday = new Date(today);
-  yesterday.setDate(yesterday.getDate() - 1);
   if (date === toLocalDateString(today)) return 'Today';
-  if (date === toLocalDateString(yesterday)) return 'Yesterday';
-  const d = fromLocalDateString(date);
-  const short = `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`;
-  return d.getFullYear() === today.getFullYear() ? short : `${short} ${d.getFullYear()}`;
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  return date === toLocalDateString(yesterday) ? 'Yesterday' : dayName(date);
 }
 
 /**
@@ -282,42 +137,55 @@ export interface DayPiece {
   date: string;
   /** The day's heading, on its first piece only. */
   heading: string | null;
-  /** The whole day's total, on every piece. */
-  subtotal: number;
   rows: Transaction[];
   first: boolean;
   last: boolean;
 }
 
-/** The list's items: each day as one card, cut into pieces of at most `pieceSize` rows. */
-export function buildDayPieces(txns: Transaction[], today: Date = new Date(), pieceSize: number = DAY_PIECE_SIZE): DayPiece[] {
+/** The list's items: each day as one card, cut into pieces. `today` comes from the caller, so a screen left open
+ *  over midnight can have its headings made again. */
+export function buildDayPieces(rows: Transaction[], today: Date = new Date()): DayPiece[] {
+  // By date, not by neighbour: a day stays one card even if a row of it arrives out of place.
+  const days = new Map<string, Transaction[]>();
+  for (const t of rows) {
+    const day = days.get(t.date);
+    if (day) day.push(t); else days.set(t.date, [t]);
+  }
   const pieces: DayPiece[] = [];
-  let day: { date: string; subtotal: number; rows: Transaction[] } | null = null;
-
-  function close() {
-    if (!day) return;
-    const count = Math.ceil(day.rows.length / pieceSize);
-    for (let i = 0; i < count; i++) {
+  for (const [date, inDay] of days) {
+    for (let at = 0; at < inDay.length; at += DAY_PIECE_SIZE) {
       pieces.push({
-        key: `${day.date}#${i}`,
-        date: day.date,
-        heading: i === 0 ? dayHeading(day.date, today) : null,
-        subtotal: day.subtotal,
-        rows: day.rows.slice(i * pieceSize, (i + 1) * pieceSize),
-        first: i === 0,
-        last: i === count - 1,
+        key: `${date}#${at / DAY_PIECE_SIZE}`, date, heading: at === 0 ? dayHeading(date, today) : null,
+        rows: inDay.slice(at, at + DAY_PIECE_SIZE), first: at === 0, last: at + DAY_PIECE_SIZE >= inDay.length,
       });
     }
   }
-
-  for (const item of groupTransactionsByDay(txns, today)) {
-    if (item.kind === 'header') {
-      close();
-      day = { date: item.date, subtotal: item.subtotal, rows: [] };
-    } else {
-      day!.rows.push(item.transaction);
-    }
-  }
-  close();
   return pieces;
+}
+
+/**
+ * Phase 5 (Low-Priority Polish). Mobile equivalent of the web's identical statusBadges
+ * (frontend/src/pages/Ledger.tsx) -- see that function's own doc comment: `needsCategoryReview`
+ * and `recurring` are independent booleans, both worth showing at once (a recurring subscription
+ * that also needs a category review is real, and a reader shouldn't lose the "this repeats"
+ * signal just because the row also needs review). Reviewed/Categorized only fills in when
+ * NEITHER of those is true -- the "nothing else to say" fallback, not one more option in a chain.
+ * Every field this reads (needsCategoryReview, recurring, categoryManuallySet) already exists on
+ * Transaction; this was never fetched-but-unrendered so much as never rendered at all on mobile.
+ *
+ * <p>Plan 6, Track B mobile parity added `pendingBankCorrection` here too -- unlike web (where
+ * this badge is its own clickable button, since web's badges ARE buttons), mobile's badges are
+ * all plain, non-interactive Text pills; the interactive path here is a dedicated icon button on
+ * the row (mirrors source/edit/explain), not the badge itself. Folding it into this same function
+ * keeps it visually consistent with every other review-state label a row can carry.
+ */
+export function statusBadges(t: Transaction): { label: string; tone: 'warning' | 'primary' | 'success' | 'danger' }[] {
+  const badges: { label: string; tone: 'warning' | 'primary' | 'success' | 'danger' }[] = [];
+  if (t.pendingBankCorrection) badges.push({ label: 'Bank correction', tone: 'danger' });
+  if (t.needsCategoryReview) badges.push({ label: 'Needs review', tone: 'warning' });
+  if (t.recurring) badges.push({ label: 'Recurring', tone: 'primary' });
+  if (badges.length === 0) {
+    badges.push(t.categoryManuallySet ? { label: 'Reviewed', tone: 'primary' } : { label: 'Categorized', tone: 'success' });
+  }
+  return badges;
 }

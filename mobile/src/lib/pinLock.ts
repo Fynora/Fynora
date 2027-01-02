@@ -26,6 +26,21 @@ export const MAX_PIN_TRIES = 5;
 
 export type PinCheck = { ok: true } | { ok: false; triesLeft: number };
 
+/**
+ * Whether a PIN is one of the first anyone would try: one digit four times, or four digits in a row
+ * going up or down. PIN setup turns these away.
+ *
+ * Asked only when a PIN is chosen, never when one is checked: a PIN set before this rule existed
+ * keeps working, and setPin() itself still takes any four digits.
+ */
+export function isEasyPin(pin: string): boolean {
+  const digits = Array.from(pin, Number);
+  const allSame = digits.every((d) => d === digits[0]);
+  const runUp = digits.every((d, i) => i === 0 || d === digits[i - 1] + 1);
+  const runDown = digits.every((d, i) => i === 0 || d === digits[i - 1] - 1);
+  return allSame || runUp || runDown;
+}
+
 function toHex(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }

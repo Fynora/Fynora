@@ -229,7 +229,7 @@ function ChangePinSheet({ onClose, onChanged }: { onClose: () => void; onChanged
           />
         ) : (
           <>
-            <PinSetup offerBiometrics={false} onDone={onChanged} />
+            <PinSetup offerBiometrics={false} brand={false} onDone={onChanged} />
             <View style={styles.sheetFooter}>{cancel}</View>
           </>
         )}

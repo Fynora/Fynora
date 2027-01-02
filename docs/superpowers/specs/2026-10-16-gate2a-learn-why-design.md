@@ -136,12 +136,16 @@ With what is already recorded, each user's furthest step reads as one of:
 
 | Moment | When and where it shows | Question | Answers (one tap, or skip) |
 |---|---|---|---|
-| `NO_FILE` | On the dashboard, the next day or later, for a user who opened the import screen, has never chosen a file and has no data in. A small card, not a dialog. | "Last time you looked at adding a statement. What stopped you?" | "I don't have my statement" · "I'm not comfortable uploading it" · "I didn't know how" · "I didn't see the point yet" · "Not now" |
-| `REFUSED` | On the import screen, inside the panel that shows a refusal or a failed read, below the reason and its next action. | "What will you do now?" | "Try another file" · "I don't have another statement" · "I don't understand why it failed" · "Leave it for now" |
-| `NOT_CONFIRMED` | (a) Web and mobile: right after the user confirms "Cancel Import" on a review. (b) On the dashboard, for a user whose statement was read and then expired unconfirmed (Gate 1 records it: `expired_unconfirmed_at` for a direct upload, review state EXPIRED for a queued import). | "What made you stop?" | "The rows looked wrong" · "I uploaded the wrong file" · "I'm not ready to save it" · "I'll come back to it" |
+| `NO_FILE` | On the dashboard, the next day or later, for a user who opened the import screen, has never chosen a file and has no data in. A small card, not a dialog. | "What got in the way when you tried to add a statement earlier?" | "I don't have a statement to add" · "I'm not comfortable uploading it" · "I wasn't sure how to do it" · "I didn't see how it would help" · "I don't want to do it now" |
+| `REFUSED` | On the import screen, inside the panel that shows a refusal or a failed read, below the reason and its next action. | "What would you like to do now?" | "I'll try another file" · "I don't have another statement" · "I don't understand what went wrong" · "I'll leave it for now" |
+| `NOT_CONFIRMED` | (a) Web and mobile: right after the user confirms "Cancel Import" on a review. (b) On the dashboard, for a user whose statement was read and then expired unconfirmed (Gate 1 records it: `expired_unconfirmed_at` for a direct upload, review state EXPIRED for a queued import). | "What made it difficult to save your statement?" | "The transactions didn't look right" · "I chose the wrong file" · "I'm not ready to save it yet" · "I'll come back to it later" |
 
 Every question has a visible "Skip". *(Corrected 17 Oct: a skip is recorded, only so §4.3 can
 count it -- see §4.4. This line used to say it records nothing.)*
+
+*(Reworded 2 Jan 2027: Sid found the first wording rude. The questions no longer ask what the person
+failed to do, and the answers are fuller sentences. The stored answer names, their order and their
+meaning are unchanged, so earlier answers still count under the same names.)*
 
 The answer lists are my draft for Sid to approve. Each list is fixed in the server and the clients
 share it. A new answer needs a server change, never a client-only one.

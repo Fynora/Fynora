@@ -130,8 +130,8 @@ describe('ImportProgressCard', () => {
     api.progress.mockResolvedValue(jobProgress({ status: 'FAILED', userStatus: 'FAILED' }));
     api.timeline.mockResolvedValue({ jobId: 'job-1', status: 'FAILED', userStatus: 'FAILED', failureCode: 'IMPORT_001', stages: [] });
     const view = renderCard();
-    fireEvent.press(await screen.findByText('Try another file'));
-    await waitFor(() => expect(screen.queryByText('What will you do now?')).not.toBeOnTheScreen());
+    fireEvent.press(await screen.findByText("I'll try another file"));
+    await waitFor(() => expect(screen.queryByText('What would you like to do now?')).not.toBeOnTheScreen());
 
     api.progress.mockResolvedValue(jobProgress({ jobId: 'job-2', status: 'FAILED', userStatus: 'FAILED' }));
     api.timeline.mockResolvedValue({ jobId: 'job-2', status: 'FAILED', userStatus: 'FAILED', failureCode: 'IMPORT_001', stages: [] });
@@ -141,7 +141,7 @@ describe('ImportProgressCard', () => {
       </ThemeProvider>
     );
 
-    expect(await screen.findByText('What will you do now?')).toBeOnTheScreen();
+    expect(await screen.findByText('What would you like to do now?')).toBeOnTheScreen();
   });
 
   it('failedCardAsksWhatNow below the reason', async () => {
@@ -153,7 +153,7 @@ describe('ImportProgressCard', () => {
     renderCard();
 
     expect(await screen.findByText(/couldn't find a list of transactions/i)).toBeTruthy();
-    expect(await screen.findByText('What will you do now?')).toBeOnTheScreen();
+    expect(await screen.findByText('What would you like to do now?')).toBeOnTheScreen();
   });
 
   it('leaves no gap where the question was once today is answered', async () => {
@@ -183,7 +183,7 @@ describe('ImportProgressCard', () => {
     renderCard();
 
     await waitFor(() => expect(api.progress).toHaveBeenCalled());
-    expect(screen.queryByText('What will you do now?')).not.toBeOnTheScreen();
+    expect(screen.queryByText('What would you like to do now?')).not.toBeOnTheScreen();
   });
 
   it('shows no curated reason when the failure code has none in the table, without crashing', async () => {

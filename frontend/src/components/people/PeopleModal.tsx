@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
-import { peopleApi } from '../../api/endpoints';
+import { peopleApi, transactionsApi } from '../../api/endpoints';
 import { Button, useDialogA11y } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { dayMonth, dueLine, reimbursementLine, rupees, serverMessage } from '../../lib/people';
+import { GOT_CASH, GOT_CASH_HINT, fileAsCash, isFiledAsCash } from '../../lib/gotCash';
 import { toLocalDateString } from '../../utils/date';
 import DueDateForm from './DueDateForm';
 import { exactRupees } from '../../lib/shareAmount';
@@ -62,6 +63,8 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const [undoingSplit, setUndoingSplit] = useState(false);
   const inFlight = useRef(false);
   const [editingDue, setEditingDue] = useState(false);
+  // Whether the user just said, or took back, "I got cash for this" here; null: neither yet.
+  const [gotCash, setGotCash] = useState<boolean | null>(null);
   const panelRef = useDialogA11y({ onClose, closeDisabled: busy });
 
   const isBill = t.type === 'EXPENSE';
@@ -118,7 +121,11 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const lentOrRepaid = answer?.direction === 'LENT' || answer?.direction === 'REPAID';
   const notAnswered = (direction: string) => answer?.direction !== direction;
   // A payment out that can carry a loan answer, not yet answered either way.
-  const payOut = isBill && isPerson && canAnswer && shares.length === 0 && !lentOrRepaid && !isSplit;
+  const payOut = isBill && isPerson && canAnswer && shares.length === 0 && !lentOrRepaid && !isSplit && !gotCash;
+  // Needs no one payee, unlike a loan: nothing is kept about the person. It waits for the row all the
+  // same, so it never shows on a payment already answered.
+  const canSayCash = isBill && isPerson && (row !== undefined || rowQ.isError) && !answer && shares.length === 0 && !isSplit
+    && !(gotCash ?? isFiledAsCash(t.categoryName));
   // The user owes this person: paying them is paying back (an older server sends no balance).
   const owesThem = (row?.owedToUser ?? 0) < 0;
   // Money in that is already someone's share of a bill: only what is left beside the shares can be
@@ -135,7 +142,7 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const actions: { label: string; go: Go }[] = [
     // A lent bill is not a shared bill (the server refuses the link).
     // Once split, the summary's Edit opens it; a bill the server says can't be split offers nothing.
-    ...(isBill && !lentOrRepaid && !isSplit && split?.canSplit !== false
+    ...(isBill && !lentOrRepaid && !isSplit && !gotCash && split?.canSplit !== false
       ? [{ label: 'Split this', go: { then: () => (splitQ.isError ? onSplit() : setSplitting(true)) } }]
       : []),
     // A bill with shares is not a loan (the server refuses it). Once answered either way, the answer
@@ -145,6 +152,9 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
       : []),
     ...(payOut && owesThem
       ? [{ label: 'Paid them back', go: { write: () => peopleApi.addEntry(t.id, 'REPAID'), done: 'Saved as paid back to them.' } }]
+      : []),
+    ...(canSayCash
+      ? [{ label: GOT_CASH, go: { write: () => fileAsCash(t.id).then(() => setGotCash(true)), done: 'Saved as Cash Withdrawal. What you owe each other is unchanged.' } }]
       : []),
     ...(fromPerson ? [{ label: 'Share of a bill', go: { then: onShareOfABill } }] : []),
     ...(fromPerson && canAnswer && !allShared && notAnswered('PAID_BACK')
@@ -278,6 +288,20 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
             </div>
           )}
 
+          {gotCash && (
+            <div className="flex items-center gap-3 mb-2">
+              <p className="flex-1 text-sm font-medium text-ink">You got cash for this</p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void save(() => transactionsApi.undoCategory(t.id).then(() => setGotCash(false)), 'Undone.')}
+                aria-label="Undo got cash for this"
+                className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
+              >
+                Undo
+              </button>
+            </div>
+          )}
           {answer && (
             // Undo needs no identity check, so it shows even on a payment Fynora can't tell apart.
             <div className="flex items-center gap-3 mb-2">
@@ -369,6 +393,7 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
             ))}
           </div>
           )}
+          {canSayCash && !picking && <p className="text-xs text-muted mt-2">{GOT_CASH_HINT}</p>}
           {unclear && <p className="text-xs text-muted mt-2">{unclear}</p>}
           {sharedLine && <p className="text-xs text-muted mt-2">{sharedLine}</p>}
           {saved && <p role="status" className="text-success text-xs mt-2">{saved}</p>}
