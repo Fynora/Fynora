@@ -830,6 +830,27 @@ public class PeopleService {
         });
     }
 
+    /** Some or all of the open balance paid in cash, by whichever side owes it: the oldest debts close
+     *  first, as for money back through the bank, and the rest stays open. */
+    @Transactional
+    public void payCash(UUID userId, PeopleDtos.CashRequest req) {
+        oneWriteAtATime(userId);
+        com.finora.util.PayeeJoins joins = joins(userId);
+        String person = joins.mainOf(req.personKey());
+        PeopleLedger.Balance balance = ledgers.forUser(userId, joins).balances().get(person);
+        BigDecimal open = balance == null ? BigDecimal.ZERO : balance.owedToUser();
+        if (open.compareTo(req.owed()) != 0) throw new ApiException(ErrorCode.PEOPLE_BALANCE_CHANGED);
+        if (open.signum() == 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_OWED);
+        if (req.amount().compareTo(open.abs()) > 0) throw new ApiException(ErrorCode.PEOPLE_CASH_MORE_THAN_OWED);
+        saveCash(userId, person, req.amount(), open.signum() < 0);
+    }
+
+    private void saveCash(UUID userId, String person, BigDecimal amount, boolean fromUser) {
+        LoanEntry cash = new LoanEntry(userId, person, null, LoanEntry.Direction.CASH_SETTLED, amount);
+        cash.setCashFromUser(fromUser);
+        loanEntries.save(cash);
+    }
+
     /** CASH: the open balance was paid back outside the bank, by whichever side owed it. LET_GO (only
      *  for what they owe the user): it never will be -- each lent
      *  payment still open is re-filed under Gifts & Donations and counts as spending for what never
@@ -846,9 +867,7 @@ public class PeopleService {
         BigDecimal open = balance.owedToUser();
         if (req.how() == PeopleDtos.SettleHow.CASH) {
             // Either side (spec Part 3): what they owe, or what the user owes them, paid in cash.
-            LoanEntry cash = new LoanEntry(userId, person, null, LoanEntry.Direction.CASH_SETTLED, open.abs());
-            cash.setCashFromUser(open.signum() < 0);
-            loanEntries.save(cash);
+            saveCash(userId, person, open.abs(), open.signum() < 0);
             return;
         }
         // "They let it go" for what the user owes is not offered (D2).

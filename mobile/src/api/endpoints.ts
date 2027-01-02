@@ -2312,6 +2312,10 @@ export const peopleApi = {
     api.put<BillSplit>(`/people/split-parts/${partId}/due-date`, { dueDate }).then((r) => r.data),
   settle: (personKey: string, how: 'CASH' | 'LET_GO') =>
     api.post<void>('/people/settle', { personKey, how }).then(() => undefined),
+  /** Cash for some or all of an open balance. `owed`: the balance shown when it was typed, signed as
+   *  owedToUser is; the server refuses (TXN_039) when it has moved since. */
+  payCash: (personKey: string, amount: number, owed: number) =>
+    api.post<void>('/people/cash', { personKey, amount, owed }).then(() => undefined),
   /** "Every month": a rule from this credit's sender and this bill's category and payee. */
   addSplitRule: (creditId: string, billId: string) =>
     api.post<SplitRule>('/people/split-rules', { creditId, billId }).then((r) => r.data),

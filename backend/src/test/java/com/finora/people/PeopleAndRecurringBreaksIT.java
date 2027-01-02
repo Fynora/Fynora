@@ -127,6 +127,33 @@ class PeopleAndRecurringBreaksIT extends AbstractIntegrationTest {
         assertThat(people(user)).isEmpty();
     }
 
+    /** Cash for part of two loans closes the older one first; a bad amount, or a resent tap, saves nothing. */
+    @Test
+    void cashForPart_closesTheOldestFirst_andIsNotSavedTwice() throws Exception {
+        User user = createUser();
+        UUID acc = account(user);
+        lentTo(user, acc, "asha.k", "2026-08-01", "1000");
+        UUID newer = lentTo(user, acc, "asha.k", "2026-08-10", "2000");
+        String tap = "{\"personKey\":\"vpa:asha.k\",\"amount\":1200,\"owed\":3000}";
+        ok(send(HttpMethod.POST, "/api/v1/people/cash", tap, user));
+
+        ResponseEntity<String> again = send(HttpMethod.POST, "/api/v1/people/cash", tap, user);
+        assertThat(again.getStatusCode()).as(again.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(again.getBody()).contains("TXN_039");
+        for (String bad : List.of("\"amount\":0,\"owed\":1800", "\"amount\":-5,\"owed\":1800", "\"amount\":1.005,\"owed\":1800",
+                "\"amount\":100", "\"owed\":1800")) {
+            ResponseEntity<String> refused = send(HttpMethod.POST, "/api/v1/people/cash",
+                    "{\"personKey\":\"vpa:asha.k\"," + bad + "}", user);
+            assertThat(refused.getStatusCode()).as(bad + " " + refused.getBody()).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+
+        JsonNode person = ok(send(HttpMethod.GET, "/api/v1/people/person?key=vpa:asha.k", null, user));
+        assertThat(person.get("owedToUser").decimalValue()).isEqualByComparingTo("1800");
+        assertThat(person.get("openItems")).hasSize(1);
+        assertThat(person.get("openItems").get(0).get("txnId").asText()).isEqualTo(newer.toString());
+        assertThat(person.get("openItems").get(0).get("left").decimalValue()).isEqualByComparingTo("1800");
+    }
+
     @Test
     void aLetGoLoanPaidBackAfterAll_isNeitherSpendingNorIncome() throws Exception {
         User user = createUser();

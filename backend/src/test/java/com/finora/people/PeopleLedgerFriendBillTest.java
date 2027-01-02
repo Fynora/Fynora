@@ -145,6 +145,19 @@ class PeopleLedgerFriendBillTest {
         assertThat(l.otherBillPaidWithMoney()).containsEntry(dinner.otherBillId(), bd(2000));
     }
 
+    /** Cash for some of it: only that much is spent, and the rest of the friend's bill stays open. */
+    @Test
+    void partCashCoversOnlyThatMuch() {
+        PeopleLedger.OtherBillView dinner = friendBill(PRIYA, dec(6), 2000);
+        LoanEntry cash = cashFromUser(PRIYA, 700, dec(11));
+        PeopleLedger l = build(List.of(cash), List.of(), List.of(dinner));
+
+        assertThat(l.friendSpending()).containsExactly(new PeopleLedger.FriendSpend(dinner.otherBillId(), DINING, dec(11),
+                bd(700), PeopleLedger.CoverKind.CASH, cash.getId()));
+        assertThat(l.otherBillLeft()).containsEntry(dinner.otherBillId(), bd(1300));
+        assertThat(l.balances().get(PRIYA).owedToUser()).isEqualByComparingTo("-1300");
+    }
+
     @Test
     void cancelOutWithSplitPart() {
         PeopleLedger.SplitView stay = hotel(6000, nov(20), RAHUL, 3000);

@@ -381,6 +381,13 @@ public class PeopleController {
         return ApiResponse.ok(null, "Saved");
     }
 
+    /** Some or all of what is open with a person, paid in cash. */
+    @PostMapping("/cash")
+    public ApiResponse<Void> peopleCash(@Valid @RequestBody PeopleDtos.CashRequest request) {
+        people.payCash(currentUser.id(), request);
+        return ApiResponse.ok(null, "Saved");
+    }
+
     @PostMapping("/split-rules")
     public ApiResponse<PeopleDtos.SplitRuleDto> peopleAddSplitRule(@Valid @RequestBody PeopleDtos.SplitRuleRequest request) {
         return ApiResponse.ok(people.addSplitRule(currentUser.id(), request));

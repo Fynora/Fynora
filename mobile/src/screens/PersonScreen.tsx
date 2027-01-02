@@ -16,6 +16,7 @@ import { upiPayUrl, UPI_PAYMENT_LIMIT_PAISE } from '../lib/upiPay';
 import { PayeeJoinPicker } from '../components/people/PayeeJoinPicker';
 import { useAuth } from '../context/AuthContext';
 import { AppModal } from '../components/AppModal';
+import { CashForm, cashInDoubt, cashSaved, cashUnsure } from '../components/people/CashForm';
 import { DueDateForm } from '../components/people/DueDateForm';
 import { SummaryPreview } from '../components/people/SummaryPreview';
 import { useAskForMoney } from '../components/people/AskForMoney';
@@ -87,7 +88,10 @@ function PersonPage({ personKey }: { personKey: string }) {
   const queryClient = useQueryClient();
   const personQ = useQuery({ queryKey: ['people', 'person', personKey], queryFn: () => peopleApi.person(personKey) });
   const [failed, setFailed] = useState<string | null>(null);
+  const [cashOpen, setCashOpen] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  // Cash is answered where it was typed: the foot of the page, where the rest is said, can be off the screen.
+  const [aboutCash, setAboutCash] = useState(false);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   // What the Undo beside "Saved." does: the server's Undo of a tag save, or (after None, which the
@@ -107,11 +111,13 @@ function PersonPage({ personKey }: { personKey: string }) {
 
   /** `done`: what to say when it is saved, or a function that knows once the write is done; a write
    *  that only knows afterwards may also return it. */
-  async function save(write: () => Promise<unknown>, done: string | null | (() => string | null) = null) {
+  async function save(write: () => Promise<unknown>, done: string | null | (() => string | null) = null,
+    words?: (err: unknown) => string | null) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setFailed(null);
+    setAboutCash(!!words);
     setSaved(null);
     setUndo(null);
     try {
@@ -125,7 +131,7 @@ function PersonPage({ personKey }: { personKey: string }) {
       if (outcome) AccessibilityInfo.announceForAccessibility(outcome);
     } catch (err) {
       hapticError();
-      setFailed(toUserMessage(err, "We couldn't save that. Please try again."));
+      setFailed(words?.(err) ?? toUserMessage(err, "We couldn't save that. Please try again."));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -143,6 +149,22 @@ function PersonPage({ personKey }: { personKey: string }) {
   function showTag(tag: Relationship | null) {
     queryClient.setQueryData<PersonDetail>(['people', 'person', personKey],
       (known) => (known ? { ...known, relationship: tag, family: tag !== null && isFamilyTag(tag) } : known));
+  }
+
+  function saveCash(amount: number, owed: number) {
+    return save(async () => {
+      try {
+        await peopleApi.payCash(personKey, amount, owed);
+      } catch (err) {
+        // The balance here may be an old one: read it again before anything more is typed against it.
+        if (cashInDoubt(err)) {
+          invalidateFinancialData(queryClient);
+          setCashOpen(false);
+        }
+        throw err;
+      }
+      setCashOpen(false);
+    }, cashSaved(amount, owed), cashUnsure);
   }
 
   function saveTag(tag: Relationship | null, previous: Relationship | null) {
@@ -195,6 +217,7 @@ function PersonPage({ personKey }: { personKey: string }) {
     inFlight.current = true;
     setBusy(true);
     setFailed(null);
+    setAboutCash(false);
     let preview: RelationshipPreview;
     try {
       preview = await peopleApi.relationshipPreview(personKey, tag);
@@ -219,6 +242,7 @@ function PersonPage({ personKey }: { personKey: string }) {
     if (name !== null && name.trim() === p?.label) { // unchanged: nothing to save
       setNameDraft(null);
       setFailed(null);
+      setAboutCash(false);
       return;
     }
     void save(async () => {
@@ -278,6 +302,7 @@ function PersonPage({ personKey }: { personKey: string }) {
         contentContainerStyle={padForTabBar(styles.content, tabBar)}
         // One tap reaches Save name and Cancel with the keyboard open, instead of only closing it.
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         scrollIndicatorInsets={{ bottom: tabBar }}
         refreshControl={<AppRefreshControl refreshing={personQ.isRefetching} onRefresh={refresh} tintColor={c.primary} />}
       >
@@ -403,17 +428,21 @@ function PersonPage({ personKey }: { personKey: string }) {
                 <Text style={[typography.labelM, { color: c.primary }]}>Share summary</Text>
               </Pressable>
             ) : null}
-            {p.owedToUser !== 0 ? (
+            {p.owedToUser !== 0 && cashOpen ? (
+              <CashForm label={p.label} owed={p.owedToUser} busy={busy} onCancel={() => setCashOpen(false)}
+                onSave={(amount) => void saveCash(amount, p.owedToUser)} />
+            ) : null}
+            {p.owedToUser !== 0 && !cashOpen ? (
               // Settling here, any time: Insights only asks after the balance has been open 60 days.
               // "Let it go" is only for what they owe the user (D2).
               <View style={styles.settleRow}>
                 {[
-                  { text: p.owedToUser > 0 ? 'Paid in cash' : 'Paid them in cash', how: 'CASH' as const, done: 'Settled in cash.' },
-                  ...(p.owedToUser > 0 ? [{ text: 'Let it go', how: 'LET_GO' as const, done: 'Let go.' }] : []),
+                  { text: p.owedToUser > 0 ? 'Paid in cash' : 'Paid them in cash', press: () => { setFailed(null); setSaved(null); setCashOpen(true); } },
+                  ...(p.owedToUser > 0 ? [{ text: 'Let it go', press: () => void save(() => peopleApi.settle(personKey, 'LET_GO'), 'Let go.') }] : []),
                 ].map((a) => (
                   <Pressable
-                    key={a.how}
-                    onPress={() => void save(() => peopleApi.settle(personKey, a.how), a.done)}
+                    key={a.text}
+                    onPress={a.press}
                     disabled={busy}
                     accessibilityRole="button"
                     accessibilityLabel={a.text}
@@ -424,6 +453,12 @@ function PersonPage({ personKey }: { personKey: string }) {
                   </Pressable>
                 ))}
               </View>
+            ) : null}
+            {aboutCash && saved ? (
+              <Text style={[typography.bodyS, { color: c.successInk }]}>{saved}</Text>
+            ) : null}
+            {aboutCash && failed ? (
+              <Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>{failed}</Text>
             ) : null}
 
             {p.timeline.length > 0 ? (
@@ -551,7 +586,7 @@ function PersonPage({ personKey }: { personKey: string }) {
               }}
               onClose={() => setPicking(false)}
             />
-            {saved ? (
+            {!aboutCash && saved ? (
               <View style={styles.titleRow}>
                 <Text style={[typography.bodyS, styles.grow, { color: c.successInk }]}>{saved}</Text>
                 {undo ? (
@@ -568,7 +603,7 @@ function PersonPage({ personKey }: { personKey: string }) {
                 ) : null}
               </View>
             ) : null}
-            {failed ? (
+            {!aboutCash && failed ? (
               <Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>{failed}</Text>
             ) : null}
           </>

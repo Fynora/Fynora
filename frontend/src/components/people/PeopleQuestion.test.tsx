@@ -7,7 +7,7 @@ import { PeopleQuestion } from './PeopleQuestion';
 
 // Every name and amount here is invented.
 vi.mock('../../api/endpoints', () => ({
-  peopleApi: { addEntry: vi.fn(), settle: vi.fn(), addSplitRule: vi.fn(), payPart: vi.fn() },
+  peopleApi: { addEntry: vi.fn(), settle: vi.fn(), payCash: vi.fn(), addSplitRule: vi.fn(), payPart: vi.fn() },
   payeeJoinsApi: { join: vi.fn() },
   inflowApi: { setChoice: vi.fn() },
   transactionsApi: { updateCategory: vi.fn() },
@@ -17,6 +17,7 @@ vi.mock('../../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: 
 
 const addEntry = vi.mocked(peopleApi.addEntry);
 const settle = vi.mocked(peopleApi.settle);
+const payCash = vi.mocked(peopleApi.payCash);
 const addSplitRule = vi.mocked(peopleApi.addSplitRule);
 const setChoice = vi.mocked(inflowApi.setChoice);
 const updateCategory = vi.mocked(transactionsApi.updateCategory);
@@ -200,11 +201,25 @@ describe('PeopleQuestion: paying back?', () => {
 describe('PeopleQuestion: settle it', () => {
   const open = suggestion({ kind: 'SETTLE', txnId: null, ackKey: 'vpa:friend.k|e1', personKey: 'vpa:friend.k', label: 'Friend K', amount: 500, owed: 500, date: '2026-10-06' });
 
+  it('cash with no answer from the server: says it may be saved, and reads what is owed again', async () => {
+    payCash.mockRejectedValueOnce(new Error('Network Error'));
+    show(open);
+    await userEvent.click(await screen.findByRole('button', { name: 'Paid in cash' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'All ₹500' }));
+    expect(await screen.findByText("We couldn't tell if that was saved. Check what's owed before you try again.")).toBeInTheDocument();
+    expect(refreshed).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('button', { name: 'Paid in cash' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
   it('says how much and for how long, and settles in cash or lets it go', async () => {
     show(open);
     expect(screen.getByText('Friend K owes you ₹500, 60 days.')).toBeInTheDocument();
     await press('Paid in cash');
-    await waitFor(() => expect(settle).toHaveBeenCalledWith('vpa:friend.k', 'CASH'));
+    await userEvent.type(screen.getByLabelText('How much did Friend K give you in cash?'), '200');
+    await press('Save');
+    await waitFor(() => expect(payCash).toHaveBeenCalledWith('vpa:friend.k', 200, 500));
+    await screen.findByRole('button', { name: 'Let it go' });
     await press('Let it go');
     await waitFor(() => expect(settle).toHaveBeenCalledWith('vpa:friend.k', 'LET_GO'));
   });
@@ -259,7 +274,8 @@ describe('PeopleQuestion: settle what you owe', () => {
     show(owe);
     expect(screen.getByText('You owe Friend K ₹500, 60 days.')).toBeInTheDocument();
     await press('Paid them in cash');
-    await waitFor(() => expect(settle).toHaveBeenCalledWith('vpa:friend.k', 'CASH'));
+    await press('All ₹500');
+    await waitFor(() => expect(payCash).toHaveBeenCalledWith('vpa:friend.k', 500, -500));
     expect(screen.queryByRole('button', { name: 'Let it go' })).toBeNull();
   });
 

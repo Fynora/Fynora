@@ -127,6 +127,8 @@ export const AUTH_PHONE_ALREADY_REGISTERED = 'AUTH_011';
 export const NOT_FOUND = 'NOT_FOUND';
 // An edit sent with the version that was open, after the payment changed: read it again and keep what was typed.
 export const TXN_CHANGED_SINCE = 'TXN_037';
+// Cash typed against a balance that has moved since: read the balance again, nothing was saved.
+export const PEOPLE_BALANCE_CHANGED = 'TXN_039';
 // The same for an account: it changed since the window that edits it was opened.
 export const ACCOUNT_CHANGED_SINCE = 'ACC_004';
 // An account was already added with this key, and its details are not the ones sent now.

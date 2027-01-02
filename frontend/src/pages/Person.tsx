@@ -12,6 +12,7 @@ import { toLocalDateString } from '../utils/date';
 import { summaryText } from '../lib/personSummary';
 import { handOver, useAskForMoney } from '../components/people/AskForMoney';
 import PayeeJoin from '../components/people/PayeeJoin';
+import { CashForm, cashInDoubt, cashSaved, cashUnsure } from '../components/people/CashForm';
 import DueDateForm from '../components/people/DueDateForm';
 import { SummaryPreview } from '../components/people/SummaryPreview';
 import { useAuth } from '../context/AuthContext';
@@ -57,7 +58,10 @@ function PersonPage({ personKey }: { personKey: string }) {
   const refreshFigures = useInvalidateMoneyFigures();
   const personQ = useQuery({ queryKey: ['people', 'person', personKey], queryFn: () => peopleApi.person(personKey), enabled: !!personKey });
   const [failed, setFailed] = useState<string | null>(null);
+  const [cashOpen, setCashOpen] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  // Cash is answered where it was typed: the foot of the page, where the rest is said, can be off the screen.
+  const [aboutCash, setAboutCash] = useState(false);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   // What the Undo beside "Saved." does: the server's Undo of a tag save, or (after None, which the
@@ -66,11 +70,13 @@ function PersonPage({ personKey }: { personKey: string }) {
   // A service tag waiting on "File them" (spec §5.1).
   const [confirm, setConfirm] = useState<{ tag: Relationship; previous: Relationship | null; preview: RelationshipPreview } | null>(null);
 
-  async function save(write: () => Promise<unknown>, done: string | null | (() => string | null) = null) {
+  async function save(write: () => Promise<unknown>, done: string | null | (() => string | null) = null,
+    words?: (err: unknown) => string | null) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setFailed(null);
+    setAboutCash(!!words);
     setSaved(null);
     setUndo(null);
     try {
@@ -79,7 +85,7 @@ function PersonPage({ personKey }: { personKey: string }) {
       void queryClient.invalidateQueries({ queryKey: ['people'] });
       setSaved(typeof done === 'function' ? done() : done);
     } catch (err) {
-      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
+      setFailed(words?.(err) ?? serverMessage(err, "We couldn't save that. Please try again."));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -132,6 +138,22 @@ function PersonPage({ personKey }: { personKey: string }) {
     }
   }
 
+  function saveCash(amount: number, owed: number) {
+    return save(async () => {
+      try {
+        await peopleApi.payCash(personKey, amount, owed);
+      } catch (err) {
+        // The balance here may be an old one: read it again before anything more is typed against it.
+        if (cashInDoubt(err)) {
+          refreshFigures();
+          setCashOpen(false);
+        }
+        throw err;
+      }
+      setCashOpen(false);
+    }, cashSaved(amount, owed), cashUnsure);
+  }
+
   /** Shows the tag at once, before the person is read again. */
   function showTag(tag: Relationship | null) {
     queryClient.setQueryData<PersonDetail>(['people', 'person', personKey],
@@ -178,6 +200,7 @@ function PersonPage({ personKey }: { personKey: string }) {
     inFlight.current = true;
     setBusy(true);
     setFailed(null);
+    setAboutCash(false);
     let preview: RelationshipPreview;
     try {
       preview = await peopleApi.relationshipPreview(personKey, tag);
@@ -206,6 +229,7 @@ function PersonPage({ personKey }: { personKey: string }) {
     inFlight.current = true;
     setBusy(true);
     setFailed(null);
+    setAboutCash(false);
     setSaved(null);
     try {
       const kept = await peopleApi.renamePerson(personKey, name);
@@ -322,11 +346,17 @@ function PersonPage({ personKey }: { personKey: string }) {
                 {askPrompt}
               </div>
             )}
-            {p.owedToUser !== 0 && (
+            {p.owedToUser !== 0 && cashOpen && (
+              <div className="mt-3">
+                <CashForm label={p.label} owed={p.owedToUser} busy={busy} onCancel={() => setCashOpen(false)}
+                  onSave={(amount) => void saveCash(amount, p.owedToUser)} />
+              </div>
+            )}
+            {p.owedToUser !== 0 && !cashOpen && (
               // Settling here, any time: Insights only asks after the balance has been open 60 days.
               // "Let it go" is only for what they owe the user (D2).
               <div className="flex flex-wrap gap-2 mt-3">
-                <Button size="sm" variant="secondary" disabled={busy} onClick={() => void save(() => peopleApi.settle(personKey, 'CASH'), 'Settled in cash.')}>
+                <Button size="sm" variant="secondary" disabled={busy} onClick={() => { setFailed(null); setSaved(null); setCashOpen(true); }}>
                   {p.owedToUser > 0 ? 'Paid in cash' : 'Paid them in cash'}
                 </Button>
                 {p.owedToUser > 0 && (
@@ -336,6 +366,8 @@ function PersonPage({ personKey }: { personKey: string }) {
                 )}
               </div>
             )}
+            {aboutCash && saved && <p role="status" className="text-success text-xs mt-2">{saved}</p>}
+            {aboutCash && failed && <p role="alert" className="text-danger text-xs mt-2">{failed}</p>}
           </FinoraCard>
 
           {p.timeline.length > 0 && (
@@ -459,7 +491,7 @@ function PersonPage({ personKey }: { personKey: string }) {
               }}
             />
           )}
-          {saved && (
+          {!aboutCash && saved && (
             <p role="status" className="text-success text-xs">
               {saved}
               {undo && (
@@ -473,7 +505,7 @@ function PersonPage({ personKey }: { personKey: string }) {
               )}
             </p>
           )}
-          {failed && <p role="alert" className="text-danger text-xs">{failed}</p>}
+          {!aboutCash && failed && <p role="alert" className="text-danger text-xs">{failed}</p>}
         </>
       )}
     </div>

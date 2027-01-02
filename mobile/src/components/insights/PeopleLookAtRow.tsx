@@ -8,6 +8,7 @@ import { fmtCurrency, fromLocalDateString, withSep } from '../../lib/format';
 import { hapticError, hapticSuccess } from '../../lib/haptics';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
 import { radius, spacing, typography, useTheme } from '../../theme';
+import { CashForm, cashInDoubt, cashUnsure } from '../people/CashForm';
 
 /** The system category a lent payment the user calls a gift goes under (spec §5, "Let it go"). For
  *  this payment only: one gift says nothing about the person's other payments, so nothing is learned. */
@@ -81,6 +82,8 @@ export function PeopleLookAtRow({
   const [failed, setFailed] = useState<string | null>(null);
   // "No, it's not a share": what the credit was, asked in place (spec §6 D).
   const [notAShare, setNotAShare] = useState(false);
+  // SETTLE and SETTLE_OWED, after "Paid in cash": how much, asked in place.
+  const [cashOpen, setCashOpen] = useState(false);
   // PART_CHECK, after Yes on money from another id than the typed-in person's: "Same person?", asked once.
   // Nothing is saved until that answer: a saved payment would let the change poll reload the questions
   // and drop this one before it is answered.
@@ -91,6 +94,8 @@ export function PeopleLookAtRow({
   const amount = fmtCurrency(item.amount);
   const label = item.label;
   const txnId = item.txnId ?? '';
+  // Signed as a balance is: a SETTLE_OWED question carries what the user owes as a plain amount.
+  const owed = (item.kind === 'SETTLE_OWED' ? -1 : 1) * (item.owed ?? item.amount);
 
   async function answer(write: () => Promise<unknown>) {
     if (saving.current) return;
@@ -105,10 +110,13 @@ export function PeopleLookAtRow({
     } catch (err) {
       hapticError();
       // The server's own sentence when it refuses (a sender it cannot tell apart, nothing left).
-      setFailed(toUserMessage(err, "We couldn't save that. Please try again."));
+      setFailed((cashOpen ? cashUnsure(err) : null) ?? toUserMessage(err, "We couldn't save that. Please try again."));
       // The server refused because things changed since this question was asked (answered in another
       // tab, say): reload the questions, so a stale one is replaced instead of refusing every tap.
-      if (refusedByServer(err)) invalidateFinancialData(queryClient);
+      // Cash with no answer may be saved already: what is owed is read again before more is typed.
+      const cashDoubt = cashOpen && cashInDoubt(err) !== null;
+      if (cashDoubt) setCashOpen(false);
+      if (cashDoubt || refusedByServer(err)) invalidateFinancialData(queryClient);
     } finally {
       saving.current = false;
       setBusy(false);
@@ -232,7 +240,7 @@ export function PeopleLookAtRow({
       line = `${label} owes you ${fmtCurrency(item.owed ?? item.amount)}${when}.`;
       chips = [
         { text: `Ask ${label}`, primary: true, onPress: () => onAsk(item) },
-        { text: 'Paid in cash', write: (() => peopleApi.settle(item.personKey, 'CASH')) },
+        { text: 'Paid in cash', onPress: () => setCashOpen(true) },
         { text: 'Let it go', write: (() => peopleApi.settle(item.personKey, 'LET_GO')) },
         gotIt('Keep waiting'),
       ];
@@ -257,7 +265,7 @@ export function PeopleLookAtRow({
       line = `You owe ${label} ${fmtCurrency(item.owed ?? item.amount)}${when}.`;
       // "They let it go" is not offered for what the user owes (D2).
       chips = [
-        { text: 'Paid them in cash', primary: true, write: (() => peopleApi.settle(item.personKey, 'CASH')) },
+        { text: 'Paid them in cash', primary: true, onPress: () => setCashOpen(true) },
         gotIt('Keep it open'),
       ];
       break;
@@ -314,7 +322,12 @@ export function PeopleLookAtRow({
           {question ? <Text style={[typography.labelM, { color: c.ink }]}>{question}</Text> : null}
         </View>
       </View>
-      <View style={styles.actions}>
+      {cashOpen ? (
+        <View style={styles.cash}>
+          <CashForm label={label} owed={owed} busy={busy} onCancel={() => setCashOpen(false)}
+            onSave={(cash) => void answer(async () => { await peopleApi.payCash(item.personKey, cash, owed); setCashOpen(false); })} />
+        </View>
+      ) : <View style={styles.actions}>
         {chips.map((chip) => (
           <Pressable
             key={chip.text}
@@ -334,7 +347,7 @@ export function PeopleLookAtRow({
             <Text style={[typography.labelS, { color: chip.primary ? c.onPrimary : c.ink }]}>{chip.text}</Text>
           </Pressable>
         ))}
-      </View>
+      </View>}
       {failed ? (
         <Text accessibilityRole="alert" style={[typography.bodyS, styles.error, { color: c.dangerInk }]}>
           {failed}
@@ -355,6 +368,7 @@ const styles = StyleSheet.create({
     minHeight: 44, paddingHorizontal: spacing.md, borderWidth: 1, borderRadius: radius.xl,
     alignItems: 'center', justifyContent: 'center',
   },
+  cash: { paddingLeft: 28 + spacing.sm },
   busy: { opacity: 0.5 },
   error: { paddingLeft: 28 + spacing.sm },
 });

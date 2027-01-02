@@ -1652,6 +1652,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/cash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["peopleCash"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payees/joins": {
         parameters: {
             query?: never;
@@ -10699,6 +10715,11 @@ export interface components {
             /** Format: uuid */
             lentTxnId?: string;
             fromQuestion?: boolean;
+        };
+        CashRequest: {
+            personKey: string;
+            amount: number;
+            owed: number;
         };
         JoinRequest: {
             /** Format: uuid */
@@ -22883,6 +22904,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseEntryDto"];
+                };
+            };
+        };
+    };
+    peopleCash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
                 };
             };
         };
