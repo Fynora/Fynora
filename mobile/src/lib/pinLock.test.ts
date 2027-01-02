@@ -195,3 +195,14 @@ describe('pinLock', () => {
     expect(store.get('finora_pin_failures')).toBe('3');
   });
 });
+
+describe('isEasyPin', () => {
+  it.each(['0000', '1111', '9999', '0123', '1234', '6789', '9876', '4321', '3210'])('turns away %s', (pin) => {
+    expect(pinLockModule.isEasyPin(pin)).toBe(true);
+  });
+
+  // 8901 and 1098 are not runs: the digits do not wrap round past 9 or below 0.
+  it.each(['4821', '1357', '2580', '1122', '1212', '1235', '0124', '8901', '1098', '9990'])('allows %s', (pin) => {
+    expect(pinLockModule.isEasyPin(pin)).toBe(false);
+  });
+});
