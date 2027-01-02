@@ -4,8 +4,9 @@ import * as SecureStore from 'expo-secure-store';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { entitlementsApi, notesApi, type QuickNote, type QuickNoteSave } from '../../api/endpoints';
 import { todayForNote } from '../../lib/quickNote';
-import { loadDraft, loadUnsent, saveDraft, saveUnsent, type UnsentNote } from '../../lib/quickNoteDraft';
+import { loadDraft, loadUnsent, saveDraft, keepUnsent, type UnsentNote } from '../../lib/quickNoteDraft';
 import { usePreventScreenCapture } from '../../lib/screenCapture';
+import { AppCoveredProvider } from '../AppModal';
 import { QuickNoteBox } from './QuickNoteBox';
 import { NOTES_QUERY_KEY } from './useQuickNotes';
 
@@ -32,6 +33,11 @@ jest.mock('../TextInput', () => {
 });
 
 const UNLOCK_FIRST = 'Not saved. Unlock Fynora and try again.';
+
+/** Puts these lines on the phone as kept, one after another. */
+async function saveUnsent(lines: UnsentNote[]) {
+  for (const line of lines) await keepUnsent(line);
+}
 
 const note = (over: Partial<QuickNote> = {}): QuickNote => ({
   id: 'n1', amount: 250, words: 'chai', paidWith: 'BANK', noteDate: todayForNote(), createdAt: '2027-01-02T06:00:00Z',
@@ -230,5 +236,72 @@ describe('lines still waiting from before', () => {
     expect(screen.getByText(UNLOCK_FIRST)).toBeOnTheScreen();
     expect(box()).toHaveProp('value', '250 chai');
     expect(screen.queryByText(/auto|milk|rent/)).toBeNull();
+  });
+});
+
+/**
+ * The typing screen is often still open inside the app when the lock comes down over it (it is where a
+ * person who uses Back Tap left the app), and the box is then drawn in front of the lock while that
+ * screen is still there underneath. The two keep the same lines on the phone.
+ */
+describe('with the typing screen still open underneath', () => {
+  const both = (front: boolean, underLock = front) => (
+    <QueryClientProvider client={client}>
+      <AppCoveredProvider value={underLock}><QuickNoteBox onClose={jest.fn()} /></AppCoveredProvider>
+      {front ? <QuickNoteBox locked onClose={onClose} /> : null}
+    </QueryClientProvider>
+  );
+  const boxes = () => screen.getAllByPlaceholderText('250 chai');
+  const saveButtons = () => screen.getAllByRole('button', { name: 'Save note' });
+  const lines = async () => (await loadUnsent()).map((line) => line.line);
+
+  it('a line the box could not send is not wiped when the typing screen saves one of its own', async () => {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // The screen underneath is never told it is covered here: what is tested is what is kept on the phone.
+    const shown = render(both(false, false));
+    await act(async () => {});
+    shown.rerender(both(true, false));
+    await act(async () => {});
+
+    jest.mocked(notesApi.create).mockRejectedValueOnce(new Error('Network Error'));
+    fireEvent.changeText(boxes()[1], '250 chai');
+    fireEvent.press(saveButtons()[1]);
+    await act(async () => {});
+    expect(await lines()).toEqual(['250 chai']);
+
+    shown.rerender(both(false, false));
+    await act(async () => {});
+    // Held, so what is kept can be read while this one is still on its way.
+    let answer: (made: QuickNote) => void = () => {};
+    jest.mocked(notesApi.create).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    fireEvent.changeText(boxes()[0], '90 tea');
+    fireEvent.press(saveButtons()[0]);
+    await act(async () => {});
+    expect(await lines()).toEqual(['250 chai', '90 tea']);
+
+    await act(async () => answer(note({ id: 'n2', amount: 90, words: 'tea' })));
+    expect(await lines()).toEqual(['250 chai']);
+  });
+
+  it('a line the box could not send is shown, and sent again, by the typing screen once the lock lifts', async () => {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const shown = render(both(false));
+    await act(async () => {});
+    shown.rerender(both(true));
+    await act(async () => {});
+
+    jest.mocked(notesApi.create).mockRejectedValueOnce(new Error('Network Error'));
+    fireEvent.changeText(boxes()[1], '250 chai');
+    fireEvent.press(saveButtons()[1]);
+    await act(async () => {});
+    jest.mocked(notesApi.create).mockClear();
+
+    shown.rerender(both(false));
+    await act(async () => {});
+
+    expect(notesApi.create).toHaveBeenCalledTimes(1);
+    expect(sent()).toMatchObject({ amount: 250, words: 'chai' });
+    expect(screen.getByText('Saved ₹250 chai')).toBeOnTheScreen();
+    expect(await lines()).toEqual([]);
   });
 });

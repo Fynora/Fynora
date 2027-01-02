@@ -71,7 +71,14 @@ export async function setOn(on: boolean): Promise<boolean> {
   learn(undefined);
   if (on) await safeStorage.setItem(KEY, 'true');
   else await safeStorage.removeItem(KEY);
-  const answer = await read();
+  let answer = await read();
+  // The phone would not take "on" away. Every end of a session and every sign-in turns this off without
+  // looking at the answer, and the next person on this phone must not inherit it, so "off" is written
+  // over it instead: anything stored that is not "on" reads as off.
+  if (!on && answer === true) {
+    await safeStorage.setItem(KEY, 'false');
+    answer = await read();
+  }
   if (at === version) learn(answer);
   return answer === true;
 }

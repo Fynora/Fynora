@@ -54,6 +54,15 @@ describe('the choice', () => {
     expect(isKnownOn()).toBe(false);
   });
 
+  it('is off after being turned off even when the phone will not take the stored choice away', async () => {
+    await setOn(true);
+    jest.spyOn(SecureStore, 'deleteItemAsync').mockRejectedValue(new Error('no'));
+    // Sign-in and sign-out turn it off without looking at the answer: it has to be off for the next person.
+    expect(await setOn(false)).toBe(false);
+    expect(isKnownOn()).toBe(false);
+    expect(await isOn()).toBe(false);
+  });
+
   it('does not let a read that began before a change undo what is known after it', async () => {
     let answer!: (value: string | null) => void;
     jest.mocked(SecureStore.getItemAsync).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));

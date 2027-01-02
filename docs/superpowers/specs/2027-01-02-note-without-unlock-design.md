@@ -208,6 +208,26 @@ how the switch is stored, provided sections 3, 5 and 7 hold.
 - **Whether quick notes are on.** The box does not ask the server. It goes by what the app already
   holds, and a save the server refuses closes it.
 
+**Found in a review after the build, and fixed in the same change (2 January 2027).**
+
+- **A note that could not be sent from in front of the lock could be lost.** The typing screen is
+  often still open inside the app when the lock comes down over it, and the box is then drawn in
+  front of the lock while that screen is still there underneath. Both keep their waiting lines in
+  the same places on the phone, and each wrote "these lines and no others". So a line the box
+  kept because it could not be sent was wiped the next time the typing screen saved a line of its
+  own. Now a line is kept and forgotten one at a time, and nobody forgets a line it does not know
+  (`keepUnsent` in `mobile/src/lib/quickNoteDraft.ts`). Changes to the kept lines run one after
+  another; reading them, and clearing them at the end of a session, never wait for that.
+- **The same line was not shown after unlocking.** The typing screen read the kept lines once, as
+  it opened, so a line the box had kept stayed out of sight until the screen was closed and opened
+  again. A person who typed it a second time meanwhile would have ended with two notes. Now the
+  typing screen reads the kept lines again when the lock lifts off it, shows such a line and sends
+  it again, exactly as it does for a line kept from an earlier visit.
+- **A line being kept while a session ended** could land after the clearing and be there for the
+  next person to sign in. It is now not kept.
+- **The switch could stay on for the next person** if the phone refused to delete the stored
+  choice at sign-out and at sign-in. "Off" is now written over it when deleting does not work.
+
 **Seen on an iPhone simulator (development build, local test server, 2 January 2027).** With the
 switch on: the link that opened the app gave the box in place of the number pad, with no button for
 a word from a note saved earlier; a note saved from it reached the server; "Done" gave the number

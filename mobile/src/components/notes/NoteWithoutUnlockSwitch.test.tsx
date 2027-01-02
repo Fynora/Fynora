@@ -78,9 +78,20 @@ it('stays off and says so when the phone did not keep the choice', async () => {
   expect(isKnownOn()).toBe(false);
 });
 
-it('stays on and says so when the phone could not turn it off', async () => {
+it('turns off when the phone will not take the stored choice away: off is written over it', async () => {
   stored.set(KEY, 'true');
   jest.mocked(SecureStore.deleteItemAsync).mockRejectedValue(new Error('busy'));
+  await show();
+  await turn(false);
+  expect(toggle()).toHaveProp('value', false);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(isKnownOn()).toBe(false);
+});
+
+it('stays on and says so when the phone could not turn it off either way', async () => {
+  stored.set(KEY, 'true');
+  jest.mocked(SecureStore.deleteItemAsync).mockRejectedValue(new Error('busy'));
+  jest.mocked(SecureStore.setItemAsync).mockRejectedValue(new Error('busy'));
   await show();
   await turn(false);
   expect(toggle()).toHaveProp('value', true);

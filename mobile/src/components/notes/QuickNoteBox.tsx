@@ -15,7 +15,7 @@ import { hapticSelection, hapticSuccess } from '../../lib/haptics';
 import { newIdempotencyKey } from '../../lib/idempotencyKey';
 import { reportTransportFailure, requestStartedAt } from '../../lib/monitoring';
 import { noteAmountLabel, noteDayLabel, noteDayStillTaken, noteLineFits, parseNoteLine, todayForNote, wordsUsedBefore } from '../../lib/quickNote';
-import { DRAFT_MAX_TEXT, forgetUnsent, loadDraft, loadUnsent, saveDraft, saveUnsent, UNSENT_MAX, type UnsentNote } from '../../lib/quickNoteDraft';
+import { DRAFT_MAX_TEXT, forgetUnsent, keepUnsent, loadDraft, loadUnsent, saveDraft, UNSENT_MAX, type UnsentNote } from '../../lib/quickNoteDraft';
 import { usePreventScreenCapture } from '../../lib/screenCapture';
 import { useKeyboardVisible } from '../../lib/useKeyboardVisible';
 import { radius, spacing, typography, useTheme } from '../../theme';
@@ -188,11 +188,15 @@ export function QuickNoteBox({
     waitingNow.current = change(waitingNow.current);
     setWaiting(waitingNow.current);
   }
-  /** Writes the waiting lines to the phone, after every earlier write. */
-  function keep() {
-    unsentWrites.current = unsentWrites.current.then(() => saveUnsent(
-      waitingNow.current.map(({ key, line: typed, paidWith: how, noteDate, edited }) => ({ key, line: typed, paidWith: how, noteDate, edited })),
-    ));
+  /**
+   * Writes one waiting line to the phone, after every earlier write: where the line kept under `inPlaceOf`
+   * is, when its key has changed. Only ever this one line. Another box may be open with lines of its own
+   * (this one in front of the lock, the typing screen underneath), and those are not this box's to forget.
+   */
+  function keep({ key, line: typed, paidWith: how, noteDate, edited }: UnsentNote, inPlaceOf?: string) {
+    unsentWrites.current = unsentWrites.current
+      .then(() => keepUnsent({ key, line: typed, paidWith: how, noteDate, edited }, inPlaceOf))
+      .then(() => undefined);
   }
   function forget(key: string) {
     unsentWrites.current = unsentWrites.current.then(() => forgetUnsent(key));
@@ -367,7 +371,7 @@ export function QuickNoteBox({
         if (closed.current) return;
         const under = { ...sending, key: newIdempotencyKey(), edited: false };
         wait((lines) => lines.map((kept) => (kept.key === entry.key ? { ...under, failed: kept.failed } : kept)));
-        keep();
+        keep(under, entry.key);
         sending = under;
         note = await notesApi.create({ ...body, idempotencyKey: sending.key });
       } else if (sending.edited && differs(note, sending)) {
@@ -411,9 +415,10 @@ export function QuickNoteBox({
     sends.current = sends.current.then(() => send(entry, quiet));
   }
 
-  // Lines kept from an earlier visit are sent again as the screen opens. This is the first write in its
-  // line, so a line saved in the same instant is written after these are read, never over them.
-  useEffect(() => {
+  // Lines kept on the phone that this box does not have yet are taken up and sent again. As the screen
+  // opens, those are the lines kept from an earlier visit; this is then the first step in its line of
+  // writes, so a line saved in the same instant is written after these are read.
+  function readKept() {
     unsentWrites.current = unsentWrites.current.then(async () => {
       const kept = await loadUnsent();
       if (closed.current) return;
@@ -431,13 +436,27 @@ export function QuickNoteBox({
         setGivenBack(null);
       }
       // A kept line that no longer reads as a note is forgotten.
-      if (kept.some((line) => !parseNoteLine(line.line))) keep();
+      kept.filter((line) => !parseNoteLine(line.line)).forEach((line) => forget(line.key));
       keptReadNow.current = true;
       setKeptRead(true);
     });
+  }
+  useEffect(() => {
+    readKept();
     // Once, as the screen opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // And again when the app lock lifts off this screen. While it was down, the box in front of the lock
+  // may have kept a line it could not send. This screen was open underneath all along and has not heard
+  // of it: without this the line would sit unseen until the screen was closed and opened again, and a
+  // person who typed it a second time meanwhile would end up with two notes.
+  const wasUnderLock = useRef(underLock);
+  useEffect(() => {
+    const before = wasUnderLock.current;
+    wasUnderLock.current = underLock;
+    if (before && !underLock && !inFront) readKept();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [underLock, inFront]);
 
   function save() {
     const typed = line.current;
@@ -469,7 +488,7 @@ export function QuickNoteBox({
     unclear.current = reported.current;
     pay('BANK');
     wait((lines) => [...lines, entry]);
-    keep();
+    keep(entry);
     queue(entry);
   }
 
