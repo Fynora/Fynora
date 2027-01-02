@@ -13,6 +13,7 @@ import { resetLaunchUrlGuards } from '../lib/appLinks';
 import { useAppPathLinkInbox } from '../navigation/useAppPathDeepLink';
 import { AppLockGate, RELOCK_AFTER_MS } from './AppLockGate';
 import { LaunchCoveredProvider } from './AppModal';
+import { QuickNoteBox } from './notes/QuickNoteBox';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { ThemeProvider } from '../theme';
 
@@ -531,5 +532,31 @@ describe('saving from the box', () => {
     expect(create.mock.calls[0][0]).toMatchObject({ amount: 250, words: 'chai', paidWith: 'BANK', noteDate: todayForNote() });
     expect(screen.getByText('Saved ₹250 chai')).toBeOnTheScreen();
     expect(screen.queryByText('protected content', { includeHiddenElements: true })).toBeNull();
+  });
+
+  it('a line it could not send is shown, and sent again, by the typing screen underneath once the app is unlocked', async () => {
+    // The app was left on the typing screen, which is where a person who uses Back Tap leaves it.
+    await signInWithPin();
+    renderGate(<QuickNoteBox onClose={jest.fn()} />);
+    await screen.findByText(LOCK_TEXT);
+    await typePin(PIN);
+    await screen.findByPlaceholderText('250 chai');
+    await fireAppState('background');
+    now += RELOCK_AFTER_MS + 1000;
+    expect(await linkArrives()).toBe(true);
+    await fireAppState('active');
+    expect(screen.getByText(BOX_TEXT)).toBeOnTheScreen();
+
+    create.mockRejectedValueOnce(new Error('Network Error'));
+    await saveLine('250 chai');
+    expect(screen.getByText('Not saved ₹250 chai')).toBeOnTheScreen();
+    create.mockClear();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    await screen.findByText(LOCK_TEXT);
+    await typePin(PIN);
+    await waitFor(() => expect(screen.getByText('Saved ₹250 chai')).toBeOnTheScreen());
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0][0]).toMatchObject({ amount: 250, words: 'chai' });
   });
 });
