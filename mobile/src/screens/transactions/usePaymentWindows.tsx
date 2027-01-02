@@ -112,6 +112,9 @@ export function usePaymentWindows() {
     }
   }
 
+  /** Closes the details of this payment, if they are still what is open. */
+  const closeDetail = useCallback((t: Transaction) => setViewingDetail((now) => (now?.id === t.id ? null : now)), []);
+
   // Both are useCallbacks so the list's memoised rows are handed the same functions on every
   // render; handleDelete is declared first because confirmDelete depends on it.
   const handleDelete = useCallback(async (t: Transaction) => {
@@ -129,7 +132,8 @@ export function usePaymentWindows() {
       showToast(toUserMessage(e, "We couldn't delete this transaction. Please try again."), undefined, 'error');
       hapticError();
     } finally {
-      setDeletingId(null);
+      // Only its own: another payment can be on its way out by now.
+      setDeletingId((now) => (now === t.id ? null : now));
     }
   }, [queryClient, showToast]);
 
@@ -156,12 +160,12 @@ export function usePaymentWindows() {
             // the request settles (success or failure) lets that state be observed, matching the
             // in-flight indicator the row itself has always shown for this same request. Harmless
             // no-op when called from the row's own long-press, where nothing is open.
-            void handleDelete(t).finally(() => setViewingDetail(null));
+            void handleDelete(t).finally(() => closeDetail(t));
           },
         },
       ]
     );
-  }, [handleDelete]);
+  }, [handleDelete, closeDetail]);
 
   // A row's tap reaches it with the search keyboard up (keyboardShouldPersistTaps below), so the
   // keyboard is put away here: left up, it came back over half the list when the sheet closed.
@@ -195,7 +199,7 @@ export function usePaymentWindows() {
       showToast(toUserMessage(e, "We couldn't unmark this transfer. Please try again."), undefined, 'error');
       hapticError();
     } finally {
-      setUnmarkingId(null);
+      setUnmarkingId((now) => (now === t.id ? null : now));
     }
   }
 
@@ -284,7 +288,7 @@ export function usePaymentWindows() {
           // Same reasoning as onDelete below: deferred until the request settles, not fired the
           // instant the row is pressed, so the sheet's own "unmarking" spinner state is actually
           // observable instead of unmounting in the same render it would first turn true.
-          onUnmarkTransfer={() => void handleUnmarkTransfer(viewingDetail).finally(() => setViewingDetail(null))}
+          onUnmarkTransfer={() => void handleUnmarkTransfer(viewingDetail).finally(() => closeDetail(viewingDetail))}
           unmarking={unmarkingId === viewingDetail.id}
           onViewCorrection={() => { setViewingDetail(null); setViewingCorrection(viewingDetail); }}
           onDelete={() => confirmDelete(viewingDetail)}

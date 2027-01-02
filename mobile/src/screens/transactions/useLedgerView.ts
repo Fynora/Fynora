@@ -48,12 +48,13 @@ export function useLedgerView(params: AppTabParamList['Transactions']) {
     setShown({ view, arrived: link ?? null, seed: refill(shown.seed, view.q ?? ''), nonce });
   }
 
-  const { data: categories, isPending } = useQuery({
+  const { data: categories, isPending, isPaused } = useQuery({
     queryKey: ['categories'], queryFn: () => categoriesApi.list(), staleTime: 5 * 60_000,
   });
   const written = shown.view;
-  // Without its category the whole month would be asked for, and shown, before the right payments.
-  const waiting = !!written.categoryName && isPending;
+  // Without its category the whole month would be asked for, and shown, before the right payments. Not with no
+  // connection: this would then wait for good, and the list can say what is wrong.
+  const waiting = !!written.categoryName && isPending && !isPaused;
   const view = useMemo<LedgerView>(() => {
     const { categoryName, ...rest } = written;
     const wanted = categoryName?.trim().toLowerCase();

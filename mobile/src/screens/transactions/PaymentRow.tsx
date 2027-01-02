@@ -45,10 +45,10 @@ export const PaymentRow = memo(function PaymentRow({ transaction: t, category, a
 
   return (
     <Pressable
-      testID={`payment-${t.id}`} onPress={() => onOpen(t)} onLongPress={() => onDelete(t)} android_ripple={{ color: c.border }}
+      testID={`payment-${t.id}`} onPress={() => onOpen(t)} onLongPress={deleting ? undefined : () => onDelete(t)} android_ripple={{ color: c.border }}
       // One element to a screen reader: what its tile and a long press do are its actions.
       accessibilityRole="button" accessibilityLabel={rowSpokenLabel(t, { account: accountName, share })} accessibilityHint="Opens transaction details"
-      accessibilityActions={ACTIONS} onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'category' ? onCategory(t) : e.nativeEvent.actionName === 'delete' && onDelete(t))}
+      accessibilityActions={deleting ? undefined : ACTIONS} onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'category' ? onCategory(t) : e.nativeEvent.actionName === 'delete' && onDelete(t))}
       style={styles.row}
     >
       {stacked ? null : <PayeeMark transaction={t} size={36} />}

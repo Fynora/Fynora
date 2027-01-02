@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { categoriesApi, type SummaryFilters } from '../../api/endpoints';
 import { drillFilter } from '../../lib/advancedReports/advancedFormat';
 import { monthDateRange } from '../../lib/format';
@@ -205,4 +205,12 @@ it('gives the same functions and filters while nothing changed', () => {
   expect(page.current.filters).toBe(first.filters);
   expect(page.current.setFilter).toBe(first.setFilter);
   expect(page.current.setPeriod).toBe(first.setPeriod);
+});
+
+it('does not wait for the categories while there is no connection, and uses them when they come', async () => {
+  onlineManager.setOnline(false);
+  const { page } = open(link({ categoryName: 'Dining', ...SEPTEMBER }));
+  expect(page.current.filters).toEqual(SEPTEMBER);
+  act(() => onlineManager.setOnline(true));
+  await waitFor(() => expect(page.current.filters).toEqual({ categoryId: 'c-dining', ...SEPTEMBER }));
 });

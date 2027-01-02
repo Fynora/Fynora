@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { transactionsApi, type SummaryFilters } from '../../api/endpoints';
 import { filtersOf, type LedgerView } from '../../lib/ledgerView';
 import type { Transaction } from '../../types';
@@ -28,7 +28,7 @@ const bucket = (period: string, spending: number) => ({ period, spending, receiv
 const asks = () => summary.mock.calls.map(([filters, by]) => [by, filters]);
 
 beforeEach(() => { summary.mockReset().mockResolvedValue(someTotals()); });
-afterEach(() => { clients.forEach((c) => c.clear()); clients = []; });
+afterEach(() => { clients.forEach((c) => c.clear()); clients = []; act(() => onlineManager.setOnline(true)); });
 
 it('asks once for everything when it opens on all dates', async () => {
   const { totals } = open({ view: ALL });
@@ -129,4 +129,21 @@ describe('the days on screen', () => {
     ask({ view: { ...ALL, q: 'tea' }, rows });
     await waitFor(() => expect(asks().some(([by]) => by === 'day')).toBe(true));
   });
+});
+
+it('refreshing says whether it worked, and keeps the totals when it did not', async () => {
+  const { totals } = open({ view: ALL });
+  await waitFor(() => expect(totals.current.figures).toBeDefined());
+  let worked: unknown;
+  await act(async () => { worked = await totals.current.refresh(); });
+  expect(worked).toBe(true);
+  summary.mockRejectedValue(new Error('down'));
+  await act(async () => { worked = await totals.current.refresh(); });
+  expect(worked).toBe(false);
+  expect(totals.current).toMatchObject({ failed: false, figures: { spending: 48210 } });
+});
+
+it('has failed, not still loading, with no connection', () => {
+  onlineManager.setOnline(false);
+  expect(open({ view: DECEMBER }).totals.current).toMatchObject({ figures: undefined, failed: true });
 });

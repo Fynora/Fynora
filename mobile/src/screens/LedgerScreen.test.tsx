@@ -1,7 +1,7 @@
 import { BackHandler, FlatList, Keyboard, RefreshControl, StyleSheet } from 'react-native';
 import { AppAlert } from '../lib/appAlert';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import { LedgerScreen } from './LedgerScreen';
 import * as titleBar from './transactions/TitleBar';
@@ -208,6 +208,7 @@ afterEach(() => {
   // .unmount() is safe to call again on the one test that already unmounts one of its two screens
   // mid-test -- react-test-renderer no-ops on an already-unmounted tree.
   activeScreens.splice(0).forEach((r) => r.unmount());
+  onlineManager.setOnline(true);
 });
 
 describe('the three outcomes stay distinguishable', () => {
@@ -408,6 +409,35 @@ describe('pull to refresh', () => {
     expect(within(await screen.findByTestId('toast')).getByText("We couldn't refresh. Showing what was last loaded.")).toBeTruthy();
     expect(screen.getByText('Grocery run')).toBeTruthy();
   });
+
+  it('says so when only the totals failed: they no longer fit the payments', async () => {
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    renderScreen();
+    await screen.findByText('Grocery run');
+    transactions.summary.mockRejectedValue(new Error('down'));
+    await pull();
+    expect(await screen.findByTestId('toast')).toBeTruthy();
+  });
+
+  it('with no connection ends at once and says so', async () => {
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    renderScreen();
+    await screen.findByText('Grocery run');
+    onlineManager.setOnline(false);
+    await act(async () => { screen.UNSAFE_getByType(RefreshControl).props.onRefresh(); });
+    expect(await screen.findByTestId('toast')).toBeTruthy();
+    expect(screen.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(false);
+  });
+
+  it('reads the rest of what the screen shows again too', async () => {
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    renderScreen();
+    await screen.findByText('Grocery run');
+    const rest = [jest.mocked(accountsApi.list), jest.mocked(peopleApi.spendingAdjustments), transactions.quickSort];
+    rest.forEach((m) => m.mockClear());
+    await pull();
+    await waitFor(() => rest.forEach((m) => expect(m).toHaveBeenCalledTimes(1)));
+  });
 });
 
 /** Confirms the last Alert.alert(...) call and runs its destructive button's onPress. */
@@ -533,6 +563,36 @@ describe('deleting a transaction from the detail sheet', () => {
     // wraps its own resolution in act() for the identical reason; this one just hadn't matched it.
     await act(async () => resolveRemove());
     await waitFor(() => expect(screen.queryByTestId('delete-button-t-1')).toBeNull());
+    alertSpy.mockRestore();
+  });
+
+  it('does not close the details of another payment opened while it runs', async () => {
+    const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
+    let resolveRemove: () => void = () => {};
+    transactions.search.mockResolvedValue(page([txn(), txn({ id: 't-2', description: 'Book shop' })]) as never);
+    transactions.remove.mockReturnValue(new Promise((resolve) => { resolveRemove = () => resolve(undefined as never); }));
+    renderScreen();
+    fireEvent(await screen.findByTestId('payment-t-1'), 'longPress');
+    await confirmLastAlert(alertSpy, 'Delete');
+    fireEvent.press(screen.getByText('Book shop'));
+    await act(async () => resolveRemove());
+    expect(screen.getByText('Transaction Details')).toBeTruthy();
+    alertSpy.mockRestore();
+  });
+
+  it('keeps showing a second delete after the first one ends', async () => {
+    const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
+    const ends: (() => void)[] = [];
+    transactions.search.mockResolvedValue(page([txn(), txn({ id: 't-2', description: 'Book shop' })]) as never);
+    transactions.remove.mockImplementation(() => new Promise((resolve) => { ends.push(() => resolve(undefined as never)); }));
+    renderScreen();
+    fireEvent(await screen.findByTestId('payment-t-1'), 'longPress');
+    await confirmLastAlert(alertSpy, 'Delete');
+    fireEvent(screen.getByTestId('payment-t-2'), 'longPress');
+    await confirmLastAlert(alertSpy, 'Delete');
+    await act(async () => ends[0]());
+    expect(screen.getByTestId('row-deleting-t-2')).toBeTruthy();
+    await act(async () => ends[1]());
     alertSpy.mockRestore();
   });
 
@@ -1641,6 +1701,31 @@ describe("Android's back button", () => {
     expect(screen.getByRole('button', { name: 'All dates. Choose dates' })).toBeTruthy();
     expect(back()).toBe(false);
     await waitFor(() => expect(asked().at(-1)).toEqual({ ...DEFAULT_LEDGER_FILTERS, page: 0 }));
+  });
+
+  it('starts what it goes back to at its top', async () => {
+    const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+    mockRouteParams = { filters: { label: 'x', nonce: 1, dateFrom: '2026-10-01', dateTo: '2026-10-31' } };
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    renderScreen();
+    await screen.findByText('Grocery run');
+    scrollListTo(900);
+    scrollToOffset.mockClear();
+    back();
+    expect(scrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: false });
+    scrollToOffset.mockRestore();
+  });
+
+  it('first closes a search opened by hand, and puts its dates back', async () => {
+    mockRouteParams = { filters: { label: 'x', nonce: 1, dateFrom: '2026-10-01', dateTo: '2026-10-31' } };
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    renderScreen();
+    await screen.findByText('Grocery run');
+    searchFor('swiggy');
+    await waitFor(() => expect(asked().at(-1)).toMatchObject({ keyword: 'swiggy' }));
+    expect(back()).toBe(true);
+    expect(screen.getByRole('header', { name: 'Transactions' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'October 2026. Choose dates' })).toBeTruthy();
   });
 
   it('is left to a sheet that is open', async () => {

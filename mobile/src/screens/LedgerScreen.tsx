@@ -50,6 +50,7 @@ export function LedgerScreen() {
   const { showToast } = useToast();
   const fyn = useFynOn();
   const openFyn = useOpenFyn();
+  const queryClient = useQueryClient();
   useReviewed();
 
   const ledger = useLedgerView(useRoute<RouteProp<AppTabParamList, 'Transactions'>>().params);
@@ -104,22 +105,34 @@ export function LedgerScreen() {
     searchBox.current?.focus();
   }
 
-  // Android's back button first goes up one period, as the card's own does. An open sheet has its own back.
+  // Android's back button closes a search opened by hand, then goes up one period, as the card's own does. An open
+  // sheet has its own back.
   const covered = anyOpen || sheet !== null;
-  const back = useMemo(() => (covered ? undefined : up(view.period)?.to), [covered, view.period]);
+  const { clearSearch } = ledger;
+  const leavesSearch = !none && searching === seed.version;
+  const back = useMemo(() => {
+    if (covered) return undefined;
+    if (leavesSearch) return clearSearch;
+    const to = up(view.period)?.to;
+    // It can be pressed far down the list, and the rows that come are others.
+    return to && (() => { setPeriod(to); listRef.current?.scrollToOffset({ offset: 0, animated: false }); });
+  }, [covered, leavesSearch, clearSearch, view.period, setPeriod]);
   useFocusEffect(useCallback(() => {
     if (!back) return undefined;
-    const pressed = BackHandler.addEventListener('hardwareBackPress', () => { setPeriod(back); return true; });
+    const pressed = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
     return () => pressed.remove();
-  }, [back, setPeriod]));
+  }, [back]));
 
   const [pulled, setPulled] = useState(false);
   async function refresh() {
     setPulled(true);
-    totals.refresh();
-    const worked = await list.refresh();
+    // What else the rows and the line above them are made from. Left out of the answer: the screen does without.
+    for (const queryKey of [['accounts'], ['people', 'spending-adjustments'], ['transactions', 'quick-sort-waiting']]) {
+      void queryClient.refetchQueries({ queryKey, exact: true, type: 'active' });
+    }
+    const worked = await Promise.all([list.refresh(), totals.refresh()]);
     setPulled(false);
-    if (!worked) showToast("We couldn't refresh. Showing what was last loaded.", undefined, 'error');
+    if (worked.includes(false)) showToast("We couldn't refresh. Showing what was last loaded.", undefined, 'error');
   }
   const toImport = () => { trackNavigation('import-statement', 'contextual'); navigation.navigate('Import'); };
   const toSort = () => { trackNavigation('review-categories', 'contextual'); navigation.navigate('More', { screen: 'CategoryReview', initial: false }); };
@@ -143,7 +156,7 @@ export function LedgerScreen() {
         // The first tap on a result opens it while the keyboard is up; a scroll puts the keyboard away.
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
         onEndReached={list.showMore} onEndReachedThreshold={0.4}
-        refreshControl={<AppRefreshControl refreshing={pulled} onRefresh={() => void refresh()} tintColor={c.primary} />}
+        refreshControl={<AppRefreshControl refreshing={pulled && !list.paused} onRefresh={() => void refresh()} tintColor={c.primary} />}
         contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}
         ListHeaderComponent={(
           <View style={styles.header}>

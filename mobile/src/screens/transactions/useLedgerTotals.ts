@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { transactionsApi, type SummaryFilters, type TransactionSummary } from '../../api/endpoints';
 import { barsDates, type LedgerView } from '../../lib/ledgerView';
+import { isPausedCold } from '../../lib/refreshingIndicator';
 import type { Transaction } from '../../types';
 
 /** One request for the totals of a list. Under the list's own key, so whatever refreshes the payments
@@ -55,10 +56,15 @@ export function useLedgerTotals(view: LedgerView, filters: SummaryFilters | null
     /** How many payments there are at all, whatever is shown. */
     everyPayment: everything.data?.count,
     dayTotals: useMemo(() => new Map((filters ? days.data : undefined)?.buckets.map((b) => [b.period, b])), [days.data, filters]),
-    failed: (figures.isError && !figures.data) || (bars.isError && !bars.data),
+    failed: filters !== null && [figures, bars].some((q) => (q.isError && !q.data) || isPausedCold(q)),
     retry: () => { for (const q of [figures, bars, counts, everything]) if (q.isError) void q.refetch(); },
-    /** Reads all of them again, with the list. Through the client: several of these can be one request. */
-    refresh: () => { void queryClient.refetchQueries({ queryKey: ['transactions', 'summary'], type: 'active' }); },
+    /** Reads all of them again, with the list. Through the client: several of these can be one request. False when
+     *  one failed: what is shown is then from before. */
+    refresh: async () => {
+      const shown = { queryKey: ['transactions', 'summary'], type: 'active' } as const;
+      await queryClient.refetchQueries(shown);
+      return queryClient.getQueryCache().findAll(shown).every((q) => q.state.status !== 'error');
+    },
   };
 }
 export type LedgerTotals = ReturnType<typeof useLedgerTotals>;

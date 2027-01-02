@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { transactionsApi, type SummaryFilters } from '../../api/endpoints';
 import { DEFAULT_LEDGER_FILTERS } from '../../lib/ledgerDefaults';
 import { aPage, aPayment } from '../../test/ledgerData';
@@ -22,7 +22,7 @@ const ids = (r: { current: ReturnType<typeof useLedgerList> }) => r.current.rows
 const never = () => new Promise<never>(() => {});
 
 beforeEach(() => { search.mockReset().mockResolvedValue(aPage([aPayment({ id: 't1' })])); });
-afterEach(() => { clients.forEach((c) => c.clear()); clients = []; });
+afterEach(() => { clients.forEach((c) => c.clear()); clients = []; act(() => onlineManager.setOnline(true)); });
 
 it('keeps the key that Home warms and the phone saves', async () => {
   const { list, client } = open({});
@@ -115,4 +115,65 @@ it('refreshing says whether it worked', async () => {
   await act(async () => { expect(await list.current.refresh()).toBe(false); });
   expect(ids(list)).toEqual(['t1']);
   await act(async () => { expect(await list.current.refresh()).toBe(true); });
+});
+
+// A fetch of the next page drops a reading of the list that is on its way: a payment just deleted then stayed in it.
+it('asked for more while the list is read again, does that after it', async () => {
+  search.mockResolvedValueOnce(aPage([aPayment({ id: 'gone' }), aPayment({ id: 't1' })], { totalElements: 3, totalPages: 2 }));
+  const { list, client } = open({});
+  await waitFor(() => expect(list.current.hasMore).toBe(true));
+  let answer!: (page: ReturnType<typeof aPage>) => void;
+  search.mockReturnValueOnce(new Promise((done) => { answer = done; })).mockResolvedValueOnce(aPage([aPayment({ id: 't2' })]));
+  act(() => { void client.invalidateQueries({ queryKey: ['transactions'] }); });
+  await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+  act(() => list.current.showMore());
+  await act(async () => answer(aPage([aPayment({ id: 't1' })], { totalElements: 2, totalPages: 2 })));
+  await waitFor(() => expect(ids(list)).toEqual(['t1', 't2']));
+  expect(search).toHaveBeenLastCalledWith({ ...DEFAULT_LEDGER_FILTERS, page: 1, after: 't1' });
+});
+
+it('does not ask for more of a list no longer shown', async () => {
+  search.mockResolvedValueOnce(aPage([aPayment({ id: 't1' })], { totalElements: 2, totalPages: 2 }));
+  const { list, ask, client } = open({});
+  await waitFor(() => expect(list.current.hasMore).toBe(true));
+  let answer!: (page: ReturnType<typeof aPage>) => void;
+  search.mockReturnValueOnce(new Promise((done) => { answer = done; }));
+  act(() => { void client.invalidateQueries({ queryKey: ['transactions'] }); });
+  act(() => list.current.showMore());
+  ask({ type: 'INCOME' });
+  await act(async () => answer(aPage([aPayment({ id: 't1' })], { totalElements: 2, totalPages: 2 })));
+  await waitFor(() => expect(list.current.loading).toBe(false));
+  expect(search.mock.calls.filter(([f]) => f?.after)).toEqual([]);
+});
+
+describe('with no connection', () => {
+  it('a list never loaded has failed, and loads by itself once there is one', async () => {
+    onlineManager.setOnline(false);
+    const { list } = open({ type: 'EXPENSE' });
+    expect(list.current).toMatchObject({ rows: [], loading: false, failed: true });
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(ids(list)).toEqual(['t1']));
+    expect(list.current.failed).toBe(false);
+  });
+
+  it('does not pass off the rows of the search before as what was found', async () => {
+    const { list, ask } = open({});
+    await waitFor(() => expect(ids(list)).toEqual(['t1']));
+    onlineManager.setOnline(false);
+    ask({ keyword: 'swiggy' });
+    expect(list.current).toMatchObject({ rows: [], failed: true });
+  });
+
+  it('says that more could not be loaded, and refreshing that it did not work', async () => {
+    search.mockResolvedValueOnce(aPage([aPayment({ id: 't1' })], { totalElements: 2, totalPages: 2 }));
+    const { list } = open({});
+    await waitFor(() => expect(list.current.hasMore).toBe(true));
+    onlineManager.setOnline(false);
+    act(() => list.current.showMore());
+    await waitFor(() => expect(list.current.moreFailed).toBe(true));
+    let worked: boolean | undefined;
+    await act(async () => { worked = await Promise.race([list.current.refresh(), new Promise<undefined>((r) => { setTimeout(() => r(undefined), 50); })]); });
+    expect(worked).toBe(false);
+    expect(ids(list)).toEqual(['t1']);
+  });
 });

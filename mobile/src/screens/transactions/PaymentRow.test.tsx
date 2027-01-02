@@ -128,7 +128,11 @@ it('puts the amount under the title at large text', () => {
 });
 
 it('shows that it is being deleted', () => {
-  show({}, { deleting: true });
+  const { onDelete } = show({}, { deleting: true });
   expect(view.getByTestId('row-deleting-t1')).toBeTruthy();
   expect(view.queryByText('-₹450')).toBeNull();
+  // Held again, it asked to delete what was already going.
+  fireEvent(row(), 'longPress');
+  expect(onDelete).not.toHaveBeenCalled();
+  expect(row().props.accessibilityActions).toBeUndefined();
 });
