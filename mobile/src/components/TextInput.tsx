@@ -5,6 +5,9 @@ import { Platform, StyleSheet, TextInput as NativeTextInput } from 'react-native
 /** What a ref to a text box holds. */
 export type TextBox = ComponentRef<typeof NativeTextInput>;
 
+/** The box being typed in, if any. */
+export const focusedBox = () => NativeTextInput.State.currentlyFocusedInput() as TextBox | null | undefined;
+
 /**
  * React Native's TextInput, for every box a person types in. Use this one, never React Native's own:
  * lint refuses the other.

@@ -52,28 +52,6 @@ export function EmptyState({ message, actionLabel, onAction }: {
   );
 }
 
-/** A label/value pair inside a details grid -- wrap a row of these in a `View` styled
- *  `{ flexDirection: 'row', flexWrap: 'wrap' }` for the two-per-row layout StatementHistoryScreen
- *  and TransactionSourceModal both use. Previously two nearly-identical private copies of this
- *  same component (and its styles) lived in those two files. */
-export function DetailField({ label, value, spokenValue }: {
-  label: string;
-  value: string;
-  /** What a screen reader says for the value when it differs from the text, e.g. "ending 1234". */
-  spokenValue?: string;
-}) {
-  const c = useTheme();
-  return (
-    <View
-      style={styles.detailField}
-      {...(spokenValue && spokenValue !== value ? { accessible: true, accessibilityLabel: `${label}, ${spokenValue}` } : {})}
-    >
-      <Text style={[styles.detailFieldLabel, { color: c.muted }]}>{label}</Text>
-      <Text style={[styles.detailFieldValue, { color: c.ink }]}>{value}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   card: {
     borderWidth: 1,
@@ -97,7 +75,4 @@ const styles = StyleSheet.create({
   },
   emptyAction: { alignItems: 'center', paddingBottom: spacing.sm },
   emptyActionText: { fontSize: 13, fontWeight: '600' },
-  detailField: { width: '50%', paddingVertical: 6, paddingRight: spacing.sm },
-  detailFieldLabel: { fontSize: 12, fontWeight: '500', marginBottom: 4 },
-  detailFieldValue: { fontSize: 13, lineHeight: 18 },
 });

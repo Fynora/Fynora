@@ -75,7 +75,8 @@ export default function AuthEntry() {
       return;
     }
     // Carried through phone verification too, which is where VerifyPhone sends the user next.
-    // fromLogin is what makes that page say "Welcome back", so a new account goes without it.
+    // fromLogin is what makes that page hide most of the number and keep its animation short, so a
+    // new account goes without it.
     void navigate('/verify-phone', {
       state: { ...(isNewAccount ? {} : { fromLogin: true }), ...(returnTo ? { from: returnTo } : {}) },
     });

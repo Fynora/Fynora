@@ -3,6 +3,7 @@ package com.finora.imports;
 import com.finora.config.EmailProperties;
 import com.finora.entity.User;
 import com.finora.repository.UserRepository;
+import com.finora.service.EmailLayout;
 import com.finora.service.EmailMessage;
 import com.finora.service.EmailProvider;
 import com.finora.service.EmailResult;
@@ -133,7 +134,8 @@ public class LayoutReviewAlertService {
         }
         for (User recipient : recipients) {
             try {
-                EmailResult result = emailProvider.send(EmailMessage.html(recipient.getEmail(), subject, html));
+                EmailResult result = emailProvider.send(EmailMessage.html(recipient.getEmail(), subject,
+                        EmailLayout.staffAlert(subject, html, emailProperties.resolveBaseUrl(null))));
                 if (!result.success()) {
                     log.warn("Layout review alert to {} failed: {}",
                             EmailMasking.mask(recipient.getEmail()), result.failureReason());

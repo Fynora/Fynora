@@ -7,6 +7,7 @@ import { OnboardingUIProvider } from './onboarding/OnboardingUIContext';
 import { IdleSignOut } from './components/IdleSignOut';
 import { PassNotice, PassProvider } from './sealed-pass/PassProvider';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { EntryOpening } from './components/EntryOpening';
 import { PageLoading } from './components/PageLoading';
 import { ScrollToTop } from './components/ScrollToTop';
 import { FynPanel } from './components/fyn/FynPanel';
@@ -298,6 +299,9 @@ export default function App() {
         </Routes>
         </Suspense>
         </ErrorBoundary>
+        {/* Beside the routes, so it can start on the verify-phone page and end in the app. Outside the
+            boundary, so a page that fails to open underneath does not cut it off. */}
+        <EntryOpening />
       </BrowserRouter>
     </OnboardingUIProvider>
     </IdleSignOut>

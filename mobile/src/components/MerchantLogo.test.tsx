@@ -43,6 +43,11 @@ describe('MerchantLogo', () => {
     expect(screen.getByText('SW')).toBeTruthy();
   });
 
+  it('keeps the initials inside their square with the phone\'s largest text, as BankLogo does', () => {
+    const { getByText } = render(<MerchantLogo merchant="Sample Bakery" />);
+    expect(getByText('SB').props.maxFontSizeMultiplier).toBe(1);
+  });
+
   it('renders a caller-supplied fallback instead of initials when given one', () => {
     render(<MerchantLogo merchant="Swiggy" fallback={<Text>Custom</Text>} />);
     expect(screen.getByText('Custom')).toBeTruthy();

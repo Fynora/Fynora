@@ -44,7 +44,7 @@ export function FinancialMemoryScreen() {
     queryKey: ['recurring'], queryFn: () => recurringApi.list(), staleTime: 30_000, retry: false,
   });
 
-  // No startedAt -- see TransactionSourceModal's identical comment for why.
+  // No startedAt -- react-query started the request, so this does not know when.
   useEffect(() => {
     if (summaryQ.isError) reportTransportFailure(summaryQ.error, 'financial-memory:summary');
   }, [summaryQ.isError, summaryQ.error]);

@@ -39,8 +39,7 @@ export function useRedeem() {
     },
     onError: (err) => {
       hapticError();
-      // No startedAt -- react-query owns this mutation's lifecycle, same reasoning as
-      // TransactionSourceModal/TransactionExplanationModal's identical query-error reporting.
+      // No startedAt -- react-query owns this mutation's lifecycle, so this does not know when it started.
       reportTransportFailure(err, 'referrals:redeem');
       setError(toUserMessage(err, "We couldn't redeem this reward. Please try again."));
     },

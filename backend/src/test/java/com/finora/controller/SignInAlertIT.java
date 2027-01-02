@@ -94,7 +94,7 @@ class SignInAlertIT extends AbstractIntegrationTest {
                 .contains("App or browser: Safari.")
                 .contains("IP address: ")
                 .contains(" IST")
-                .contains("change your password now")
+                .contains("Change your password")
                 .as("every placeholder was filled in")
                 .doesNotContain("{{");
 

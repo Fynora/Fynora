@@ -170,7 +170,7 @@ describe('AuthEntry orchestrator', () => {
     await userEvent.click(screen.getByRole('button', { name: /create account/i }));
 
     await waitFor(() => expect(screen.getByText('Verify phone')).toBeInTheDocument());
-    // fromLogin is what makes that page say "Welcome back", which a new sign-up must not be told.
+    // fromLogin is what hides most of the number, which a new sign-up needs to see to spot a typo.
     expect(screen.getByTestId('verify-phone-state')).not.toHaveTextContent('fromLogin');
   });
 

@@ -75,6 +75,17 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     int clearWrongPasswordLock(@Param("id") UUID id);
 
     /**
+     * Claims the one welcome email an account gets (V404): 1 for the caller that may send it, 0 when
+     * it has already gone. One statement, so two requests at the same moment cannot both win. The
+     * column is deliberately not on {@link User}: a save() of an entity read earlier would write the
+     * old empty value back.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query(value = "UPDATE users SET welcome_email_at = :now WHERE id = :id AND welcome_email_at IS NULL",
+            nativeQuery = true)
+    int claimWelcome(@Param("id") UUID id, @Param("now") Instant now);
+
+    /**
      * Takes back one counted password attempt whose password turned out right but which did not
      * sign in (a suspended account, say). One less, never below zero, and the lock lifted only when
      * it is {@code lockedBy}: the one that attempt put on. Relative on purpose: password sign-in

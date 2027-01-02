@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, type TextInputInstance } from 'react-native';
 import { AuthScreenLayout } from '../components/AuthScreenLayout';
 import { Button } from '../components/Button';
 import { TextField } from '../components/TextField';
@@ -9,6 +9,7 @@ import {
   confirmPhoneVerificationCode,
   phoneAuthDiagnostics,
   sendPhoneVerificationCode,
+  watchForAutoVerification,
   type PhoneConfirmation,
 } from '../lib/phoneAuth';
 import { maskPhone } from '../lib/maskPhone';
@@ -46,6 +47,25 @@ export function VerifyPhoneScreen() {
   const [sending, setSending] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const startedRef = useRef(false);
+  // The send Firebase has confirmed by itself, with no code typed (Android only, see
+  // watchForAutoVerification): the wording and the Verify button must then stop asking for a code.
+  // Kept as the send's own handle, not as a yes/no, so that it can never carry over to a later
+  // send, whose code does still have to be typed.
+  const [autoReadFor, setAutoReadFor] = useState<PhoneConfirmation | null>(null);
+  // `loading` is state, so two calls in the same tick both read it as false. A code filled in by
+  // the keyboard can report the same six digits twice, and the automatic path can fire while a
+  // typed confirm is on its way: these refs are what actually stop a second confirm.
+  const verifying = useRef(false);
+  const confirmingChange = useRef(false);
+  // The digits last seen in each code field, so a repeat of the same six is not sent twice.
+  const lastOtp = useRef('');
+  const lastChangeOtp = useRef('');
+  const otpField = useRef<TextInputInstance>(null);
+  const autoRead = confirmation !== null && autoReadFor === confirmation;
+  // The change-number step on the server has two calls. These remember, per change session, that
+  // the first was tried and that it was accepted, so another try never repeats an accepted step.
+  const changeCodeTriedFor = useRef<string | null>(null);
+  const changeCodeAcceptedFor = useRef<string | null>(null);
 
   // The "Change Number" detour: for a user whose account phone number is wrong/unreachable (the
   // sendError escape hatch below), or who has no number on file at all yet -- a Google/Apple
@@ -68,6 +88,8 @@ export function VerifyPhoneScreen() {
   const [changeErrorCode, setChangeErrorCode] = useState<string | null>(null);
   const [changeSubmitting, setChangeSubmitting] = useState(false);
   const [changeResendCooldown, setChangeResendCooldown] = useState(0);
+  const [changeAutoReadFor, setChangeAutoReadFor] = useState<PhoneConfirmation | null>(null);
+  const changeAutoRead = changeConfirmation !== null && changeAutoReadFor === changeConfirmation;
 
   // Ticks the resend cooldown down to 0 once a second. Only runs while there's actually a
   // cooldown in progress, so this is a no-op for almost the entire life of the screen.
@@ -93,6 +115,8 @@ export function VerifyPhoneScreen() {
     setSendError(null);
     setVerifyError(null);
     setOtp('');
+    lastOtp.current = '';
+    setAutoReadFor(null);
     const startedAt = requestStartedAt();
     try {
       // The account's real phone number is never carried through navigation params -- fetched
@@ -198,6 +222,8 @@ export function VerifyPhoneScreen() {
       setChangeMaskedPhone(start.maskedPhone);
       setChangeConfirmation(result);
       setChangeOtp('');
+      lastChangeOtp.current = '';
+      setChangeAutoReadFor(null);
       setMode('confirmNewNumber');
     } catch (err) {
       // A verified number can only be changed with the account password, which this screen has
@@ -224,18 +250,18 @@ export function VerifyPhoneScreen() {
    *  proves control of that number server-side, complete() writes it onto the account and marks
    *  phoneVerified, same as the normal verify flow's own phoneApi.verify() does for the original
    *  number. */
-  async function handleConfirmPhoneChange() {
+  async function handleConfirmPhoneChange(code: string = changeOtp) {
     // Same RN-specific re-entry guard as handleStartPhoneChange above.
-    if (changeSubmitting) return;
+    if (changeSubmitting || confirmingChange.current) return;
     if (!changeConfirmation || !changeSessionId) return;
+    confirmingChange.current = true;
     setChangeError(null);
     setChangeErrorCode(null);
     setChangeSubmitting(true);
     const startedAt = requestStartedAt();
     try {
-      const idToken = await confirmPhoneVerificationCode(changeConfirmation, changeOtp);
-      await phoneChangeApi.verifyOtp(changeSessionId, idToken);
-      const completed = await phoneChangeApi.complete(changeSessionId);
+      const idToken = await confirmPhoneVerificationCode(changeConfirmation, code);
+      const completed = await finishPhoneChange(changeSessionId, idToken);
       setPhoneNumber(completed.phoneNumber);
       // No navigation: flipping this flag is what moves RootNavigator to the app stack.
       setPhoneVerified(true);
@@ -256,22 +282,48 @@ export function VerifyPhoneScreen() {
       setChangeErrorCode(null);
       setChangeError(toUserMessage(err, "We couldn't verify the code. Please try again."));
     } finally {
+      confirmingChange.current = false;
       setChangeSubmitting(false);
     }
   }
 
-  async function handleVerify() {
+  /** The two server calls of the change: accept the proof, then write the number. Safe to run
+   *  again after either one failed. The server accepts a proof once and moves the session on, so
+   *  sending an accepted proof a second time is refused ("already done"): an accepted step is
+   *  skipped, and when an earlier try may have been accepted without its answer reaching the
+   *  phone, the second call is tried anyway, which only succeeds if the first had been. */
+  async function finishPhoneChange(sessionId: string, idToken: string) {
+    if (changeCodeAcceptedFor.current !== sessionId) {
+      const triedBefore = changeCodeTriedFor.current === sessionId;
+      changeCodeTriedFor.current = sessionId;
+      try {
+        await phoneChangeApi.verifyOtp(sessionId, idToken);
+      } catch (err) {
+        if (!triedBefore) throw err;
+        try {
+          return await phoneChangeApi.complete(sessionId);
+        } catch {
+          throw err;
+        }
+      }
+      changeCodeAcceptedFor.current = sessionId;
+    }
+    return phoneChangeApi.complete(sessionId);
+  }
+
+  async function handleVerify(code: string = otp) {
     // Same RN-specific re-entry guard as handleStartPhoneChange above -- this screen's OTP field
     // stays `editable` while a verify is in flight, so nothing else stops onSubmitEditing from
     // firing a second confirmPhoneVerificationCode()/phoneApi.verify() before the first returns.
-    if (loading) return;
+    if (loading || verifying.current) return;
     if (!confirmation) return;
+    verifying.current = true;
     setVerifyError(null);
     setLoading(true);
     const startedAt = requestStartedAt();
     let codeAccepted = false;
     try {
-      const idToken = await confirmPhoneVerificationCode(confirmation, otp);
+      const idToken = await confirmPhoneVerificationCode(confirmation, code);
       codeAccepted = true;
       await phoneApi.verify(idToken);
       // No navigation: flipping this flag is what moves RootNavigator to the app stack.
@@ -286,9 +338,64 @@ export function VerifyPhoneScreen() {
       reportTransportFailure(err, 'verify-phone:confirm', startedAt);
       setVerifyError(toUserMessage(err, "We couldn't verify the code. Please try again."));
     } finally {
+      verifying.current = false;
       setLoading(false);
     }
   }
+
+  /** Six digits are the whole code, however they got there (typed, pasted, or filled in from the
+   *  text message by the keyboard), so there is nothing left for a Verify tap to add. A repeat of
+   *  the same six digits is ignored: a keyboard fill can report its value twice. */
+  function changeOtpTo(raw: string) {
+    const next = sanitizeOtp(raw);
+    const isNew = next !== lastOtp.current;
+    lastOtp.current = next;
+    setOtp(next);
+    // Not while another code is being sent: on Android the phone cannot check any code until that
+    // send is answered, and the digits are for a code the new one is about to replace. They stay
+    // in the field, and Verify still sends them if the person wants that.
+    if (isNew && next.length === 6 && !sending) void handleVerify(next);
+  }
+
+  function changeNewNumberOtpTo(raw: string) {
+    const next = sanitizeOtp(raw);
+    const isNew = next !== lastChangeOtp.current;
+    lastChangeOtp.current = next;
+    setChangeOtp(next);
+    if (isNew && next.length === 6) void handleConfirmPhoneChange(next);
+  }
+
+  // Firebase confirmed the number itself: go on without waiting for the person to type.
+  // A report about a send this screen has since replaced is dropped: its proof belongs to that
+  // send's handle, and the handle in use now still needs its own code.
+  const verifyWithoutTyping = useEffectEvent((confirmed: PhoneConfirmation) => {
+    if (confirmed !== confirmation) return;
+    setAutoReadFor(confirmed);
+    void handleVerify();
+  });
+  const confirmChangeWithoutTyping = useEffectEvent((confirmed: PhoneConfirmation) => {
+    if (confirmed !== changeConfirmation) return;
+    setChangeAutoReadFor(confirmed);
+    void handleConfirmPhoneChange();
+  });
+
+  useEffect(() => {
+    if (mode !== 'verify' || !confirmation) return;
+    return watchForAutoVerification(confirmation, () => verifyWithoutTyping(confirmation));
+  }, [mode, confirmation]);
+
+  useEffect(() => {
+    if (mode !== 'confirmNewNumber' || !changeConfirmation) return;
+    return watchForAutoVerification(changeConfirmation, () => confirmChangeWithoutTyping(changeConfirmation));
+  }, [mode, changeConfirmation]);
+
+  // Opens the keyboard the moment a code has been sent. An iPhone offers the code from the text
+  // message above the keyboard, and only there: with the field unfocused the person saw nothing
+  // and had to tap the field first. The field is not editable before this, so autoFocus on mount
+  // would do nothing.
+  useEffect(() => {
+    if (mode === 'verify' && confirmation) otpField.current?.focus();
+  }, [mode, confirmation]);
 
   // Found live: this used to read "Enter the 6-digit code we sent to ..." unconditionally, even
   // while startVerification's own send was still in flight -- a past-tense claim that hadn't
@@ -299,7 +406,9 @@ export function VerifyPhoneScreen() {
   // sent, sets the expectation that arrival itself can also take a minute or two, rather than
   // leaving the user to guess whether "Resend" is the right move.
   const maskedNumber = phoneNumber ? maskPhone(phoneNumber) : 'your mobile number';
-  const verifySubtitle = confirmation
+  const verifySubtitle = autoRead
+    ? `We confirmed ${maskedNumber} automatically. Nothing to type.`
+    : confirmation
     ? `Enter the 6-digit code we sent to ${maskedNumber}. This can take a minute or two to arrive.`
     : sending
       ? 'Sending a verification code to your mobile number…'
@@ -381,7 +490,11 @@ export function VerifyPhoneScreen() {
         // verifySubtitle above) precisely so a user won't rush or resend early; this screen --
         // and web's identical one -- never carried that same warning. Ported here now; web's own
         // gap is unchanged, out of scope for this mobile-only fix.
-        subtitle={`Enter the 6-digit code we sent to ${changeMaskedPhone ?? 'your new number'}. This can take a minute or two to arrive — wait for it rather than resending, since a new code cancels the old one.`}
+        subtitle={
+          changeAutoRead
+            ? `We confirmed ${changeMaskedPhone ?? 'your new number'} automatically. Nothing to type.`
+            : `Enter the 6-digit code we sent to ${changeMaskedPhone ?? 'your new number'}. This can take a minute or two to arrive — wait for it rather than resending, since a new code cancels the old one.`
+        }
         error={changeError}
         // Relabeled from "Didn't get a code? Change number": that phrasing now belongs to the
         // in-place Resend below, which is what actually answers "didn't get a code" for the SAME
@@ -392,20 +505,29 @@ export function VerifyPhoneScreen() {
         <TextField
           label="Verification code"
           value={changeOtp}
-          onChangeText={(v) => setChangeOtp(sanitizeOtp(v))}
+          onChangeText={changeNewNumberOtpTo}
           placeholder="123456"
           keyboardType="number-pad"
           autoComplete="sms-otp"
           textContentType="oneTimeCode"
+          // This field is new on this page, so the keyboard can open with it: an iPhone offers the
+          // code from the text message above the keyboard, and only there.
+          autoFocus
           returnKeyType="go"
-          onSubmitEditing={handleConfirmPhoneChange}
+          // Same rule as the button below: the keyboard's Go key used to send a half-typed code
+          // to Firebase, which can only refuse it and counts the try against the person.
+          onSubmitEditing={() => {
+            if (changeOtp.length === 6 || changeAutoRead) void handleConfirmPhoneChange();
+          }}
         />
 
         <Button
           label="Confirm number"
-          onPress={handleConfirmPhoneChange}
+          onPress={() => handleConfirmPhoneChange()}
           loading={changeSubmitting}
-          disabled={changeSubmitting || changeOtp.length !== 6}
+          // After an automatic read there is no code to type, so the button must still work for
+          // another try when the server could not be reached.
+          disabled={changeSubmitting || (changeOtp.length !== 6 && !changeAutoRead)}
         />
 
         {/* FYNORA-MOBILE-6 (Sentry): a real tester hit "code expired" here and the only recovery
@@ -470,8 +592,9 @@ export function VerifyPhoneScreen() {
 
       <TextField
         label="Verification code"
+        ref={otpField}
         value={otp}
-        onChangeText={(v) => setOtp(sanitizeOtp(v))}
+        onChangeText={changeOtpTo}
         placeholder="123456"
         keyboardType="number-pad"
         autoComplete="sms-otp"
@@ -481,14 +604,20 @@ export function VerifyPhoneScreen() {
         // and then stripped to nothing. The onChangeText handler already digit-filters and caps.
         editable={!!confirmation}
         returnKeyType="go"
-        onSubmitEditing={handleVerify}
+        // Same rule as the button below: the keyboard's Go key used to send a half-typed code to
+        // Firebase, which can only refuse it and counts the try against the person.
+        onSubmitEditing={() => {
+          if (otp.length === 6 || autoRead) void handleVerify();
+        }}
       />
 
       <Button
         label="Verify"
-        onPress={handleVerify}
+        onPress={() => handleVerify()}
         loading={loading}
-        disabled={!confirmation || otp.length !== 6}
+        // After an automatic read there is no code to type, so the button must still work for
+        // another try when the server could not be reached.
+        disabled={!confirmation || (otp.length !== 6 && !autoRead)}
       />
 
       <View style={styles.resendRow}>

@@ -72,7 +72,21 @@ public class NoOpEmailProvider implements EmailProvider, SilentProductionFallbac
     }
 
     @Override
-    public EmailResult sendPasswordChangedEmail(String toEmail) {
+    public EmailResult sendNewSignInEmail(String toEmail, String device, String browser, String ip, String time,
+                                          boolean adminAccount) {
+        log.info("No email provider configured — would have sent a new-sign-in notice to {}", LogSanitizer.sanitize(toEmail));
+        return EmailResult.failure(ProviderType.RESEND, "No email provider configured");
+    }
+
+    @Override
+    public EmailResult sendSignInCodePausedEmail(String toEmail, String count, String ip, String time, boolean adminAccount) {
+        log.info("No email provider configured — would have sent a sign-in-code-paused notice to {}", LogSanitizer.sanitize(toEmail));
+        return EmailResult.failure(ProviderType.RESEND, "No email provider configured");
+    }
+
+    @Override
+    public EmailResult sendPasswordChangedEmail(String toEmail, java.time.Instant changedAt, String device, String browser,
+                                                boolean adminAccount) {
         log.info("No email provider configured — would have sent a password-changed notification to {}", LogSanitizer.sanitize(toEmail));
         return EmailResult.failure(ProviderType.RESEND, "No email provider configured");
     }
@@ -98,7 +112,8 @@ public class NoOpEmailProvider implements EmailProvider, SilentProductionFallbac
     }
 
     @Override
-    public EmailResult sendAccountLockedEmail(String toEmail, java.time.Instant lockedAt, java.time.Instant unlocksAt, String device, String ip) {
+    public EmailResult sendAccountLockedEmail(String toEmail, java.time.Instant lockedAt, java.time.Instant unlocksAt, String device, String ip,
+                                              boolean adminAccount, boolean canResetPassword) {
         log.info("No email provider configured — would have sent an account-locked notification to {}", LogSanitizer.sanitize(toEmail));
         return EmailResult.failure(ProviderType.RESEND, "No email provider configured");
     }

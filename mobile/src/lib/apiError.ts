@@ -22,6 +22,8 @@ const FIREBASE_MESSAGES: Record<string, string> = {
   'auth/invalid-verification-code': 'That code is incorrect. Check it and try again.',
   'auth/code-expired': 'This code has expired. Request a new one.',
   'auth/session-expired': 'This code has expired. Request a new one.',
+  // Ours (see PHONE_CODE_REPLACED_CODE in phoneAuth.ts), not a code Firebase produces.
+  'auth/phone-code-replaced': 'That code can no longer be used. Use the newest code we sent, or request a new one.',
   'auth/invalid-phone-number': "That phone number doesn't look right.",
   'auth/too-many-requests': 'Too many attempts. Please try again later.',
   'auth/quota-exceeded': 'Verification is temporarily unavailable. Try again shortly.',

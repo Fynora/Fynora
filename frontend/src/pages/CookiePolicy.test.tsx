@@ -85,4 +85,11 @@ describe('Cookie Policy says what sign-out clears', () => {
       expect(stays).toMatch(value);
     }
   });
+
+  // lib/pendingPhoneCode.ts.
+  it('lists the reference to the last code texted', () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    expect(t).toMatch(/Four more values are kept in session storage/);
+    expect(t).toMatch(/while you verify your mobile number, a reference to the last code we texted you with the last digits of your number/);
+  });
 });

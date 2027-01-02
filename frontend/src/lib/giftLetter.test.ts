@@ -12,5 +12,7 @@ describe('gift letter wording', () => {
     expect(giftAddressee('  Asha   Rao ')).toBe('For Asha');
     expect(giftAddressee('   ')).toBeNull();
     expect(giftAddressee(null)).toBeNull();
+    // What the server saves as the name when Google or Apple gave none.
+    expect(giftAddressee('asha@example.com')).toBeNull();
   });
 });

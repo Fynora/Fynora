@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
-import { AccessibilityInfo, findNodeHandle, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardVisible } from '../../lib/useKeyboardVisible';
 import { radius, spacing, typography, useTheme } from '../../theme';
@@ -80,8 +80,9 @@ export function FaceSheet({ open, leading, heading, spokenHeading, sub, spokenSu
           <View testID="sheet-header" style={[styles.header, stacked && styles.stacked]}>
             {stacked ? null : <>{backButton}{picture}</>}
             <View style={stacked ? null : styles.flex}>
+              {/* A new one per spoken title: an iPhone keeps saying the first while the words themselves stay the same. */}
               <Text
-                ref={title} accessibilityRole="header" accessibilityLiveRegion="polite" accessibilityLabel={spokenHeading ?? heading}
+                key={Platform.OS === 'ios' ? spokenHeading : undefined} ref={title} accessibilityRole="header" accessibilityLiveRegion="polite" accessibilityLabel={spokenHeading ?? heading}
                 maxFontSizeMultiplier={BIG_TEXT_MAX_SCALE} style={[typography.cardTitle, { color: c.ink }]}
               >
                 {heading}
